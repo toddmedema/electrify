@@ -332,7 +332,7 @@ const captureState = (page: Page) =>
     };
   });
 
-async function saveAndQuit(page: Page) {
+async function leaveMatch(page: Page) {
   await page.getByRole("button", { name: /^menu/i }).click();
   await page.getByRole("menuitem", { name: "Leave", exact: true }).click();
   await expect(entry(page)).toBeVisible();
@@ -391,6 +391,60 @@ test("V2 joins immediately by invite and lets the host remove a guest", async ({
   );
   expect(campaign.errors).toEqual([]);
 });
+
+test(
+  "co-op players cannot use another company's claimed logo",
+  { tag: "@mobile" },
+  async ({ newIsolatedContext }, info) => {
+    const campaign = new V2Campaign(newIsolatedContext);
+    const width = info.project.use.viewport?.width ?? 1280;
+    const host = await campaign.addPlayer(width);
+    const invite = await campaign.create(host);
+    const picker = (page: Page) =>
+      page.getByRole("combobox", { name: /Company logo/ });
+    const pick = async (page: Page, name: string) => {
+      await picker(page).click();
+      await page.getByRole("option", { name, exact: true }).click();
+      await expect(picker(page)).toContainText(name);
+    };
+    await expect(picker(host)).toContainText("Random");
+    await pick(host, "Sunburst");
+
+    const guest = await campaign.addPlayer(width);
+    await campaign.requestJoin(guest, invite);
+    await campaign.waitForGuest(host, guest);
+    await expect(picker(guest)).toContainText("Random");
+    await picker(guest).click();
+    await expect(
+      guest.getByRole("option", { name: /Sunburst.*Taken by SolarSam/ }),
+    ).toBeDisabled();
+    await guest
+      .getByRole("option", { name: "Grid pylon", exact: true })
+      .click();
+    await expect(picker(guest)).toContainText("Grid pylon");
+    await picker(host).click();
+    await expect(
+      host.getByRole("option", { name: /Grid pylon.*Taken by WindyWren/ }),
+    ).toBeDisabled();
+    await host.getByRole("option", { name: "Random", exact: true }).click();
+    await picker(guest).click();
+    await expect(
+      guest.getByRole("option", { name: "Sunburst", exact: true }),
+    ).toBeEnabled();
+    await guest.getByRole("option", { name: "Sunburst", exact: true }).click();
+    await expect(picker(guest)).toContainText("Sunburst");
+
+    await campaign.start(host);
+    for (const page of [host, guest]) {
+      const view = (await projection(page))!.game!.multiplayer!;
+      const logos = view.utilityLogos!;
+      expect(new Set(Object.values(logos)).size).toBe(2);
+      const guestSeat = page === guest ? view.seat : view.peers![0].id;
+      expect(logos[guestSeat]).toBe("sunburst");
+    }
+    expect(campaign.errors).toEqual([]);
+  },
+);
 
 test("focus skips a guest who is still exiting after a quick second kick", async ({
   newIsolatedContext,
@@ -600,8 +654,8 @@ for (const count of [2, 3, 4]) {
         "data-active-speed",
         count === 2 ? "NORMAL" : "SLOW",
       );
-      await saveAndQuit(buyer);
-      await saveAndQuit(host);
+      await leaveMatch(buyer);
+      await leaveMatch(host);
       await expect
         .poll(
           async () =>
@@ -680,9 +734,7 @@ test(
       .toBeTruthy();
 
     for (const page of [host, guest])
-      await page
-        .getByRole("button", { name: "Agreements", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Trade", exact: true }).click();
     await host
       .getByRole("button", {
         name: "Review connection with WindyWren",
@@ -721,8 +773,8 @@ test(
       expect(peer.endpoints).toBeDefined();
       expect(peer.connected).toBeFalsy();
     }
-    await saveAndQuit(guest);
-    await saveAndQuit(host);
+    await leaveMatch(guest);
+    await leaveMatch(host);
     const saved = await campaign.fixture.checkpoint();
     expect(saved?.spec.territorialVersion).toBe(2);
     expect(
@@ -748,8 +800,8 @@ test(
     expect(original[0].seat).toBeTruthy();
     expect(original[1].seat).toBeTruthy();
     expect(original[0].seat).not.toBe(original[1].seat);
-    await saveAndQuit(guest);
-    await saveAndQuit(host);
+    await leaveMatch(guest);
+    await leaveMatch(host);
     const confirmed = await campaign.fixture.checkpoint();
     expect(confirmed?.matchId).toBe(original[0].matchId);
     await campaign.resume(host);
@@ -770,8 +822,8 @@ test("V2 saves are named for their players and Delete removes one at once", asyn
 }) => {
   const campaign = await startCustom(newIsolatedContext, 2, false);
   const [host, guest] = campaign.players;
-  await saveAndQuit(guest);
-  await saveAndQuit(host);
+  await leaveMatch(guest);
+  await leaveMatch(host);
   const confirmed = await campaign.fixture.checkpoint();
   await guest.setViewportSize({ width: 360, height: 640 });
   const library = await openCampaignSaves(guest);
@@ -968,7 +1020,7 @@ test(
     expect(await campaign.fixture.checkpoint()).toEqual(confirmed);
     campaign.fixture.restoreAuthority(guest);
 
-    await saveAndQuit(host);
+    await leaveMatch(host);
     await campaign.resume(host);
     for (const [index, page] of campaign.players.entries()) {
       await expect(grid(page)).toBeVisible();
@@ -1447,8 +1499,8 @@ for (const [scenarioId, width] of [
       await buyNativeBackup(page, peak, rate);
       await showGoal(page);
     }
-    await saveAndQuit(guest);
-    await saveAndQuit(host);
+    await leaveMatch(guest);
+    await leaveMatch(host);
     const world = await campaign.fixture.checkpoint();
     expect(
       world?.grids.every((game) =>
@@ -1555,8 +1607,8 @@ for (const [scenarioId, width] of [
       ).toBeVisible({ timeout: 60000 });
       await page.keyboard.press("Escape");
     }
-    await saveAndQuit(guest);
-    await saveAndQuit(host);
+    await leaveMatch(guest);
+    await leaveMatch(host);
     const latest = await campaign.fixture.checkpoint();
     expect(
       latest?.grids.map(
@@ -1614,9 +1666,9 @@ test("players can leave while saves are unavailable and the last checkpoint rema
   expect(confirmed?.matchId).toBeTruthy();
 
   campaign.fixture.failSaves("unavailable");
-  await saveAndQuit(guest);
+  await leaveMatch(guest);
   await expect(grid(host)).toBeVisible();
-  await saveAndQuit(host);
+  await leaveMatch(host);
   await expect(entry(host)).toBeVisible();
   await expect(entry(guest)).toBeVisible();
   expect(await campaign.fixture.checkpoint()).toEqual(confirmed);

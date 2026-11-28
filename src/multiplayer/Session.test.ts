@@ -224,6 +224,8 @@ function fixture(
     session,
     bridge,
     worker,
+    workerResponse: (data: WorkerResponse) =>
+      worker.onmessage!(new MessageEvent("message", { data })),
     requests,
     posts,
     replicaPosts,
@@ -320,6 +322,162 @@ const savedCampaign = () =>
     seats: campaign.players,
     outcomes: { retired: { outcome: "completed" } },
   }) as unknown as World;
+
+test("first player to claim a logo keeps it until releasing it or leaving", async () => {
+  const f = fixture(true);
+  await f.session.initialize();
+  const pick = (sender: string, logo: "sunburst" | null) =>
+    f.event({
+      kind: "message",
+      sender,
+      payload: { kind: "utility-logo-pick", logo, requestId: "pick-logo" },
+    });
+  pick("spectator", "sunburst");
+  expect(f.session.getSnapshot().utilityLogos).toBeUndefined();
+
+  pick(guest, "sunburst");
+  await f.session.selectUtilityLogo("sunburst");
+  expect(f.session.getSnapshot()).toMatchObject({
+    utilityLogos: { [guest]: "sunburst" },
+    utilityLogoError: "That logo is already taken.",
+  });
+  pick(guest, null);
+  expect(f.session.getSnapshot().utilityLogos).toEqual({});
+  await f.session.selectUtilityLogo("sunburst");
+  pick(guest, "sunburst");
+  expect(f.requests.at(-1)).toMatchObject({
+    kind: "send",
+    to: guest,
+    payload: {
+      kind: "utility-logo-claims",
+      claims: { [host]: "sunburst" },
+      reply: { requestId: "pick-logo", error: "taken" },
+    },
+  });
+
+  await f.session.selectUtilityLogo(null);
+  pick(guest, "sunburst");
+  const lobby = f.session.getSnapshot().lobby;
+  f.event({ kind: "state", state: { ...lobby, connected: [] } });
+  expect(f.session.getSnapshot().utilityLogos).toEqual({ [guest]: "sunburst" });
+  f.event({
+    kind: "state",
+    state: {
+      ...lobby,
+      connected: [],
+      members: lobby.members.filter(({ id }) => id !== guest),
+    },
+  });
+  expect(f.session.getSnapshot().utilityLogos).toEqual({});
+});
+
+test("guests wait for the host to acknowledge their logo before marking Ready", async () => {
+  const f = fixture();
+  await f.session.initialize();
+  const selectedScenario = browse();
+  sendBrowse(f, selectedScenario);
+  const ready = selectionKey(selectedScenario);
+  await f.session.selectUtilityLogo("sunburst");
+  const { utilityLogoRequest: requestId } = f.session.getSnapshot();
+  expect(requestId).toBeTruthy();
+  await expect(f.session.setReady(ready)).rejects.toThrow(
+    "Waiting for the host",
+  );
+  expect(f.requests.at(-1)).toEqual({
+    kind: "send",
+    to: host,
+    payload: { kind: "utility-logo-pick", logo: "sunburst", requestId },
+  });
+  const payload = {
+    kind: "utility-logo-claims",
+    claims: { [guest]: "sunburst" },
+    reply: { requestId: requestId! },
+  } as const;
+  f.event({ kind: "message", sender: "other", payload });
+  expect(f.session.getSnapshot().utilityLogos).toBeUndefined();
+  f.event({
+    kind: "message",
+    sender: host,
+    payload: { ...payload, reply: undefined },
+  });
+  expect(f.session.getSnapshot().utilityLogoRequest).toBe(requestId);
+  f.event({ kind: "message", sender: host, payload });
+  expect(f.session.getSnapshot().utilityLogoRequest).toBeUndefined();
+  await f.session.setReady(ready);
+  await f.session.selectUtilityLogo(null);
+  expect(f.requests.at(-1)).toMatchObject({
+    kind: "member",
+    key: "ready",
+    value: ready,
+  });
+  expect(coopSelection(f.session.getSnapshot()).utilityLogos).toEqual(
+    payload.claims,
+  );
+});
+
+test("the host sends claimed company logos to the game worker", async () => {
+  const f = fixture(true);
+  await f.session.initialize();
+  await f.session.selectUtilityLogo("sunburst");
+  f.event({
+    kind: "message",
+    sender: guest,
+    payload: {
+      kind: "utility-logo-pick",
+      logo: "grid-pylon",
+      requestId: "pick-logo",
+    },
+  });
+  await f.session.start({ spec: COOP_TEST_SPEC });
+  expect(f.posts.find(({ kind }) => kind === "create")).toMatchObject({
+    seats: [
+      { id: host, utilityLogo: "sunburst" },
+      { id: guest, utilityLogo: "grid-pylon" },
+    ],
+  });
+});
+
+test("the host rejects logo edits from an already-ready guest", async () => {
+  const f = fixture(true);
+  await f.session.initialize();
+  const { session } = f;
+  session.publishBrowse({
+    phase: "browsing",
+    card: "NEW_GAME",
+    difficulty: "Employee",
+  });
+  const lobby = session.getSnapshot().lobby;
+  f.event({
+    kind: "state",
+    state: {
+      ...lobby,
+      members: lobby.members.map((member) =>
+        member.id === guest
+          ? { ...member, ready: selectionKey(session.getSnapshot().browse!) }
+          : member,
+      ),
+    },
+  });
+  f.event({
+    kind: "message",
+    sender: guest,
+    payload: {
+      kind: "utility-logo-pick",
+      logo: "sunburst",
+      requestId: "late-pick",
+    },
+  });
+  expect(session.getSnapshot().utilityLogos).toBeUndefined();
+  expect(f.requests.at(-1)).toMatchObject({
+    kind: "send",
+    to: guest,
+    payload: {
+      kind: "utility-logo-claims",
+      claims: {},
+      reply: { requestId: "late-pick", error: "locked" },
+    },
+  });
+});
 
 test("an invite received during startup supersedes an older launch invite", async () => {
   const f = fixture();
@@ -1465,14 +1623,170 @@ test("a worker error after its first view preserves the established match", asyn
   const f = fixture(true);
   await f.session.initialize();
   await f.session.start({ spec: COOP_TEST_SPEC });
-  f.worker.onmessage!({
-    data: { kind: "error", message: "Runtime failed" },
-  } as unknown as MessageEvent<WorkerResponse>);
+  f.workerResponse({ kind: "error", message: "Runtime failed" });
   expect(f.session.getSnapshot().view).toBeDefined();
   expect(f.session.getSnapshot().error).toBe("Runtime failed");
+  const next = f.session.submit({ kind: "ready" });
+  expect(f.posts.at(-1)).toMatchObject({
+    kind: "command",
+    envelope: { sequence: 1 },
+  });
+  f.workerResponse({
+    kind: "views",
+    views: { [host]: view({ lastSequence: 1, receipt: { sequence: 1 } }) },
+  });
+  await next;
   expect(f.worker.terminate).not.toHaveBeenCalled();
   expect(f.requests).not.toContainEqual({ kind: "unlock" });
   f.session.dispose();
+});
+
+test.each([true, false])(
+  "a stopped host settles only recorded commands and preserves the first cause (recorded=%s)",
+  async (recorded) => {
+    const f = fixture(true);
+    try {
+      await f.session.initialize();
+      await f.session.start({ spec: COOP_TEST_SPEC });
+      const pending = f.session
+        .submit({ kind: "rate", value: 0.2 })
+        .catch((error: Error) => error.message);
+      const queued = f.session
+        .submit({ kind: "ready" })
+        .catch((error: Error) => error.message);
+      const receive = f.workerResponse;
+      const receipt = recorded ? { sequence: 1 } : undefined;
+      receive({ kind: "error", message: "Port failed", stopped: { receipt } });
+      f.session.setActivity("menu");
+      jest.advanceTimersByTime(8000);
+      expect(f.posts.filter(({ kind }) => kind === "command")).toHaveLength(1);
+      expect(await pending).toBe(recorded ? undefined : "Port failed");
+      expect(await queued).toBe("Port failed");
+      await expect(f.session.save()).rejects.toThrow("Port failed");
+      // The reducer can advance its sequence and then throw before it records a receipt.
+      const final = view({ revision: 3, lastSequence: 1, receipt });
+      receive({ kind: "views", views: { [host]: final } });
+      receive({
+        kind: "error",
+        message: "Resume the last complete multiplayer save in a new lobby",
+      });
+      expect(f.session.getSnapshot()).toMatchObject({
+        error: "Port failed",
+        pending: false,
+        view: final,
+      });
+      await expect(f.session.submit({ kind: "ready" })).rejects.toThrow(
+        "Port failed",
+      );
+      expect(f.posts.filter(({ kind }) => kind === "command")).toHaveLength(1);
+
+      f.startup("delayed");
+      await f.session.start({ spec: COOP_TEST_SPEC });
+      receive({
+        kind: "views",
+        views: { [host]: view({ epoch: "replacement" }) },
+      });
+      const next = f.session.submit({ kind: "ready" });
+      expect(f.posts.at(-1)).toMatchObject({
+        kind: "command",
+        envelope: { epoch: "replacement", sequence: 1 },
+      });
+      receive({
+        kind: "views",
+        views: {
+          [host]: view({
+            epoch: "replacement",
+            revision: 2,
+            lastSequence: 1,
+            receipt: { sequence: 1 },
+          }),
+        },
+      });
+      await next;
+      expect(f.session.getSnapshot().error).toBeUndefined();
+    } finally {
+      f.session.dispose();
+    }
+  },
+);
+
+test("a terminal safety view settles a host command and awaiting checkpoint if the error did not arrive", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    const original = f.worker.postMessage;
+    f.worker.postMessage = (request) => {
+      if (request.kind !== "checkpoint") original(request);
+    };
+    const saving = f.session.save().catch((error: Error) => error.message);
+    const pending = f.session
+      .submit({ kind: "ready" })
+      .catch((error: Error) => error.message);
+    f.workerResponse({
+      kind: "views",
+      stopped: "Tick failed",
+      views: {
+        [host]: view({
+          revision: 2,
+          lastSequence: 1,
+          receipt: { sequence: 1, error: "Wait for both players" },
+        }),
+      },
+    });
+    expect(await pending).toBe("Wait for both players");
+    expect(await saving).toBe("Tick failed");
+    expect(f.session.getSnapshot()).toMatchObject({
+      error: "Tick failed",
+      pending: false,
+    });
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("a player's rejected command cannot replace the host fault when the final view is lost", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    f.session.command({ kind: "ready" });
+    f.workerResponse({
+      kind: "error",
+      message: "Tick failed",
+      stopped: { receipt: { sequence: 1, error: "Wait for both players" } },
+    });
+    await settle();
+    expect(f.session.getSnapshot()).toMatchObject({
+      error: "Tick failed",
+      pending: false,
+    });
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("the delayed safety view leaves an already dismissed host fault dismissed", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    f.workerResponse({ kind: "error", message: "Tick failed", stopped: {} });
+    expect(f.session.getSnapshot().error).toBe("Tick failed");
+    f.session.dismissError();
+    f.workerResponse({
+      kind: "views",
+      stopped: "Tick failed",
+      views: { [host]: view({ revision: 2 }) },
+    });
+    expect(f.session.getSnapshot().view?.revision).toBe(2);
+    expect(f.session.getSnapshot().error).toBeUndefined();
+    await expect(f.session.submit({ kind: "ready" })).rejects.toThrow(
+      "Tick failed",
+    );
+  } finally {
+    f.session.dispose();
+  }
 });
 
 test("the first online checkpoint must commit before the match opens", async () => {

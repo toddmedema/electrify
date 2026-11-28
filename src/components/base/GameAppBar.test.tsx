@@ -672,7 +672,7 @@ describe("GameAppBar", () => {
     expect(screen.queryByText(/Device save/)).toBeNull();
     expect(screen.queryByText(/Confirmed online save/)).toBeNull();
     expect(screen.queryByText(/required players return/)).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Save & Quit" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Leave" })).toBeVisible();
   });
 
   it.each([false, true])(
@@ -692,7 +692,11 @@ describe("GameAppBar", () => {
       expect(
         screen.queryAllByRole("menuitem", { name: "Saved games" }),
       ).toHaveLength(multiplayer ? 0 : 1);
-      fireEvent.click(screen.getByRole("menuitem", { name: "Save & Quit" }));
+      fireEvent.click(
+        screen.getByRole("menuitem", {
+          name: multiplayer ? "Leave" : "Save & Quit",
+        }),
+      );
       expect(onQuit).toHaveBeenCalledTimes(1);
     },
   );

@@ -238,28 +238,28 @@ it("toggles map names and the construction badge independently", () => {
     quoteKey: "status-only-fixture",
   };
   const { badge } = show(game, facility.tileId!);
-  const city = screen.getByRole("button", {
-    name: "Inspect Valley Electric territory · Winooski",
-  });
+  const cityName = "Inspect Valley Electric territory · Winooski";
+  const city = screen.getByRole("button", { name: cityName });
   // The status layer starts off; names start on.
   expect(badge()).toBeNull();
   expect(within(city).getByText("Winooski")).toBeVisible();
-  expect(within(city).getByText("Valley Electric")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Map layers" }));
   const toggle = screen.getByRole("checkbox", { name: "Facility status" });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
   expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(within(city).getByText("Winooski")).toBeVisible();
   const names = screen.getByRole("checkbox", { name: "Names" });
   fireEvent.click(names);
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();
-  expect(within(city).queryByText("Valley Electric")).not.toBeInTheDocument();
+  expect(city).toHaveAccessibleName(cityName);
   expect(badge()).toHaveAttribute("data-facility-status", "construction");
   fireEvent.click(toggle);
   expect(badge()).toBeNull();
   expect(within(city).queryByText("Winooski")).not.toBeInTheDocument();
-  expect(within(city).queryByText("Valley Electric")).not.toBeInTheDocument();
+  expect(city).toHaveAccessibleName(cityName);
   fireEvent.click(names);
   expect(within(city).getByText("Winooski")).toBeVisible();
-  expect(within(city).getByText("Valley Electric")).toBeVisible();
+  expect(city).toHaveAccessibleName(cityName);
+  expect(badge()).toBeNull();
 });

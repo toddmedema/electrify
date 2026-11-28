@@ -13,6 +13,7 @@ export default function HostConnectionWarning({
   open,
   endReason,
   canContinue = false,
+  rollback = false,
   waiting,
   synchronizing,
   error,
@@ -22,6 +23,7 @@ export default function HostConnectionWarning({
   open: boolean;
   endReason?: "checkpoint" | "roomUnavailable";
   canContinue?: boolean;
+  rollback?: boolean;
   waiting: boolean;
   synchronizing?: boolean;
   error?: string;
@@ -125,6 +127,9 @@ export default function HostConnectionWarning({
               : syncing
                 ? "The game will continue once it has the latest state from the host."
                 : "Reconnect to get back into this match."}
+          {endReason === "checkpoint" &&
+            rollback &&
+            " Progress since the last confirmed save will be lost."}
         </Typography>
       </DialogContent>
       <DialogActions

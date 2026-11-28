@@ -16,12 +16,13 @@ carries trades according to each company's buying and selling policies and
 its available capacity.
 
 Any player can host a new match. The host's device runs the simulation and
-each guest's device follows it. **Leave** returns to the menu. The host's match
-keeps itself, and that same host continues it later. A guest can rejoin while
-the host is still in the match. If the host is gone, the match waits for them.
+each guest's device follows it. **Leave** returns to the menu. The host tries
+one final save before leaving. If it fails, the match continues from the last
+confirmed save. Guests can rejoin from **Load multiplayer save** while the host
+is still in the match. If the host leaves, only that host can continue it.
 
-Private co-op is unranked. Joined players receive the entire world and can keep
-an offline copy after leaving. The host can change or stall the simulation.
+Private co-op is unranked. Joined players receive the entire world. The host
+can change or stall the simulation.
 Google and Steam provide identity to the service. Other players see an opaque
 seat ID and your display name. The service handles room and connection metadata.
 Cloudflare sees relay network metadata including client IPs and traffic volume.

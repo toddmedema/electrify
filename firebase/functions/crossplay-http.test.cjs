@@ -518,7 +518,7 @@ test("only the host of a finished match can reopen its saved campaign for anothe
   );
 });
 
-test("only an original player can upgrade an expired saved campaign to the deployed build", async () => {
+test("only the original host can upgrade an expired saved campaign to the deployed build", async () => {
   const current = `coop-2-${"b".repeat(64)}`;
   const ctx = setup({ campaignRules: { current, published: { [RULES]: 27 } } });
   const host = await ctx.login("host");
@@ -649,6 +649,7 @@ test("an expired campaign stays with the original host", async () => {
   const guestNext = await resume(guest);
   assert.notEqual(guestNext.body.lobby.hostId, active.lobby.selfId);
   assert.equal(guestNext.body.authority.leaseRemainingMs, 0);
+  assert.equal(guestNext.body.authority.hostLeaseOpen, false);
   const next = await resume(host);
   assert.equal(next.body.lobby.hostId, room.lobby.selfId);
   assert.notEqual(next.body.authority.epoch, room.authority.epoch);
@@ -712,6 +713,7 @@ test("an expired guest presence cannot borrow the live host lease", async () => 
   ctx.advance(6000);
   const guestState = await ctx.call("room/state", { roomId }, { token: guest });
   assert.equal(guestState.body.authority.leaseRemainingMs, 0);
+  assert.equal(guestState.body.authority.hostLeaseOpen, true);
   const returned = await ctx.call(
     "room/reconnect",
     { roomId, rules: RULES },

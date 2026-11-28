@@ -41,18 +41,19 @@ function fixture(
     | { kind: "baseline"; to: string; baseline: ReplicaBaseline }
     | { kind: "records"; batch: ReplicaBatch }
   )[] = [];
-  const flush = () => {
+  const flush = jest.fn(() => {
     const batch = host.drain();
     if (batch) events.push({ kind: "records", batch });
-  };
+  });
   const error = jest.fn();
+  const changed = jest.fn();
   const recovery = new ReplicaRecovery(host, "0", {
     now: () => now,
     digest: hash,
     waitForDispatch,
     flush,
     send: (to, baseline) => events.push({ kind: "baseline", to, baseline }),
-    changed: () => {},
+    changed,
     error,
   });
   const progress = (
@@ -80,6 +81,7 @@ function fixture(
     recovery,
     events,
     flush,
+    changed,
     error,
     progress,
     command,
@@ -680,6 +682,44 @@ test("old recovery attempts expire after sixty seconds, permitting a later basel
   expect(worldBlockers(f.host.world)).toEqual([]);
   await settle();
 });
+
+test.each(["baseline", "deferred verification"])(
+  "a digest completion routes a %s publication failure to the recovery owner once",
+  async (path) => {
+    const pending: ((hash: ArrayBuffer) => void)[] = [];
+    const f = fixture(() => new Promise((resolve) => pending.push(resolve)));
+    f.error.mockImplementation(() => f.recovery.stop());
+    f.recovery.baseline("1");
+    const error = new Error("Publication failed");
+    if (path === "baseline") {
+      f.progress(f.host.index, { index: f.host.index, hash: "00".repeat(32) });
+      f.flush.mockImplementationOnce(() => {
+        throw error;
+      });
+    } else {
+      f.progress();
+      for (const time of [1000, 2000]) {
+        f.command("0", { kind: "rate", value: 0.1 + time / 100000 });
+        f.time(time);
+        f.recovery.pulse();
+        f.progress();
+      }
+      f.changed.mockImplementationOnce(() => {
+        throw error;
+      });
+    }
+    pending[0](new Uint8Array(32).fill(1).buffer);
+    await settle();
+    expect(f.error.mock.calls).toEqual([[error]]);
+    const index = f.host.index;
+    for (const finish of pending.slice(1)) finish(new ArrayBuffer(32));
+    await settle();
+    f.time(30000);
+    f.recovery.pulse();
+    expect(f.host.index).toBe(index);
+    expect(f.error).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("a terminal fault discards pending comparisons and digest failures", async () => {
   let reject!: (reason: Error) => void;

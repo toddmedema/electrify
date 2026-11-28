@@ -313,7 +313,7 @@ export default function Lobby({
           )}
           {mode === "waiting" && lobby.campaignLocked && (
             <>
-              <Typography>Waiting for the host.</Typography>
+              {!host && <Typography>Waiting for the host.</Typography>}
               {host &&
               lobby.recoveryAvailable &&
               session.hasOnlineAuthority() ? (

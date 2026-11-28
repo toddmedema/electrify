@@ -92,7 +92,7 @@ export type WorkerResponse =
       error: string;
     }
   | { kind: "summary"; summary: import("../couch/Protocol").CouchSummary }
-  | { kind: "views"; views: Record<string, RoomView> }
+  | { kind: "views"; views: Record<string, RoomView>; stopped?: string }
   | { kind: "keepalive"; matchId: string; epoch: string; revision: number }
   | { kind: "checkpoint"; world: World; requestId?: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; stopped?: Pick<RoomView, "receipt"> };

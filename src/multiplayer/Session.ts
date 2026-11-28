@@ -1,4 +1,12 @@
 import manifest from "../data/RunCompatibility.json";
+import {
+  claimedUtilityLogo,
+  isUtilityLogo,
+  updateUtilityLogoClaim,
+  validUtilityLogoClaims,
+  type UtilityLogoClaims,
+  type UtilityLogoId,
+} from "../data/UtilityLogos";
 import type {
   Command,
   CommandEnvelope,
@@ -15,6 +23,7 @@ import type {
   SessionServices,
   PendingCampaign,
   SharedSaveLibrary,
+  UtilityLogoReply,
   WireMessage,
 } from "./SessionTransport";
 import type { ReplicaBaseline } from "./Replication";
@@ -111,6 +120,11 @@ export const CONNECTION_LOST = "Connection to the host was interrupted.";
  * refused command. Native lobby errors come only from its connection failures. */
 export const isConnectionLoss = (error?: string, lobbyError?: string) =>
   error === CONNECTION_LOST || (!error && !!lobbyError);
+const UTILITY_LOGO_TAKEN = "That logo is already taken.";
+const UTILITY_LOGO_LOCKED =
+  "Your logo is locked while you're ready or starting.";
+const UTILITY_LOGO_TIMEOUT_MS = 6000;
+
 export interface SessionState {
   lobby: LobbyState;
   view?: RoomView;
@@ -128,6 +142,9 @@ export interface SessionState {
   /** Validated, detached scenario; never written into the installed library. */
   scenarioSnapshot?: ScenarioType;
   pendingCampaign?: PendingCampaign;
+  utilityLogos?: UtilityLogoClaims;
+  utilityLogoError?: string;
+  utilityLogoRequest?: string;
   /** The host's multiplayer saves, loaded when it opens a lobby. */
   library?: SharedSaveLibrary;
   loadingSaves: boolean;
@@ -193,13 +210,14 @@ export class MultiplayerSession {
   private startupCleanup: Promise<unknown> = Promise.resolve();
   private saveRequests = new Map<
     string,
-    { resolve: () => void; reject: (error: Error) => void }
+    { resolve: () => void; reject: (error: Error) => void; writing?: boolean }
   >();
   private saving: Promise<unknown> = Promise.resolve();
   private browseSession?: string;
   private browseRevision = 0;
   private publishedSelection?: string;
   private browseTimer?: ReturnType<typeof setTimeout>;
+  private utilityLogoTimer?: ReturnType<typeof setTimeout>;
   private lastBrowseSend = 0;
   private browsePeers = new Set<string>();
   private outboundScenario = new Map<string, string>();
@@ -266,6 +284,7 @@ export class MultiplayerSession {
     this.timer = setInterval(() => {
       // A Steam invitation can arrive while another lobby operation is awaiting IPC.
       deliverInvite();
+      if (this.worker && this.replicaStopped) return;
       if (this.worker) this.relayAuthority();
       else if (
         this.state.lobby.hostId &&
@@ -309,6 +328,14 @@ export class MultiplayerSession {
   private event(event: Exclude<SessionEvent, { kind: "invite" }>) {
     if (event.kind === "state") {
       const { hostId, lobbyId, members } = event.state;
+      const previousLobby = this.state.lobby;
+      const brandingChanged =
+        lobbyId !== previousLobby.lobbyId ||
+        hostId !== previousLobby.hostId ||
+        (!!event.state.authorityEpoch &&
+          this.lastHost &&
+          this.lastHost.room === lobbyId &&
+          this.lastHost.epoch !== event.state.authorityEpoch);
       // Steam can publish the old roster as it closes each peer connection.
       if (lobbyId && lobbyId === this.departingLobbyId) return;
       // Before a match, a lobby without its host has nobody left to choose or start a game.
@@ -379,7 +406,22 @@ export class MultiplayerSession {
         this.services.authority?.()?.epoch === authorityEpoch
           ? { confirmedRevision }
           : this.state.checkpointRecovery;
-      this.update({ lobby: event.state, checkpointRecovery });
+      const oldClaims = brandingChanged ? undefined : this.state.utilityLogos;
+      const memberIds = new Set(members.map(({ id }) => id));
+      const remaining = Object.entries(oldClaims ?? {}).filter(([id]) =>
+        memberIds.has(id),
+      );
+      const removedClaim =
+        remaining.length !== Object.keys(oldClaims ?? {}).length;
+      this.update({
+        lobby: event.state,
+        checkpointRecovery,
+        utilityLogos: removedClaim ? Object.fromEntries(remaining) : oldClaims,
+        ...(brandingChanged && {
+          utilityLogoError: undefined,
+          utilityLogoRequest: undefined,
+        }),
+      });
       if (this.worker) this.relayAuthority();
       if (this.isHost()) {
         // A friend who just joined lands on the page the host is showing, straight away.
@@ -393,7 +435,9 @@ export class MultiplayerSession {
         if (joined.length) {
           this.sendBrowse(joined);
           this.sendCampaign(joined);
+          if (!removedClaim) this.sendUtilityLogoClaims(joined);
         }
+        if (removedClaim) this.sendUtilityLogoClaims(event.state.connected);
       }
       if (this.worker) {
         const now = new Set(event.state.connected);
@@ -447,6 +491,46 @@ export class MultiplayerSession {
         )
       )
         return;
+      if (event.payload.kind === "utility-logo-pick") {
+        if (
+          this.isHost() &&
+          typeof event.payload.requestId === "string" &&
+          /^[a-zA-Z0-9-]{1,64}$/.test(event.payload.requestId)
+        )
+          this.claimUtilityLogo(
+            event.sender,
+            event.payload.logo,
+            event.payload.requestId,
+          );
+        return;
+      }
+      if (event.payload.kind === "utility-logo-claims") {
+        if (
+          !this.isHost() &&
+          !this.closing &&
+          !!this.state.lobby.lobbyId &&
+          event.sender === this.state.lobby.hostId &&
+          validUtilityLogoClaims(event.payload.claims)
+        ) {
+          const { claims, reply } = event.payload;
+          const acknowledged =
+            reply && reply.requestId === this.state.utilityLogoRequest;
+          if (acknowledged) clearTimeout(this.utilityLogoTimer);
+          this.update({
+            utilityLogos: claims,
+            ...(acknowledged && {
+              utilityLogoRequest: undefined,
+              utilityLogoError:
+                reply.error === "taken"
+                  ? UTILITY_LOGO_TAKEN
+                  : reply.error === "locked"
+                    ? UTILITY_LOGO_LOCKED
+                    : undefined,
+            }),
+          });
+        }
+        return;
+      }
       if (
         this.worker &&
         this.state.lobby.connected.includes(event.sender) &&
@@ -636,6 +720,7 @@ export class MultiplayerSession {
     let completed:
       { resolve: () => void; reject: (error: Error) => void } | undefined;
     if (
+      !terminalError &&
       this.pending &&
       (view.lastSequence >= this.pending.sequence ||
         view.receipt?.sequence === this.pending.sequence)
@@ -644,15 +729,7 @@ export class MultiplayerSession {
       this.completion = undefined;
       this.pending = undefined;
     }
-    if (terminalError) {
-      // The final projection can acknowledge work recorded before the fault. Everything else
-      // must settle without resending into a terminal stream.
-      this.completion?.reject(new Error(terminalError));
-      this.queued.forEach((queued) => queued.reject(new Error(terminalError)));
-      this.completion = undefined;
-      this.pending = undefined;
-      this.queued = [];
-    }
+    if (terminalError) this.settleStoppedCommands(terminalError, view.receipt);
     const newReceipt =
       view.receipt && view.receipt.sequence > this.receiptSequence;
     if (newReceipt) this.receiptSequence = view.receipt!.sequence;
@@ -670,14 +747,14 @@ export class MultiplayerSession {
       waitingForHost: false,
       busy: false,
       pending: !!this.pending,
-      error:
-        terminalError ??
-        (newReceipt &&
-        (view.receipt?.error || acknowledged?.kind !== "activity")
+      error: terminalError
+        ? this.state.error
+        : newReceipt &&
+            (view.receipt?.error || acknowledged?.kind !== "activity")
           ? view.receipt?.error
           : this.state.error === CONNECTION_LOST
             ? undefined
-            : this.state.error),
+            : this.state.error,
     });
     this.flushActivity();
     this.flushQueued();
@@ -685,6 +762,26 @@ export class MultiplayerSession {
       if (view.receipt?.error) completed.reject(new Error(view.receipt.error));
       else completed.resolve();
     }
+  }
+  private settleStoppedCommands(cause: string, receipt?: RoomView["receipt"]) {
+    // A reducer can advance the sequence and then throw before recording its outcome.
+    if (receipt && receipt.sequence === this.pending?.sequence) {
+      if (receipt.error) this.completion?.reject(new Error(receipt.error));
+      else this.completion?.resolve();
+    } else this.completion?.reject(new Error(cause));
+    this.queued.forEach((queued) => queued.reject(new Error(cause)));
+    this.completion = undefined;
+    this.pending = undefined;
+    this.queued = [];
+  }
+  private stopHost(message: string, receipt?: RoomView["receipt"]) {
+    if (this.replicaStopped) return;
+    this.replicaStopped = message;
+    this.settleStoppedCommands(message, receipt);
+    this.saveRequests.forEach((request) => {
+      if (!request.writing) request.reject(new Error(message));
+    });
+    this.update({ error: message, busy: false, pending: false });
   }
   private flushQueued() {
     while (
@@ -903,7 +1000,7 @@ export class MultiplayerSession {
     );
   }
   private sendMembership() {
-    if (!this.worker || !this.state.view) return;
+    if (!this.worker || !this.state.view || this.replicaStopped) return;
     this.post({
       kind: "replica-peers",
       connected: [...this.state.lobby.connected],
@@ -1055,11 +1152,20 @@ export class MultiplayerSession {
       });
   }
   command(command: Command) {
-    void this.submit(command).catch((error) =>
+    const generation = this.startGeneration;
+    const epoch = this.state.view?.epoch;
+    const stopped = this.replicaStopped;
+    void this.submit(command).catch((error) => {
+      if (
+        generation !== this.startGeneration ||
+        epoch !== this.state.view?.epoch ||
+        stopped !== this.replicaStopped
+      )
+        return;
       this.update({
         error: crossplayFailure(error, "Could not send that command."),
-      }),
-    );
+      });
+    });
   }
   submit(command: Command): Promise<void> {
     if (command.kind === "action" && command.name === "buildFacility") {
@@ -1143,6 +1249,9 @@ export class MultiplayerSession {
       busy: true,
       entryOperation: "create",
       error: undefined,
+      utilityLogos: undefined,
+      utilityLogoError: undefined,
+      utilityLogoRequest: undefined,
       pendingCampaign: undefined,
     });
     try {
@@ -1166,6 +1275,9 @@ export class MultiplayerSession {
       busy: true,
       entryOperation: "join",
       error: undefined,
+      utilityLogos: undefined,
+      utilityLogoError: undefined,
+      utilityLogoRequest: undefined,
       pendingCampaign: undefined,
       browse: undefined,
       scenarioSnapshot: undefined,
@@ -1223,23 +1335,27 @@ export class MultiplayerSession {
   hasOnlineAuthority() {
     return !!this.services.authority?.();
   }
-  canLeaveInterruption() {
-    const { lobby, view, checkpointRecovery } = this.state;
-    const hostAway =
+  isWaitingForHostToResume() {
+    const { lobby, view } = this.state;
+    return (
       !!view &&
       !this.isHost() &&
       !!lobby.campaignLocked &&
-      lobby.hostLeaseOpen === false;
+      lobby.hostLeaseOpen === false
+    );
+  }
+  canLeaveInterruption() {
+    const { lobby, view, checkpointRecovery } = this.state;
     return (
       !!checkpointRecovery ||
-      hostAway ||
+      this.isWaitingForHostToResume() ||
       (!this.worker &&
         !this.isHost() &&
         (view ? !this.hostedView : !!lobby.selfId && !!lobby.hostId))
     );
   }
   hasStoppedReplica() {
-    return !!this.replicaStopped;
+    return !this.worker && !!this.replicaStopped;
   }
   canRecover() {
     const { campaignLocked, recoveryAvailable, members, requiredPlayers } =
@@ -1485,7 +1601,13 @@ export class MultiplayerSession {
         ? recovery
           ? world.seats
           : resumeSeats(campaign!, members)
-        : members.map(({ id, name }) => ({ id, name }));
+        : members.map(({ id, name }) => {
+            const utilityLogo = claimedUtilityLogo(
+              this.state.utilityLogos ?? {},
+              id,
+            );
+            return { id, name, ...(utilityLogo && { utilityLogo }) };
+          });
       const requiredSeats = seats.filter(
         (_, index) => !world?.outcomes?.[world.seats[index].id],
       );
@@ -1521,6 +1643,7 @@ export class MultiplayerSession {
       }
       const epoch = onlineAuthority?.epoch ?? crypto.randomUUID();
       this.worker = worker;
+      this.replicaStopped = undefined;
       this.relayAuthority();
       let checkpointReady = !this.onlineCampaigns;
       let initialCheckpoint = !checkpointReady;
@@ -1530,7 +1653,10 @@ export class MultiplayerSession {
         if (!current() || this.worker !== worker) return;
         if (data.kind === "error") {
           if (!receivedView) rollback(data.message);
-          else this.update({ error: data.message, busy: false });
+          else if (data.stopped)
+            this.stopHost(data.message, data.stopped.receipt);
+          else if (!this.replicaStopped)
+            this.update({ error: data.message, busy: false });
           return;
         }
         if (data.kind === "checkpoint") {
@@ -1571,14 +1697,15 @@ export class MultiplayerSession {
               });
             },
             (error) => {
-              if (!current() || !first) return;
-              rollback(
-                `Multiplayer save failed: ${crossplayFailure(error, "The save did not finish.")}`,
-              );
+              if (!current() || this.replicaStopped) return;
+              const message = `Multiplayer save failed: ${crossplayFailure(error, "The save did not finish.")}`;
+              if (first) rollback(message);
+              else if (!this.closing) this.update({ error: message });
             },
           );
           if (data.requestId) {
             const request = this.saveRequests.get(data.requestId);
+            if (request) request.writing = true;
             void this.saving.then(
               () => request?.resolve(),
               (error) => request?.reject(error),
@@ -1628,6 +1755,10 @@ export class MultiplayerSession {
           return;
         }
         if (data.kind !== "views") return;
+        if (data.stopped && !receivedView) {
+          rollback(data.stopped);
+          return;
+        }
         const view = data.views[this.state.lobby.selfId!];
         if (view) {
           view.disconnected = view.grids
@@ -1640,9 +1771,10 @@ export class MultiplayerSession {
             .map((grid) => grid.seat.id);
           if (checkpointReady) {
             receivedView = true;
+            if (data.stopped) this.stopHost(data.stopped, view.receipt);
             this.acceptView(view);
           } else initialView = view;
-          if (current() && this.worker === worker)
+          if (current() && this.worker === worker && !this.replicaStopped)
             this.post({
               kind: "replica-peers",
               connected: [...this.state.lobby.connected],
@@ -1655,9 +1787,10 @@ export class MultiplayerSession {
       };
       this.worker.onerror = () => {
         if (!current() || this.worker !== worker) return;
+        if (this.replicaStopped) return;
         const error = "The match stopped. Continue it from the menu.";
         if (!receivedView) rollback(error);
-        else this.update({ busy: false, error });
+        else this.stopHost(error);
       };
       this.matchSpec = world
         ? world.spec
@@ -1690,6 +1823,8 @@ export class MultiplayerSession {
     }
   }
   async save(pause = false, keepOpen = false, suspended = keepOpen) {
+    if (this.worker && this.replicaStopped)
+      throw new Error(this.replicaStopped);
     if (suspended) {
       // Unsent pre-sleep readiness cannot count as fresh consent after the safety checkpoint.
       // Already sent envelopes keep their sequence/receipt identity and precede the checkpoint.
@@ -1764,6 +1899,7 @@ export class MultiplayerSession {
     }
   }
   private clearLobbySelection() {
+    clearTimeout(this.utilityLogoTimer);
     clearTimeout(this.browseTimer);
     this.browseTimer = undefined;
     this.browseSession = undefined;
@@ -1805,8 +1941,7 @@ export class MultiplayerSession {
     try {
       await this.request({ kind: "leave" });
     } catch {
-      // Best effort: the local match has ended and its save is written. Native create and join
-      // leave any stale lobby first, so this is cleaned up when the next match starts.
+      // The local match has ended. Native create and join clear any stale lobby.
     } finally {
       // Forget the departed lobby before reopening, so a late host update cannot revive it.
       this.clearLobbySelection();
@@ -1815,6 +1950,9 @@ export class MultiplayerSession {
         browse: undefined,
         scenarioSnapshot: undefined,
         pendingCampaign: undefined,
+        utilityLogos: undefined,
+        utilityLogoError: undefined,
+        utilityLogoRequest: undefined,
         library: undefined,
         loadingSaves: false,
         lobby: {
@@ -1850,6 +1988,117 @@ export class MultiplayerSession {
   private isHost() {
     const { lobbyId, hostId, selfId } = this.state.lobby;
     return !!lobbyId && !!hostId && hostId === selfId;
+  }
+  private canPickUtilityLogo() {
+    return (
+      !!this.state.lobby.lobbyId &&
+      this.authorityIsCurrent() &&
+      !this.state.busy &&
+      !this.state.view &&
+      !this.state.pendingCampaign &&
+      this.state.browse?.phase !== "playing" &&
+      !this.closing
+    );
+  }
+  async selectUtilityLogo(logo: UtilityLogoId | null) {
+    if (!this.canPickUtilityLogo()) return;
+    const { hostId, selfId } = this.state.lobby;
+    if (!hostId || !selfId) return;
+    if (this.isHost()) {
+      this.claimUtilityLogo(selfId, logo);
+      return;
+    }
+    const { browse, lobby, utilityLogoRequest } = this.state;
+    if (
+      utilityLogoRequest ||
+      (browse &&
+        lobby.members.find(({ id }) => id === selfId)?.ready ===
+          selectionKey(browse))
+    )
+      return;
+    const requestId = crypto.randomUUID();
+    this.update({ utilityLogoRequest: requestId, utilityLogoError: undefined });
+    const failed = () => {
+      if (this.state.utilityLogoRequest === requestId)
+        this.update({
+          utilityLogoRequest: undefined,
+          utilityLogoError: "Could not choose a logo. Try again.",
+        });
+    };
+    const timer = setTimeout(failed, UTILITY_LOGO_TIMEOUT_MS);
+    this.utilityLogoTimer = timer;
+    try {
+      await this.request({
+        kind: "send",
+        to: hostId,
+        payload: { kind: "utility-logo-pick", logo, requestId },
+      });
+    } catch {
+      clearTimeout(timer);
+      failed();
+    }
+  }
+  private claimUtilityLogo(
+    id: string,
+    logo: UtilityLogoId | null,
+    requestId?: string,
+  ) {
+    const { lobby, browse } = this.state;
+    const member = lobby.members.find((member) => member.id === id);
+    const remote = id !== lobby.selfId;
+    if (
+      !member ||
+      (remote && !lobby.connected.includes(id)) ||
+      (logo !== null && !isUtilityLogo(logo))
+    )
+      return;
+    if (
+      !this.canPickUtilityLogo() ||
+      (remote && browse && member.ready === selectionKey(browse))
+    ) {
+      if (requestId)
+        this.sendUtilityLogoClaims([id], { id, requestId, error: "locked" });
+      return;
+    }
+    const claims = updateUtilityLogoClaim(
+      this.state.utilityLogos ?? {},
+      id,
+      logo,
+    );
+    if (!claims) {
+      if (requestId)
+        this.sendUtilityLogoClaims([id], { id, requestId, error: "taken" });
+      else this.update({ utilityLogoError: UTILITY_LOGO_TAKEN });
+      return;
+    }
+    this.update({ utilityLogos: claims, utilityLogoError: undefined });
+    this.sendUtilityLogoClaims(
+      lobby.connected,
+      requestId ? { id, requestId } : undefined,
+    );
+  }
+  private sendUtilityLogoClaims(
+    recipients: string[],
+    response?: UtilityLogoReply & { id: string },
+  ) {
+    const { utilityLogos } = this.state;
+    if (!this.isHost() || (!response && (this.worker || !utilityLogos))) return;
+    for (const id of recipients) {
+      if (id === this.state.lobby.selfId) continue;
+      const reply =
+        id === response?.id
+          ? { requestId: response.requestId, error: response.error }
+          : undefined;
+      void this.request({
+        kind: "send",
+        to: id,
+        payload: {
+          kind: "utility-logo-claims",
+          claims: utilityLogos ?? {},
+          ...(reply && { reply }),
+        },
+      }).catch(() => {});
+    }
   }
   /**
    * The host mirrors what it is looking at. Changes coalesce to the view rate; an unchanged
@@ -2028,6 +2277,8 @@ export class MultiplayerSession {
   }
   /** Marks Ready for exactly this selection; any later change by the host clears it. */
   async setReady(key: string) {
+    if (key && this.state.utilityLogoRequest)
+      throw new Error("Waiting for the host to confirm your logo.");
     const browse = this.state.browse;
     if (
       key &&
@@ -2098,6 +2349,7 @@ export class MultiplayerSession {
     this.receivedScenario = undefined;
     this.outboundScenario.clear();
     clearTimeout(this.browseTimer);
+    clearTimeout(this.utilityLogoTimer);
     this.lifecycle++;
     this.campaignGeneration++;
     this.stopEvents?.();

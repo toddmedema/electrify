@@ -376,6 +376,7 @@ export default function MultiplayerRoot() {
           syncCoop();
         });
       },
+      pickUtilityLogo: (logo) => void session.selectUtilityLogo(logo),
       ready: (ready) => {
         const browse = session.getSnapshot().browse;
         void session
@@ -480,13 +481,11 @@ export default function MultiplayerRoot() {
   const connectionError = isConnectionLoss(state.error, state.lobby.error);
   const guestConnectionLost =
     canLeaveInterruption && connectionError && (hasView || (!!coop && !open));
-  const hostAway =
-    hasView &&
-    !host &&
-    !!state.lobby.campaignLocked &&
-    state.lobby.hostLeaseOpen === false;
+  const confirmedRevision =
+    state.checkpointRecovery?.confirmedRevision ??
+    state.lobby.confirmedRevision;
   const endReason =
-    state.checkpointRecovery || hostAway
+    state.checkpointRecovery || session.isWaitingForHostToResume()
       ? "checkpoint"
       : hasView && guestConnectionLost && !lobbyId
         ? "roomUnavailable"
@@ -596,6 +595,10 @@ export default function MultiplayerRoot() {
         open={interrupted && !appDialogOpen}
         endReason={endReason}
         canContinue={host}
+        rollback={
+          confirmedRevision !== undefined &&
+          (state.view?.revision ?? 0) > confirmedRevision
+        }
         waiting={state.waitingForHost}
         synchronizing={state.synchronizing}
         error={state.error || state.lobby.error}
