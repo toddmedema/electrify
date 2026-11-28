@@ -455,6 +455,7 @@ export async function dragFleetRowAbove(
   handle: Locator,
   target: Locator,
   dropOffsetY = 0,
+  onLift?: () => Promise<void>,
 ) {
   // Centering the source in a short pane can scroll the target under its header.
   await handle.evaluate((element) =>
@@ -488,6 +489,7 @@ export async function dragFleetRowAbove(
       touchPoints: [{ x, y }],
     });
     await expect(row).toHaveClass(/dragging/);
+    await onLift?.();
     for (let step = 1; step <= 10; step++) {
       await session.send("Input.dispatchTouchEvent", {
         type: "touchMove",
@@ -504,6 +506,7 @@ export async function dragFleetRowAbove(
     await page.mouse.down();
     await page.mouse.move(x, y - 8, { steps: 2 });
     await expect(row).toHaveClass(/dragging/);
+    await onLift?.();
     await page.mouse.move(x, destination, { steps: 10 });
     await page.mouse.up();
   }

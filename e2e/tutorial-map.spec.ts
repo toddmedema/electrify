@@ -6,7 +6,11 @@ import {
   tutorialCoal,
   tutorialMap,
 } from "./tutorial-fixture";
-import { dragCoalAbovePumpedHydro, dragFleetRowAbove } from "./layout";
+import {
+  dragCoalAbovePumpedHydro,
+  dragFleetRowAbove,
+  openFleet,
+} from "./layout";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
 const goal = (page: Page, text: string, timeout?: number) =>
@@ -516,4 +520,44 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Install for later" }),
   ).toHaveCount(0);
+});
+
+test("a running solo clock pauses while dragging a trade and resumes at its previous speed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=116");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const fleet = await openFleet(page);
+  const rows = fleet
+    .getByRole("list", { name: "Trade dispatch order" })
+    .getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const id = (await rows.last().getAttribute("data-rfd-draggable-id"))!;
+  const dragged = rows.and(page.locator(`[data-rfd-draggable-id="${id}"]`));
+  const speed = page.getByRole("button", { name: "normal speed", exact: true });
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  const clock = page.locator("#appbar [data-game-minute]");
+  const minute = async () =>
+    Number(await clock.getAttribute("data-game-minute"));
+  const start = await minute();
+  await speed.click();
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(minute).toBeGreaterThan(start);
+  let pausedAt: number;
+  await dragFleetRowAbove(
+    page,
+    dragged,
+    dragged.getByRole("button"),
+    rows.first().getByRole("button"),
+    -8,
+    async () => {
+      await expect(pause).toHaveAttribute("aria-pressed", "true");
+      pausedAt = await minute();
+    },
+  );
+  await expect(rows.first()).toHaveAttribute("data-rfd-draggable-id", id);
+  await expect(dragged).not.toHaveClass(/dragging/);
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(minute).toBeGreaterThan(pausedAt!);
 });
