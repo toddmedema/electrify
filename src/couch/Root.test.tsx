@@ -229,6 +229,64 @@ async function confirmLocalGame() {
   await act(async () => confirm());
 }
 
+it("keeps the worker cause in session recovery after a seat is lost", async () => {
+  await loadSimData("SF");
+  const { worker } = mockCouchWorker();
+  const next = mockCouchWorker();
+  jest
+    .mocked(createMultiplayerWorker)
+    .mockReturnValueOnce(worker as unknown as Worker)
+    .mockReturnValueOnce(next.worker as unknown as Worker);
+  const originalCrypto = Object.getOwnPropertyDescriptor(window, "crypto");
+  Object.defineProperty(window, "crypto", {
+    configurable: true,
+    value: { randomUUID },
+  });
+  const view = await mount();
+  try {
+    await confirmLocalGame();
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "layout" }),
+      ),
+    );
+    const cause = "Worker publication failed";
+    act(() =>
+      worker.onmessage!(
+        new MessageEvent("message", {
+          data: { kind: "error", message: cause, stopped: {} },
+        }),
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(cause);
+    act(() =>
+      emit({
+        kind: "seat-lost",
+        seatId: "local-p1",
+        generation: 1,
+        reason: "Seat disconnected",
+      }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(cause);
+    expect(screen.getByRole("button", { name: /Restore/ })).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Return to local saved games" }),
+    );
+    await screen.findByRole("button", { name: "Choose a game" });
+    await confirmLocalGame();
+    await waitFor(() =>
+      expect(
+        request.mock.calls.filter(([input]) => input.kind === "open"),
+      ).toHaveLength(2),
+    );
+    expect(screen.queryByText(cause, { exact: false })).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    if (originalCrypto) Object.defineProperty(window, "crypto", originalCrypto);
+    else Reflect.deleteProperty(window, "crypto");
+  }
+});
+
 it.each(["open", "layout"])(
   "restarts the opening music after native %s fails without reviving the old session",
   async (operation) => {

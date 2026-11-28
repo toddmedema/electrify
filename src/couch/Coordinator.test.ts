@@ -3,6 +3,7 @@ import cloneDeep from "lodash.clonedeep";
 import { loadSimData } from "../testing/SimData";
 import { summarizeTimeline } from "../helpers/DateTime";
 import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
+import { SAVE_TIMEOUT_MS } from "../multiplayer/Timing";
 import {
   applyCommand,
   checkpointWorld,
@@ -93,8 +94,10 @@ function fixture(
       }
     },
   };
+  const onError = jest.fn();
   const coordinator = new CouchCoordinator(worker as unknown as Worker, {
     persist,
+    onError,
     onSeatLost,
     onAccountView,
     onMenu,
@@ -128,6 +131,7 @@ function fixture(
     publish,
     messages,
     persist,
+    onError,
     onSeatLost,
     onAccountView,
     onMenu,
@@ -553,6 +557,57 @@ it("keeps the live match retryable after a failed local save", async () => {
     f.dispose();
   }
 });
+
+it.each([
+  ["success", "saved"],
+  ["failure", "Disk full"],
+  ["timeout", "The local save did not finish"],
+] as const)(
+  "keeps the first worker fault while a pending checkpoint settles by %s",
+  async (outcome, expected) => {
+    let finish!: () => void;
+    let fail!: (error: Error) => void;
+    const write = new Promise<void>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    const f = fixture(jest.fn().mockReturnValue(write));
+    try {
+      if (outcome === "timeout") {
+        const post = f.worker.postMessage.bind(f.worker);
+        jest.spyOn(f.worker, "postMessage").mockImplementation((message) => {
+          if (message.kind !== "checkpoint") post(message);
+        });
+      }
+      const result = f.coordinator.save(true).then(
+        () => "saved",
+        (error: Error) => error.message,
+      );
+      const cause = "Worker publication failed";
+      f.emit({ kind: "error", message: cause, stopped: {} });
+      if (outcome === "success") finish();
+      if (outcome === "failure") fail(new Error("Disk full"));
+      if (outcome === "timeout") jest.advanceTimersByTime(SAVE_TIMEOUT_MS);
+      expect(await result).toBe(expected);
+      expect(f.coordinator.getSnapshot().lastSavedAt !== undefined).toBe(
+        outcome === "success",
+      );
+      expect(f.coordinator.getSnapshot()).toMatchObject({
+        saving: false,
+        closing: outcome === "success",
+        phase: "faulted",
+        error: cause,
+      });
+      f.coordinator.requireReady("Controller reconnected");
+      f.worker.onerror?.();
+      jest.advanceTimersByTime(SAVE_TIMEOUT_MS * 2);
+      expect(f.coordinator.getSnapshot().error).toBe(cause);
+      expect(f.onError.mock.calls).toEqual([[cause]]);
+    } finally {
+      f.dispose();
+    }
+  },
+);
 
 it("does not reset readiness or flood the worker for unchanged blocker samples", async () => {
   const f = fixture();

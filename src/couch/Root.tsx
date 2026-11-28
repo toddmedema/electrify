@@ -142,7 +142,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     (state) => state.settings.screenEdgePadding,
   );
   const [controlsController, setControlsController] = useState<string>();
-  const [sessionFault, setSessionFault] = useState(false);
+  const [sessionFaultMessage, setSessionFaultMessage] = useState<string>();
+  const sessionFault = sessionFaultMessage !== undefined;
   const globalRequest = useRef<{
     kind: "leave" | "settings" | "text" | "menu" | "manual";
     seatId: string;
@@ -501,7 +502,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setCommonGame(undefined);
     setRecovery([]);
     setInvalidLayout(false);
-    setSessionFault(false);
+    setSessionFaultMessage(undefined);
     setSettingsOwner(undefined);
     setMenuOwner(undefined);
     setManualOwner(undefined);
@@ -917,6 +918,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const generation = ++starts.current;
     setError("");
+    setSessionFaultMessage(undefined);
     try {
       const [{ CouchCoordinator }, { createMultiplayerWorker }] =
         await Promise.all([
@@ -973,7 +975,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         onError: (message: string) => {
           setError(message);
           if (coordinator.current?.getSnapshot().phase === "faulted")
-            setSessionFault(true);
+            setSessionFaultMessage(message);
         },
         /** Recover active companies once each; retired companies no longer hold up their partners. */
         onSeatLost: (seatId) => {
@@ -1718,8 +1720,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         <DialogContent>
           {sessionFault && (
             <Typography role="alert">
-              {error} Resume a complete saved checkpoint; progress after the
-              last local save may be lost.
+              {sessionFaultMessage} Resume a complete saved checkpoint; progress
+              after the last local save may be lost.
             </Typography>
           )}
           {invalidLayout && (
