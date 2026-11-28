@@ -4,7 +4,10 @@ import manifest from "../data/RunCompatibility.json";
 import { TICK_MS } from "../Constants";
 import type { SpeedType } from "../Types";
 import type { World } from "../multiplayer/Types";
-import type { WorkerRequest } from "../multiplayer/WorkerProtocol";
+import type {
+  WorkerRequest,
+  WorkerResponse,
+} from "../multiplayer/WorkerProtocol";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
 jest.mock("../data/Economy", () => ({
@@ -459,6 +462,216 @@ test("a command that throws mid-match stops the shared clock for everyone and re
     globalThis.fetch = previousFetch;
     jest.useRealTimers();
   }
+});
+
+describe("host publication failures", () => {
+  const scope = globalThis as unknown as Worker;
+  const previousMessage = scope.onmessage;
+  const send = async (data: WorkerRequest) =>
+    scope.onmessage!({ data } as MessageEvent<WorkerRequest>);
+  let delivered: WorkerResponse[];
+  let beforeDelivery: jest.Mock<void, [WorkerResponse]>;
+  const authority = () => ({
+    epoch: "epoch",
+    wallDeadline: Date.now() + 5000,
+    monotonicDeadline: performance.timeOrigin + performance.now() + 5000,
+  });
+  const start = async (online = false) => {
+    const seats = [{ id: "host", name: "Host" }];
+    const { createWorld, stepWorld, roomView } = jest.requireMock(
+      "../multiplayer/World",
+    );
+    createWorld.mockReturnValue({
+      matchId: "match",
+      epoch: "epoch",
+      revision: 0,
+      speed: "SLOW",
+      paused: false,
+      outcomes: {},
+      ready: [],
+      seats,
+    });
+    stepWorld.mockImplementation((world: World) => {
+      if (!world.paused) world.revision++;
+    });
+    roomView.mockImplementation((world: World) => ({
+      speed: world.speed,
+      reason: world.reason,
+    }));
+    require("./Multiplayer.worker");
+    if (online) {
+      Object.defineProperty(performance, "timeOrigin", {
+        configurable: true,
+        value: Date.now(),
+      });
+      await send({ kind: "heartbeat", authority: authority() });
+    }
+    await send({
+      kind: "create",
+      hostSeat: "host",
+      online,
+      matchId: "match",
+      epoch: "epoch",
+      spec: { scenarioId: 101, difficulty: "Employee" },
+      seats,
+    });
+    expect(delivered.map((event) => event.kind)).toEqual([
+      "views",
+      "checkpoint",
+    ]);
+    delivered.length = 0;
+  };
+  const failNext = (kind: "records" | "views") => {
+    beforeDelivery.mockImplementation((event) => {
+      if (event.kind !== kind) return;
+      beforeDelivery.mockReset();
+      throw new Error("Port failed");
+    });
+  };
+  const expectStopped = () => {
+    expect(delivered.filter((event) => event.kind === "error")).toEqual([
+      { kind: "error", message: "Port failed" },
+    ]);
+    expect(delivered.filter((event) => event.kind === "views")).toMatchObject([
+      {
+        views: {
+          host: {
+            speed: "PAUSED",
+            reason: expect.stringMatching(/simulation stopped/),
+          },
+        },
+      },
+    ]);
+    const deliveredCount = delivered.length;
+    jest.advanceTimersByTime(11000);
+    expect(delivered).toHaveLength(deliveredCount);
+  };
+  beforeEach(() => {
+    jest.useFakeTimers();
+    delivered = [];
+    beforeDelivery = jest.fn();
+    jest
+      .spyOn(scope, "postMessage")
+      .mockImplementation((event: WorkerResponse) => {
+        beforeDelivery(event);
+        delivered.push(event);
+      });
+  });
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.restoreAllMocks();
+    scope.onmessage = previousMessage;
+    jest.useRealTimers();
+  });
+
+  test.each([200, 10000])(
+    "a failed record post during the running tick at %i ms stops before any checkpoint or later tick",
+    async (time) => {
+      await start();
+      await send({ kind: "views-applied" });
+      for (let elapsed = 200; elapsed < time; elapsed += 200) {
+        jest.advanceTimersByTime(200);
+        await send({ kind: "heartbeat" });
+        await send({ kind: "views-applied" });
+      }
+      jest.advanceTimersByTime(150);
+      expect(delivered).toContainEqual(
+        expect.objectContaining({ kind: "records", from: 1 }),
+      );
+      delivered.length = 0;
+      failNext("records");
+      jest.advanceTimersByTime(50);
+      const stopped = delivered.findIndex((event) => event.kind === "error");
+      expect(delivered.slice(stopped)).toMatchObject([
+        { kind: "error" },
+        {
+          kind: "records",
+          records: [{ t: "pause" }, { t: "fault", message: "Port failed" }],
+        },
+        { kind: "views" },
+      ]);
+      expectStopped();
+    },
+  );
+
+  test("a failed forced publication aborts the checkpoint request", async () => {
+    await start();
+    await send({ kind: "views-applied" });
+    failNext("records");
+    await send({ kind: "checkpoint", pause: true, requestId: "save" });
+    expect(delivered.some((event) => event.kind === "checkpoint")).toBe(false);
+    expectStopped();
+  });
+
+  test.each(["records", "views"] as const)(
+    "a delayed publication contains a failed %s post and delivers the safety view",
+    async (kind) => {
+      await start();
+      jest.advanceTimersByTime(120);
+      await send({ kind: "views-applied" });
+      jest.advanceTimersByTime(80);
+      delivered.length = 0;
+      failNext(kind);
+      jest.advanceTimersByTime(40);
+      expectStopped();
+    },
+  );
+
+  test("a failed record timer leaves the safety view behind the outstanding view credit", async () => {
+    await start();
+    beforeDelivery.mockImplementation((event) => {
+      if (event.kind === "records") throw new Error("Port failed");
+    });
+    jest.advanceTimersByTime(150);
+    expect(delivered).toEqual([{ kind: "error", message: "Port failed" }]);
+    await send({ kind: "views-applied" });
+    expectStopped();
+  });
+
+  test("returning credit for a queued checkpoint view contains a failed post", async () => {
+    await start();
+    await send({ kind: "checkpoint", requestId: "save" });
+    expect(delivered).toContainEqual(
+      expect.objectContaining({ kind: "checkpoint", requestId: "save" }),
+    );
+    delivered.length = 0;
+    failNext("views");
+    await send({ kind: "views-applied" });
+    expectStopped();
+  });
+
+  test("a keepalive failure stops the worker even when the error notification also fails", async () => {
+    await start();
+    beforeDelivery.mockImplementation((event) => {
+      if (event.kind === "keepalive") throw new Error("Keepalive failed");
+      if (event.kind === "error") throw new Error("Notification failed");
+    });
+    jest.advanceTimersByTime(1000);
+    expect(delivered.at(-1)).toMatchObject({
+      kind: "records",
+      records: expect.arrayContaining([
+        { t: "fault", message: "Keepalive failed" },
+      ]),
+    });
+    await send({ kind: "views-applied" });
+    expect(delivered.at(-1)).toMatchObject({
+      kind: "views",
+      views: { host: { speed: "PAUSED" } },
+    });
+    delivered.length = 0;
+    jest.advanceTimersByTime(11000);
+    expect(delivered).toEqual([]);
+  });
+
+  test("losing authority contains a failed view post and later heartbeats leave the terminal stream stopped", async () => {
+    await start(true);
+    await send({ kind: "views-applied" });
+    failNext("views");
+    await send({ kind: "heartbeat" });
+    await send({ kind: "heartbeat", authority: authority() });
+    await send({ kind: "heartbeat" });
+    expectStopped();
+  });
 });
 
 test("local shell summaries follow an active company's calendar and publish current pause causes", async () => {
