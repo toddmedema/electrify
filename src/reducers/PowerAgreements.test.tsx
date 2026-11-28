@@ -227,55 +227,99 @@ it("reassigns live and forecast imports in the new order without resettling prio
   expect(currentTick(reordered)!.agreementUsefulMWh![to]).toBe(0);
 });
 
-it("reserves scarce shared capacity in Fleet order across legacy and newer trades", () => {
-  const opening = at(180);
-  opening.transmission!.inheritedAgreementTerms = 1;
-  const game = sign(opening);
-  const newer = "champlain-nuclear:0";
-  const legacy = "champlain-quebec";
-  const limitW = 50e6;
-  const legacyLimits = Transmission.intertieOfferLimits;
-  const firmLimits = Transmission.firmIntertieOfferLimits;
-  jest
-    .spyOn(Transmission, "intertieOfferLimits")
-    .mockImplementation((...args) => ({
-      ...legacyLimits(...args),
-      marketImportLimitW: limitW,
-      accessImportLimitW: limitW,
-      importLimitW: limitW,
-    }));
-  jest
-    .spyOn(Transmission, "firmIntertieOfferLimits")
-    .mockImplementation((...args) => ({
-      ...firmLimits(...args),
-      marketImportLimitW: limitW,
-      accessImportLimitW: limitW,
-      importLimitW: limitW,
-    }));
-  const reordered = copyOfficialGame(
-    reducer(
-      copyOfficialGame(game),
-      reprioritizePowerAgreement({
-        id: legacy,
-        targetId: newer,
-        place: "before",
-      }),
-    ),
-  );
-  request(game, limitW);
-  request(reordered, limitW);
-  tickState(game);
-  tickState(reordered);
-  expect(currentTick(game)!.agreementImportedW).toMatchObject({
-    [newer]: limitW,
-    [legacy]: 0,
-  });
-  expect(currentTick(reordered)!.entitlementImportedW).toBe(limitW);
-  expect(currentTick(reordered)!.agreementImportedW).toMatchObject({
-    [legacy]: limitW,
-    [newer]: 0,
-  });
-});
+it.each(["route", "regional supply"] as const)(
+  "dispatches scarce capacity in Fleet order with a constrained %s while retaining the firm monthly minimum",
+  (constraint) => {
+    jest.spyOn(Transmission, "adjacentMarketPricePerMWh").mockReturnValue(20);
+    const opening = at(180);
+    opening.transmission!.inheritedAgreementTerms = 1;
+    const game = sign(opening);
+    const newer = "champlain-nuclear:0";
+    const legacy = "champlain-quebec";
+    const limitW = 50e6;
+    if (constraint === "route") {
+      jest.spyOn(Transmission, "transmissionRatingW").mockReturnValue(limitW);
+    } else {
+      for (const name of [
+        "intertieOfferLimits",
+        "firmIntertieOfferLimits",
+      ] as const) {
+        const limits = Transmission[name];
+        jest
+          .spyOn(Transmission, name)
+          .mockImplementation((line, context, minute, conditions) => ({
+            ...limits(line, context, minute, conditions),
+            marketImportLimitW: limitW,
+          }));
+      }
+    }
+    // Settle the last four intervals of a month. Both trades share a 50 MW route.
+    game.date = getDateFromMinute(
+      181 * MINUTES_PER_MONTH - 4 * TICK_MINUTES,
+      2005,
+    );
+    game.monthlyHistory = Array.from(
+      { length: 180 },
+      () => ({ year: 2019, month: 12 }) as (typeof game.monthlyHistory)[number],
+    );
+    request(game, 2 * limitW);
+    tickState(game);
+    expect(currentTick(game)!.agreementImportedW).toMatchObject({
+      [newer]: limitW,
+      [legacy]: 0,
+    });
+    const move = (before: string, after: string, state: GameType) => {
+      const history = cloneDeep(state.transmission!.agreementAccounts);
+      const cash = currentTick(state)!.cash;
+      const moved = copyOfficialGame(
+        reducer(
+          state,
+          reprioritizePowerAgreement({
+            id: before,
+            targetId: after,
+            place: "before",
+          }),
+        ),
+      );
+      expect(moved.transmission!.agreementAccounts).toEqual(history);
+      expect(currentTick(moved)!.cash).toBe(cash);
+      return moved;
+    };
+    const legacyFirst = move(legacy, newer, game);
+    const intervalMWh = (limitW / 1e6 / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
+    for (const demandW of [0, 2 * limitW]) {
+      request(legacyFirst, demandW);
+      tickState(legacyFirst);
+      const now = currentTick(legacyFirst)!;
+      const deliveryW = Math.min(limitW, demandW);
+      expect(now.entitlementImportedW).toBe(deliveryW);
+      expect(now.agreementImportedW).toMatchObject({
+        [legacy]: deliveryW,
+        [newer]: 0,
+      });
+      expect(now.agreementAvailableMWh![newer]).toBeCloseTo(intervalMWh, 8);
+      expect(now.agreementUsefulMWh![newer]).toBe(0);
+    }
+    const firmFirst = move(newer, legacy, legacyFirst);
+    const rates = connectionAgreements(firmFirst, "champlain");
+    const firmRate = rates.find((offer) => offer.id === newer)!.priceToday;
+    const legacyRate = rates.find((offer) => offer.id === legacy)!.priceToday;
+    // The closing tick reuses the last frame's demand.
+    tickState(firmFirst);
+    const accounts = firmFirst.transmission!.agreementAccounts!;
+    const firm = accounts.find((account) => account.agreementId === newer)!
+      .months[0];
+    const delivered = accounts.find(
+      (account) => account.agreementId === legacy,
+    )!.months[0];
+    expect(firm.availableMWh).toBeCloseTo(4 * intervalMWh, 8);
+    expect(firm.usefulMWh).toBeCloseTo(2 * intervalMWh, 8);
+    expect(firm.usefulValue).toBeCloseTo(2 * intervalMWh * firmRate, 6);
+    expect(firm.payment).toBeCloseTo(0.7 * 4 * intervalMWh * firmRate, 6);
+    expect(delivered.usefulMWh).toBeCloseTo(intervalMWh, 8);
+    expect(delivered.payment).toBeCloseTo(intervalMWh * legacyRate, 6);
+  },
+);
 
 it("retains explicit order across save import and rejects unknown or duplicate positions", () => {
   const game = createGame({

@@ -226,8 +226,9 @@ plants, and dated power contracts. Confirmation requires a shared border, an up-
 quote, and enough cash. Trade shows the forecasted cash impact against
 omitting the agreement rather than assuming unlimited substitute purchases.
 
-Drag a supply trade higher in **Fleet** to give it first access to shared capacity.
-That order applies across inherited and newly signed trades.
+Drag a supply trade higher in **Fleet** to use it first when your grid needs power.
+You can put an inherited trade ahead of a newly signed one. Your firm supplier
+still earns its minimum payment on the power it had ready.
 
 Scenario's Supply plan shares the existing tariff-sensitive projection. It shows
 the next year's customer count and peak demand, the first projected month below

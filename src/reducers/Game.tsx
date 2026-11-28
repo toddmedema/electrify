@@ -84,7 +84,6 @@ import {
 } from "./GameActions";
 import {
   acceptAgreement,
-  agreementDispatchComparator,
   movedAgreementOrder,
   agreementIntervalMinutes,
   recordAgreementSettlements,
@@ -98,6 +97,8 @@ import {
   ownedUtility,
   transferUtility,
   entitlementSources,
+  agreementSupplyOffers,
+  allocateAgreementSources,
 } from "../helpers/Expansion";
 import {
   BLACKOUT_OVER_TOAST,
@@ -6203,55 +6204,43 @@ function* supplyFacilitiesFinancesPhases(
   // A pregame build estimate includes the inherited supply already in place on opening day.
   const entitlementMinute = simulated && now.minute < 0 ? 0 : agreementStart;
   // Eligibility belongs to the elapsed interval, with this frame's physical supply.
-  // Reserve a manually ordered portfolio together so an older trade can claim capacity
-  // before a lower-ranked firm trade. Automatic dispatch keeps firm readiness first.
-  const manualAgreementOrder = !!transmission.agreementDispatchOrder?.length;
-  const readinessAgreements = entitlementSources(
+  const sources = agreementSupplyOffers(
     state,
     now,
-    sharedClearing?.commitments,
-    !manualAgreementOrder,
-    false,
     excludedAgreementId,
     entitlementMinute,
   );
-  const readinessReservations = readinessAgreements.map((source) => ({
-    offer: source.offer,
-    watts: source.capacityW,
-  }));
+  const readinessAgreements = allocateAgreementSources(
+    sources.filter((source) => source.termsVersion >= 2),
+    sharedClearing?.commitments,
+  );
+  const readinessReservations: IntertieReservation[] = readinessAgreements.map(
+    (source) => ({
+      offer: source.offer,
+      watts: source.capacityW,
+    }),
+  );
   if (sharedClearing) {
     sharedClearing.commitments.push(...readinessReservations);
-    // Every company assigns supplier readiness before buyer dispatch and physical spot flows.
+    // Assign every company's payable readiness before any buyer chooses physical deliveries.
     yield { kind: "ready" };
   }
-  const commitmentReservations =
-    sharedClearing?.commitments ?? readinessReservations;
-  const legacyAgreements = manualAgreementOrder
-    ? []
-    : entitlementSources(
-        state,
-        now,
-        [
-          ...commitmentReservations,
-          ...(sharedImports ?? []).filter(
-            (reservation) =>
-              !commitmentReservations.some(
-                (commitment) => commitment.offer === reservation.offer,
-              ),
-          ),
-        ],
-        false,
-        true,
-        excludedAgreementId,
-        entitlementMinute,
-      );
-  const entitlementOffers = [
-    ...readinessAgreements.map((source) => ({
-      ...source,
-      capacityW: source.paused ? 0 : source.capacityW,
-    })),
-    ...legacyAgreements,
-  ].sort(agreementDispatchComparator(state));
+  const hasLegacy = sources.length !== readinessAgreements.length;
+  const otherCommitments =
+    hasLegacy && sharedClearing
+      ? sharedClearing.commitments.filter(
+          (entry) => !readinessReservations.includes(entry),
+        )
+      : [];
+  const entitlementOffers = hasLegacy
+    ? allocateAgreementSources(
+        sources.map(
+          (source) =>
+            readinessAgreements.find((firm) => firm.id === source.id) ?? source,
+        ),
+        otherCommitments,
+      )
+    : readinessAgreements;
   const entitlementCapacityW = entitlementOffers.reduce(
     (sum, offer) => sum + offer.capacityW,
     0,
@@ -6662,6 +6651,31 @@ function* supplyFacilitiesFinancesPhases(
     coveredLeft -= watts;
     return { offer: source.offer, watts };
   });
+  if (sharedClearing && hasLegacy) {
+    const legacyDeliveries = coveredReservations.filter(
+      (entry, index) =>
+        entry.watts > 0 && entitlementOffers[index].termsVersion === 1,
+    );
+    if (legacyDeliveries.length) {
+      // A legacy purchase may use this buyer's firm capacity on the same route.
+      // Hold only the firm watts that still fit alongside actual purchases for later buyers.
+      const firmDeliveries = coveredReservations.filter(
+        (_, index) => entitlementOffers[index].termsVersion >= 2,
+      );
+      const spareFirm = allocateAgreementSources(
+        readinessAgreements.map((source, index) => ({
+          ...source,
+          capacityW: source.capacityW - firmDeliveries[index].watts,
+        })),
+        [...otherCommitments, ...coveredReservations],
+      );
+      readinessReservations.forEach((reservation, index) => {
+        reservation.watts =
+          firmDeliveries[index].watts + spareFirm[index].capacityW;
+      });
+      sharedClearing.commitments.push(...legacyDeliveries);
+    }
+  }
   sharedImports?.push(...coveredReservations);
   const importReservations = sharedImports ?? coveredReservations;
   // One charge budget spans native surplus, peer purchases and external markets.

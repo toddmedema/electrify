@@ -676,18 +676,15 @@ export function transferUtility(game: GameType, value: unknown): boolean {
 }
 
 /** Finite supplier commitments feed the company pool; no connection is purchased or required. */
-export function entitlementSources(
+export function agreementSupplyOffers(
   game: GameType,
   now: import("../Types").TickPresentFutureType,
-  reserved: readonly IntertieReservation[] = [],
-  supplierReady = false,
-  legacyOnly = false,
   excludedAgreementId?: string,
   agreementMinute = now.minute,
 ) {
   if (!game.utilityExpansion) return [];
   let context: ReturnType<typeof intertieContextForGame> | undefined;
-  const sources = AGREEMENT_UTILITIES.flatMap((utilityId, index) => {
+  return AGREEMENT_UTILITIES.flatMap((utilityId, index) => {
     if (!utilityOwnedAt(game, utilityId, agreementMinute)) return [];
     const line = inheritedConnection(utilityId, index + 100000);
     return agreementTermsAt(game, utilityId, agreementMinute)
@@ -696,9 +693,7 @@ export function entitlementSources(
           source.id !== excludedAgreementId &&
           agreementMinute >= source.startMinute &&
           agreementMinute < source.endMinute &&
-          source.nominalW > 0 &&
-          (!supplierReady || source.termsVersion >= 2) &&
-          (!legacyOnly || source.termsVersion === 1),
+          source.nominalW > 0,
       )
       .map((source) => {
         const availableLine = {
@@ -753,9 +748,19 @@ export function entitlementSources(
         };
       });
   }).sort(agreementDispatchComparator(game));
+}
+
+export function allocateAgreementSources(
+  sources: ReturnType<typeof agreementSupplyOffers>,
+  reserved: readonly IntertieReservation[] = [],
+) {
   if (!sources.length) return [];
   const allocated = allocateIntertieFlows(
-    sources.map((source) => source.offer),
+    sources.map(({ offer, capacityW }) =>
+      capacityW < offer.importLimitW
+        ? { ...offer, importLimitW: capacityW }
+        : offer,
+    ),
     Infinity,
     0,
     reserved,
@@ -764,4 +769,29 @@ export function entitlementSources(
     ...source,
     capacityW: allocated[index],
   }));
+}
+
+export function entitlementSources(
+  game: GameType,
+  now: import("../Types").TickPresentFutureType,
+  reserved: readonly IntertieReservation[] = [],
+  supplierReady = false,
+  legacyOnly = false,
+  excludedAgreementId?: string,
+  agreementMinute = now.minute,
+) {
+  const offers = agreementSupplyOffers(
+    game,
+    now,
+    excludedAgreementId,
+    agreementMinute,
+  );
+  return allocateAgreementSources(
+    offers.filter(
+      (source) =>
+        (!supplierReady || source.termsVersion >= 2) &&
+        (!legacyOnly || source.termsVersion === 1),
+    ),
+    reserved,
+  );
 }
