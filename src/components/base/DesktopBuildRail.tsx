@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Button, Tooltip } from "@mui/material";
+import { hasNavigationFocus } from "../../FocusVisibility";
 import { getLegacyBuildBounds } from "../../data/LegacyEra";
 import { DOWNPAYMENT_PERCENT } from "../../Constants";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
@@ -535,7 +536,7 @@ export default function DesktopBuildRail({
         onMouseEnter={(event) => open(event.currentTarget, false)}
         onMouseLeave={leaveSizing}
         onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible"))
+          if (hasNavigationFocus(event.currentTarget))
             open(event.currentTarget, false);
         }}
         onClick={(event) => {
