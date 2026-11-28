@@ -83,7 +83,7 @@ let recordTimer: ReturnType<typeof setTimeout> | undefined;
 let recordDue = Infinity;
 let flushedIndex = 0;
 let busy = false;
-let faulted = false;
+let faulted: string | undefined;
 let lastControlHeartbeat = performance.now();
 let lastSave = 0;
 let timer: ReturnType<typeof setTimeout>;
@@ -183,7 +183,7 @@ function publish() {
   if (Object.keys(views).length) {
     // The renderer can start relaying the records before it paints the host projection.
     if (recordTimer !== undefined) flushRecords();
-    post({ kind: "views", views });
+    post({ kind: "views", views, ...(faulted && { stopped: faulted }) });
     viewPending = true;
     if (local) {
       const match = world;
@@ -242,7 +242,9 @@ function requestViews(options?: Parameters<ViewPublication["request"]>[2]) {
 /** A running match that throws stops for everyone with an explanation, never silently. */
 function fault(error: unknown) {
   if (!world || faulted) return;
-  faulted = true;
+  const message =
+    (error instanceof Error && error.message) || "Simulation error";
+  faulted = message;
   recovery?.stop();
   clearTimeout(timer);
   clearTimeout(viewTimer);
@@ -251,9 +253,13 @@ function fault(error: unknown) {
   clearTimeout(recordTimer);
   clearInterval(keepaliveTimer);
   clearInterval(recoveryTimer);
-  const message = error instanceof Error ? error.message : "Simulation error";
   try {
-    post({ kind: "error", message });
+    // The last completed receipt survives even if the final projection cannot be posted.
+    post({
+      kind: "error",
+      message,
+      stopped: { receipt: hostSeat ? world.receipts?.[hostSeat] : undefined },
+    });
   } catch {
     // The port can fail while reporting the original error. Still stop the world.
   }
@@ -498,8 +504,11 @@ worker.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
       return;
     }
     if (!world) return refuse("Start a match first");
-    if (faulted)
-      return refuse("Resume the last complete multiplayer save in a new lobby");
+    if (faulted) {
+      if (request.kind === "command" || request.kind === "checkpoint")
+        refuse("Resume the last complete multiplayer save in a new lobby");
+      return;
+    }
     handle(request, world);
   } catch (error) {
     fault(error);

@@ -436,6 +436,7 @@ test("a command that throws mid-match stops the shared clock for everyone and re
     expect(post).toHaveBeenCalledWith({
       kind: "error",
       message: "Reducer failed",
+      stopped: {},
     });
     expect(world.paused).toBe(true);
     expect(world.reason).toMatch(/simulation stopped/);
@@ -530,7 +531,7 @@ describe("host publication failures", () => {
   };
   const expectStopped = () => {
     expect(delivered.filter((event) => event.kind === "error")).toEqual([
-      { kind: "error", message: "Port failed" },
+      { kind: "error", message: "Port failed", stopped: {} },
     ]);
     expect(delivered.filter((event) => event.kind === "views")).toMatchObject([
       {
@@ -623,9 +624,54 @@ describe("host publication failures", () => {
       if (event.kind === "records") throw new Error("Port failed");
     });
     jest.advanceTimersByTime(150);
-    expect(delivered).toEqual([{ kind: "error", message: "Port failed" }]);
+    expect(delivered).toEqual([
+      { kind: "error", message: "Port failed", stopped: {} },
+    ]);
     await send({ kind: "views-applied" });
     expectStopped();
+  });
+
+  test("a stopped host ignores membership and recovery traffic but refuses explicit operations", async () => {
+    await start();
+    failNext("records");
+    jest.advanceTimersByTime(150);
+    await send({ kind: "views-applied" });
+    await send({ kind: "replica-peers", connected: ["host", "guest"] });
+    await send({
+      kind: "progress",
+      matchId: "match",
+      epoch: "epoch",
+      sender: "guest",
+      applied: 1,
+    });
+    await send({
+      kind: "baseline-dispatched",
+      to: "guest",
+      index: 1,
+      delivered: true,
+    });
+    await send({ kind: "heartbeat" });
+    await send({ kind: "views-applied" });
+    expectStopped();
+    expect(delivered.some(({ kind }) => kind === "checkpoint")).toBe(false);
+    delivered.length = 0;
+    await send({ kind: "checkpoint", requestId: "save" });
+    await send({
+      kind: "command",
+      sender: "host",
+      envelope: {
+        matchId: "match",
+        epoch: "epoch",
+        sequence: 1,
+        command: { kind: "ready" },
+      },
+    });
+    expect(delivered).toEqual(
+      Array(2).fill({
+        kind: "error",
+        message: "Resume the last complete multiplayer save in a new lobby",
+      }),
+    );
   });
 
   test("returning credit for a queued checkpoint view contains a failed post", async () => {
@@ -656,6 +702,7 @@ describe("host publication failures", () => {
     await send({ kind: "views-applied" });
     expect(delivered.at(-1)).toMatchObject({
       kind: "views",
+      stopped: "Keepalive failed",
       views: { host: { speed: "PAUSED" } },
     });
     delivered.length = 0;
@@ -888,6 +935,7 @@ test("a slow couch shell bounds cloned views while ticks, receipts, checkpoints 
       post.mock.calls.filter(([event]) => event.kind === "views").at(-1)?.[0],
     ).toEqual({
       kind: "views",
+      stopped: "Reducer failed",
       views: {
         host: expect.objectContaining({
           speed: "PAUSED",

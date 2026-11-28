@@ -224,6 +224,8 @@ function fixture(
     session,
     bridge,
     worker,
+    workerResponse: (data: WorkerResponse) =>
+      worker.onmessage!(new MessageEvent("message", { data })),
     requests,
     posts,
     replicaPosts,
@@ -1621,14 +1623,126 @@ test("a worker error after its first view preserves the established match", asyn
   const f = fixture(true);
   await f.session.initialize();
   await f.session.start({ spec: COOP_TEST_SPEC });
-  f.worker.onmessage!({
-    data: { kind: "error", message: "Runtime failed" },
-  } as unknown as MessageEvent<WorkerResponse>);
+  f.workerResponse({ kind: "error", message: "Runtime failed" });
   expect(f.session.getSnapshot().view).toBeDefined();
   expect(f.session.getSnapshot().error).toBe("Runtime failed");
+  const next = f.session.submit({ kind: "ready" });
+  expect(f.posts.at(-1)).toMatchObject({
+    kind: "command",
+    envelope: { sequence: 1 },
+  });
+  f.workerResponse({
+    kind: "views",
+    views: { [host]: view({ lastSequence: 1, receipt: { sequence: 1 } }) },
+  });
+  await next;
   expect(f.worker.terminate).not.toHaveBeenCalled();
   expect(f.requests).not.toContainEqual({ kind: "unlock" });
   f.session.dispose();
+});
+
+test.each([true, false])(
+  "a stopped host settles only recorded commands and preserves the first cause (recorded=%s)",
+  async (recorded) => {
+    const f = fixture(true);
+    try {
+      await f.session.initialize();
+      await f.session.start({ spec: COOP_TEST_SPEC });
+      const pending = f.session
+        .submit({ kind: "rate", value: 0.2 })
+        .catch((error: Error) => error.message);
+      const queued = f.session
+        .submit({ kind: "ready" })
+        .catch((error: Error) => error.message);
+      const receive = f.workerResponse;
+      const receipt = recorded ? { sequence: 1 } : undefined;
+      receive({ kind: "error", message: "Port failed", stopped: { receipt } });
+      f.session.setActivity("menu");
+      jest.advanceTimersByTime(8000);
+      expect(f.posts.filter(({ kind }) => kind === "command")).toHaveLength(1);
+      expect(await pending).toBe(recorded ? undefined : "Port failed");
+      expect(await queued).toBe("Port failed");
+      await expect(f.session.save()).rejects.toThrow("Port failed");
+      // The reducer can advance its sequence and then throw before it records a receipt.
+      const final = view({ revision: 3, lastSequence: 1, receipt });
+      receive({ kind: "views", views: { [host]: final } });
+      receive({
+        kind: "error",
+        message: "Resume the last complete multiplayer save in a new lobby",
+      });
+      expect(f.session.getSnapshot()).toMatchObject({
+        error: "Port failed",
+        pending: false,
+        view: final,
+      });
+      await expect(f.session.submit({ kind: "ready" })).rejects.toThrow(
+        "Port failed",
+      );
+      expect(f.posts.filter(({ kind }) => kind === "command")).toHaveLength(1);
+
+      f.startup("delayed");
+      await f.session.start({ spec: COOP_TEST_SPEC });
+      receive({
+        kind: "views",
+        views: { [host]: view({ epoch: "replacement" }) },
+      });
+      const next = f.session.submit({ kind: "ready" });
+      expect(f.posts.at(-1)).toMatchObject({
+        kind: "command",
+        envelope: { epoch: "replacement", sequence: 1 },
+      });
+      receive({
+        kind: "views",
+        views: {
+          [host]: view({
+            epoch: "replacement",
+            revision: 2,
+            lastSequence: 1,
+            receipt: { sequence: 1 },
+          }),
+        },
+      });
+      await next;
+      expect(f.session.getSnapshot().error).toBeUndefined();
+    } finally {
+      f.session.dispose();
+    }
+  },
+);
+
+test("a terminal safety view settles a host command and awaiting checkpoint if the error did not arrive", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    const original = f.worker.postMessage;
+    f.worker.postMessage = (request) => {
+      if (request.kind !== "checkpoint") original(request);
+    };
+    const saving = f.session.save().catch((error: Error) => error.message);
+    const pending = f.session
+      .submit({ kind: "ready" })
+      .catch((error: Error) => error.message);
+    f.workerResponse({
+      kind: "views",
+      stopped: "Tick failed",
+      views: {
+        [host]: view({
+          revision: 2,
+          lastSequence: 1,
+          receipt: { sequence: 1, error: "Wait for both players" },
+        }),
+      },
+    });
+    expect(await pending).toBe("Wait for both players");
+    expect(await saving).toBe("Tick failed");
+    expect(f.session.getSnapshot()).toMatchObject({
+      error: "Tick failed",
+      pending: false,
+    });
+  } finally {
+    f.session.dispose();
+  }
 });
 
 test("the first online checkpoint must commit before the match opens", async () => {

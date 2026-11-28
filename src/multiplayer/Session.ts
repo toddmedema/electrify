@@ -210,7 +210,7 @@ export class MultiplayerSession {
   private startupCleanup: Promise<unknown> = Promise.resolve();
   private saveRequests = new Map<
     string,
-    { resolve: () => void; reject: (error: Error) => void }
+    { resolve: () => void; reject: (error: Error) => void; writing?: boolean }
   >();
   private saving: Promise<unknown> = Promise.resolve();
   private browseSession?: string;
@@ -284,6 +284,7 @@ export class MultiplayerSession {
     this.timer = setInterval(() => {
       // A Steam invitation can arrive while another lobby operation is awaiting IPC.
       deliverInvite();
+      if (this.worker && this.replicaStopped) return;
       if (this.worker) this.relayAuthority();
       else if (
         this.state.lobby.hostId &&
@@ -719,6 +720,7 @@ export class MultiplayerSession {
     let completed:
       { resolve: () => void; reject: (error: Error) => void } | undefined;
     if (
+      !terminalError &&
       this.pending &&
       (view.lastSequence >= this.pending.sequence ||
         view.receipt?.sequence === this.pending.sequence)
@@ -727,15 +729,7 @@ export class MultiplayerSession {
       this.completion = undefined;
       this.pending = undefined;
     }
-    if (terminalError) {
-      // The final projection can acknowledge work recorded before the fault. Everything else
-      // must settle without resending into a terminal stream.
-      this.completion?.reject(new Error(terminalError));
-      this.queued.forEach((queued) => queued.reject(new Error(terminalError)));
-      this.completion = undefined;
-      this.pending = undefined;
-      this.queued = [];
-    }
+    if (terminalError) this.settleStoppedCommands(terminalError, view.receipt);
     const newReceipt =
       view.receipt && view.receipt.sequence > this.receiptSequence;
     if (newReceipt) this.receiptSequence = view.receipt!.sequence;
@@ -768,6 +762,25 @@ export class MultiplayerSession {
       if (view.receipt?.error) completed.reject(new Error(view.receipt.error));
       else completed.resolve();
     }
+  }
+  private settleStoppedCommands(cause: string, receipt?: RoomView["receipt"]) {
+    // A reducer can advance the sequence and then throw before recording its outcome.
+    if (receipt && receipt.sequence === this.pending?.sequence) {
+      if (receipt.error) this.completion?.reject(new Error(receipt.error));
+      else this.completion?.resolve();
+    } else this.completion?.reject(new Error(cause));
+    this.queued.forEach((queued) => queued.reject(new Error(cause)));
+    this.completion = undefined;
+    this.pending = undefined;
+    this.queued = [];
+  }
+  private stopHost(message: string, receipt?: RoomView["receipt"]) {
+    if (this.replicaStopped) return;
+    this.replicaStopped = message;
+    this.settleStoppedCommands(message, receipt);
+    this.saveRequests.forEach((request) => {
+      if (!request.writing) request.reject(new Error(message));
+    });
   }
   private flushQueued() {
     while (
@@ -986,7 +999,7 @@ export class MultiplayerSession {
     );
   }
   private sendMembership() {
-    if (!this.worker || !this.state.view) return;
+    if (!this.worker || !this.state.view || this.replicaStopped) return;
     this.post({
       kind: "replica-peers",
       connected: [...this.state.lobby.connected],
@@ -1322,7 +1335,7 @@ export class MultiplayerSession {
     );
   }
   hasStoppedReplica() {
-    return !!this.replicaStopped;
+    return !this.worker && !!this.replicaStopped;
   }
   canRecover() {
     const { campaignLocked, recoveryAvailable, members, requiredPlayers } =
@@ -1610,6 +1623,7 @@ export class MultiplayerSession {
       }
       const epoch = onlineAuthority?.epoch ?? crypto.randomUUID();
       this.worker = worker;
+      this.replicaStopped = undefined;
       this.relayAuthority();
       let checkpointReady = !this.onlineCampaigns;
       let initialCheckpoint = !checkpointReady;
@@ -1619,7 +1633,14 @@ export class MultiplayerSession {
         if (!current() || this.worker !== worker) return;
         if (data.kind === "error") {
           if (!receivedView) rollback(data.message);
-          else this.update({ error: data.message, busy: false });
+          else if (!this.replicaStopped) {
+            if (data.stopped) this.stopHost(data.message, data.stopped.receipt);
+            this.update({
+              error: data.message,
+              busy: false,
+              pending: !!this.pending,
+            });
+          }
           return;
         }
         if (data.kind === "checkpoint") {
@@ -1663,11 +1684,12 @@ export class MultiplayerSession {
               if (!current()) return;
               const message = `Multiplayer save failed: ${crossplayFailure(error, "The save did not finish.")}`;
               if (first) rollback(message);
-              else this.update({ error: message });
+              else if (!this.replicaStopped) this.update({ error: message });
             },
           );
           if (data.requestId) {
             const request = this.saveRequests.get(data.requestId);
+            if (request) request.writing = true;
             void this.saving.then(
               () => request?.resolve(),
               (error) => request?.reject(error),
@@ -1717,6 +1739,10 @@ export class MultiplayerSession {
           return;
         }
         if (data.kind !== "views") return;
+        if (data.stopped && !receivedView) {
+          rollback(data.stopped);
+          return;
+        }
         const view = data.views[this.state.lobby.selfId!];
         if (view) {
           view.disconnected = view.grids
@@ -1729,9 +1755,10 @@ export class MultiplayerSession {
             .map((grid) => grid.seat.id);
           if (checkpointReady) {
             receivedView = true;
+            if (data.stopped) this.stopHost(data.stopped, view.receipt);
             this.acceptView(view);
           } else initialView = view;
-          if (current() && this.worker === worker)
+          if (current() && this.worker === worker && !this.replicaStopped)
             this.post({
               kind: "replica-peers",
               connected: [...this.state.lobby.connected],
@@ -1744,10 +1771,14 @@ export class MultiplayerSession {
       };
       this.worker.onerror = () => {
         if (!current() || this.worker !== worker) return;
+        if (this.replicaStopped) return;
         const error =
           "The simulation worker stopped. Resume the multiplayer save to continue.";
         if (!receivedView) rollback(error);
-        else this.update({ busy: false, error });
+        else {
+          this.stopHost(error);
+          this.update({ busy: false, pending: false, error });
+        }
       };
       this.matchSpec = world
         ? world.spec
@@ -1780,6 +1811,8 @@ export class MultiplayerSession {
     }
   }
   async save(pause = false, keepOpen = false, suspended = keepOpen) {
+    if (this.worker && this.replicaStopped)
+      throw new Error(this.replicaStopped);
     if (suspended) {
       // Unsent pre-sleep readiness cannot count as fresh consent after the safety checkpoint.
       // Already sent envelopes keep their sequence/receipt identity and precede the checkpoint.
