@@ -281,6 +281,11 @@ for (const theme of ["light", "dark"] as const) {
     )!.tile;
     const cityTarget = await selectTerritoryMapTile(page, city);
     const capitalLabel = cityTarget.getByText("Burlington", { exact: true });
+    const selectedCapital = map.getByRole("button", {
+      name: "Inspect You territory · Burlington",
+      exact: true,
+      pressed: true,
+    });
     await expect(capitalLabel).toBeVisible();
     const surface = page.locator(".tileWorkspaceSurface");
     await expect(surface).toHaveAccessibleName("Burlington");
@@ -341,7 +346,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(trigger).toBeFocused();
     await selectTerritoryMapTile(page, city);
     await expect(capitalLabel).toBeVisible();
-    await expect(cityTarget.getByText("You", { exact: true })).toBeVisible();
+    await expect(selectedCapital).toBeVisible();
     await closeTileSurface(surface);
     await selectTerritoryMapTile(page, getTerritoryTile(ids.idle)!);
     const idle = map.locator(`[data-status-tile="${ids.idle}"]`);
@@ -355,7 +360,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(map.locator(".facilityMapStatusArtwork")).toHaveCount(0);
     await selectTerritoryMapTile(page, city);
     await expect(capitalLabel).toHaveCount(0);
-    await expect(cityTarget.getByText("You", { exact: true })).toHaveCount(0);
+    await expect(selectedCapital).toBeVisible();
     await closeTileSurface(surface);
     await trigger.click();
     await status.check();
