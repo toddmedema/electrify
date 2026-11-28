@@ -1745,6 +1745,50 @@ test("a terminal safety view settles a host command and awaiting checkpoint if t
   }
 });
 
+test("a player's rejected command cannot replace the host fault when the final view is lost", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    f.session.command({ kind: "ready" });
+    f.workerResponse({
+      kind: "error",
+      message: "Tick failed",
+      stopped: { receipt: { sequence: 1, error: "Wait for both players" } },
+    });
+    await settle();
+    expect(f.session.getSnapshot()).toMatchObject({
+      error: "Tick failed",
+      pending: false,
+    });
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("the delayed safety view leaves an already dismissed host fault dismissed", async () => {
+  const f = fixture(true);
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    f.workerResponse({ kind: "error", message: "Tick failed", stopped: {} });
+    expect(f.session.getSnapshot().error).toBe("Tick failed");
+    f.session.dismissError();
+    f.workerResponse({
+      kind: "views",
+      stopped: "Tick failed",
+      views: { [host]: view({ revision: 2 }) },
+    });
+    expect(f.session.getSnapshot().view?.revision).toBe(2);
+    expect(f.session.getSnapshot().error).toBeUndefined();
+    await expect(f.session.submit({ kind: "ready" })).rejects.toThrow(
+      "Tick failed",
+    );
+  } finally {
+    f.session.dispose();
+  }
+});
+
 test("the first online checkpoint must commit before the match opens", async () => {
   let live = true;
   const f = fixture(true, false, {

@@ -747,14 +747,14 @@ export class MultiplayerSession {
       waitingForHost: false,
       busy: false,
       pending: !!this.pending,
-      error:
-        terminalError ??
-        (newReceipt &&
-        (view.receipt?.error || acknowledged?.kind !== "activity")
+      error: terminalError
+        ? this.state.error
+        : newReceipt &&
+            (view.receipt?.error || acknowledged?.kind !== "activity")
           ? view.receipt?.error
           : this.state.error === CONNECTION_LOST
             ? undefined
-            : this.state.error),
+            : this.state.error,
     });
     this.flushActivity();
     this.flushQueued();
@@ -781,6 +781,7 @@ export class MultiplayerSession {
     this.saveRequests.forEach((request) => {
       if (!request.writing) request.reject(new Error(message));
     });
+    this.update({ error: message, busy: false, pending: false });
   }
   private flushQueued() {
     while (
@@ -1151,11 +1152,20 @@ export class MultiplayerSession {
       });
   }
   command(command: Command) {
-    void this.submit(command).catch((error) =>
+    const generation = this.startGeneration;
+    const epoch = this.state.view?.epoch;
+    const stopped = this.replicaStopped;
+    void this.submit(command).catch((error) => {
+      if (
+        generation !== this.startGeneration ||
+        epoch !== this.state.view?.epoch ||
+        stopped !== this.replicaStopped
+      )
+        return;
       this.update({
         error: crossplayFailure(error, "Could not send that command."),
-      }),
-    );
+      });
+    });
   }
   submit(command: Command): Promise<void> {
     if (command.kind === "action" && command.name === "buildFacility") {
@@ -1633,14 +1643,10 @@ export class MultiplayerSession {
         if (!current() || this.worker !== worker) return;
         if (data.kind === "error") {
           if (!receivedView) rollback(data.message);
-          else if (!this.replicaStopped) {
-            if (data.stopped) this.stopHost(data.message, data.stopped.receipt);
-            this.update({
-              error: data.message,
-              busy: false,
-              pending: !!this.pending,
-            });
-          }
+          else if (data.stopped)
+            this.stopHost(data.message, data.stopped.receipt);
+          else if (!this.replicaStopped)
+            this.update({ error: data.message, busy: false });
           return;
         }
         if (data.kind === "checkpoint") {
@@ -1775,10 +1781,7 @@ export class MultiplayerSession {
         const error =
           "The simulation worker stopped. Resume the multiplayer save to continue.";
         if (!receivedView) rollback(error);
-        else {
-          this.stopHost(error);
-          this.update({ busy: false, pending: false, error });
-        }
+        else this.stopHost(error);
       };
       this.matchSpec = world
         ? world.spec
