@@ -102,12 +102,12 @@ test("a checkpoint-only interruption offers only the main menu route", async () 
   const user = userEvent.setup();
   const view = warning();
   await user.click(screen.getByRole("button", { name: "Reconnect" }));
-  view.update({ endReason: "checkpoint" });
+  view.update({ endReason: "checkpoint", rollback: true });
   const dialog = screen.getByRole("dialog", {
     name: "This match isn't open",
   });
   expect(dialog).toHaveAccessibleDescription(
-    /Wait for the host to continue it/,
+    /Wait for the host to continue it.*Progress since the last confirmed save will be lost/,
   );
   expect(
     screen.getByRole("button", { name: "Return to main menu" }),

@@ -498,7 +498,7 @@ export default function MultiplayerRoot() {
 
   useEffect(() => {
     const error = state.error || state.lobby.error;
-    if (error === HOST_LEFT && !open) {
+    if (error === HOST_LEFT && !open && !hasView) {
       store.dispatch(
         dialogOpen({
           open: true,
