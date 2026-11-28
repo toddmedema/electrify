@@ -96,8 +96,8 @@ const AGREEMENT_DISPATCH_PRIORITY: Record<PowerAgreementTermsVersion, number> =
     2: 0,
     3: 1,
   };
-/** Assign scarce readiness and useful delivery to fully paid blocks before monthly minima. */
-function compareAgreementDispatchPriority(
+/** Supplier obligations clear fully paid blocks before monthly minima, then by price and identity. */
+export function compareAgreementDispatchPriority(
   a: AgreementDispatchSource,
   b: AgreementDispatchSource,
 ): number {

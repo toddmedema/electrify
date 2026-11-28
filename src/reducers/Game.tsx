@@ -99,6 +99,7 @@ import {
   entitlementSources,
   agreementSupplyOffers,
   allocateAgreementSources,
+  dispatchAgreementSources,
 } from "../helpers/Expansion";
 import {
   BLACKOUT_OVER_TOAST,
@@ -6232,15 +6233,12 @@ function* supplyFacilitiesFinancesPhases(
           (entry) => !readinessReservations.includes(entry),
         )
       : [];
-  const entitlementOffers = hasLegacy
-    ? allocateAgreementSources(
-        sources.map(
-          (source) =>
-            readinessAgreements.find((firm) => firm.id === source.id) ?? source,
-        ),
-        otherCommitments,
-      )
-    : readinessAgreements;
+  const entitlementOffers = dispatchAgreementSources(
+    state,
+    sources,
+    readinessAgreements,
+    otherCommitments,
+  );
   const entitlementCapacityW = entitlementOffers.reduce(
     (sum, offer) => sum + offer.capacityW,
     0,
@@ -6659,19 +6657,24 @@ function* supplyFacilitiesFinancesPhases(
     if (legacyDeliveries.length) {
       // A legacy purchase may use this buyer's firm capacity on the same route.
       // Hold only the firm watts that still fit alongside actual purchases for later buyers.
-      const firmDeliveries = coveredReservations.filter(
-        (_, index) => entitlementOffers[index].termsVersion >= 2,
+      const deliveredById = new Map(
+        entitlementOffers.map((source, index) => [
+          source.id,
+          coveredReservations[index].watts,
+        ]),
+      );
+      const firmDeliveredW = readinessAgreements.map((source) =>
+        deliveredById.get(source.id)!,
       );
       const spareFirm = allocateAgreementSources(
         readinessAgreements.map((source, index) => ({
           ...source,
-          capacityW: source.capacityW - firmDeliveries[index].watts,
+          capacityW: source.capacityW - firmDeliveredW[index],
         })),
         [...otherCommitments, ...coveredReservations],
       );
       readinessReservations.forEach((reservation, index) => {
-        reservation.watts =
-          firmDeliveries[index].watts + spareFirm[index].capacityW;
+        reservation.watts = firmDeliveredW[index] + spareFirm[index].capacityW;
       });
       sharedClearing.commitments.push(...legacyDeliveries);
     }

@@ -340,6 +340,117 @@ it("assigns finite supplier-ready commitments once independently from consumptio
   assertFeasible(consuming);
 });
 
+function mixedAgreementWorld(termsVersion: 1 | 2) {
+  const world = ready();
+  for (const grid of world.grids) {
+    const signingMinute = agreementYearMinute(2018);
+    grid.date = getDateFromMinute(signingMinute, grid.startingYear);
+    grid.timeline.forEach((frame) => (frame.minute += signingMinute));
+    const quote = powerAgreementQuote(grid, "champlain-nuclear", 3, 10)!;
+    expect(quote).toBeDefined();
+    grid.transmission!.acceptedAgreements = [quote.receipt];
+    grid.transmission!.inheritedAgreementTerms = termsVersion;
+    grid.transmission!.buyingRule = "NONE";
+    const start = agreementYearMinute(2020);
+    grid.date = getDateFromMinute(start + 16 * 60 + 45, grid.startingYear);
+    grid.monthlyHistory = Array.from(
+      { length: 180 },
+      () => ({ year: 2019, month: 12 }) as (typeof grid.monthlyHistory)[number],
+    );
+    grid.timeline.forEach((frame) => (frame.minute += start - signingMinute));
+    grid.objectiveProgress = undefined;
+  }
+
+  return world;
+}
+
+function stepMixedAgreementWorld(
+  world: ReturnType<typeof ready>,
+  firstDemandW: number,
+  otherDemandW: number,
+) {
+  world.grids.forEach((grid, i) => {
+    const next =
+      grid.timeline.find(
+        (frame) => frame.minute === grid.date.minute + TICK_MINUTES,
+      ) ?? grid.timeline.at(-1)!;
+    next.temperatureC = -30;
+    const demandW = i === 0 ? firstDemandW : otherDemandW;
+    next.demandW = demandW;
+    next.demandByType = { ...next.demandByType };
+    DEMAND_TYPES.forEach((type) => {
+      next.demandByType[type] = type === "Residential" ? demandW : 0;
+    });
+  });
+  stepWorld(world);
+}
+
+it("keeps the partially supplied co-op company's firm invoices independent of Fleet order at zero demand", () => {
+  const base = mixedAgreementWorld(2);
+  const moved = cloneDeep(base);
+  stepMixedAgreementWorld(base, 0, 0);
+  const v2 = "champlain-quebec",
+    v3 = "champlain-nuclear:0";
+  const hours = GAME_TO_REAL_YEARS / TICKS_PER_HOUR;
+  const partial = base.grids.findIndex((grid) => {
+    const available = currentTick(grid)!.agreementAvailableMWh!;
+    return (
+      available[v2] > 0 && available[v2] + available[v3] < 152 * hours - 1e-6
+    );
+  });
+  expect(partial).toBeGreaterThanOrEqual(0);
+  expect(
+    applyCommand(moved, moved.seats[partial].id, {
+      matchId: moved.matchId,
+      epoch: moved.epoch,
+      sequence: 2,
+      command: {
+        kind: "action",
+        name: "reprioritizePowerAgreement",
+        payload: { id: v3, targetId: v2, place: "before" },
+      },
+    }),
+  ).toBeUndefined();
+  stepMixedAgreementWorld(moved, 0, 0);
+  let availableMWh = 0;
+  for (const [i, grid] of moved.grids.entries()) {
+    const now = currentTick(grid)!;
+    const original = currentTick(base.grids[i])!;
+    expect(now.importedW).toBe(0);
+    expect(now.agreementImportedW).toMatchObject({ [v2]: 0, [v3]: 0 });
+    expect(now.agreementAvailableMWh).toEqual(original.agreementAvailableMWh);
+    expect(now.agreementPayments).toEqual(original.agreementPayments);
+    availableMWh +=
+      now.agreementAvailableMWh![v2] + now.agreementAvailableMWh![v3];
+  }
+  expect(availableMWh).toBeCloseTo((regionalBudget(base) / 1e6) * hours, 6);
+  const v2Rate = connectionAgreements(base.grids[partial], "champlain").find(
+    (offer) => offer.id === v2,
+  )!.priceToday;
+  for (let i = 0; i < 7 * TICKS_PER_HOUR; i++) {
+    stepMixedAgreementWorld(base, 0, 0);
+    stepMixedAgreementWorld(moved, 0, 0);
+  }
+  expect(moved.grids[partial].date.minute).toBe(
+    agreementYearMinute(2020) + 1440,
+  );
+  const baseBills = base.grids[partial].transmission!.agreementAccounts!;
+  const movedBills = moved.grids[partial].transmission!.agreementAccounts!;
+  for (const account of baseBills) {
+    const bill = movedBills.find(
+      (other) => other.agreementId === account.agreementId,
+    )!.months[0];
+    expect(bill).toEqual(account.months[0]);
+    expect(bill.usefulMWh).toBe(0);
+    expect(bill.payment).toBeCloseTo(
+      account.termsVersion === 2
+        ? bill.availableMWh * v2Rate
+        : bill.availableValue! * 0.7,
+      6,
+    );
+  }
+});
+
 it.each([
   [2, 0, 1e9],
   [1, 4, 1e9],
@@ -352,28 +463,7 @@ it.each([
       .spyOn(Transmission, "adjacentMarketPricePerMWh")
       .mockReturnValue(20);
     try {
-      const world = ready();
-      for (const grid of world.grids) {
-        const signingMinute = agreementYearMinute(2018);
-        grid.date = getDateFromMinute(signingMinute, grid.startingYear);
-        grid.timeline.forEach((frame) => (frame.minute += signingMinute));
-        const quote = powerAgreementQuote(grid, "champlain-nuclear", 3, 10)!;
-        expect(quote).toBeDefined();
-        grid.transmission!.acceptedAgreements = [quote.receipt];
-        grid.transmission!.inheritedAgreementTerms = termsVersion;
-        grid.transmission!.buyingRule = "NONE";
-        const start = agreementYearMinute(2020);
-        grid.date = getDateFromMinute(start + 16 * 60 + 45, grid.startingYear);
-        grid.monthlyHistory = Array.from(
-          { length: 180 },
-          () =>
-            ({ year: 2019, month: 12 }) as (typeof grid.monthlyHistory)[number],
-        );
-        grid.timeline.forEach(
-          (frame) => (frame.minute += start - signingMinute),
-        );
-        grid.objectiveProgress = undefined;
-      }
+      const world = mixedAgreementWorld(termsVersion);
       for (const seat of world.seats.slice(0, reorderedSeats)) {
         expect(
           applyCommand(world, seat.id, {
@@ -392,19 +482,7 @@ it.each([
           }),
         ).toBeUndefined();
       }
-      world.grids.forEach((grid, i) => {
-        const next = grid.timeline.find(
-          (frame) => frame.minute === grid.date.minute + TICK_MINUTES,
-        )!;
-        next.temperatureC = -30;
-        const demandW = i === 0 ? firstDemandW : 1e9;
-        next.demandW = demandW;
-        next.demandByType = { ...next.demandByType };
-        DEMAND_TYPES.forEach((type) => {
-          next.demandByType[type] = type === "Residential" ? demandW : 0;
-        });
-      });
-      stepWorld(world);
+      stepMixedAgreementWorld(world, firstDemandW, 1e9);
       let remainingW = regionalBudget(world);
       const originalPoolW = remainingW;
       const energyPerW = GAME_TO_REAL_YEARS / TICKS_PER_HOUR / 1e6;

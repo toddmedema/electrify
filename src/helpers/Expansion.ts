@@ -24,6 +24,7 @@ import {
   agreementPrice,
   agreementTermsAt,
   agreementDispatchComparator,
+  compareAgreementDispatchPriority,
   agreementRate,
   utilityOwnedAt,
   inheritedConnection,
@@ -747,7 +748,7 @@ export function agreementSupplyOffers(
           },
         };
       });
-  }).sort(agreementDispatchComparator(game));
+  }).sort(compareAgreementDispatchPriority);
 }
 
 export function allocateAgreementSources(
@@ -771,6 +772,27 @@ export function allocateAgreementSources(
   }));
 }
 
+/** Fleet ranks useful deliveries after each firm supplier's payable capacity has cleared. */
+export function dispatchAgreementSources(
+  game: Pick<GameType, "transmission">,
+  sources: ReturnType<typeof agreementSupplyOffers>,
+  readiness: ReturnType<typeof allocateAgreementSources>,
+  reserved: readonly IntertieReservation[] = [],
+) {
+  const hasLegacy = sources.length !== readiness.length;
+  const manualOrder = !!game.transmission?.agreementDispatchOrder?.length;
+  if (!hasLegacy && !manualOrder) return readiness;
+  const deliverable = hasLegacy
+    ? sources.map(
+        (source) => readiness.find((firm) => firm.id === source.id) ?? source,
+      )
+    : [...readiness];
+  if (manualOrder) deliverable.sort(agreementDispatchComparator(game));
+  return hasLegacy
+    ? allocateAgreementSources(deliverable, reserved)
+    : deliverable;
+}
+
 export function entitlementSources(
   game: GameType,
   now: import("../Types").TickPresentFutureType,
@@ -786,12 +808,14 @@ export function entitlementSources(
     excludedAgreementId,
     agreementMinute,
   );
-  return allocateAgreementSources(
-    offers.filter(
-      (source) =>
-        (!supplierReady || source.termsVersion >= 2) &&
-        (!legacyOnly || source.termsVersion === 1),
-    ),
+  const eligible = legacyOnly
+    ? offers.filter((source) => source.termsVersion === 1)
+    : offers;
+  const readiness = allocateAgreementSources(
+    eligible.filter((source) => source.termsVersion >= 2),
     reserved,
   );
+  return supplierReady
+    ? readiness
+    : dispatchAgreementSources(game, eligible, readiness, reserved);
 }

@@ -72,8 +72,10 @@ Active agreement slices serve purchased customer energy before residual market
 purchases. Fleet order determines which trade supplies the next watt. Local generation can displace
 physical deliveries, but cannot remove the minimum payment. Supplier-ready minimums
 are allocated before buyer decisions, within the commissioned route's weather and
-incident rating, purchased access, and upstream source budgets. Buyer pause is
-ignored only for this availability calculation; physical flow still stops.
+incident rating, purchased access, and upstream source budgets. Fully paid v2 blocks
+claim readiness first, then v3 monthly-minimum blocks. Within each tier, lower prices
+go first, with agreement ID breaking ties. Fleet order only changes useful deliveries.
+Supplier availability still counts while the buyer pauses physical flow.
 Physical outages and source scarcity reduce the minimum; low customer demand,
 market-buying settings, and buyer pause do not. There is no extra penalty, banking,
 refund, or make-up right. Unused minimum charges are import expenses and create no
