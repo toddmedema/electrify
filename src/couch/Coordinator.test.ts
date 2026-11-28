@@ -158,6 +158,45 @@ it("returns worker view credit after shared presentation and drops credit after 
   }
 });
 
+it.each([false, true])(
+  "shows a stopped worker's final couch views and first cause once (fault notice delivered=%s)",
+  (notified) => {
+    const f = fixture();
+    try {
+      const message = "Worker publication failed";
+      if (notified) f.emit({ kind: "error", message, stopped: {} });
+      pauseWorld(f.world(), "Safety stop");
+      f.posts.length = 0;
+      f.emit({
+        kind: "views",
+        stopped: message,
+        views: Object.fromEntries(
+          seats.map((seat) => [seat.id, roomView(f.world(), seat.id)]),
+        ),
+      });
+      expect(f.coordinator.getSnapshot()).toMatchObject({
+        phase: "faulted",
+        error: message,
+      });
+      expect(f.onSharedView.mock.calls.at(-1)![0]).toMatchObject({
+        speed: "PAUSED",
+        reason: "Safety stop",
+      });
+      expect(f.posts).toEqual([{ kind: "views-applied" }]);
+      f.worker.onerror?.();
+      jest.advanceTimersByTime(11000);
+      for (const seat of seats) {
+        expect(
+          f.messages[seat.id].filter((event) => event.kind === "error"),
+        ).toEqual([{ kind: "error", generation: 1, message }]);
+      }
+      expect(f.coordinator.getSnapshot().error).toBe(message);
+    } finally {
+      f.dispose();
+    }
+  },
+);
+
 it("uses independent sequence one commands for simultaneous seat actions and rejects forged/stale routes", async () => {
   const f = fixture();
   try {

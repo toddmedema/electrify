@@ -129,7 +129,7 @@ export class CouchCoordinator {
     this.worker.postMessage(message);
   }
   private fault(message: string) {
-    if (this.state.phase === "closed") return;
+    if (this.state.phase === "closed" || this.state.phase === "faulted") return;
     this.update({ phase: "faulted", error: message });
     this.options.onError?.(message);
     this.broadcast((generation) => ({ kind: "error", generation, message }));
@@ -498,6 +498,10 @@ export class CouchCoordinator {
     }
     if (data.kind === "views") {
       const lifecycle = this.lifecycle;
+      if (data.stopped) {
+        this.fault(data.stopped);
+        if (lifecycle !== this.lifecycle) return;
+      }
       if (this.state.phase === "starting") {
         this.update({ phase: "playing" });
         this.roster.forEach((seat) => {
