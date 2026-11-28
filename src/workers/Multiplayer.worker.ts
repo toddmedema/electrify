@@ -153,13 +153,16 @@ function requestRecords(urgent = false) {
   if (recordDue <= due) return;
   clearTimeout(recordTimer);
   recordDue = due;
-  recordTimer = setTimeout(() => {
-    try {
-      flushRecords();
-    } catch (error) {
-      fault(error);
-    }
-  }, delay);
+  recordTimer = setTimeout(flushScheduledRecords, delay);
+}
+function flushScheduledRecords() {
+  try {
+    flushRecords();
+    return true;
+  } catch (error) {
+    fault(error);
+    return false;
+  }
 }
 function sendBaseline(to: string) {
   if (replicationOpen && recovery?.baseline(to)) requestViews({ force: true });
@@ -177,6 +180,9 @@ function publish() {
     !local && hostSeat ? [hostSeat] : undefined,
   );
   if (Object.keys(views).length) {
+    // The host renderer relays records and paints views on the same thread. Let
+    // the guest start applying this batch before the host consumes its projection.
+    if (recordTimer !== undefined && !flushScheduledRecords()) return;
     viewPending = true;
     post({ kind: "views", views });
     if (local) {

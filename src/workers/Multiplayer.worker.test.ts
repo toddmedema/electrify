@@ -814,6 +814,28 @@ test("online play projects only the host seat, orders baselines and coalesces co
       sequence: 4,
       error: "A command is missing",
     });
+
+    // Return credit for both the opening view and the queued command receipts.
+    jest.advanceTimersByTime(200);
+    await send({ kind: "views-applied" });
+    await send({ kind: "views-applied" });
+    jest.advanceTimersByTime(200);
+    post.mockClear();
+    await send({
+      kind: "command",
+      sender: "guest",
+      envelope: {
+        matchId: "match",
+        epoch: "epoch",
+        sequence: 3,
+        command: { kind: "speed", speed: "FAST" },
+      },
+    });
+    jest.advanceTimersByTime(0);
+    expect(post.mock.calls.map(([event]) => event)).toMatchObject([
+      { kind: "records", from: 5, records: [{ t: "command", revision: 3 }] },
+      { kind: "views", views: { host: {} } },
+    ]);
   } finally {
     jest.clearAllTimers();
     post.mockRestore();
