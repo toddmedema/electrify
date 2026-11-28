@@ -6,16 +6,15 @@ import { pauseBrowserClock } from "./browser-clock";
 declare global {
   interface Window {
     __productionMotion?: {
-      samples: Array<{ x: number; at: number; boundary: number }>;
       boundary: number;
       canvasDraws: number;
     };
     __reducedMotionChange?: Promise<void>;
   }
 }
-function interpolates(
-  samples: NonNullable<Window["__productionMotion"]>["samples"],
-) {
+type MotionSample = { x: number; at: number; boundary: number };
+
+function interpolates(samples: MotionSample[]) {
   return (
     samples
       .slice(1)
@@ -53,7 +52,6 @@ async function start(page: Page, theme: string, interfaceScale = 1) {
   await pauseBrowserClock(page);
   await page.evaluate(() => {
     const probe = {
-      samples: [] as Array<{ x: number; at: number; boundary: number }>,
       boundary: 0,
       canvasDraws: 0,
     };
@@ -82,24 +80,6 @@ async function start(page: Page, theme: string, interfaceScale = 1) {
       }
       return Reflect.apply(drawImage, this, args);
     };
-    const observe = () => {
-      const marker = document.querySelector<HTMLElement>(
-        "#chartSupplyDemand [data-production-now]",
-      );
-      if (marker && getComputedStyle(marker).display !== "none") {
-        const x =
-          marker.getBoundingClientRect().x -
-          marker.parentElement!.getBoundingClientRect().x;
-        if (x !== probe.samples.at(-1)?.x)
-          probe.samples.push({
-            x,
-            at: performance.now(),
-            boundary: probe.boundary,
-          });
-      }
-      requestAnimationFrame(observe);
-    };
-    requestAnimationFrame(observe);
   });
   await page.mouse.move(0, 0);
   return pane;
@@ -121,12 +101,48 @@ async function setReducedMotion(
   await page.evaluate(() => window.__reducedMotionChange);
 }
 async function sample(page: Page) {
-  await page.evaluate(() => {
-    window.__productionMotion!.samples = [];
-    window.__productionMotion!.canvasDraws = 0;
+  const initialBoundary = await page.evaluate(() => {
+    const probe = window.__productionMotion!;
+    probe.canvasDraws = 0;
+    return probe.boundary;
   });
-  await page.clock.runFor(600);
-  return page.evaluate(() => window.__productionMotion!);
+  const samples: MotionSample[] = [];
+  let boundaryMoved = false;
+  // runFor drains every due game and WebGL callback. Read the chart after each
+  // virtual frame without scheduling another animation callback and browser task.
+  const duration = 600;
+  const frameMs = 16;
+  for (let elapsed = 0; elapsed < duration; elapsed += frameMs) {
+    await page.clock.runFor(Math.min(frameMs, duration - elapsed));
+    const frame = await page.evaluate(() => {
+      const marker = document.querySelector<HTMLElement>(
+        "#chartSupplyDemand [data-production-now]",
+      );
+      const x =
+        marker && getComputedStyle(marker).display !== "none"
+          ? marker.getBoundingClientRect().x -
+            marker.parentElement!.getBoundingClientRect().x
+          : null;
+      return {
+        x,
+        at: performance.now(),
+        boundary: window.__productionMotion!.boundary,
+      };
+    });
+    if (frame.boundary !== initialBoundary) boundaryMoved = true;
+    const previous = samples.at(-1);
+    if (
+      frame.x !== null &&
+      (!previous ||
+        frame.x !== previous.x ||
+        frame.boundary !== previous.boundary)
+    )
+      samples.push({ ...frame, x: frame.x });
+  }
+  const canvasDraws = await page.evaluate(
+    () => window.__productionMotion!.canvasDraws,
+  );
+  return { samples, canvasDraws, boundaryMoved };
 }
 
 test("1x smoothly advances Now with stationary curves, then snaps for inspection and pause", async ({
@@ -181,7 +197,12 @@ test("1x smoothly advances Now with stationary curves, then snaps for inspection
   await chart.focus();
   await chart.press("Enter");
   await expect(chart.locator(".chartTooltip")).toContainText("Total supply");
-  expect((await sample(page)).samples.length).toBeLessThanOrEqual(5);
+  const inspected = await sample(page);
+  expect(inspected.samples.length).toBeGreaterThan(0);
+  expect(
+    inspected.samples.every(({ x, boundary }) => Math.abs(x - boundary) < 0.01),
+  ).toBe(true);
+  expect(inspected.samples.length).toBeLessThanOrEqual(5);
   await chart.press("Escape");
   await expect(chart.locator(".chartTooltip")).toBeHidden();
   await appbar
@@ -191,7 +212,9 @@ test("1x smoothly advances Now with stationary curves, then snaps for inspection
   await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   expect(interpolates((await sample(page)).samples)).toBe(true);
   await appbar.getByRole("button", { name: "pause", exact: true }).click();
-  expect((await sample(page)).samples).toHaveLength(0);
+  const paused = await sample(page);
+  expect(paused.samples).toHaveLength(0);
+  expect(paused.boundaryMoved).toBe(false);
 });
 
 test("reduced motion can change during 1x play without leaving interpolation active", async ({

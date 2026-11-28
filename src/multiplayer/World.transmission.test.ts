@@ -340,82 +340,215 @@ it("assigns finite supplier-ready commitments once independently from consumptio
   assertFeasible(consuming);
 });
 
-it("allocates scarce supplier readiness to paid v2 before cheaper v3 within each company", () => {
-  const price = jest
-    .spyOn(Transmission, "adjacentMarketPricePerMWh")
-    .mockReturnValue(20);
-  try {
-    const world = ready();
-    for (const grid of world.grids) {
-      const signingMinute = agreementYearMinute(2018);
-      grid.date = getDateFromMinute(signingMinute, grid.startingYear);
-      grid.timeline.forEach((frame) => (frame.minute += signingMinute));
-      const quote = powerAgreementQuote(grid, "champlain-nuclear", 3, 10)!;
-      expect(quote).toBeDefined();
-      grid.transmission!.acceptedAgreements = [quote.receipt];
-      grid.transmission!.buyingRule = "NONE";
-      const start = agreementYearMinute(2020);
-      grid.date = getDateFromMinute(start + 16 * 60 + 45, grid.startingYear);
-      grid.monthlyHistory = Array.from(
-        { length: 180 },
-        () =>
-          ({ year: 2019, month: 12 }) as (typeof grid.monthlyHistory)[number],
-      );
-      grid.timeline.forEach((frame) => (frame.minute += start - signingMinute));
-      grid.objectiveProgress = undefined;
-    }
-    setNextDemand(world, 1e9);
-    world.grids.forEach((grid) => {
-      const next = grid.timeline.find(
+function mixedAgreementWorld(termsVersion: 1 | 2) {
+  const world = ready();
+  for (const grid of world.grids) {
+    const signingMinute = agreementYearMinute(2018);
+    grid.date = getDateFromMinute(signingMinute, grid.startingYear);
+    grid.timeline.forEach((frame) => (frame.minute += signingMinute));
+    const quote = powerAgreementQuote(grid, "champlain-nuclear", 3, 10)!;
+    expect(quote).toBeDefined();
+    grid.transmission!.acceptedAgreements = [quote.receipt];
+    grid.transmission!.inheritedAgreementTerms = termsVersion;
+    grid.transmission!.buyingRule = "NONE";
+    const start = agreementYearMinute(2020);
+    grid.date = getDateFromMinute(start + 16 * 60 + 45, grid.startingYear);
+    grid.monthlyHistory = Array.from(
+      { length: 180 },
+      () => ({ year: 2019, month: 12 }) as (typeof grid.monthlyHistory)[number],
+    );
+    grid.timeline.forEach((frame) => (frame.minute += start - signingMinute));
+    grid.objectiveProgress = undefined;
+  }
+
+  return world;
+}
+
+function stepMixedAgreementWorld(
+  world: ReturnType<typeof ready>,
+  firstDemandW: number,
+  otherDemandW: number,
+) {
+  world.grids.forEach((grid, i) => {
+    const next =
+      grid.timeline.find(
         (frame) => frame.minute === grid.date.minute + TICK_MINUTES,
-      )!;
-      next.temperatureC = -30;
+      ) ?? grid.timeline.at(-1)!;
+    next.temperatureC = -30;
+    const demandW = i === 0 ? firstDemandW : otherDemandW;
+    next.demandW = demandW;
+    next.demandByType = { ...next.demandByType };
+    DEMAND_TYPES.forEach((type) => {
+      next.demandByType[type] = type === "Residential" ? demandW : 0;
     });
-    stepWorld(world);
-    let remainingW = regionalBudget(world);
-    const originalPoolW = remainingW;
-    const energyPerW = GAME_TO_REAL_YEARS / TICKS_PER_HOUR / 1e6;
-    expect(originalPoolW).toBeLessThan(4 * (57e6 + 95e6));
-    for (const grid of world.grids) {
-      const now = currentTick(grid)!;
-      expect(now.minute).toBe(agreementYearMinute(2020) + 17 * 60);
-      const sources = connectionAgreements(grid, "champlain");
-      const v2 = sources.find(
-        (source) => source.termsVersion === 2 && source.active,
-      )!;
-      const v3 = sources.find(
-        (source) => source.termsVersion === 3 && source.active,
-      )!;
-      expect(v3.priceToday).toBeLessThan(v2.priceToday);
-      const paidW = Math.min(57e6, remainingW);
-      remainingW -= paidW;
-      const minimumW = Math.min(95e6, remainingW);
-      remainingW -= minimumW;
-      expect(now.agreementAvailableMWh?.[v2.id] ?? 0).toBeCloseTo(
-        paidW * energyPerW,
-        6,
-      );
-      expect(now.agreementUsefulMWh?.[v2.id] ?? 0).toBeCloseTo(
-        paidW * energyPerW,
-        6,
-      );
-      expect(now.agreementAvailableMWh?.[v3.id] ?? 0).toBeCloseTo(
-        minimumW * energyPerW,
-        6,
-      );
-      expect(now.agreementUsefulMWh?.[v3.id] ?? 0).toBeCloseTo(
-        minimumW * energyPerW,
-        6,
-      );
-    }
-    expect(
-      world.grids.reduce((sum, grid) => sum + currentTick(grid)!.importedW!, 0),
-    ).toBeLessThanOrEqual(originalPoolW + 1e-5);
-    expect(remainingW).toBeCloseTo(0, 5);
-  } finally {
-    price.mockRestore();
+  });
+  stepWorld(world);
+}
+
+it("keeps the partially supplied co-op company's firm invoices independent of Fleet order at zero demand", () => {
+  const base = mixedAgreementWorld(2);
+  const moved = cloneDeep(base);
+  stepMixedAgreementWorld(base, 0, 0);
+  const v2 = "champlain-quebec",
+    v3 = "champlain-nuclear:0";
+  const hours = GAME_TO_REAL_YEARS / TICKS_PER_HOUR;
+  const partial = base.grids.findIndex((grid) => {
+    const available = currentTick(grid)!.agreementAvailableMWh!;
+    return (
+      available[v2] > 0 && available[v2] + available[v3] < 152 * hours - 1e-6
+    );
+  });
+  expect(partial).toBeGreaterThanOrEqual(0);
+  expect(
+    applyCommand(moved, moved.seats[partial].id, {
+      matchId: moved.matchId,
+      epoch: moved.epoch,
+      sequence: 2,
+      command: {
+        kind: "action",
+        name: "reprioritizePowerAgreement",
+        payload: { id: v3, targetId: v2, place: "before" },
+      },
+    }),
+  ).toBeUndefined();
+  stepMixedAgreementWorld(moved, 0, 0);
+  let availableMWh = 0;
+  for (const [i, grid] of moved.grids.entries()) {
+    const now = currentTick(grid)!;
+    const original = currentTick(base.grids[i])!;
+    expect(now.importedW).toBe(0);
+    expect(now.agreementImportedW).toMatchObject({ [v2]: 0, [v3]: 0 });
+    expect(now.agreementAvailableMWh).toEqual(original.agreementAvailableMWh);
+    expect(now.agreementPayments).toEqual(original.agreementPayments);
+    availableMWh +=
+      now.agreementAvailableMWh![v2] + now.agreementAvailableMWh![v3];
+  }
+  expect(availableMWh).toBeCloseTo((regionalBudget(base) / 1e6) * hours, 6);
+  const v2Rate = connectionAgreements(base.grids[partial], "champlain").find(
+    (offer) => offer.id === v2,
+  )!.priceToday;
+  for (let i = 0; i < 7 * TICKS_PER_HOUR; i++) {
+    stepMixedAgreementWorld(base, 0, 0);
+    stepMixedAgreementWorld(moved, 0, 0);
+  }
+  expect(moved.grids[partial].date.minute).toBe(
+    agreementYearMinute(2020) + 1440,
+  );
+  const baseBills = base.grids[partial].transmission!.agreementAccounts!;
+  const movedBills = moved.grids[partial].transmission!.agreementAccounts!;
+  for (const account of baseBills) {
+    const bill = movedBills.find(
+      (other) => other.agreementId === account.agreementId,
+    )!.months[0];
+    expect(bill).toEqual(account.months[0]);
+    expect(bill.usefulMWh).toBe(0);
+    expect(bill.payment).toBeCloseTo(
+      account.termsVersion === 2
+        ? bill.availableMWh * v2Rate
+        : bill.availableValue! * 0.7,
+      6,
+    );
   }
 });
+
+it.each([
+  [2, 0, 1e9],
+  [1, 4, 1e9],
+  [1, 1, 1e9],
+  [1, 1, 0],
+] as const)(
+  "protects firm supply with v%i, %i seats ranking legacy first and %i W of first-seat demand",
+  (termsVersion, reorderedSeats, firstDemandW) => {
+    const price = jest
+      .spyOn(Transmission, "adjacentMarketPricePerMWh")
+      .mockReturnValue(20);
+    try {
+      const world = mixedAgreementWorld(termsVersion);
+      for (const seat of world.seats.slice(0, reorderedSeats)) {
+        expect(
+          applyCommand(world, seat.id, {
+            matchId: world.matchId,
+            epoch: world.epoch,
+            sequence: 2,
+            command: {
+              kind: "action",
+              name: "reprioritizePowerAgreement",
+              payload: {
+                id: "champlain-quebec",
+                targetId: "champlain-nuclear:0",
+                place: "before",
+              },
+            },
+          }),
+        ).toBeUndefined();
+      }
+      stepMixedAgreementWorld(world, firstDemandW, 1e9);
+      let remainingW = regionalBudget(world);
+      const originalPoolW = remainingW;
+      const energyPerW = GAME_TO_REAL_YEARS / TICKS_PER_HOUR / 1e6;
+      expect(originalPoolW).toBeLessThan(4 * (57e6 + 95e6));
+      // With legacy terms, each firm block is promised before any pay-as-delivered purchase.
+      expect(originalPoolW).toBeLessThan(4 * 95e6);
+      for (const [i, grid] of world.grids.entries()) {
+        const now = currentTick(grid)!;
+        expect(now.minute).toBe(agreementYearMinute(2020) + 17 * 60);
+        const sources = connectionAgreements(grid, "champlain");
+        const first = sources.find(
+          (source) => source.termsVersion === termsVersion && source.active,
+        )!;
+        const v3 = sources.find(
+          (source) => source.termsVersion === 3 && source.active,
+        )!;
+        expect(v3.priceToday).toBeLessThan(first.priceToday);
+        const fixedW = termsVersion === 2 ? Math.min(57e6, remainingW) : 0;
+        remainingW -= fixedW;
+        const minimumW = Math.min(95e6, remainingW);
+        remainingW -= minimumW;
+        const legacyFirst = i < reorderedSeats;
+        const firstW =
+          termsVersion === 2
+            ? fixedW
+            : legacyFirst
+              ? Math.min(57e6, minimumW)
+              : 0;
+        const firmDeliveryW =
+          termsVersion === 1 && legacyFirst ? minimumW - firstW : minimumW;
+        const consuming = i !== 0 || firstDemandW > 0;
+        const usedFirstW = consuming ? firstW : 0;
+        const usedFirmW = consuming ? firmDeliveryW : 0;
+        expect(now.agreementAvailableMWh?.[first.id] ?? 0).toBeCloseTo(
+          firstW * energyPerW,
+          6,
+        );
+        expect(now.agreementUsefulMWh?.[first.id] ?? 0).toBeCloseTo(
+          usedFirstW * energyPerW,
+          6,
+        );
+        expect(now.agreementAvailableMWh?.[v3.id] ?? 0).toBeCloseTo(
+          minimumW * energyPerW,
+          6,
+        );
+        expect(now.agreementUsefulMWh?.[v3.id] ?? 0).toBeCloseTo(
+          usedFirmW * energyPerW,
+          6,
+        );
+        expect(now.importedW).toBeCloseTo(usedFirstW + usedFirmW, 5);
+        expect(now.importedW!).toBeLessThanOrEqual(
+          UTILITY_AREAS.champlain.sourceInterfaceW,
+        );
+      }
+      expect(
+        world.grids.reduce(
+          (sum, grid) => sum + currentTick(grid)!.importedW!,
+          0,
+        ),
+      ).toBeLessThanOrEqual(originalPoolW + 1e-5);
+      expect(remainingW).toBeCloseTo(0, 5);
+    } finally {
+      price.mockRestore();
+    }
+  },
+);
 
 it("publishes signed terms and current minimum-payment history to each owning renderer", () => {
   const world = ready();
@@ -465,6 +598,43 @@ it("publishes signed terms and current minimum-payment history to each owning re
     );
   }
   expect(views["1"].game!.transmission!.acceptedAgreements).toBeUndefined();
+});
+
+it("applies agreement priority to the owning grid and restores it from a shared checkpoint", () => {
+  const world = ready(true);
+  const command = {
+    kind: "action",
+    name: "reprioritizePowerAgreement",
+    payload: {
+      id: "champlain-quebec",
+      targetId: "champlain-nuclear",
+      place: "before",
+    },
+  } as const;
+  const envelope = {
+    matchId: world.matchId,
+    epoch: world.epoch,
+    sequence: 2,
+  };
+  expect(
+    applyCommand(world, "0", {
+      ...envelope,
+      command: { ...command, payload: { ...command.payload, id: "missing" } },
+    }),
+  ).toMatch(/trade/);
+  expect(
+    applyCommand(world, "0", { ...envelope, sequence: 3, command }),
+  ).toBeUndefined();
+  const order = ["champlain-quebec", "champlain-nuclear"];
+  expect(world.grids[0].transmission!.agreementDispatchOrder).toEqual(order);
+  expect(world.grids[1].transmission!.agreementDispatchOrder).toBeUndefined();
+  const restored = restoreWorld(
+    checkpointWorld(world),
+    "agreement-order-resume",
+  );
+  expect(restored?.grids[0].transmission!.agreementDispatchOrder).toEqual(
+    order,
+  );
 });
 
 it("reserves a later company's useful agreement delivery before an earlier company's spot demand", () => {
