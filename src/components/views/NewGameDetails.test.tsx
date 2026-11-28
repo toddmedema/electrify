@@ -1,7 +1,14 @@
 import { invalidateLeaderboards } from "../../Leaderboard";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import * as React from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  isInaccessible,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GameType } from "../../Types";
 import {
@@ -273,9 +280,7 @@ describe("NewGameDetails leaderboard", () => {
     await screen.findByText("Player 10");
     expect(screen.queryByText("Player 11")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Level" })).toBeNull();
-    await userEvent.click(
-      screen.getByRole("button", { name: "View all scores" }),
-    );
+    await userEvent.click(boardButton("View all scores"));
     expect(
       await screen.findByRole("heading", {
         name: "Leaderboard — All levels",
@@ -284,12 +289,14 @@ describe("NewGameDetails leaderboard", () => {
     expect(
       screen.getByRole("columnheader", { name: "Level" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("row", { name: /Expert Player 900 Expert/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("row", { name: /Beginner Player 800 Beginner/ }),
-    ).toBeInTheDocument();
+    expectScoreRow(
+      screen.getByText("Expert Player"),
+      /Expert Player 900 Expert/,
+    );
+    expectScoreRow(
+      screen.getByText("Beginner Player"),
+      /Beginner Player 800 Beginner/,
+    );
     // One filtered query per difficulty read up front; the all-levels board adds none
     expect(
       mockWhere.mock.calls.filter(([field]) => field === "difficulty"),
@@ -318,9 +325,7 @@ describe("NewGameDetails leaderboard", () => {
       );
       render(<NewGameDetails {...props()} />);
       await screen.findByText("global Employee");
-      await userEvent.click(
-        screen.getByRole("button", { name: "View all scores" }),
-      );
+      await userEvent.click(boardButton("View all scores"));
       await waitFor(() =>
         expect(mockDesktopScores).toHaveBeenCalledWith(
           100,
@@ -329,10 +334,8 @@ describe("NewGameDetails leaderboard", () => {
           50,
         ),
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: "Show this level" }),
-      );
-      await userEvent.click(screen.getByRole("button", { name: "Friends" }));
+      await userEvent.click(boardButton("Show this level"));
+      await userEvent.click(boardButton("Friends"));
       await screen.findByText("friends Employee");
       expect(mockDesktopScores).not.toHaveBeenCalledWith(
         100,
@@ -346,9 +349,7 @@ describe("NewGameDetails leaderboard", () => {
           globalRequest.resolve([steamRow("Stale global player")]);
         else globalRequest.reject(new Error("Global board unavailable"));
       });
-      await userEvent.click(
-        screen.getByRole("button", { name: "View all scores" }),
-      );
+      await userEvent.click(boardButton("View all scores"));
       await waitFor(() =>
         expect(mockDesktopScores).toHaveBeenCalledWith(
           100,
@@ -362,6 +363,7 @@ describe("NewGameDetails leaderboard", () => {
       expect(
         screen.queryByText("Couldn't load the high scores right now."),
       ).toBeNull();
+      expect(screen.queryByText(/Steam scores are unavailable/)).toBeNull();
       await act(async () => {
         friendsRequest.resolve([steamRow("Steam friend")]);
       });
@@ -553,7 +555,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
     const { rerender } = render(
       <NewGameDetails {...props({ uid: "player" })} />,
     );
-    await screen.findByRole("row", { name: /Your best 102/ });
+    await expectBestRow(102);
     await flush();
 
     expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
@@ -563,11 +565,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
           {...props({ uid: "player", game: game(difficulty) })}
         />,
       );
-      expect(
-        await screen.findByRole("row", {
-          name: `Your best ${bestAt(difficulty)}`,
-        }),
-      ).toBeInTheDocument();
+      await expectBestRow(bestAt(difficulty));
     }
     const asks = mockGetDocs.mock.calls.map(([built]) => asked(built));
     const mine = asks.filter((ask) => ask.uid === "player");
@@ -581,7 +579,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
     rerender(<NewGameDetails {...props()} />);
     expect(screen.queryByText("Your best")).toBeNull();
     rerender(<NewGameDetails {...props({ uid: "player" })} />);
-    await screen.findByRole("row", { name: /Your best 102/ });
+    await expectBestRow(102);
     expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
   });
 
@@ -600,15 +598,13 @@ describe("NewGameDetails reads every difficulty up front", () => {
     await screen.findByText("Top Employee");
     rerender(<NewGameDetails {...props({ uid: "bob" })} />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Retry your best score" }),
+      await waitFor(() => boardButton("Retry your best score")),
     );
-    await screen.findByRole("row", { name: "Your best 222" });
+    await expectBestRow(222);
     await act(async () => {
       alice.resolve([scoreRow("Alice", 999, { uid: "alice" })]);
     });
-    expect(
-      screen.getByRole("row", { name: "Your best 222" }),
-    ).toBeInTheDocument();
+    expectScoreRow(screen.getByText("222"), "Your best 222");
     expect(screen.queryByRole("row", { name: "Your best 999" })).toBeNull();
   });
 
@@ -802,6 +798,28 @@ describe("NewGameDetails reads every difficulty up front", () => {
     expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
   });
 });
+
+// Check the target’s role, name and visibility without computing them for every button or row.
+function boardButton(name: string) {
+  const button = screen.getByText(name, { selector: "button" });
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+}
+
+function expectScoreRow(cell: HTMLElement, name: string | RegExp) {
+  const row = screen
+    .getAllByRole("row", { hidden: true })
+    .find((row) => row.contains(cell))!;
+  expect(row).toHaveAccessibleName(name);
+  expect(isInaccessible(row)).toBe(false);
+}
+
+async function expectBestRow(score: number) {
+  const cell = await screen.findByText(String(score), { selector: "td" });
+  expectScoreRow(cell, `Your best ${score}`);
+}
 
 // The query builders echo their arguments (Jest resets their implementations before each test), so
 // that a getDocs mock can read which board it was asked for.
