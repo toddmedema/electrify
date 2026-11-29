@@ -22,6 +22,7 @@ interface RoomAuthority {
   presence?: string;
   hostBinding: string;
   leaseRemainingMs: number;
+  hostLeaseOpen?: boolean;
   requiredIds: string[];
   locked: boolean;
   head: { savedAt: number; revision: number; epoch: string } | null;
@@ -253,6 +254,7 @@ export function onlineSessionServices(
       inviteToken: refreshedInvite?.token,
       authorityEpoch: grant?.epoch,
       campaignLocked: grant?.locked,
+      hostLeaseOpen: grant?.hostLeaseOpen,
       requiredPlayers: grant?.requiredIds,
       recoveryAvailable: !!grant?.head && grant.head.epoch !== grant?.epoch,
     };
@@ -318,8 +320,8 @@ export function onlineSessionServices(
     if (hidden) return;
     hidden = true;
     clearTimeout(timer);
-    // The relay stays up until the lease ends. Renewal stops, so a long hide
-    // still lets another player acquire the room.
+    // The relay stays up until the lease ends. After a long hide, the host
+    // must reconnect to open the match again.
     if (roomId && presence)
       void api
         .request("room/suspend", {

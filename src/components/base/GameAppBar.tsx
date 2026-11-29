@@ -223,8 +223,6 @@ export function GameAppBar(props: Props) {
   // Undefined outside a tutorial, and on the last one - so this doubles as "is there a next
   // tutorial to offer?" for the menu item below.
   const nextTutorial = getNextTutorial(game.scenarioId);
-  // A tutorial's progress isn't worth resuming, so its menu item just says where it goes - only a
-  // real run gets the "Save & Quit" reminder that leaving keeps it around to come back to
   const isTutorial = !!getScenario(game.scenarioId, game.customScenario)
     ?.tutorialSteps;
   const handleMenuClick = (event: React.MouseEvent<HTMLElement>) =>
@@ -315,7 +313,7 @@ export function GameAppBar(props: Props) {
           </MenuItem>
         )}
         <MenuItem onClick={handleQuit}>
-          {isTutorial ? "Main menu" : "Save & Quit"}
+          {isTutorial ? "Main menu" : inMultiplayer ? "Leave" : "Save & Quit"}
         </MenuItem>
         {process.env.REACT_APP_DESKTOP === "true" &&
           isDesktopApp() &&
