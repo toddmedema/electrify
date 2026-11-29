@@ -318,11 +318,10 @@ describe("a running two-seat session", () => {
     expect(
       recovery.getByRole("button", { name: "Restore P1 Utility" }),
     ).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(
-        recovery.getByRole("button", { name: "Return to local saved games" }),
-      );
-    });
+    fireEvent.click(
+      recovery.getByRole("button", { name: "Return to local saved games" }),
+    );
+    await act(async () => Promise.resolve());
     // Let the recovery dialog finish its exit before interacting with setup.
     await act(async () => {
       jest.runOnlyPendingTimers();

@@ -805,10 +805,11 @@ function boardButton(name: string) {
 }
 
 function expectScoreRow(cell: HTMLElement, name: string | RegExp) {
-  const row = cell.closest("tr");
-  expect(row).toHaveRole("row");
+  const row = screen
+    .getAllByRole("row", { hidden: true })
+    .find((row) => row.contains(cell))!;
   expect(row).toHaveAccessibleName(name);
-  expect(isInaccessible(row!)).toBe(false);
+  expect(isInaccessible(row)).toBe(false);
 }
 
 async function expectBestRow(score: number) {
