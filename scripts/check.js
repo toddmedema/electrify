@@ -135,7 +135,14 @@ function parseCheckArguments(argv) {
       json: argv.includes("--json"),
     };
   }
-  return { mode: "check", selected: selectSteps(argv) };
+  const selected = selectSteps(argv);
+  return {
+    mode: "check",
+    selected,
+    needsPort: selected.some(({ id }) =>
+      ["browser", "multiplayer", "steam-input"].includes(id),
+    ),
+  };
 }
 
 // The default check omits CI-only gates; --ci runs every gate, and --steps may name any gate.
@@ -162,7 +169,7 @@ function selectSteps(argv) {
 }
 
 function configuredStep(step, hosted = process.env.GITHUB_ACTIONS === "true") {
-  if (hosted) return step;
+  if (hosted && process.env.ELECTRIFY_CHECK_SPLIT_BUILDS !== "1") return step;
   const web = ".tmp/check-builds/web";
   const desktop = ".tmp/check-builds/desktop";
   const overrides = {
