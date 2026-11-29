@@ -60,6 +60,7 @@ let mockProjectLoadFailure = false;
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
+  jest.restoreAllMocks();
 });
 
 jest.mock("../base/ProjectBuild", () => {
@@ -172,32 +173,38 @@ function show(game = ready(), width?: number, scale = 1) {
     );
   }
   const onInspect = jest.fn();
-  let projectRequested = false;
-  const openProject = () => {
-    if (projectRequested) utils.rerender(content());
-    projectRequested = true;
-    utils.rerender(content(false, true));
-  };
-  const content = (open = false, projectRequested = false) => (
+  let requestProject: () => void;
+  function Workspace({ open }: { open: boolean }) {
+    const [projectRequested, setProjectRequested] = React.useState(false);
+    const returnToMap = React.useCallback(() => {
+      onInspect();
+      setProjectRequested(false);
+    }, []);
+    requestProject = () => setProjectRequested(true);
+    return (
+      <MapWorkspacePanelContext.Provider
+        value={{ open, returnToMap, projectRequested }}
+      >
+        <GameWorkspaceLayoutContext.Provider
+          value={
+            width
+              ? {
+                  ...workspaceLayout(width, scale),
+                  fleetVisible: true,
+                }
+              : undefined
+          }
+        >
+          <button onClick={requestProject}>Build</button>
+          <Connected />
+        </GameWorkspaceLayoutContext.Provider>
+      </MapWorkspacePanelContext.Provider>
+    );
+  }
+  const content = (open = false) => (
     <Provider store={store}>
       <GameToolMemoryContext.Provider value={memory}>
-        <MapWorkspacePanelContext.Provider
-          value={{ open, returnToMap: onInspect, projectRequested }}
-        >
-          <GameWorkspaceLayoutContext.Provider
-            value={
-              width
-                ? {
-                    ...workspaceLayout(width, scale),
-                    fleetVisible: true,
-                  }
-                : undefined
-            }
-          >
-            <button onClick={openProject}>Build</button>
-            <Connected />
-          </GameWorkspaceLayoutContext.Provider>
-        </MapWorkspacePanelContext.Provider>
+        <Workspace open={open} />
       </GameToolMemoryContext.Provider>
     </Provider>
   );
@@ -208,9 +215,7 @@ function show(game = ready(), width?: number, scale = 1) {
     onAcquire,
     onInspect,
     showPanel: (open: boolean) => utils.rerender(content(open)),
-    requestProject: () => {
-      openProject();
-    },
+    requestProject: () => act(() => requestProject()),
     ...utils,
   };
 }
@@ -275,9 +280,14 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
 });
 
-it("keeps a failed planner load in one closable panel and retries on the next opening", async () => {
+it("retries a failed planner load when Build reopens during the compact exit transition", async () => {
+  const matchMedia = window.matchMedia;
+  jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query === "(max-width: 699px), (pointer: coarse)",
+  }));
   mockProjectLoadFailure = true;
-  const { store } = show();
+  const { store } = show(ready(), 390);
   const cash = currentTick(store.getState().game)!.cash;
   const build = screen.getByRole("button", { name: "Build" });
   await openProjectPlanner(build);
@@ -287,7 +297,10 @@ it("keeps a failed planner load in one closable panel and retries on the next op
   expect(unavailable).toBeVisible();
   expect(screen.getByLabelText("Tile map")).toBeVisible();
   fireEvent.keyDown(unavailable, { key: "Escape" });
-  expect(unavailable).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Project planner unavailable" }),
+  ).not.toBeInTheDocument();
+  expect(unavailable).toBeInTheDocument();
   mockProjectLoadFailure = false;
   await openProjectPlanner(build);
   expect(
@@ -906,7 +919,7 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   ).toMatchObject({ name: "Solar" });
 });
 
-it("keeps desktop upgrade editing out of the phone site review", async () => {
+it("allows a generator upgrade in the phone site review", async () => {
   const game = ready();
   game.date.year = 2025;
   game.startingYear = 2025;
@@ -918,10 +931,15 @@ it("keeps desktop upgrade editing out of the phone site review", async () => {
     }),
   );
   inspect("champlain:site-13");
-  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+  const review = within(surface());
+  const trackers = review.getByRole("checkbox", { name: /trackers/i });
+  expect(trackers).not.toBeChecked();
+  fireEvent.click(trackers);
+  expect(trackers).toBeChecked();
+  expect(review.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(
-    screen.queryByRole("checkbox", { name: /trackers/i }),
-  ).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "Inspect champlain:site-13" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 it.each([

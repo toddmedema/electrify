@@ -121,15 +121,21 @@ function ProjectBuildUnavailable({ onClose }: { onClose: () => void }) {
   );
 }
 
-function DeferredProjectBuild(
-  props: React.ComponentProps<typeof import("../base/ProjectBuild").default>,
-) {
+function DeferredProjectBuild({
+  onLoadFailure,
+  ...props
+}: React.ComponentProps<typeof import("../base/ProjectBuild").default> & {
+  onLoadFailure: () => void;
+}) {
   // A new opening can retry a failed chunk without disturbing the map or saved project.
   const [ProjectBuild] = React.useState(() =>
     React.lazy(() =>
       import(
         /* webpackChunkName: "project-build" */ "../base/ProjectBuild"
-      ).catch(() => ({ default: ProjectBuildUnavailable })),
+      ).catch(() => {
+        onLoadFailure();
+        return { default: ProjectBuildUnavailable };
+      }),
     ),
   );
   return (
@@ -215,6 +221,13 @@ function TileNetwork(props: Props) {
   );
   const [planning, setPlanning] = React.useState(false);
   const [catalogue, setCatalogue] = React.useState(true);
+  const projectLoadFailed = React.useRef(false);
+  const [projectLoadAttempt, setProjectLoadAttempt] = React.useState(0);
+  const retryFailedProjectLoad = React.useCallback(() => {
+    if (!projectLoadFailed.current) return;
+    projectLoadFailed.current = false;
+    setProjectLoadAttempt((attempt) => attempt + 1);
+  }, []);
   const [project, setProject] = useToolState<ProjectSelection | undefined>(
     "network.project",
     undefined,
@@ -408,6 +421,7 @@ function TileNetwork(props: Props) {
         return;
       }
       returnToMap?.();
+      retryFailedProjectLoad();
       projectOpenedFromRail.current = false;
       setInspected(undefined);
       setSelected(site && territoryMapTileKey(site.tile));
@@ -421,6 +435,7 @@ function TileNetwork(props: Props) {
       buildAllowed,
       dispatch,
       returnToMap,
+      retryFailedProjectLoad,
       setSelected,
       tutorialActions,
       pendingIds.size,
@@ -548,6 +563,7 @@ function TileNetwork(props: Props) {
       close();
       return;
     }
+    retryFailedProjectLoad();
     projectOpenedFromRail.current = fromRail;
     setCatalogue(false);
     setPlanning(true);
@@ -670,6 +686,10 @@ function TileNetwork(props: Props) {
             <GameToolCloseContext.Provider value={closeProject}>
               <GameBuildCompleteContext.Provider value={closeProject}>
                 <DeferredProjectBuild
+                  key={projectLoadAttempt}
+                  onLoadFailure={() => {
+                    projectLoadFailed.current = true;
+                  }}
                   game={game}
                   project={project}
                   candidate={candidate}
