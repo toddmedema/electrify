@@ -148,6 +148,35 @@ test("wheeling over Power or Energy steps its size in both axes", async ({
   });
 });
 
+test("Escape restores visible focus after pointer-opening Power or Energy sizing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Uses the desktop rail");
+  const network = await startMap(page, "dark");
+  const rail = network.getByRole("complementary", { name: "Build facilities" });
+
+  for (const label of ["Power", "Energy"]) {
+    const trigger = rail.getByRole("button", {
+      name: new RegExp(`^${label}:`),
+    });
+    const sizing = rail.getByRole("region", { name: `${label} sizing` });
+    await trigger.click();
+    await page.mouse.move(0, 0);
+    await expect(sizing.getByRole("slider")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sizing).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-style", "solid");
+
+    await page.keyboard.press("Enter");
+    await expect(sizing.getByRole("slider")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sizing).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-style", "solid");
+  }
+});
+
 test("dragging a facility selects a compatible site and waits for confirmation", async ({
   page,
 }, info) => {
