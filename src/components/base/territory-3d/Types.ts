@@ -172,6 +172,8 @@ export interface RendererSceneInstance {
   max: Vec3;
   /** World-space elevations of submitted water surfaces. */
   waterSurfaceY?: readonly number[];
+  /** World-space cap centers for the submitted structure or junction. */
+  terminals?: readonly Vec3[];
   connections?: readonly MapWireConnection[];
 }
 

@@ -1088,29 +1088,32 @@ it("raises real Hydro and upper Pumped Hydro water while lowering the lower basi
   const staticTiles = scene(false);
   renderer.update([...staticTiles, ...instances], frame);
   flush(0);
-  const water = () =>
-    renderer
-      .diagnostics(true)
-      .scene!.flatMap(({ waterSurfaceY }) =>
-        waterSurfaceY ? [waterSurfaceY] : [],
-      );
-  const empty = water();
-  expect(empty.map((surfaces) => surfaces.length)).toEqual([1, 2]);
+  const water = () => {
+    const scene = renderer.diagnostics(true).scene!;
+    return instances.map(
+      ({ id }) => scene.find((item) => item.id === id)!.waterSurfaceY!,
+    );
+  };
+  const [emptyHydro, emptyPumped] = water();
+  expect(emptyHydro).toHaveLength(1);
+  expect(emptyPumped).toHaveLength(2);
 
   gl.bufferSubData.mockClear();
   const filled = instances.map((instance) => ({ ...instance, waterLevel: 1 }));
   renderer.update([...staticTiles, ...filled], frame);
   flush(100);
-  const full = water();
+  const [fullHydro, fullPumped] = water();
   expect(gl.bufferSubData).toHaveBeenCalledTimes(3);
-  expect(full[0][0]).toBeGreaterThan(empty[0][0] + 0.18);
-  expect(full[1][0]).toBeGreaterThan(empty[1][0] + 0.18);
-  expect(full[1][1]).toBeLessThan(empty[1][1] - 0.04);
+  // The run-of-river reservoir rises near lake level, below the dam crest.
+  expect(fullHydro[0]).toBeGreaterThan(emptyHydro[0] + 0.02);
+  expect(fullHydro[0]).toBeLessThan(0.05);
+  expect(fullPumped[0]).toBeGreaterThan(emptyPumped[0] + 0.18);
+  expect(fullPumped[1]).toBeLessThan(emptyPumped[1] - 0.04);
 
   gl.bufferSubData.mockClear();
   renderer.update([...staticTiles, instances[0], filled[1]], frame);
   flush(200);
-  expect(water()).toEqual([empty[0], full[1]]);
+  expect(water()).toEqual([emptyHydro, fullPumped]);
   expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
   renderer.dispose();
 });
