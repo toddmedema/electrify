@@ -3,13 +3,18 @@ import { unlockedDifficulty } from "./DifficultyUnlocks";
 import cloneDeep from "lodash.clonedeep";
 import { store, RootState } from "../Store";
 import { createGame } from "../testing/Simulator";
-import { AchievementJournal } from "./Journal";
+import { achievementJournal, AchievementJournal } from "./Journal";
 import {
   initializeAchievements,
   startAchievementServices,
   retryAchievementSync,
 } from "./Runtime";
-import { emptyRecord, mergeRecords, recordIntent } from "./Progress";
+import {
+  emptyRecord,
+  mergeRecords,
+  recordIntent,
+  TUTORIAL_IDS,
+} from "./Progress";
 import type { AchievementTransport } from "./FirebaseTransport";
 import type { GameType } from "../Types";
 
@@ -171,6 +176,100 @@ test("guest progress uploads on login, cloud awards download silently and offlin
   expect(remote.earned).toContain("OUT_OF_JUICE");
   expect(f.journal.getSnapshot().sync).toBe("synced");
   stop();
+});
+
+test("foreground wake retries failed legacy tutorial writes without reinitializing", () => {
+  const f = fixture();
+  const storage = f.storage();
+  let blocked = true;
+  const journal = new AchievementJournal(() => ({
+    ...storage,
+    setItem: (key, value) => {
+      if (blocked) throw new Error("Quota exceeded");
+      storage.setItem(key, value);
+    },
+  }));
+  journal.importTutorialHistory([0, 2]);
+  const stop = startAchievementServices(f.observer, journal);
+  try {
+    expect(journal.getSnapshot().storageAvailable).toBe(false);
+    expect(journal.getSnapshot().progress).toEqual(emptyRecord());
+
+    blocked = false;
+    window.dispatchEvent(new Event("focus"));
+    expect(journal.getSnapshot()).toMatchObject({
+      storageAvailable: true,
+      progress: { ...emptyRecord(), tutorials: [2] },
+      notifications: [],
+    });
+    expect(new AchievementJournal(f.storage).getSnapshot().progress).toEqual(
+      journal.getSnapshot().progress,
+    );
+  } finally {
+    stop();
+  }
+});
+
+test("verified tutorials sync across devices while the legacy guide offer stays local", async () => {
+  const origin = fixture("alice");
+  let remote = emptyRecord();
+  const transport: AchievementTransport = {
+    async merge(_uid, local) {
+      remote = mergeRecords(remote, local);
+      return remote;
+    },
+  };
+  const stopOrigin = startAchievementServices(
+    origin.observer,
+    origin.journal,
+    transport,
+  );
+  await flush();
+  origin.publish({ inGame: true });
+  origin.publish({
+    desktopAchievements: {
+      ...origin.game().desktopAchievements!,
+      completion: { scenarioId: 1, difficulty: "Intern" },
+    },
+  });
+  await flush();
+  expect(remote.tutorials).toEqual([1]);
+  stopOrigin();
+
+  const history = JSON.stringify({
+    plays: TUTORIAL_IDS.filter((id) => id !== 1).map((scenarioId) => ({
+      scenarioId,
+      timesPlayed: 1,
+      date: "2026-11-02",
+    })),
+  });
+  localStorage.setItem("plays", history);
+  initializeAchievements();
+  const other = fixture();
+  const stopOther = startAchievementServices(
+    other.observer,
+    achievementJournal,
+    transport,
+  );
+  other.publish({}, "alice");
+  await flush();
+  expect(remote.tutorials).toEqual(TUTORIAL_IDS.slice(1));
+  expect(remote.earned).toEqual([]);
+  expect(achievementJournal.getSnapshot().notifications).toEqual([]);
+  expect(localStorage.getItem("plays")).toBe(history);
+
+  other.publish({ inGame: true });
+  other.publish({
+    desktopAchievements: {
+      ...other.game().desktopAchievements!,
+      completion: { scenarioId: 0, difficulty: "Intern" },
+    },
+  });
+  await flush();
+  expect(remote.tutorials).toEqual(TUTORIAL_IDS);
+  expect(remote.earned).toEqual(["FIRST_SPARK", "GRID_GRADUATE"]);
+  stopOther();
+  achievementJournal.activate();
 });
 
 test("a late cloud response and the prior account's active run cannot leak into another account", async () => {
@@ -365,6 +464,26 @@ test("initial cloud ownership does not discard an asynchronous native achievemen
   expect(f.journal.getSnapshot().progress.earned).toEqual(["LIGHTS_ON"]);
   stop();
   delete window.electrifyDesktop;
+});
+
+test("Steam tutorial progress arriving after startup reaches the active journal", async () => {
+  const f = fixture("steam:alice");
+  const readAchievements = jest.fn(async () => emptyRecord());
+  window.electrifyDesktop = {
+    apiVersion: 1,
+    readAchievements,
+    getState: async () => ({ steam: { available: true } }),
+    onStateChanged: () => () => {},
+  } as unknown as DesktopBridge;
+  const stop = startAchievementServices(f.observer, f.journal);
+  await flush();
+  expect(f.journal.getSnapshot().progress.tutorials).toEqual([]);
+  readAchievements.mockResolvedValue({ ...emptyRecord(), tutorials: [0, 1] });
+  jest.advanceTimersByTime(30_000);
+  await flush();
+  expect(f.journal.getSnapshot().progress.tutorials).toEqual([0, 1]);
+  expect(f.journal.getSnapshot().notifications).toEqual([]);
+  stop();
 });
 test("followers receive account-scoped sync status without duplicate merges", async () => {
   const leader = fixture("alice"),

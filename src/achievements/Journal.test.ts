@@ -57,6 +57,110 @@ test("stale tabs see claimed guest history and preserve other account writes", (
   ]);
 });
 
+test("legacy browser tutorials can be claimed once and ignore non-tutorial plays", () => {
+  const storage = memoryStorage();
+  const firstTab = new AchievementJournal(() => storage);
+  firstTab.importTutorialHistory([1, 1, 2, 101]);
+  expect(firstTab.getSnapshot().progress.tutorials).toEqual([1, 2]);
+  expect(firstTab.getSnapshot().notifications).toEqual([]);
+  firstTab.activate("alice");
+  expect(firstTab.getSnapshot().progress.tutorials).toEqual([1, 2]);
+
+  const returningTab = new AchievementJournal(() => storage);
+  returningTab.importTutorialHistory([1, 2, 3]);
+  returningTab.activate("bob");
+  expect(returningTab.getSnapshot().progress.tutorials).toEqual([]);
+  returningTab.activate("alice");
+  expect(returningTab.getSnapshot().progress.tutorials).toEqual([1, 2]);
+});
+
+test("an account's recorded tutorials stay with that account when legacy history is imported", () => {
+  const storage = memoryStorage();
+  const upgrading = new AchievementJournal(() => storage);
+  const original = new AchievementJournal(() => storage);
+  original.activate("alice");
+  original.merge(first());
+  original.merge(
+    recordIntent({
+      earned: [],
+      completion: { scenarioId: 1, difficulty: "Intern" },
+    }),
+  );
+
+  upgrading.importTutorialHistory([0, 1, 2, 101]);
+  expect(upgrading.getSnapshot().progress.tutorials).toEqual([2]);
+  upgrading.activate("bob");
+  expect(upgrading.getSnapshot().progress.tutorials).toEqual([2]);
+  expect(upgrading.getSnapshot().progress.earned).toEqual([]);
+
+  const returning = new AchievementJournal(() => storage);
+  returning.importTutorialHistory([0, 1, 2]);
+  expect(returning.getSnapshot().progress).toEqual(emptyRecord());
+  returning.activate("alice");
+  expect(returning.getSnapshot().progress.tutorials).toEqual([0, 1]);
+  expect(returning.getSnapshot().progress.earned).toEqual(["FIRST_SPARK"]);
+  returning.activate("bob");
+  expect(returning.getSnapshot().progress.tutorials).toEqual([2]);
+});
+
+test("a tab that failed to save its legacy import cannot claim another tab's completed import", () => {
+  const storage = memoryStorage();
+  const failedTab = new AchievementJournal(() => storage);
+  const write = storage.setItem;
+  storage.setItem = () => {
+    throw new Error("Quota exceeded");
+  };
+  failedTab.importTutorialHistory([2]);
+  expect(failedTab.getSnapshot().storageAvailable).toBe(false);
+  storage.setItem = write;
+
+  const otherTab = new AchievementJournal(() => storage);
+  otherTab.importTutorialHistory([2]);
+  otherTab.activate("alice");
+  const save = jest.spyOn(storage, "setItem");
+  failedTab.retryStorage();
+  expect(save).not.toHaveBeenCalled();
+  expect(failedTab.getSnapshot().progress).toEqual(emptyRecord());
+  failedTab.activate("bob");
+  expect(failedTab.getSnapshot().progress).toEqual(emptyRecord());
+  failedTab.activate("alice");
+  expect(failedTab.getSnapshot().progress.tutorials).toEqual([2]);
+});
+
+test("a signed-in retry imports only tutorials unclaimed by any account", () => {
+  const storage = memoryStorage();
+  const journal = new AchievementJournal(() => storage);
+  jest.spyOn(storage, "setItem").mockImplementationOnce(() => {
+    throw new Error("Quota exceeded");
+  });
+  journal.importTutorialHistory([0, 1, 2]);
+  expect(journal.getSnapshot().storageAvailable).toBe(false);
+  expect(journal.getSnapshot().progress).toEqual(emptyRecord());
+
+  journal.activate("bob");
+  const otherTab = new AchievementJournal(() => storage);
+  otherTab.activate("alice");
+  otherTab.merge(
+    recordIntent({
+      earned: [],
+      completion: { scenarioId: 1, difficulty: "Intern" },
+    }),
+  );
+
+  journal.retryStorage();
+  expect(journal.getSnapshot()).toMatchObject({
+    uid: "bob",
+    progress: emptyRecord(),
+    storageAvailable: true,
+  });
+  const restored = new AchievementJournal(() => storage);
+  expect(restored.getSnapshot().progress.tutorials).toEqual([2]);
+  restored.activate("bob");
+  expect(restored.getSnapshot().progress.tutorials).toEqual([2]);
+  restored.activate("alice");
+  expect(restored.getSnapshot().progress.tutorials).toEqual([1]);
+});
+
 test("storage failures retain live awards and can persist them later without duplicate notifications", () => {
   const storage = memoryStorage();
   let blocked = true;

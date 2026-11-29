@@ -1,3 +1,5 @@
+@use "../../focus-visibility" as focus;
+
 // On the root, because toasts render outside the workspace and clear the same dock.
 :root {
   --game-dock-bottom: max(12px, env(safe-area-inset-bottom));
@@ -510,7 +512,7 @@ html:has(
     &:active {
       cursor: grabbing;
     }
-    .gameToolTitle:focus-visible {
+    .gameToolTitle#{focus.$visible} {
       outline: 2px solid var(--focus-ring) !important;
       outline-offset: 2px;
     }

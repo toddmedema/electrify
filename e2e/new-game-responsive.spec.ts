@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
+import { tutorialJournal } from "./tutorial-fixture";
 
 const REVIEW_VIEWPORTS = new Set([
   "desktop-chromium",
@@ -60,15 +61,13 @@ test("game picker prioritizes one lesson and filters the challenge catalog", asy
   page,
 }, testInfo) => {
   test.skip(!REVIEW_VIEWPORTS.has(testInfo.project.name));
-  await page.addInitScript(() => {
-    window.localStorage.clear();
-    window.localStorage.setItem(
-      "plays",
-      JSON.stringify({
-        plays: [{ scenarioId: 0, timesPlayed: 1, date: new Date().toString() }],
-      }),
-    );
-  });
+  await page.addInitScript(
+    ({ key, value }) => {
+      window.localStorage.clear();
+      window.localStorage.setItem(key, value);
+    },
+    tutorialJournal([0]),
+  );
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
 
