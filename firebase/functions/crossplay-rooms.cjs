@@ -218,6 +218,7 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
     invalidInvite(self);
     requireValue(self.binding === actor.binding, 409, "seat_reclaim_required");
     const host = room.members.find((member) => member.id === room.hostId);
+    const hostLeaseOpen = isLive(room, now);
     return {
       lobby: {
         available: true,
@@ -232,7 +233,7 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
           ...(room.invite?.expiresAt > now && {
             inviteVersion: room.invite.version,
             inviteExpiresAt: room.invite.expiresAt,
-            ...(self.active && isLive(room, now) && revealInvite(room.invite)),
+            ...(self.active && hostLeaseOpen && revealInvite(room.invite)),
           }),
         }),
         ...(room.head && {
@@ -245,8 +246,9 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
         binding: actor.binding,
         presence: self.presence,
         hostBinding: host?.binding,
+        hostLeaseOpen,
         leaseRemainingMs:
-          self.active && isLive(room, now) ? room.leaseUntil - now : 0,
+          self.active && hostLeaseOpen ? room.leaseUntil - now : 0,
         head: room.head,
         requiredIds: room.requiredIds,
         locked: room.locked,
@@ -427,6 +429,7 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
           body.rules === campaignRules?.current &&
             room.leaseUntil <= now &&
             room.locked &&
+            room.hostId === self.id &&
             checkpoint &&
             published &&
             Object.hasOwn(published, checkpoint.rules) &&
@@ -451,12 +454,8 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
         throw new CrossplayError(409, "host_lease_held");
       }
       let guard = "member";
-      if (
-        room.leaseUntil <= now &&
-        (room.hostId === self.id || (room.locked && room.head))
-      ) {
+      if (room.leaseUntil <= now && room.hostId === self.id) {
         await reserve(id, now);
-        room.hostId = self.id;
         room.leaseUntil = now + LEASE_MS;
         room.epoch = randomUUID();
         room.restoreHead = room.head;

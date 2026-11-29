@@ -138,6 +138,14 @@ test("the host worker schedules every tick at the shared speed and reschedules s
         command: { kind: "speed", speed: "NORMAL" },
       },
     });
+    await send({ kind: "checkpoint", requestId: "save", pause: true });
+    expect(world.paused).toBe(true);
+    expect(world.reason).toBe("The host requested a save");
+    expect(post).toHaveBeenCalledWith({
+      kind: "checkpoint",
+      world,
+      requestId: "save",
+    });
     await send({
       kind: "checkpoint",
       requestId: "sleep",

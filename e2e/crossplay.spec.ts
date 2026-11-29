@@ -77,14 +77,12 @@ async function attachOperations(
   });
 }
 
-async function saveAndQuit(page: Page) {
+async function leaveMatch(page: Page) {
   await page.getByRole("button", { name: "menu", exact: true }).click();
   const menu = page.getByRole("menu", { name: "Game menu" });
   // The menu paper scales into place and can move the item during the click.
   await expect(menu.locator("..")).toHaveCSS("transform", "none");
-  await menu
-    .getByRole("menuitem", { name: "Save & Quit", exact: true })
-    .click();
+  await menu.getByRole("menuitem", { name: "Leave", exact: true }).click();
   await expect(mainEntry(page)).toBeVisible();
 }
 
@@ -105,8 +103,9 @@ async function saveAndResume(
   guest: Page,
   fixture: ReturnType<typeof crossplayFixture>,
 ) {
+  await leaveMatch(guest);
   const beforeQuit = fixture.elapsedMs();
-  await saveAndQuit(guest);
+  await leaveMatch(host);
   await expect
     .poll(() =>
       fixture.operations.some(
@@ -118,7 +117,6 @@ async function saveAndResume(
       ),
     )
     .toBe(true);
-  await saveAndQuit(host);
   const confirmed = await fixture.checkpoint();
   expect(confirmed?.matchId).toBeTruthy();
 
@@ -227,7 +225,7 @@ for (const steamHost of [false, true]) {
   });
 }
 
-test("two browsers can start and advance a shared game with simulated relay", async ({
+test("two browsers can start, rejoin and resume a shared game with simulated relay", async ({
   page,
   newIsolatedContext,
 }, testInfo) => {
@@ -243,6 +241,22 @@ test("two browsers can start and advance a shared game with simulated relay", as
     ]);
     await Promise.all([enter(page), enter(guest)]);
     await start(page, guest);
+    const guestSeat = fixture.seatId(guest);
+    const hostSeat = fixture.seatId(page);
+    const firstGuestLeave = fixture.operations.length;
+    await leaveMatch(guest);
+    expect(
+      fixture.operations
+        .slice(firstGuestLeave)
+        .some(
+          ({ operation, explicit }) => operation === "save/publish" && explicit,
+        ),
+    ).toBe(false);
+    await expect(clock(page)).toHaveAttribute("data-active-speed", "PAUSED");
+    await loadCampaign(guest);
+    await expect(clock(guest)).toBeVisible();
+    expect(fixture.seatId(guest)).toBe(guestSeat);
+    expect(fixture.hostSeat(guest)).toBe(hostSeat);
     await saveAndResume(page, guest, fixture);
   } catch (error) {
     await attachOperations(testInfo, fixture, page);
