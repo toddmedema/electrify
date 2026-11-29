@@ -1592,7 +1592,7 @@ export default function TerritoryHexMap({
                 ? formatTerrainPercent(outputFactor)
                 : undefined;
             const projectLabel = projectSite
-              ? `Total project cost ${projectPrice} · ${projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [

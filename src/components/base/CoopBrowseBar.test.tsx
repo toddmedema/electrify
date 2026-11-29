@@ -65,6 +65,25 @@ test("players can choose a logo unless another company has claimed it", () => {
   expect(picker).toHaveTextContent("Random");
   fireEvent.mouseDown(picker);
   expect(
+    screen
+      .getAllByRole("option")
+      .map((option) => option.textContent?.split(" · ")[0]),
+  ).toEqual([
+    "Random",
+    "Bolt",
+    "Flyhweel",
+    "Lowreach",
+    "Northmere",
+    "Peak",
+    "Pinesward",
+    "Plume",
+    "Pylon",
+    "Rotor",
+    "Spanford",
+    "Starharbor",
+    "Sunburst",
+  ]);
+  expect(
     screen.getByRole("option", { name: /Sunburst.*Taken by Alice/ }),
   ).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(screen.getByRole("option", { name: "Pylon" }));

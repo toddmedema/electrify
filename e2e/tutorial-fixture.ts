@@ -96,7 +96,7 @@ export async function buildTutorialProject(
   }
   if (size) await setMapProjectCapacity(catalogue, storage, size);
   const choose = catalogue.getByRole("button", {
-    name: `${desktop ? "Choose sites" : "Pick site"} for ${desktop && name === "Lithium Battery" ? "Battery" : name}`,
+    name: `${desktop ? "Choose sites" : "Select site"} for ${desktop && name === "Lithium Battery" ? "Battery" : name}`,
     exact: true,
     disabled: false,
   });

@@ -2,10 +2,15 @@ import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
 } from "./MultiplayerTerritory";
-import { regionalMapViews, regionalProjectSite } from "./RegionalMap";
+import {
+  regionalMapViews,
+  regionalProjectSite,
+  regionalProjectSites,
+} from "./RegionalMap";
 import {
   territoryMapTileKey,
   type TerritoryTileView,
+  type TerritoryMapTileKey,
 } from "./TerritoryMapState";
 import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import type {
@@ -241,27 +246,25 @@ export function projectMapSites(
   const network = hasTerritoryNetwork(game);
   const regional = !territorial && !network;
   const connections = network ? tilePurchaseQuotes(game, views) : undefined;
-  const regionalFacility = regional
-    ? getBuildFacilityQuote(game, project)
-    : undefined;
-  return new Map(
-    views.flatMap(({ tile, owned, connectable, reserved }) => {
-      if (regional) {
-        if (
-          !regionalFacility ||
-          regionalFacility.viableLocationsRemaining === 0 ||
-          !regionalProjectSite(views, project, tile.id)
-        )
-          return [];
-        const ready: ReadyProjectSite = {
-          facility: regionalFacility,
+  if (regional) {
+    const facility = getBuildFacilityQuote(game, project);
+    if (!facility || facility.viableLocationsRemaining === 0)
+      return new Map<TerritoryMapTileKey, ReadyProjectSite>();
+    return new Map<TerritoryMapTileKey, ReadyProjectSite>(
+      regionalProjectSites(views, project).map((tile) => [
+        territoryMapTileKey(tile),
+        {
+          facility,
           tile,
           owned: true,
           connection: undefined,
           connectionCost: 0,
-        };
-        return [[territoryMapTileKey(tile), ready] as const];
-      }
+        },
+      ]),
+    );
+  }
+  return new Map(
+    views.flatMap(({ tile, owned, connectable, reserved }) => {
       if ((!owned && !(network && connectable)) || (territorial && reserved))
         return [];
       const key = territoryMapTileKey(tile);

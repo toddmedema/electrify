@@ -55,7 +55,6 @@ import {
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
 import { useToolState } from "./GameToolMemory";
-import ConceptIcon from "./ConceptIcon";
 import "./DesktopBuildRail.scss";
 
 const technologyOrder = [

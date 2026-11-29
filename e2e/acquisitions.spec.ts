@@ -1498,10 +1498,11 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(surface).not.toContainText("Cash after connection");
     const connect = surface.getByRole("button", {
-      name: `Connect only ${formatPurchasePrice(quote.price)}`,
+      name: `Connect (${formatPurchasePrice(quote.price)})`,
       exact: true,
     });
     await expect(connect).toBeEnabled();
+    await expect(connect).toHaveClass(/MuiButton-contained/);
     await connect.click();
     await expect(
       surface.getByRole("button", { name: "Build here", exact: true }),
@@ -2132,7 +2133,7 @@ test("map tile hover and right-click expose the tile's own actions", async ({
   await target.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Tile actions" });
   const connect = menu.getByRole("menuitem", {
-    name: `Connect only ${formatPurchasePrice(quote.price)}`,
+    name: `Connect (${formatPurchasePrice(quote.price)})`,
     exact: true,
   });
   await expect(connect).toBeEnabled();

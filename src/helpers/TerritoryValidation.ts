@@ -1,4 +1,4 @@
-import { regionalTileCoordinates } from "./RegionalMap";
+import { validRegionalPlacements } from "./RegionalMap";
 import { pendingTileConnections } from "./TerritoryConnections";
 import {
   getTerritoryTile,
@@ -174,9 +174,6 @@ export function validTerritoryNetwork(
   peers?: TerritoryPurchaseContext,
 ): boolean {
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
-    const sites = game.facilities.flatMap(({ tileId }) =>
-      tileId === undefined ? [] : [tileId],
-    );
     return (
       game.territoryNetwork === undefined &&
       game.facilities.every(
@@ -184,8 +181,7 @@ export function validTerritoryNetwork(
           facility.territoryId === undefined ||
           facility.territoryId === "champlain",
       ) &&
-      sites.every(regionalTileCoordinates) &&
-      new Set(sites).size === sites.length &&
+      validRegionalPlacements(game) &&
       game.timeline.every((tick) => tick.territories === undefined)
     );
   }

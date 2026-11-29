@@ -279,7 +279,7 @@ test("plans a project from a disconnected tile inspector", async ({ page }) => {
   await selectTerritoryMapTile(page, tile);
   const surface = page.locator(".tileWorkspaceSurface");
   await expect(
-    surface.getByRole("button", { name: /^Connect only/ }),
+    surface.getByRole("button", { name: /^Connect \(/ }),
   ).toBeVisible();
   await surface.getByRole("button", { name: "Plan project here" }).click();
   const rail = network.getByRole("complementary", { name: "Build facilities" });

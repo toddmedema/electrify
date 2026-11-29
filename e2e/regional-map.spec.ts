@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
-import { openCustomSetup } from "./layout";
+import { openBuild, openCustomSetup, setMapProjectCapacity } from "./layout";
+import { readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 const regionalMap = (page: Page) =>
@@ -53,7 +54,12 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(
     cityDetails.getByText("Grid demand", { exact: true }),
   ).toBeVisible();
-  await cityDetails.getByRole("button", { name: "Close tile" }).click();
+  const closeTile = cityDetails.getByRole("button", { name: "Close tile" });
+  const closeBox = (await closeTile.boundingBox())!;
+  const titleBox = (await cityDetails.getByRole("heading").boundingBox())!;
+  expect(closeBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(closeBox.y).toBeLessThan(titleBox.y + titleBox.height);
+  await closeTile.click();
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toBeFocused();
 
@@ -99,7 +105,9 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     path: info.outputPath("connected-opening-site.png"),
     animations: "disabled",
   });
-  await site.getByRole("button", { name: "Build", exact: true }).press("Enter");
+  await site
+    .getByRole("button", { name: "Build here", exact: true })
+    .press("Enter");
   const build = page.getByRole("region", { name: "Build", exact: true });
   await expect(
     build.getByRole("heading", { name: "Build", exact: true }),
@@ -115,7 +123,49 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(map).toBeVisible();
 });
 
-test("the regional desktop rail selects a capacity for the real construction review", async ({
+test("the regional Build dock selects a real site and saves the chosen construction", async ({
+  page,
+}) => {
+  await startRegionalGame(page);
+  const before = await readSavedGame(page);
+  const build = await openBuild(page);
+  await setMapProjectCapacity(build, false, "11");
+  const solar = build.getByRole("button", {
+    name: "Select site for Solar",
+    exact: true,
+  });
+  await expect(solar).toHaveText("Select site");
+  await solar.click();
+  const project = page.getByRole("dialog", {
+    name: "Solar · 30MW",
+    exact: true,
+  });
+  await expect(project.getByText("Choose a highlighted site.")).toBeVisible();
+  const site = regionalMap(page).locator('[data-project-site="owned"]').first();
+  const id = await site.getAttribute("data-map-target");
+  expect(id).toBeTruthy();
+  await site.press("Enter");
+  await expect(project.getByText("Estimated online")).toBeVisible();
+  const trackers = project.getByRole("checkbox", { name: /Solar trackers/i });
+  if (await trackers.count()) await trackers.check();
+  await project.getByRole("button", { name: "Loan", exact: true }).click();
+  await expect(project).toHaveCount(0);
+  const oldIds = new Set(before?.facilities.map(({ id }) => id));
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        (facility) =>
+          facility.name === "Solar" &&
+          facility.peakW === 30e6 &&
+          facility.tileId === id &&
+          !oldIds.has(facility.id),
+      ),
+    "the purchased Solar project keeps the site selected on the map",
+  );
+});
+
+test("the regional desktop rail opens the same site picker as the Build dock", async ({
   page,
 }, { project }) => {
   test.skip(project.use.hasTouch || page.viewportSize()!.width < 1024);
@@ -123,48 +173,25 @@ test("the regional desktop rail selects a capacity for the real construction rev
   const rail = regionalMap(page).getByRole("complementary", {
     name: "Build facilities",
   });
+  const dockBuild = regionalDock(page).getByRole("button", {
+    name: "Build",
+    exact: true,
+  });
   await expect(rail).toBeVisible();
+  await expect(dockBuild).toBeVisible();
   await expect(
-    regionalDock(page).getByRole("button", { name: "Build", exact: true }),
+    rail.getByRole("button", { name: "Build", exact: true }),
   ).toHaveCount(0);
-  const initial = await rail.boundingBox();
-  const map = await regionalMap(page).boundingBox();
-  expect(initial!.x).toBeCloseTo(map!.x);
-
-  await rail.getByRole("button", { name: /^Power:/ }).click();
-  const sizing = rail.getByRole("slider", { name: "Generator capacity" });
-  await sizing.fill("11");
-  const power = await sizing.getAttribute("aria-valuetext");
-  await sizing.press("Escape");
-  await rail.getByRole("button", { name: "Choose Solar", exact: true }).click();
-  const build = page.getByRole("region", { name: "Build", exact: true });
-  await expect(build).toHaveAttribute("data-resizable", "true");
-  await build
-    .getByRole("button", { name: "Review purchase of Solar", exact: true })
+  await setMapProjectCapacity(rail, false, "11");
+  await rail
+    .getByRole("button", { name: "Choose sites for Solar", exact: true })
     .click();
-  const purchase = page.getByRole("dialog", { name: `Build ${power} Solar?` });
-  await expect(purchase).toBeVisible();
-  await purchase
-    .getByRole("button", { name: "Take loan", exact: true })
-    .click();
-  await expect(purchase).toHaveCount(0);
-  await expect(build).toBeVisible();
-
-  const capacity = build.getByRole("slider", { name: /^Capacity/ });
-  await capacity.fill("10");
-  await build.getByRole("tab", { name: "Storage", exact: true }).click();
-  await build.getByRole("tab", { name: "Generators", exact: true }).click();
-  await expect(capacity).toHaveValue("10");
-
-  const buildEntry = rail.getByRole("button", { name: "Build", exact: true });
-  await build.getByRole("button", { name: "Close Build", exact: true }).click();
-  await page.keyboard.press("Shift+s");
-  const storage = build.getByRole("tab", { name: "Storage", exact: true });
-  await expect(storage).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Escape");
-  await expect(buildEntry).toBeFocused();
-  await page.keyboard.press("b");
-  await expect(storage).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page
+      .getByRole("dialog", { name: "Solar · 30MW", exact: true })
+      .getByText("Choose a highlighted site."),
+  ).toBeVisible();
+  await expect(dockBuild).toHaveAttribute("aria-expanded", "true");
 });
 
 test("regional fleet and map details remain reachable without WebGL2", async ({
