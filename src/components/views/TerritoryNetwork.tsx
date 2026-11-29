@@ -45,8 +45,8 @@ import {
   tileFitsFacility,
 } from "../../helpers/TerritoryTiles";
 import {
+  territoryMapBoard,
   territoryMapTileKey,
-  territoryTileViews,
   type TerritoryMapTileKey,
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
@@ -274,15 +274,19 @@ function TileNetwork(props: Props) {
   const { purchase, pendingIds, availableCash } = useTerritoryTilePurchases();
   const dispatch = useAppDispatch();
   const { formatMoneyConcise: money, formatPurchasePrice } = useMoney();
-  const views = React.useMemo(
-    () =>
-      territorial
-        ? multiplayerTerritoryViews(game)
-        : network
-          ? territoryTileViews(game)
-          : regionalMapViews(game, sources),
-    [game, network, sources, territorial],
-  );
+  const { views, authoredInland } = React.useMemo(() => {
+    if (territorial)
+      return {
+        views: multiplayerTerritoryViews(game),
+        authoredInland: undefined,
+      };
+    if (!network)
+      return {
+        views: regionalMapViews(game, sources),
+        authoredInland: undefined,
+      };
+    return territoryMapBoard(game);
+  }, [game, network, sources, territorial]);
   const view =
     inspected && (!panel?.open || tileWindow) && !planning
       ? views.find(
@@ -677,6 +681,7 @@ function TileNetwork(props: Props) {
           onDeselect={close}
           game={game}
           views={views}
+          authoredInland={authoredInland}
           selected={selected}
           inspected={view ? inspected : undefined}
           onSelect={inspect}

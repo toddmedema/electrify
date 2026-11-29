@@ -429,7 +429,7 @@ export default function MapWorkspace({
               <Navigation
                 showMapBuild
                 showEventStatus={!desktopMap}
-                buildDestination={buildCategory}
+                buildDestination={undefined}
                 openTools={[
                   ...openPanels,
                   ...(projectOpen ? (["BUILD_GENERATORS"] as const) : []),
