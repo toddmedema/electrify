@@ -438,10 +438,12 @@ function TileNetwork(props: Props) {
   }, [blocksInspection, close]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
-      if (!buildAllowed || projectBusy.current || pendingIds.size > 0) {
+      if (!buildAllowed) {
         returnToMap?.();
         return;
       }
+      // A connection or purchase already in flight should not dismiss Build.
+      if (projectBusy.current || pendingIds.size > 0) return;
       returnToMap?.();
       retryFailedProjectLoad();
       projectOpenedFromRail.current = false;
