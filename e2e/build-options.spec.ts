@@ -372,31 +372,45 @@ for (const theme of ["light", "dark"] as const) {
         await inspector
           .getByRole("button", { name: "Build here", exact: true })
           .click();
-      } else {
-        await openBuild(page);
+        const options = page.getByRole("list", { name: "Generator options" });
+        const hill = page.locator('[data-map-target="champlain:site-12"]');
+        await options
+          .getByRole("button", {
+            name: "Select site for Geothermal",
+            exact: true,
+          })
+          .click();
+        const project = page.getByRole("dialog", { name: /^Geothermal · / });
+        await expect(project).toBeVisible();
+        await expect(hill).toHaveAccessibleName(
+          /unavailable for this project/i,
+        );
+        await expect(hill).not.toHaveAttribute(
+          "data-project-site",
+          /owned|connection/,
+        );
+        await expect(
+          project.getByRole("button", { name: /^(Cash|Loan)$/ }),
+        ).toHaveCount(0);
+        await reviewScreenshot(page, {
+          path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
+          animations: "disabled",
+          scale: "css",
+        });
+        return;
       }
+      await openBuild(page);
       await page.getByRole("tab", { name: "Generators", exact: true }).click();
       const options = page.getByRole("list", { name: "Generator options" });
       const geothermal = options.locator('[data-build-option="Geothermal"]');
       await expect(geothermal).toContainText(
-        scenarioId === 116
-          ? "Not buildable on this tile"
-          : `No geothermal sites near ${place}.`,
+        `No geothermal sites near ${place}.`,
       );
       const geothermalReview = geothermal.getByRole("button", {
         name: "Select site for Geothermal",
         exact: true,
       });
-      if (scenarioId === 116) {
-        await expect(geothermalReview).toHaveCount(0);
-        await expect(
-          geothermal.locator(
-            ".buildOptionMetrics,.buildOptionDescription,.buildOptionSparkline",
-          ),
-        ).toHaveCount(0);
-      } else {
-        await expect(geothermalReview).toBeDisabled();
-      }
+      await expect(geothermalReview).toBeDisabled();
       await expect(
         geothermal.getByRole("button", {
           name: "Compare Geothermal",
@@ -449,12 +463,6 @@ for (const theme of ["light", "dark"] as const) {
           (element) => element.scrollWidth - element.clientWidth,
         ),
       ).toBeLessThanOrEqual(1);
-      if (scenarioId === 116)
-        await reviewScreenshot(page, {
-          path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
-          animations: "disabled",
-          scale: "css",
-        });
     });
   }
 
