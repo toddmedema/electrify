@@ -552,19 +552,15 @@ describe("NewGameDetails reads every difficulty up front", () => {
         ? [scoreRow("Me", bestAt(difficulty), { uid })]
         : [topRow(difficulty)],
     );
-    const { rerender } = render(
-      <NewGameDetails {...props({ uid: "player" })} />,
+    const board = (difficulty: DifficultyType, uid?: string) => (
+      <ScenarioLeaderboard scenarioId={100} difficulty={difficulty} uid={uid} />
     );
+    const { rerender } = render(board("Employee", "player"));
     await expectBestRow(102);
-    await flush();
 
     expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
     for (const difficulty of DIFFICULTY_IDS) {
-      rerender(
-        <NewGameDetails
-          {...props({ uid: "player", game: game(difficulty) })}
-        />,
-      );
+      rerender(board(difficulty, "player"));
       await expectBestRow(bestAt(difficulty));
     }
     const asks = mockGetDocs.mock.calls.map(([built]) => asked(built));
@@ -576,9 +572,9 @@ describe("NewGameDetails reads every difficulty up front", () => {
     expect(asks).toHaveLength(DIFFICULTY_IDS.length * 2);
 
     // Signing out drops private rows; signing back in reuses the account-scoped cache.
-    rerender(<NewGameDetails {...props()} />);
+    rerender(board("Employee"));
     expect(screen.queryByText("Your best")).toBeNull();
-    rerender(<NewGameDetails {...props({ uid: "player" })} />);
+    rerender(board("Employee", "player"));
     await expectBestRow(102);
     expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
   });
@@ -809,15 +805,16 @@ function boardButton(name: string) {
 }
 
 function expectScoreRow(cell: HTMLElement, name: string | RegExp) {
-  const row = screen
-    .getAllByRole("row", { hidden: true })
-    .find((row) => row.contains(cell))!;
+  const row = cell.closest("tr");
+  expect(row).toHaveRole("row");
   expect(row).toHaveAccessibleName(name);
-  expect(isInaccessible(row)).toBe(false);
+  expect(isInaccessible(row!)).toBe(false);
 }
 
 async function expectBestRow(score: number) {
-  const cell = await screen.findByText(String(score), { selector: "td" });
+  // These Firestore mocks settle in microtasks. Finish the React update before reading the row.
+  await act(async () => Promise.resolve());
+  const cell = screen.getByText(String(score), { selector: "td" });
   expectScoreRow(cell, `Your best ${score}`);
 }
 

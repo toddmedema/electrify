@@ -4,7 +4,6 @@ import {
   isInaccessible,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import { randomUUID } from "node:crypto";
@@ -93,6 +92,8 @@ beforeEach(() => {
     },
   });
 });
+
+afterEach(() => jest.useRealTimers());
 
 async function mount(audio?: ReactNode) {
   const view = render(
@@ -260,12 +261,17 @@ async function confirmLocalGame() {
   fireEvent.click(setupButton("Choose a game"));
   act(() => coopControls()!.start(COOP_TEST_SPEC));
   await act(async () => confirm());
+  // The shell opens the native seats after the shared view has painted.
+  await act(async () => {
+    jest.advanceTimersByTime(16);
+  });
 }
 
 describe("a running two-seat session", () => {
   let worker: ReturnType<typeof mockCouchWorker>["worker"];
   let originalCrypto: PropertyDescriptor | undefined;
   beforeEach(async () => {
+    jest.useFakeTimers();
     originalCrypto = Object.getOwnPropertyDescriptor(window, "crypto");
     Object.defineProperty(window, "crypto", {
       configurable: true,
@@ -278,10 +284,8 @@ describe("a running two-seat session", () => {
       .mockReturnValueOnce(mockCouchWorker().worker as unknown as Worker);
     await mount();
     await confirmLocalGame();
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "layout" }),
-      ),
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "layout" }),
     );
   });
   afterEach(() => {
@@ -314,16 +318,19 @@ describe("a running two-seat session", () => {
     expect(
       recovery.getByRole("button", { name: "Restore P1 Utility" }),
     ).toBeInTheDocument();
-    fireEvent.click(
-      recovery.getByRole("button", { name: "Return to local saved games" }),
-    );
-    await waitFor(() => setupButton("Choose a game"));
+    await act(async () => {
+      fireEvent.click(
+        recovery.getByRole("button", { name: "Return to local saved games" }),
+      );
+    });
+    // Let the recovery dialog finish its exit before interacting with setup.
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
     await confirmLocalGame();
-    await waitFor(() =>
-      expect(
-        request.mock.calls.filter(([input]) => input.kind === "open"),
-      ).toHaveLength(2),
-    );
+    expect(
+      request.mock.calls.filter(([input]) => input.kind === "open"),
+    ).toHaveLength(2);
     expect(screen.queryByText(cause, { exact: false })).not.toBeInTheDocument();
   });
 });
@@ -331,6 +338,7 @@ describe("a running two-seat session", () => {
 it.each(["open", "layout"])(
   "restarts the opening music after native %s fails without reviving the old session",
   async (operation) => {
+    jest.useFakeTimers();
     const first = mockCouchWorker();
     const retry = mockCouchWorker();
     jest
@@ -389,7 +397,7 @@ it.each(["open", "layout"])(
     const view = await mount(<AudioContainer />);
     try {
       await confirmLocalGame();
-      await waitFor(() => expect(startupCalled).toBe(true));
+      expect(startupCalled).toBe(true);
       const failedToken = couchPlatformMatch()!.token;
       expect(audio.musicRunId).toBe(`couch:${failedToken}`);
       expect(intro.play).toHaveBeenCalledTimes(1);
@@ -405,11 +413,9 @@ it.each(["open", "layout"])(
       const failedMusic = audio.musicRunId;
 
       await confirmLocalGame();
-      await waitFor(() =>
-        expect(
-          request.mock.calls.filter(([input]) => input.kind === operation),
-        ).toHaveLength(2),
-      );
+      expect(
+        request.mock.calls.filter(([input]) => input.kind === operation),
+      ).toHaveLength(2);
       const retryProjection = couchPlatformMatch()!;
       const retryToken = retryProjection.token;
       expect(retryToken).not.toBe(failedToken);
