@@ -517,12 +517,17 @@ function TileNetwork(props: Props) {
   };
   const planAtSite = (key: TerritoryMapTileKey) => {
     const site = views.find(({ tile }) => territoryMapTileKey(tile) === key);
-    if (site?.connectable) startProject(site);
+    if (!site?.connectable || projectBusy.current || pendingIds.size > 0)
+      return;
+    if (showBuildRail) {
+      setRailSite(site.tile.id);
+      setRailFocusRequest((value) => value + 1);
+    } else startProject(site);
   };
   const title = tile
     ? operatingFacility
       ? operatingFacility.name
-      : view?.facility
+      : territorial && view?.facility
         ? view.facility.name
         : tile.city
           ? (tile.city.name ?? citySizeLabel(tile.city.size))

@@ -897,20 +897,11 @@ export default function TerritoryHexMap({
     });
     if (showingProjectSites && projectSites?.has(territoryMapTileKey(tile)))
       return available("Compatible site");
-    if (showingProjectSites) return unavailable("Unavailable for this project");
-    if (regional && !territorial) return available("");
-    if (territorial) {
-      return {
-        color: view.ownerKey ? color(view.ownerKey) : "var(--interactive-blue)",
-        reason: "",
-      };
-    }
-    if (buyMode && view.connectable) return available("");
     if (view.ownerKey && !view.owned)
-      return {
-        color: color(view.ownerKey),
-        reason: "",
-      };
+      return { color: color(view.ownerKey), reason: "" };
+    if (showingProjectSites) return unavailable("Unavailable for this project");
+    if (territorial || regional) return available("");
+    if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
     if (buyMode || tile.city) return unavailable("");
     if (view.reserved)

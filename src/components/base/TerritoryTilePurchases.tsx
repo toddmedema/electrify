@@ -143,6 +143,8 @@ export function TerritoryTilePurchasesProvider({
     try {
       const payload = { tileId, quoteKey: quote.quoteKey };
       const runtime = multiplayerRuntime();
+      if (!runtime && latest.multiplayer?.territorial)
+        throw new Error("Reconnect to your match to connect this tile.");
       if (runtime)
         await runtime.submit({ kind: "action", name: "acquireTile", payload });
       else {

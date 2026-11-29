@@ -65,6 +65,11 @@ export const purchaseFacility =
     };
     try {
       const multiplayer = multiplayerRuntime();
+      if (!multiplayer && initial.game.multiplayer?.territorial)
+        return {
+          status: "rejected",
+          message: "Reconnect to your match to start construction.",
+        };
       const payload = {
         facility,
         financed,

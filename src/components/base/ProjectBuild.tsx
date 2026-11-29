@@ -228,8 +228,9 @@ export default function ProjectBuild({
             )}
             {!candidate && compatibleSites === 0 && (
               <Alert severity="info">
-                No compatible sites are available for this project. Change the
-                technology or size{network ? ", or connect another site." : "."}
+                {network
+                  ? "No compatible connected or adjacent sites are available for this project. Change the technology or size, or connect another site."
+                  : "No compatible sites are available for this project. Change the technology or size."}
               </Alert>
             )}
             {quote?.pendingConnection ? (
