@@ -117,11 +117,48 @@ test("a tab that failed to save its legacy import cannot claim another tab's com
   const otherTab = new AchievementJournal(() => storage);
   otherTab.importTutorialHistory([2]);
   otherTab.activate("alice");
+  const save = jest.spyOn(storage, "setItem");
   failedTab.retryStorage();
+  expect(save).not.toHaveBeenCalled();
+  expect(failedTab.getSnapshot().progress).toEqual(emptyRecord());
   failedTab.activate("bob");
   expect(failedTab.getSnapshot().progress).toEqual(emptyRecord());
   failedTab.activate("alice");
   expect(failedTab.getSnapshot().progress.tutorials).toEqual([2]);
+});
+
+test("a signed-in retry imports only tutorials unclaimed by any account", () => {
+  const storage = memoryStorage();
+  const journal = new AchievementJournal(() => storage);
+  jest.spyOn(storage, "setItem").mockImplementationOnce(() => {
+    throw new Error("Quota exceeded");
+  });
+  journal.importTutorialHistory([0, 1, 2]);
+  expect(journal.getSnapshot().storageAvailable).toBe(false);
+  expect(journal.getSnapshot().progress).toEqual(emptyRecord());
+
+  journal.activate("bob");
+  const otherTab = new AchievementJournal(() => storage);
+  otherTab.activate("alice");
+  otherTab.merge(
+    recordIntent({
+      earned: [],
+      completion: { scenarioId: 1, difficulty: "Intern" },
+    }),
+  );
+
+  journal.retryStorage();
+  expect(journal.getSnapshot()).toMatchObject({
+    uid: "bob",
+    progress: emptyRecord(),
+    storageAvailable: true,
+  });
+  const restored = new AchievementJournal(() => storage);
+  expect(restored.getSnapshot().progress.tutorials).toEqual([2]);
+  restored.activate("bob");
+  expect(restored.getSnapshot().progress.tutorials).toEqual([2]);
+  restored.activate("alice");
+  expect(restored.getSnapshot().progress.tutorials).toEqual([1]);
 });
 
 test("storage failures retain live awards and can persist them later without duplicate notifications", () => {

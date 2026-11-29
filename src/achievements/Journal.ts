@@ -25,6 +25,7 @@ export class AchievementJournal {
   private listeners = new Set<() => void>();
   private dirty = false;
   private guestClaimPending = false;
+  private pendingTutorialHistory?: readonly number[];
   /**
    * Set while the stored journal can't be read, such as one a newer deploy wrote with IDs this
    * build doesn't know. Writing then would replace every account's history with this tab's.
@@ -125,6 +126,7 @@ export class AchievementJournal {
     }
   }
   retryStorage() {
+    this.savePendingTutorialHistory();
     if (this.dirty) {
       this.refresh();
       this.persist();
@@ -132,8 +134,18 @@ export class AchievementJournal {
   }
   /** Restore unclaimed completions from old browser play counts. */
   importTutorialHistory(playedIds: readonly number[]) {
+    this.pendingTutorialHistory = [...playedIds];
+    this.savePendingTutorialHistory();
+  }
+  private savePendingTutorialHistory() {
+    const playedIds = this.pendingTutorialHistory;
+    if (!playedIds) return;
     this.refresh();
-    if (this.unreadable || this.root.tutorialHistoryImported) return;
+    if (this.unreadable) return;
+    if (this.root.tutorialHistoryImported) {
+      this.pendingTutorialHistory = undefined;
+      return;
+    }
     const ownedTutorials = new Set(
       Object.values(this.root.accounts).flatMap(({ tutorials }) => tutorials),
     );
@@ -145,8 +157,9 @@ export class AchievementJournal {
       ),
     });
     this.persist({ ...this.root, guest, tutorialHistoryImported: true });
-    if (this.root.tutorialHistoryImported && !this.snapshot.uid)
-      this.publish({ progress: guest });
+    if (!this.root.tutorialHistoryImported) return;
+    this.pendingTutorialHistory = undefined;
+    if (!this.snapshot.uid) this.publish({ progress: guest });
   }
   activate(uid?: string) {
     if (uid === this.snapshot.uid) return;

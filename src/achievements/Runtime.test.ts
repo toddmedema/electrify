@@ -178,6 +178,38 @@ test("guest progress uploads on login, cloud awards download silently and offlin
   stop();
 });
 
+test("foreground wake retries failed legacy tutorial writes without reinitializing", () => {
+  const f = fixture();
+  const storage = f.storage();
+  let blocked = true;
+  const journal = new AchievementJournal(() => ({
+    ...storage,
+    setItem: (key, value) => {
+      if (blocked) throw new Error("Quota exceeded");
+      storage.setItem(key, value);
+    },
+  }));
+  journal.importTutorialHistory([0, 2]);
+  const stop = startAchievementServices(f.observer, journal);
+  try {
+    expect(journal.getSnapshot().storageAvailable).toBe(false);
+    expect(journal.getSnapshot().progress).toEqual(emptyRecord());
+
+    blocked = false;
+    window.dispatchEvent(new Event("focus"));
+    expect(journal.getSnapshot()).toMatchObject({
+      storageAvailable: true,
+      progress: { ...emptyRecord(), tutorials: [2] },
+      notifications: [],
+    });
+    expect(new AchievementJournal(f.storage).getSnapshot().progress).toEqual(
+      journal.getSnapshot().progress,
+    );
+  } finally {
+    stop();
+  }
+});
+
 test("verified tutorials sync across devices while the legacy guide offer stays local", async () => {
   const origin = fixture("alice");
   let remote = emptyRecord();
