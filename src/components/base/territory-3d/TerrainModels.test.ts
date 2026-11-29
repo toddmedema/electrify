@@ -358,7 +358,7 @@ it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
   const waterZ = waterTriangles(shore)
     .flat()
     .map((point) => point[2]);
-  expect(waterZ.every((z) => z <= 0.01)).toBe(true);
+  expect(waterZ.every((z) => z <= 0.11)).toBe(true);
   expect(waterZ.some((z) => z < -0.2)).toBe(true);
   const floor = shore.parts[0].mesh;
   const grassAhead = Array.from(floor.positions).some((_value, index) => {

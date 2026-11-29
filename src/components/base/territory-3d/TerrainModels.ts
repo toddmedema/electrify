@@ -51,13 +51,17 @@ const scaled = (p: GroundPoint, scale: number): GroundPoint => [
   p[1] * scale,
 ];
 
-/** Keep one side of a convex ground polygon at the z = 0 shore line. */
+/** The hydro wall sits forward of this line, so the lake can fill the tile behind it. */
+const DAM_SHORE_Z = 0.1;
+
+/** Keep one side of a convex ground polygon at the dam's shore line. */
 function clipGroundZ(
   polygon: readonly GroundPoint[],
   keepPositive: boolean,
+  shore = DAM_SHORE_Z,
 ): GroundPoint[] {
   const output: GroundPoint[] = [];
-  const inside = (z: number) => (keepPositive ? z >= 0 : z <= 0);
+  const inside = (z: number) => (keepPositive ? z >= shore : z <= shore);
   for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i];
     const b = polygon[(i + 1) % polygon.length];
@@ -65,8 +69,8 @@ function clipGroundZ(
     const inB = inside(b[1]);
     if (inA) output.push(a);
     if (inA !== inB) {
-      const t = a[1] / (a[1] - b[1]);
-      output.push([a[0] + (b[0] - a[0]) * t, 0]);
+      const t = (shore - a[1]) / (b[1] - a[1]);
+      output.push([a[0] + (b[0] - a[0]) * t, shore]);
     }
   }
   return output;
@@ -704,7 +708,7 @@ function riverBasin(
       ia = inner[i],
       ib = inner[(i + 1) % 6];
     // A mouth whose whole outer edge is in front of the dam is dry shore.
-    const frontMouth = damShore && a[1] > 0 && b[1] > 0;
+    const frontMouth = damShore && a[1] > DAM_SHORE_Z && b[1] > DAM_SHORE_Z;
     if (ports & (1 << i) && !frontMouth) {
       const [wa, wb] = riverPort(a, b, !!(lakeEdges & (1 << i)));
       const iwa = lerp(ia, ib, 0.06);

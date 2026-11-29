@@ -310,8 +310,9 @@ describe.each(variants)("$kind $size model", ({ kind, size }) => {
         }
     expect(model.footprint).toBeGreaterThanOrEqual(diameter);
     expect(model.height).toBeGreaterThanOrEqual(height);
-    // The hydro lake reaches the far half of the hex. Other facilities stay tighter.
-    expect(model.footprint).toBeLessThan(kind === "hydro" ? 0.98 : 0.95);
+    // Hydro uses the lake behind the wall and the powerhouse on the near bank.
+    // Radius 0.5 still sits inside the hex (ground radius about 0.58).
+    expect(model.footprint).toBeLessThan(kind === "hydro" ? 1 : 0.95);
     expect(model.height).toBeLessThan(1.1);
   });
 
@@ -647,8 +648,8 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
     Math.max(...points.map((point) => Math.abs(point[0]))),
   ).toBeGreaterThan(0.35);
   expect(Math.max(...reservoir.map((point) => point[1]))).toBeLessThan(0.08);
-  expect(Math.max(...reservoir.map((point) => point[2]))).toBeCloseTo(-0.1, 5);
-  expect(Math.max(...reservoir.map((point) => point[2]))).toBeLessThan(0.02);
+  expect(Math.max(...reservoir.map((point) => point[2]))).toBeCloseTo(0.06, 5);
+  expect(Math.max(...reservoir.map((point) => point[2]))).toBeLessThan(0.1);
   expect(Math.min(...reservoir.map((point) => point[2]))).toBeLessThan(-0.4);
   expect(
     house.reduce((sum, point) => sum + point[0], 0) / house.length,
@@ -684,14 +685,14 @@ it.each(["small", "medium", "large"] as const)(
     expect(water[0].waterLevelRange).toEqual([-0.01, 0.018]);
     const reservoir = coloredVertices(water[0].mesh, PALETTE.water);
     const reservoirZ = reservoir.map((point) => point[2]);
-    const nearX = size === "small" ? 0.12 : size === "medium" ? 0.16 : 0.18;
-    const nearShore = reservoir.filter((point) => point[2] > -0.3);
-    expect(Math.max(...reservoirZ)).toBeCloseTo(-0.1, 5);
+    const nearX = size === "small" ? 0.2 : size === "medium" ? 0.26 : 0.28;
+    const nearShore = reservoir.filter((point) => point[2] > -0.2);
+    expect(Math.max(...reservoirZ)).toBeCloseTo(0.06, 5);
     expect(Math.min(...nearShore.map((point) => point[2]))).toBeCloseTo(
-      -0.1,
+      0.06,
       5,
     );
-    expect(Math.max(...reservoirZ)).toBeLessThan(0.02);
+    expect(Math.max(...reservoirZ)).toBeLessThan(0.1);
     expect(Math.min(...nearShore.map((point) => point[0]))).toBeCloseTo(
       -nearX,
       5,
@@ -701,15 +702,30 @@ it.each(["small", "medium", "large"] as const)(
       5,
     );
     expect(Math.min(...reservoirZ)).toBeLessThan(-0.4);
-    const upstreamZ = coloredVertices(mesh, PALETTE.rockShade).map(
-      (point) => point[2],
+    const span = size === "small" ? 0.28 : size === "large" ? 0.36 : 0.34;
+    const crest = size === "small" ? 0.14 : size === "large" ? 0.21 : 0.18;
+    expect(coloredVertices(mesh, PALETTE.rockShade)).toHaveLength(0);
+    const channel = coloredVertices(mesh, PALETTE.rock).filter(
+      ([x, y]) => Math.abs(x) < span * 0.7 && y > 0.04,
     );
-    expect(upstreamZ.length).toBeGreaterThan(0);
-    expect(Math.min(...upstreamZ)).toBeCloseTo(0.02, 5);
-    expect(Math.max(...upstreamZ)).toBeCloseTo(0.02, 5);
+    expect(channel).toHaveLength(0);
+    const face = coloredVertices(mesh, PALETTE.steel).filter(
+      ([x, y]) => Math.abs(x) < span * 0.5 && y > 0.04 && y < crest - 0.02,
+    );
+    expect(face.length).toBeGreaterThan(0);
+    const crestLine = coloredVertices(mesh, PALETTE.steel).filter(
+      ([x, y]) => Math.abs(x) < 0.04 && y > crest - 0.001,
+    );
+    const toeLine = coloredVertices(mesh, PALETTE.steel).filter(
+      ([x, y]) => Math.abs(x) < 0.04 && y < 0.03,
+    );
+    const crestEdge = crestLine.map((point) => point[2]);
+    const toeEdge = toeLine.map((point) => point[2]);
+    expect(Math.max(...crestEdge) - Math.min(...crestEdge)).toBeLessThan(0.02);
+    expect(Math.max(...crestEdge)).toBeLessThan(Math.min(...toeEdge));
     const rockZ = coloredVertices(mesh, PALETTE.rock).map((point) => point[2]);
-    expect(Math.min(...rockZ)).toBeCloseTo(0, 5);
-    expect(Math.max(...rockZ)).toBeCloseTo(0.22, 5);
+    expect(Math.min(...rockZ)).toBeCloseTo(0.1, 5);
+    expect(Math.max(...rockZ)).toBeCloseTo(0.15, 5);
     expect(Math.min(...rockZ)).toBeGreaterThan(Math.max(...reservoirZ));
     const house = coloredVertices(mesh, PALETTE.cream).filter(
       (point) => point[1] > 0.05,
@@ -722,17 +738,18 @@ it.each(["small", "medium", "large"] as const)(
     );
     const notch = size === "large" ? 0.07 : 0.05;
     const apron = coloredVertices(mesh, PALETTE.steel).filter(
-      ([x, y, z]) => y < 0.03 && z > 0.18 && Math.abs(x) < notch + 0.001,
+      ([x, y, z]) => y < 0.02 && z > 0.23 && Math.abs(x) < notch + 0.001,
     );
     expect(apron.length).toBeGreaterThan(0);
     expect(
       Math.max(...apron.map((point) => point[0])) -
         Math.min(...apron.map((point) => point[0])),
     ).toBeCloseTo(notch * 2, 5);
-    expect(
+    const apronDepth =
       Math.max(...apron.map((point) => point[2])) -
-        Math.min(...apron.map((point) => point[2])),
-    ).toBeCloseTo(0.08, 5);
+      Math.min(...apron.map((point) => point[2]));
+    expect(apronDepth).toBeGreaterThan(0.01);
+    expect(apronDepth).toBeLessThan(0.04);
   },
 );
 
