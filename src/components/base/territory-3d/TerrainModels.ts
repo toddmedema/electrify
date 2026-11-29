@@ -36,6 +36,8 @@ const cache: Record<
   lake: [],
   ocean: [],
 };
+/** Hydro shore lakes must not reuse a normal lake slot. */
+const damShoreLakes: (MapModel | undefined)[] = [];
 
 let mountainFloor: MapMesh | undefined;
 
@@ -48,6 +50,27 @@ const scaled = (p: GroundPoint, scale: number): GroundPoint => [
   p[0] * scale,
   p[1] * scale,
 ];
+
+/** Keep one side of a convex ground polygon at the z = 0 shore line. */
+function clipGroundZ(
+  polygon: readonly GroundPoint[],
+  keepPositive: boolean,
+): GroundPoint[] {
+  const output: GroundPoint[] = [];
+  const inside = (z: number) => (keepPositive ? z >= 0 : z <= 0);
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const inA = inside(a[1]);
+    const inB = inside(b[1]);
+    if (inA) output.push(a);
+    if (inA !== inB) {
+      const t = a[1] / (a[1] - b[1]);
+      output.push([a[0] + (b[0] - a[0]) * t, 0]);
+    }
+  }
+  return output;
+}
 
 /** Give each convex ground/relief face an upward flat normal, regardless of its perimeter order. */
 function surface(builder: MeshBuilder, polygon: readonly Vec3[], color: RGB) {
@@ -657,19 +680,32 @@ function riverBasin(
   inner: readonly GroundPoint[],
   center: GroundPoint,
   lakeEdges = 0,
+  damShore = false,
 ) {
   const bed = (p: GroundPoint) => lerp(center, p, 0.8);
+  const basin = damShore ? clipGroundZ(inner, false) : inner;
   surface(
     water,
-    inner.map((p) => point(p)),
+    basin.map((p) => point(p)),
     PALETTE.riverWater,
   );
+  if (damShore) {
+    const cap = clipGroundZ(inner, true);
+    if (cap.length >= 3)
+      surface(
+        floor,
+        cap.map((p) => point(p)),
+        PALETTE.grass,
+      );
+  }
   for (let i = 0; i < 6; i++) {
     const a = HEX[i],
       b = HEX[(i + 1) % 6],
       ia = inner[i],
       ib = inner[(i + 1) % 6];
-    if (ports & (1 << i)) {
+    // A mouth whose whole outer edge is in front of the dam is dry shore.
+    const frontMouth = damShore && a[1] > 0 && b[1] > 0;
+    if (ports & (1 << i) && !frontMouth) {
       const [wa, wb] = riverPort(a, b, !!(lakeEdges & (1 << i)));
       const iwa = lerp(ia, ib, 0.06);
       const iwb = lerp(ia, ib, 0.94);
@@ -712,19 +748,30 @@ function lake(
   clear: number,
   ports: number,
   lakeEdges: number,
+  damShore = false,
 ) {
   const shore = HEX.map((p, index) =>
     scaled(p, [0.73, 0.76, 0.69, 0.75, 0.7, 0.74][index]),
   );
   if (ports) {
-    riverBasin(floor, water, ports, shore, [0, 0], lakeEdges);
+    riverBasin(floor, water, ports, shore, [0, 0], lakeEdges, damShore);
     return;
   }
+  const basin = damShore ? clipGroundZ(shore, false) : shore;
   surface(
     water,
-    shore.map((p) => point(p)),
+    basin.map((p) => point(p)),
     PALETTE.water,
   );
+  if (damShore) {
+    const cap = clipGroundZ(shore, true);
+    if (cap.length >= 3)
+      surface(
+        floor,
+        cap.map((p) => point(p)),
+        PALETTE.grass,
+      );
+  }
   for (let i = 0; i < 6; i++) {
     const a = shore[i],
       b = shore[(i + 1) % 6];
@@ -744,6 +791,7 @@ function build(
   mask: number,
   variant = 0,
   lakeEdges = 0,
+  damShore = false,
 ): MapModel {
   const clear =
     (terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] / 2;
@@ -764,7 +812,7 @@ function build(
       river(floor, water, mask, variant);
       break;
     case "lake":
-      lake(floor, relief, water, clear, mask, lakeEdges);
+      lake(floor, relief, water, clear, mask, lakeEdges, damShore);
       break;
     case "ocean":
       ground(water, PALETTE.water);
@@ -827,7 +875,7 @@ function build(
   const floorMesh = sharedFloor ?? floor.build();
   if (terrain === "mountain") mountainFloor = floorMesh;
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}`,
     parts: [
       { mesh: floorMesh, castsShadow: false, receivesShadow: true },
       ...(raised.positions.length
@@ -922,6 +970,15 @@ export function getTerrainModel(
   ports |= lakeEdges;
   const shape = terrain === "lake" ? lakeEdges : riverVariant;
   const index = (shape * CLEAR_WIDTHS.length + bucket) * 64 + ports;
+  if (terrain === "lake" && options?.damShore)
+    return (damShoreLakes[index] ??= build(
+      terrain,
+      bucket,
+      ports,
+      riverVariant,
+      lakeEdges,
+      true,
+    ));
   const model = (cache[terrain][index] ??= build(
     terrain,
     bucket,

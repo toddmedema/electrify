@@ -1,6 +1,7 @@
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
+import { PALETTE } from "./Palette";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
@@ -346,6 +347,44 @@ it("keeps opaque water level, lake water enclosed and ocean water continuous at 
     expect(edgeWater(getTerrainModel("ocean"), edge)).toHaveLength(2);
   }
   expect(getTerrainModel("lake").height).toBeGreaterThan(0.02);
+});
+
+it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
+  const shore = getTerrainModel("lake", { damShore: true });
+  const open = getTerrainModel("lake");
+  expect(shore).not.toBe(open);
+  expect(getTerrainModel("lake", { damShore: true })).toBe(shore);
+  expect(getTerrainModel("lake")).toBe(open);
+  const waterZ = waterTriangles(shore)
+    .flat()
+    .map((point) => point[2]);
+  expect(waterZ.every((z) => z <= 0.01)).toBe(true);
+  expect(waterZ.some((z) => z < -0.2)).toBe(true);
+  const floor = shore.parts[0].mesh;
+  const grassAhead = Array.from(floor.positions).some((_value, index) => {
+    if (index % 3 !== 2 || floor.positions[index] <= 0.15) return false;
+    const vertex = index - 2;
+    return PALETTE.grass.every(
+      (channel, axis) =>
+        Math.abs(channel - floor.colors[vertex + axis]) < 0.0001,
+    );
+  });
+  expect(grassAhead).toBe(true);
+  expect(
+    waterTriangles(open)
+      .flat()
+      .some((point) => point[2] > 0.2),
+  ).toBe(true);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [3] }), 3),
+  ).toHaveLength(0);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [0] }), 0),
+  ).toHaveLength(2);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [1] }), 1)
+      .length,
+  ).toBeGreaterThan(0);
 });
 
 it.each(["river", "lake"] as const)(

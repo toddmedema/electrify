@@ -214,6 +214,7 @@ test("terrain reserves the structure footprint and unknown operation stays still
   const result = builder.build([tile], [tile.tile], [], 0, "run");
   expect(terrain).toHaveBeenCalledWith("plains", {
     footprint: 0.7,
+    damShore: false,
     variant: expect.any(Number),
     ports: undefined,
   });

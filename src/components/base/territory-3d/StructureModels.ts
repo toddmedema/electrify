@@ -2535,6 +2535,7 @@ function hydro(
       bow: 0.05,
       reach: 0.34,
       house: [0.09, 0.078, 0.072],
+      nearX: 0.12,
     },
     medium: {
       span: 0.34,
@@ -2542,6 +2543,7 @@ function hydro(
       bow: 0.065,
       reach: 0.41,
       house: [0.11, 0.092, 0.088],
+      nearX: 0.16,
     },
     large: {
       span: 0.36,
@@ -2549,15 +2551,16 @@ function hydro(
       bow: 0.075,
       reach: 0.41,
       house: [0.1, 0.09, 0.095],
+      nearX: 0.18,
     },
   }[size];
-  const { span, crest, bow, reach, house } = layout;
+  const { span, crest, bow, reach, house, nearX } = layout;
   const [houseW, houseD, houseH] = house;
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
     stage === 0 ? crest * 0.38 : stage === 1 ? crest * 0.62 : crest * 0.78;
-  const abutmentZ = 0.01,
-    abutmentDepth = 0.26;
+  const abutmentZ = 0.11,
+    abutmentDepth = 0.22;
   // Earth abutments carry the dam into both banks instead of leaving it in the channel.
   for (const sign of [-1, 1]) {
     const width = reach - span + 0.02;
@@ -2568,19 +2571,19 @@ function hydro(
     );
   }
   if (stage === 0) {
-    body.box([0, 0.028, 0.02], [span * 1.6, 0.056, 0.036], P.timber);
+    body.box([0, 0.028, 0.08], [span * 1.6, 0.056, 0.036], P.timber);
     return facilityModel("hydro", body, []);
   }
 
   const panelCount = size === "large" ? 8 : 6;
   const damHeight = stage === 1 ? crest * 0.52 : crest;
-  const faceZ = (x: number) => 0.02 + bow * (1 - (x / span) ** 2);
+  const faceZ = (x: number) => 0.08 + bow * (1 - (x / span) ** 2);
   for (let i = 0; i < panelCount; i++) {
     const x0 = -span + (i * 2 * span) / panelCount;
     const x1 = -span + ((i + 1) * 2 * span) / panelCount;
     const z0 = faceZ(x0);
     const z1 = faceZ(x1);
-    const upstream = -0.04;
+    const upstream = 0.02;
     body
       .quad(
         [x0, 0.012, z0],
@@ -2630,6 +2633,8 @@ function hydro(
         const z = spillZ0 + (spillZ1 - spillZ0) * t;
         flow.box([0, y, z], [notch * 0.85, 0.008, 0.012], P.water);
       }
+    // Dry pad at the spill toe. It is not a second pond.
+    body.box([0, 0.01, spillZ1 + 0.04], [notch * 2, 0.016, 0.08], P.steel);
   }
 
   // Leave room for the full roof downstream of the right abutment.
@@ -2676,10 +2681,10 @@ function hydro(
 
   const waterY = 0.016;
   water.quad(
-    [-span * 0.92, waterY, -0.22],
-    [-span * 0.92, waterY, -0.02],
-    [span * 0.92, waterY, -0.02],
-    [span * 0.92, waterY, -0.22],
+    [-0.15, waterY, -0.46],
+    [-nearX, waterY, -0.1],
+    [nearX, waterY, -0.1],
+    [0.15, waterY, -0.46],
     P.water,
   );
   return facilityModel("hydro", body, terminals, [

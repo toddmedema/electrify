@@ -304,6 +304,7 @@ export class SceneBuilder {
         const terrain = this.factories.terrain(tile.terrain, {
           footprint: model?.footprint ?? 0,
           weather,
+          damShore: kind === "hydro",
           variant:
             tile.terrain === "plains"
               ? farmLayout(tile.q, tile.r, this.farms)
