@@ -152,7 +152,7 @@ it("raises cliffs on high ground and keeps wide facility pads level", () => {
   expect(getCoastModel("cliff", 5)).toBe(getCoastModel("cliff", 5));
 });
 
-function onRay(positions: ArrayLike<number>, [cx, cz]: readonly number[]) {
+function onRay(positions: Float32Array, [cx, cz]: readonly number[]) {
   const aligned = (x: number, z: number) => Math.abs(x * cz - z * cx) < 1e-5;
   const faces = [];
   for (let i = 0; i < positions.length; i += 9) {
