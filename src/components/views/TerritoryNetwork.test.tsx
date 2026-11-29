@@ -948,6 +948,30 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   ).toMatchObject({ name: "Solar" });
 });
 
+it("ignores an operating plant while a highlighted site is still required", async () => {
+  const game = ready();
+  const plant = game.facilities.find(
+    (item) => item.tileId && item.yearsToBuildLeft <= 0,
+  )!;
+  show(game, 1280);
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Solar" }),
+  );
+  expect(
+    within(surface()).getByText("Choose a highlighted site."),
+  ).toBeVisible();
+  inspect(plant.tileId!);
+  expect(
+    within(surface()).getByText("Choose a highlighted site."),
+  ).toBeVisible();
+  expect(
+    within(surface()).queryByText(/unavailable at this site/i),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: `Inspect ${plant.tileId}` }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
 it("allows a generator upgrade in the phone site review", async () => {
   const game = ready();
   game.date.year = 2025;

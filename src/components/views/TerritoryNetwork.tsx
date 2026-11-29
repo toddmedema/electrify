@@ -510,6 +510,14 @@ function TileNetwork(props: Props) {
     mode?: "expand",
   ) => {
     if (projectBusy.current || restoringFocus.current) return;
+    // Site planning only accepts highlighted plots and tiles already being connected.
+    // An operating plant or the city stays inspectable later and must not replace the prompt.
+    if (activate && !mode && planning && !catalogue) {
+      const offered = views.find(
+        ({ tile }) => territoryMapTileKey(tile) === key,
+      );
+      if (!offered || !(projectSites?.has(key) || offered.connection)) return;
+    }
     setSelected(key);
     if (!activate) return;
     const activated = views.find(

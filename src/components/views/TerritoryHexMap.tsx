@@ -907,7 +907,8 @@ export default function TerritoryHexMap({
       return available("Compatible site");
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
-    if (showingProjectSites) return unavailable("Unavailable for this project");
+    if (showingProjectSites && !view.facility && !tile.city)
+      return unavailable("Unavailable for this project");
     if (territorial || regional) return available("");
     if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
@@ -1686,7 +1687,11 @@ export default function TerritoryHexMap({
                 tabIndex={key === activeRoving ? 0 : -1}
                 aria-label={
                   showingProjectSites
-                    ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel ?? "unavailable for this project"}`
+                    ? projectLabel
+                      ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
+                      : facility || tile.city
+                        ? label
+                        : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
                     : quote
                       ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)} · ${formatConnectionDuration(quote.buildMonths)}${unaffordable ? "; not enough available cash" : ""}`
                       : label

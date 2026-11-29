@@ -437,6 +437,11 @@ it("uses project candidates for construction and connection quotes for Rapid eli
   expect(project.target("champlain:site-12")).toHaveAccessibleDescription(
     /Unavailable for this project/,
   );
+  const occupied = screen
+    .getAllByRole("button")
+    .find((button) => button.dataset.mapFacility);
+  expect(occupied).toBeDefined();
+  expect(occupied).not.toHaveAccessibleName(/unavailable for this project/i);
   project.unmount();
 
   const rapid = show();
