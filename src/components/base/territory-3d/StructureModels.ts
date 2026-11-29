@@ -2531,7 +2531,7 @@ function hydro(
   const layout = {
     small: {
       span: 0.28,
-      crest: 0.075,
+      crest: 0.14,
       bow: 0.05,
       reach: 0.34,
       house: [0.09, 0.078, 0.072],
@@ -2539,7 +2539,7 @@ function hydro(
     },
     medium: {
       span: 0.34,
-      crest: 0.09,
+      crest: 0.18,
       bow: 0.065,
       reach: 0.41,
       house: [0.11, 0.092, 0.088],
@@ -2547,7 +2547,7 @@ function hydro(
     },
     large: {
       span: 0.36,
-      crest: 0.1,
+      crest: 0.21,
       bow: 0.075,
       reach: 0.41,
       house: [0.1, 0.09, 0.095],
@@ -2667,10 +2667,11 @@ function hydro(
 
   const waterY = 0.016;
   water.quad(
-    [-0.15, waterY, -0.46],
+    // Stay inside the lake. The far shore of the tile is about z=-0.42.
+    [-0.08, waterY, -0.32],
     [-nearX, waterY, 0.06],
     [nearX, waterY, 0.06],
-    [0.15, waterY, -0.46],
+    [0.08, waterY, -0.32],
     P.water,
   );
   return facilityModel("hydro", body, terminals, [

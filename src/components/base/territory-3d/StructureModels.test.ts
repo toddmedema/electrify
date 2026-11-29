@@ -650,14 +650,15 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   expect(Math.max(...reservoir.map((point) => point[1]))).toBeLessThan(0.08);
   expect(Math.max(...reservoir.map((point) => point[2]))).toBeCloseTo(0.06, 5);
   expect(Math.max(...reservoir.map((point) => point[2]))).toBeLessThan(0.1);
-  expect(Math.min(...reservoir.map((point) => point[2]))).toBeLessThan(-0.4);
-  expect(
-    house.reduce((sum, point) => sum + point[0], 0) / house.length,
-  ).toBeGreaterThan(0.2);
+  expect(Math.min(...reservoir.map((point) => point[2]))).toBeCloseTo(-0.32, 5);
+  expect(Math.min(...reservoir.map((point) => point[2]))).toBeGreaterThan(-0.4);
+  expect(Math.max(...house.map((point) => point[1]))).toBeLessThan(
+    Math.max(...points.map((point) => point[1])),
+  );
   expect(Math.min(...spillway.map((point) => point[1]))).toBeLessThan(0.06);
-  expect(Math.max(...spillway.map((point) => point[1]))).toBeGreaterThan(0.05);
+  expect(Math.max(...spillway.map((point) => point[1]))).toBeGreaterThan(0.1);
   const crest = coloredVertices(mesh, PALETTE.steel).filter(
-    ([x, y]) => Math.abs(y - 0.09) < 0.002 && Math.abs(x) < 0.34,
+    ([x, y]) => Math.abs(y - 0.18) < 0.002 && Math.abs(x) < 0.34,
   );
   const centerFront = Math.max(
     ...crest
@@ -698,9 +699,10 @@ it.each(["small", "medium", "large"] as const)(
       nearX,
       5,
     );
-    expect(Math.min(...reservoirZ)).toBeLessThan(-0.4);
+    expect(Math.min(...reservoirZ)).toBeCloseTo(-0.32, 5);
+    expect(Math.min(...reservoirZ)).toBeGreaterThan(-0.4);
     const span = size === "small" ? 0.28 : size === "large" ? 0.36 : 0.34;
-    const crest = size === "small" ? 0.075 : size === "large" ? 0.1 : 0.09;
+    const crest = size === "small" ? 0.14 : size === "large" ? 0.21 : 0.18;
     expect(coloredVertices(mesh, PALETTE.rockShade)).toHaveLength(0);
     const channel = coloredVertices(mesh, PALETTE.rock).filter(
       ([x, y]) => Math.abs(x) < span * 0.7 && y > 0.04,
