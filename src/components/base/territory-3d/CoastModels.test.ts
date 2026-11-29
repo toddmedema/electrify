@@ -151,3 +151,46 @@ it("raises cliffs on high ground and keeps wide facility pads level", () => {
   expect(coastStyle("plains", 1 << 24, 0)).toBe("beach");
   expect(getCoastModel("cliff", 5)).toBe(getCoastModel("cliff", 5));
 });
+
+it("closes both exposed cliff ends from the submerged foot to the first ridge", () => {
+  const { positions, normals } = getCoastModel("cliff", 1).parts[0].mesh;
+  for (const [corner, neighbor, otherEnd] of [
+    [0, 5, 1],
+    [1, 2, 0],
+  ]) {
+    const [cx, cz] = HEX[corner],
+      [nx, nz] = HEX[neighbor];
+    const onEnd = (x: number, z: number) =>
+      Math.abs((x - cx) * (nz - cz) - (z - cz) * (nx - cx)) < 1e-6;
+    // The strip supplies the first two profile points on this shared tile edge.
+    const profile: number[][] = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = positions.slice(i, i + 3);
+      if (onEnd(x, z)) profile.push([x, y, z]);
+    }
+    const foot = profile.find(([, y]) => y === 0)!;
+    const distance = ([x, , z]: number[]) =>
+      Math.hypot(x - foot[0], z - foot[2]);
+    const ridge = profile
+      .filter(([, y]) => y > 0)
+      .sort((a, b) => distance(a) - distance(b))[0];
+    const expected = [
+      key([foot[0], Math.min(...profile.map(([, y]) => y)), foot[2]]),
+      key(foot),
+      key(ridge),
+    ].sort();
+    const faces = [];
+    for (let i = 0; i < positions.length; i += 9) {
+      const actual = [0, 3, 6]
+        .map((j) => key(Array.from(positions.slice(i + j, i + j + 3))))
+        .sort();
+      if (actual.every((v, j) => v === expected[j])) faces.push(i);
+    }
+    expect(faces).toHaveLength(1);
+    const i = faces[0];
+    expect(
+      normals[i] * (cx - HEX[otherEnd][0]) +
+        normals[i + 2] * (cz - HEX[otherEnd][1]),
+    ).toBeGreaterThan(0);
+  }
+});

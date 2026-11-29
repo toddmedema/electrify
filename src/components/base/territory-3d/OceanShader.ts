@@ -20,6 +20,8 @@ const color = ([r, g, b]: RGB) => `vec3(${float(r)}, ${float(g)}, ${float(b)})`;
  * the shared lighting uniforms and surfaceNoise/surfaceGrain to be declared.
  */
 export const OCEAN_FRAGMENT = `
+// Each mask contains 18 shoreline bits.
+precision highp int;
 const vec2 SHORE_RING[${SHORE_RING_POSITIONS.length}] = vec2[](
   ${SHORE_RING_POSITIONS.map(([x, z]) => `vec2(${float(x)}, ${float(z)})`).join(",\n  ")}
 );

@@ -250,7 +250,7 @@ function cliff(builder: MeshBuilder, edge: number, edges: number, top: RGB) {
     if (mitred[index]) return;
     const away: Vec3 = index ? [bx - ax, 0, bz - az] : [ax - bx, 0, az - bz];
     const base = [profile[0][0], SUBMERGED_Y, profile[0][2]] as Vec3;
-    for (let i = 1; i < profile.length - 1; i++)
+    for (let i = 0; i < profile.length - 1; i++)
       facingTriangle(
         builder,
         [base, profile[i], profile[i + 1]],

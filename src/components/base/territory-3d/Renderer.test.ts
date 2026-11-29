@@ -1258,3 +1258,109 @@ test.each([
     renderer.dispose();
   },
 );
+
+it("uses high-precision integers for the full 18-bit ocean shoreline mask", () => {
+  const { gl, renderer } = setup();
+  const sources: string[] = gl.shaderSource.mock.calls.map((call: unknown[]) =>
+    String(call[1]),
+  );
+  const coastal = sources.find((source) =>
+    source.includes("float shoreDistance("),
+  )!;
+  expect(coastal.slice(0, coastal.indexOf("float shoreDistance("))).toMatch(
+    /precision\s+highp\s+int\s*;/,
+  );
+  renderer.dispose();
+});
+
+it.each([false, true])(
+  "routes land and mixed-material draws with optional land shader rejection %s",
+  (rejectLand) => {
+    const gl = mockContext();
+    const fragments = new Map<unknown, string>();
+    const programs = new Map<unknown, string>();
+    let current: unknown;
+    const drawn: [string, number][] = [];
+    const shadows = new Map<unknown, number>();
+    gl.shaderSource.mockImplementation((shader, source) =>
+      fragments.set(shader, source),
+    );
+    gl.attachShader.mockImplementation((program, shader) => {
+      const source = fragments.get(shader)!;
+      if (source.includes("uniform float uShadowAlpha;"))
+        programs.set(
+          program,
+          source.includes("shoreDistance") ? "ocean" : "land",
+        );
+    });
+    (gl.getProgramParameter as jest.Mock).mockImplementation(
+      (program) => !rejectLand || programs.get(program) !== "land",
+    );
+    gl.useProgram.mockImplementation((program) => {
+      current = program;
+    });
+    gl.uniform1i.mockImplementation((uniform, value) => {
+      if (uniform.name === "uShadow") shadows.set(current, value);
+    });
+    gl.drawArraysInstanced.mockImplementation(() =>
+      drawn.push([programs.get(current)!, shadows.get(current)!]),
+    );
+    const { renderer, canvas, state } = setup(gl);
+    const [mixed, separate] = model.parts;
+    const instances = [
+      {
+        ...scene()[0],
+        model: {
+          ...model,
+          parts: [
+            {
+              ...mixed,
+              material: "ocean-water" as const,
+              receivesShadow: true,
+              castsShadow: false,
+            },
+            {
+              ...mixed,
+              material: undefined,
+              receivesShadow: true,
+              castsShadow: false,
+            },
+            {
+              ...separate,
+              receivesShadow: false,
+              castsShadow: true,
+              motion: undefined,
+            },
+          ],
+        },
+      },
+    ];
+    const expected = [
+      ["ocean", 0],
+      [rejectLand ? "ocean" : "land", 0],
+      [rejectLand ? "ocean" : "land", 1],
+    ];
+    renderer.update(instances, frame);
+    flush(0);
+    expect(state).toHaveBeenLastCalledWith("ready");
+    expect(drawn).toEqual(expected);
+    expect([...programs.values()]).toContain("land");
+    const allocations = gl.createProgram.mock.calls.length;
+    renderer.update([...instances], { ...frame, cameraX: 1 });
+    flush(16);
+    expect(gl.createProgram).toHaveBeenCalledTimes(allocations);
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    drawn.length = 0;
+    flush(32);
+    expect(drawn).toEqual(expected);
+    const owned = gl.createProgram.mock.results
+      .slice(allocations)
+      .map((result) => result.value);
+    renderer.dispose();
+    for (const program of owned)
+      expect(
+        gl.deleteProgram.mock.calls.filter(([p]: unknown[]) => p === program),
+      ).toHaveLength(1);
+  },
+);

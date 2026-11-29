@@ -234,6 +234,7 @@ interface Batch {
   items: RenderItem[];
   data: Float32Array;
   animated: boolean;
+  hasOcean: boolean;
   revision: number;
 }
 interface Passes {
@@ -263,6 +264,34 @@ type Uniforms = Record<
   | "shadow",
   WebGLUniformLocation | null
 >;
+
+interface MapShader {
+  program: WebGLProgram;
+  uniforms: Uniforms;
+}
+function linkMapShader(
+  gl: WebGL2RenderingContext,
+  vert: string,
+  frag: string,
+): MapShader {
+  const program = createMapProgram(gl, vert, frag);
+  return {
+    program,
+    uniforms: {
+      projection: gl.getUniformLocation(program, "uProjection"),
+      light: gl.getUniformLocation(program, "uLight"),
+      lightColor: gl.getUniformLocation(program, "uLightColor"),
+      weather: gl.getUniformLocation(program, "uWeather"),
+      waterHalfVector: gl.getUniformLocation(program, "uWaterHalfVector"),
+      background: gl.getUniformLocation(program, "uBackground"),
+      ambient: gl.getUniformLocation(program, "uAmbient"),
+      night: gl.getUniformLocation(program, "uNight"),
+      cityService: gl.getUniformLocation(program, "uCityService"),
+      shadowAlpha: gl.getUniformLocation(program, "uShadowAlpha"),
+      shadow: gl.getUniformLocation(program, "uShadow"),
+    },
+  };
+}
 
 function sameProjection(a: MapFrame, b?: MapFrame): boolean {
   return (
@@ -304,8 +333,9 @@ function sameShaderWeather(
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
-  private program: WebGLProgram | null = null;
-  private uniforms: Uniforms | undefined;
+  private program: MapShader | undefined;
+  // Undefined until a mixed coast needs it. Null keeps a rejected optimization off until restoration.
+  private landProgram: MapShader | null | undefined;
   private meshes = new Map<MapMesh, GpuMesh>();
   private passes = emptyPasses();
   private motionItems: RenderItem[] = [];
@@ -566,21 +596,7 @@ export class MapRenderer {
       const gl = this.gl;
       if (!gl || gl.getContextAttributes()?.stencil === false)
         throw new Error("Map requires WebGL2 with a stencil buffer");
-      const program = this.createProgram(gl);
-      this.program = program;
-      this.uniforms = {
-        projection: gl.getUniformLocation(program, "uProjection"),
-        light: gl.getUniformLocation(program, "uLight"),
-        lightColor: gl.getUniformLocation(program, "uLightColor"),
-        weather: gl.getUniformLocation(program, "uWeather"),
-        waterHalfVector: gl.getUniformLocation(program, "uWaterHalfVector"),
-        background: gl.getUniformLocation(program, "uBackground"),
-        ambient: gl.getUniformLocation(program, "uAmbient"),
-        night: gl.getUniformLocation(program, "uNight"),
-        cityService: gl.getUniformLocation(program, "uCityService"),
-        shadowAlpha: gl.getUniformLocation(program, "uShadowAlpha"),
-        shadow: gl.getUniformLocation(program, "uShadow"),
-      };
+      this.program = this.createProgram(gl);
       this.wildfire.prepareProgram(gl);
     } catch (_error) {
       this.fail();
@@ -592,15 +608,15 @@ export class MapRenderer {
     this.schedule();
   }
 
-  private createProgram(gl: WebGL2RenderingContext): WebGLProgram {
+  private createProgram(gl: WebGL2RenderingContext): MapShader {
     // Even an unused ocean branch slows land draws on software WebGL.
-    if (this.inlandOnly) return createMapProgram(gl, vertex(false), fragment());
+    if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     try {
-      return createMapProgram(gl, coastalVertex, fragment(OCEAN_FRAGMENT));
+      return linkMapShader(gl, coastalVertex, fragment(OCEAN_FRAGMENT));
     } catch (_error) {
       // Keep the map if one driver rejects the ocean shader: draw a flat sea instead.
-      return createMapProgram(
+      return linkMapShader(
         gl,
         coastalVertex,
         fragment(OCEAN_FALLBACK_FRAGMENT),
@@ -898,6 +914,8 @@ export class MapRenderer {
         }
       }
       const shared = new Map<GpuMesh, Batch[]>();
+      let hasOcean = false,
+        hasLandBatch = false;
       for (const name of Object.keys(grouped) as (keyof Passes)[])
         this.passes[name] = Array.from(grouped[name], ([mesh, items]) => {
           const candidates = shared.get(mesh) ?? [];
@@ -914,6 +932,9 @@ export class MapRenderer {
             mesh,
             items,
             data,
+            hasOcean: items.some(
+              (item) => item.part.material === "ocean-water",
+            ),
             animated: items.some(
               (item) => item.part.motion && item.instance.active,
             ),
@@ -921,10 +942,25 @@ export class MapRenderer {
           };
           if (items.some((item) => item.part.waterLevelRange))
             this.waterBatches.push(batch);
+          if (batch.hasOcean) hasOcean = true;
+          else hasLandBatch = true;
           candidates.push(batch);
           shared.set(mesh, candidates);
           return batch;
         });
+      if (
+        !this.inlandOnly &&
+        this.landProgram === undefined &&
+        hasOcean &&
+        hasLandBatch
+      ) {
+        try {
+          this.landProgram = linkMapShader(this.gl!, vertex(false), fragment());
+        } catch {
+          // The working coastal program can render every material.
+          this.landProgram = null;
+        }
+      }
       // Bound the warm cache, without discarding any mesh needed by the visible scene.
       let unused = this.meshes.size - used.size;
       for (const [key, mesh] of this.meshes) {
@@ -1051,8 +1087,8 @@ export class MapRenderer {
   private draw(moving: boolean, lighting: MapLighting): void {
     const gl = this.gl,
       frame = this.frame,
-      uniforms = this.uniforms;
-    if (!gl || !frame || !uniforms || frame.width <= 0 || frame.height <= 0)
+      primary = this.program;
+    if (!gl || !frame || !primary || frame.width <= 0 || frame.height <= 0)
       return;
     if (moving) {
       for (const item of this.motionItems) this.pose(item);
@@ -1089,33 +1125,51 @@ export class MapRenderer {
     gl.depthMask(true);
     gl.stencilMask(0xff);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-    gl.useProgram(this.program);
-    gl.uniformMatrix4fv(uniforms.projection, false, this.projection);
-    gl.uniform3f(uniforms.light, ...lighting.direction);
-    gl.uniform3f(uniforms.lightColor, ...lighting.color);
-    gl.uniform4f(
-      uniforms.weather,
-      frame.weather?.cloud ?? 0,
-      frame.weather?.wind ?? 0,
-      frame.weather?.waterLevel ?? 0.5,
-      frame.weather?.snowpack ?? 0,
-    );
-    const [lx, ly, lz] = lighting.direction;
-    const halfY = ly + CAMERA_SIN,
-      halfZ = lz + CAMERA_COS;
-    const halfLength = Math.hypot(lx, halfY, halfZ) || 1;
-    gl.uniform3f(
-      uniforms.waterHalfVector,
-      lx / halfLength,
-      halfY / halfLength,
-      halfZ / halfLength,
-    );
-    gl.uniform3f(uniforms.background, ...background);
-    gl.uniform1f(uniforms.ambient, lighting.ambient);
-    gl.uniform1f(uniforms.night, lighting.night);
-    gl.uniform1f(uniforms.cityService, frame.cityService);
-    gl.uniform1f(uniforms.shadowAlpha, lighting.shadow);
-    gl.uniform1i(uniforms.shadow, 0);
+    const prepare = (program: MapShader) => {
+      const { uniforms } = program;
+      gl.useProgram(program.program);
+      gl.uniformMatrix4fv(uniforms.projection, false, this.projection);
+      gl.uniform3f(uniforms.light, ...lighting.direction);
+      gl.uniform3f(uniforms.lightColor, ...lighting.color);
+      gl.uniform4f(
+        uniforms.weather,
+        frame.weather?.cloud ?? 0,
+        frame.weather?.wind ?? 0,
+        frame.weather?.waterLevel ?? 0.5,
+        frame.weather?.snowpack ?? 0,
+      );
+      const [lx, ly, lz] = lighting.direction;
+      const halfY = ly + CAMERA_SIN,
+        halfZ = lz + CAMERA_COS;
+      const halfLength = Math.hypot(lx, halfY, halfZ) || 1;
+      gl.uniform3f(
+        uniforms.waterHalfVector,
+        lx / halfLength,
+        halfY / halfLength,
+        halfZ / halfLength,
+      );
+      gl.uniform3f(uniforms.background, ...background);
+      gl.uniform1f(uniforms.ambient, lighting.ambient);
+      gl.uniform1f(uniforms.night, lighting.night);
+      gl.uniform1f(uniforms.cityService, frame.cityService);
+      gl.uniform1f(uniforms.shadowAlpha, lighting.shadow);
+    };
+    prepare(primary);
+    if (this.landProgram) prepare(this.landProgram);
+    let bound = this.landProgram ?? primary;
+    let boundShadow: boolean | undefined;
+    const bind = (batch: Batch, shadow: boolean) => {
+      const program = batch.hasOcean ? primary : (this.landProgram ?? primary);
+      if (bound !== program) {
+        gl.useProgram(program.program);
+        bound = program;
+        boundShadow = undefined;
+      }
+      if (shadow !== boundShadow) {
+        gl.uniform1i(program.uniforms.shadow, shadow ? 1 : 0);
+        boundShadow = shadow;
+      }
+    };
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
@@ -1125,9 +1179,9 @@ export class MapRenderer {
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     this.drawCalls = 0;
     this.triangles = 0;
-    this.drawBatches(this.passes.receivers);
+    this.drawBatches(this.passes.receivers, bind, false);
     gl.stencilMask(0);
-    this.drawBatches(this.passes.opaque);
+    this.drawBatches(this.passes.opaque, bind, false);
     // Receiver value 1 becomes 2 on the first visible shadow fragment. Further
     // casters fail the stencil test: overlap never compounds the shadow alpha.
     gl.stencilMask(0xff);
@@ -1136,11 +1190,9 @@ export class MapRenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    gl.uniform1i(uniforms.shadow, 1);
-    this.drawBatches(this.passes.shadows);
-    gl.uniform1i(uniforms.shadow, 0);
+    this.drawBatches(this.passes.shadows, bind, true);
     gl.disable(gl.STENCIL_TEST);
-    this.drawBatches(this.passes.transparent);
+    this.drawBatches(this.passes.transparent, bind, false);
     if (this.wildfire.count) {
       if (this.wildfire.draw(gl, frame, this.projection))
         this.storageAllocated = true;
@@ -1168,9 +1220,14 @@ export class MapRenderer {
     this.instanceCount = this.sceneInstanceCount;
   }
 
-  private drawBatches(batches: readonly Batch[]): void {
+  private drawBatches(
+    batches: readonly Batch[],
+    bind: (batch: Batch, shadow: boolean) => void,
+    shadow: boolean,
+  ): void {
     const gl = this.gl!;
     for (const batch of batches) {
+      bind(batch, shadow);
       const { mesh, items, data } = batch;
       if (batch.animated && batch.revision !== this.poseRevision) {
         for (let index = 0; index < items.length; index++)
@@ -1227,14 +1284,15 @@ export class MapRenderer {
     this.animationFence = null;
     if (deleteGpu) {
       for (const mesh of this.meshes.values()) this.deleteMesh(mesh);
-      if (this.program) this.gl?.deleteProgram(this.program);
+      if (this.program) this.gl?.deleteProgram(this.program.program);
+      if (this.landProgram) this.gl?.deleteProgram(this.landProgram.program);
     }
     this.meshes.clear();
     this.paintedFrame = undefined;
     this.sceneFrame = undefined;
     this.sceneInstances = undefined;
-    this.program = null;
-    this.uniforms = undefined;
+    this.program = undefined;
+    this.landProgram = undefined;
     this.passes = emptyPasses();
     this.motionItems = [];
     this.waterBatches = [];
