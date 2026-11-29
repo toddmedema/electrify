@@ -122,14 +122,19 @@ export class CouchCoordinator {
     };
   };
   private update(update: Partial<CouchState>) {
-    this.state = { ...this.state, ...update };
+    // Outstanding saves and controller callbacks still settle after a worker fault.
+    this.state = {
+      ...this.state,
+      ...update,
+      ...(this.state.phase === "faulted" && { error: this.state.error }),
+    };
     this.listeners.forEach((listener) => listener());
   }
   private post(message: WorkerRequest) {
     this.worker.postMessage(message);
   }
   private fault(message: string) {
-    if (this.state.phase === "closed") return;
+    if (this.state.phase === "closed" || this.state.phase === "faulted") return;
     this.update({ phase: "faulted", error: message });
     this.options.onError?.(message);
     this.broadcast((generation) => ({ kind: "error", generation, message }));
@@ -498,6 +503,10 @@ export class CouchCoordinator {
     }
     if (data.kind === "views") {
       const lifecycle = this.lifecycle;
+      if (data.stopped) {
+        this.fault(data.stopped);
+        if (lifecycle !== this.lifecycle) return;
+      }
       if (this.state.phase === "starting") {
         this.update({ phase: "playing" });
         this.roster.forEach((seat) => {
@@ -612,7 +621,8 @@ export class CouchCoordinator {
             ...(unlock && { closing: false }),
             error: `Local save failed: ${error.message}`,
           });
-          this.options.onError?.(`Local save failed: ${error.message}`);
+          if (this.state.phase !== "faulted")
+            this.options.onError?.(`Local save failed: ${error.message}`);
           if (unlock)
             this.broadcast((generation) => ({
               kind: "closing",

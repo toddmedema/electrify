@@ -1,9 +1,11 @@
 import {
   act,
   fireEvent,
+  isInaccessible,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
@@ -19,9 +21,10 @@ import { getAudioContext } from "../AudioContext";
 import AudioContainer from "../components/base/AudioContainer";
 import { coopControls } from "../multiplayer/Registry";
 import { createMultiplayerWorker } from "../multiplayer/WorkerClient";
-import type {
-  WorkerRequest,
-  WorkerResponse,
+import {
+  newMatchSpec,
+  type WorkerRequest,
+  type WorkerResponse,
 } from "../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
@@ -173,6 +176,22 @@ it("rejects a binding when a newer disconnect arrives before its acknowledgment"
   expect(screen.getByRole("button", { name: "Choose a game" })).toBeDisabled();
 });
 
+// The worker boundary publishes a snapshot; none of these shell tests advance
+// the simulation. Build its real two-player world once, not on every TV retry.
+let baseline: ReturnType<typeof createWorld>;
+beforeAll(() => {
+  loadSimData("SF");
+  baseline = createWorld(
+    newMatchSpec(COOP_TEST_SPEC),
+    [
+      { id: "local-p1", name: "P1 Utility" },
+      { id: "local-p2", name: "P2 Utility" },
+    ],
+    "couch-fixture",
+    "fixture-epoch",
+  );
+});
+
 /** Publish through the real coordinator, with the worker transport under test control. */
 function mockCouchWorker() {
   const worker = {
@@ -180,9 +199,13 @@ function mockCouchWorker() {
     terminate: jest.fn(),
     postMessage(message: WorkerRequest) {
       if (message.kind !== "create") return;
-      const { spec, seats, matchId, epoch } = message;
-      const world = createWorld(spec, seats, matchId, epoch);
-      const view = roomView(world, seats[0].id);
+      const { seats, matchId, epoch } = message;
+      expect(message.spec).toEqual(baseline.spec);
+      expect(seats).toEqual(baseline.seats);
+      const view = roomView(
+        { ...baseline, seats, matchId, epoch },
+        seats[0].id,
+      );
       const receive = worker.onmessage!;
       const publish = (data: WorkerResponse) =>
         receive(new MessageEvent("message", { data }));
@@ -217,6 +240,16 @@ function mockCouchWorker() {
   return { worker, replay: () => replayView() };
 }
 
+// Resolve one control before computing accessibility; an outgoing dialog and the
+// entire TV toolbar can still be mounted during the native startup transition.
+function setupButton(name: string) {
+  const button = screen.getByText(name, { selector: "button" });
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+}
+
 async function confirmLocalGame() {
   const confirm = () =>
     emit({
@@ -224,15 +257,80 @@ async function confirmLocalGame() {
       devices: nativeDevices.map((item) => ({ ...item, actions: ["confirm"] })),
     });
   await act(async () => confirm());
-  fireEvent.click(screen.getByRole("button", { name: "Choose a game" }));
+  fireEvent.click(setupButton("Choose a game"));
   act(() => coopControls()!.start(COOP_TEST_SPEC));
   await act(async () => confirm());
 }
 
+describe("a running two-seat session", () => {
+  let worker: ReturnType<typeof mockCouchWorker>["worker"];
+  let originalCrypto: PropertyDescriptor | undefined;
+  beforeEach(async () => {
+    originalCrypto = Object.getOwnPropertyDescriptor(window, "crypto");
+    Object.defineProperty(window, "crypto", {
+      configurable: true,
+      value: { randomUUID },
+    });
+    worker = mockCouchWorker().worker;
+    jest
+      .mocked(createMultiplayerWorker)
+      .mockReturnValueOnce(worker as unknown as Worker)
+      .mockReturnValueOnce(mockCouchWorker().worker as unknown as Worker);
+    await mount();
+    await confirmLocalGame();
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "layout" }),
+      ),
+    );
+  });
+  afterEach(() => {
+    if (originalCrypto) Object.defineProperty(window, "crypto", originalCrypto);
+    else Reflect.deleteProperty(window, "crypto");
+  });
+
+  it("keeps the worker cause in session recovery after a seat is lost", async () => {
+    const cause = "Worker publication failed";
+    act(() =>
+      worker.onmessage!(
+        new MessageEvent("message", {
+          data: { kind: "error", message: cause, stopped: {} },
+        }),
+      ),
+    );
+    const recovery = within(
+      screen.getByRole("dialog", { name: "TV session paused" }),
+    );
+    expect(recovery.getByRole("alert")).toHaveTextContent(cause);
+    act(() =>
+      emit({
+        kind: "seat-lost",
+        seatId: "local-p1",
+        generation: 1,
+        reason: "Seat disconnected",
+      }),
+    );
+    expect(recovery.getByRole("alert")).toHaveTextContent(cause);
+    expect(
+      recovery.getByRole("button", { name: "Restore P1 Utility" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      recovery.getByRole("button", { name: "Return to local saved games" }),
+    );
+    await waitFor(() => setupButton("Choose a game"));
+    await confirmLocalGame();
+    await waitFor(() =>
+      expect(
+        request.mock.calls.filter(([input]) => input.kind === "open"),
+      ).toHaveLength(2),
+    );
+    expect(screen.queryByText(cause, { exact: false })).not.toBeInTheDocument();
+  });
+});
+
 it.each(["open", "layout"])(
   "restarts the opening music after native %s fails without reviving the old session",
   async (operation) => {
-    await loadSimData("SF");
     const first = mockCouchWorker();
     const retry = mockCouchWorker();
     jest
