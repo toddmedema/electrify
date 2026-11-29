@@ -1,5 +1,9 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const { execFileSync, spawnSync } = require("node:child_process");
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
 const { configuredStep, steps } = require("../check");
 const {
   browserEnvironment,
@@ -129,63 +133,38 @@ test("discovery rejects the wrong title, wrong viewport, no tests and an ambiguo
 });
 
 test("focused cases serve the renderer directories check:ci just built", () => {
-  const step = (id, hosted) =>
+  const step = (id) =>
     configuredStep(
       steps.find((entry) => entry.id === id),
-      hosted,
+      false,
     );
-  for (const hosted of [false, true]) {
-    const builds = buildDirectories(hosted);
-    assert.equal(builds.web, step("build", hosted).env?.BUILD_PATH || "build");
-    assert.equal(
-      builds.desktop,
-      step("desktop-build", hosted).env?.BUILD_PATH || "build",
-    );
-    const web = browserEnvironment("web", hosted);
-    assert.equal(web.CI, "true");
-    assert.equal(web.E2E_BASE_URL, "");
-    assert.equal(web.ELECTRIFY_E2E_ALL_SPECS, "");
-    assert.equal(
-      web.E2E_BUILD_DIR,
-      step("browser", hosted).env?.E2E_BUILD_DIR || builds.web,
-    );
-    assert.equal(
-      browserEnvironment("controller", hosted).STEAM_INPUT_BUILD_DIR,
-      step("steam-input", hosted).env.STEAM_INPUT_BUILD_DIR,
-    );
-    assert.equal(
-      browserEnvironment("multiplayer", hosted).MULTIPLAYER_BUILD_DIR,
-      step("multiplayer", hosted).env.MULTIPLAYER_BUILD_DIR,
-    );
-    const all = browserEnvironment("web-all", hosted);
-    assert.equal(all.CI, "true");
-    assert.equal(all.ELECTRIFY_E2E_ALL_SPECS, "1");
-    assert.equal(all.E2E_BUILD_DIR, builds.web);
-    assert.equal(
-      browserEnvironment("crossplay", hosted).CROSSPLAY_BUILD_DIR,
-      builds.desktop,
-    );
-    assert.equal(
-      browserEnvironment("crossplay", hosted).CROSSPLAY_WEB_ONLY,
-      "",
-    );
-    assert.equal(
-      browserEnvironment("crossplay-web", hosted).CROSSPLAY_BUILD_DIR,
-      builds.web,
-    );
-    assert.equal(
-      browserEnvironment("crossplay-web", hosted).CROSSPLAY_WEB_ONLY,
-      "1",
-    );
-  }
-  assert.deepEqual(buildDirectories(false), {
-    web: ".tmp/check-builds/web",
-    desktop: ".tmp/check-builds/desktop",
-  });
-  assert.deepEqual(buildDirectories(true), {
-    web: "build",
-    desktop: "build",
-  });
+  const builds = buildDirectories();
+  const web = browserEnvironment("web");
+  assert.equal(web.CI, "true");
+  assert.equal(web.E2E_BASE_URL, "");
+  assert.equal(web.ELECTRIFY_E2E_ALL_SPECS, "");
+  assert.equal(web.E2E_BUILD_DIR, step("browser").env.E2E_BUILD_DIR);
+  assert.equal(
+    browserEnvironment("controller").STEAM_INPUT_BUILD_DIR,
+    step("steam-input").env.STEAM_INPUT_BUILD_DIR,
+  );
+  assert.equal(
+    browserEnvironment("multiplayer").MULTIPLAYER_BUILD_DIR,
+    step("multiplayer").env.MULTIPLAYER_BUILD_DIR,
+  );
+  const all = browserEnvironment("web-all");
+  assert.equal(all.ELECTRIFY_E2E_ALL_SPECS, "1");
+  assert.equal(all.E2E_BUILD_DIR, builds.web);
+  assert.equal(
+    browserEnvironment("crossplay").CROSSPLAY_BUILD_DIR,
+    builds.desktop,
+  );
+  assert.equal(browserEnvironment("crossplay").CROSSPLAY_WEB_ONLY, "");
+  assert.equal(
+    browserEnvironment("crossplay-web").CROSSPLAY_BUILD_DIR,
+    builds.web,
+  );
+  assert.equal(browserEnvironment("crossplay-web").CROSSPLAY_WEB_ONLY, "1");
 });
 
 test("browser selection is one file and the exact leaf title", () => {
@@ -234,4 +213,124 @@ test("browser evidence requires an actual first-attempt pass of the requested ca
       /did not pass on its first attempt/,
     );
   }
+});
+
+test("the repair CLI serves each case from the correct renderer after both builds", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "electrify-repair-cli-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (name, contents) =>
+    writeFileSync(path.join(root, name), contents);
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+  const script = (file) => `node "${require.resolve(file)}"`;
+  write(".gitignore", ".tmp/\nbuild/\n");
+  write(
+    "package.json",
+    JSON.stringify({
+      scripts: {
+        "check:repair": script("./repair-check"),
+        "check:prepush": script("../site/check-changed"),
+        "check:ci": `${script("../check")} --ci`,
+        typecheck: "node witness.cjs ok",
+        lint: "node witness.cjs ok",
+        "format:check": "node witness.cjs ok",
+        build: "node witness.cjs build web",
+        "desktop:build": "node witness.cjs build desktop",
+        "test:e2e:ci": "node witness.cjs case web",
+        "test:steam-input": "node witness.cjs case desktop",
+      },
+    }),
+  );
+  write(
+    "witness.cjs",
+    `
+    const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+    const assert = require("node:assert/strict");
+    const [mode, renderer, ...arguments] = process.argv.slice(2);
+    if (mode === "build") {
+      const directory = process.env.BUILD_PATH || "build";
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(directory + "/renderer", renderer);
+    }
+    if (mode === "case") {
+      const web = renderer === "web";
+      const directory = web ? process.env.E2E_BUILD_DIR : process.env.STEAM_INPUT_BUILD_DIR;
+      const projectName = web ? "desktop-chromium" : "deck-800-light";
+      const discovery = arguments.includes("--list");
+      if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), renderer);
+      writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({
+        suites: [{ specs: [{ file: renderer + ".spec.ts", title: "opens", tests: [{
+          projectName, status: "expected", expectedStatus: "passed",
+          results: discovery ? [] : [{ retry: 0, status: "passed" }],
+        }] }] }],
+      }));
+    }
+  `,
+  );
+  git("init", "--quiet", "--template=");
+  git("add", ".");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--quiet",
+    "-m",
+    "base",
+  );
+  const invoke = (base) =>
+    spawnSync(
+      process.platform === "win32" ? "npm.cmd" : "npm",
+      [
+        "run",
+        "--silent",
+        "check:repair",
+        "--",
+        "--base",
+        base,
+        "--case",
+        "web:desktop-chromium:e2e/web.spec.ts:opens",
+        "--case",
+        "controller:deck-800-light:e2e/desktop.spec.ts:opens",
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          GITHUB_ACTIONS: "true",
+          ELECTRIFY_CHECK_SPLIT_BUILDS: "",
+        },
+        encoding: "utf8",
+        windowsHide: true,
+        shell: process.platform === "win32",
+      },
+    );
+  const base = git("rev-parse", "HEAD");
+  const result = invoke(base);
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  assert.match(result.stdout, /Repair checks passed/);
+
+  const staleBase = git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.com",
+    "commit-tree",
+    "HEAD^{tree}",
+    "-p",
+    base,
+    "-m",
+    "advanced base",
+  );
+  const stale = invoke(staleBase);
+  assert.equal(stale.status, 1, stale.stderr);
+  assert.match(stale.stderr, /does not include the PR base/);
+  assert.doesNotMatch(stale.stdout, /check:prepush/);
 });

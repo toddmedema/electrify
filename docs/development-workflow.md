@@ -98,10 +98,10 @@ npm run check:repair -- --base origin/master \
   --case 'controller:deck-800-light:e2e/steam-input.spec.ts:semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale'
 ```
 
-Each run verifies a clean candidate and the resolved base, runs `check:prepush`, then the
-selected check gates. Types, lint, and formatting always run, followed by any `--gate` and the
-renderer builds the selected cases need. Selected Jest files, `--simulation`, and browser cases
-run after those gates. `--resume` can reuse verified gate evidence; every browser case still
+Each run requires a clean candidate containing the resolved base. It holds one local validation
+reservation through `check:prepush`, the selected gates, and the focused cases. Types, lint, and
+formatting always run, followed by any `--gate` and the renderer builds the selected cases
+need. Selected Jest files, `--simulation`, and browser cases run after those gates. `--resume` can reuse verified gate evidence; every browser case still
 runs. Repeat `--suite`, `--gate`, or `--case` to cover affected callers. For a red covered Jest
 gate, include `--gate tests` to retain coverage and suite interactions. For prose-only changes,
 use the Markdown checks in [AGENTS.md](../AGENTS.md#start-here).

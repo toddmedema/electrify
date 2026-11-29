@@ -162,7 +162,7 @@ function selectSteps(argv) {
 }
 
 function configuredStep(step, hosted = process.env.GITHUB_ACTIONS === "true") {
-  if (hosted) return step;
+  if (hosted && process.env.ELECTRIFY_CHECK_SPLIT_BUILDS !== "1") return step;
   const web = ".tmp/check-builds/web";
   const desktop = ".tmp/check-builds/desktop";
   const overrides = {

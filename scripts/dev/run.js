@@ -18,6 +18,7 @@ const generators = [
 ];
 const commands = {
   check: { entry: "scripts/check.js", port: true, generators },
+  repair: { entry: "scripts/ci/repair-check.js", port: true },
   build: { entry: "scripts/build.js", generators },
   "desktop-build": { entry: "scripts/desktop-build.js" },
   start: { entry: "scripts/start.js", generators, port: true },

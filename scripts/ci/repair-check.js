@@ -2,15 +2,19 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const { mkdirSync, mkdtempSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
-const { configuredStep, parseCheckArguments, steps } = require("../check");
+const {
+  configuredStep,
+  parseCheckArguments,
+  steps,
+  workerCount,
+} = require("../check");
 
-// Follow check:ci. Local runs split web and desktop under .tmp/check-builds;
-// a hosted run keeps both in build/. A fixed .tmp path would test a stale tree.
-function buildDirectories(hosted = process.env.GITHUB_ACTIONS === "true") {
+// Use check:ci’s separate renderer directories even when the repair runs on CI.
+function buildDirectories() {
   const step = (id) =>
     configuredStep(
       steps.find((entry) => entry.id === id),
-      hosted,
+      false,
     );
   return {
     web: step("build").env?.BUILD_PATH || "build",
@@ -60,16 +64,13 @@ const runners = {
   },
 };
 
-function browserEnvironment(
-  name,
-  hosted = process.env.GITHUB_ACTIONS === "true",
-) {
+function browserEnvironment(name) {
   return {
     // Match the check gate: forbid-only, trace weight, and CI-only skips.
     CI: "true",
     E2E_BASE_URL: "",
     ELECTRIFY_E2E_ALL_SPECS: "",
-    ...runners[name].env(buildDirectories(hosted)),
+    ...runners[name].env(buildDirectories()),
   };
 }
 
@@ -289,13 +290,25 @@ function main(args) {
   }
   const options = parseRepairArguments(args);
   const { head, base } = cleanCandidate(options.base);
+  try {
+    git("merge-base", "--is-ancestor", base, head);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    throw new Error(
+      `The candidate does not include the PR base ${options.base}. Integrate the base before validating.`,
+    );
+  }
   print(`Repair candidate ${head}\nPR base ${options.base} at ${base}`);
   npm("check:prepush", [base]);
   const checkArgs = options.full ? [] : ["--steps", options.gates.join(",")];
   if (options.resume) checkArgs.push("--resume");
-  npm("check:ci", checkArgs);
+  npm("check:ci", checkArgs, { ELECTRIFY_CHECK_SPLIT_BUILDS: "1" });
   if (options.suite.length)
-    npm("test:once", ["--runTestsByPath", ...options.suite]);
+    npm("test:once", [
+      "--runTestsByPath",
+      ...options.suite,
+      `--maxWorkers=${workerCount(process.env)}`,
+    ]);
   if (options.simulation) npm("sim", ["--all"]);
   if (options.cases.length) {
     const root = path.resolve(".tmp");
