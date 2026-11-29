@@ -135,6 +135,8 @@ export function StorageBuildItem(
     ),
   );
   const pickingSite = !!props.onPickSite;
+  const canPlanConnection =
+    pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
     name: storage.name,
     description: storage.description,
@@ -144,11 +146,11 @@ export function StorageBuildItem(
     location: props.location,
     viableLocationsRemaining: storage.viableLocationsRemaining,
   });
-  const buildable = pickingSite
+  const buildable = canPlanConnection
     ? sizeBuildable && maxSizeWh > 0
     : generalAvailability.buildable &&
       (props.territoryAvailability?.buildable ?? true);
-  const secondaryText = pickingSite
+  const secondaryText = canPlanConnection
     ? maxSizeWh <= 0
       ? "No suitable sites currently available."
       : `Maximum size per site: ${formatWattHours(maxSizeWh)}`

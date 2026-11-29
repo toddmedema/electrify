@@ -336,6 +336,8 @@ export function GeneratorBuildItem(
       }
     : undefined;
   const pickingSite = !!props.onPickSite;
+  const canPlanConnection =
+    pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
     hydroAvailability: props.hydroAvailability,
     name: generator.name,
@@ -347,11 +349,11 @@ export function GeneratorBuildItem(
     viableLocationsRemaining: generator.viableLocationsRemaining,
     siteInventory: territorialSites,
   });
-  const buildable = pickingSite
+  const buildable = canPlanConnection
     ? sizeBuildable && maxSizeW > 0
     : generalAvailability.buildable &&
       (props.territoryAvailability?.buildable ?? true);
-  const secondaryText = pickingSite
+  const secondaryText = canPlanConnection
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
       : `Maximum size per site: ${formatWatts(maxSizeW)}`

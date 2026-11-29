@@ -601,21 +601,21 @@ async function checkCouchPurchases(
     .checkpoint()!
     .grids.map((grid) => grid.facilities.length);
   await couch.input({ "101": ["build"], "202": ["build"] });
-  const build1 = p1.getByRole("dialog", { name: "Build", exact: true });
-  const build2 = p2.getByRole("dialog", { name: "Build", exact: true });
+  const build1 = p1.getByRole("region", { name: "Build", exact: true });
+  const build2 = p2.getByRole("region", { name: "Build", exact: true });
   await expect(build1).toBeVisible();
   await expect(build2).toBeVisible();
   const sizeSolar = (build: Locator) =>
     build
-      .getByRole("slider", { name: /^Capacity / })
+      .getByRole("slider", { name: "Generator capacity" })
       .fill(String(wToSliderTick(megawatts * 1e6)));
   await Promise.all([sizeSolar(build1), sizeSolar(build2)]);
   const review1 = build1.getByRole("button", {
-    name: "Review purchase of Solar",
+    name: "Select site for Solar",
     exact: true,
   });
   const review2 = build2.getByRole("button", {
-    name: "Review purchase of Solar",
+    name: "Select site for Solar",
     exact: true,
   });
   await expect(review1).toBeEnabled();
@@ -625,24 +625,22 @@ async function checkCouchPurchases(
   await review2.focus();
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   const purchase1 = p1.getByRole("dialog", {
-    name: `Build ${megawatts}MW Solar?`,
+    name: `Solar · ${megawatts}MW`,
   });
   const purchase2 = p2.getByRole("dialog", {
-    name: `Build ${megawatts}MW Solar?`,
+    name: `Solar · ${megawatts}MW`,
   });
   await expect(purchase1).toBeVisible();
   await expect(purchase2).toBeVisible();
-  await purchase1
-    .getByRole("button", { name: "Take loan", exact: true })
-    .focus();
-  await purchase2
-    .getByRole("button", { name: "Take loan", exact: true })
-    .focus();
+  await p1.locator('[data-project-site="owned"]').first().press("Enter");
+  await p2.locator('[data-project-site="owned"]').first().press("Enter");
+  await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
+  await purchase2.getByRole("button", { name: "Loan", exact: true }).focus();
   await couch.input({ "101": ["confirm"] });
   await expect(purchase1).toHaveCount(0);
   await expect(purchase2).toBeVisible();
   await expect(
-    purchase2.getByRole("button", { name: "Take loan", exact: true }),
+    purchase2.getByRole("button", { name: "Loan", exact: true }),
   ).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   await expect(purchase2).toHaveCount(0);

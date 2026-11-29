@@ -4,7 +4,13 @@ import { test } from "./advance-world";
 import { crossplayFixture } from "./crossplay-fixture";
 import { verifyMenuKeyboard } from "./menu-keyboard";
 import { reviewScreenshot } from "./review-screenshot";
-import { openFleet, openPane, selectTerritoryMapTile } from "./layout";
+import {
+  openBuild,
+  openFleet,
+  openPane,
+  selectTerritoryMapTile,
+  setMapProjectCapacity,
+} from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
 import type { GameType } from "../src/Types";
@@ -547,29 +553,28 @@ for (const count of [2, 3, 4]) {
         const rail = territorialMap(buyer).getByRole("complementary", {
           name: "Build facilities",
         });
-        const trigger = rail.getByRole("button", {
-          name: "Build",
-          exact: true,
-        });
+        await expect(
+          rail.getByRole("button", { name: "Build", exact: true }),
+        ).toHaveCount(0);
+        const trigger = buyer
+          .getByRole("navigation", { name: "Game actions" })
+          .getByRole("button", { name: "Build", exact: true });
         await expect(trigger).toHaveId("buildNav");
         await trigger.click();
         const build = buyer.getByRole("region", { name: "Build", exact: true });
-        await expect(build).toHaveAttribute("data-resizable", "true");
-        await expect(fleet).toBeVisible();
+        await expect(build).toBeVisible();
+        await expect(fleet).toHaveCount(0);
         await build
           .getByRole("button", { name: "Close Build", exact: true })
           .click();
         await expect(build).toHaveCount(0);
-        await expect(fleet).toBeVisible();
+        await expect(fleet).toHaveCount(0);
         await expect(trigger).toBeFocused();
-        await buyer
-          .getByRole("button", { name: "Close Fleet", exact: true })
-          .click();
       } else if (count === 2) {
         const dockBuild = buyer
           .getByRole("navigation", { name: "Game actions" })
           .getByRole("button", { name: "Build", exact: true });
-        const project = buyer.getByRole("dialog", {
+        const project = buyer.getByRole("region", {
           name: "Build",
           exact: true,
         });
@@ -583,7 +588,7 @@ for (const count of [2, 3, 4]) {
             exact: true,
           })
           .getByRole("button", {
-            name: "Review purchase of Lithium Battery",
+            name: "Select site for Lithium Battery",
             exact: true,
           });
         const generators = project.getByRole("tab", {
@@ -591,7 +596,7 @@ for (const count of [2, 3, 4]) {
           exact: true,
         });
         const close = project.getByRole("button", {
-          name: "Close project",
+          name: "Close Build",
           exact: true,
         });
         await dockBuild.click();
@@ -625,11 +630,9 @@ for (const count of [2, 3, 4]) {
         .getByRole("button", { name: "Build here", exact: true })
         .click();
       await buyer
-        .getByRole("button", { name: "Review purchase of Wind", exact: true })
+        .getByRole("button", { name: "Select site for Wind", exact: true })
         .click();
-      await buyer
-        .getByRole("button", { name: "Take loan", exact: true })
-        .click();
+      await buyer.getByRole("button", { name: "Loan", exact: true }).click();
       await expect
         .poll(async () => (await captureState(buyer)).facilities)
         .toBe(before + 1);
@@ -1202,34 +1205,25 @@ async function observeNativeForecasts(page: Page) {
 }
 
 async function buyNativeBackup(page: Page, peakW: number, rate: number) {
-  await page.locator(".button-buildFacility").click();
-  await page.locator(".button-buildGenerator").click();
-  const capacity = page.getByRole("slider", { name: /^Capacity/ });
-  await capacity.press("Home");
-  for (let tick = 0; tick < wToSliderTick(peakW); tick++)
-    await capacity.press("ArrowRight");
-  await expect(page.locator("#construction-capacity")).toContainText(
+  const build = await openBuild(page);
+  await build.getByRole("tab", { name: "Generators", exact: true }).click();
+  await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
+  await expect(build.locator("#construction-capacity")).toContainText(
     peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
   );
-  await page
+  await build
     .getByRole("button", {
-      name: "Review purchase of Natural Gas Peaker",
+      name: "Select site for Natural Gas Peaker",
       exact: true,
     })
     .click();
-  const purchase = page.getByRole("dialog", { name: /^Build / });
-  await purchase
-    .getByRole("button", { name: "Take loan", exact: true })
-    .click();
-  await expect(purchase).toBeHidden();
-  const build = page.getByRole("region", { name: "Build", exact: true });
-  // Desktop rails support repeated purchases; compact sheets close after a purchase.
-  if (page.viewportSize()!.width >= 1024) {
-    await expect(build).toBeVisible();
-    await build
-      .getByRole("button", { name: "Close Build", exact: true })
-      .click();
-  }
+  const purchase = page.getByRole("dialog", { name: /^Natural Gas Peaker · / });
+  await territorialMap(page)
+    .locator('[data-project-site="owned"]')
+    .first()
+    .press("Enter");
+  await purchase.getByRole("button", { name: "Loan", exact: true }).click();
+  await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   await openPane(

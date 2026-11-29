@@ -46,6 +46,8 @@ import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
 import TileConnectionBuildStatus from "./TileConnectionBuildStatus";
+import ManualLink from "./ManualLink";
+import { MANUAL_ENTRY } from "./ManualEntries";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
 
@@ -282,8 +284,16 @@ export default function ProjectBuild({
                         <dt>Cash purchase</dt>
                         <dd>{price(payment.cash.required)} now</dd>
                       </div>
-                      <div>
-                        <dt>Loan option</dt>
+                      <div className="manual-help-region">
+                        <dt>
+                          <ManualLink
+                            entry={MANUAL_ENTRY.INTEREST_RATES}
+                            label="interest rate"
+                            region
+                          >
+                            Loan option
+                          </ManualLink>
+                        </dt>
                         <dd>
                           {price(payment.loan.required)} now +{" "}
                           <span className="projectMonthlyPayment">

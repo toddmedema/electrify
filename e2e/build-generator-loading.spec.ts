@@ -65,11 +65,11 @@ for (const theme of ["light", "dark"] as const) {
     const gas = build.locator('[data-build-option="Natural Gas Peaker"]');
     await expect(solar).toBeVisible();
     await expect(
-      solar.getByRole("button", { name: "Review purchase of Solar" }),
-    ).toBeDisabled();
+      solar.getByRole("button", { name: "Select site for Solar" }),
+    ).toBeEnabled();
     await expect(
       gas.getByRole("button", {
-        name: "Review purchase of Natural Gas Peaker",
+        name: "Select site for Natural Gas Peaker",
       }),
     ).toBeEnabled();
     await expect(solar).toContainText("Calculating output");
@@ -94,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expect(loading).toHaveCount(0);
     await expect(
-      solar.getByRole("button", { name: "Review purchase of Solar" }),
+      solar.getByRole("button", { name: "Select site for Solar" }),
     ).toBeEnabled();
     await expect(
       solar.getByRole("img", { name: /^Typical year/ }),

@@ -1,5 +1,10 @@
 import { reviewScreenshot } from "./review-screenshot";
-import { openBuild, openFleet, openPane } from "./layout";
+import {
+  openBuild,
+  openFleet,
+  openPane,
+  selectOwnedProjectSite,
+} from "./layout";
 import { expect, Page, test } from "./fixtures";
 import path from "node:path";
 import { editSavedGame } from "./save-fixture";
@@ -155,25 +160,26 @@ for (const floating of [false, true]) {
       await page.getByRole("button", { name: "Close Fleet" }).click();
       const build = await openBuild(page);
       await build.getByRole("tab", { name: category, exact: true }).click();
+      const intertie = category === "Interties";
       await build
         .getByRole("button", {
-          name: `Review purchase of ${purchase}`,
+          name: intertie
+            ? `Review purchase of ${purchase}`
+            : `Select site for ${purchase}`,
           exact: true,
         })
         .click();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Take loan", exact: true })
+      const project = intertie
+        ? page.getByRole("dialog")
+        : await selectOwnedProjectSite(page);
+      await project
+        .getByRole("button", {
+          name: intertie ? "Take loan" : "Loan",
+          exact: true,
+        })
         .click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      if (floating) {
-        await expect(build).toBeVisible();
-        await build
-          .getByRole("button", { name: "Close Build", exact: true })
-          .click();
-      } else {
-        await expect(build).toHaveCount(0);
-      }
+      await expect(project).toHaveCount(0);
+      await expect(build).toHaveCount(0);
       const fleet = await openFleet(page);
       await expect(
         fleet.locator(".facilityRow, .transmissionLine"),
@@ -1107,21 +1113,19 @@ test("Programs owns pricing and Build keeps purchase dialogs above its sheet", a
   await page.locator(".button-buildFacility").click();
   const build = page.getByRole("region", { name: "Build", exact: true });
   await expect(build).toBeVisible();
-  // Floating desktop windows can stay open together.
-  if (!(await page.locator(".gameWorkspace").getAttribute("data-map-windows")))
-    await expect(programs).toHaveCount(0);
-  else await expect(programs).toBeVisible();
+  await expect(programs).toHaveCount(0);
   const storageTab = page.getByRole("tab", { name: "Storage", exact: true });
   await storageTab.click();
   await expect(storageTab).toBeFocused();
   await build
-    .getByRole("button", { name: /Review purchase of/ })
+    .getByRole("button", { name: /Select site for/ })
     .first()
     .click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(build).toBeVisible();
+  await expect(build).toHaveCount(0);
+  await openBuild(page);
   await page.getByRole("button", { name: "Close Build", exact: true }).click();
   await expect(build).toHaveCount(0);
   await expect(page.locator("#mapPane")).toBeVisible();

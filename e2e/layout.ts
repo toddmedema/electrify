@@ -312,6 +312,21 @@ export async function openMapProjectCatalogue(
   return catalogue;
 }
 
+/** Confirm one of the highlighted sites through the shared map controls. */
+export async function selectOwnedProjectSite(page: Page): Promise<Locator> {
+  const project = page.locator(".tileWorkspaceProject:visible");
+  await expect(project).toBeVisible();
+  const site = page
+    .locator('[data-map-target][data-project-site="owned"]')
+    .first();
+  await expect(site).toBeVisible();
+  await site.press("Enter");
+  await expect(
+    project.getByText("Estimated online", { exact: true }),
+  ).toBeVisible();
+  return project;
+}
+
 /** Size the next map project through the rail popover or phone catalogue. */
 export async function setMapProjectCapacity(
   catalogue: Locator,

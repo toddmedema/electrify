@@ -109,7 +109,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Escape dismisses nested build dialogs before closing the sheet", async ({
+test("Escape closes the site picker and dismisses catalogue help before closing Build", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -125,13 +125,15 @@ test("Escape dismisses nested build dialogs before closing the sheet", async ({
   await expect(catalog).toBeVisible();
   await expect(page.locator("main.base_main")).toHaveCount(1);
   await catalog
-    .locator('button[aria-label^="Review purchase of"]:enabled')
+    .locator('button[aria-label^="Select site for"]:enabled')
     .first()
     .click();
   const purchase = page.getByRole("dialog");
   await expect(purchase).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(purchase).toHaveCount(0);
+  await expect(catalog).toHaveCount(0);
+  await page.keyboard.press("g");
   await expect(catalog).toBeVisible();
 
   const firstOption = catalog.locator(".buildOption").first();
