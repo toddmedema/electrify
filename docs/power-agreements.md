@@ -69,11 +69,13 @@ including current conditions; it is not a forecast of prices over the agreement'
 term. Reviews disclose the monthly energy minimum, inflation rule and below-market cap.
 
 Active agreement slices serve purchased customer energy before residual market
-purchases, ordered by agreed price and stable identity. Local generation can displace
+purchases. Fleet order determines which trade supplies the next watt. Local generation can displace
 physical deliveries, but cannot remove the minimum payment. Supplier-ready minimums
 are allocated before buyer decisions, within the commissioned route's weather and
-incident rating, purchased access, and upstream source budgets. Buyer pause is
-ignored only for this availability calculation; physical flow still stops.
+incident rating, purchased access, and upstream source budgets. Fully paid v2 blocks
+claim readiness first, then v3 monthly-minimum blocks. Within each tier, lower prices
+go first, with agreement ID breaking ties. Fleet order only changes useful deliveries.
+Supplier availability still counts while the buyer pauses physical flow.
 Physical outages and source scarcity reduce the minimum; low customer demand,
 market-buying settings, and buyer pause do not. There is no extra penalty, banking,
 refund, or make-up right. Unused minimum charges are import expenses and create no
@@ -83,7 +85,9 @@ Co-op clears supplier-ready commitments once in stable company order with a
 separate commitment budget. Every company's useful contract delivery is physically
 reserved before any residual spot purchase. Unused commitments can release physical
 energy for spot purchases, without enlarging another company's payable minimum.
-Legacy pay-as-delivered purchases use remaining supply after fixed commitments.
+A company can put a legacy pay-as-delivered trade first for its own deliveries.
+It can use its own firm capacity or uncommitted supply while other companies retain
+their firm capacity. Legacy deliveries leave every supplier’s payable readiness intact.
 Contract and market flows consume one physical line rating and the same regional
 source budget. New v2/v3 committed products buy firm access up to the unscaled purchased
 access ceiling, while merchant access retains its weather/scarcity scaling. Both
@@ -91,8 +95,9 @@ remain constrained by the scaled gross supplier pool: firm access never creates
 extra generation. Where purchased access is lower than that pool, firm commitments
 can serve demand that the buyer's merchant allocation cannot. The inherited regional
 routes currently expose the entire supplier pool as access, so direct solo reliability
-can be equal even with firm terms. Committed blocks serve load before legacy
-pay-as-delivered imports; unused commitments still cannot supply exports or storage.
+can be equal even with firm terms. The default order serves fully paid v2 supply
+first, then v3 monthly-minimum supply, then legacy pay-as-delivered imports. Unused
+commitments still cannot supply exports or storage.
 
 Terms are half-open `[startMinute, endMinute)`. Completed elapsed intervals alone
 append actual accounts and reduce cash. Initial dispatch, current-frame reforecasts,

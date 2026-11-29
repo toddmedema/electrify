@@ -230,27 +230,34 @@ export class ReplicaRecovery {
     this.verifiedIndex = this.host.index;
     const index = this.host.index;
     const bytes = canonicalWorldBytes(this.host.world);
-    const capture: { hash?: string } = {};
-    this.captures.set(index, capture);
+    this.captures.set(index, {});
     // Insertion order is record order, even when digest promises complete out of order.
     if (this.captures.size > 16)
       this.captures.delete(this.captures.keys().next().value!);
     this.pending++;
-    void worldDigest(bytes, this.options.digest).then(
-      (hash) => {
-        this.pending--;
-        if (!this.terminal && this.captures.has(index)) {
-          capture.hash = hash;
-          for (const [id, peer] of this.peers) this.compare(id, peer);
-        }
-        this.retryVerification();
-      },
-      (error) => {
-        this.pending--;
-        if (!this.terminal) this.options.error(error);
-        this.retryVerification();
-      },
-    );
+    void this.finishCapture(index, bytes);
+  }
+  private async finishCapture(index: number, bytes: Uint8Array<ArrayBuffer>) {
+    let hash: string | undefined;
+    try {
+      hash = await worldDigest(bytes, this.options.digest);
+    } catch (error) {
+      if (!this.terminal) this.options.error(error);
+    } finally {
+      this.pending--;
+    }
+    if (this.terminal) return;
+    try {
+      const capture = this.captures.get(index);
+      if (capture && hash !== undefined) {
+        capture.hash = hash;
+        for (const [id, peer] of this.peers) this.compare(id, peer);
+      }
+      this.retryVerification();
+    } catch (error) {
+      // A mismatch or deferred verify can synchronously publish records from this digest task.
+      this.options.error(error);
+    }
   }
   private retryVerification() {
     if (this.terminal || !this.verifyPending || this.pending >= 2) return;

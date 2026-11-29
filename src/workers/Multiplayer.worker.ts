@@ -83,7 +83,7 @@ let recordTimer: ReturnType<typeof setTimeout> | undefined;
 let recordDue = Infinity;
 let flushedIndex = 0;
 let busy = false;
-let faulted = false;
+let faulted: string | undefined;
 let lastControlHeartbeat = performance.now();
 let lastSave = 0;
 let timer: ReturnType<typeof setTimeout>;
@@ -153,13 +153,17 @@ function requestRecords(urgent = false) {
   if (recordDue <= due) return;
   clearTimeout(recordTimer);
   recordDue = due;
-  recordTimer = setTimeout(() => {
+  recordTimer = setTimeout(guardTask(flushRecords), delay);
+}
+/** A timer owns its failure. Inline publication must throw back to the active tick or request. */
+function guardTask(task: () => void) {
+  return () => {
     try {
-      flushRecords();
+      task();
     } catch (error) {
       fault(error);
     }
-  }, delay);
+  };
 }
 function sendBaseline(to: string) {
   if (replicationOpen && recovery?.baseline(to)) requestViews({ force: true });
@@ -177,8 +181,10 @@ function publish() {
     !local && hostSeat ? [hostSeat] : undefined,
   );
   if (Object.keys(views).length) {
+    // The renderer can start relaying the records before it paints the host projection.
+    if (recordTimer !== undefined) flushRecords();
+    post({ kind: "views", views, ...(faulted && { stopped: faulted }) });
     viewPending = true;
-    post({ kind: "views", views });
     if (local) {
       const match = world;
       // A retired P1 freezes. The shared calendar must follow a company still playing.
@@ -231,31 +237,45 @@ function requestViews(options?: Parameters<ViewPublication["request"]>[2]) {
   if (viewDue <= now + delay) return;
   clearTimeout(viewTimer);
   viewDue = now + delay;
-  viewTimer = setTimeout(publish, Math.ceil(delay));
+  viewTimer = setTimeout(guardTask(publish), Math.ceil(delay));
 }
 /** A running match that throws stops for everyone with an explanation, never silently. */
 function fault(error: unknown) {
-  faulted = true;
+  if (!world || faulted) return;
+  const message =
+    (error instanceof Error && error.message) || "Simulation error";
+  faulted = message;
   recovery?.stop();
   clearTimeout(timer);
+  clearTimeout(viewTimer);
+  viewTimer = undefined;
+  viewDue = Infinity;
+  clearTimeout(recordTimer);
   clearInterval(keepaliveTimer);
   clearInterval(recoveryTimer);
-  post({
-    kind: "error",
-    message: error instanceof Error ? error.message : "Simulation error",
-  });
-  if (!world) return;
-  replicated!.pause(
-    "The simulation stopped. Resume the last saved match in a new lobby.",
-  );
-  replicated!.fault(
-    error instanceof Error ? error.message : "Simulation error",
-  );
   try {
+    // The last completed receipt survives even if the final projection cannot be posted.
+    post({
+      kind: "error",
+      message,
+      stopped: { receipt: hostSeat ? world.receipts?.[hostSeat] : undefined },
+    });
+  } catch {
+    // The port can fail while reporting the original error. Still stop the world.
+  }
+  try {
+    replicated?.pause(
+      "The simulation stopped. Resume the last saved match in a new lobby.",
+    );
+    replicated?.fault(message);
     flushRecords();
+  } catch {
+    // A broken record stream still leaves the host entitled to its safety view.
+  }
+  try {
     requestViews({ force: true });
   } catch {
-    // The host already has the error; a world that cannot render has nothing to publish.
+    // A failed final projection must leave the worker stopped.
   }
 }
 function loop() {
@@ -329,28 +349,30 @@ async function startMatch(
       error: fault,
       waitForDispatch: online,
     });
-    recoveryTimer = setInterval(() => {
-      try {
+    recoveryTimer = setInterval(
+      guardTask(() => {
         if (replicationOpen) recovery!.pulse();
-      } catch (error) {
-        fault(error);
-      }
-    }, 100);
+      }),
+      100,
+    );
   }
   busy = false;
   requestViews({ force: true });
   if (!local) for (const seat of world.seats) sendBaseline(seat.id);
   post({ kind: "checkpoint", world: checkpointWorld(world) });
   lastSave = performance.now();
-  keepaliveTimer = setInterval(() => {
-    if (world && !faulted)
-      post({
-        kind: "keepalive",
-        matchId: world.matchId,
-        epoch: world.epoch,
-        revision: world.revision,
-      });
-  }, HOST_KEEPALIVE_MS);
+  keepaliveTimer = setInterval(
+    guardTask(() => {
+      if (world && !faulted)
+        post({
+          kind: "keepalive",
+          matchId: world.matchId,
+          epoch: world.epoch,
+          revision: world.revision,
+        });
+    }),
+    HOST_KEEPALIVE_MS,
+  );
   loop();
 }
 /** Apply host requests in worker message order and publish the resulting command receipts.
@@ -441,21 +463,6 @@ function handle(request: WorkerRequest, running: World) {
 }
 const refuse = (message: string) => post({ kind: "error", message });
 worker.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
-  if (request.kind === "heartbeat") {
-    lastControlHeartbeat = performance.now();
-    authority = request.authority;
-    if (online && world && enforceAuthority(world)) openReplication(world);
-    return;
-  }
-  if (request.kind === "views-applied") {
-    if (viewPending) {
-      viewPending = false;
-      if (!local) publication.consumed(performance.now());
-      // A fault can stop the tick loop while its final safety view is waiting for consumption.
-      requestViews();
-    }
-    return;
-  }
   if (request.kind === "create" || request.kind === "restore") {
     // A second start must not disturb the match that is already starting or running.
     if (busy || world) return refuse("A match is already running");
@@ -479,10 +486,29 @@ worker.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
     }
     return;
   }
-  if (!world) return refuse("Start a match first");
-  if (faulted)
-    return refuse("Resume the last complete multiplayer save in a new lobby");
   try {
+    if (request.kind === "heartbeat") {
+      if (faulted) return;
+      lastControlHeartbeat = performance.now();
+      authority = request.authority;
+      if (online && world && enforceAuthority(world)) openReplication(world);
+      return;
+    }
+    if (request.kind === "views-applied") {
+      if (viewPending) {
+        viewPending = false;
+        if (!local) publication.consumed(performance.now());
+        // A fault can stop the tick loop while its final safety view is waiting for consumption.
+        requestViews();
+      }
+      return;
+    }
+    if (!world) return refuse("Start a match first");
+    if (faulted) {
+      if (request.kind === "command" || request.kind === "checkpoint")
+        refuse("Resume the last complete multiplayer save in a new lobby");
+      return;
+    }
     handle(request, world);
   } catch (error) {
     fault(error);
