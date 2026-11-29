@@ -1,6 +1,7 @@
 import { PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
 import type {
+  FacilityConstructionStage,
   FacilitySize,
   MapMesh,
   ModelPart,
@@ -154,6 +155,23 @@ function coloredVertices(mesh: MapMesh, color: RGB, normalY?: number): Vec3[] {
           Math.abs(component - mesh.colors[i * 3 + axis]) < 0.000001,
       ),
   );
+}
+
+// Cast a vertical ray through the rendered triangle mesh at one piece of equipment.
+function verticalSurfaces(mesh: MapMesh, x: number, z: number) {
+  const points = vertices(mesh);
+  const surfaces: { y: number; normalY: number }[] = [];
+  for (let i = 0; i < points.length; i += 3) {
+    const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = points.slice(i, i + 3);
+    const normalY = mesh.normals[i * 3 + 1];
+    if (Math.abs(normalY) < 0.000001) continue;
+    const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+    const u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / area;
+    const v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / area;
+    if (u < -0.000001 || v < -0.000001 || u + v > 1.000001) continue;
+    surfaces.push({ y: ay + u * (by - ay) + v * (cy - ay), normalY });
+  }
+  return surfaces;
 }
 
 function upperSurfaceNormals(mesh: MapMesh, color: RGB): number[] {
@@ -439,23 +457,77 @@ it.each(["wind", "offshore-wind"] as const)(
   },
 );
 
-it("lands offshore conductors on posts around the deck edge", () => {
-  const model = getStructureModel("offshore-wind", [], "small");
-  const [body] = model.parts;
-  const deckTop = coloredVertices(body.mesh, PALETTE.steel, 1).map((point) =>
-    posed(body, point, 0),
-  );
-  const deckY = Math.max(...deckTop.map((point) => point[1]));
-  expect(model.terminals).toHaveLength(4);
-  expect(model.terminals.filter((terminal) => terminal[0] < 0)).toHaveLength(1);
-  expect(model.terminals.filter((terminal) => terminal[0] > 0)).toHaveLength(1);
-  expect(model.terminals.filter((terminal) => terminal[2] < 0)).toHaveLength(1);
-  expect(model.terminals.filter((terminal) => terminal[2] > 0)).toHaveLength(1);
-  for (const [, y] of model.terminals) {
-    expect(y).toBeGreaterThan(deckY);
-    expect(y).toBeLessThan(deckY + 0.06);
-  }
-});
+it.each(["small", "medium", "large"] as const)(
+  "seats %s offshore feeder posts directly on deck in commissioning and operation",
+  (size) => {
+    const finished = getStructureModel("offshore-wind", [], size);
+    const commissioning = getStructureModel("offshore-wind", [], size, 3);
+    expect(commissioning.terminals).toEqual(finished.terminals);
+    for (const {
+      terminals,
+      parts: [{ mesh }],
+    } of [commissioning, finished]) {
+      expect(terminals).toHaveLength(4);
+      expect(terminals.filter(([x]) => x < 0)).toHaveLength(1);
+      expect(terminals.filter(([x]) => x > 0)).toHaveLength(1);
+      expect(terminals.filter(([, , z]) => z < 0)).toHaveLength(1);
+      expect(terminals.filter(([, , z]) => z > 0)).toHaveLength(1);
+      const deckY = Math.max(
+        ...coloredVertices(mesh, PALETTE.steel, 1).map(([, y]) => y),
+      );
+      const caps = coloredVertices(mesh, PALETTE.cream, 1);
+      for (const [x, y, z] of terminals) {
+        expect(
+          caps.some(([a, b, c]) => Math.hypot(a - x, b - y, c - z) < 0.000001),
+        ).toBe(true);
+        const bottom = Math.max(
+          ...verticalSurfaces(mesh, x, z)
+            .filter(
+              (surface) => surface.normalY < -0.99 && surface.y < y - 0.016,
+            )
+            .map((surface) => surface.y),
+        );
+        expect(y - bottom).toBeGreaterThan(0.016);
+        expect(y - bottom).toBeLessThan(0.06);
+        expect(bottom < deckY - 0.000001).toBe(size === "large" && z > 0);
+        expect(bottom).toBeLessThanOrEqual(deckY + 0.000001);
+        // Sample inboard of the post rim as well as its center.
+        for (const [dx, dz] of [
+          [0, 0],
+          [-0.007, 0],
+          [0.007, 0],
+          [0, -0.007],
+          [0, 0.007],
+        ]) {
+          expect(
+            verticalSurfaces(mesh, x + dx, z + dz).some(
+              (surface) =>
+                surface.normalY > 0.99 &&
+                Math.abs(surface.y - bottom) < 0.000001,
+            ),
+          ).toBe(true);
+        }
+      }
+    }
+  },
+);
+
+it.each(["small", "medium", "large"] as const)(
+  "plants %s onshore feeder feet on terrain throughout handoff",
+  (size) => {
+    const finished = getStructureModel("wind", [], size);
+    const commissioning = getStructureModel("wind", [], size, 3);
+    expect(commissioning.terminals).toEqual(finished.terminals);
+    for (const {
+      terminals,
+      parts: [{ mesh }],
+    } of [commissioning, finished])
+      for (const [x, , z] of terminals)
+        expect(
+          Math.min(...verticalSurfaces(mesh, x, z).map(({ y }) => y)),
+        ).toBeCloseTo(0, 6);
+  },
+);
 
 it("shares the same blade and hub geometry between land and offshore wind", () => {
   const rotor = (kind: "wind" | "offshore-wind") =>
@@ -597,6 +669,104 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
       .map((point) => point[2]),
   );
   expect(centerFront).toBeGreaterThan(edgeFront);
+});
+
+it.each(["small", "medium", "large"] as const)(
+  "keeps the full %s hydro powerhouse roof clear of the abutments",
+  (size) => {
+    for (const stage of [3, undefined] as const) {
+      const { mesh } = getStructureModel("hydro", [], size, stage).parts[0];
+      const walls = coloredVertices(mesh, PALETTE.cream);
+      const eave = Math.max(...walls.map(([, y]) => y));
+      const wallTop = walls.filter(([, y]) => y === eave);
+      const x =
+        (Math.min(...wallTop.map(([x]) => x)) +
+          Math.max(...wallTop.map(([x]) => x))) /
+        2;
+      const ridge = coloredVertices(mesh, PALETTE.steel).filter(
+        ([px, y]) => Math.abs(px - x) < 0.000001 && y > eave,
+      );
+      expect(ridge.length).toBeGreaterThan(1);
+      const back = Math.min(...ridge.map(([, , z]) => z));
+      const front = Math.max(...ridge.map(([, , z]) => z));
+      const damFront = Math.max(
+        ...coloredVertices(mesh, PALETTE.rock).map(([, , z]) => z),
+      );
+      expect(front - back).toBeGreaterThan(0.07);
+      expect(back).toBeGreaterThan(damFront + 0.006);
+      expect(
+        Math.max(
+          ...verticalSurfaces(mesh, x, (front + back) / 2).map(({ y }) => y),
+        ),
+      ).toBeCloseTo(ridge[0][1], 6);
+    }
+  },
+);
+
+type Footing = readonly [
+  equipment: string,
+  kind: StructureKind,
+  x: number,
+  z: number,
+  stage?: FacilityConstructionStage,
+  size?: FacilitySize,
+];
+
+const phaseFootings: readonly Footing[] = [
+  ["rear cabinet", "battery", -0.235, -0.119, undefined, "large"],
+  ["front cabinet", "battery", 0.139, 0.108, undefined, "large"],
+  ["intake bearing", "iron-air", 0.19, -0.12],
+  ["exhaust bearing", "iron-air", -0.19, 0.12],
+  ["process hall", "geothermal", 0.105, 0.06],
+  ["wellhead", "geothermal", -0.235, -0.09],
+  ["containment footing", "nuclear", 0.17, -0.04],
+  ["cooling tower footing", "nuclear", -0.16, -0.035],
+  ["powerhouse", "pumped-hydro", -0.19, 0.13],
+];
+const footingChecks: readonly Footing[] = [
+  ...([0, 1, 2, 3, undefined] as const).flatMap((stage) =>
+    phaseFootings.map(([equipment, kind, x, z, , size]): Footing => [
+      equipment,
+      kind,
+      x,
+      z,
+      stage,
+      size,
+    ]),
+  ),
+  ["hall pad", "gas", 0.075, 0.015, 0],
+  ["skid bearing", "gas", -0.296, -0.022, undefined, "large"],
+  ["recovery pad", "gas-combined-cycle", 0.11, -0.1, 0],
+  ["skid pad", "gas-combined-cycle", -0.24, 0.026, 2],
+  ["condenser pad", "gas-combined-cycle", 0.153, 0.103, 3],
+  ["boiler pad", "gas-steam", -0.15, -0.04, 0],
+  ["turbine hall", "gas-steam", 0.13, 0.023],
+  ["hall pad", "oil", 0.075, 0.015, 0],
+  ["tank", "oil", -0.23, -0.1, 2],
+  ["hall pad", "coal", 0.075, 0.015, 1],
+  ["coal bunker", "coal", -0.225, -0.025],
+  ["silo pad", "biomass", -0.225, -0.02, 0],
+  ["bin footing", "biomass", -0.19, 0.155, 2],
+  ["fuel bin", "biomass", -0.19, 0.155],
+  ["hall pad", "enhanced-geothermal", 0.105, 0.06, 0],
+  ["drill pad", "enhanced-geothermal", -0.235, 0.058, 1],
+  ["production well", "enhanced-geothermal", -0.126, -0.086, 3],
+  ["pipe anchorage", "pumped-hydro", 0.105, -0.1, 0],
+];
+it.each(
+  footingChecks.map(([equipment, kind, x, z, stage, size = "medium"]) => ({
+    label: `${kind} ${equipment} (${size}, ${stage ?? "operation"})`,
+    kind,
+    x,
+    z,
+    stage,
+    size,
+  })),
+)("grounds $label", ({ kind, size, stage, x, z }) => {
+  const { mesh } = getStructureModel(kind, [], size, stage).parts[0];
+  const surfaces = verticalSurfaces(mesh, x, z);
+  expect(Math.min(...surfaces.map(({ y }) => y))).toBeCloseTo(0, 6);
+  expect(Math.max(...surfaces.map(({ y }) => y))).toBeGreaterThan(0.025);
 });
 
 function hasWideLowSlab(mesh: MapMesh, color: RGB) {

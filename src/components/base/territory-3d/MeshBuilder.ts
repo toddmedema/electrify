@@ -61,6 +61,15 @@ export class MeshBuilder {
     return this.merge(mesh, center, rotation);
   }
 
+  /** Extend a footing to the local ground plane while preserving its bearing surface. */
+  groundedBox(
+    [x, top, z]: Vec3,
+    [width, depth]: readonly [number, number],
+    color: RGB,
+  ): this {
+    return this.box([x, top / 2, z], [width, top, depth], color);
+  }
+
   cylinder(
     base: Vec3,
     bottomRadius: number,

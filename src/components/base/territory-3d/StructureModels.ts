@@ -272,8 +272,11 @@ function city(
   }
   // Each sector has a separate lot. Adding a block never moves an existing building or terminal.
   if (growth.includes("Residential")) {
-    body.box([-0.334, 0.018, 0.025], [0.136, 0.036, 0.147], P.steel);
-    townhouse(body, window, -0.334, 0.025, P.forest);
+    // Keep the west feeder and its outgoing conductor in the gap beside the lot.
+    const x = -0.371,
+      z = -0.125;
+    body.groundedBox([x, 0.036, z], [0.136, 0.147], P.steel);
+    townhouse(body, window, x, z, P.forest);
   }
   if (growth.includes("Commercial")) {
     const shopX = 0.356,
@@ -747,6 +750,59 @@ const offshoreDecks = {
   large: { height: 0.107, width: 0.435, depth: 0.29, legX: 0.154, legZ: 0.1 },
 };
 
+const offshoreLanding = {
+  center: [0, 0.045, 0.16],
+  dimensions: [0.255, 0.06, 0.082],
+} as const;
+
+function offshoreServiceLanding(
+  mesh: MeshBuilder,
+  deck: number,
+  legZ: number,
+): void {
+  const { center, dimensions } = offshoreLanding;
+  for (const x of [-0.11, 0.11])
+    mesh.beam(
+      [x, deck, legZ],
+      [x, center[1], center[2] + 0.01],
+      0.012,
+      P.steelShade,
+    );
+  mesh.box(center, dimensions, P.steelShade);
+}
+
+function offshoreConnections(
+  mesh: MeshBuilder,
+  size: FacilitySize,
+): readonly Vec3[] {
+  const { width, depth, height } = offshoreDecks[size];
+  const deckTop = height + offshoreDeckThickness / 2;
+  const inset = 0.016;
+  const capHeight = 0.03;
+  const sideX = width / 2 - inset;
+  const deckZ = depth / 2 - inset;
+  const terminals = feederPosts(
+    mesh,
+    [
+      [-sideX, deckTop + capHeight, 0],
+      [sideX, deckTop + capHeight, 0],
+      [0, deckTop + capHeight, -deckZ],
+    ],
+    deckTop,
+  );
+  const landing = size === "large" ? offshoreLanding : undefined;
+  const frontTop = landing
+    ? landing.center[1] + landing.dimensions[1] / 2
+    : deckTop;
+  const frontZ = landing
+    ? landing.center[2] + landing.dimensions[2] / 2 - inset
+    : deckZ;
+  return [
+    ...terminals,
+    ...feederPosts(mesh, [[0, frontTop + capHeight, frontZ]], frontTop),
+  ];
+}
+
 function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
   const offshore = kind === "offshore-wind",
     body = new MeshBuilder();
@@ -775,7 +831,7 @@ function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
     body.box([0, deck, 0], [width, offshoreDeckThickness, depth], P.steel);
     if (size === "large") {
       // The service deck carries a crane and has a separate landing for switchgear.
-      body.box([0, 0.045, 0.16], [0.255, 0.06, 0.082], P.steelShade);
+      offshoreServiceLanding(body, deck, legZ);
       body.box([-0.153, deck + 0.045, 0.057], [0.071, 0.064, 0.075], P.cream);
       body.box([0.151, deck + 0.028, 0.06], [0.085, 0.03, 0.067], P.timber);
       body.beam(
@@ -836,12 +892,9 @@ function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
     [0, 0, 0.022],
     [Math.PI / 2, 0, 0],
   );
-  const deckTop = offshore ? deck + offshoreDeckThickness / 2 : deck;
-  const terminals = feederPosts(
-    body,
-    edgeTerminals(body, deckTop + 0.03),
-    deckTop,
-  );
+  const terminals = offshore
+    ? offshoreConnections(body, size)
+    : feederPosts(body, edgeTerminals(body, deck + 0.03));
   return facilityModel(kind, body, terminals, [
     {
       mesh: rotor.build(),
@@ -881,9 +934,7 @@ function offshoreWindConstruction(
   body.box([0, deck, 0], [width, offshoreDeckThickness, depth], P.steel);
   if (size === "large") {
     // The lower service landing grows with the permanent platform.
-    body.beam([-0.11, deck, legZ], [-0.11, 0.045, 0.17], 0.012, P.steelShade);
-    body.beam([0.11, deck, legZ], [0.11, 0.045, 0.17], 0.012, P.steelShade);
-    body.box([0, 0.045, 0.16], [0.255, 0.06, 0.082], P.steelShade);
+    offshoreServiceLanding(body, deck, legZ);
     body.box([-0.153, deck + 0.045, 0.057], [0.071, 0.064, 0.075], P.cream);
   }
   const mastSection = stage === 1 ? mast * 0.36 : mast;
@@ -930,7 +981,7 @@ function offshoreWindConstruction(
   body.merge(installedRotor.mesh, installedRotor.position, [0, 0, Math.PI / 8]);
   const landingZ =
     size === "small" ? depth / 2 - 0.03 : size === "large" ? 0.145 : 0.1;
-  const terminals = feederPosts(body, finished.terminals, deckTop);
+  const terminals = offshoreConnections(body, size);
   const trayY = deckTop + 0.006;
   const trayX = Math.min(width * 0.34, 0.1);
   const trayStart = -depth * 0.4;
@@ -1248,7 +1299,8 @@ function gasConstruction(
     back = hallZ - depth / 2,
     front = hallZ + depth / 2;
 
-  if (stage < 3) body.box([hallX, 0.045, hallZ], [width, 0.018, depth], P.rock);
+  if (stage < 3)
+    body.groundedBox([hallX, 0.054, hallZ], [width, depth], P.rock);
 
   const skid = stage ? gasSkid(radius, length) : undefined;
   for (const [i, x] of skids.entries()) {
@@ -1260,13 +1312,9 @@ function gasConstruction(
       );
     const bearingBottom = size === "medium" || stage === 0;
     for (const z of [skidZ + 0.035, skidZ + length - 0.035])
-      body.box(
-        [x, bearingBottom ? 0.057 : 0.05, z],
-        [
-          radius * (stage === 0 ? 1.65 : 1.2),
-          bearingBottom ? 0.044 : 0.03,
-          0.032,
-        ],
+      body.groundedBox(
+        [x, bearingBottom ? 0.079 : 0.065, z],
+        [radius * (stage === 0 ? 1.65 : 1.2), 0.032],
         P.steel,
       );
     if (skid && (stage >= 2 || i === 0))
@@ -1275,15 +1323,15 @@ function gasConstruction(
 
   for (const [i, x] of vents.entries()) {
     if (stage < 2) {
-      body.cylinder([x, 0.052, ventZ], 0.034, 0.034, 0.015, P.steel, 8);
+      body.cylinder([x, 0, ventZ], 0.034, 0.034, 0.067, P.steel, 8);
       continue;
     }
     const fullHeight = stage === 3;
     body.cylinder(
-      [x, 0.03, ventZ],
+      [x, 0, ventZ],
       0.022,
       0.01804,
-      ventHeight * (fullHeight ? 1 : i === 0 ? 0.79 : 0.48),
+      0.03 + ventHeight * (fullHeight ? 1 : i === 0 ? 0.79 : 0.48),
       P.steelShade,
       8,
     );
@@ -1356,11 +1404,7 @@ function gasConstruction(
         P.steel,
       );
   } else if (stage === 3) {
-    body.box(
-      [hallX, (eave + 0.03) / 2, hallZ],
-      [width, eave - 0.03, depth],
-      P.cream,
-    );
+    body.groundedBox([hallX, eave, hallZ], [width, depth], P.cream);
     gable(
       body,
       [hallX, eave, hallZ],
@@ -1372,7 +1416,7 @@ function gasConstruction(
     const capX = pipeX + (left - 0.015 - pipeX) * 0.35;
     body
       .beam([pipeX, 0.063, pipeZ], [capX, 0.063, pipeZ], 0.014, P.mint)
-      .box([capX, 0.049, pipeZ], [0.032, 0.041, 0.035], P.earth);
+      .groundedBox([capX, 0.0695, pipeZ], [0.032, 0.035], P.earth);
     const glazing = windows(
       body,
       hallX + 0.005,
@@ -1421,7 +1465,14 @@ function thermal(
     ),
   );
   const stack = (x: number, z: number, height: number, radius = 0.027) => {
-    body.cylinder([x, 0.03, z], radius, radius * 0.82, height, P.steelShade, 8);
+    body.cylinder(
+      [x, 0, z],
+      radius,
+      radius * 0.82,
+      height + 0.03,
+      P.steelShade,
+      8,
+    );
     body.cylinder(
       [x, height - 0.005, z],
       radius * 1.03,
@@ -1452,9 +1503,8 @@ function thermal(
     const skid = gasSkid(radius, length);
     for (const x of skids) {
       body.merge(skid, [x, skidY, skidZ], [Math.PI / 2, 0, 0]);
-      if (small || large)
-        for (const z of [skidZ + 0.035, skidZ + length - 0.035])
-          body.box([x, 0.05, z], [radius * 1.2, 0.03, 0.024], P.steelShade);
+      for (const z of [skidZ + 0.035, skidZ + length - 0.035])
+        body.groundedBox([x, 0.065, z], [radius * 1.2, 0.024], P.steelShade);
     }
     body.beam(
       [pipeX, 0.06, pipeZ],
@@ -1519,9 +1569,9 @@ function thermal(
       chimneys,
     } = coalLayout(size);
     for (const z of piles) {
-      body.box(
-        [bunkerX, 0.075, z],
-        [bunkerWidth, 0.08, pileLength],
+      body.groundedBox(
+        [bunkerX, 0.115, z],
+        [bunkerWidth, pileLength],
         P.steelShade,
       );
       gable(
@@ -1568,17 +1618,13 @@ function thermal(
       -0.11,
       small ? 0.246 : large ? 0.437 : 0.33,
     );
-    body.box(
+    body.groundedBox(
       [
         small ? -0.143 : large ? -0.243 : -0.19,
-        0.06,
+        large ? 0.09 : 0.0825,
         small ? 0.12 : large ? 0.183 : 0.155,
       ],
-      [
-        small ? 0.127 : large ? 0.224 : 0.19,
-        large ? 0.06 : 0.045,
-        large ? 0.07 : 0.055,
-      ],
+      [small ? 0.127 : large ? 0.224 : 0.19, large ? 0.07 : 0.055],
       P.timber,
     );
   }
@@ -1633,11 +1679,11 @@ function oilConstruction(
   )[size];
   const radius = small ? 0.061 : large ? 0.075 : 0.08,
     tankHeight = small ? 0.117 : large ? 0.178 : 0.15;
-  if (stage < 2) body.box([hallX, 0.048, hallZ], [width, 0.024, depth], P.rock);
+  if (stage < 2) body.groundedBox([hallX, 0.06, hallZ], [width, depth], P.rock);
   for (const [x, z] of tanks) {
     if (stage < 2) {
       const footing = stage === 0 ? radius : radius - 0.014;
-      body.cylinder([x, 0.036, z], footing, footing, 0.025, P.rock, 8);
+      body.cylinder([x, 0, z], footing, footing, 0.061, P.rock, 8);
     }
     if (stage === 1) {
       const outer = radius,
@@ -1676,7 +1722,7 @@ function oilConstruction(
     }
     if (stage === 2)
       body
-        .cylinder([x, 0.036, z], radius, radius, tankHeight, P.cream, 8)
+        .cylinder([x, 0, z], radius, radius, 0.036 + tankHeight, P.cream, 8)
         .cylinder(
           [x, 0.036 + tankHeight, z],
           radius + 0.001,
@@ -1696,7 +1742,7 @@ function oilConstruction(
   }
 
   if (stage < 2)
-    body.cylinder([stackX, 0.036, -0.11], 0.044, 0.044, 0.028, P.rockShade, 8);
+    body.cylinder([stackX, 0, -0.11], 0.044, 0.044, 0.064, P.rockShade, 8);
   if (stage === 1) {
     const wall = eave * 0.79;
     body.box(
@@ -1722,18 +1768,14 @@ function oilConstruction(
     );
   }
   if (stage === 2) {
-    body.box(
-      [hallX, (eave + 0.03) / 2, hallZ],
-      [width, eave - 0.03, depth],
-      P.cream,
-    );
+    body.groundedBox([hallX, eave, hallZ], [width, depth], P.cream);
     for (const z of [hallZ - depth * 0.38, hallZ, hallZ + depth * 0.38])
       body.box([hallX, eave, z], [width + 0.014, 0.024, 0.025], P.steelShade);
     body.cylinder(
-      [stackX, 0.03, -0.11],
+      [stackX, 0, -0.11],
       0.027,
       0.023,
-      stackHeight * 0.74,
+      0.03 + stackHeight * 0.74,
       P.steelShade,
       8,
     );
@@ -1752,7 +1794,7 @@ function oilConstruction(
       .beam(pipePoint(0), outlet, 0.014, P.steelShade)
       .beam(inlet, pipePoint(1), 0.014, P.steelShade);
     for (const [x, , z] of [outlet, inlet])
-      body.box([x, 0.055, z], [0.022, 0.038, 0.027], P.rockShade);
+      body.groundedBox([x, 0.074, z], [0.022, 0.027], P.rockShade);
   }
   return facilityModel("oil", body, []);
 }
@@ -1780,10 +1822,14 @@ function gasSteam(
     hallEave = 0.036 + hallHeight;
 
   if (stage === 0) {
-    // Independent boiler and turbine foundations remain readable on the common slab.
+    // Pour separate pads for the boiler and turbine hall.
     body
-      .box([boilerX, 0.051, boilerZ], [boilerWidth, 0.03, boilerDepth], P.rock)
-      .box([hallX, 0.047, hallZ], [hallWidth, 0.022, hallDepth], P.steel);
+      .groundedBox(
+        [boilerX, 0.066, boilerZ],
+        [boilerWidth, boilerDepth],
+        P.rock,
+      )
+      .groundedBox([hallX, 0.058, hallZ], [hallWidth, hallDepth], P.steel);
     for (const z of [-0.29, 0.29]) {
       body.box(
         [hallX, 0.07, hallZ + z * hallDepth],
@@ -1794,9 +1840,9 @@ function gasSteam(
     return facilityModel("gas-steam", body, []);
   }
 
-  body.box(
-    [boilerX, 0.036 + boilerHeight / 2, boilerZ],
-    [boilerWidth, boilerHeight, boilerDepth],
+  body.groundedBox(
+    [boilerX, boilerEave, boilerZ],
+    [boilerWidth, boilerDepth],
     P.cream,
   );
   if (stage === 1) {
@@ -1810,11 +1856,7 @@ function gasSteam(
       );
       for (const offset of [-1, 1]) {
         const z = hallZ + (offset * (hallDepth - postSize)) / 2;
-        body.box(
-          [x, 0.036 + hallHeight / 2, z],
-          [postSize, hallHeight, postSize],
-          P.steelShade,
-        );
+        body.groundedBox([x, hallEave, z], [postSize, postSize], P.steelShade);
       }
     }
     for (const side of [-1, 1]) {
@@ -1841,11 +1883,7 @@ function gasSteam(
     ],
     P.steel,
   );
-  body.box(
-    [hallX, 0.036 + hallHeight / 2, hallZ],
-    [hallWidth, hallHeight, hallDepth],
-    P.cream,
-  );
+  body.groundedBox([hallX, hallEave, hallZ], [hallWidth, hallDepth], P.cream);
   gable(
     body,
     [hallX, hallEave, hallZ],
@@ -1881,9 +1919,9 @@ function gasSteam(
     // Exposed busbars and the removed cover mark the remaining electrical work.
     body
       .box([boilerX, doorY, doorZ], [doorWidth, doorHeight, 0.016], P.ink)
-      .box(
-        [boilerX + doorWidth * 0.3, 0.044, doorZ + 0.049],
-        [doorWidth, 0.016, doorHeight * 0.65],
+      .groundedBox(
+        [boilerX + doorWidth * 0.3, 0.052, doorZ + 0.049],
+        [doorWidth, doorHeight * 0.65],
         P.steelShade,
       );
     for (const side of [-1, 1]) {
@@ -1905,24 +1943,17 @@ function gasSteam(
   const chimney = (x: number, z: number, outletY: number, radius: number) => {
     if (stage === 2) {
       body.cylinder(
-        [x, 0.036, z],
+        [x, 0, z],
         radius,
         radius - 0.006,
-        (outletY - 0.036) * 0.65,
+        0.036 + (outletY - 0.036) * 0.65,
         P.steel,
         8,
       );
       return;
     }
     body
-      .cylinder(
-        [x, 0.036, z],
-        radius,
-        radius - 0.01,
-        outletY - 0.036,
-        P.steel,
-        8,
-      )
+      .cylinder([x, 0, z], radius, radius - 0.01, outletY, P.steel, 8)
       .cylinder(
         [x, outletY - 0.03, z],
         radius - 0.003,
@@ -2012,9 +2043,9 @@ function coalConstruction(
     hallWidth = small ? 0.245 : large ? 0.47 : 0.4,
     hallDepth = small ? 0.2 : large ? 0.33 : 0.28,
     eave = small ? 0.135 : large ? 0.228 : 0.18;
-  body.box([hallX, 0.046, hallZ], [hallWidth, 0.02, hallDepth], P.rock);
+  body.groundedBox([hallX, 0.056, hallZ], [hallWidth, hallDepth], P.rock);
   for (const [index, z] of piles.entries()) {
-    body.box([bunkerX, 0.046, z], [bunkerWidth, 0.02, pileLength], P.rock);
+    body.groundedBox([bunkerX, 0.056, z], [bunkerWidth, pileLength], P.rock);
     if (stage === 0) continue;
     const wall = 0.018;
     for (const side of [-1, 1]) {
@@ -2053,7 +2084,7 @@ function coalConstruction(
   ];
   const trackHalfWidth = large ? 0.023 : 0.018;
   for (const [x, y, z] of [feed, intermediate, discharge]) {
-    body.box([x, 0.048, z], [0.052, 0.024, 0.05], P.rock);
+    body.groundedBox([x, 0.06, z], [0.052, 0.05], P.rock);
     if (stage > 0) body.beam([x, 0.06, z], [x, y, z], 0.012, P.steelShade);
     if (stage === 1)
       body.beam(
@@ -2095,7 +2126,7 @@ function coalConstruction(
   }
 
   for (const [index, [x, z, height]] of chimneys.entries()) {
-    body.cylinder([x, 0.036, z], 0.043, 0.04, 0.025, P.rock, 8);
+    body.cylinder([x, 0, z], 0.043, 0.04, 0.061, P.rock, 8);
     if (stage === 0) continue;
     const builtHeight =
       stage === 1
@@ -2127,7 +2158,7 @@ function coalConstruction(
   const coverX = small ? 0.184 : large ? 0.29 : 0.23,
     coverZ = small ? 0.148 : 0.181;
   for (const z of [coverZ - 0.014, coverZ + 0.014])
-    body.box([coverX, 0.047, z], [0.074, 0.022, 0.012], P.timber);
+    body.groundedBox([coverX, 0.058, z], [0.074, 0.012], P.timber);
   body.box([coverX, 0.064, coverZ], [0.087, 0.012, 0.044], P.steel);
   const glazing = windows(
     body,
@@ -2235,8 +2266,9 @@ function nuclear(
     throatHeight: number,
     phase = 0,
   ): ModelPart[] {
+    const [baseY, radius] = profile[0];
+    body.cylinder([x, 0, z], radius, radius, baseY, P.rock, 10);
     if (stage === 0) {
-      const [baseY, radius] = profile[0];
       openShell(x, z, [profile[0], [baseY + 0.023, radius]], 0.025, P.rock);
       return [];
     }
@@ -2393,9 +2425,24 @@ function nuclear(
             [0.261, 0.035, 0, 0.01],
           ];
   const [annexCenter, annexDimensions] = layout.annex;
-  const [annexX, , annexZ] = annexCenter;
+  const [annexX, annexY, annexZ] = annexCenter;
+  const [annexWidth, annexHeight, annexDepth] = annexDimensions;
+  const [floor, wallRadius, , wallHeight] = dome[0];
+  body.cylinder(
+    [reactorX, 0, reactorZ],
+    wallRadius,
+    wallRadius,
+    floor,
+    P.rock,
+    10,
+  );
+  if (stage === undefined || stage >= 2)
+    body.groundedBox(
+      [annexX, annexY + annexHeight / 2, annexZ],
+      [annexWidth, annexDepth],
+      P.cream,
+    );
   if (stage === 0 || stage === 1 || stage === 2) {
-    const [floor, wallRadius, , wallHeight] = dome[0];
     const profile: ShellRing[] = [
       [floor, wallRadius],
       [floor + (stage === 0 ? 0.023 : wallHeight), wallRadius],
@@ -2413,8 +2460,8 @@ function nuclear(
     );
 
     const [width, , depth] = annexDimensions;
-    if (stage === 2) body.box(annexCenter, annexDimensions, P.cream);
-    else body.box([annexX, 0.044, annexZ], [width, 0.016, depth], P.rock);
+    if (stage < 2)
+      body.groundedBox([annexX, 0.052, annexZ], [width, depth], P.rock);
     if (stage === 1) {
       for (const sideX of [-1, 1])
         for (const sideZ of [-1, 1])
@@ -2447,10 +2494,9 @@ function nuclear(
     );
   });
 
-  body.box(annexCenter, annexDimensions, P.cream);
   if (size === "large") {
     body.box([annexX, 0.127, annexZ], [0.428, 0.014, 0.13], P.steel);
-    body.box([0.218, 0.084, 0.138], [0.121, 0.095, 0.128], P.steel);
+    body.groundedBox([0.218, 0.1315, 0.138], [0.121, 0.128], P.steel);
     body.box([0.218, 0.135, 0.138], [0.143, 0.014, 0.14], P.steelShade);
   }
   const [windowY, windowZ, windowWidth] = layout.glazing;
@@ -2510,12 +2556,14 @@ function hydro(
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
     stage === 0 ? crest * 0.38 : stage === 1 ? crest * 0.62 : crest * 0.78;
+  const abutmentZ = 0.01,
+    abutmentDepth = 0.26;
   // Earth abutments carry the dam into both banks instead of leaving it in the channel.
   for (const sign of [-1, 1]) {
     const width = reach - span + 0.02;
     body.box(
-      [(sign * (span + reach)) / 2, abutmentHeight / 2, 0.01],
-      [width, abutmentHeight, 0.26],
+      [(sign * (span + reach)) / 2, abutmentHeight / 2, abutmentZ],
+      [width, abutmentHeight, abutmentDepth],
       stage === 0 ? P.earth : P.rock,
     );
   }
@@ -2584,9 +2632,10 @@ function hydro(
       }
   }
 
-  // The powerhouse sits on the right bank, beside the abutment, clear of the lake.
-  const houseX = (span + reach) / 2;
-  const houseZ = 0.11;
+  // Leave room for the full roof downstream of the right abutment.
+  const roofDepth = houseD + 0.014;
+  const houseX = span * 0.78;
+  const houseZ = abutmentZ + abutmentDepth / 2 + 0.016 + roofDepth / 2;
   if (stage === 1) {
     body.box([houseX, 0.02, houseZ], [houseW, 0.04, houseD], P.earth);
     return facilityModel("hydro", body, []);
@@ -2603,7 +2652,7 @@ function hydro(
   gable(
     body,
     [houseX, houseH, houseZ],
-    [houseW + 0.016, 0.02, houseD + 0.014],
+    [houseW + 0.016, 0.02, roofDepth],
     P.steel,
   );
   const penstockY = crest * 0.42;
@@ -2693,6 +2742,8 @@ function geothermal(
   const [hallCenter, hallDimensions] = layout.hall;
   const [roofBase, roofDimensions] = layout.roof;
   const [windowY, windowZ, windowWidth] = layout.glazing;
+  const [hallX, hallY, hallZ] = hallCenter;
+  const [width, hallHeight, depth] = hallDimensions;
   const wells = small
     ? [[-0.16, 0.067, 0.185]]
     : large
@@ -2711,17 +2762,19 @@ function geothermal(
     const trenchX = small ? -0.079 : large ? -0.11 : -0.068;
     const trenchLength = padDepth * (stage === 0 ? 0.56 : 0.73);
     const trenchZ = stage === 0 ? -padDepth * 0.085 : 0;
-    body.box([trenchX, 0.039, trenchZ], [0.057, 0.006, trenchLength], P.ink);
+    body.groundedBox([trenchX, 0.042, trenchZ], [0.057, trenchLength], P.ink);
     for (const x of [trenchX - 0.04, trenchX + 0.04])
-      body.box([x, 0.047, trenchZ], [0.023, 0.022, trenchLength], P.earthShade);
+      body.groundedBox(
+        [x, 0.058, trenchZ],
+        [0.023, trenchLength],
+        P.earthShade,
+      );
 
-    const [hallX, , hallZ] = hallCenter;
-    const [width, , depth] = hallDimensions;
     const footingY = 0.059;
-    body.box([hallX, 0.046, hallZ], [width, 0.026, depth], P.rock);
+    body.groundedBox([hallX, footingY, hallZ], [width, depth], P.rock);
     for (const [x, z, height] of wells) {
       body
-        .cylinder([x, 0.035, z], collarRadius, collarRadius, 0.025, P.ink)
+        .cylinder([x, 0, z], collarRadius, collarRadius, 0.06, P.ink)
         .cylinder(
           [x, 0.06, z],
           collarRadius * 0.82,
@@ -2769,13 +2822,17 @@ function geothermal(
     return facilityModel("geothermal", body, []);
   }
 
-  body.box(hallCenter, hallDimensions, P.cream);
+  body.groundedBox(
+    [hallX, hallY + hallHeight / 2, hallZ],
+    [width, depth],
+    P.cream,
+  );
   gable(body, roofBase, roofDimensions, P.steel);
   const glazing = windows(body, hallCenter[0], windowY, windowZ, windowWidth);
   for (const [x, z, height] of wells) {
     const returnX = large ? -0.11 : x + (small ? 0.081 : 0.1);
     const returnY = small ? 0.09 : large ? 0.145 : 0.13;
-    body.cylinder([x, 0.035, z], collarRadius, collarRadius, 0.025, P.ink);
+    body.cylinder([x, 0, z], collarRadius, collarRadius, 0.06, P.ink);
     body.beam([x, 0.045, z], [x, height, z], pipeRadius, P.steel, 6);
     if (stage === 2) {
       const capX = x + (returnX - x) * 0.58;
@@ -2783,7 +2840,7 @@ function geothermal(
       body
         .beam([x, height, z], [capX, height, z], pipeRadius, P.steel, 6)
         .box([capX, height, z], [0.012, capWidth, capWidth], P.timber)
-        .box([capX, 0.048, z], [0.032, 0.024, 0.043], P.rockShade)
+        .groundedBox([capX, 0.06, z], [0.032, 0.043], P.rockShade)
         .box(
           [capX, (height - pipeRadius + 0.06) / 2, z],
           [0.017, height - pipeRadius - 0.06, 0.021],
@@ -2813,7 +2870,7 @@ function geothermal(
       )
       .beam([-0.11, 0.145, 0.02], [0.06, 0.145, 0.02], 0.024, P.steel, 6)
       .box([-0.11, 0.145, 0.093], [0.061, 0.061, 0.018], P.mint)
-      .cylinder([0.254, 0.036, 0.149], 0.061, 0.061, 0.129, P.steel, 8)
+      .cylinder([0.254, 0, 0.149], 0.061, 0.061, 0.165, P.steel, 8)
       .cylinder([0.254, 0.165, 0.149], 0.061, 0.035, 0.027, P.cream, 8)
       .beam(
         [0.254, 0.171, 0.149],
@@ -2893,6 +2950,7 @@ function batteryCabinet(
   const indicatorY = 0.19 + (height - 0.27) * 0.6;
   const panelWidth = width * 0.5;
   const panelHeight = size === "small" ? 0.069 : 0.1;
+  body.groundedBox([x, 0.035, z], [width, depth], P.rock);
   body.box([x, 0.035 + height / 2, z], [width, height, depth], P.cream);
   const cap = size === "small" ? 0.097 : 0.13;
   body.box([x, 0.042 + height, z], [cap, 0.016, cap], P.steelShade);
@@ -2924,10 +2982,10 @@ function batteryConstruction(
       continue;
     }
     const [x, z, width, depth, height] = cabinet;
-    body.box([x, 0.046, z], [width, 0.022, depth], P.rock);
+    body.groundedBox([x, 0.057, z], [width, depth], P.rock);
     if (stage === 0) {
       const aisle = z + depth / 2 + 0.015;
-      body.box([x, 0.042, aisle], [width, 0.012, 0.02], P.steelShade);
+      body.groundedBox([x, 0.048, aisle], [width, 0.02], P.steelShade);
       body.box([x, 0.045, z], [0.021, 0.015, depth], P.steelShade);
       continue;
     }
@@ -2977,6 +3035,18 @@ function batteryConstruction(
   );
 }
 
+function ironAirFootings(
+  body: MeshBuilder,
+  x: number,
+  width: number,
+  depth: number,
+  top: number,
+): void {
+  const offset = depth / 2 - 0.025;
+  for (const z of [-offset, offset])
+    body.groundedBox([x, top, z], [width, 0.055], P.rock);
+}
+
 function storage(kind: "battery" | "iron-air", size: FacilitySize): MapModel {
   const body = new MeshBuilder(),
     flow = new MeshBuilder();
@@ -2991,6 +3061,7 @@ function storage(kind: "battery" | "iron-air", size: FacilitySize): MapModel {
       const face = depth / 2;
       const louverY = 0.07 + height / 2;
       const louverHeight = size === "small" ? 0.071 : 0.095;
+      ironAirFootings(body, x, width, depth, 0.035);
       body.box([x, 0.035 + height / 2, 0], [width, height, depth], P.cream);
       body.box(
         [x, 0.049 + height, 0],
@@ -3092,13 +3163,12 @@ function ironAirConstruction(
   ].entries()) {
     const face = depth / 2;
     // The upper intake and lower exhaust ducts will land on these two plinth lines.
-    for (const z of [-face + 0.025, face - 0.025])
-      body.box([x, 0.049, z], [width, 0.026, 0.055], P.rock);
+    ironAirFootings(body, x, width, depth, 0.062);
     if (stage === 0) {
       for (const side of [-1, 1])
-        body.box(
-          [x + side * (width / 2 - 0.028), 0.052, 0],
-          [0.044, 0.032, depth - 0.06],
+        body.groundedBox(
+          [x + side * (width / 2 - 0.028), 0.068, 0],
+          [0.044, depth - 0.06],
           P.steelShade,
         );
       continue;
@@ -3391,9 +3461,9 @@ function pumpedHydro(
     const anchorWidth = size === "large" ? 0.079 : 0.046;
     const laneCenter = size === "large" ? 0.023 : 0;
     for (const [pipeX, pipeY, pipeZ] of [site.pipe[1], site.pipe[2]]) {
-      body.box(
-        [pipeX, 0.044, pipeZ + laneCenter],
-        [0.05, 0.016, anchorWidth],
+      body.groundedBox(
+        [pipeX, 0.052, pipeZ + laneCenter],
+        [0.05, anchorWidth],
         P.rock,
       );
       if (stage >= 2) {
@@ -3406,7 +3476,7 @@ function pumpedHydro(
       }
     }
     if (stage < 2) {
-      body.box([x, 0.048, z], [width, 0.024, depth], P.rock);
+      body.groundedBox([x, 0.06, z], [width, depth], P.rock);
       return facilityModel("pumped-hydro", body, []);
     }
   }
@@ -3425,7 +3495,7 @@ function pumpedHydro(
         8,
       );
   }
-  body.box([x, 0.017 + height / 2, z], [width, height, depth], P.cream);
+  body.groundedBox([x, 0.017 + height, z], [width, depth], P.cream);
   const eave = 0.017 + height;
   if (stage === 2) {
     gable(
