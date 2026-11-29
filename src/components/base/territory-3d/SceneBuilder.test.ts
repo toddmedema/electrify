@@ -968,7 +968,10 @@ it.each(["Battery", "Pumped Hydro"] as const)(
 );
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
-  const { builder } = setup();
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
   const { view, facility } = operatingView();
   if (isStorage(facility)) throw new Error("Expected a starting generator");
   const hydro = {
@@ -977,15 +980,24 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
-  const tile = { ...view, facility: hydro, operatingFacility: hydro };
+  const tile = {
+    ...view,
+    tile: { ...view.tile, terrain: "lake" as const },
+    facility: hydro,
+    operatingFacility: hydro,
+  };
   const tiles = [tile.tile];
   const build = () => builder.build([tile], tiles, [], 0, "run");
   const low = build();
-  expect(low[1].waterLevel).toBe(0.27);
+  const surface = low[0].model.parts.find((part) => part.waterLevelRange);
+  expect(low[0].waterLevel).toBe(0.27);
+  expect(surface?.material).toBe("water");
+  expect(surface?.waterLevelRange).toEqual([-0.045, -0.0005]);
+  expect(low[1].waterLevel).toBeUndefined();
   hydro.reservoirWh = 80;
   const high = build();
-  expect(high[1].waterLevel).toBe(0.8);
-  expect(high[0]).toBe(low[0]);
+  expect(high[0].waterLevel).toBe(0.8);
+  expect(high[0].model).toBe(low[0].model);
   expect(high[1].model).toBe(low[1].model);
 });
 

@@ -27,6 +27,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
 import { tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
+import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -71,6 +72,30 @@ function fillFraction(
   )
     return undefined;
   return Math.max(0, Math.min(1, stored / capacity));
+}
+
+const reservoirLakes = new WeakMap<MapModel, MapModel>();
+
+/** The lake surface rises and falls with the dam. Weather no longer lifts it too. */
+function reservoirLake(model: MapModel): MapModel {
+  if (model.key.endsWith(":reservoir")) return model;
+  const cached = reservoirLakes.get(model);
+  if (cached) return cached;
+  const controlled: MapModel = {
+    ...model,
+    key: `${model.key}:reservoir`,
+    parts: model.parts.map((part) =>
+      part.material === "watershed-water" || part.material === "river-water"
+        ? {
+            ...part,
+            material: "water",
+            waterLevelRange: WATERSHED_LEVEL_OFFSETS,
+          }
+        : part,
+    ),
+  };
+  reservoirLakes.set(model, controlled);
+  return controlled;
 }
 
 function reservoirFill(facility?: FacilityOperatingType) {
@@ -368,6 +393,15 @@ export class SceneBuilder {
       }
       if (cell.terrain.frost !== frost)
         cell.terrain = { ...cell.terrain, frost };
+      const reservoir = reservoirFill(view.operatingFacility);
+      if (kind === "hydro" && reservoir !== undefined) {
+        const model = reservoirLake(cell.terrain.model);
+        if (
+          cell.terrain.waterLevel !== reservoir ||
+          cell.terrain.model !== model
+        )
+          cell.terrain = { ...cell.terrain, model, waterLevel: reservoir };
+      }
       const position = cell.structure?.position ?? cell.terrain.position;
       const model = cell.model;
       const endpoint: WireEndpoint = { position };
@@ -425,9 +459,7 @@ export class SceneBuilder {
         endpoint.gridJunction = cell.gridJunction;
       }
       const onPlayerGrid = tile.city && view.owned ? true : undefined;
-      const waterLevel = tile.city
-        ? undefined
-        : reservoirFill(view.operatingFacility);
+      const waterLevel = tile.city || kind === "hydro" ? undefined : reservoir;
       if (
         cell.structure?.model !== displayedModel ||
         cell.structure.active !== active ||

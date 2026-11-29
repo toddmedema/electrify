@@ -636,10 +636,7 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   const { parts } = getStructureModel("hydro");
   const mesh = parts[0].mesh;
   const points = vertices(mesh);
-  const reservoir = coloredVertices(
-    parts.find(({ material }) => material === "water")!.mesh,
-    PALETTE.water,
-  );
+  expect(parts.some((part) => part.material === "water")).toBe(false);
   const spillway = coloredVertices(mesh, PALETTE.deepWater);
   const house = coloredVertices(mesh, PALETTE.cream).filter(
     (point) => point[1] > 0.05,
@@ -647,11 +644,6 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   expect(
     Math.max(...points.map((point) => Math.abs(point[0]))),
   ).toBeGreaterThan(0.35);
-  expect(Math.max(...reservoir.map((point) => point[1]))).toBeLessThan(0.08);
-  expect(Math.max(...reservoir.map((point) => point[2]))).toBeCloseTo(0.06, 5);
-  expect(Math.max(...reservoir.map((point) => point[2]))).toBeLessThan(0.1);
-  expect(Math.min(...reservoir.map((point) => point[2]))).toBeCloseTo(-0.32, 5);
-  expect(Math.min(...reservoir.map((point) => point[2]))).toBeGreaterThan(-0.4);
   expect(Math.max(...house.map((point) => point[1]))).toBeLessThan(
     Math.max(...points.map((point) => point[1])),
   );
@@ -678,29 +670,7 @@ it.each(["small", "medium", "large"] as const)(
   (size) => {
     const { parts } = getStructureModel("hydro", [], size);
     const mesh = parts[0].mesh;
-    const water = parts.filter((part) => part.material === "water");
-    expect(water).toHaveLength(1);
-    expect(water[0].waterLevelRange).toEqual([-0.01, 0.018]);
-    const reservoir = coloredVertices(water[0].mesh, PALETTE.water);
-    const reservoirZ = reservoir.map((point) => point[2]);
-    const nearX = size === "small" ? 0.2 : size === "medium" ? 0.26 : 0.28;
-    const nearShore = reservoir.filter((point) => point[2] > -0.2);
-    expect(Math.max(...reservoirZ)).toBeCloseTo(0.06, 5);
-    expect(Math.min(...nearShore.map((point) => point[2]))).toBeCloseTo(
-      0.06,
-      5,
-    );
-    expect(Math.max(...reservoirZ)).toBeLessThan(0.1);
-    expect(Math.min(...nearShore.map((point) => point[0]))).toBeCloseTo(
-      -nearX,
-      5,
-    );
-    expect(Math.max(...nearShore.map((point) => point[0]))).toBeCloseTo(
-      nearX,
-      5,
-    );
-    expect(Math.min(...reservoirZ)).toBeCloseTo(-0.32, 5);
-    expect(Math.min(...reservoirZ)).toBeGreaterThan(-0.4);
+    expect(parts.some((part) => part.material === "water")).toBe(false);
     const span = size === "small" ? 0.28 : size === "large" ? 0.36 : 0.34;
     const crest = size === "small" ? 0.14 : size === "large" ? 0.21 : 0.18;
     expect(coloredVertices(mesh, PALETTE.rockShade)).toHaveLength(0);
@@ -726,7 +696,6 @@ it.each(["small", "medium", "large"] as const)(
     const rockZ = coloredVertices(mesh, PALETTE.rock).map((point) => point[2]);
     expect(Math.min(...rockZ)).toBeCloseTo(0.1, 5);
     expect(Math.max(...rockZ)).toBeCloseTo(0.15, 5);
-    expect(Math.min(...rockZ)).toBeGreaterThan(Math.max(...reservoirZ));
     const house = coloredVertices(mesh, PALETTE.cream).filter(
       (point) => point[1] > 0.05,
     );

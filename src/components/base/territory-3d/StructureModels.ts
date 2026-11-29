@@ -2526,7 +2526,6 @@ function hydro(
   stage?: FacilityConstructionStage,
 ): MapModel {
   const body = new MeshBuilder(),
-    water = new MeshBuilder(),
     flow = new MeshBuilder();
   const layout = {
     small: {
@@ -2535,7 +2534,6 @@ function hydro(
       bow: 0.05,
       reach: 0.34,
       house: [0.09, 0.078, 0.072],
-      nearX: 0.2,
     },
     medium: {
       span: 0.34,
@@ -2543,7 +2541,6 @@ function hydro(
       bow: 0.065,
       reach: 0.41,
       house: [0.11, 0.092, 0.088],
-      nearX: 0.26,
     },
     large: {
       span: 0.36,
@@ -2551,10 +2548,9 @@ function hydro(
       bow: 0.075,
       reach: 0.41,
       house: [0.1, 0.09, 0.095],
-      nearX: 0.28,
     },
   }[size];
-  const { span, crest, bow, reach, house, nearX } = layout;
+  const { span, crest, bow, reach, house } = layout;
   const [houseW, houseD, houseH] = house;
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
@@ -2665,18 +2661,8 @@ function hydro(
   const terminals = yardConnections(body, "hydro", size, stage);
   if (stage === 3) return facilityModel("hydro", body, terminals, [glazing]);
 
-  const waterY = 0.016;
-  water.quad(
-    // Stay inside the lake. The far shore of the tile is about z=-0.42.
-    [-0.08, waterY, -0.32],
-    [-nearX, waterY, 0.06],
-    [nearX, waterY, 0.06],
-    [0.08, waterY, -0.32],
-    P.water,
-  );
   return facilityModel("hydro", body, terminals, [
     glazing,
-    reservoir(water, [-0.01, 0.018]),
     effect(flow.build(), "flow"),
   ]);
 }
