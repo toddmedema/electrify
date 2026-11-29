@@ -91,7 +91,13 @@ export async function buildTutorialProject(
     storage = false,
     size,
     openMap,
-  }: { storage?: boolean; size?: string; openMap?: Locator } = {},
+    paymentCue,
+  }: {
+    storage?: boolean;
+    size?: string;
+    openMap?: Locator;
+    paymentCue?: "visible" | "absent";
+  } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
   const desktop = await catalogue
@@ -133,6 +139,22 @@ export async function buildTutorialProject(
     exact: true,
     disabled: false,
   });
+  if (paymentCue === "visible") {
+    await expect(loan).toHaveClass(/\btutorialTarget\b/);
+    const payments = map.getByRole("button", {
+      name: /^(Cash|Loan)$/,
+      disabled: false,
+    });
+    for (const payment of await payments.all()) {
+      await expect(payment).toBeInViewport({ ratio: 1 });
+      await expect(payment).toHaveClass(/\btutorialTarget\b/);
+    }
+    await expect(
+      page.locator(".tutorialTargetRing:visible").first(),
+    ).toBeVisible();
+  } else if (paymentCue === "absent") {
+    await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
+  }
   if (desktop) await loan.press("Enter");
   else await loan.click();
 }

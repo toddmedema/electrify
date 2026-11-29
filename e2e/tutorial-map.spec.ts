@@ -133,6 +133,7 @@ test("Mission 3 · move Coal above storage and cover the daily peak with a batte
   await buildTutorialProject(page, "Lithium Battery", {
     storage: true,
     openMap,
+    paymentCue: "visible",
   });
   await activate(gameAction(page, "Fleet"));
   await goal(page, "Find Pumped Hydro’s charge level");
@@ -164,6 +165,7 @@ test("Mission 3 · move Coal above storage and cover the daily peak with a batte
     storage: true,
     size: "19",
     openMap,
+    paymentCue: "absent",
   });
   const fast = page.getByRole("button", { name: "fast speed", exact: true });
   if (touch) await fast.click();
