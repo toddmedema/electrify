@@ -240,10 +240,10 @@ for (const nativeBindings of [false, true]) {
       await expect(menu).toHaveCount(0);
       await couch.input({ "202": ["build"] });
       await expect(
-        p2.getByRole("dialog", { name: "Build", exact: true }),
+        p2.getByRole("region", { name: "Build", exact: true }),
       ).toBeVisible();
       await expect(
-        p1.getByRole("dialog", { name: "Build", exact: true }),
+        p1.getByRole("region", { name: "Build", exact: true }),
       ).toHaveCount(0);
     } finally {
       clearTimeout(releaseTimer);
@@ -708,7 +708,7 @@ async function checkCouchPurchases(
     }),
   ).toBeVisible();
   await expect(
-    p2.getByRole("dialog", { name: "Build", exact: true }),
+    p2.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await globalSettings
     .getByRole("button", { name: "Back", exact: true })
@@ -1618,7 +1618,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await expect(gameMenu).toBeVisible();
   if (process.env.REVIEW_SCREENSHOT_DIR)
@@ -1640,7 +1640,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   for (const seat of [p1, p2])
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL");
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
@@ -1696,7 +1696,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true, includeHidden: true }),
+    p1.getByRole("region", { name: "Build", exact: true, includeHidden: true }),
   ).toHaveCount(0);
   await pointerTarget(
     page,
@@ -2348,14 +2348,14 @@ test("TV couch play controller binding recovery preserves the other company and 
   await expect(paused).toHaveCount(0);
   await couch.input({ "303": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toBeVisible();
   await expect(
-    p2.getByRole("dialog", { name: "Build", exact: true }),
+    p2.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await couch.input({ "303": ["back"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   const lost = couch.seats.get("local-p2")!;
   await page.evaluate(
@@ -2534,10 +2534,10 @@ for (const statusFailure of [false, true]) {
     const p2 = couch.seats.get("local-p2")!.page;
     await couch.input({ "404": ["build"] });
     await expect(
-      p2.getByRole("dialog", { name: "Build", exact: true }),
+      p2.getByRole("region", { name: "Build", exact: true }),
     ).toBeVisible();
     await expect(
-      p1.getByRole("dialog", { name: "Build", exact: true }),
+      p1.getByRole("region", { name: "Build", exact: true }),
     ).toHaveCount(0);
     expect(couch.nativeEvidence().topology["local-p2"]).toEqual(recoveredP2);
     expect(couch.nativeEvidence().calls.inputFrame).toBeGreaterThan(0);
@@ -2596,10 +2596,10 @@ test("TV couch keeps controller input usable when one backdrop capture stalls", 
     await expect(menu).toHaveCount(0);
     await couch.input({ "202": ["build"] });
     await expect(
-      p2.getByRole("dialog", { name: "Build", exact: true }),
+      p2.getByRole("region", { name: "Build", exact: true }),
     ).toBeVisible();
     await expect(
-      p1.getByRole("dialog", { name: "Build", exact: true }),
+      p1.getByRole("region", { name: "Build", exact: true }),
     ).toHaveCount(0);
   } finally {
     await stalledFont?.abort();

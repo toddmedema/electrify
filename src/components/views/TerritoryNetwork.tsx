@@ -19,7 +19,10 @@ import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
 import { tutorialActionsForGame } from "../../reducers/Tutorial";
 import DesktopBuildRail from "../base/DesktopBuildRail";
-import { landTransferredCustomers } from "../../helpers/Territories";
+import {
+  landTransferredCustomers,
+  unavailableTileConnectionReason,
+} from "../../helpers/Territories";
 import { utilityOffer } from "../../helpers/Expansion";
 import TileConnectionBuildStatus from "../base/TileConnectionBuildStatus";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -310,6 +313,17 @@ function TileNetwork(props: Props) {
     : undefined;
   const quote =
     tile && view?.connectable ? mapConnectionQuote(game, tile.id) : undefined;
+  const connectionBlocked =
+    network &&
+    tile &&
+    view &&
+    !view.owned &&
+    !view.ownerKey &&
+    !view.acquisitionId &&
+    !quote &&
+    !companyEnded
+      ? unavailableTileConnectionReason(game, tile.id)
+      : undefined;
   const tick = currentTick(game);
   const openingCustomers =
     tutorialActions &&
@@ -758,53 +772,49 @@ function TileNetwork(props: Props) {
           returnFocusSelector={`[data-map-target="${inspected}"]`}
           onClose={closeTileWindow}
         >
-          {!view.owned &&
-            !view.acquisitionId &&
-            (quote || (network && !view.ownerKey)) &&
-            !companyEnded && (
-              <div className="tilePurchaseSummary">
+          {connectionBlocked && (
+            <Typography variant="body2">{connectionBlocked}</Typography>
+          )}
+          {!view.owned && !view.acquisitionId && quote && !companyEnded && (
+            <div className="tilePurchaseSummary">
+              <Button
+                variant="contained"
+                disabled={pendingIds.size > 0 || availableCash < quote.price}
+                onClick={() => {
+                  setConnectionError(undefined);
+                  void purchase(tile.id, quote.quoteKey).then((result) => {
+                    if (result.status === "rejected")
+                      setConnectionError({
+                        tileId: tile.id,
+                        message: result.message,
+                      });
+                  });
+                }}
+              >
+                {pendingIds.has(tile.id)
+                  ? "Connecting…"
+                  : `Connect (${formatPurchasePrice(quote.price)})`}
+              </Button>
+              {canPlanHere && (
                 <Button
-                  variant="contained"
-                  disabled={
-                    !quote || pendingIds.size > 0 || availableCash < quote.price
-                  }
-                  onClick={() => {
-                    setConnectionError(undefined);
-                    void purchase(tile.id, quote?.quoteKey).then((result) => {
-                      if (result.status === "rejected")
-                        setConnectionError({
-                          tileId: tile.id,
-                          message: result.message,
-                        });
-                    });
-                  }}
+                  disabled={pendingIds.size > 0}
+                  onClick={() => planAtSite(inspected)}
                 >
-                  {pendingIds.has(tile.id)
-                    ? "Connecting…"
-                    : quote
-                      ? `Connect (${formatPurchasePrice(quote.price)})`
-                      : "Connection unavailable"}
+                  Plan project here
                 </Button>
-                {canPlanHere && (
-                  <Button
-                    disabled={pendingIds.size > 0}
-                    onClick={() => planAtSite(inspected)}
-                  >
-                    Plan project here
-                  </Button>
-                )}
-                {quote && "buildMonths" in quote && (
-                  <Typography variant="body2">
-                    {formatConnectionDuration(quote.buildMonths)} to connect
-                  </Typography>
-                )}
-                {quote && availableCash < quote.price && (
-                  <Typography role="status" variant="body2">
-                    {money(quote.price - availableCash)} more cash needed.
-                  </Typography>
-                )}
-              </div>
-            )}
+              )}
+              {quote && "buildMonths" in quote && (
+                <Typography variant="body2">
+                  {formatConnectionDuration(quote.buildMonths)} to connect
+                </Typography>
+              )}
+              {quote && availableCash < quote.price && (
+                <Typography role="status" variant="body2">
+                  {money(quote.price - availableCash)} more cash needed.
+                </Typography>
+              )}
+            </div>
+          )}
           {connectionError?.tileId === tile.id && (
             <Typography variant="body2" color="error" role="alert">
               {connectionError.message}

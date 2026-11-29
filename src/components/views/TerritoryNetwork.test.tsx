@@ -16,6 +16,7 @@ import { createGame } from "../../testing/Simulator";
 import {
   tilePurchaseQuote,
   territoryDemandShares,
+  unavailableTileConnectionReason,
 } from "../../helpers/Territories";
 import {
   availableTerritoryTiles,
@@ -145,7 +146,15 @@ function ready() {
   currentTick(game)!.cash = 1e9;
   return game;
 }
-function show(game = ready(), width?: number, scale = 1) {
+function show(
+  game = ready(),
+  width?: number,
+  scale = 1,
+  selectedTile?: TerritoryMapTileKey,
+) {
+  const memory = new Map<string, unknown>(
+    selectedTile ? [["network.tile", selectedTile]] : undefined,
+  );
   const store = configureStore({
     reducer: { game: gameReducer, card: cardReducer, ui: uiReducer },
     preloadedState: { game },
@@ -160,7 +169,6 @@ function show(game = ready(), width?: number, scale = 1) {
     onExpand: jest.fn(),
     onCancelRetrofit: jest.fn(),
   };
-  const memory = new Map<string, unknown>();
   const onAcquire = jest.fn();
   function Connected() {
     const state = useSelector((state: { game: GameType }) => state.game);
@@ -485,6 +493,27 @@ it("shows researched terrain effects before purchase, with speed labelled separa
   expect(surface()).not.toHaveTextContent(
     /MW max|Build a generator or storage|general construction/,
   );
+});
+
+it("explains an unowned tile instead of offering a disabled connection", () => {
+  const game = ready();
+  const blocked = territoryTileViews(game).find(
+    ({ tile, owned, ownerKey, connectable, acquisitionId }) =>
+      !owned &&
+      !ownerKey &&
+      !connectable &&
+      !acquisitionId &&
+      unavailableTileConnectionReason(game, tile.id),
+  );
+  expect(blocked).toBeDefined();
+  const reason = unavailableTileConnectionReason(game, blocked!.tile.id)!;
+  const key = mockTerritoryMapTileKey(blocked!.tile);
+  show(game, undefined, 1, key);
+  fireEvent.click(screen.getByRole("button", { name: `Inspect ${key}` }));
+  expect(surface()).toHaveTextContent(reason);
+  expect(
+    within(surface()).queryByRole("button", { name: /Connect/ }),
+  ).not.toBeInTheDocument();
 });
 
 it("starts construction on exactly the inspected tile and keeps building locked", () => {

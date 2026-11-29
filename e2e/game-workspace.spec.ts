@@ -133,7 +133,7 @@ test("map notifications follow the full desktop header and clear the compact doc
 });
 
 for (const floating of [false, true]) {
-  test(`purchases ${floating ? "keep the Build window open" : "close the compact Build panel"}`, async ({
+  test(`purchases close Build from ${floating ? "a floating window" : "the compact panel"}`, async ({
     page,
   }, info) => {
     test.skip(

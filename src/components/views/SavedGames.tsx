@@ -518,7 +518,6 @@ export default function SavedGames(): React.JSX.Element {
                       <Typography
                         variant="body2"
                         color="text.secondary"
-                        noWrap
                         title={subtitle}
                         sx={{ mt: 0.5 }}
                       >
