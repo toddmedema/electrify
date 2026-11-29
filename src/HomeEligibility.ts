@@ -1,4 +1,5 @@
 import { hasStoredWebAccount } from "./WebAuth";
+import { ACHIEVEMENT_STORAGE_KEY } from "./achievements/StorageKey";
 
 export async function canStartLightweightHome(): Promise<boolean> {
   if (
@@ -28,7 +29,13 @@ export async function canStartLightweightHome(): Promise<boolean> {
     }
     const databases = await indexedDB.databases();
     if (databases.some((db) => db.name === "electrify-saves")) return false;
-    return !(await hasStoredWebAccount());
+    if (await hasStoredWebAccount()) return false;
+    const raw = localStorage.getItem(ACHIEVEMENT_STORAGE_KEY);
+    if (raw === null) return true;
+    const { readDeviceJournal } = await import(
+      /* webpackChunkName: "achievement-journal" */ "./achievements/DeviceJournal"
+    );
+    return readDeviceJournal(raw).guest.tutorials.length === 0;
   } catch {
     return false;
   }

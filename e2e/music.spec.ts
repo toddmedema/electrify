@@ -23,10 +23,6 @@ test.use({
 // Allow the soundtrack to decode and the real 29-second intro to finish on CI.
 test.setTimeout(120000);
 
-test.beforeEach(async ({ page }) => {
-  await installMusicAudit(page);
-});
-
 test.afterEach(async ({ page }, testInfo) => {
   if (page.isClosed()) return;
   const startupPath = testInfo.outputPath("music-startup.json");
@@ -114,6 +110,7 @@ async function expectMenuMusic(page: Page) {
 test("menus keep the calm loop without advancing to gameplay music", async ({
   page,
 }) => {
+  await installMusicAudit(page);
   await page.goto("/");
   await expectMenuMusic(page);
   let playback = await playbackSnapshot(page);
@@ -149,6 +146,7 @@ test("menus keep the calm loop without advancing to gameplay music", async ({
 test("opening a game plays the intro before its loop, including when reopening a save", async ({
   page,
 }) => {
+  await installMusicAudit(page);
   await page.goto("/?scenario=111");
   await expectMenuMusic(page);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -179,6 +177,7 @@ test("opening a game plays the intro before its loop, including when reopening a
 test("gameplay sources and playheads survive card changes and all Back paths", async ({
   page,
 }) => {
+  await installMusicAudit(page);
   await page.goto("/");
   await expectMenuMusic(page);
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -230,6 +229,7 @@ test("gameplay sources and playheads survive card changes and all Back paths", a
 test("a suspended audio clock does not advance the intro-to-loop handoff", async ({
   page,
 }) => {
+  await installMusicAudit(page);
   await page.clock.install();
   await page.goto("/?scenario=111");
   await expectMenuMusic(page);
@@ -277,14 +277,20 @@ test("a suspended audio clock does not advance the intro-to-loop handoff", async
 test("first tutorial keeps its sources through the real native song boundary", async ({
   page,
 }) => {
+  await installMusicAudit(page, {
+    enabled: true,
+    installed: false,
+    firstTutorial: true,
+  });
   await page.goto("/");
   await expectMenuMusic(page);
   await page.evaluate(() => {
-    localStorage.removeItem("plays");
     window.electrifyMusicSeekTail = true;
   });
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toBeVisible();
+  const action = page.locator(".tutorialHudAction");
+  await expect(action).toHaveText("Inspect the coal plant on the map");
   await expect
     .poll(() => page.evaluate(() => window.electrifyMusicStarts))
     .toHaveLength(5);
@@ -302,6 +308,6 @@ test("first tutorial keeps its sources through the real native song boundary", a
   for (const stem of playback.active)
     expect(stem.position).toBeGreaterThan(durations[0] + 0.3);
   await tutorialCoal(page).click();
-  await expect(page.locator(".tutorialHudAction")).toHaveText("Open Fleet");
+  await expect(action).toHaveText("Open Fleet");
   await expectContinuousMusic(page, playback);
 });

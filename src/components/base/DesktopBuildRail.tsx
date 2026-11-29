@@ -1,5 +1,9 @@
 import * as React from "react";
 import { Button, Tooltip } from "@mui/material";
+import {
+  hasNavigationFocus,
+  restoreToolTriggerFocus,
+} from "../../FocusVisibility";
 import { getLegacyBuildBounds } from "../../data/LegacyEra";
 import { DOWNPAYMENT_PERCENT } from "../../Constants";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
@@ -267,14 +271,17 @@ export default function DesktopBuildRail({
     setPreviewName(undefined);
     setSizing(undefined);
   }, [clearTimer]);
-  const dismissAndReturn = React.useCallback(() => {
-    dismiss();
-    if (rail.current?.contains(document.activeElement)) {
-      suppressFocus.current = true;
-      origin.current?.focus({ preventScroll: true });
-      suppressFocus.current = false;
-    }
-  }, [dismiss]);
+  const dismissAndReturn = React.useCallback(
+    (event: KeyboardEvent) => {
+      dismiss();
+      if (rail.current?.contains(document.activeElement)) {
+        suppressFocus.current = true;
+        restoreToolTriggerFocus(origin.current ?? null, event);
+        suppressFocus.current = false;
+      }
+    },
+    [dismiss],
+  );
   const positionSizing = React.useCallback(() => {
     const button = origin.current?.getBoundingClientRect();
     const bounds = rail.current?.getBoundingClientRect();
@@ -356,7 +363,7 @@ export default function DesktopBuildRail({
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      dismissAndReturn();
+      dismissAndReturn(event);
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape, true);
@@ -535,7 +542,7 @@ export default function DesktopBuildRail({
         onMouseEnter={(event) => open(event.currentTarget, false)}
         onMouseLeave={leaveSizing}
         onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible"))
+          if (hasNavigationFocus(event.currentTarget))
             open(event.currentTarget, false);
         }}
         onClick={(event) => {
