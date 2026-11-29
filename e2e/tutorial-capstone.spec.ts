@@ -20,13 +20,13 @@ async function completeMission(
   const activate = (button: Locator) =>
     testInfo.project.use.hasTouch ? button.tap() : button.press("Enter");
   await page.addInitScript(
-    ({ theme, previousTutorials }) => {
+    ({ theme, legacyPlays }) => {
       window.localStorage.clear();
       window.localStorage.setItem("theme", theme);
       localStorage.setItem(
         "plays",
         JSON.stringify({
-          plays: previousTutorials.map((scenarioId) => ({
+          plays: legacyPlays.map((scenarioId) => ({
             scenarioId,
             date: new Date().toISOString(),
             timesPlayed: 1,
@@ -36,10 +36,9 @@ async function completeMission(
     },
     {
       theme: testInfo.project.name.startsWith("mobile-") ? "dark" : "light",
-      // Mission 1 can be the last tutorial the player completes.
-      previousTutorials: keepPlaying
-        ? []
-        : TUTORIALS.slice(1).map(({ id }) => id),
+      // The old guide offer could be stored alongside the other six completions.
+      // Mission 1 still needs to be completed to earn the final tutorial milestone.
+      legacyPlays: keepPlaying ? [] : TUTORIALS.map(({ id }) => id),
     },
   );
   await page.goto("/");

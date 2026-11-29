@@ -96,22 +96,21 @@ export class AchievementJournal {
     this.snapshot = next;
     this.listeners.forEach((listener) => listener());
   }
-  private persist() {
+  private persist(next = this.root) {
+    // Keep unsaved live progress for retry. A proposed legacy import only becomes
+    // claimable once its progress and one-time marker are saved together.
+    if (next === this.root) this.dirty = true;
     if (this.unreadable) {
-      this.dirty = true;
       this.publish({ storageAvailable: false });
       return;
     }
     try {
-      this.storage().setItem(
-        ACHIEVEMENT_STORAGE_KEY,
-        JSON.stringify(this.root),
-      );
+      this.storage().setItem(ACHIEVEMENT_STORAGE_KEY, JSON.stringify(next));
+      this.root = next;
       this.dirty = false;
       this.guestClaimPending = false;
       this.publish({ storageAvailable: true });
     } catch {
-      this.dirty = true;
       this.publish({ storageAvailable: false });
     }
   }
@@ -163,17 +162,23 @@ export class AchievementJournal {
       this.persist();
     }
   }
-  /** Old browser play counts belong to the device's guest history until claimed. */
+  /** Restore unclaimed completions from old browser play counts. */
   importTutorialHistory(playedIds: readonly number[]) {
     this.refresh();
     if (this.unreadable || this.root.tutorialHistoryImported) return;
+    const ownedTutorials = new Set(
+      Object.values(this.root.accounts).flatMap(({ tutorials }) => tutorials),
+    );
     const guest = mergeRecords(this.root.guest, {
       ...emptyRecord(),
-      tutorials: TUTORIAL_IDS.filter((id) => playedIds.includes(id)),
+      // The legacy Data Center guide used Mission 1's play marker for an offer.
+      tutorials: TUTORIAL_IDS.filter(
+        (id) => id !== 0 && playedIds.includes(id) && !ownedTutorials.has(id),
+      ),
     });
-    this.root = { ...this.root, guest, tutorialHistoryImported: true };
-    this.persist();
-    if (!this.snapshot.uid) this.publish({ progress: guest });
+    this.persist({ ...this.root, guest, tutorialHistoryImported: true });
+    if (this.root.tutorialHistoryImported && !this.snapshot.uid)
+      this.publish({ progress: guest });
   }
   activate(uid?: string) {
     if (uid === this.snapshot.uid) return;

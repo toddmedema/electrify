@@ -3,6 +3,7 @@ import { expectReadableText, foregroundContrast } from "./contrast";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { tutorialJournal } from "./tutorial-fixture";
 
 async function actionAfterPlay(page: Page) {
   const friends = page.getByRole("button", {
@@ -132,19 +133,10 @@ test("finishing every tutorial leaves a compact heading and replayable lessons",
   page,
 }, testInfo) => {
   await page.addInitScript(
-    (ids) => {
-      localStorage.setItem(
-        "plays",
-        JSON.stringify({
-          plays: ids.map((scenarioId) => ({
-            scenarioId,
-            timesPlayed: 1,
-            date: "2026-11-18",
-          })),
-        }),
-      );
+    ({ key, value }) => {
+      localStorage.setItem(key, value);
     },
-    TUTORIALS.map((tutorial) => tutorial.id),
+    tutorialJournal(TUTORIALS.map((tutorial) => tutorial.id)),
   );
   await page.goto("/");
   const play = page.getByRole("button", { name: "Play", exact: true });
@@ -933,15 +925,13 @@ for (const theme of ["light", "dark"]) {
 test("catalog and manual preserve spacing across responsive scales", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.clear();
-    localStorage.setItem(
-      "plays",
-      JSON.stringify({
-        plays: [{ scenarioId: 0, timesPlayed: 1, date: "2026-11-02" }],
-      }),
-    );
-  });
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.clear();
+      localStorage.setItem(key, value);
+    },
+    tutorialJournal([0]),
+  );
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(

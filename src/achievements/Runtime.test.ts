@@ -3,13 +3,18 @@ import { unlockedDifficulty } from "./DifficultyUnlocks";
 import cloneDeep from "lodash.clonedeep";
 import { store, RootState } from "../Store";
 import { createGame } from "../testing/Simulator";
-import { AchievementJournal } from "./Journal";
+import { achievementJournal, AchievementJournal } from "./Journal";
 import {
   initializeAchievements,
   startAchievementServices,
   retryAchievementSync,
 } from "./Runtime";
-import { emptyRecord, mergeRecords, recordIntent } from "./Progress";
+import {
+  emptyRecord,
+  mergeRecords,
+  recordIntent,
+  TUTORIAL_IDS,
+} from "./Progress";
 import type { AchievementTransport } from "./FirebaseTransport";
 import type { GameType } from "../Types";
 
@@ -173,7 +178,7 @@ test("guest progress uploads on login, cloud awards download silently and offlin
   stop();
 });
 
-test("a tutorial finished on one device joins legacy progress on another device", async () => {
+test("verified tutorials sync across devices while the legacy guide offer stays local", async () => {
   const origin = fixture("alice");
   let remote = emptyRecord();
   const transport: AchievementTransport = {
@@ -199,19 +204,40 @@ test("a tutorial finished on one device joins legacy progress on another device"
   expect(remote.tutorials).toEqual([1]);
   stopOrigin();
 
+  const history = JSON.stringify({
+    plays: TUTORIAL_IDS.filter((id) => id !== 1).map((scenarioId) => ({
+      scenarioId,
+      timesPlayed: 1,
+      date: "2026-11-02",
+    })),
+  });
+  localStorage.setItem("plays", history);
+  initializeAchievements();
   const other = fixture();
-  other.journal.importTutorialHistory([0]);
   const stopOther = startAchievementServices(
     other.observer,
-    other.journal,
+    achievementJournal,
     transport,
   );
   other.publish({}, "alice");
   await flush();
-  expect(remote.tutorials).toEqual([0, 1]);
-  expect(other.journal.getSnapshot().progress.tutorials).toEqual([0, 1]);
-  expect(other.journal.getSnapshot().notifications).toEqual([]);
+  expect(remote.tutorials).toEqual(TUTORIAL_IDS.slice(1));
+  expect(remote.earned).toEqual([]);
+  expect(achievementJournal.getSnapshot().notifications).toEqual([]);
+  expect(localStorage.getItem("plays")).toBe(history);
+
+  other.publish({ inGame: true });
+  other.publish({
+    desktopAchievements: {
+      ...other.game().desktopAchievements!,
+      completion: { scenarioId: 0, difficulty: "Intern" },
+    },
+  });
+  await flush();
+  expect(remote.tutorials).toEqual(TUTORIAL_IDS);
+  expect(remote.earned).toEqual(["FIRST_SPARK", "GRID_GRADUATE"]);
   stopOther();
+  achievementJournal.activate();
 });
 
 test("a late cloud response and the prior account's active run cannot leak into another account", async () => {

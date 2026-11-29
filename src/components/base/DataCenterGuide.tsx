@@ -8,7 +8,11 @@ import {
   Typography,
 } from "@mui/material";
 import { NAV_CARDS } from "../../Constants";
-import { getStorageBoolean, setStorageKeyValue } from "../../LocalStorage";
+import {
+  getPlayedScenarioIds,
+  getStorageBoolean,
+  setStorageKeyValue,
+} from "../../LocalStorage";
 import { useAchievements } from "../../achievements/useAchievements";
 import { TUTORIALS } from "../../data/Scenarios";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -142,7 +146,12 @@ export default function DataCenterGuide() {
     if (!inGame) setOpen(false);
     if (!requested || !inGame || !ready || blocked) return;
     dispatch(uiDelta({ dataCenterGuideRequested: false }));
-    if (missionOneComplete || getStorageBoolean(GUIDE_OFFERED_KEY, false))
+    // Before guide offers had their own key, they were stored as Mission 1 plays.
+    if (
+      missionOneComplete ||
+      getStorageBoolean(GUIDE_OFFERED_KEY, false) ||
+      getPlayedScenarioIds().includes(TUTORIALS[0].id)
+    )
       return;
     setStorageKeyValue(GUIDE_OFFERED_KEY, true);
     dispatch(setSpeed("PAUSED"));

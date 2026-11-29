@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { getPlayedScenarioIds } from "../../LocalStorage";
+import { getPlayedScenarioIds, recordScenarioPlayed } from "../../LocalStorage";
 import { achievementJournal } from "../../achievements/Journal";
 import { emptyRecord } from "../../achievements/Progress";
 import { TUTORIALS } from "../../data/Scenarios";
@@ -235,6 +235,15 @@ it("does not offer tips when Mission 1 is in synced progress", () => {
   const testStore = mount();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(testStore.getState().game.speed).toBe("NORMAL");
+});
+
+it("keeps a legacy guide offer from repeating without completing Mission 1", () => {
+  recordScenarioPlayed(TUTORIALS[0].id);
+  const testStore = mount();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(testStore.getState().game.speed).toBe("NORMAL");
+  expect(achievementJournal.getSnapshot().progress.tutorials).toEqual([]);
+  expect(getPlayedScenarioIds()).toEqual([TUTORIALS[0].id]);
 });
 
 it.each([{ requested: false }])(
