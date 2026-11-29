@@ -118,6 +118,76 @@ test("the CI test wrapper invokes the renamed harness and forwards CPU-only mode
   );
 });
 
+test("repair keeps its validation lease and port through a nested check", (t) => {
+  const { root, write, run } = fixture(t);
+  write(
+    "scripts/ci/repair-check.js",
+    `
+    const assert = require('node:assert/strict');
+    const path = require('node:path');
+    const { runCommand } = require(${JSON.stringify(require.resolve("../dev/run"))});
+    assert(process.env.ELECTRIFY_DEVELOPMENT_LEASE);
+    assert(Number(process.env.E2E_PORT) > 0);
+    runCommand('check', ['--steps', 'types'], {
+      coordinationRoot: path.join(process.cwd(), 'locks'),
+      env: { REPAIR_LEASE: process.env.ELECTRIFY_DEVELOPMENT_LEASE, REPAIR_PORT: process.env.E2E_PORT },
+    }).then(code => { process.exitCode = code; });
+    `,
+  );
+  write(
+    "scripts/check.js",
+    `
+    const assert = require('node:assert/strict');
+    assert.equal(process.env.ELECTRIFY_DEVELOPMENT_LEASE, process.env.REPAIR_LEASE);
+    assert.equal(process.env.E2E_PORT, process.env.REPAIR_PORT);
+    `,
+  );
+  const result = run(
+    "repair",
+    [
+      "--base",
+      "origin/master",
+      "--case",
+      "web:desktop-chromium:e2e/fixture.spec.ts:opens",
+    ],
+    {
+      E2E_PORT: "",
+    },
+  );
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  assert.equal(result.stderr.match(/Validation slot acquired/g)?.length, 1);
+  assert.equal(result.stderr.match(/Reserved E2E_PORT/g)?.length, 1);
+  assert.deepEqual(fs.readdirSync(path.join(root, "locks")), []);
+});
+
+test("repair reserves a browser port only for plans that need it", (t) => {
+  const { root, write, run } = fixture(t);
+  write(
+    "scripts/ci/repair-check.js",
+    "require('node:assert/strict')(process.env.ELECTRIFY_DEVELOPMENT_LEASE)",
+  );
+  for (const selection of [
+    ["--gate", "types"],
+    ["--suite", "src/fixture.test.js"],
+  ]) {
+    const result = run("repair", ["--base", "origin/master", ...selection], {
+      E2E_PORT: "invalid",
+    });
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+    assert.match(result.stderr, /Validation slot acquired/);
+    assert.doesNotMatch(result.stderr, /Reserved E2E_PORT/);
+    assert.deepEqual(fs.readdirSync(path.join(root, "locks")), []);
+  }
+  for (const selection of [["--gate", "browser"], ["--full"]]) {
+    const result = run("repair", ["--base", "origin/master", ...selection], {
+      E2E_PORT: "invalid",
+    });
+    assert.equal(result.status, 1, result.stderr || result.error?.message);
+    assert.match(result.stderr, /E2E_PORT must be an integer/);
+    assert.deepEqual(fs.readdirSync(path.join(root, "locks")), []);
+  }
+});
+
 test("bad dependency installations fail before generators or work execute", (t) => {
   const { root, write, run } = fixture(t);
   fs.rmSync(path.join(root, "node_modules/.package-lock.json"));
