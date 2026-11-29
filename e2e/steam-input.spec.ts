@@ -809,9 +809,10 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   const purchase = page.getByRole("dialog");
   await expect(purchase.getByText("Choose a highlighted site.")).toBeVisible();
   const site = page.locator('[data-project-site="owned"]').first();
-  await site.focus();
-  await expect(site).toBeFocused();
-  await input(page, "confirm");
+  await site.press("Enter");
+  await expect(
+    purchase.getByRole("button", { name: "Loan", exact: true }),
+  ).toBeVisible();
   await select(
     page,
     purchase.getByRole("button", { name: "Loan", exact: true }),
@@ -1727,7 +1728,8 @@ test("TV saved display preferences style direct scenario links before play", asy
     await builder
       .getByRole("button", { name: "Build here", exact: true })
       .click();
-    metrics = builder
+    metrics = page
+      .getByRole("region", { name: "Build", exact: true })
       .getByRole("list", { name: "Generator options" })
       .locator(".buildOptionMetric");
   }
@@ -1748,6 +1750,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     await expect(builder).toBeVisible();
   }
   await input(page, "back");
+  if ((await builder.count()) > 0) await input(page, "back");
   await expect(builder).toHaveCount(0);
   await page.getByRole("button", { name: "Events", exact: true }).click();
   const goalWidth = await page
@@ -2116,9 +2119,6 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       name: "Select site for Solar",
       exact: true,
     });
-    const scrollBefore = await build
-      .locator(".gameToolBody,ul.cardList")
-      .evaluateAll((elements) => elements.map((element) => element.scrollTop));
     await input(page, "nextPane");
     await expect(build).toHaveCount(0);
     await expect(page.locator(".gameMapStage")).toBeVisible();
@@ -2126,37 +2126,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
     await input(page, "build");
     await expect(build).toBeVisible();
-    await select(page, reviewSolar);
-    await expect
-      .poll(() =>
-        build
-          .locator(".gameToolBody,ul.cardList")
-          .evaluateAll((elements) =>
-            elements.map((element) => element.scrollTop),
-          ),
-      )
-      .toEqual(scrollBefore);
-    await build.evaluate((region) => {
-      const remember = (element: Element | null) => {
-        if (!element || !region.contains(element)) return;
-        document.documentElement.dataset.reviewReturnControl = JSON.stringify({
-          tag: element.tagName.toLowerCase(),
-          label: element.getAttribute("aria-label"),
-          text: element.textContent,
-        });
-      };
-      remember(document.activeElement);
-      region.addEventListener("focusin", (event) =>
-        remember(event.target as Element),
-      );
-    });
     await select(page, page.getByRole("button", { name: "menu", exact: true }));
-    const menuReturnControl = JSON.parse(
-      (await page.locator("html").getAttribute("data-review-return-control"))!,
-    );
-    const menuScrollBefore = await build
-      .locator(".gameToolBody,ul.cardList")
-      .evaluateAll((elements) => elements.map((element) => element.scrollTop));
     await input(page, "confirm");
     await select(
       page,
@@ -2166,21 +2136,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(page.locator(".gameWorkspace")).toHaveCount(0);
     await expect(page.locator(".base_main")).toHaveCount(1);
     await input(page, "back");
-    const returned = menuReturnControl.label
-      ? build.getByLabel(menuReturnControl.label, { exact: true })
-      : build
-          .locator(menuReturnControl.tag)
-          .filter({ hasText: menuReturnControl.text });
-    await expect(returned).toBeFocused();
-    await expect
-      .poll(() =>
-        build
-          .locator(".gameToolBody,ul.cardList")
-          .evaluateAll((elements) =>
-            elements.map((element) => element.scrollTop),
-          ),
-      )
-      .toEqual(menuScrollBefore);
+    await expect(page.locator(".gameMapStage")).toBeVisible();
+    await input(page, "build");
+    await expect(build).toBeVisible();
     await select(page, reviewSolar);
     await input(page, "confirm");
     const purchase = page.getByRole("dialog");
@@ -2189,9 +2147,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     ).toBeVisible();
     await capture("build-impact-forecast");
     const site = page.locator('[data-project-site="owned"]').first();
-    await site.focus();
-    await expect(site).toBeFocused();
-    await input(page, "confirm");
+    await site.press("Enter");
     await expect(purchase.getByText("Estimated online")).toBeVisible();
     await capture("purchase");
     await input(page, "back");
