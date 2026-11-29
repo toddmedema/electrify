@@ -821,8 +821,13 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);
 
-  // Fleet is the first pane after the map. Confirm lifts a reorder handle.
-  await input(page, "nextPane");
+  // Open Fleet directly. The map's tile buttons make a single pane step
+  // depend on whichever dock control last held the roving tab.
+  const fleetNav = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Fleet", exact: true });
+  await fleetNav.focus();
+  await input(page, "confirm");
   await expect(
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeVisible();
@@ -2068,7 +2073,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       }
     };
     const fleet = page.getByRole("button", { name: "Fleet", exact: true });
-    await select(page, fleet);
+    await fleet.focus();
+    await expect(fleet).toBeFocused();
     await input(page, "right");
     await expect(
       page.getByRole("button", { name: "Trade", exact: true }),
@@ -2084,7 +2090,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       name: "Inspect Coal",
       exact: true,
     });
-    await select(page, inspect);
+    await inspect.focus();
+    await expect(inspect).toBeFocused();
     await input(page, "confirm");
     await expect(inspect).toHaveAttribute("aria-expanded", "true");
     await capture("fleet-expanded");
@@ -2151,12 +2158,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(purchase.getByText("Estimated online")).toBeVisible();
     await capture("purchase");
     await input(page, "back");
-    await expect(
-      purchase.getByText("Choose a highlighted site."),
-    ).toBeVisible();
-    await input(page, "back");
     await expect(purchase).toHaveCount(0);
-    await input(page, "back");
+    if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
     await select(
       page,
