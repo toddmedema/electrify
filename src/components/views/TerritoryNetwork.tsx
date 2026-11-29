@@ -475,11 +475,14 @@ function TileNetwork(props: Props) {
     (dismissedBy?: KeyboardEvent) => {
       if (projectBusy.current) return;
       close();
-      const trigger = projectOpenedFromRail.current
+      const rail = projectOpenedFromRail.current
         ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
-        : map.current
-            ?.closest(".gameWorkspace")
-            ?.querySelector<HTMLElement>("#buildNav");
+        : undefined;
+      const trigger =
+        rail ??
+        map.current
+          ?.closest(".gameWorkspace")
+          ?.querySelector<HTMLElement>("#buildNav");
       restoreToolTriggerFocus(trigger ?? null, dismissedBy);
     },
     [close],
@@ -635,9 +638,8 @@ function TileNetwork(props: Props) {
       {views.length > 0 && (
         <TerritoryHexMap
           regional={!network}
-          {...(view || planning
-            ? { onCloseInspection: view ? closeTileWindow : closeProject }
-            : {})}
+          onCloseInspection={view ? closeTileWindow : undefined}
+          onCloseProject={planning && !view ? closeProject : undefined}
           inspectionWindow={
             view && tileWindow
               ? tileWindow.front

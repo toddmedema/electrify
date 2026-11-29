@@ -130,6 +130,9 @@ test("Escape closes the site picker and dismisses catalogue help before closing 
     .click();
   const purchase = page.getByRole("dialog");
   await expect(purchase).toBeVisible();
+  const layers = page.getByRole("button", { name: "Map layers", exact: true });
+  await layers.focus();
+  await expect(layers).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(purchase).toHaveCount(0);
   await expect(catalog).toHaveCount(0);
@@ -156,8 +159,11 @@ test("Escape closes the site picker and dismisses catalogue help before closing 
   ).toHaveCount(0);
   await expect(catalog).toBeVisible();
 
+  await catalog.getByRole("tab", { name: "Generators", exact: true }).focus();
   await page.keyboard.press("Escape");
   await expectBuildClosed(page);
+  await expect(build).toBeFocused();
+  await expect(build).toHaveCSS("outline-style", "solid");
 });
 
 test("Escape matches Back for Manual, Settings, and Saved games", async ({

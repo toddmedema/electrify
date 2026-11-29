@@ -12,7 +12,7 @@ import {
 } from "../../helpers/TerritoryMapState";
 import TerritoryHexMap from "./TerritoryHexMap";
 
-function show() {
+function show(onCloseProject?: (event: KeyboardEvent) => void) {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const views = territoryTileViews(game);
   const store = configureStore({ reducer: { game: reducer } });
@@ -20,7 +20,7 @@ function show() {
     const [selected, setSelected] = React.useState<
       TerritoryMapTileKey | undefined
     >("champlain:city");
-    const [inspected, setInspected] = React.useState(true);
+    const [inspected, setInspected] = React.useState(!onCloseProject);
     const close = () => {
       setSelected(undefined);
       setInspected(false);
@@ -38,6 +38,7 @@ function show() {
                   onSelect={setSelected}
                   onDeselect={close}
                   onCloseInspection={inspected ? close : undefined}
+                  onCloseProject={onCloseProject}
                 />
                 {inspected && (
                   <TileWorkspaceSurface
@@ -106,6 +107,21 @@ it.each([false, true])(
     expect(fireEvent.keyDown(buy, { key: "Escape" })).toBe(true);
   },
 );
+
+it("lets the open project own Escape and keep the focus it restores", () => {
+  const closeProject = jest.fn();
+  show(closeProject);
+  const outside = screen.getByRole("button", { name: "Controller help" });
+  act(() => outside.focus());
+  const escape = new KeyboardEvent("keydown", {
+    key: "Escape",
+    bubbles: true,
+    cancelable: true,
+  });
+  expect(fireEvent(outside, escape)).toBe(false);
+  expect(closeProject).toHaveBeenCalledWith(escape);
+  expect(outside).toHaveFocus();
+});
 
 it("leaves visible overlays, hidden maps and other screens in charge of Escape", () => {
   const view = show();

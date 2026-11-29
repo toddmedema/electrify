@@ -155,6 +155,7 @@ interface Props {
   inspected?: TerritoryMapTileKey;
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
   onCloseInspection?: () => void;
+  onCloseProject?: (event: KeyboardEvent) => void;
   inspectionWindow?: "front" | "background";
   onDeselect?: () => void;
   onTileMenu?: (anchor: MapTileMenuTarget) => void;
@@ -173,6 +174,7 @@ export default function TerritoryHexMap({
   inspected,
   onSelect,
   onCloseInspection,
+  onCloseProject,
   inspectionWindow,
   onDeselect,
   onTileMenu,
@@ -284,7 +286,7 @@ export default function TerritoryHexMap({
         // The desktop stack owns window dismissal. The map still exits rapid
         // connection mode when its own inspector has the foreground.
         (inspectionWindow && (inspectionWindow !== "front" || !buyMode)) ||
-        !(onCloseInspection || activeSelected || buyMode) ||
+        !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
         hasVisibleEscapeOverlay()
       )
         return;
@@ -324,6 +326,10 @@ export default function TerritoryHexMap({
       event.preventDefault();
       event.stopPropagation();
       setBuyMode(false);
+      if (onCloseProject) {
+        onCloseProject(event);
+        return;
+      }
       onCloseInspection?.();
       onDeselect?.();
       const entry =
@@ -338,6 +344,7 @@ export default function TerritoryHexMap({
     buyMode,
     inspectionWindow,
     onCloseInspection,
+    onCloseProject,
     onDeselect,
   ]);
   const homeTile =

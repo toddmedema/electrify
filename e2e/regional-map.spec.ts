@@ -186,12 +186,22 @@ test("the regional desktop rail opens the same site picker as the Build dock", a
   await rail
     .getByRole("button", { name: "Choose sites for Solar", exact: true })
     .click();
+  const projectPicker = page.getByRole("dialog", {
+    name: "Solar · 30MW",
+    exact: true,
+  });
   await expect(
-    page
-      .getByRole("dialog", { name: "Solar · 30MW", exact: true })
-      .getByText("Choose a highlighted site."),
+    projectPicker.getByText("Choose a highlighted site."),
   ).toBeVisible();
   await expect(dockBuild).toHaveAttribute("aria-expanded", "true");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(rail).toHaveCount(0);
+  await projectPicker.getByRole("button", { name: "Close project" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(projectPicker).toHaveCount(0);
+  await expect(dockBuild).toBeFocused();
+  await expect(dockBuild).toHaveCSS("outline-style", "solid");
 });
 
 test("regional fleet and map details remain reachable without WebGL2", async ({
