@@ -11,7 +11,6 @@ function warning() {
   ) => (
     <HostConnectionWarning
       open
-      rollback={false}
       waiting
       onReconnect={onReconnect}
       onReturnToMenu={onReturnToMenu}
@@ -105,10 +104,10 @@ test("a checkpoint-only interruption offers only the main menu route", async () 
   await user.click(screen.getByRole("button", { name: "Reconnect" }));
   view.update({ endReason: "checkpoint", rollback: true });
   const dialog = screen.getByRole("dialog", {
-    name: "Multiplayer session ended",
+    name: "This match isn't open",
   });
   expect(dialog).toHaveAccessibleDescription(
-    /Play with friends, then choose Load multiplayer save.*Changes since that save will be lost/,
+    /Wait for the host to continue it.*Progress since the last confirmed save will be lost/,
   );
   expect(
     screen.getByRole("button", { name: "Return to main menu" }),

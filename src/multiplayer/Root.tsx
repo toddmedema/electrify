@@ -481,11 +481,15 @@ export default function MultiplayerRoot() {
   const connectionError = isConnectionLoss(state.error, state.lobby.error);
   const guestConnectionLost =
     canLeaveInterruption && connectionError && (hasView || (!!coop && !open));
-  const endReason = state.checkpointRecovery
-    ? "checkpoint"
-    : hasView && guestConnectionLost && !lobbyId
-      ? "roomUnavailable"
-      : undefined;
+  const confirmedRevision =
+    state.checkpointRecovery?.confirmedRevision ??
+    state.lobby.confirmedRevision;
+  const endReason =
+    state.checkpointRecovery || session.isWaitingForHostToResume()
+      ? "checkpoint"
+      : hasView && guestConnectionLost && !lobbyId
+        ? "roomUnavailable"
+        : undefined;
   const interrupted =
     !!endReason ||
     !!state.synchronizing ||
@@ -494,7 +498,7 @@ export default function MultiplayerRoot() {
 
   useEffect(() => {
     const error = state.error || state.lobby.error;
-    if (error === HOST_LEFT && !open) {
+    if (error === HOST_LEFT && !open && !hasView) {
       store.dispatch(
         dialogOpen({
           open: true,
@@ -590,10 +594,10 @@ export default function MultiplayerRoot() {
       <HostConnectionWarning
         open={interrupted && !appDialogOpen}
         endReason={endReason}
+        canContinue={host}
         rollback={
-          !!state.checkpointRecovery &&
-          (state.view?.revision ?? 0) >
-            state.checkpointRecovery.confirmedRevision
+          confirmedRevision !== undefined &&
+          (state.view?.revision ?? 0) > confirmedRevision
         }
         waiting={state.waitingForHost}
         synchronizing={state.synchronizing}

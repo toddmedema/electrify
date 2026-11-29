@@ -448,7 +448,7 @@ function handle(request: WorkerRequest, running: World) {
       replicated!.pause(
         request.suspended
           ? "A device went to sleep. Ready up before resuming."
-          : "Host saved and stopped the match",
+          : "The host requested a save",
       );
     }
     requestRecords(true);
