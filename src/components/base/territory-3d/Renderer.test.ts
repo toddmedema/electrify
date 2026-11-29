@@ -1195,8 +1195,9 @@ it("hands each ocean tile its shore mask instead of frost", () => {
     ...model,
     parts: [{ mesh, material: "ocean-water" }],
   };
+  const ocean = { ...scene()[0], model: sea, frost: true, shore: 0 };
   for (const shore of [0b110, 0b10_0000_0000_0001]) {
-    renderer.update([{ ...scene()[0], model: sea, frost: true, shore }], frame);
+    renderer.update([{ ...ocean, shore }], frame);
     gl.bufferSubData.mockClear();
     flush(0);
     const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
@@ -1273,8 +1274,44 @@ it("uses high-precision integers for the full 18-bit ocean shoreline mask", () =
   expect(coastal.slice(0, coastal.indexOf("float shoreDistance("))).toMatch(
     /precision\s+highp\s+int\s*;/,
   );
+  expect(coastal).toMatch(
+    /float shoreDistance\(\s*vec2 local,\s*uint mask\s*\)/,
+  );
+  expect(
+    coastal.slice(
+      coastal.indexOf("float shoreDistance("),
+      coastal.indexOf(")", coastal.indexOf("float shoreDistance(")),
+    ),
+  ).not.toMatch(/mediump|lowp/);
   renderer.dispose();
 });
+
+it.each([
+  ["llvmpipe (LLVM 15.0.0, 256 bits)", false],
+  ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))", false],
+  ["ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", true],
+])(
+  "compiles shoreline shading for %s only on a hardware renderer",
+  (rendererName, shoreline) => {
+    const gl = mockContext();
+    const sources: string[] = [];
+    gl.shaderSource.mockImplementation((_shader: unknown, source: string) => {
+      sources.push(source);
+    });
+    Object.assign(gl, {
+      getExtension: jest.fn((name: string) =>
+        name === "WEBGL_debug_renderer_info"
+          ? { UNMASKED_RENDERER_WEBGL: 0x9246 }
+          : null,
+      ),
+      getParameter: jest.fn(() => rendererName),
+    });
+    const { renderer } = setup(gl);
+    const ocean = sources.find((source) => source.includes("oceanLit"));
+    expect(ocean?.includes("float shoreDistance(")).toBe(shoreline);
+    renderer.dispose();
+  },
+);
 
 it.each([false, true])(
   "routes land, ocean and mixed batches as the scene changes with optional shader rejection %s",

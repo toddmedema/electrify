@@ -193,17 +193,24 @@ function beach(
   );
 }
 
-function cliff(builder: MeshBuilder, edge: number, edges: number, top: RGB) {
-  const at = edgeFrame(edge, edges);
+function cliff(
+  builder: MeshBuilder,
+  edge: number,
+  joins: number,
+  top: RGB,
+  trimmed: number,
+) {
+  const at = edgeFrame(edge, joins);
   const [ax, az] = HEX[edge],
     [bx, bz] = HEX[(edge + 1) % 6];
   const outward: Vec3 = [(ax + bx) * 2, 0.35, (az + bz) * 2];
+  const adjacent = (index: number) => 1 << ((edge + (index === 0 ? 5 : 1)) % 6);
   // Where the next edge is land the rim dips into a gully, so a neighbouring
   // cliff continues at the same height and a neighbouring beach meets a low cap.
-  const mitred = [
-    (edges & (1 << ((edge + 5) % 6))) !== 0,
-    (edges & (1 << ((edge + 1) % 6))) !== 0,
-  ];
+  // Open water mitres the same way, including a map edge with no neighbour.
+  const mitred = [0, 1].map((index) => (joins & adjacent(index)) !== 0);
+  // Only another trimmed cliff closes this profile. An open-only edge does not.
+  const exposed = [0, 1].map((index) => (trimmed & adjacent(index)) === 0);
   const [start, end] = strip(
     builder,
     (t, k) => {
@@ -245,9 +252,10 @@ function cliff(builder: MeshBuilder, edge: number, edges: number, top: RGB) {
     ],
     [UP, UP, UP, outward, outward, outward, UP],
   );
-  // Close the ridge where it may meet a lower beach on the next tile.
+  // Close an exposed end. Two cliff strips meet without a cap; an open map
+  // edge has no strip beside it, so the full-height profile needs one.
   [start, end].forEach((profile, index) => {
-    if (mitred[index]) return;
+    if (!exposed[index]) return;
     const away: Vec3 = index ? [bx - ax, 0, bz - az] : [ax - bx, 0, az - bz];
     const base = [profile[0][0], SUBMERGED_Y, profile[0][2]] as Vec3;
     for (let i = 0; i < profile.length - 1; i++)
@@ -282,7 +290,7 @@ export function getCoastModel(
   const builder = new MeshBuilder();
   for (let edge = 0; edge < 6; edge++)
     if (edges & (1 << edge))
-      if (style === "cliff") cliff(builder, edge, joins, top);
+      if (style === "cliff") cliff(builder, edge, joins, top, edges);
       else if (style === "strand") beach(builder, edge, joins, STRAND_WIDTH, 0);
       else beach(builder, edge, joins, BEACH_WIDTH, BEACH_JUT);
   const model: MapModel = {

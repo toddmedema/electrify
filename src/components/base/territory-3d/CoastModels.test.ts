@@ -152,6 +152,34 @@ it("raises cliffs on high ground and keeps wide facility pads level", () => {
   expect(getCoastModel("cliff", 5)).toBe(getCoastModel("cliff", 5));
 });
 
+function onRay(positions: ArrayLike<number>, [cx, cz]: readonly number[]) {
+  const aligned = (x: number, z: number) => Math.abs(x * cz - z * cx) < 1e-5;
+  const faces = [];
+  for (let i = 0; i < positions.length; i += 9) {
+    const verts = [0, 3, 6].map((offset) =>
+      Array.from(positions.slice(i + offset, i + offset + 3)),
+    );
+    if (verts.every(([x, , z]) => aligned(x, z))) faces.push(verts);
+  }
+  return faces;
+}
+
+it("caps a cliff end beside open water and leaves the mitre open where two cliffs meet", () => {
+  const openEnd = HEX[1];
+  const capped = onRay(
+    getCoastModel("cliff", 1 << 0, undefined, 1 << 1).parts[0].mesh.positions,
+    openEnd,
+  );
+  expect(
+    capped.some((verts) => Math.max(...verts.map(([, y]) => y)) > 0.05),
+  ).toBe(true);
+  const joined = onRay(
+    getCoastModel("cliff", (1 << 0) | (1 << 1)).parts[0].mesh.positions,
+    openEnd,
+  );
+  expect(joined).toHaveLength(0);
+});
+
 it("closes both exposed cliff ends from the submerged foot to the first ridge", () => {
   const { positions, normals } = getCoastModel("cliff", 1).parts[0].mesh;
   for (const [corner, neighbor, otherEnd] of [

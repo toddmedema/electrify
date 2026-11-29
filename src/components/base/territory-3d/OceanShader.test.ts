@@ -1,21 +1,44 @@
-import { OCEAN_FRAGMENT } from "./OceanShader";
+import {
+  OCEAN_FRAGMENT,
+  OCEAN_SPRAY_SHIFT,
+  shoreRingTerms,
+  surfShore,
+} from "./OceanShader";
 import { SHORE_RING_POSITIONS } from "./Shoreline";
 
-it("tests the same ring of tiles, in the same bit order, as the shore mask", () => {
-  const ring = OCEAN_FRAGMENT.match(
-    /SHORE_RING\[(\d+)\] = vec2\[\]\(([^;]*)\);/,
-  );
-  expect(Number(ring![1])).toBe(SHORE_RING_POSITIONS.length);
-  const literals = Array.from(
-    ring![2].matchAll(/vec2\((-?[\d.]+), (-?[\d.]+)\)/g),
-    ([, x, z]) => [Number(x), Number(z)],
-  );
-  expect(literals).toHaveLength(SHORE_RING_POSITIONS.length);
-  literals.forEach(([x, z], bit) => {
-    expect(x).toBeCloseTo(SHORE_RING_POSITIONS[bit][0], 5);
-    expect(z).toBeCloseTo(SHORE_RING_POSITIONS[bit][1], 5);
+it("reads each shore mask bit from that bit's own ring position", () => {
+  const terms = shoreRingTerms();
+  expect(terms).toHaveLength(SHORE_RING_POSITIONS.length);
+  terms.forEach((term, bit) => {
+    const [x, z] = SHORE_RING_POSITIONS[bit];
+    const [nextX, nextZ] = SHORE_RING_POSITIONS[(bit + 1) % terms.length];
+    expect(term.bit).toBe(bit);
+    expect(term.x).toBeCloseTo(x, 6);
+    expect(term.z).toBeCloseTo(z, 6);
+    expect(term.glsl).toContain(`1u << ${bit}u`);
+    expect(term.glsl).toContain(`vec2(${x.toFixed(6)}, ${z.toFixed(6)})`);
+    expect(term.glsl).not.toContain(
+      `vec2(${nextX.toFixed(6)}, ${nextZ.toFixed(6)})`,
+    );
+    expect(OCEAN_FRAGMENT).toContain(term.glsl);
   });
+  for (const bit of [0, 6, 17])
+    expect(terms[bit].glsl).toContain(
+      `vec2(${SHORE_RING_POSITIONS[bit][0].toFixed(6)}, ${SHORE_RING_POSITIONS[bit][1].toFixed(6)})`,
+    );
+});
+
+it("drops spray displacement when the zoom detail fade reaches zero", () => {
+  const shore = 0.05;
+  const spray = 1;
+  expect(surfShore(shore, spray, 0)).toBeCloseTo(shore);
+  expect(surfShore(shore, spray, 1)).toBeCloseTo(
+    shore + 0.5 * OCEAN_SPRAY_SHIFT,
+  );
   expect(OCEAN_FRAGMENT).toContain(
-    `for (int i = 0; i < ${SHORE_RING_POSITIONS.length}; i++)`,
+    `(spray - 0.5) * ${OCEAN_SPRAY_SHIFT.toFixed(6)} * detail`,
+  );
+  expect(OCEAN_FRAGMENT).toContain(
+    "float shelf = (1.0 - smoothstep(0.006, 0.02, abs(shore - 0.16 - (swell - 0.5) * 0.04)))",
   );
 });

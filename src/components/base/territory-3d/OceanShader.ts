@@ -8,9 +8,34 @@ export const OCEAN_WATER_MATERIAL = 7;
 export const OCEAN_DEPTH_REACH = 1;
 /** Largest shift the broad swell noise adds to the shore distance. */
 export const OCEAN_SWELL_SHIFT = 0.06;
+/** Largest shift spray noise adds to the surf line, before the zoom fade. */
+export const OCEAN_SPRAY_SHIFT = 0.025;
 
 const float = (value: number) => value.toFixed(6);
 const color = ([r, g, b]: RGB) => `vec3(${float(r)}, ${float(g)}, ${float(b)})`;
+
+/**
+ * Shore sample used by the surf line. `detail` is the zoom fade: zero removes
+ * the spray displacement, and one keeps the full close-zoom shift.
+ */
+export function surfShore(shore: number, spray: number, detail: number) {
+  return shore + (spray - 0.5) * OCEAN_SPRAY_SHIFT * detail;
+}
+
+/** One shoreline bit, paired with that bit's ring position and shader test. */
+export function shoreRingTerms(): readonly {
+  bit: number;
+  x: number;
+  z: number;
+  glsl: string;
+}[] {
+  return SHORE_RING_POSITIONS.map(([x, z], bit) => ({
+    bit,
+    x,
+    z,
+    glsl: `if ((mask & (1u << ${bit}u)) != 0u) closest = min(closest, hexEdgeDistance(local - vec2(${float(x)}, ${float(z)})));`,
+  }));
+}
 
 /**
  * Fragment functions for ocean tiles. Each instance carries a bit mask of land
@@ -22,9 +47,6 @@ const color = ([r, g, b]: RGB) => `vec3(${float(r)}, ${float(g)}, ${float(b)})`;
 export const OCEAN_FRAGMENT = `
 // Each mask contains 18 shoreline bits.
 precision highp int;
-const vec2 SHORE_RING[${SHORE_RING_POSITIONS.length}] = vec2[](
-  ${SHORE_RING_POSITIONS.map(([x, z]) => `vec2(${float(x)}, ${float(z)})`).join(",\n  ")}
-);
 const vec3 OCEAN_VIEW = vec3(0.0, ${float(CAMERA_SIN)}, ${float(CAMERA_COS)});
 // Signed distance to a unit-width hex with flat sides at x = +/-0.5.
 float hexEdgeDistance(vec2 p) {
@@ -37,9 +59,9 @@ float hexEdgeDistance(vec2 p) {
 float shoreDistance(vec2 local, uint mask) {
   float closest = 9.0;
   if (mask == 0u) return closest;
-  for (int i = 0; i < ${SHORE_RING_POSITIONS.length}; i++)
-    if ((mask & (1u << uint(i))) != 0u)
-      closest = min(closest, hexEdgeDistance(local - SHORE_RING[i]));
+  ${shoreRingTerms()
+    .map((term) => term.glsl)
+    .join("\n  ")}
   return closest;
 }
 // Thin bright lines where two Voronoi cells meet: light focused by a rippled surface.
@@ -111,7 +133,7 @@ vec3 oceanLit(float band) {
   if (shore < 0.25) {
     // Surf laps at the shore and a broken second line marks the shelf.
     float spray = surfaceNoise(world * 26.0);
-    float surf = 1.0 - smoothstep(0.015, 0.09, shore + (spray - 0.5) * 0.025);
+    float surf = 1.0 - smoothstep(0.015, 0.09, shore + (spray - 0.5) * ${float(OCEAN_SPRAY_SHIFT)} * detail);
     float shelf = (1.0 - smoothstep(0.006, 0.02, abs(shore - 0.16 - (swell - 0.5) * 0.04)))
       * smoothstep(0.5, 0.75, surfaceNoise(world * 7.0 + 5.0));
     foam = max(surf, shelf * 0.14 * detail);

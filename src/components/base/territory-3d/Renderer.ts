@@ -36,6 +36,19 @@ import type {
 } from "./Types";
 
 const INSTANCE_FLOATS = 24;
+const SOFTWARE_RENDERER =
+  /swiftshader|llvmpipe|softpipe|lavapipe|microsoft basic render/i;
+
+/** Software WebGL draws the full shoreline shader too slowly to stay interactive. */
+function softwareWebGL(gl: WebGL2RenderingContext): boolean {
+  if (typeof gl.getExtension !== "function") return false;
+  const debug = gl.getExtension("WEBGL_debug_renderer_info") as {
+    UNMASKED_RENDERER_WEBGL: number;
+  } | null;
+  if (!debug) return false;
+  const name = gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+  return typeof name === "string" && SOFTWARE_RENDERER.test(name);
+}
 const RETAINED_MESHES = 64;
 const MAX_PIXELS = 2500000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
@@ -612,10 +625,14 @@ export class MapRenderer {
     // Even an unused ocean branch slows land draws on software WebGL.
     if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
+    // A software renderer can compile the shoreline shader and then stall every
+    // frame at TV resolution. Draw the flat sea there, and fall back to it if a
+    // GPU rejects the full shader.
+    const ocean = softwareWebGL(gl) ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
     try {
-      return linkMapShader(gl, coastalVertex, fragment(OCEAN_FRAGMENT));
-    } catch (_error) {
-      // Keep the map if one driver rejects the ocean shader: draw a flat sea instead.
+      return linkMapShader(gl, coastalVertex, fragment(ocean));
+    } catch (error) {
+      if (ocean === OCEAN_FALLBACK_FRAGMENT) throw error;
       return linkMapShader(
         gl,
         coastalVertex,
