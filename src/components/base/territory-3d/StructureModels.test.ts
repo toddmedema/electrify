@@ -660,7 +660,7 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   expect(Math.min(...spillway.map((point) => point[1]))).toBeLessThan(0.06);
   expect(Math.max(...spillway.map((point) => point[1]))).toBeGreaterThan(0.1);
   const crest = points.filter(
-    (point) => point[1] > 0.16 && Math.abs(point[0]) <= 0.26,
+    (point) => point[1] > 0.16 && Math.abs(point[0]) < 0.34,
   );
   const centerFront = Math.max(
     ...crest
@@ -669,16 +669,10 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   );
   const edgeFront = Math.max(
     ...crest
-      .filter((point) => Math.abs(point[0]) > 0.2)
+      .filter((point) => Math.abs(point[0]) > 0.3)
       .map((point) => point[2]),
   );
   expect(centerFront).toBeGreaterThan(edgeFront);
-  const highSteel = coloredVertices(mesh, PALETTE.steel).filter(
-    (point) => point[1] > 0.16,
-  );
-  expect(
-    Math.max(...highSteel.map((point) => Math.abs(point[0]))),
-  ).toBeLessThan(0.27);
 });
 
 it.each(["small", "medium", "large"] as const)(
@@ -728,7 +722,8 @@ it.each(["small", "medium", "large"] as const)(
     const crestEdge = crestLine.map((point) => point[2]);
     const toeEdge = toeLine.map((point) => point[2]);
     expect(Math.max(...crestEdge) - Math.min(...crestEdge)).toBeLessThan(0.02);
-    expect(Math.max(...crestEdge)).toBeLessThan(Math.min(...toeEdge));
+    // The crest stays on the wall. It does not reach back over the lakeshore.
+    expect(Math.min(...crestEdge)).toBeGreaterThan(Math.min(...toeEdge) - 0.01);
     const rockZ = coloredVertices(mesh, PALETTE.rock).map((point) => point[2]);
     expect(Math.min(...rockZ)).toBeCloseTo(0.1, 5);
     expect(Math.max(...rockZ)).toBeCloseTo(0.15, 5);

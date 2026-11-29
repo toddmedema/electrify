@@ -2577,13 +2577,13 @@ function hydro(
 
   const panelCount = size === "large" ? 8 : 6;
   const damHeight = stage === 1 ? crest * 0.52 : crest;
-  // The concrete stops at the lake banks. The crest is only as wide as the water.
-  const toeZ = (x: number) => 0.2 + bow * (1 - (x / nearX) ** 2);
-  const crestZ = (x: number) => 0.16 + bow * 0.35 * (1 - (x / nearX) ** 2);
+  // Vertical face across the full arch. The top stays with the wall, not back over the shore.
+  const toeZ = (x: number) => 0.2 + bow * (1 - (x / span) ** 2);
+  const crestZ = toeZ;
   const faceZ = toeZ;
   for (let i = 0; i < panelCount; i++) {
-    const x0 = -nearX + (i * 2 * nearX) / panelCount;
-    const x1 = -nearX + ((i + 1) * 2 * nearX) / panelCount;
+    const x0 = -span + (i * 2 * span) / panelCount;
+    const x1 = -span + ((i + 1) * 2 * span) / panelCount;
     body.quad(
       [x0, 0.012, toeZ(x0)],
       [x1, 0.012, toeZ(x1)],
