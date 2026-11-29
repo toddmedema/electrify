@@ -334,7 +334,7 @@ function sameShaderWeather(
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
   private program: MapShader | undefined;
-  // Undefined until a mixed coast needs it. Null keeps a rejected optimization off until restoration.
+  // Link on the first land batch. Null caches a rejection until restoration.
   private landProgram: MapShader | null | undefined;
   private meshes = new Map<MapMesh, GpuMesh>();
   private passes = emptyPasses();
@@ -914,8 +914,7 @@ export class MapRenderer {
         }
       }
       const shared = new Map<GpuMesh, Batch[]>();
-      let hasOcean = false,
-        hasLandBatch = false;
+      let hasLandBatch = false;
       for (const name of Object.keys(grouped) as (keyof Passes)[]) {
         const batches: Batch[] = [];
         for (const [mesh, items] of grouped[name]) {
@@ -946,20 +945,14 @@ export class MapRenderer {
           };
           if (items.some((item) => item.part.waterLevelRange))
             this.waterBatches.push(batch);
-          if (batch.hasOcean) hasOcean = true;
-          else hasLandBatch = true;
+          if (!batch.hasOcean) hasLandBatch = true;
           candidates.push(batch);
           shared.set(mesh, candidates);
           batches.push(batch);
         }
         this.passes[name] = batches;
       }
-      if (
-        !this.inlandOnly &&
-        this.landProgram === undefined &&
-        hasOcean &&
-        hasLandBatch
-      ) {
+      if (!this.inlandOnly && this.landProgram === undefined && hasLandBatch) {
         try {
           this.landProgram = linkMapShader(this.gl!, vertex(false), fragment());
         } catch {

@@ -213,7 +213,8 @@ test.each([
     expect(gl.createBuffer).not.toHaveBeenCalled();
     renderer.update(burning, visible);
     flush(0);
-    expect(gl.linkProgram).toHaveBeenCalledTimes(2);
+    // First land links its own program; the wildfire program was already ready.
+    expect(gl.linkProgram).toHaveBeenCalledTimes(3);
     expect(gl.getError).toHaveBeenCalledTimes(2);
     const fire = () => renderer.diagnostics().wildfire;
     expect(fire()).toMatchObject({ particles: budget, drawCalls: 1, time: 0 });
@@ -377,9 +378,9 @@ it("batches actual geometry, caps physical resolution, reuses buffers and expose
   expect(callbacks.size).toBe(0);
   expect(gl.deleteBuffer).toHaveBeenCalledTimes(6);
   expect(gl.deleteVertexArray).toHaveBeenCalledTimes(3);
-  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(3);
   renderer.dispose();
-  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(3);
 });
 it("samples submitted geometry and GPU instance styles only when explicitly requested", () => {
   const { renderer, canvas } = setup();
@@ -700,9 +701,10 @@ it("rebuilds lost GPU resources and notifies readiness only after restored drawi
   expect(renderer.diagnostics().meshCount).toBe(0);
   canvas.dispatchEvent(new Event("webglcontextrestored"));
   expect(state).toHaveBeenLastCalledWith("lost");
-  expect(gl.createProgram).toHaveBeenCalledTimes(4);
+  expect(gl.createProgram).toHaveBeenCalledTimes(5);
   expect(gl.createBuffer).toHaveBeenCalledTimes(6);
   flush(1000000);
+  expect(gl.createProgram).toHaveBeenCalledTimes(6);
   expect(gl.createBuffer).toHaveBeenCalledTimes(12);
   expect(state).toHaveBeenLastCalledWith("ready");
   expect(renderer.diagnostics().phases["facility-0"]).toBe(phase);
@@ -783,8 +785,9 @@ it.each([
   (retry, expectedState) => {
     const gl = mockContext();
     gl.getProgramParameter
-      .mockReturnValueOnce(true)
-      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true) // coastal map
+      .mockReturnValueOnce(false) // wildfire warmup
+      .mockReturnValueOnce(true) // land map
       .mockReturnValueOnce(retry);
     const { renderer, state } = setup(gl);
     renderer.update(scene(false), frame);
@@ -802,7 +805,7 @@ it.each([
     };
     renderer.update([terrain], frame);
     flush(16);
-    expect(gl.createProgram).toHaveBeenCalledTimes(3);
+    expect(gl.createProgram).toHaveBeenCalledTimes(4);
     expect(state).toHaveBeenLastCalledWith(expectedState);
     renderer.dispose();
   },
@@ -891,9 +894,9 @@ it("releases resources and reports the renderer unavailable when a frame upload 
   expect(renderer.diagnostics().meshCount).toBe(0);
   expect(callbacks.size).toBe(0);
   expect(gl.deleteBuffer).toHaveBeenCalledTimes(6);
-  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(3);
   renderer.dispose();
-  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(3);
 });
 
 it("stays unavailable and discards buffers after an allocation reports OUT_OF_MEMORY", () => {
@@ -1274,7 +1277,7 @@ it("uses high-precision integers for the full 18-bit ocean shoreline mask", () =
 });
 
 it.each([false, true])(
-  "routes land and mixed-material draws with optional land shader rejection %s",
+  "routes land, ocean and mixed batches as the scene changes with optional shader rejection %s",
   (rejectLand) => {
     const gl = mockContext();
     const fragments = new Map<unknown, string>();
@@ -1306,7 +1309,26 @@ it.each([false, true])(
       drawn.push([programs.get(current)!, shadows.get(current)!]),
     );
     const { renderer, canvas, state } = setup(gl);
-    const [mixed, separate] = model.parts;
+    const [mixed, separate, water] = model.parts;
+    const land = {
+      ...separate,
+      receivesShadow: false,
+      castsShadow: true,
+      motion: undefined,
+    };
+    const landProgram = rejectLand ? "ocean" : "land";
+    renderer.update(
+      [{ ...scene()[0], model: { ...model, parts: [land] } }],
+      frame,
+    );
+    flush(0);
+    expect(drawn).toEqual([
+      [landProgram, 0],
+      [landProgram, 1],
+    ]);
+    const allocations = gl.createProgram.mock.calls.length;
+    expect([...programs.values()]).toEqual(["ocean", "land"]);
+    drawn.length = 0;
     const instances = [
       {
         ...scene()[0],
@@ -1326,26 +1348,27 @@ it.each([false, true])(
               castsShadow: false,
             },
             {
-              ...separate,
-              receivesShadow: false,
-              castsShadow: true,
+              ...water,
+              material: "ocean-water" as const,
+              receivesShadow: true,
+              castsShadow: false,
               motion: undefined,
             },
+            land,
           ],
         },
       },
     ];
     const expected = [
       ["ocean", 0],
-      [rejectLand ? "ocean" : "land", 0],
-      [rejectLand ? "ocean" : "land", 1],
+      ["ocean", 0],
+      [landProgram, 0],
+      [landProgram, 1],
     ];
     renderer.update(instances, frame);
-    flush(0);
+    flush(8);
     expect(state).toHaveBeenLastCalledWith("ready");
     expect(drawn).toEqual(expected);
-    expect([...programs.values()]).toContain("land");
-    const allocations = gl.createProgram.mock.calls.length;
     renderer.update([...instances], { ...frame, cameraX: 1 });
     flush(16);
     expect(gl.createProgram).toHaveBeenCalledTimes(allocations);
@@ -1354,6 +1377,7 @@ it.each([false, true])(
     drawn.length = 0;
     flush(32);
     expect(drawn).toEqual(expected);
+    expect([...programs.values()]).toEqual(["ocean", "land", "ocean", "land"]);
     const owned = gl.createProgram.mock.results
       .slice(allocations)
       .map((result) => result.value);
