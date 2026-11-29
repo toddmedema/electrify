@@ -2341,7 +2341,6 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    const menu = page.getByRole("button", { name: "menu", exact: true });
     await menu.focus();
     await expect(menu).toBeFocused();
     await input(page, "confirm");
