@@ -224,7 +224,7 @@ export default function ProjectBuild({
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
-              <p>Choose a highlighted site.</p>
+              <p className="projectSitePrompt">Choose a highlighted site.</p>
             )}
             {!candidate && compatibleSites === 0 && (
               <Alert severity="info">

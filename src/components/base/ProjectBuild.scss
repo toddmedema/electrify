@@ -82,15 +82,26 @@
 }
 @media (max-width: 740px) {
   .tileWorkspaceSurface.tileWorkspaceProject {
-    // A tall tutorial HUD can shrink the map while the phone still has room to scroll the quote.
+    // Keep a map target within reach while choosing a site. Once payments appear,
+    // reserve space for both the actions and a scrollable quote.
+    --project-panel-min: 88px;
+    &:has(.projectCandidateActions) {
+      --project-panel-min: 176px;
+    }
     max-height: clamp(
-      min(176px, calc(100% - var(--game-dock-clearance, 80px) - 8px)),
+      min(
+        var(--project-panel-min),
+        calc(100% - var(--game-dock-clearance, 80px) - 8px)
+      ),
       55%,
       calc(100% - var(--game-dock-clearance, 80px) - 176px)
     );
   }
   .tileWorkspaceProject .projectCandidateScroll {
     padding: 0 12px 8px;
+  }
+  .projectSitePrompt {
+    margin: 4px 0 0;
   }
   .projectFacts {
     gap: 8px;

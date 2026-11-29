@@ -125,6 +125,16 @@ export async function buildTutorialProject(
   const touch = await page.evaluate(
     () => matchMedia("(pointer: coarse)").matches,
   );
+  if (paymentCue === "visible") {
+    const picker = map.locator(".tileWorkspaceProject");
+    await expect(picker.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await expect(
+      picker.getByRole("button", { name: "Close project" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      picker.getByText("Choose a highlighted site.", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  }
   if (touch) await (await reachableTutorialTile(page, sites)).tap();
   else {
     // The project dialog takes focus when it opens. Let it finish before a
@@ -145,6 +155,7 @@ export async function buildTutorialProject(
       name: /^(Cash|Loan)$/,
       disabled: false,
     });
+    await expect(payments).toHaveCount(2);
     for (const payment of await payments.all()) {
       await expect(payment).toBeInViewport({ ratio: 1 });
       expect((await payment.boundingBox())!.height).toBeGreaterThanOrEqual(44);
