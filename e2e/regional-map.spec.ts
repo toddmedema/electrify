@@ -63,6 +63,16 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toBeFocused();
 
+  await city.press("Enter");
+  await expect(cityDetails).toBeVisible();
+  const stacked = (await cityDetails.getAttribute("data-game-tool")) === "TILE";
+  await cityDetails.getByRole("heading").press("Escape");
+  await expect(cityDetails).toHaveCount(0);
+  await expect(city).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    stacked ? city : map.getByRole("button", { name: "Map layers" }),
+  ).toBeFocused();
+
   if (page.viewportSize()!.width >= 1000) {
     const plant = map.locator("[data-map-facility]").first();
     const plantName = (await plant.getAttribute("aria-label"))!

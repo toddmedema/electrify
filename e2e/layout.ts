@@ -327,6 +327,17 @@ export async function selectOwnedProjectSite(page: Page): Promise<Locator> {
   return project;
 }
 
+/** Review a regional build on one of its highlighted connected sites. */
+export async function reviewBuildProject(
+  catalogue: Locator,
+  name: string,
+): Promise<Locator> {
+  await catalogue
+    .getByRole("button", { name: `Select site for ${name}`, exact: true })
+    .click();
+  return selectOwnedProjectSite(catalogue.page());
+}
+
 /** Size the next map project through the rail popover or phone catalogue. */
 export async function setMapProjectCapacity(
   catalogue: Locator,

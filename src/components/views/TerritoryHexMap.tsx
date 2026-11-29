@@ -1,3 +1,4 @@
+import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
 import { Button, Tooltip, useTheme } from "@mui/material";
@@ -154,7 +155,7 @@ interface Props {
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
-  onCloseInspection?: () => void;
+  onCloseInspection?: (restoreTileFocus?: boolean) => void;
   onCloseProject?: (event: KeyboardEvent) => void;
   inspectionWindow?: "front" | "background";
   onDeselect?: () => void;
@@ -330,12 +331,12 @@ export default function TerritoryHexMap({
         onCloseProject(event);
         return;
       }
-      onCloseInspection?.();
+      onCloseInspection?.(false);
       onDeselect?.();
       const entry =
         buyingControl.current ??
         map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
-      entry?.focus({ preventScroll: true });
+      restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);

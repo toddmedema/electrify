@@ -70,8 +70,9 @@ export default function TileWorkspaceSurface({
   const heading = React.useRef<HTMLHeadingElement>(null);
   const window = inspector?.window;
   const stacked = !!window;
+  const mapOwnsReturnFocus = !!inspector;
   React.useLayoutEffect(() => {
-    if (stacked) return;
+    if (mapOwnsReturnFocus) return;
     const origin = document.activeElement;
     const map = heading.current?.closest(".territoryNetwork");
     return () => {
@@ -84,7 +85,7 @@ export default function TileWorkspaceSurface({
       else if (origin instanceof HTMLElement && origin.isConnected)
         origin.focus({ preventScroll: true });
     };
-  }, [returnFocusSelector, stacked]);
+  }, [returnFocusSelector, mapOwnsReturnFocus]);
   const lastFocus = React.useRef<{ key: React.Key; selector?: string }>();
   const mapRef = inspector?.map;
   const front = window?.front;

@@ -399,10 +399,13 @@ function TileNetwork(props: Props) {
     setExpandRequest(undefined);
     setMenu(null);
   }, [setSelected]);
-  const closeTileWindow = React.useCallback(() => {
-    focusAfterClose.current = lastTile.current;
-    close();
-  }, [close]);
+  const closeTileWindow = React.useCallback(
+    (restoreTileFocus = true) => {
+      focusAfterClose.current = restoreTileFocus ? lastTile.current : undefined;
+      close();
+    },
+    [close],
+  );
   const inspecting = !!view;
   React.useLayoutEffect(() => {
     if (!inspecting || !showTile) return;
@@ -779,8 +782,7 @@ function TileNetwork(props: Props) {
               ? ".desktopBuildRail"
               : undefined
           }
-          returnFocusSelector={`[data-map-target="${inspected}"]`}
-          onClose={closeTileWindow}
+          onClose={() => closeTileWindow()}
         >
           {connectionBlocked && (
             <Typography variant="body2">{connectionBlocked}</Typography>

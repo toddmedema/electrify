@@ -8,7 +8,7 @@ import type { GameType, SaveGameType } from "../src/Types";
 import { decodeSave, encodeSave } from "../src/SaveEncoding";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
-import { openPane, openFleet } from "./layout";
+import { openBuild, openFleet, openPane, reviewBuildProject } from "./layout";
 import { verifyMenuKeyboard } from "./menu-keyboard";
 import {
   copySavedGame,
@@ -359,10 +359,12 @@ for (const [theme, winning] of [
     await expect(rate).toHaveAttribute("aria-valuenow", "0.12");
     await page.keyboard.press("Escape");
     if (winning) {
-      await openFleet(page);
-      await page.locator(".button-buildFacility").click();
-      await page.locator(".button-buildGenerator").click();
-      const capacity = page.getByRole("slider", { name: /^Capacity/ });
+      const build = await openBuild(page);
+      await build.getByRole("tab", { name: "Generators", exact: true }).click();
+      const capacity = build.getByRole("slider", {
+        name: "Generator capacity",
+        exact: true,
+      });
       await capacity.focus();
       await page.keyboard.press("Home");
       for (let tick = 0; tick < wToSliderTick(50e6); tick++)
@@ -370,20 +372,10 @@ for (const [theme, winning] of [
       await expect(page.locator("#construction-capacity")).toContainText(
         /50\s?MW/,
       );
-      await page
-        .getByRole("button", {
-          name: "Review purchase of Natural Gas Peaker",
-          exact: true,
-        })
-        .click();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Take loan", exact: true })
-        .click();
-      // Committing the purchase returns to the fleet at every viewport.
-      await expect(
-        page.getByRole("region", { name: "Build", exact: true }),
-      ).toHaveCount(0);
+      const project = await reviewBuildProject(build, "Natural Gas Peaker");
+      await project.getByRole("button", { name: "Loan", exact: true }).click();
+      await expect(project).toHaveCount(0);
+      await expect(build).toHaveCount(0);
       const opening = (await readSavedGame(page))!;
       expect(opening.facilities).toEqual(
         expect.arrayContaining([

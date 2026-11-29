@@ -31,6 +31,7 @@ import {
 import { getTerrainModifiers } from "../src/helpers/TerrainModifiers";
 import { loadSimData } from "../src/testing/SimData";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
+import { tileHasConstructionTechnology } from "../src/components/base/TerritoryTileFacts";
 import { facilityConstructionStage } from "../src/components/base/FacilityMapStatus";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 import { expect, test } from "./fixtures";
@@ -135,6 +136,7 @@ async function inspectTile(page: Page, tile: TerritoryTileDefinition) {
   await expect(surface).toBeVisible();
   if (
     (await buildRail(page).isVisible()) &&
+    tileHasConstructionTechnology(tile) &&
     (await target.getAttribute("data-owned")) === "true" &&
     (await target.getAttribute("data-connection-building")) !== "true" &&
     (await surface
@@ -421,11 +423,14 @@ async function reviewTileBuild(page: Page, name: string) {
   await openLockedBuild(surface);
   await surface
     .getByRole("button", {
-      name: `Review purchase of ${name === "Battery" ? "Lithium Battery" : name}`,
+      name: `Select site for ${name === "Battery" ? "Lithium Battery" : name}`,
       exact: true,
     })
     .click();
-  return page.getByRole("dialog", { name: /^Build / });
+  await expect(
+    surface.getByRole("button", { name: "Cash", exact: true }),
+  ).toBeVisible();
+  return surface;
 }
 
 async function confirmTileBuild(
@@ -434,21 +439,11 @@ async function confirmTileBuild(
   tile: TerritoryTileDefinition,
   financed = false,
 ) {
-  const desktop = await buildRail(page).isVisible();
-  if (desktop) {
-    await review
-      .getByRole("button", { name: financed ? "Loan" : "Cash", exact: true })
-      .click();
-  } else {
-    await review
-      .getByRole("button", {
-        name: financed ? "Take loan" : "Pay cash",
-        exact: true,
-      })
-      .click();
-  }
+  await review
+    .getByRole("button", { name: financed ? "Loan" : "Cash", exact: true })
+    .click();
   await expect(review).toHaveCount(0);
-  if (desktop) await inspectTile(page, tile);
+  await inspectTile(page, tile);
 }
 
 async function expectCityDemand(surface: Locator) {
@@ -1209,7 +1204,7 @@ for (const theme of ["light", "dark"] as const) {
           exact: true,
         })
       : surface.getByRole("button", {
-          name: "Review purchase of Wind",
+          name: "Select site for Wind",
           exact: true,
         });
     await expect(windChoice).toBeEnabled();
@@ -1247,7 +1242,6 @@ for (const theme of ["light", "dark"] as const) {
     const surface = await inspectTile(page, tile);
     await openLockedBuild(surface);
     const desktop = await buildRail(page).isVisible();
-    let review: Locator;
     if (desktop) {
       const rail = buildRail(page);
       const choice = rail.getByRole("button", {
@@ -1270,130 +1264,68 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         preview.getByRole("button", { name: "Choose sites", exact: true }),
       ).toHaveCount(0);
-      expect(currentTick((await readSavedGame(page))!)!.cash).toBe(
-        currentTick(game)!.cash,
-      );
-      await choice.click();
-      await expect(
-        network.locator(`[data-map-target="${tile.id}"]`),
-      ).toHaveAttribute("aria-pressed", "true");
-      await expect(
-        surface.getByText("Build cost", { exact: true }),
-      ).toBeVisible();
-      await expect(
-        surface.getByText("Cash purchase", { exact: true }),
-      ).toBeVisible();
-      review = surface.getByRole("button", {
-        name: "Cancel",
-        exact: true,
-      });
     } else {
-      review = surface.getByRole("button", {
-        name: "Review purchase of Wind",
+      const catalogue = page.getByRole("region", {
+        name: "Build",
         exact: true,
       });
-      await expect(review).toBeEnabled();
-      const project = surface.locator('[data-build-option="Wind"]');
-      const projectScrollTop = await project.evaluate((element) => {
-        let scroll = element.parentElement;
-        while (
-          scroll &&
-          !["auto", "scroll"].includes(getComputedStyle(scroll).overflowY)
-        )
-          scroll = scroll.parentElement;
-        if (!scroll) throw new Error("No project scroll container");
-        const capacity = element
-          .closest(".tileWorkspaceSurface")!
-          .querySelector(".constructionHeader")!;
-        const inset = scroll.contains(capacity)
-          ? capacity.getBoundingClientRect().height
-          : 0;
-        scroll.scrollTop +=
-          element.getBoundingClientRect().top -
-          scroll.getBoundingClientRect().top -
-          inset;
-        return scroll.scrollTop;
+      const list = catalogue.getByRole("list", {
+        name: "Generator options",
+        exact: true,
       });
-      await expect(surface.locator(".constructionHeader")).toBeInViewport({
-        ratio: 1,
+      const windCard = list.locator('[data-build-option="Wind"]');
+      const capacity = catalogue.locator(".constructionControls");
+      await expect(capacity).toBeInViewport({ ratio: 1 });
+      const capacityBox = await capacity.boundingBox();
+      await list.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
       });
-      // Scroll the project through the sticky capacity row, as a player does when
-      // browsing. Its avatar must pass behind the capacity text rather than over it.
-      if ((page.viewportSize()?.width ?? 0) <= 740)
-        await project.evaluate((element) => {
-          let scroll = element.parentElement;
-          while (
-            scroll &&
-            !["auto", "scroll"].includes(getComputedStyle(scroll).overflowY)
-          )
-            scroll = scroll.parentElement;
-          if (!scroll) throw new Error("No project scroll container");
-          const avatar = element
-            .querySelector(".MuiCardHeader-avatar")!
-            .getBoundingClientRect();
-          const capacity = element
-            .closest(".tileWorkspaceSurface")!
-            .querySelector(".constructionCapacity strong")!
-            .getBoundingClientRect();
-          scroll.scrollTop +=
-            avatar.top + avatar.height / 2 - capacity.top - capacity.height / 2;
-        });
       await expect
-        .poll(() =>
-          surface
-            .locator(".constructionCapacity strong")
-            .evaluate((element) => {
-              const header = element.closest(".constructionHeader")!;
-              const bounds = element.getBoundingClientRect();
-              return [
-                bounds.left + Math.min(4, bounds.width / 4),
-                bounds.left + bounds.width / 2,
-              ].flatMap((x) => {
-                const top = document.elementsFromPoint(
-                  x,
-                  bounds.top + bounds.height / 2,
-                )[0];
-                return top && header.contains(top)
-                  ? []
-                  : [
-                      top
-                        ?.closest("[data-build-option]")
-                        ?.getAttribute("data-build-option") ??
-                        top?.tagName ??
-                        "outside viewport",
-                    ];
-              });
-            }),
-        )
-        .toEqual([]);
-      await project.evaluate((element, top) => {
-        let scroll = element.parentElement;
-        while (
-          scroll &&
-          !["auto", "scroll"].includes(getComputedStyle(scroll).overflowY)
-        )
-          scroll = scroll.parentElement;
-        if (!scroll) throw new Error("No project scroll container");
-        scroll.scrollTop = top;
-      }, projectScrollTop);
-      await expect(project.locator(".MuiCardHeader-root")).toBeInViewport({
+        .poll(() => list.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(100);
+      expect(await capacity.boundingBox()).toEqual(capacityBox);
+      await expect(
+        catalogue.locator(".constructionCapacitySlider"),
+      ).toBeInViewport({ ratio: 1 });
+      await windCard.evaluate((element) => {
+        const list = element.parentElement!;
+        list.scrollTop +=
+          element.getBoundingClientRect().top -
+          list.getBoundingClientRect().top;
+      });
+      await expect(windCard.locator(".MuiCardHeader-root")).toBeInViewport({
         ratio: 1,
       });
       await expect(
-        project.locator(".buildOptionMetric").filter({ hasText: "Build cost" }),
+        windCard
+          .locator(".buildOptionMetric")
+          .filter({ hasText: "Build cost" }),
       ).toBeInViewport({ ratio: 1 });
     }
-    await expect(review).toBeInViewport({ ratio: 1 });
-    await expect(
-      surface.getByRole("button", {
-        name: desktop ? "Close project" : "Close tile",
-        exact: true,
-      }),
-    ).toBeInViewport({ ratio: 1 });
+    expect(currentTick((await readSavedGame(page))!)!.cash).toBe(
+      currentTick(game)!.cash,
+    );
+    const project = await reviewTileBuild(page, "Wind");
+    await expect(project).toHaveAccessibleName(/^Wind · /);
+    const selected = network.locator(`[data-map-target="${tile.id}"]`);
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    for (const label of [
+      "Build cost",
+      "Cash purchase",
+      "Estimated online",
+      "Expected output",
+    ]) {
+      await expect(project.getByText(label, { exact: true })).toBeVisible();
+    }
+    for (const name of ["Close project", "Cash", "Loan", "Cancel"]) {
+      await expect(
+        project.getByRole("button", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    }
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toBeInViewport({ ratio: 1 });
-    const geometry = await surface.evaluate((element) => {
+    const geometry = await project.evaluate((element) => {
       const surface = element.getBoundingClientRect();
       const workspace = element
         .closest(".territoryNetwork")!
@@ -1404,53 +1336,36 @@ for (const theme of ["light", "dark"] as const) {
       return {
         top: surface.top,
         bottom: surface.bottom,
-        height: surface.height,
-        bodyHeight: element.querySelector(".tileWorkspaceBody")!.clientHeight,
         mapTop: workspace.top,
         dockTop: dock.top,
         overflow: document.documentElement.scrollHeight - innerHeight,
       };
     });
     expect(geometry.top).toBeGreaterThanOrEqual(geometry.mapTop + 16);
-    if ((page.viewportSize()?.width ?? 0) <= 740)
-      expect(geometry.bottom).toBeLessThanOrEqual(geometry.dockTop);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.dockTop);
     expect(geometry.overflow).toBeLessThanOrEqual(1);
     await info.attach("tile-builder-geometry", {
       body: JSON.stringify(geometry),
       contentType: "application/json",
     });
+    await expectDialogToFit(project);
     await reviewScreenshot(page, {
       path: info.outputPath(`tile-project-decision-${theme}.png`),
       animations: "disabled",
       scale: "css",
     });
-    if (desktop) {
-      await expectDialogToFit(surface);
-      await review.click();
-      await expect(surface).toHaveCount(0);
-    } else {
-      await review.click();
-      const confirmation = page.getByRole("dialog", {
-        name: /^Build .* Wind\?/,
-      });
-      await expectDialogToFit(confirmation);
-      await confirmation.press("Escape");
-      await expect(confirmation).toHaveCount(0);
-    }
+    await project
+      .getByRole("button", { name: "Cancel", exact: true })
+      .press("Escape");
+    await expect(project).toHaveCount(0);
     expect(currentTick((await readSavedGame(page))!)!.cash).toBe(
       currentTick(game)!.cash,
     );
-    if (!desktop) await closeTileSurface(surface);
     await expect(
       network.locator('[data-map-target][aria-pressed="true"]'),
     ).toHaveCount(0);
     await expect(
-      desktop
-        ? buildRail(page)
-        : network.getByRole("button", {
-            name: "Rapid connection mode",
-            exact: true,
-          }),
+      desktop ? buildRail(page) : page.locator("#buildNav"),
     ).toBeFocused();
   });
 
@@ -1621,7 +1536,9 @@ for (const theme of ["light", "dark"] as const) {
     } else {
       await surface.getByRole("tab", { name: "Storage", exact: true }).click();
       await openLockedBuild(surface);
-      await surface.getByRole("slider", { name: /^Capacity/ }).press("Home");
+      await surface
+        .getByRole("slider", { name: "Storage capacity" })
+        .press("Home");
     }
     const capacityWh = 5e6;
     const review = await reviewTileBuild(page, "Battery");

@@ -1,10 +1,11 @@
-import { expectReadableText } from "./contrast";
 import { reviewScreenshot } from "./review-screenshot";
 import path from "path";
-import { expectContinuousDialogSurface } from "./dialog-surface";
 import { expect, type Page, test } from "./fixtures";
 import {
   openBuild,
+  reviewBuildProject,
+  selectOwnedProjectSite,
+  selectTerritoryMapTile,
   returnToTerritoryMap,
   setMapProjectCapacity,
   sortBuildCatalog,
@@ -50,7 +51,7 @@ test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("ordinary starting hills offer general technologies and retain special-site restrictions", async ({
+test("ordinary starting hills offer general technologies and retain special-site restrictions @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -162,8 +163,9 @@ test("ordinary starting hills offer general technologies and retain special-site
   await expect(panel).toBeVisible();
   await expect(panel).toHaveClass(/tileWorkspaceInspector/);
   await panel.getByRole("button", { name: "Build here", exact: true }).click();
-  await panel.getByRole("slider").press("Home");
-  const options = panel.getByRole("list", { name: "Generator options" });
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  await build.getByRole("slider", { name: "Generator capacity" }).press("Home");
+  const options = build.getByRole("list", { name: "Generator options" });
   for (const name of [
     "Solar",
     "Wind",
@@ -173,45 +175,73 @@ test("ordinary starting hills offer general technologies and retain special-site
     "Biomass",
     "Coal",
   ]) {
-    const row = options.locator(`[data-build-option="${name}"]`);
-    await expect(row).not.toContainText("Not buildable on this tile");
     await expect(
-      row.getByRole("button", {
-        name: `Review purchase of ${name}`,
+      options.getByRole("button", {
+        name: `Select site for ${name}`,
         exact: true,
       }),
     ).toBeEnabled();
   }
-  const nuclear = options.locator('[data-build-option="Nuclear"]');
-  await expect(nuclear).not.toContainText("Not buildable on this tile");
-  const nuclearReview = nuclear.getByRole("button", {
-    name: "Review purchase of Nuclear",
-    exact: true,
-  });
-  await expect(nuclearReview).toBeDisabled();
-  await expect(nuclearReview).toHaveAccessibleDescription(/down payment/);
-  for (const name of ["Hydro", "Geothermal", "Offshore Wind"]) {
-    const row = options.locator(`[data-build-option="${name}"]`);
-    await expect(row).toContainText("Not buildable on this tile");
-    await expect(row.getByRole("button")).toHaveCount(0);
-  }
   await options
-    .getByRole("button", { name: "Review purchase of Solar", exact: true })
+    .getByRole("button", { name: "Select site for Nuclear", exact: true })
     .click();
-  const review = page.getByRole("dialog", { name: /^Build .* Solar\?$/ });
-  await expect(review).toBeVisible();
-  await expect(review.getByText("Project site", { exact: true })).toHaveCount(
-    0,
-  );
-  await expect(review.getByText(/^Build in /)).toHaveCount(0);
-  const facts = review.getByRole("region", { name: "Expected impact" });
-  for (const label of ["Lowest supply margin", "Unserved energy"]) {
-    const value = facts
-      .locator(".decisionImpactFact")
-      .filter({ hasText: label })
-      .locator(".decisionImpactFactValue");
-    await expect(value).toHaveText(/^-?[\d.]+\S* → -?[\d.]+\S*$/);
+  const nuclear = page.getByRole("dialog", { name: /^Nuclear · / });
+  await expect(
+    nuclear.getByRole("button", { name: "Loan", exact: true }),
+  ).toBeDisabled();
+  await nuclear.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const hill = page.locator(`[data-map-target="${tile.id}"]`);
+  await expect
+    .poll(async () => (await readSavedGame(page))?.scenarioId)
+    .toBe(116);
+  const before = (await readSavedGame(page))!;
+  for (const name of ["Hydro", "Geothermal"]) {
+    await selectTerritoryMapTile(page, tile);
+    await panel
+      .getByRole("button", { name: "Build here", exact: true })
+      .click();
+    await options
+      .getByRole("button", { name: `Select site for ${name}`, exact: true })
+      .click();
+    const project = page.getByRole("dialog", {
+      name: new RegExp(`^${name} · `),
+    });
+    await expect(project).toBeVisible();
+    await expect(hill).toHaveAccessibleName(/unavailable for this project/i);
+    await expect(hill).not.toHaveAttribute(
+      "data-project-site",
+      /owned|connection/,
+    );
+    await expect(hill).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      project.getByRole("button", { name: /^(Cash|Loan)$/ }),
+    ).toHaveCount(0);
+    await project
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
+    await expect(project).toHaveCount(0);
   }
+  expect((await readSavedGame(page))!.facilities).toEqual(before.facilities);
+
+  await returnToTerritoryMap(page);
+  await selectTerritoryMapTile(page, tile);
+  await panel.getByRole("button", { name: "Build here", exact: true }).click();
+  await build
+    .getByRole("button", { name: "Select site for Solar", exact: true })
+    .click();
+  const project = page.getByRole("dialog", { name: /^Solar · / });
+  await expect(project.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(
+    project.getByText("Expected output", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    project.getByRole("button", { name: "Loan", exact: true }),
+  ).toBeEnabled();
+  await expect(page.locator(`[data-map-target="${tile.id}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -229,7 +259,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("slider").press("Home");
     const card = page.locator(".buildOption").filter({
       has: page.getByRole("button", {
-        name: "Review purchase of Biomass",
+        name: "Select site for Biomass",
         exact: true,
       }),
     });
@@ -250,12 +280,16 @@ for (const theme of ["light", "dark"] as const) {
       path: info.outputPath(`biomass-emissions-${theme}.png`),
       animations: "disabled",
     });
-    await card
-      .getByRole("button", { name: "Review purchase of Biomass" })
-      .click();
+    const project = await reviewBuildProject(
+      page.getByRole("region", { name: "Build", exact: true }),
+      "Biomass",
+    );
     await expect(
-      page.getByRole("region", { name: "Expected impact" }),
-    ).toContainText(/Direct emissions\s*1,180kg\/MWh/);
+      project.getByText("Build cost", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      project.getByText("Estimated online", { exact: true }),
+    ).toBeVisible();
   });
 }
 
@@ -350,7 +384,7 @@ for (const theme of ["light", "dark"] as const) {
           : `No geothermal sites near ${place}.`,
       );
       const geothermalReview = geothermal.getByRole("button", {
-        name: "Review purchase of Geothermal",
+        name: "Select site for Geothermal",
         exact: true,
       });
       if (scenarioId === 116) {
@@ -388,7 +422,7 @@ for (const theme of ["light", "dark"] as const) {
             cards.map((card) => ({
               name: card.getAttribute("data-build-option"),
               buildable: !!card.querySelector(
-                'button[aria-label^="Review purchase of"]:not(:disabled)',
+                'button[aria-label^="Select site for"]:not(:disabled)',
               ),
             })),
           );
@@ -426,12 +460,12 @@ for (const theme of ["light", "dark"] as const) {
 
   for (const [category, name] of [
     ["Generators", "Solar"],
-    ["Storage", "Pumped Hydro"],
+    ["Storage", "Lithium Battery"],
     ["Interties", "Pacific Northwest"],
   ]) {
-    test(`${category} max affordable size stays visible after sorting in ${theme} @minimum-phone`, async ({
+    test(`${category} maximum size stays visible after sorting in ${theme} @minimum-phone`, async ({
       page,
-    }, info) => {
+    }) => {
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
@@ -454,7 +488,9 @@ for (const theme of ["light", "dark"] as const) {
           category === "Interties"
             ? purchaseTerms(quote.buildCost, true, save.game.interestRate)
                 .downpayment
-            : 20e6;
+            : category === "Storage"
+              ? 1e6
+              : 20e6;
         save.game.timeline.forEach((tick) => {
           tick.cash = cash;
         });
@@ -465,59 +501,63 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("tab", { name: category, exact: true }).click();
       if (category !== "Interties") await sortBuildCatalog(page, "Build cost");
       const slider = page.getByRole("slider");
-      await slider.focus();
-      // Use a buildable but unaffordable size for plants; interties have only a few tiers.
-      await slider.press(category === "Interties" ? "End" : "Home");
-      if (category !== "Interties") {
-        await slider.press("ArrowRight");
-        for (let index = 0; index < 22; index++)
-          await slider.press("ArrowRight");
-      }
-      const card = page.locator(".buildOption").filter({
-        has: page.getByRole("button", {
-          name: `Review purchase of ${name}${category === "Interties" ? " intertie" : ""}`,
-          exact: true,
-        }),
+      const intertie = category === "Interties";
+      const choice = page.getByRole("button", {
+        name: intertie
+          ? `Review purchase of ${name} intertie`
+          : `Select site for ${name}`,
+        exact: true,
       });
-      const review = card.getByRole("button", { name: /Review purchase/ });
-      await expect(review).toBeDisabled();
+      await slider.press("End");
+      const card = page.locator(".buildOption").filter({ has: choice });
+      await expect(choice).toBeDisabled();
       const before = await slider.getAttribute("aria-valuenow");
-      if (
-        process.env.REVIEW_SCREENSHOT_DIR &&
-        theme === "dark" &&
-        category === "Generators"
-      ) {
-        await card.scrollIntoViewIfNeeded();
-        await page.screenshot({
-          path: path.join(
-            process.env.REVIEW_SCREENSHOT_DIR,
-            `affordable-${info.project.name}.png`,
-          ),
-          animations: "disabled",
-        });
-      }
       await card
-        .getByRole("button", { name: "Use max size", exact: true })
+        .getByRole("button", {
+          name: intertie ? "Use max size" : `Use max size for ${name}`,
+          exact: true,
+        })
         .click();
       await expect(slider).not.toHaveAttribute("aria-valuenow", before!);
-      await expect(review).toBeEnabled();
+      await expect(choice).toBeEnabled();
       await expect(card.locator(".MuiCardHeader-root")).toBeInViewport({
         ratio: 1,
       });
-      // A trial click checks that the resized row is also clear of fixed bars and overlays.
-      await review.click({ trial: true });
-      await review.click();
-      const loan = page
-        .getByRole("dialog", { name: /^Build / })
-        .getByRole("button", { name: "Take loan", exact: true });
-      await expect(loan).toBeEnabled();
-      await page
-        .getByRole("dialog", { name: /^Build / })
-        .getByRole("button", { name: "close", exact: true })
-        .click();
-      await slider.focus();
-      await slider.press("ArrowRight");
-      await expect(review).toBeDisabled();
+      await choice.click({ trial: true });
+      if (intertie) {
+        await choice.click();
+        const dialog = page.getByRole("dialog", { name: /^Build / });
+        await expect(
+          dialog.getByRole("button", { name: "Take loan", exact: true }),
+        ).toBeEnabled();
+        await dialog
+          .getByRole("button", { name: "close", exact: true })
+          .click();
+        await slider.press("ArrowRight");
+        await expect(choice).toBeDisabled();
+      } else {
+        // Size fits a site after resizing; the selected site's quote applies its own financing.
+        await choice.click();
+        const maxProject = await selectOwnedProjectSite(page);
+        await expect(
+          maxProject.getByRole("button", { name: "Loan", exact: true }),
+        ).toBeDisabled();
+        await expect(maxProject.getByRole("status")).toContainText(
+          "more cash needed",
+        );
+        await maxProject
+          .getByRole("button", { name: "Cancel", exact: true })
+          .click();
+        await openBuild(page);
+        await slider.press("Home");
+        const project = await reviewBuildProject(
+          page.getByRole("region", { name: "Build", exact: true }),
+          name,
+        );
+        await expect(
+          project.getByRole("button", { name: "Loan", exact: true }),
+        ).toBeEnabled();
+      }
     });
   }
 }
@@ -543,7 +583,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const name of ["Solar", "Hydro"]) {
       const card = cards.filter({
         has: page.getByRole("button", {
-          name: `Review purchase of ${name}`,
+          name: `Select site for ${name}`,
           exact: true,
         }),
       });
@@ -699,7 +739,7 @@ for (const theme of ["light", "dark"] as const) {
           .filter({ hasNot: page.locator(".buildOptionMetrics") })
           .all()) {
           await expect(
-            card.getByRole("button", { name: /Review purchase of/ }),
+            card.getByRole("button", { name: /^Select site for/ }),
           ).toBeDisabled();
           await expect(card.locator(".buildOptionSparkline")).toHaveCount(0);
         }
@@ -716,7 +756,7 @@ for (const theme of ["light", "dark"] as const) {
         const hydroOutput = cards
           .filter({
             has: page.getByRole("button", {
-              name: "Review purchase of Hydro",
+              name: "Select site for Hydro",
               exact: true,
             }),
           })
@@ -742,7 +782,7 @@ for (const theme of ["light", "dark"] as const) {
           );
         expect(cells.every((width) => width >= 96)).toBe(true);
       }
-      const review = first.getByRole("button", { name: /Review purchase of/ });
+      const review = first.getByRole("button", { name: /^Select site for/ });
       const header = first.locator(".MuiCardHeader-root");
       const box = (await first.boundingBox())!;
       expect(box.height).toBeLessThan(kind === "Generator" ? 310 : 390);
@@ -791,24 +831,25 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeLessThanOrEqual(1);
       }
       // Sorting can change the first card. Keep the detail/purchase flow tied to
-      // Hydro and resize it through the UI: the default 500 MW exceeds local sites.
+      // Hydro and choose a size that exceeds the local sites before using the shortcut.
       const detailCard =
         kind === "Generator"
           ? cards.filter({
               has: page.getByRole("button", {
-                name: "Review purchase of Hydro",
+                name: "Select site for Hydro",
                 exact: true,
               }),
             })
           : first;
       const detailReview = detailCard.getByRole("button", {
-        name: /Review purchase of/,
+        name: /^Select site for/,
       });
       if (kind === "Generator") {
+        const build = page.getByRole("region", { name: "Build", exact: true });
+        await setMapProjectCapacity(build, false, String(wToSliderTick(500e6)));
         await expect(detailReview).toBeDisabled();
-        await expect(detailCard).toContainText("0 fit");
         await detailCard
-          .getByRole("button", { name: "Use site maximum" })
+          .getByRole("button", { name: "Use max size for Hydro", exact: true })
           .click();
         await expect(detailCard.locator(".MuiCardHeader-root")).toBeInViewport({
           ratio: 1,
@@ -818,8 +859,6 @@ for (const theme of ["light", "dark"] as const) {
           "aria-valuenow",
           "13",
         );
-        await expect(detailCard).toContainText("50MW max");
-        await expect(detailCard).toContainText("Site: Lake Lynn Hydro Station");
       }
       await expect(detailReview).toBeEnabled();
       await detailCard.getByRole("button", { name: /Show .* details/ }).click();
@@ -872,178 +911,48 @@ for (const theme of ["light", "dark"] as const) {
         });
       }
       await detailReview.click();
-      await expect(page.getByRole("dialog", { name: /^Build / })).toBeVisible();
-      const dialog = page.getByRole("dialog", { name: /^Build / });
-      await expectContinuousDialogSurface(dialog);
-      const facts = dialog.getByRole("region", {
-        name: "Expected impact",
-        exact: true,
-      });
-      for (const label of ["Lowest supply margin", "Unserved energy"]) {
-        const row = facts
-          .locator(".decisionImpactFact")
-          .filter({ hasText: label });
-        await expect(row.locator(".decisionImpactFactValue")).toContainText(
-          "→",
-        );
-        await expect(row.locator(".decisionImpactFactDetail")).toHaveText(
-          "1 year before vs after opening",
-        );
-      }
-      for (const row of await dialog
-        .getByRole("region", { name: "Expected impact", exact: true })
-        .locator(".decisionImpactFact")
-        .all()) {
-        await expect(row.locator(":scope > .conceptIcon")).toBeVisible();
-      }
-      const impact = dialog.locator(".buildImpact");
-      await expect(
-        dialog.locator("summary", { hasText: /^Impact$/ }),
-      ).toHaveCount(0);
-      await expect(impact.locator(".chartCaption")).toHaveText(
-        "Lowest supply margin",
+      const project = await selectOwnedProjectSite(page);
+      const output = project.locator(".projectOutput");
+      await expect(output).toContainText(
+        kind === "Generator"
+          ? /inflow potential/
+          : /Stores .*requires charging/,
       );
+      const details = project.locator(".projectFacts");
+      await expect(details).toContainText("Estimated online");
       await expect(
-        impact.getByRole("img", { name: /Estimated monthly supply margin/ }),
+        details.getByText("Build cost", { exact: true }),
       ).toBeVisible();
-      await expect(impact.locator(".chartLegendLabel")).toHaveText([
-        "Before",
-        "After",
-      ]);
-      await expect(impact.locator(".uplot")).toHaveCSS(
-        "background-color",
-        "rgba(0, 0, 0, 0)",
-      );
-      await expect(impact).not.toContainText("Infinity");
-      const daily = dialog.locator(".dailySupplyMargin");
-      const period = daily.getByRole("combobox", {
-        name: "Average day period",
-      });
-      await expect(period).toBeVisible();
-      await expectReadableText(period);
-      await expect(period.locator("option")).toHaveText([
-        "12 month avg",
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-      ]);
       await expect(
-        daily.getByRole("img", { name: /12 month avg/ }),
+        details.getByText(/^\$[\d,.]+[kMBT]? now$/, { exact: false }).first(),
       ).toBeVisible();
-      await period.selectOption({ label: "Jan" });
-      await expect(daily.getByRole("img", { name: /Jan/ })).toBeVisible();
-      await period.selectOption({ label: "12 month avg" });
-
-      if (
-        kind === "Generator" &&
-        ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-          (theme === "dark" && testInfo.project.name === "mobile-390px"))
-      ) {
-        await reviewScreenshot(daily, {
-          path: testInfo.outputPath("build-grid-impact.png"),
-          animations: "disabled",
-        });
-      }
-      const cashValue = dialog
-        .locator(".decisionImpactFact")
-        // Generators call it the cash option; storage still calls it a cash purchase
-        .filter({ hasText: /^Cash (option|purchase)/ })
-        .locator(".decisionImpactFactValue");
-      const loanFact = dialog
-        .locator(".decisionImpactFact")
-        .filter({ hasText: /^Loan option/ });
-      const loanValue = loanFact.locator(".decisionImpactFactValue");
-      const help = loanFact.getByRole("button", {
-        name: "What is interest rate?",
-      });
-      await expect(cashValue).toHaveText(/^\$[\d,.]+[kMBT]? now$/);
-      await expect(loanValue).toHaveText(
+      await expect(details.locator(".manual-help-region dd")).toHaveText(
         /^\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
       );
-      await expect(loanFact.locator(".decisionImpactFactDetail")).toHaveText(
-        /^New loan: \d+\.\d+% for \d+ years\.$/,
+      const help = details.getByRole("button", {
+        name: "What is interest rate?",
+      });
+      await expect(help).toBeVisible();
+      await expect(project.locator(".projectLoanTerms")).toHaveText(
+        /^\d+\.\d+% annual interest for \d+ years\.\s*$/,
       );
-      await expect(dialog).not.toContainText("Payments start now");
-      await loanFact.scrollIntoViewIfNeeded();
-      const [labelBox, loanBox, cashBox, helpBox] = await Promise.all([
-        loanFact.locator(".decisionImpactFactLabel").boundingBox(),
-        loanValue.boundingBox(),
-        cashValue.boundingBox(),
-        help.boundingBox(),
-      ]);
-      expect(helpBox!.x).toBeCloseTo(labelBox!.x, 0);
-      await expect(loanFact).toHaveCSS("cursor", "help");
-      expect((await loanFact.boundingBox())!.height).toBeGreaterThanOrEqual(
-        testInfo.project.use.hasTouch ? 44 : 40,
-      );
-      if ((testInfo.project.use.viewport?.width ?? 1280) >= 600) {
-        expect(Math.abs(labelBox!.y - loanBox!.y)).toBeLessThanOrEqual(1);
-        expect(Math.abs(cashBox!.x - loanBox!.x)).toBeLessThanOrEqual(1);
+      for (const name of ["Cash", "Loan", "Cancel"]) {
+        const button = project.getByRole("button", { name, exact: true });
+        await expect(button).toBeInViewport({ ratio: 1 });
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
-      const title = dialog.locator(".closableDialogTitleText");
-      const close = dialog.getByRole("button", { name: "close", exact: true });
-      const titleBox = (await title.boundingBox())!;
-      const closeBox = (await close.boundingBox())!;
-      expect(titleBox.x + titleBox.width + 7).toBeLessThanOrEqual(closeBox.x);
-      expect(closeBox.height).toBeGreaterThanOrEqual(
-        testInfo.project.use.hasTouch ? 44 : 40,
-      );
-      const actionStyles = await dialog
-        .locator(".MuiDialogActions-root")
-        .evaluate((element) => ({
-          gap: getComputedStyle(element).gap,
-          bottom: parseFloat(getComputedStyle(element).paddingBottom),
-          margins: Array.from(element.children).map(
-            (child) => getComputedStyle(child).marginLeft,
-          ),
-        }));
-      expect(actionStyles.gap).toBe("8px");
-      expect(actionStyles.bottom).toBeGreaterThanOrEqual(16);
-      expect(actionStyles.margins.every((margin) => margin === "0px")).toBe(
-        true,
-      );
-      await expect(
-        page.getByRole("button", { name: "Pay cash", exact: true }),
-      ).toBeVisible();
-      if (kind === "Storage") {
-        await reviewScreenshot(page, {
-          path: testInfo.outputPath(`Storage-purchase-${theme}.png`),
-          animations: "disabled",
-        });
-        if (
-          process.env.REVIEW_SCREENSHOT_DIR &&
-          theme === "dark" &&
-          testInfo.project.name === "desktop-chromium"
-        ) {
-          await page.screenshot({
-            path: path.join(
-              process.env.REVIEW_SCREENSHOT_DIR,
-              "build-loan-desktop-dark.png",
-            ),
-            animations: "disabled",
-          });
-        }
-      }
-      // Looking up loan help is an explicit action; hovering keeps the purchase review clear.
-      await help.hover();
-      await page.waitForTimeout(600);
-      await expect(
-        page.getByRole("dialog", { name: "Manual preview", exact: true }),
-      ).toHaveCount(0);
-      await dialog.getByRole("button", { name: "close", exact: true }).click();
-      await expect(dialog).not.toBeVisible();
-      await page
-        .getByRole("button", { name: "Close Build", exact: true })
+      expect(
+        await project
+          .locator(".projectCandidateScroll")
+          .evaluate((element) => element.scrollWidth - element.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await reviewScreenshot(project, {
+        path: testInfo.outputPath(`${kind}-purchase-${theme}.png`),
+      });
+      await project
+        .getByRole("button", { name: "Cancel", exact: true })
         .click();
+      await expect(project).toHaveCount(0);
       await expect(cards).toHaveCount(0);
     }
   });
@@ -1065,6 +974,9 @@ for (const theme of ["light", "dark"] as const) {
         name: /^(Show|Hide) Lithium Battery details$/,
       }),
     });
+    await page
+      .getByRole("slider", { name: "Storage capacity" })
+      .fill(String(wToSliderTick(1e9)));
     await expect(battery).toBeVisible();
     await expect(page.locator("main.base_main")).toHaveCount(1);
     await expect(battery.locator(".buildOptionMetrics")).toContainText("4 hr");
@@ -1131,7 +1043,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(
       battery.getByRole("button", {
-        name: "Review purchase of Lithium Battery",
+        name: "Select site for Lithium Battery",
       }),
     ).toBeEnabled();
   });
@@ -1173,7 +1085,8 @@ for (const theme of ["light", "dark"] as const) {
     const storageWh = 1_000_000_000;
     const size = build.getByRole("slider");
     await size.fill(String(wToSliderTick(storageWh)));
-    await expect(size).toHaveAccessibleName("Capacity 1GWh");
+    await expect(size).toHaveAccessibleName("Storage capacity");
+    await expect(size).toHaveAttribute("aria-valuetext", "1GWh");
     const ironAir = page.locator(".buildOption").filter({
       has: page.getByRole("button", {
         name: /^(Show|Hide) Iron-Air Battery details$/,
@@ -1213,16 +1126,12 @@ for (const theme of ["light", "dark"] as const) {
     expect(
       await ironAir.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
-    await ironAir
-      .getByRole("button", {
-        name: "Review purchase of Iron-Air Battery",
-        exact: true,
-      })
-      .click();
-    const dialog = page.getByRole("dialog", { name: /^Build / });
-    await expect(dialog).toContainText("Iron-Air Battery");
-    await dialog.getByRole("button", { name: "Pay cash", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
+    const project = await reviewBuildProject(build, "Iron-Air Battery");
+    await expect(
+      project.getByRole("heading", { name: /^Iron-Air Battery/ }),
+    ).toBeVisible();
+    await project.getByRole("button", { name: "Cash", exact: true }).click();
+    await expect(project).toHaveCount(0);
     await expect
       .poll(async () =>
         (await readSavedGame(page))?.facilities.some(
@@ -1248,11 +1157,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const build = await openBuild(page);
     await build.getByRole("tab", { name: "Generators", exact: true }).click();
-    await build.getByRole("slider", { name: /^Capacity/ }).press("Home");
     await build
-      .getByRole("button", { name: "Review purchase of Solar", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog");
+      .getByRole("slider", { name: "Generator capacity" })
+      .press("Home");
+    const dialog = await reviewBuildProject(build, "Solar");
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
     const option = dialog.getByRole("checkbox", { name: /^Solar trackers/ });
     await expect(option).not.toBeChecked();
@@ -1271,6 +1179,8 @@ for (const theme of ["light", "dark"] as const) {
         animations: "disabled",
       });
     }
-    await dialog.getByRole("button", { name: "close", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
   });
 }

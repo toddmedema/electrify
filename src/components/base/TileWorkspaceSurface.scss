@@ -18,7 +18,7 @@
 
   &.tileWorkspaceBuilding {
     width: min(680px, 66%);
-    height: calc(100% - 32px);
+    bottom: calc(var(--game-dock-clearance, 0px) + 8px);
   }
 
   .tileWorkspaceHeading {
@@ -258,29 +258,6 @@
     // Leave a strip of the map above the builder and keep it clear of the dock.
     height: calc(100% - var(--game-dock-clearance, 80px) - 32px);
     max-height: calc(100% - var(--game-dock-clearance, 80px) - 32px);
-
-    .tileWorkspaceBody {
-      display: block;
-      overflow: auto;
-    }
-    .screenCatalog {
-      flex: none;
-    }
-    .screenCatalog > .cardList {
-      flex: none !important;
-      overflow: visible;
-    }
-    // Short landscape panels need the full scroll area to make the card actions reachable.
-    @media (min-height: 481px) {
-      .constructionHeader {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-      }
-      .buildOption {
-        scroll-margin-top: 52px;
-      }
-    }
   }
   .tileWorkspaceSurface .tileWorkspaceHeading {
     padding: 8px 8px 8px 12px;

@@ -1368,6 +1368,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   );
   // Forecast readiness gates review buttons. Keep the affordable options in place
   // when the background forecast arrives while the player is scrolling.
+  const canPlanConnection = onPickSite && hasTerritoryNetwork(game);
   const affordableBuildByName = new Map(
     shownGenerators.map((generator, index) => {
       const territoryAvailability = territoryAvailabilityByName.get(
@@ -1383,15 +1384,17 @@ function BuildGenerators(props: Props): React.JSX.Element {
         viableLocationsRemaining: generator.viableLocationsRemaining,
         siteInventory: territoryAvailability,
         hydroAvailability:
-          generator.name === "Hydro" ? hydroAvailability : undefined,
+          !onPickSite && generator.name === "Hydro"
+            ? hydroAvailability
+            : undefined,
       });
       return [
         generator.name,
-        onPickSite
+        canPlanConnection
           ? generator.peakW <= generator.maxPeakW
           : availability.buildable &&
             (territoryAvailability?.buildable ?? true) &&
-            affordability[index] === "1",
+            (!!onPickSite || affordability[index] === "1"),
       ];
     }),
   );

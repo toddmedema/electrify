@@ -9,6 +9,7 @@ import {
   openFleet,
   openPane,
   selectTerritoryMapTile,
+  reviewBuildProject,
   setMapProjectCapacity,
 } from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
@@ -1211,17 +1212,7 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
   await expect(build.locator("#construction-capacity")).toContainText(
     peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
   );
-  await build
-    .getByRole("button", {
-      name: "Select site for Natural Gas Peaker",
-      exact: true,
-    })
-    .click();
-  const purchase = page.getByRole("dialog", { name: /^Natural Gas Peaker · / });
-  await territorialMap(page)
-    .locator('[data-project-site="owned"]')
-    .first()
-    .press("Enter");
+  const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
   await purchase.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);
