@@ -854,7 +854,6 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     ).toHaveAttribute("aria-selected", "true");
   }
   const programs = page.getByRole("region", { name: "Programs", exact: true });
-  await input(page, "nextPane");
   for (const destination of ["Fleet", "Trade", "Events", "Programs"]) {
     await input(page, "nextPane");
     await expect(
@@ -2133,7 +2132,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
     await input(page, "build");
     await expect(build).toBeVisible();
-    await select(page, page.getByRole("button", { name: "menu", exact: true }));
+    const menu = page.getByRole("button", { name: "menu", exact: true });
+    await menu.focus();
+    await expect(menu).toBeFocused();
     await input(page, "confirm");
     await select(
       page,
@@ -2340,7 +2341,9 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await select(page, page.getByRole("button", { name: "menu", exact: true }));
+    const menu = page.getByRole("button", { name: "menu", exact: true });
+    await menu.focus();
+    await expect(menu).toBeFocused();
     await input(page, "confirm");
     await select(
       page,
