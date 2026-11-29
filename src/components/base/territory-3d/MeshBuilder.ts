@@ -159,6 +159,28 @@ export class MeshBuilder {
     return this;
   }
 
+  /** Horizontal reach of geometry at or below `maxY`, ignoring towers and rotors. */
+  groundExtents(
+    maxY = 0.25,
+  ): { minX: number; maxX: number; minZ: number; maxZ: number } | undefined {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity,
+      found = false;
+    for (let i = 0; i < this.positions.length; i += 3) {
+      if (this.positions[i + 1] > maxY) continue;
+      found = true;
+      const x = this.positions[i],
+        z = this.positions[i + 2];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    return found ? { minX, maxX, minZ, maxZ } : undefined;
+  }
+
   build(): MapMesh {
     return {
       positions: new Float32Array(this.positions),

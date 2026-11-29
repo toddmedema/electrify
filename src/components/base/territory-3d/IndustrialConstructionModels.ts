@@ -1,6 +1,7 @@
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P } from "./Palette";
-import { base, facilityModel, gable, switchgear } from "./StructureMesh";
+import { facilityModel, feederPosts, gable } from "./StructureMesh";
+import { getStructureModel } from "./StructureModels";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -17,9 +18,6 @@ export function gasCombinedCycleConstruction(
   const body = new MeshBuilder();
   const small = size === "small",
     large = size === "large";
-  const width = small ? 0.46 : large ? 0.77 : 0.64,
-    depth = small ? 0.36 : large ? 0.51 : 0.4;
-  base(body, width, depth);
 
   const skidXs = small ? [-0.146] : large ? [-0.296, -0.183] : [-0.24],
     skidZ = small ? 0.014 : 0.026,
@@ -214,9 +212,16 @@ export function gasCombinedCycleConstruction(
       )
       .box([returnX, returnY, to], [0.04, 0.038, 0.01], P.timber);
   }
-  const switchgearZ = small ? 0.166 : 0.22;
-  body.box([0, 0.014, switchgearZ], [0.26, 0.028, 0.074], P.rock);
-  return facilityModel("gas", body, switchgear(body, switchgearZ));
+  const front = getStructureModel("gas-combined-cycle", [], size).terminals[3];
+  body.box([front[0] + 0.04, 0.02, front[2]], [0.04, 0.04, 0.04], P.timber);
+  return facilityModel(
+    "gas",
+    body,
+    feederPosts(
+      body,
+      getStructureModel("gas-combined-cycle", [], size).terminals,
+    ),
+  );
 }
 
 export function biomassConstruction(
@@ -254,12 +259,10 @@ export function biomassConstruction(
       stack: [0.266, 0.437],
     },
   }[size];
-  const [padWidth, padDepth] = layout.pad;
   const [hallX, hallZ, width, depth, eave, rise] = layout.hall;
   const [binX, binZ, binWidth, binDepth] = layout.bin;
   const [stackX, stackHeight] = layout.stack;
   const { radius } = layout;
-  base(body, padWidth, padDepth);
   body
     .box([binX, 0.046, binZ], [binWidth, 0.02, binDepth], P.rock)
     .cylinder([stackX, 0.036, -0.11], 0.034, 0.034, 0.016, P.rock, 8);
@@ -415,7 +418,9 @@ export function biomassConstruction(
   return facilityModel(
     "biomass",
     body,
-    stage === 3 ? switchgear(body, small ? 0.166 : 0.22) : [],
+    stage === 3
+      ? feederPosts(body, getStructureModel("biomass", [], size).terminals)
+      : [],
   );
 }
 
@@ -453,15 +458,7 @@ export function enhancedGeothermalConstruction(
       switchgear: 0.227,
     },
   } as const;
-  const {
-    pad,
-    wells,
-    rows,
-    mast,
-    hall,
-    roof,
-    switchgear: switchgearZ,
-  } = layout[size];
+  const { wells, rows, mast, hall, roof } = layout[size];
   const [injection, production] = wells;
   const [hallX, hallZ, hallWidth, hallDepth, hallTop] = hall;
   const drillZ = rows[rows.length - 1];
@@ -471,7 +468,6 @@ export function enhancedGeothermalConstruction(
   const trenchLength = drillZ - rows[0] + 0.13;
   const headerEnd = drillZ + 0.064;
 
-  base(body, pad[0], pad[1]);
   // The return trench remains visible between the paired fields until surfacing.
   if (stage < 3)
     body.box(
@@ -646,5 +642,12 @@ export function enhancedGeothermalConstruction(
       [0.008, 0.065, 0.044],
       P.steelShade,
     );
-  return facilityModel("geothermal", body, switchgear(body, switchgearZ));
+  return facilityModel(
+    "geothermal",
+    body,
+    feederPosts(
+      body,
+      getStructureModel("enhanced-geothermal", [], size).terminals,
+    ),
+  );
 }

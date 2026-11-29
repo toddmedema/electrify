@@ -38,7 +38,9 @@
 }
 
 .mapWeatherClouds {
-  background:
+  background-position: var(--map-weather-pan-x, 0px)
+    var(--map-weather-pan-y, 0px);
+  background-image:
     radial-gradient(
       ellipse at 26% 31%,
       color-mix(in srgb, var(--map-weather-cloud) 24%, transparent) 5%,
@@ -53,7 +55,17 @@
 }
 
 .mapWeatherRain {
+  --map-weather-local-x: calc(
+    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-rain-angle)) +
+      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-rain-angle))
+  );
+  --map-weather-local-y: calc(
+    var(--map-weather-pan-y, 0px) *
+      cos(var(--map-weather-rain-angle)) - var(--map-weather-pan-x, 0px) *
+      sin(var(--map-weather-rain-angle))
+  );
   rotate: var(--map-weather-rain-angle);
+  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
   background-image:
     radial-gradient(
       ellipse 0.9px 8px at 12px 20px,
@@ -75,7 +87,17 @@
 }
 
 .mapWeatherSnow {
+  --map-weather-local-x: calc(
+    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-snow-angle)) +
+      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-snow-angle))
+  );
+  --map-weather-local-y: calc(
+    var(--map-weather-pan-y, 0px) *
+      cos(var(--map-weather-snow-angle)) - var(--map-weather-pan-x, 0px) *
+      sin(var(--map-weather-snow-angle))
+  );
   rotate: var(--map-weather-snow-angle);
+  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
   background-image:
     radial-gradient(
       circle at 16px 23px,
@@ -106,7 +128,18 @@
 }
 
 .mapWeatherWind {
-  rotate: -12deg;
+  --map-weather-wind-angle: -12deg;
+  --map-weather-local-x: calc(
+    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-wind-angle)) +
+      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-wind-angle))
+  );
+  --map-weather-local-y: calc(
+    var(--map-weather-pan-y, 0px) *
+      cos(var(--map-weather-wind-angle)) - var(--map-weather-pan-x, 0px) *
+      sin(var(--map-weather-wind-angle))
+  );
+  rotate: var(--map-weather-wind-angle);
+  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
   background-image:
     radial-gradient(
       ellipse 33px 1px at 51px 39px,

@@ -9,11 +9,11 @@ import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P, rgb } from "./Palette";
 import {
   base,
+  edgeTerminals,
   facilityModel,
+  feederPosts,
   gable,
   model,
-  switchgear,
-  switchgearDepth,
   windows,
   type FacilityStructureKind,
 } from "./StructureMesh";
@@ -52,6 +52,23 @@ function effect(
   position?: Vec3,
 ): ModelPart {
   return { mesh, position, motion, hideWhenInactive: true, castsShadow: false };
+}
+
+/** Posts on the finished yard edge. Construction copies those positions. */
+function yardConnections(
+  mesh: MeshBuilder,
+  kind: FacilityStructureKind,
+  size: FacilitySize,
+  stage: FacilityConstructionStage | undefined,
+  y = 0.036,
+  bottom = 0,
+): readonly Vec3[] {
+  if (stage !== undefined && stage !== 3) return [];
+  const terminals =
+    stage === 3
+      ? getStructureModel(kind, [], size).terminals
+      : edgeTerminals(mesh, y);
+  return feederPosts(mesh, terminals, bottom);
 }
 
 type CityPane = [Vec3, Vec3, Vec3, Vec3];
@@ -274,7 +291,12 @@ function city(
     // The city-window shader reads the red channel as the pane's service threshold.
     glazing.quad(a, b, c, d, [(i + 0.5) / panes.length, 0, 0]);
   });
-  return model(key, body, switchgear(body, 0.27), [
+  // Growth adds lots without moving the conductors already landed on the opening edge.
+  const terminals = growth.length
+    ? getStructureModel(`city-${size}` as StructureKind).terminals
+    : feederPosts(body, edgeTerminals(body));
+  if (growth.length) feederPosts(body, terminals);
+  return model(key, body, terminals, [
     { mesh: glazing.build(), material: "city-window", castsShadow: false },
   ]);
 }
@@ -703,21 +725,13 @@ function onshoreWindConstruction(
   }
 
   // Park the exact completed rotor without starting its operating motion.
-  const rotor = getStructureModel("wind", [], size).parts.find(
-    (part) => part.motion === "rotor",
-  );
+  const finished = getStructureModel("wind", [], size);
+  const rotor = finished.parts.find((part) => part.motion === "rotor");
   if (rotor) body.merge(rotor.mesh, rotor.position, [0, 0, -Math.PI / 12]);
-
-  const gearZ = 0.12;
-  body.box([0, 0.01, gearZ], [0.24, 0.02, switchgearDepth], P.steelShade);
-  const terminals = switchgear(body, gearZ);
-  // Show the open service panel and its detached cover during wiring.
-  body.box([0, 0.063, gearZ + 0.032], [0.084, 0.05, 0.004], P.ink);
-  for (const x of [-0.022, 0.022])
-    body.box([x, 0.063, gearZ + 0.035], [0.012, 0.034, 0.006], P.timber);
-  body.box([0.165, 0.014, gearZ], [0.042, 0.028, 0.044], P.timber);
-  body.box([0.165, 0.032, gearZ], [0.061, 0.008, 0.048], P.steel);
-  return facilityModel("wind", body, terminals);
+  // One edge post is still open while the rest of the yard is landed.
+  const [, , , front] = finished.terminals;
+  body.box([front[0] + 0.04, 0.02, front[2]], [0.045, 0.04, 0.04], P.timber);
+  return facilityModel("wind", body, feederPosts(body, finished.terminals));
 }
 
 const windDesigns = {
@@ -822,14 +836,12 @@ function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
     [0, 0, 0.022],
     [Math.PI / 2, 0, 0],
   );
-  const terminals =
-    offshore && size === "small"
-      ? switchgear(body, (platform.depth - switchgearDepth) / 2 - 0.005, {
-          bottom: deck + offshoreDeckThickness / 2,
-          width: platform.width - 0.01,
-          height: 0.07,
-        })
-      : switchgear(body, offshore && size === "large" ? 0.169 : 0.12);
+  const deckTop = offshore ? deck + offshoreDeckThickness / 2 : deck;
+  const terminals = feederPosts(
+    body,
+    edgeTerminals(body, deckTop + 0.03),
+    deckTop,
+  );
   return facilityModel(kind, body, terminals, [
     {
       mesh: rotor.build(),
@@ -910,36 +922,15 @@ function offshoreWindConstruction(
     return facilityModel("offshore-wind", body, []);
   }
 
-  const installedRotor = getStructureModel(
-    "offshore-wind",
-    [],
-    size,
-  ).parts.find((part) => part.motion === "rotor")!;
+  const finished = getStructureModel("offshore-wind", [], size);
+  const installedRotor = finished.parts.find(
+    (part) => part.motion === "rotor",
+  )!;
   // Park the finished rotor as static construction geometry.
   body.merge(installedRotor.mesh, installedRotor.position, [0, 0, Math.PI / 8]);
   const landingZ =
-    size === "small"
-      ? (depth - switchgearDepth) / 2 - 0.005
-      : size === "large"
-        ? 0.169
-        : 0.12;
-  if (size === "medium") {
-    // Support the cabinet's overhang on a landing that meets the fitted deck.
-    body.box([0, deck, 0.1325], [0.252, offshoreDeckThickness, 0.045], P.steel);
-    for (const x of [-legX, legX])
-      body.beam(
-        [x * 1.2, legFootY + (deck - legFootY) / 3, legZ * 1.2],
-        [x, deck - offshoreDeckThickness / 2, 0.147],
-        0.011,
-        P.steelShade,
-      );
-  }
-  const cabinetBottom = size === "large" ? 0.075 : deckTop;
-  const terminals = switchgear(body, landingZ, {
-    bottom: cabinetBottom,
-    width: size === "small" ? width - 0.01 : 0.24,
-    height: size === "small" ? 0.07 : 0.02 + 0.09 - cabinetBottom,
-  });
+    size === "small" ? depth / 2 - 0.03 : size === "large" ? 0.145 : 0.1;
+  const terminals = feederPosts(body, finished.terminals, deckTop);
   const trayY = deckTop + 0.006;
   const trayX = Math.min(width * 0.34, 0.1);
   const trayStart = -depth * 0.4;
@@ -1169,9 +1160,7 @@ function airborne(
   return facilityModel(
     "airborne-wind",
     body,
-    stage === undefined || stage === 3
-      ? switchgear(body, size === "large" ? 0.168 : 0.14)
-      : [],
+    yardConnections(body, "airborne-wind", size, stage),
     [
       {
         mesh: wing.build(),
@@ -1258,11 +1247,6 @@ function gasConstruction(
     right = hallX + width / 2,
     back = hallZ - depth / 2,
     front = hallZ + depth / 2;
-  base(
-    body,
-    small ? 0.46 : large ? 0.77 : 0.64,
-    small ? 0.36 : large ? 0.51 : 0.4,
-  );
 
   if (stage < 3) body.box([hallX, 0.045, hallZ], [width, 0.018, depth], P.rock);
 
@@ -1396,9 +1380,12 @@ function gasConstruction(
       front + 0.004,
       small ? 0.17 : large ? 0.34 : 0.29,
     );
-    return facilityModel("gas", body, switchgear(body, small ? 0.166 : 0.22), [
-      glazing,
-    ]);
+    return facilityModel(
+      "gas",
+      body,
+      feederPosts(body, getStructureModel("gas", [], size).terminals),
+      [glazing],
+    );
   }
 
   return facilityModel("gas", body, []);
@@ -1412,21 +1399,12 @@ function thermal(
     moving: ModelPart[] = [];
   const small = size === "small",
     large = size === "large";
-  base(
-    body,
-    small ? 0.46 : large ? 0.77 : 0.64,
-    small ? 0.36 : large ? 0.51 : 0.4,
-  );
   const hallX = small ? 0.055 : large ? 0.105 : 0.075,
     hallZ = large ? -0.015 : 0.015,
     width = small ? 0.245 : large ? 0.47 : 0.4,
     depth = small ? 0.2 : large ? 0.33 : 0.28,
     eave = small ? 0.135 : large ? 0.228 : 0.18;
-  body.box(
-    [hallX, (eave + 0.03) / 2, hallZ],
-    [width, eave - 0.03, depth],
-    P.cream,
-  );
+  body.box([hallX, eave / 2, hallZ], [width, eave, depth], P.cream);
   gable(
     body,
     [hallX, eave, hallZ],
@@ -1500,7 +1478,7 @@ function thermal(
       ],
     }[size];
     for (const [tankX, z] of tanks) {
-      body.cylinder([tankX, 0.036, z], radius, radius, height, P.cream, 8);
+      body.cylinder([tankX, 0, z], radius, radius, height + 0.036, P.cream, 8);
       body.cylinder(
         [tankX, 0.036 + height, z],
         radius + 0.001,
@@ -1566,7 +1544,7 @@ function thermal(
       ],
     }[size];
     for (const [siloX, z, height] of silos) {
-      body.cylinder([siloX, 0.036, z], radius, radius, height, P.cream, 8);
+      body.cylinder([siloX, 0, z], radius, radius, height + 0.036, P.cream, 8);
       body.cylinder(
         [siloX, height + 0.036, z],
         radius + 0.005,
@@ -1607,7 +1585,7 @@ function thermal(
   return facilityModel(
     kind,
     body,
-    switchgear(body, small ? 0.166 : 0.22),
+    feederPosts(body, edgeTerminals(body)),
     moving,
   );
 }
@@ -1618,22 +1596,13 @@ function oilConstruction(
 ): MapModel {
   const body = new MeshBuilder();
   const small = size === "small",
-    large = size === "large",
-    switchgearZ = small ? 0.166 : 0.22;
+    large = size === "large";
   if (stage === 3) {
     const finished = thermal("oil", size);
     body.merge(finished.parts[0].mesh);
-    // An open service bay and hinged cover in front of the connected switchgear.
-    const face = switchgearZ + switchgearDepth / 2;
-    body
-      .box([0.043, 0.065, face + 0.002], [0.084, 0.064, 0.004], P.ink)
-      .box([0.106, 0.065, face + 0.024], [0.06, 0.066, 0.009], P.steelShade, [
-        0,
-        -Math.PI / 4,
-        0,
-      ]);
-    for (const x of [0.021, 0.043, 0.065])
-      body.box([x, 0.071, face + 0.007], [0.012, 0.032, 0.008], P.cream);
+    // A work stand still sits beside the front feeder while the joint is closed.
+    const front = finished.terminals[3];
+    body.box([front[0] + 0.04, 0.02, front[2]], [0.04, 0.04, 0.045], P.timber);
     return facilityModel(
       "oil",
       body,
@@ -1641,12 +1610,6 @@ function oilConstruction(
       finished.parts.filter(({ material }) => material === "facility-window"),
     );
   }
-
-  base(
-    body,
-    small ? 0.46 : large ? 0.77 : 0.64,
-    small ? 0.36 : large ? 0.51 : 0.4,
-  );
   const hallX = small ? 0.055 : large ? 0.105 : 0.075,
     hallZ = large ? -0.015 : 0.015,
     width = small ? 0.245 : large ? 0.47 : 0.4,
@@ -1801,11 +1764,6 @@ function gasSteam(
   const body = new MeshBuilder();
   const small = size === "small",
     large = size === "large";
-  base(
-    body,
-    small ? 0.48 : large ? 0.77 : 0.64,
-    small ? 0.36 : large ? 0.51 : 0.4,
-  );
 
   // The high boiler and its overhead steam pipe remain distinct from the lower turbine hall.
   const boilerX = small ? -0.111 : large ? -0.196 : -0.15,
@@ -1997,7 +1955,7 @@ function gasSteam(
   return facilityModel(
     "gas-steam",
     body,
-    stage === 2 ? [] : switchgear(body, small ? 0.17 : 0.22),
+    yardConnections(body, "gas-steam", size, stage),
     [
       windows(
         body,
@@ -2054,11 +2012,6 @@ function coalConstruction(
     hallWidth = small ? 0.245 : large ? 0.47 : 0.4,
     hallDepth = small ? 0.2 : large ? 0.33 : 0.28,
     eave = small ? 0.135 : large ? 0.228 : 0.18;
-  base(
-    body,
-    small ? 0.46 : large ? 0.77 : 0.64,
-    small ? 0.36 : large ? 0.51 : 0.4,
-  );
   body.box([hallX, 0.046, hallZ], [hallWidth, 0.02, hallDepth], P.rock);
   for (const [index, z] of piles.entries()) {
     body.box([bunkerX, 0.046, z], [bunkerWidth, 0.02, pileLength], P.rock);
@@ -2170,8 +2123,7 @@ function coalConstruction(
   }
 
   if (stage !== 3) return facilityModel("coal", body, []);
-  // The feeder cover is still on timber skids beside the test-ready switchgear.
-  const boardZ = small ? 0.166 : 0.22;
+  // The feeder cover is still on timber skids while the edge posts are landed.
   const coverX = small ? 0.184 : large ? 0.29 : 0.23,
     coverZ = small ? 0.148 : 0.181;
   for (const z of [coverZ - 0.014, coverZ + 0.014])
@@ -2184,7 +2136,12 @@ function coalConstruction(
     hallZ + hallDepth / 2 + 0.004,
     small ? 0.17 : large ? 0.34 : 0.29,
   );
-  return facilityModel("coal", body, switchgear(body, boardZ), [glazing]);
+  return facilityModel(
+    "coal",
+    body,
+    feederPosts(body, getStructureModel("coal", [], size).terminals),
+    [glazing],
+  );
 }
 
 function nuclear(
@@ -2225,8 +2182,6 @@ function nuclear(
     },
   } as const;
   const layout = site[size];
-  const [padWidth, padDepth] = layout.pad;
-  base(body, padWidth, padDepth);
 
   type ShellRing = readonly [height: number, radius: number];
   function openShell(
@@ -2500,10 +2455,12 @@ function nuclear(
   }
   const [windowY, windowZ, windowWidth] = layout.glazing;
   const glazing = windows(body, annexX, windowY, windowZ, windowWidth);
-  return facilityModel("nuclear", body, switchgear(body, layout.switchgear), [
-    glazing,
-    ...exhaust,
-  ]);
+  return facilityModel(
+    "nuclear",
+    body,
+    yardConnections(body, "nuclear", size, stage),
+    [glazing, ...exhaust],
+  );
 }
 
 function reservoir(
@@ -2527,262 +2484,158 @@ function hydro(
     flow = new MeshBuilder();
   const layout = {
     small: {
-      span: 0.22,
-      crest: 0.225,
-      bow: 0.085,
-      front: 0.09,
-      back: -0.183,
-      baseDepth: 0.36,
+      span: 0.28,
+      crest: 0.14,
+      bow: 0.05,
+      reach: 0.34,
+      house: [0.09, 0.078, 0.072],
     },
     medium: {
-      span: 0.32,
-      crest: 0.32,
-      bow: 0.15,
-      front: 0.12,
-      back: -0.242,
-      baseDepth: 0.45,
+      span: 0.34,
+      crest: 0.18,
+      bow: 0.065,
+      reach: 0.41,
+      house: [0.11, 0.092, 0.088],
     },
     large: {
-      span: 0.353,
-      crest: 0.385,
-      bow: 0.165,
-      front: 0.143,
-      back: -0.265,
-      baseDepth: 0.49,
+      span: 0.36,
+      crest: 0.21,
+      bow: 0.075,
+      reach: 0.41,
+      house: [0.1, 0.09, 0.095],
     },
   }[size];
-  const { span, crest, bow, front, back, baseDepth } = layout;
-  base(body, span * 2 + 0.06, baseDepth);
-
-  // The fill range runs from the basin floor to just below the crest.
-  const floor = 0.103 + (crest - 0.32) * 0.18;
-  const basinBack = back + 0.014;
-  const floorBack = back + 0.007;
-  const floorFront = front - 0.095;
-  const waterY = crest - 0.045;
-  const dryGrading = stage === 0 || stage === 1;
-  const bedY = stage === 0 ? 0.055 : stage === 1 ? 0.073 : floor;
-  const bedDepth = dryGrading ? 0.05 : 0.08;
-  body.box(
-    [0, bedY - bedDepth / 2, (floorBack + floorFront) / 2],
-    [span * 2 + 0.02, bedDepth, floorFront - floorBack],
-    stage === undefined ? P.steelShade : P.earth,
-  );
-  const backHeight = stage === 0 ? 0.082 : stage === 1 ? crest * 0.55 : crest;
-  body.box(
-    [0, (backHeight + 0.014) / 2, back],
-    [span * 2 + 0.05, backHeight - 0.03, 0.025],
-    P.steel,
-  );
-  const damFace = (x: number) => front - bow * (x / span) ** 2;
-  const panelCount = size === "large" ? 10 : size === "small" ? 6 : 8;
-  // Adjacent pours rise at different rates, using the final downstream face as a guide.
-  const pourHeight = (panel: number) =>
-    stage === 0
-      ? 0.088
-      : stage === 1
-        ? crest * (panel % 4 < 2 ? 0.66 : 0.47)
-        : crest;
-  const batter = (height: number) => 1 - (height - 0.035) / (crest - 0.035);
-  const faceAt = (z: number, height: number) => z + 0.07 * batter(height);
-  const backAt = (z: number, height: number) =>
-    z - 0.065 - 0.015 * batter(height);
-  for (let i = 0; i < panelCount; i++) {
-    const x = -span + (i * 2 * span) / panelCount;
-    const next = -span + ((i + 1) * 2 * span) / panelCount;
-    const a = damFace(x),
-      b = damFace(next),
-      height = pourHeight(i);
-    body
-      .quad(
-        [x, 0.035, a + 0.07],
-        [next, 0.035, b + 0.07],
-        [next, height, faceAt(b, height)],
-        [x, height, faceAt(a, height)],
-        i % 2 ? P.cream : P.steel,
-      )
-      .quad(
-        [x, height, faceAt(a, height)],
-        [next, height, faceAt(b, height)],
-        [next, height, backAt(b, height)],
-        [x, height, backAt(a, height)],
-        dryGrading ? P.rock : P.cream,
-      )
-      .quad(
-        [next, 0.035, b - 0.08],
-        [x, 0.035, a - 0.08],
-        [x, height, backAt(a, height)],
-        [next, height, backAt(b, height)],
-        P.steel,
-      );
-    if (i > 0 && pourHeight(i - 1) !== height) {
-      const previous = pourHeight(i - 1);
-      body.quad(
-        [x, previous, faceAt(a, previous)],
-        [x, height, faceAt(a, height)],
-        [x, height, backAt(a, height)],
-        [x, previous, backAt(a, previous)],
-        P.rockShade,
-      );
-    }
-    if (stage === undefined)
-      water.quad(
-        [x, waterY, basinBack],
-        [x, waterY, a - 0.067],
-        [next, waterY, b - 0.067],
-        [next, waterY, basinBack],
-        P.water,
-      );
-    if (!dryGrading)
-      body.beam(
-        [x, crest + 0.017, a - 0.012],
-        [next, crest + 0.017, b - 0.012],
-        0.01,
-        P.steelShade,
-      );
-  }
-  for (const x of [-span - 0.015, span + 0.015]) {
-    const frontAnchor = size === "small" ? 0.084 : 0.085;
-    const backAnchor = size === "small" ? -0.186 : back - 0.003;
-    const anchorHeight = dryGrading
-      ? Math.max(backHeight, pourHeight(x < 0 ? 0 : panelCount - 1))
-      : crest;
+  const { span, crest, bow, reach, house } = layout;
+  const [houseW, houseD, houseH] = house;
+  const poured = stage === undefined || stage >= 2;
+  const abutmentHeight =
+    stage === 0 ? crest * 0.38 : stage === 1 ? crest * 0.62 : crest * 0.78;
+  // Earth abutments carry the dam into both banks instead of leaving it in the channel.
+  for (const sign of [-1, 1]) {
+    const width = reach - span + 0.02;
     body.box(
-      [x, anchorHeight / 2 + 0.01, (frontAnchor + backAnchor) / 2],
-      [0.03, anchorHeight - 0.02, frontAnchor - backAnchor],
-      P.cream,
+      [(sign * (span + reach)) / 2, abutmentHeight / 2, 0.01],
+      [width, abutmentHeight, 0.26],
+      stage === 0 ? P.earth : P.rock,
     );
   }
-
-  // Separate discharge lanes follow the slope of the downstream dam face.
-  const spillways = size === "large" ? [-0.075, 0.095] : [0];
-  const chuteHalfWidth = size === "medium" ? 0.067 : 0.05;
-  for (const x of dryGrading ? [] : spillways) {
-    const topY = crest - 0.014,
-      bottomY = 0.055;
-    const topZ = damFace(x) + 0.004,
-      bottomZ = topZ + 0.075;
-    const crestHalfWidth = chuteHalfWidth * (0.052 / 0.067);
-    if (stage !== 2)
-      body.quad(
-        [x - chuteHalfWidth, bottomY, bottomZ],
-        [x + chuteHalfWidth, bottomY, bottomZ],
-        [x + crestHalfWidth, topY, topZ],
-        [x - crestHalfWidth, topY, topZ],
-        stage === 3 ? P.steelShade : P.deepWater,
-      );
-    for (const dx of [-chuteHalfWidth + 0.002, chuteHalfWidth - 0.002])
-      body.beam(
-        [x + dx, crest, topZ - 0.004],
-        [x + dx * 1.15, 0.046, bottomZ + 0.006],
-        0.011,
-        stage === 2 ? P.rockShade : P.cream,
-      );
-    if (stage === undefined)
-      for (const height of [0.065, 0.145, 0.215]) {
-        const y = bottomY + (height * (topY - bottomY)) / 0.251;
-        const z = topZ + ((topY - y) / (topY - bottomY)) * 0.075;
-        flow.box(
-          [x, y, z + 0.004],
-          [chuteHalfWidth * (0.087 / 0.067), 0.008, 0.008],
-          P.water,
-        );
-      }
-    if (size === "large" && stage !== 2)
-      body.box(
-        [x, topY + 0.021, topZ + 0.008],
-        [0.087, 0.025, 0.027],
-        P.steelShade,
-      );
-    if (stage === 3) {
-      // Temporary stoplogs close the dry lanes while the lift gates are tested.
-      const stoplogY = topY - 0.05;
-      const stoplogZ = topZ + (0.05 / (topY - bottomY)) * 0.075;
-      body.box(
-        [x, stoplogY, stoplogZ + 0.005],
-        [crestHalfWidth * 1.9, 0.034, 0.023],
-        P.timber,
-      );
-    }
-  }
-  const house = {
-    small: {
-      x: -0.151,
-      z: 0.118,
-      width: 0.121,
-      depth: 0.104,
-      height: 0.08,
-      windowWidth: 0.077,
-    },
-    medium: {
-      x: -0.22,
-      z: 0.145,
-      width: 0.17,
-      depth: 0.14,
-      height: 0.12,
-      windowWidth: 0.11,
-    },
-    large: {
-      x: -0.266,
-      z: 0.158,
-      width: 0.185,
-      depth: 0.149,
-      height: 0.15,
-      windowWidth: 0.122,
-    },
-  }[size];
-  if (dryGrading) {
-    body.box(
-      [house.x, 0.038, house.z],
-      [house.width + 0.016, 0.038, house.depth + 0.012],
-      P.rockShade,
-    );
-    if (stage === 1) {
-      const frameHeight = house.height * 0.76;
-      for (const z of [
-        house.z - house.depth * 0.41,
-        house.z + house.depth * 0.41,
-      ]) {
-        const halfSpan = house.width * 0.39;
-        for (const x of [house.x - halfSpan, house.x + halfSpan])
-          body.box(
-            [x, 0.05 + frameHeight / 2, z],
-            [0.022, frameHeight, 0.022],
-            P.steel,
-          );
-        body.box(
-          [house.x, 0.05 + frameHeight, z],
-          [halfSpan * 2 + 0.022, 0.018, 0.022],
-          P.steel,
-        );
-      }
-    }
+  if (stage === 0) {
+    body.box([0, 0.028, 0.02], [span * 1.6, 0.056, 0.036], P.timber);
     return facilityModel("hydro", body, []);
   }
-  body.box(
-    [house.x, 0.024 + house.height / 2, house.z],
-    [house.width, house.height, house.depth],
-    P.cream,
-  );
+
+  const panelCount = size === "large" ? 8 : 6;
+  const damHeight = stage === 1 ? crest * 0.52 : crest;
+  const faceZ = (x: number) => 0.02 + bow * (1 - (x / span) ** 2);
+  for (let i = 0; i < panelCount; i++) {
+    const x0 = -span + (i * 2 * span) / panelCount;
+    const x1 = -span + ((i + 1) * 2 * span) / panelCount;
+    const z0 = faceZ(x0);
+    const z1 = faceZ(x1);
+    const upstream = -0.04;
+    body
+      .quad(
+        [x0, 0.012, z0],
+        [x1, 0.012, z1],
+        [x1, damHeight, z1 - 0.012],
+        [x0, damHeight, z0 - 0.012],
+        i % 2 ? P.rock : P.steel,
+      )
+      .quad(
+        [x0, damHeight, z0 - 0.012],
+        [x1, damHeight, z1 - 0.012],
+        [x1, damHeight, upstream],
+        [x0, damHeight, upstream],
+        P.steel,
+      )
+      .quad(
+        [x1, 0.012, upstream],
+        [x0, 0.012, upstream],
+        [x0, damHeight, upstream],
+        [x1, damHeight, upstream],
+        P.rockShade,
+      );
+  }
+
+  const notch = size === "large" ? 0.07 : 0.05;
+  const spillTop = damHeight - 0.018;
+  const spillBottom = 0.018;
+  const spillZ0 = faceZ(0) + 0.004;
+  const spillZ1 = spillZ0 + 0.08;
+  if (poured) {
+    body.quad(
+      [-notch, spillBottom, spillZ1],
+      [notch, spillBottom, spillZ1],
+      [notch * 0.72, spillTop, spillZ0],
+      [-notch * 0.72, spillTop, spillZ0],
+      stage === 3 ? P.steelShade : P.deepWater,
+    );
+    if (stage === 3)
+      body.box(
+        [0, spillTop - 0.028, spillZ0 + 0.016],
+        [notch * 1.4, 0.026, 0.018],
+        P.timber,
+      );
+    if (stage === undefined)
+      for (const t of [0.25, 0.55, 0.82]) {
+        const y = spillBottom + (spillTop - spillBottom) * (1 - t);
+        const z = spillZ0 + (spillZ1 - spillZ0) * t;
+        flow.box([0, y, z], [notch * 0.85, 0.008, 0.012], P.water);
+      }
+  }
+
+  // The powerhouse sits on the right bank, beside the abutment, clear of the lake.
+  const houseX = (span + reach) / 2;
+  const houseZ = 0.11;
+  if (stage === 1) {
+    body.box([houseX, 0.02, houseZ], [houseW, 0.04, houseD], P.earth);
+    return facilityModel("hydro", body, []);
+  }
+  body.box([houseX, houseH / 2, houseZ], [houseW, houseH, houseD], P.cream);
+  if (stage === 2) {
+    body.box(
+      [houseX, houseH + 0.006, houseZ],
+      [houseW + 0.012, 0.012, houseD + 0.012],
+      P.steel,
+    );
+    return facilityModel("hydro", body, []);
+  }
   gable(
     body,
-    [house.x, 0.024 + house.height, house.z],
-    [house.width + 0.02, 0.025, house.depth + 0.015],
+    [houseX, houseH, houseZ],
+    [houseW + 0.016, 0.02, houseD + 0.014],
     P.steel,
   );
+  const penstockY = crest * 0.42;
+  for (const dx of [-0.028, 0.028])
+    body.beam(
+      [span * 0.42 + dx, penstockY, faceZ(span * 0.42) + 0.008],
+      [houseX - houseW / 2 + 0.004, houseH * 0.45, houseZ - houseD * 0.15],
+      0.012,
+      P.steel,
+      6,
+    );
   const glazing = windows(
     body,
-    house.x,
-    0.025 + house.height / 2,
-    house.z + house.depth / 2 + 0.003,
-    house.windowWidth,
+    houseX,
+    houseH * 0.55,
+    houseZ + houseD / 2 + 0.003,
+    houseW * 0.62,
   );
-  if (stage === 2) return facilityModel("hydro", body, [], [glazing]);
-  const terminals = switchgear(body, size === "small" ? 0.185 : 0.245);
+  const terminals = yardConnections(body, "hydro", size, stage);
   if (stage === 3) return facilityModel("hydro", body, terminals, [glazing]);
+
+  const waterY = 0.016;
+  water.quad(
+    [-span * 0.92, waterY, -0.22],
+    [-span * 0.92, waterY, -0.02],
+    [span * 0.92, waterY, -0.02],
+    [span * 0.92, waterY, -0.22],
+    P.water,
+  );
   return facilityModel("hydro", body, terminals, [
     glazing,
-    reservoir(water, [floor - 0.002 - waterY, 0.021]),
+    reservoir(water, [-0.01, 0.018]),
     effect(flow.build(), "flow"),
   ]);
 }
@@ -2836,7 +2689,7 @@ function geothermal(
     },
   } as const;
   const layout = site[size];
-  const [padWidth, padDepth] = layout.pad;
+  const [, padDepth] = layout.pad;
   const [hallCenter, hallDimensions] = layout.hall;
   const [roofBase, roofDimensions] = layout.roof;
   const [windowY, windowZ, windowWidth] = layout.glazing;
@@ -2854,7 +2707,6 @@ function geothermal(
         ];
   const pipeRadius = small ? 0.016 : large ? 0.022 : 0.019;
   const collarRadius = small ? 0.027 : 0.035;
-  base(body, padWidth, padDepth);
   if (stage === 0 || stage === 1) {
     const trenchX = small ? -0.079 : large ? -0.11 : -0.068;
     const trenchLength = padDepth * (stage === 0 ? 0.56 : 0.73);
@@ -2998,23 +2850,13 @@ function geothermal(
   }
   if (stage === 2) return facilityModel("geothermal", body, [], [glazing]);
   if (stage === 3) {
-    const accessFace = layout.switchgear + switchgearDepth / 2;
-    // The connected switchgear still has an open service bay and a swung cover.
-    body
-      .box([0.018, 0.064, accessFace + 0.003], [0.092, 0.059, 0.006], P.ink)
-      .box(
-        [0.086, 0.064, accessFace + 0.025],
-        [0.078, 0.061, 0.008],
-        P.steelShade,
-        [0, -Math.PI / 4, 0],
-      );
-    for (const x of [-0.009, 0.018, 0.045])
-      body.box([x, 0.066, accessFace + 0.008], [0.01, 0.034, 0.007], P.earth);
+    const front = getStructureModel("geothermal", [], size).terminals[3];
+    body.box([front[0] + 0.035, 0.02, front[2]], [0.04, 0.04, 0.04], P.timber);
   }
   return facilityModel(
     "geothermal",
     body,
-    switchgear(body, layout.switchgear),
+    yardConnections(body, "geothermal", size, stage),
     [glazing, ...exhaust],
   );
 }
@@ -3073,10 +2915,6 @@ function batteryConstruction(
   stage: FacilityConstructionStage,
 ): MapModel {
   const body = new MeshBuilder();
-  const gearZ = size === "small" ? 0.152 : 0.22;
-  if (size === "small") base(body, 0.35, 0.28);
-  else if (size === "large") base(body, 0.76, 0.49);
-  else base(body);
 
   const cabinets = batteryCabinets[size];
   const openBays = size === "large" ? 2 : 1;
@@ -3130,26 +2968,18 @@ function batteryConstruction(
 
   if (stage < 3) return facilityModel("battery", body, []);
 
-  const terminals = switchgear(body, gearZ);
-  // The busbars are fitted, but the service cover is propped open.
-  const face = gearZ + switchgearDepth / 2;
-  body.box([0, 0.065, face + 0.002], [0.157, 0.062, 0.006], P.ink);
-  for (const y of [0.052, 0.075])
-    body.box([0, y, face + 0.007], [0.12, 0.009, 0.009], P.cream);
-  body.box([0.085, 0.065, face + 0.022], [0.078, 0.064, 0.009], P.steelShade, [
-    0,
-    Math.PI / 6,
-    0,
-  ]);
-  return facilityModel("battery", body, terminals);
+  const front = getStructureModel("battery", [], size).terminals[3];
+  body.box([front[0] + 0.04, 0.02, front[2]], [0.04, 0.04, 0.04], P.timber);
+  return facilityModel(
+    "battery",
+    body,
+    feederPosts(body, getStructureModel("battery", [], size).terminals),
+  );
 }
 
 function storage(kind: "battery" | "iron-air", size: FacilitySize): MapModel {
   const body = new MeshBuilder(),
     flow = new MeshBuilder();
-  if (size === "small") base(body, kind === "battery" ? 0.35 : 0.41, 0.28);
-  else if (size === "large") base(body, 0.76, kind === "battery" ? 0.49 : 0.45);
-  else base(body);
 
   if (kind === "battery") {
     for (const cabinet of batteryCabinets[size])
@@ -3210,12 +3040,9 @@ function storage(kind: "battery" | "iron-air", size: FacilitySize): MapModel {
       }
     }
   }
-  return facilityModel(
-    kind,
-    body,
-    switchgear(body, size === "small" ? 0.152 : 0.22),
-    [effect(flow.build(), "flow")],
-  );
+  return facilityModel(kind, body, feederPosts(body, edgeTerminals(body)), [
+    effect(flow.build(), "flow"),
+  ]);
 }
 
 const ironAirLayouts = {
@@ -3257,9 +3084,6 @@ function ironAirConstruction(
   stage: FacilityConstructionStage,
 ): MapModel {
   const body = new MeshBuilder();
-  if (size === "small") base(body, 0.41, 0.28);
-  else if (size === "large") base(body, 0.76, 0.45);
-  else base(body);
 
   const small = size === "small";
   const fanRadius = small ? 0.044 : size === "medium" ? 0.055 : 0.079;
@@ -3418,7 +3242,9 @@ function ironAirConstruction(
   return facilityModel(
     "iron-air",
     body,
-    stage === 3 ? switchgear(body, small ? 0.152 : 0.22) : [],
+    stage === 3
+      ? feederPosts(body, getStructureModel("iron-air", [], size).terminals)
+      : [],
   );
 }
 
@@ -3481,7 +3307,6 @@ function pumpedHydro(
     },
   } as const;
   const site = layout[size];
-  base(body, site.base[0], site.base[1]);
   const basin = (
     [x, z, top, width, depth]: readonly [
       number,
@@ -3620,7 +3445,7 @@ function pumpedHydro(
     z + depth / 2 + 0.003,
     windowWidth,
   );
-  const terminals = switchgear(body, size === "small" ? 0.19 : 0.245);
+  const terminals = yardConnections(body, "pumped-hydro", size, stage);
   if (!upper || !lower)
     return facilityModel("pumped-hydro", body, terminals, [glazing]);
 

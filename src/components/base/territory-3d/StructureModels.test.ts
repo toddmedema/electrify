@@ -299,9 +299,14 @@ describe.each(variants)("$kind $size model", ({ kind, size }) => {
   it("connects conductors to drawn stationary terminal caps", () => {
     const model = getStructureModel(kind, [], size);
     const body = vertices(model.parts[0].mesh);
-    const solar = kind === "solar" || kind === "solar-hail-damaged";
-    const [minHeight, maxHeight] = solar ? [0, 0.06] : [0.1, Infinity];
-    expect(model.terminals).toHaveLength(solar ? 4 : 2);
+    const tower = kind === "tower";
+    const offshore = kind === "offshore-wind";
+    const [minHeight, maxHeight] = tower
+      ? [0.1, Infinity]
+      : offshore
+        ? [0.04, 0.25]
+        : [0, 0.12];
+    expect(model.terminals).toHaveLength(tower ? 2 : 4);
     for (const terminal of model.terminals) {
       expect(terminal[1]).toBeGreaterThan(minHeight);
       expect(terminal[1]).toBeLessThanOrEqual(maxHeight);
@@ -434,34 +439,22 @@ it.each(["wind", "offshore-wind"] as const)(
   },
 );
 
-it("rests the small offshore switchgear's full footprint on the deck", () => {
-  const [body] = getStructureModel("offshore-wind", [], "small").parts;
-  const topFaces = coloredVertices(body.mesh, PALETTE.steel, 1).map((point) =>
+it("lands offshore conductors on posts around the deck edge", () => {
+  const model = getStructureModel("offshore-wind", [], "small");
+  const [body] = model.parts;
+  const deckTop = coloredVertices(body.mesh, PALETTE.steel, 1).map((point) =>
     posed(body, point, 0),
   );
-  // The cabinet sits above the other horizontal steel surface, the deck.
-  const cabinetY = Math.max(...topFaces.map((point) => point[1]));
-  const cabinetTop = topFaces.filter((point) => point[1] === cabinetY);
-  const deckTop = topFaces.filter((point) => point[1] < cabinetY);
-  const cabinetBottom = coloredVertices(body.mesh, PALETTE.steel, -1)
-    .map((point) => posed(body, point, 0))
-    .filter(([x, , z]) =>
-      cabinetTop.some(([tx, , tz]) => tx === x && tz === z),
-    );
-  expect(cabinetBottom.length).toBeGreaterThan(0);
-
-  for (const axis of [2, 0] as const) {
-    const deckEdges = deckTop.map((point) => point[axis]);
-    const cabinetEdges = cabinetBottom.map((point) => point[axis]);
-    expect(Math.min(...cabinetEdges)).toBeGreaterThanOrEqual(
-      Math.min(...deckEdges),
-    );
-    expect(Math.max(...cabinetEdges)).toBeLessThanOrEqual(
-      Math.max(...deckEdges),
-    );
-  }
   const deckY = Math.max(...deckTop.map((point) => point[1]));
-  for (const [, y] of cabinetBottom) expect(y).toBeCloseTo(deckY, 6);
+  expect(model.terminals).toHaveLength(4);
+  expect(model.terminals.filter((terminal) => terminal[0] < 0)).toHaveLength(1);
+  expect(model.terminals.filter((terminal) => terminal[0] > 0)).toHaveLength(1);
+  expect(model.terminals.filter((terminal) => terminal[2] < 0)).toHaveLength(1);
+  expect(model.terminals.filter((terminal) => terminal[2] > 0)).toHaveLength(1);
+  for (const [, y] of model.terminals) {
+    expect(y).toBeGreaterThan(deckY);
+    expect(y).toBeLessThan(deckY + 0.06);
+  }
 });
 
 it("shares the same blade and hub geometry between land and offshore wind", () => {
@@ -565,45 +558,75 @@ it("builds three identical equally spaced tilted blue solar rows on grounded sup
   }
 });
 
-it("gives hydro raised reservoir water, a low downstream spillway, and a bowed thick crest", () => {
+it("sets a hydro dam into the banks, with lake-level water and a side powerhouse", () => {
   const { parts } = getStructureModel("hydro");
   const mesh = parts[0].mesh;
+  const points = vertices(mesh);
   const reservoir = coloredVertices(
     parts.find(({ material }) => material === "water")!.mesh,
     PALETTE.water,
   );
   const spillway = coloredVertices(mesh, PALETTE.deepWater);
-  expect(Math.min(...reservoir.map((v) => v[1]))).toBeGreaterThan(0.25);
-  expect(Math.min(...spillway.map((v) => v[1]))).toBeLessThan(0.08);
-  expect(Math.max(...spillway.map((v) => v[1]))).toBeGreaterThan(0.28);
+  const house = coloredVertices(mesh, PALETTE.cream).filter(
+    (point) => point[1] > 0.05,
+  );
   expect(
-    Math.min(...upperSurfaceNormals(mesh, PALETTE.deepWater)),
-  ).toBeGreaterThan(0.1);
-  const points = vertices(mesh),
-    crest: Vec3[] = [];
-  for (let i = 0; i < points.length; i += 3) {
-    const triangle = points.slice(i, i + 3);
-    // The crest is inside the two end anchors, whose top faces extend farther out.
-    if (
-      triangle.every(
-        ([x, y]) => Math.abs(y - 0.32) < 0.000001 && Math.abs(x) < 0.321,
-      )
-    )
-      crest.push(...triangle);
-  }
+    Math.max(...points.map((point) => Math.abs(point[0]))),
+  ).toBeGreaterThan(0.35);
+  expect(Math.max(...reservoir.map((point) => point[1]))).toBeLessThan(0.08);
+  expect(Math.max(...reservoir.map((point) => point[2]))).toBeLessThan(0);
+  expect(
+    house.reduce((sum, point) => sum + point[0], 0) / house.length,
+  ).toBeGreaterThan(0.2);
+  expect(Math.max(...house.map((point) => point[1]))).toBeLessThan(
+    Math.max(...points.map((point) => point[1])),
+  );
+  expect(Math.min(...spillway.map((point) => point[1]))).toBeLessThan(0.06);
+  expect(Math.max(...spillway.map((point) => point[1]))).toBeGreaterThan(0.1);
+  const crest = points.filter(
+    (point) => point[1] > 0.16 && Math.abs(point[0]) < 0.34,
+  );
   const centerFront = Math.max(
-    ...crest.filter((v) => Math.abs(v[0]) < 0.01).map((v) => v[2]),
+    ...crest
+      .filter((point) => Math.abs(point[0]) < 0.02)
+      .map((point) => point[2]),
   );
   const edgeFront = Math.max(
     ...crest
-      .filter((v) => Math.abs(Math.abs(v[0]) - 0.32) < 0.000001)
-      .map((v) => v[2]),
+      .filter((point) => Math.abs(point[0]) > 0.3)
+      .map((point) => point[2]),
   );
-  expect(centerFront - edgeFront).toBeGreaterThan(0.1);
-  expect(
-    crest.some((v) => Math.abs(v[0]) < 0.01 && v[2] < centerFront - 0.05),
-  ).toBe(true);
+  expect(centerFront).toBeGreaterThan(edgeFront);
 });
+
+function hasWideLowSlab(mesh: MapMesh, color: RGB) {
+  const points = vertices(mesh);
+  for (let index = 0; index < points.length; index += 3) {
+    const face = [points[index], points[index + 1], points[index + 2]];
+    const colored = face.every((_, vertex) =>
+      color.every(
+        (channel, axis) =>
+          Math.abs(mesh.colors[(index + vertex) * 3 + axis] - channel) <
+          0.000001,
+      ),
+    );
+    if (!colored || face.some((point) => point[1] > 0.05)) continue;
+    const span = (axis: 0 | 2) =>
+      Math.max(...face.map((point) => point[axis])) -
+      Math.min(...face.map((point) => point[axis]));
+    if (span(0) > 0.2 && span(2) > 0.12) return true;
+  }
+  return false;
+}
+
+it.each(["gas", "oil", "coal", "biomass", "nuclear", "geothermal"] as const)(
+  "keeps %s on its own foundations without a wide dark apron",
+  (kind) => {
+    expect(
+      hasWideLowSlab(getStructureModel(kind).parts[0].mesh, PALETTE.steelShade),
+    ).toBe(false);
+  },
+);
 
 it("authors facade glazing separately without turning panels, rotors or cabinets into windows", () => {
   const facades: readonly StructureKind[] = [
