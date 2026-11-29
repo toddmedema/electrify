@@ -701,6 +701,17 @@ function riverBasin(
         cap.map((p) => point(p)),
         PALETTE.grass,
       );
+    // The cut is a bank, so a low reservoir shows shore instead of a gap.
+    for (let i = 0; i < basin.length; i++) {
+      const a = basin[i];
+      const b = basin[(i + 1) % basin.length];
+      if (
+        Math.abs(a[1] - DAM_SHORE_Z) > 1e-4 ||
+        Math.abs(b[1] - DAM_SHORE_Z) > 1e-4
+      )
+        continue;
+      riverShelf(floor, a, b, bed(a), bed(b));
+    }
   }
   for (let i = 0; i < 6; i++) {
     const a = HEX[i],
@@ -711,18 +722,24 @@ function riverBasin(
     const frontMouth = damShore && a[1] > DAM_SHORE_Z && b[1] > DAM_SHORE_Z;
     if (ports & (1 << i) && !frontMouth) {
       const [wa, wb] = riverPort(a, b, !!(lakeEdges & (1 << i)));
-      const iwa = lerp(ia, ib, 0.06);
-      const iwb = lerp(ia, ib, 0.94);
+      const hold = (p: GroundPoint): GroundPoint =>
+        !damShore || p[1] <= DAM_SHORE_Z
+          ? p
+          : [p[0] * (DAM_SHORE_Z / p[1]), DAM_SHORE_Z];
+      const iwa = hold(lerp(ia, ib, 0.06));
+      const iwb = hold(lerp(ia, ib, 0.94));
+      const shoreA = hold(ia);
+      const shoreB = hold(ib);
       // Ease the arm into the bend while keeping the same approach at the seam.
       let previous: RiverSection = [a, wa, wb, b];
       for (const [distance, taper] of [
         [0.32, 0.13],
         [0.67, 0.53],
       ]) {
-        const landA = lerp(a, ia, distance);
-        const landB = lerp(b, ib, distance);
-        const midWa = lerp(wa, iwa, taper);
-        const midWb = lerp(wb, iwb, taper);
+        const landA = hold(lerp(a, ia, distance));
+        const landB = hold(lerp(b, ib, distance));
+        const midWa = hold(lerp(wa, iwa, taper));
+        const midWb = hold(lerp(wb, iwb, taper));
         const section: RiverSection = [
           landA,
           lerp(landA, landB, edgeFraction(midWa, landA, landB)),
@@ -732,10 +749,10 @@ function riverBasin(
         riverStrip(floor, water, previous, section);
         previous = section;
       }
-      riverStrip(floor, water, previous, [ia, iwa, iwb, ib]);
+      riverStrip(floor, water, previous, [shoreA, iwa, iwb, shoreB]);
       const [iwaBed, iwbBed] = riverBed(iwa, iwb);
-      riverShelf(floor, ia, iwa, bed(ia), bed(iwa));
-      riverShelf(floor, iwb, ib, bed(iwb), bed(ib));
+      riverShelf(floor, shoreA, iwa, bed(shoreA), bed(iwa));
+      riverShelf(floor, iwb, shoreB, bed(iwb), bed(shoreB));
       riverShelf(floor, iwa, iwa, bed(iwa), iwaBed);
       riverShelf(floor, iwb, iwb, bed(iwb), iwbBed);
     } else {

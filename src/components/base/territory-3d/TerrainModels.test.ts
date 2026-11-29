@@ -385,6 +385,26 @@ it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
     edgeWater(getTerrainModel("lake", { damShore: true, ports: [1] }), 1)
       .length,
   ).toBeGreaterThan(0);
+  const side = getTerrainModel("lake", { damShore: true, ports: [1] });
+  const offEdge = waterTriangles(side)
+    .flat()
+    .filter((point) =>
+      CORNERS.every((corner, edge) => {
+        const next = CORNERS[(edge + 1) % 6];
+        const distance =
+          (next[0] - corner[0]) * (point[2] - corner[2]) -
+          (next[2] - corner[2]) * (point[0] - corner[0]);
+        return Math.abs(distance) > 0.02;
+      }),
+    );
+  expect(offEdge.every((point) => point[2] <= 0.11)).toBe(true);
+  const cutBank = side.parts[0].mesh.positions;
+  expect(
+    Array.from(cutBank).some(
+      (value, index) =>
+        index % 3 === 1 && value < -0.01 && cutBank[index + 1] > 0,
+    ),
+  ).toBe(true);
 });
 
 it.each(["river", "lake"] as const)(
