@@ -115,6 +115,7 @@ jest.mock("./TerritoryHexMap", () => ({
           return (
             <button
               className="territoryTileTarget"
+              data-map-target={key}
               tabIndex={props.selected === key ? 0 : -1}
               key={key}
               aria-pressed={props.selected === key}
@@ -158,10 +159,7 @@ function show(game = ready(), width?: number, scale = 1) {
     onExpand: jest.fn(),
     onCancelRetrofit: jest.fn(),
   };
-  const memory = new Map<string, unknown>([
-    ["generators.size", wToSliderTick(30e6)],
-    ["storage.size", wToSliderTick(100e6)],
-  ]);
+  const memory = new Map<string, unknown>();
   const onAcquire = jest.fn();
   function Connected() {
     const state = useSelector((state: { game: GameType }) => state.game);
@@ -221,6 +219,7 @@ const inspect = (id: TerritoryTileId) =>
     screen.getByLabelText(`Inspect ${id}`, { selector: "button" }),
   );
 const surface = () => screen.getByRole("dialog");
+const catalogue = () => screen.getByRole("region", { name: "Build" });
 async function openProjectPlanner(button: HTMLElement) {
   fireEvent.click(button);
   // Let the mocked lazy import settle and flush the Suspense retry before reading the panel.
@@ -276,7 +275,32 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
 });
 
-it("focuses every explicit activation, including another tile with the same heading", () => {
+it("keeps a failed planner load in one closable panel and retries on the next opening", async () => {
+  mockProjectLoadFailure = true;
+  const { store } = show();
+  const cash = currentTick(store.getState().game)!.cash;
+  const build = screen.getByRole("button", { name: "Build" });
+  await openProjectPlanner(build);
+  const unavailable = screen.getByRole("region", {
+    name: "Project planner unavailable",
+  });
+  expect(unavailable).toBeVisible();
+  expect(screen.getByLabelText("Tile map")).toBeVisible();
+  fireEvent.keyDown(unavailable, { key: "Escape" });
+  expect(unavailable).not.toBeInTheDocument();
+  mockProjectLoadFailure = false;
+  await openProjectPlanner(build);
+  expect(
+    screen.getByLabelText("Select site for Wind", {
+      selector: "button",
+    }),
+  ).toBeEnabled();
+  expect(catalogue()).toBeVisible();
+  expect(currentTick(store.getState().game)!.cash).toBe(cash);
+  expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(0);
+});
+
+it("focuses every explicit activation, including another tile with the same heading", async () => {
   const game = ready();
   const sites = territoryTileViews(game).filter(
     ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
@@ -304,71 +328,67 @@ it("focuses every explicit activation, including another tile with the same head
   fireEvent.click(other);
   expect(heading).toHaveFocus();
   inspect(freeTile(game).id);
-  fireEvent.click(
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
-  const slider = within(surface()).getByRole("slider");
+  const slider = within(catalogue()).getByRole("slider");
   act(() => slider.focus());
   fireEvent.change(slider, { target: { value: 9 } });
   expect(slider).toHaveFocus();
 });
 
-it("opens the locked catalogue from the compact inspector and switches between generators and storage", () => {
+it("opens the shared catalogue from the compact inspector and switches between generators and storage", async () => {
   const game = ready();
-  const solar = GENERATORS(game, 30e6, [], []).find(
-    (item) => item.name === "Solar",
-  )!;
-  const tile = availableTerritoryTiles(game, solar, "champlain")[0];
+  const tile = freeTile(game);
   show(game);
   inspect(tile.id);
   expect(surface()).toHaveClass("tileWorkspaceInspector");
   expect(within(surface()).queryByRole("tab")).not.toBeInTheDocument();
   expect(
-    within(surface()).queryByRole("button", { name: "Close tile" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  ).toBeEnabled();
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
-  expect(surface()).toHaveClass("tileWorkspaceBuilding");
+  const build = within(catalogue());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(build.getByRole("tab", { name: "Generators" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   expect(
-    within(surface()).getByRole("tab", { name: "Generators" }),
-  ).toHaveAttribute("aria-selected", "true");
-  expect(
-    within(surface()).queryByRole("combobox", {
-      name: /Build destination|Build tile/,
-    }),
-  ).not.toBeInTheDocument();
-  expect(
-    within(surface()).getByRole("button", { name: "Review purchase of Solar" }),
+    build.getByRole("button", { name: "Select site for Solar" }),
   ).toBeEnabled();
-  fireEvent.click(within(surface()).getByRole("tab", { name: "Storage" }));
+  fireEvent.click(build.getByRole("tab", { name: "Storage" }));
+  expect(build.getByRole("tab", { name: "Storage" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(build.getByRole("slider")).toBeInTheDocument();
   expect(
-    within(surface()).getByRole("tab", { name: "Storage" }),
-  ).toHaveAttribute("aria-selected", "true");
-  expect(within(surface()).getByRole("slider")).toBeInTheDocument();
-  expect(
-    within(surface()).queryByRole("combobox", {
-      name: /Build destination|Build tile/,
-    }),
+    build.queryByRole("combobox", { name: /Build destination|Build tile/ }),
   ).not.toBeInTheDocument();
 });
 
-it("builds on the activated tile and replaces the catalogue with the shared facility controls", async () => {
+it("builds on the activated tile and shows the project in the shared facility controls", async () => {
   const game = ready();
   const tile = freeTile(game);
   const { store } = show(game);
   inspect(tile.id);
-  fireEvent.click(
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
   fireEvent.click(
-    within(surface()).getByRole("button", { name: "Review purchase of Wind" }),
+    within(catalogue()).getByRole("button", { name: "Select site for Wind" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
-  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  fireEvent.click(within(surface()).getByRole("button", { name: "Cash" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
   expect(
     store.getState().game.facilities.find((item) => item.tileId === tile.id),
   ).toMatchObject({ name: "Wind" });
+  inspect(tile.id);
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
   expect(
     within(surface()).getByRole("button", {
@@ -628,31 +648,6 @@ it("replaces tile inspection with a dock panel, without resurrecting the old ins
   expect(app.onInspect).toHaveBeenCalledTimes(2);
 });
 
-it("keeps a failed planner load in one closable panel and retries on the next opening", async () => {
-  mockProjectLoadFailure = true;
-  const { store } = show();
-  const cash = currentTick(store.getState().game)!.cash;
-  const build = screen.getByRole("button", { name: "Build" });
-  await openProjectPlanner(build);
-  expect(
-    screen.getByRole("heading", { name: "Project planner unavailable" }),
-  ).toBeVisible();
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(screen.getByLabelText("Tile map")).toBeVisible();
-  fireEvent.keyDown(surface(), { key: "Escape" });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  mockProjectLoadFailure = false;
-  await openProjectPlanner(build);
-  expect(
-    screen.getByLabelText("Select site for Wind", {
-      selector: "button",
-    }),
-  ).toBeEnabled();
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(currentTick(store.getState().game)!.cash).toBe(cash);
-  expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(0);
-});
-
 it.each([undefined, 1280])(
   "keeps the confirmed project locked when Build is activated during host Connect & build (%s)",
   async (width) => {
@@ -722,7 +717,7 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
   currentTick(game)!.cash = 0;
   const { store } = show(game);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pick = within(surface()).getByRole("button", {
+  const pick = within(catalogue()).getByRole("button", {
     name: "Select site for Offshore Wind",
   });
   expect(pick).toBeDisabled();
@@ -737,9 +732,12 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   const game = ready();
   const { store } = show(game, 1280);
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
-  fireEvent.click(screen.getByRole("button", { name: "Build" }));
-  expect(rail).toHaveFocus();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  expect(catalogue()).toBeVisible();
+  expect(rail).toBeVisible();
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
   const id = freeTile(game).id;
   inspect(id);
   expect(
@@ -842,7 +840,7 @@ it.each([
     ).not.toBeInTheDocument();
     await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
     expect(
-      within(surface()).getByRole("slider", { name: "Generator capacity" }),
+      within(catalogue()).getByRole("slider", { name: "Generator capacity" }),
     ).toBeInTheDocument();
   },
 );
@@ -915,7 +913,7 @@ it("keeps desktop upgrade editing out of the phone site review", async () => {
   show(game, 390);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
   fireEvent.click(
-    within(surface()).getByLabelText("Select site for Solar", {
+    within(catalogue()).getByLabelText("Select site for Solar", {
       selector: "button",
     }),
   );

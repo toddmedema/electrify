@@ -1,12 +1,20 @@
 import { StrictMode } from "react";
 import { configureStore } from "@reduxjs/toolkit";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import cardReducer, { initialCard, navigate } from "../../reducers/Card";
 import gameReducer from "../../reducers/Game";
+import uiReducer from "../../reducers/UI";
 import settingsReducer, { initialSettings } from "../../reducers/Settings";
-import type { SettingsType } from "../../Types";
+import type { GameType, SettingsType } from "../../Types";
 import { createGame } from "../../testing/Simulator";
 import { createMultiplayerTerritory } from "../../helpers/MultiplayerTerritory";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
@@ -16,14 +24,27 @@ import {
 } from "../../desktop/InputPresentation";
 import MapWorkspace from "./MapWorkspace";
 
+jest.mock("../../data/DataCenterCustomers", () => ({
+  ...jest.requireActual("../../data/DataCenterCustomers"),
+  initDataCenterCustomers: () => Promise.resolve(undefined),
+}));
 jest.mock("./GameAppBar", () => () => <div>Game status</div>);
+jest.mock("../views/TerritoryHexMap", () => () => <div>Tile map</div>);
 jest.mock("../views/FacilitiesContainer", () => {
-  const { useContext } = jest.requireActual("react");
-  const { MapWorkspacePanelContext } = jest.requireActual(
-    "./GameWorkspaceContext",
-  );
+  const { useSelector } = jest.requireActual("react-redux");
+  const TerritoryNetwork = jest.requireActual(
+    "../views/TerritoryNetwork",
+  ).default;
+  const facilityActions = {
+    onSell: jest.fn(),
+    onPause: jest.fn(),
+    onTogglePause: jest.fn(),
+    onRetrofit: jest.fn(),
+    onExpand: jest.fn(),
+    onCancelRetrofit: jest.fn(),
+  };
   return function MockFacilities({ territoryView }: { territoryView: string }) {
-    const catalogue = useContext(MapWorkspacePanelContext)?.buildCatalogue;
+    const game = useSelector((state: { game: GameType }) => state.game);
     return (
       <div
         data-testid={territoryView === "FACILITIES" ? "base-view" : undefined}
@@ -33,10 +54,8 @@ jest.mock("../views/FacilitiesContainer", () => {
           Facility notes
           <input aria-label="Facility notes" defaultValue="" />
         </label>
-        {territoryView === "FACILITIES" && catalogue && (
-          <button id="buildNav" onClick={catalogue.onOpen}>
-            Build
-          </button>
+        {territoryView === "FACILITIES" && (
+          <TerritoryNetwork game={game} facilityActions={facilityActions} />
         )}
       </div>
     );
@@ -50,12 +69,16 @@ jest.mock("../views/Programs", () => () => (
 ));
 jest.mock("../views/BuildFacilities", () => {
   const { useContext } = jest.requireActual("react");
-  const { useDispatch } = jest.requireActual("react-redux");
   const { GameBuildCompleteContext } = jest.requireActual(
     "./GameWorkspaceContext",
   );
-  return function MockBuildFacilities({ category }: { category: string }) {
-    const dispatch = useDispatch();
+  return function MockBuildFacilities({
+    category,
+    onCategoryChange,
+  }: {
+    category: string;
+    onCategoryChange: (category: string) => void;
+  }) {
     const complete = useContext(GameBuildCompleteContext);
     return (
       <>
@@ -65,12 +88,7 @@ jest.mock("../views/BuildFacilities", () => {
               key={name}
               role="tab"
               aria-selected={category === `BUILD_${name}`}
-              onClick={() =>
-                dispatch({
-                  type: "card/navigate",
-                  payload: { name: `BUILD_${name}`, replaceCurrentCard: true },
-                })
-              }
+              onClick={() => onCategoryChange(`BUILD_${name}`)}
             >
               {name === "GENERATORS" ? "Generators" : "Storage"}
             </button>
@@ -123,6 +141,7 @@ function setup(
     reducer: {
       card: cardReducer,
       settings: settingsReducer,
+      ui: uiReducer,
       game: () => game,
     },
     preloadedState: {
@@ -169,8 +188,8 @@ it.each([390, 1280])(
     await app.user.click(app.action("Fleet"));
     expect(screen.getByRole("region", { name: "Fleet" })).toBeVisible();
     await app.user.click(screen.getByRole("button", { name: /^Build$/ }));
+    await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
     const build = screen.getByRole("region", { name: "Build" });
-    await app.user.click(within(build).getByRole("tab", { name: "Storage" }));
     expect(within(build).getByRole("tab", { name: "Storage" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -178,43 +197,41 @@ it.each([390, 1280])(
     await app.user.click(
       within(build).getByRole("button", { name: "Finish purchase" }),
     );
-    expect(!!screen.queryByRole("region", { name: "Build" })).toBe(
-      width >= SIDE_TOOL_MIN_WIDTH,
-    );
+    expect(screen.queryByRole("region", { name: "Build" })).toBeNull();
+    await app.user.click(app.action("Build"));
+    expect(
+      await screen.findByRole("tab", { name: "Storage", selected: true }),
+    ).toBeVisible();
     expect(map).toBeVisible();
     expect(notes).toHaveValue("Keep the map state");
   },
 );
 
-it("keeps Fleet open beside the territorial multiplayer desktop Build catalogue", async () => {
+it("opens the shared Build catalogue from the territorial multiplayer desktop dock and restores focus", async () => {
   const app = setup(1280, {}, "multiplayer");
-  await app.user.click(app.action("Fleet"));
-  const fleet = screen.getByRole("region", { name: "Fleet" });
-  await app.user.click(screen.getByRole("button", { name: /^Build$/ }));
-  const build = screen.getByRole("region", { name: "Build" });
-  expect(build).toHaveAttribute("data-resizable", "true");
-  expect(fleet).toBeVisible();
+  const trigger = app.action("Build");
+  await app.user.click(trigger);
+  const build = await screen.findByRole("region", { name: "Build" });
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
   await app.user.click(
     within(build).getByRole("button", { name: "Close Build" }),
   );
   expect(build).not.toBeInTheDocument();
-  expect(fleet).toBeVisible();
-  expect(screen.getByRole("button", { name: /^Build$/ })).toHaveFocus();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(trigger).toHaveFocus();
 });
 
-it("keeps Fleet in front when controller input replaces the territorial Build window", async () => {
+it("keeps the shared Build catalogue available when controller input uses compact tools", async () => {
   const app = setup(1280, {}, "multiplayer");
-  await app.user.click(screen.getByRole("button", { name: /^Build$/ }));
+  await app.user.click(app.action("Build"));
+  await screen.findByRole("tab", { name: "Generators" });
+  act(() => updateInputPresentation({ active: true }));
+  expect(screen.getByRole("region", { name: "Build" })).toBeVisible();
   await app.user.click(app.action("Fleet"));
   const fleet = screen.getByRole("region", { name: "Fleet" });
-  await app.user.click(screen.getByRole("button", { name: /^Build$/ }));
-  expect(screen.getByRole("region", { name: "Build" })).toHaveAttribute(
-    "data-map-window-front",
-    "true",
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: "Build" })).toBeNull(),
   );
-  expect(app.store.getState().card.name).toBe("FLEET");
-  act(() => updateInputPresentation({ active: true }));
-  expect(screen.queryByRole("region", { name: "Build" })).toBeNull();
   expect(fleet).toBeVisible();
   expect(app.action("Fleet")).toHaveAttribute("aria-expanded", "true");
   await app.user.keyboard("{Escape}");
@@ -227,6 +244,8 @@ it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
   async (width) => {
     const app = setup(width, {}, true);
     const map = screen.getByTestId("base-view");
+    const openPanels = () =>
+      screen.queryAllByRole("region").filter((panel) => !map.contains(panel));
     const notes = within(map).getByRole("textbox", { name: "Facility notes" });
     fireEvent.change(notes, { target: { value: "Keep this map position" } });
     expect(map).toHaveAttribute("data-territory-view", "FACILITIES");
@@ -243,7 +262,7 @@ it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
     ]) {
       await app.user.click(app.action(name));
       const panel = screen.getByRole("region", { name });
-      expect(screen.getAllByRole("region")).toHaveLength(1);
+      expect(openPanels()).toHaveLength(1);
       expect(panel).toBeVisible();
       expect(map).toBeVisible();
       expect(map).toHaveAttribute("data-territory-view", "FACILITIES");
@@ -254,13 +273,13 @@ it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
       screen.getByRole("button", { name: "Close Scenario" }),
     );
     expect(app.store.getState().card.name).toBe("FACILITIES");
-    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(openPanels()).toHaveLength(0);
     expect(map).toBeVisible();
     expect(app.action("Scenario")).toHaveFocus();
     await app.user.click(app.action("Fleet"));
     await app.user.click(app.action("Fleet"));
     expect(app.store.getState().card.name).toBe("FACILITIES");
-    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(openPanels()).toHaveLength(0);
   },
 );
 
