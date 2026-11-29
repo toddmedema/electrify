@@ -916,15 +916,19 @@ export class MapRenderer {
       const shared = new Map<GpuMesh, Batch[]>();
       let hasOcean = false,
         hasLandBatch = false;
-      for (const name of Object.keys(grouped) as (keyof Passes)[])
-        this.passes[name] = Array.from(grouped[name], ([mesh, items]) => {
+      for (const name of Object.keys(grouped) as (keyof Passes)[]) {
+        const batches: Batch[] = [];
+        for (const [mesh, items] of grouped[name]) {
           const candidates = shared.get(mesh) ?? [];
           const existing = candidates.find(
             (batch) =>
               batch.items.length === items.length &&
               batch.items.every((item, index) => item === items[index]),
           );
-          if (existing) return existing;
+          if (existing) {
+            batches.push(existing);
+            continue;
+          }
           const data = new Float32Array(items.length * INSTANCE_FLOATS);
           for (let index = 0; index < items.length; index++)
             data.set(items[index].pose, index * INSTANCE_FLOATS);
@@ -946,8 +950,10 @@ export class MapRenderer {
           else hasLandBatch = true;
           candidates.push(batch);
           shared.set(mesh, candidates);
-          return batch;
-        });
+          batches.push(batch);
+        }
+        this.passes[name] = batches;
+      }
       if (
         !this.inlandOnly &&
         this.landProgram === undefined &&
