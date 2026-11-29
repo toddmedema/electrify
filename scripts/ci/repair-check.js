@@ -1,5 +1,10 @@
 const { execFileSync, spawnSync } = require("node:child_process");
-const { mkdirSync, mkdtempSync, readFileSync } = require("node:fs");
+const {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+} = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const {
@@ -34,6 +39,8 @@ const runners = {
     env: (dirs) => ({
       E2E_BUILD_DIR: dirs.web,
       ELECTRIFY_E2E_ALL_SPECS: "1",
+      // The production config still starts its own server on this port.
+      E2E_BASE_URL: `http://127.0.0.1:${process.env.E2E_PORT || "3100"}`,
     }),
   },
   controller: {
@@ -83,6 +90,7 @@ Repeat --suite, --gate and --case as needed. Select at least one affected check.
 Runners: ${Object.keys(runners).join(", ")}.`;
 
 function parseRepairArguments(args) {
+  if (args.length === 1 && args[0] === "--help") return { mode: "help" };
   const { values } = parseArgs({
     args,
     options: {
@@ -132,8 +140,15 @@ function parseRepairArguments(args) {
       ...cases.map(({ runner }) => runners[runner].build),
     ]),
   ];
-  parseCheckArguments(["--steps", gates.join(",")]);
-  return { ...values, suite, cases, gates };
+  const check = parseCheckArguments(["--steps", gates.join(",")]);
+  return {
+    ...values,
+    mode: "check",
+    needsPort: !!(values.full || cases.length || check.needsPort),
+    suite,
+    cases,
+    gates,
+  };
 }
 
 function reportedCases(suites) {
@@ -283,12 +298,39 @@ function runBrowserCase(wanted, directory) {
   requireFirstAttemptPass(JSON.parse(readFileSync(runReport, "utf8")), wanted);
 }
 
+function runJestSuites(suites, reports) {
+  const output = path.join(reports, "jest.json");
+  npm("test:once", [
+    "--runTestsByPath",
+    ...suites,
+    `--maxWorkers=${workerCount(process.env)}`,
+    "--json",
+    `--outputFile=${output}`,
+  ]);
+  const report = JSON.parse(readFileSync(output, "utf8"));
+  if (report.success !== true)
+    throw new Error(`Jest reported a failure in ${output}.`);
+  const passing = new Set(
+    report.testResults
+      .filter(
+        ({ status, assertionResults }) =>
+          status === "passed" &&
+          assertionResults.some((test) => test.status === "passed"),
+      )
+      .map(({ name }) => realpathSync(name)),
+  );
+  for (const suite of suites) {
+    if (!passing.has(realpathSync(suite)))
+      throw new Error(`Jest ran no passing tests in ${suite}. See ${output}.`);
+  }
+}
+
 function main(args) {
-  if (args.length === 1 && args[0] === "--help") {
+  const options = parseRepairArguments(args);
+  if (options.mode === "help") {
     print(usage);
     return;
   }
-  const options = parseRepairArguments(args);
   const { head, base } = cleanCandidate(options.base);
   try {
     git("merge-base", "--is-ancestor", base, head);
@@ -303,21 +345,17 @@ function main(args) {
   const checkArgs = options.full ? [] : ["--steps", options.gates.join(",")];
   if (options.resume) checkArgs.push("--resume");
   npm("check:ci", checkArgs, { ELECTRIFY_CHECK_SPLIT_BUILDS: "1" });
-  if (options.suite.length)
-    npm("test:once", [
-      "--runTestsByPath",
-      ...options.suite,
-      `--maxWorkers=${workerCount(process.env)}`,
-    ]);
-  if (options.simulation) npm("sim", ["--all"]);
-  if (options.cases.length) {
+  let reports;
+  if (options.suite.length || options.cases.length) {
     const root = path.resolve(".tmp");
     mkdirSync(root, { recursive: true });
-    const reports = mkdtempSync(path.join(root, "repair-"));
-    print(`Browser evidence written to ${reports}`);
-    for (const [index, wanted] of options.cases.entries())
-      runBrowserCase(wanted, path.join(reports, String(index + 1)));
+    reports = mkdtempSync(path.join(root, "repair-"));
+    print(`Focused check evidence written to ${reports}`);
   }
+  if (options.suite.length) runJestSuites(options.suite, reports);
+  if (options.simulation) npm("sim", ["--all"]);
+  for (const [index, wanted] of options.cases.entries())
+    runBrowserCase(wanted, path.join(reports, String(index + 1)));
   const current = cleanCandidate(options.base);
   if (current.head !== head || current.base !== base)
     throw new Error(

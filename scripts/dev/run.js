@@ -52,12 +52,17 @@ async function runCommand(command, args = [], options = {}) {
     env.PORT !== env.E2E_PORT
   )
     throw new Error("PORT and E2E_PORT must match when both are set");
-  const diagnostic =
+  const validation =
     command === "check"
-      ? require("../check").parseCheckArguments(args).mode !== "check"
-      : args.includes("--help") ||
-        args.includes("--report") ||
-        args.includes("--list");
+      ? require("../check").parseCheckArguments(args)
+      : command === "repair"
+        ? require("../ci/repair-check").parseRepairArguments(args)
+        : null;
+  const diagnostic = validation
+    ? validation.mode !== "check"
+    : args.includes("--help") ||
+      args.includes("--report") ||
+      args.includes("--list");
   const local = env.GITHUB_ACTIONS !== "true" && !diagnostic;
   const abort = new AbortController();
   let child, lease, portLease;
@@ -134,13 +139,7 @@ async function runCommand(command, args = [], options = {}) {
       }
       if (lease) env.ELECTRIFY_DEVELOPMENT_LEASE = lease.token;
       const needsPort =
-        descriptor.port &&
-        (command !== "check" ||
-          require("../check")
-            .selectSteps(args)
-            .some(({ id }) =>
-              ["browser", "multiplayer", "steam-input"].includes(id),
-            ));
+        descriptor.port && (!validation || validation.needsPort);
       if (needsPort && !lease?.inherited) {
         portLease = await reservePort(
           env.E2E_PORT || (command === "start" ? env.PORT : undefined),

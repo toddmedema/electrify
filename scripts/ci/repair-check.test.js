@@ -1,7 +1,13 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { configuredStep, steps } = require("../check");
@@ -215,7 +221,7 @@ test("browser evidence requires an actual first-attempt pass of the requested ca
   }
 });
 
-test("the repair CLI serves each case from the correct renderer after both builds", (t) => {
+function repairFixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), "electrify-repair-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const write = (name, contents) =>
@@ -241,6 +247,8 @@ test("the repair CLI serves each case from the correct renderer after both build
         build: "node witness.cjs build web",
         "desktop:build": "node witness.cjs build desktop",
         "test:e2e:ci": "node witness.cjs case web",
+        "test:e2e:production": "node witness.cjs case production",
+        "test:once": script("jest/bin/jest"),
         "test:steam-input": "node witness.cjs case desktop",
       },
     }),
@@ -250,18 +258,22 @@ test("the repair CLI serves each case from the correct renderer after both build
     `
     const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
     const assert = require("node:assert/strict");
-    const [mode, renderer, ...arguments] = process.argv.slice(2);
+    const [mode, renderer, ...args] = process.argv.slice(2);
     if (mode === "build") {
       const directory = process.env.BUILD_PATH || "build";
       mkdirSync(directory, { recursive: true });
       writeFileSync(directory + "/renderer", renderer);
     }
     if (mode === "case") {
-      const web = renderer === "web";
+      const web = renderer !== "desktop";
+      if (renderer === "production") {
+        assert.equal(process.env.ELECTRIFY_E2E_ALL_SPECS, "1");
+        assert.equal(process.env.E2E_BASE_URL, "http://127.0.0.1:43919");
+      }
       const directory = web ? process.env.E2E_BUILD_DIR : process.env.STEAM_INPUT_BUILD_DIR;
       const projectName = web ? "desktop-chromium" : "deck-800-light";
-      const discovery = arguments.includes("--list");
-      if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), renderer);
+      const discovery = args.includes("--list");
+      if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), web ? "web" : "desktop");
       writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({
         suites: [{ specs: [{ file: renderer + ".spec.ts", title: "opens", tests: [{
           projectName, status: "expected", expectedStatus: "passed",
@@ -271,6 +283,13 @@ test("the repair CLI serves each case from the correct renderer after both build
     }
   `,
   );
+  write(
+    "jest.config.cjs",
+    `module.exports = { testEnvironment: ${JSON.stringify(require.resolve("jest-environment-node"))} }`,
+  );
+  mkdirSync(path.join(root, "src"));
+  write("src/active.test.js", "test('runs', () => expect(true).toBe(true));");
+  write("src/skipped.test.js", "test.skip('skips', () => {});");
   git("init", "--quiet", "--template=");
   git("add", ".");
   git(
@@ -285,35 +304,38 @@ test("the repair CLI serves each case from the correct renderer after both build
     "-m",
     "base",
   );
-  const invoke = (base) =>
+  const invoke = (base, args) =>
     spawnSync(
       process.platform === "win32" ? "npm.cmd" : "npm",
-      [
-        "run",
-        "--silent",
-        "check:repair",
-        "--",
-        "--base",
-        base,
-        "--case",
-        "web:desktop-chromium:e2e/web.spec.ts:opens",
-        "--case",
-        "controller:deck-800-light:e2e/desktop.spec.ts:opens",
-      ],
+      ["run", "--silent", "check:repair", "--", "--base", base, ...args],
       {
         cwd: root,
         env: {
           ...process.env,
           GITHUB_ACTIONS: "true",
           ELECTRIFY_CHECK_SPLIT_BUILDS: "",
+          E2E_PORT: "43919",
+          E2E_BASE_URL: "http://127.0.0.1:43920",
         },
         encoding: "utf8",
         windowsHide: true,
         shell: process.platform === "win32",
       },
     );
-  const base = git("rev-parse", "HEAD");
-  const result = invoke(base);
+  return { git, invoke, base: git("rev-parse", "HEAD") };
+}
+
+test("the repair CLI serves each case from the correct renderer after both builds", (t) => {
+  const { git, invoke, base } = repairFixture(t);
+  const cases = [
+    "--case",
+    "web-all:desktop-chromium:e2e/production.spec.ts:opens",
+    "--case",
+    "web:desktop-chromium:e2e/web.spec.ts:opens",
+    "--case",
+    "controller:deck-800-light:e2e/desktop.spec.ts:opens",
+  ];
+  const result = invoke(base, cases);
   assert.equal(result.status, 0, result.stderr || result.error?.message);
   assert.match(result.stdout, /Repair checks passed/);
 
@@ -329,8 +351,34 @@ test("the repair CLI serves each case from the correct renderer after both build
     "-m",
     "advanced base",
   );
-  const stale = invoke(staleBase);
+  const stale = invoke(staleBase, cases);
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /does not include the PR base/);
   assert.doesNotMatch(stale.stdout, /check:prepush/);
+});
+
+test("the repair CLI needs actual passing Jest tests in each selected suite", (t) => {
+  const { invoke, base } = repairFixture(t);
+  const active = ["--suite", "src/active.test.js"];
+  const passed = invoke(base, active);
+  assert.equal(passed.status, 0, passed.stderr || passed.error?.message);
+
+  const skipped = invoke(base, [...active, "--suite", "src/skipped.test.js"]);
+  assert.equal(skipped.status, 1, skipped.stderr);
+  assert.match(skipped.stderr, /no passing tests in src\/skipped\.test\.js/i);
+  assert.doesNotMatch(skipped.stdout, /Repair checks passed/);
+  const directory = /^Focused check evidence written to (.+)$/m.exec(
+    skipped.stdout,
+  )?.[1];
+  assert(directory, skipped.stdout);
+  const evidence = JSON.parse(
+    readFileSync(path.join(directory, "jest.json"), "utf8"),
+  );
+  assert.equal(
+    evidence.success,
+    true,
+    "Jest itself accepted the skipped suite",
+  );
+  assert.equal(evidence.numPassedTests, 1);
+  assert.equal(evidence.numPendingTests, 1);
 });

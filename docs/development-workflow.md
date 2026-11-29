@@ -127,9 +127,10 @@ use the Markdown checks in [AGENTS.md](../AGENTS.md#start-here).
   tests stay in hosted CI.
 
 For each explicit browser case, the command verifies the selection before launching it and
-requires an actual first-attempt pass. It retains the selection, results and failure artifacts
-in the printed `.tmp/repair-*` directory. Record the candidate, base, commands and outcome in
-the PR, including any hosted-only checks. Hosted CI runs the full suite after the repair push.
+requires an actual first-attempt pass. Each explicit Jest suite needs at least one passing test.
+The printed `.tmp/repair-*` directory holds the focused results and browser artifacts. Record
+the candidate, base, commands and outcome in the PR, including any hosted-only checks.
+Hosted CI runs the full suite after the repair push.
 
 ### Validation evidence
 

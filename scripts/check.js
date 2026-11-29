@@ -135,7 +135,14 @@ function parseCheckArguments(argv) {
       json: argv.includes("--json"),
     };
   }
-  return { mode: "check", selected: selectSteps(argv) };
+  const selected = selectSteps(argv);
+  return {
+    mode: "check",
+    selected,
+    needsPort: selected.some(({ id }) =>
+      ["browser", "multiplayer", "steam-input"].includes(id),
+    ),
+  };
 }
 
 // The default check omits CI-only gates; --ci runs every gate, and --steps may name any gate.
