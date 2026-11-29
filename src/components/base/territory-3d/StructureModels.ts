@@ -2531,7 +2531,7 @@ function hydro(
   const layout = {
     small: {
       span: 0.28,
-      crest: 0.14,
+      crest: 0.075,
       bow: 0.05,
       reach: 0.34,
       house: [0.09, 0.078, 0.072],
@@ -2539,7 +2539,7 @@ function hydro(
     },
     medium: {
       span: 0.34,
-      crest: 0.18,
+      crest: 0.09,
       bow: 0.065,
       reach: 0.41,
       house: [0.11, 0.092, 0.088],
@@ -2547,7 +2547,7 @@ function hydro(
     },
     large: {
       span: 0.36,
-      crest: 0.21,
+      crest: 0.1,
       bow: 0.075,
       reach: 0.41,
       house: [0.1, 0.09, 0.095],
