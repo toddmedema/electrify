@@ -36,12 +36,12 @@ async function setTutorialRate(page: Page, value: string) {
   await rate.fill(value);
 }
 
-async function startMission(page: Page, id: number) {
-  await startTutorialMission(
-    page,
-    id,
-    test.info().project.use.hasTouch ? "dark" : "light",
-  );
+async function startMission(
+  page: Page,
+  id: number,
+  theme: "light" | "dark" = test.info().project.use.hasTouch ? "dark" : "light",
+) {
+  await startTutorialMission(page, id, theme);
   await expect(
     tutorialMap(page).locator("canvas.territory3DCanvas"),
   ).toHaveAttribute("data-renderer", "ready");
@@ -117,62 +117,82 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await complete(page);
 });
 
-test("Mission 3 · move Coal above storage and cover the daily peak with a battery", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await startMission(page, 2);
-  const touch = await page.evaluate(
-    () => matchMedia("(pointer: coarse)").matches,
-  );
-  // Activate desktop controls by keyboard so the paused setup needs fewer renderer frames.
-  const activate = (button: Locator) =>
-    touch ? button.click() : button.press("Enter");
-  const openMap = tutorialMap(page);
-  await goal(page, "Build a battery");
-  await buildTutorialProject(page, "Lithium Battery", {
-    storage: true,
-    openMap,
-    paymentCue: "visible",
-  });
-  await activate(gameAction(page, "Fleet"));
-  await goal(page, "Find Pumped Hydro’s charge level");
-  await activate(nextButton(page));
-  await goal(page, "Move Coal above Pumped Hydro");
-  if (touch) {
-    await dragCoalAbovePumpedHydro(page);
-  } else {
-    const handle = page.getByRole("button", {
-      name: "Reorder Coal",
-      exact: true,
+for (const theme of ["light", "dark"] as const) {
+  test(`Mission 3 · move Coal above storage and cover the daily peak with a battery in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await startMission(page, 2, theme);
+    const touch = await page.evaluate(
+      () => matchMedia("(pointer: coarse)").matches,
+    );
+    // Activate desktop controls by keyboard so the paused setup needs fewer renderer frames.
+    const activate = (button: Locator) =>
+      touch ? button.click() : button.press("Enter");
+    const openMap = tutorialMap(page);
+    await goal(page, "Build a battery");
+    await buildTutorialProject(page, "Lithium Battery", {
+      storage: true,
+      openMap,
+      paymentCue: "visible",
     });
-    await handle.press("Space");
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("Space");
-  }
-  await expect(hud(page)).toContainText(
-    /resets your grid to a single coal plant/i,
-  );
-  await reviewScreenshot(hud(page), {
-    path: test.info().outputPath("tutorial-storage-reset.png"),
-    animations: "disabled",
-    scale: "css",
+    await activate(gameAction(page, "Fleet"));
+    await goal(page, "Find Pumped Hydro’s charge level");
+    await activate(nextButton(page));
+    await goal(page, "Move Coal above Pumped Hydro");
+    if (touch) {
+      await dragCoalAbovePumpedHydro(page);
+    } else {
+      const handle = page.getByRole("button", {
+        name: "Reorder Coal",
+        exact: true,
+      });
+      await handle.press("Space");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("Space");
+    }
+    await expect(hud(page)).toContainText(
+      /resets your grid to a single coal plant/i,
+    );
+    await reviewScreenshot(hud(page), {
+      path: test.info().outputPath("tutorial-storage-reset.png"),
+      animations: "disabled",
+      scale: "css",
+    });
+    await activate(nextButton(page, "Start final challenge"));
+    await goal(page, "Cover peak demand with storage");
+    await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
+    await buildTutorialProject(page, "Lithium Battery", {
+      storage: true,
+      size: "19",
+      openMap,
+      paymentCue: "absent",
+    });
+    const fast = page.getByRole("button", { name: "fast speed", exact: true });
+    if (touch) await fast.click();
+    else await page.keyboard.press("3");
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await complete(page);
   });
-  await activate(nextButton(page, "Start final challenge"));
-  await goal(page, "Cover peak demand with storage");
-  await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
-  await buildTutorialProject(page, "Lithium Battery", {
-    storage: true,
-    size: "19",
-    openMap,
-    paymentCue: "absent",
+
+  test(`Mission 3 · review a battery quote on a short phone in ${theme}`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name !== "mobile-360px",
+      "Exercises the minimum-width phone with a short map.",
+    );
+    await page.setViewportSize({ width: 360, height: 500 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await startMission(page, 2, theme);
+    await goal(page, "Build a battery");
+    await buildTutorialProject(page, "Lithium Battery", {
+      storage: true,
+      paymentCue: "visible",
+    });
+    await goal(page, "Open Fleet to see how storage works");
   });
-  const fast = page.getByRole("button", { name: "fast speed", exact: true });
-  if (touch) await fast.click();
-  else await page.keyboard.press("3");
-  await expect(fast).toHaveAttribute("aria-pressed", "true");
-  await complete(page);
-});
+}
 
 test("Mission 4 · use Insights and Programs to earn profit", async ({
   page,

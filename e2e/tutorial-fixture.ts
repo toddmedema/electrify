@@ -147,8 +147,30 @@ export async function buildTutorialProject(
     });
     for (const payment of await payments.all()) {
       await expect(payment).toBeInViewport({ ratio: 1 });
+      expect((await payment.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(payment).toHaveClass(/\btutorialTarget\b/);
     }
+    const project = map.locator(".tileWorkspaceProject");
+    const online = project.getByText("Estimated online", { exact: true });
+    await online.scrollIntoViewIfNeeded();
+    await expect(online).toBeInViewport({ ratio: 1 });
+    const geometry = await project.evaluate((element) => {
+      const panel = element.getBoundingClientRect();
+      const map = element.closest(".territoryNetwork")!.getBoundingClientRect();
+      const dock = document
+        .querySelector("#navfooter")!
+        .getBoundingClientRect();
+      return {
+        aboveMap: panel.top < map.top,
+        belowDock: panel.bottom > Math.min(map.bottom, dock.top),
+        outsideWidth: panel.left < 0 || panel.right > innerWidth,
+      };
+    });
+    expect(geometry).toEqual({
+      aboveMap: false,
+      belowDock: false,
+      outsideWidth: false,
+    });
     await expect(
       page.locator(".tutorialTargetRing:visible").first(),
     ).toBeVisible();
