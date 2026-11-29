@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import {
   openMapProjectCatalogue,
   returnToTerritoryMap,
+  selectTerritoryMapTile,
   setMapProjectCapacity,
 } from "./layout";
 import { currentTick } from "../src/helpers/GameSelectors";
+import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
@@ -28,6 +30,81 @@ async function startMap(page: Page, theme: "light" | "dark") {
   ).toHaveAttribute("data-save-state", "saved");
   return network;
 }
+
+test("gameplay shortcuts leave the build surface quiet until keyboard navigation", async ({
+  page,
+}, info) => {
+  const desktop = page.viewportSize()!.width >= 1024;
+  const map = await startMap(page, "dark");
+  const rail = map.getByRole("complementary", { name: "Build facilities" });
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  const anchor = desktop
+    ? rail
+    : map.getByRole("heading", { name: "Build", exact: true });
+
+  const openBuild = async () => {
+    if (desktop) {
+      await pause.click();
+      await selectTerritoryMapTile(
+        page,
+        getTerritoryTile("champlain:site-13")!,
+      );
+    } else {
+      const build = page
+        .getByRole("navigation", { name: "Game actions" })
+        .getByRole("button", { name: "Build", exact: true });
+      if (info.project.use.hasTouch) await build.tap();
+      else await build.click();
+    }
+    await expect(anchor).toBeFocused();
+  };
+  await openBuild();
+
+  await page.keyboard.press("2");
+  await expect(pause).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await expect(anchor).toBeFocused();
+  await expect(anchor).toHaveCSS("outline-style", "none");
+  await reviewScreenshot(desktop ? rail : page, {
+    path: info.outputPath("gameplay-build-focus.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+
+  await page.keyboard.press("Tab");
+  const firstControl = desktop
+    ? rail.getByRole("button", { name: /^Power:/ })
+    : map.getByRole("button", { name: "Close Build", exact: true });
+  await expect(firstControl).toBeFocused();
+  await expect(firstControl).toHaveCSS("outline-style", "solid");
+  if (desktop) {
+    await expect(
+      rail.getByRole("slider", { name: "Generator capacity", exact: true }),
+    ).toBeVisible();
+  }
+  await page.keyboard.press("Tab");
+  await expect(firstControl).not.toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(firstControl).toBeFocused();
+  await expect(firstControl).toHaveCSS("outline-style", "solid");
+  await reviewScreenshot(desktop ? rail : page, {
+    path: info.outputPath("keyboard-build-focus.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+
+  if (!desktop) {
+    if (info.project.use.hasTouch) await firstControl.tap();
+    else await firstControl.click();
+    await expect(anchor).toHaveCount(0);
+  }
+  await openBuild();
+  await page.keyboard.press("2");
+  await expect(pause).toHaveAttribute("aria-pressed", "false");
+  await expect(anchor).toBeFocused();
+  await expect(anchor).toHaveCSS("outline-style", "none");
+});
 
 test("wheeling over Power or Energy steps its size in both axes", async ({
   page,
@@ -74,6 +151,35 @@ test("wheeling over Power or Energy steps its size in both axes", async ({
   await reviewScreenshot(page, {
     path: info.outputPath("map-build-sizing.png"),
   });
+});
+
+test("Escape restores visible focus after pointer-opening Power or Energy sizing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Uses the desktop rail");
+  const network = await startMap(page, "dark");
+  const rail = network.getByRole("complementary", { name: "Build facilities" });
+
+  for (const label of ["Power", "Energy"]) {
+    const trigger = rail.getByRole("button", {
+      name: new RegExp(`^${label}:`),
+    });
+    const sizing = rail.getByRole("region", { name: `${label} sizing` });
+    await trigger.click();
+    await page.mouse.move(0, 0);
+    await expect(sizing.getByRole("slider")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sizing).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-style", "solid");
+
+    await page.keyboard.press("Enter");
+    await expect(sizing.getByRole("slider")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sizing).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("outline-style", "solid");
+  }
 });
 
 test("dragging a facility selects a compatible site and waits for confirmation", async ({

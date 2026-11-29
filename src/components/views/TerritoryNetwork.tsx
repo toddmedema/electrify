@@ -19,6 +19,7 @@ import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
 import { tutorialActionsForGame } from "../../reducers/Tutorial";
 import DesktopBuildRail from "../base/DesktopBuildRail";
+import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import {
   landTransferredCustomers,
   unavailableTileConnectionReason,
@@ -108,7 +109,11 @@ import {
   useTerritoryTilePurchases,
 } from "../base/TerritoryTilePurchases";
 
-function ProjectBuildUnavailable({ onClose }: { onClose: () => void }) {
+function ProjectBuildUnavailable({
+  onClose,
+}: {
+  onClose: (dismissedBy?: KeyboardEvent) => void;
+}) {
   return (
     <MapProjectPanel
       catalogue
@@ -466,16 +471,19 @@ function TileNetwork(props: Props) {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
   const projectVisible = planning && (!panel?.open || projectPending);
-  const closeProject = React.useCallback(() => {
-    if (projectBusy.current) return;
-    close();
-    const trigger = projectOpenedFromRail.current
-      ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
-      : map.current
-          ?.closest(".gameWorkspace")
-          ?.querySelector<HTMLElement>("#buildNav");
-    trigger?.focus({ preventScroll: true });
-  }, [close]);
+  const closeProject = React.useCallback(
+    (dismissedBy?: KeyboardEvent) => {
+      if (projectBusy.current) return;
+      close();
+      const trigger = projectOpenedFromRail.current
+        ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
+        : map.current
+            ?.closest(".gameWorkspace")
+            ?.querySelector<HTMLElement>("#buildNav");
+      restoreToolTriggerFocus(trigger ?? null, dismissedBy);
+    },
+    [close],
+  );
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;
     showProject(closeProject);

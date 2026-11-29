@@ -1,7 +1,19 @@
 import type { Locator } from "@playwright/test";
 import { openMapProjectCatalogue, setMapProjectCapacity } from "./layout";
 import { TUTORIALS } from "../src/data/Scenarios";
+import { emptyRecord, mergeRecords } from "../src/achievements/Progress";
 import { expect, type Page } from "./fixtures";
+
+export function tutorialJournal(tutorials: number[]) {
+  return {
+    key: "electrify-achievements-v1",
+    value: JSON.stringify({
+      version: 1,
+      guest: mergeRecords({ ...emptyRecord(), tutorials }),
+      accounts: {},
+    }),
+  };
+}
 
 export async function startTutorialMission(
   page: Page,
@@ -10,21 +22,12 @@ export async function startTutorialMission(
 ) {
   const ids = TUTORIALS.map((mission) => mission.id);
   await page.addInitScript(
-    ({ completed, theme }) => {
+    ({ journal, theme }) => {
       localStorage.setItem("audioEnabled", "false");
       if (theme) localStorage.setItem("theme", theme);
-      localStorage.setItem(
-        "plays",
-        JSON.stringify({
-          plays: completed.map((scenarioId) => ({
-            scenarioId,
-            timesPlayed: 1,
-            date: "2026-11-26",
-          })),
-        }),
-      );
+      localStorage.setItem(journal.key, journal.value);
     },
-    { completed: ids.slice(0, ids.indexOf(id)), theme },
+    { journal: tutorialJournal(ids.slice(0, ids.indexOf(id))), theme },
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
@@ -38,7 +41,10 @@ export const tutorialCoal = (page: Page) =>
   tutorialMap(page).locator('[data-map-facility="Coal"][data-owned="true"]');
 
 export async function openTutorialFleet(page: Page) {
-  await tutorialCoal(page).click();
+  const coal = tutorialCoal(page);
+  // The map can accept input before loading has enabled the tutorial objective.
+  await expect(coal).toHaveClass(/tutorialTarget/);
+  await coal.click();
   await expect(
     page.getByRole("dialog", { name: "Coal", exact: true }),
   ).toBeVisible();

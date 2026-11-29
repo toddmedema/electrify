@@ -133,6 +133,9 @@ test("Escape closes the site picker and dismisses catalogue help before closing 
   await page.keyboard.press("Escape");
   await expect(purchase).toHaveCount(0);
   await expect(catalog).toHaveCount(0);
+  const build = page.getByRole("button", { name: "Build", exact: true });
+  await expect(build).toBeFocused();
+  await expect(build).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("g");
   await expect(catalog).toBeVisible();
 

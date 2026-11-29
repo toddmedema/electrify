@@ -9,6 +9,7 @@ import {
 } from "./layout";
 import { selectManualText } from "./manual-selection";
 import { reviewScreenshot } from "./review-screenshot";
+import { tutorialJournal } from "./tutorial-fixture";
 
 async function clickValue(region: Locator, value: Locator) {
   await value.scrollIntoViewIfNeeded();
@@ -330,20 +331,14 @@ test("reading help preserves the current tutorial objective", async ({
   page,
 }) => {
   // Mission 4, since Missions 1-3 keep the navigation to Insights hidden while they teach
-  await page.addInitScript(() => {
-    localStorage.clear();
-    localStorage.setItem("audioEnabled", "false");
-    localStorage.setItem(
-      "plays",
-      JSON.stringify({
-        plays: [0, 1, 2].map((scenarioId) => ({
-          scenarioId,
-          timesPlayed: 1,
-          date: "2026-09-10",
-        })),
-      }),
-    );
-  });
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.clear();
+      localStorage.setItem("audioEnabled", "false");
+      localStorage.setItem(key, value);
+    },
+    tutorialJournal([0, 1, 2]),
+  );
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page

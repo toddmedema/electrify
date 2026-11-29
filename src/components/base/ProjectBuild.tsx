@@ -75,7 +75,7 @@ export default function ProjectBuild({
   onProject: (project: ProjectSelection) => void;
   /** Update options without discarding the chosen geographic site. */
   onUpdateProject?: (project: ProjectSelection) => void;
-  onClose: () => void;
+  onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
   onConnectedBuild: (site: ReadyProjectSite) => void;
 }) {
@@ -204,8 +204,8 @@ export default function ProjectBuild({
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
       focusKey={`${catalogue}:${candidate ?? "sites"}`}
-      onClose={() => {
-        if (!lock.current) onClose();
+      onClose={(dismissedBy) => {
+        if (!lock.current) onClose(dismissedBy);
       }}
     >
       {catalogue ? (

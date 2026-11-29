@@ -1,14 +1,11 @@
-import { emptyRecord, mergeRecords, validRecord } from "./Progress";
+import { emptyRecord, mergeRecords, TUTORIAL_IDS } from "./Progress";
 import type { AchievementRecord } from "./Progress";
+import { emptyDeviceJournal, readDeviceJournal } from "./DeviceJournal";
+import { ACHIEVEMENT_STORAGE_KEY } from "./StorageKey";
 
-export const ACHIEVEMENT_STORAGE_KEY = "electrify-achievements-v1";
+export { ACHIEVEMENT_STORAGE_KEY } from "./StorageKey";
 export type AchievementSyncState =
   "local" | "syncing" | "synced" | "offline" | "failed";
-interface DeviceJournal {
-  version: 1;
-  guest: AchievementRecord;
-  accounts: Record<string, AchievementRecord>;
-}
 export interface AchievementSnapshot {
   progress: AchievementRecord;
   uid?: string;
@@ -18,39 +15,17 @@ export interface AchievementSnapshot {
   notifications: string[];
 }
 type DeviceStorage = Pick<Storage, "getItem" | "setItem">;
-const emptyDevice = (): DeviceJournal => ({
-  version: 1,
-  guest: emptyRecord(),
-  accounts: {},
-});
-function readDevice(storage: DeviceStorage): DeviceJournal {
-  const raw = storage.getItem(ACHIEVEMENT_STORAGE_KEY);
-  if (!raw) return emptyDevice();
-  if (raw.length > 2_000_000) throw new Error("Achievement journal too large");
-  const value = JSON.parse(raw) as DeviceJournal;
-  if (
-    !value ||
-    value.version !== 1 ||
-    !validRecord(value.guest) ||
-    !value.accounts ||
-    typeof value.accounts !== "object" ||
-    Array.isArray(value.accounts) ||
-    Object.keys(value.accounts).length > 1000 ||
-    !Object.entries(value.accounts).every(
-      ([uid, record]) =>
-        uid.length > 0 && uid.length <= 200 && validRecord(record),
-    )
-  )
-    throw new Error("Invalid achievement journal");
-  return value;
+function readDevice(storage: DeviceStorage) {
+  return readDeviceJournal(storage.getItem(ACHIEVEMENT_STORAGE_KEY));
 }
 
 /** One atomic device record transfers guest progress without leaking it to a later account. */
 export class AchievementJournal {
-  private root = emptyDevice();
+  private root = emptyDeviceJournal();
   private listeners = new Set<() => void>();
   private dirty = false;
   private guestClaimPending = false;
+  private pendingTutorialHistory?: readonly number[];
   /**
    * Set while the stored journal can't be read, such as one a newer deploy wrote with IDs this
    * build doesn't know. Writing then would replace every account's history with this tab's.
@@ -90,22 +65,21 @@ export class AchievementJournal {
     this.snapshot = next;
     this.listeners.forEach((listener) => listener());
   }
-  private persist() {
+  private persist(next = this.root) {
+    // Keep unsaved live progress for retry. A proposed legacy import only becomes
+    // claimable once its progress and one-time marker are saved together.
+    if (next === this.root) this.dirty = true;
     if (this.unreadable) {
-      this.dirty = true;
       this.publish({ storageAvailable: false });
       return;
     }
     try {
-      this.storage().setItem(
-        ACHIEVEMENT_STORAGE_KEY,
-        JSON.stringify(this.root),
-      );
+      this.storage().setItem(ACHIEVEMENT_STORAGE_KEY, JSON.stringify(next));
+      this.root = next;
       this.dirty = false;
       this.guestClaimPending = false;
       this.publish({ storageAvailable: true });
     } catch {
-      this.dirty = true;
       this.publish({ storageAvailable: false });
     }
   }
@@ -128,6 +102,8 @@ export class AchievementJournal {
           };
         this.root = {
           version: 1,
+          tutorialHistoryImported:
+            next.tutorialHistoryImported || this.root.tutorialHistoryImported,
           guest: this.guestClaimPending
             ? this.root.guest
             : mergeRecords(next.guest, this.root.guest),
@@ -150,10 +126,40 @@ export class AchievementJournal {
     }
   }
   retryStorage() {
+    this.savePendingTutorialHistory();
     if (this.dirty) {
       this.refresh();
       this.persist();
     }
+  }
+  /** Restore unclaimed completions from old browser play counts. */
+  importTutorialHistory(playedIds: readonly number[]) {
+    this.pendingTutorialHistory = [...playedIds];
+    this.savePendingTutorialHistory();
+  }
+  private savePendingTutorialHistory() {
+    const playedIds = this.pendingTutorialHistory;
+    if (!playedIds) return;
+    this.refresh();
+    if (this.unreadable) return;
+    if (this.root.tutorialHistoryImported) {
+      this.pendingTutorialHistory = undefined;
+      return;
+    }
+    const ownedTutorials = new Set(
+      Object.values(this.root.accounts).flatMap(({ tutorials }) => tutorials),
+    );
+    const guest = mergeRecords(this.root.guest, {
+      ...emptyRecord(),
+      // The legacy Data Center guide used Mission 1's play marker for an offer.
+      tutorials: TUTORIAL_IDS.filter(
+        (id) => id !== 0 && playedIds.includes(id) && !ownedTutorials.has(id),
+      ),
+    });
+    this.persist({ ...this.root, guest, tutorialHistoryImported: true });
+    if (!this.root.tutorialHistoryImported) return;
+    this.pendingTutorialHistory = undefined;
+    if (!this.snapshot.uid) this.publish({ progress: guest });
   }
   activate(uid?: string) {
     if (uid === this.snapshot.uid) return;

@@ -134,7 +134,7 @@ export default function MapPanelWindow({
   front?: boolean;
   floating?: MapWindowLayout;
   onRaise?: (toClose: boolean) => void;
-  onClose: () => void;
+  onClose: (dismissedBy?: KeyboardEvent) => void;
   onBack?: () => void;
   project?: { catalogue: boolean; focusKey: React.Key };
   children: React.ReactNode;
@@ -328,7 +328,7 @@ export default function MapPanelWindow({
             return;
           event.preventDefault();
           event.stopPropagation();
-          onClose();
+          onClose(event.nativeEvent);
         })
       }
     >
@@ -365,7 +365,7 @@ export default function MapPanelWindow({
           aria-label={
             project && !project.catalogue ? "Close project" : `Close ${label}`
           }
-          onClick={onClose}
+          onClick={() => onClose()}
           ref={closeButton}
         >
           <CloseIcon />
@@ -404,7 +404,7 @@ export function MapProjectPanel({
   title: string;
   catalogue: boolean;
   focusKey: React.Key;
-  onClose: () => void;
+  onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
   return (
