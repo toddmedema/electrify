@@ -18,6 +18,7 @@ import {
 import { createWorld } from "./World";
 import { ReplicaRuntime } from "./ReplicaRuntime";
 import type { ReplicaRequest, ReplicaResponse } from "./ReplicaProtocol";
+import { CONTROL_VIEW_INTERVAL_MS } from "./Timing";
 import type { Command } from "./Types";
 
 const { parse, stringify } = require("../../electron/coop-codec.cjs");
@@ -98,6 +99,22 @@ test("baseline loading serializes subsequent records and renders only the guest 
     kind: "views",
     views: { "1": { lastSequence: 1 } },
   });
+});
+
+test("applied records report progress before posting the corresponding guest view", async () => {
+  const f = fixture();
+  await f.install();
+  await f.runtime.receive({ kind: "views-applied" });
+  jest.advanceTimersByTime(CONTROL_VIEW_INTERVAL_MS);
+
+  const before = f.responses.length;
+  command(f.source, "1", { kind: "speed", speed: "SLOW" });
+  await f.replay();
+
+  expect(f.responses.slice(before, before + 2)).toMatchObject([
+    { kind: "progress", state: "live", applied: f.source.index },
+    { kind: "views", views: { "1": { lastSequence: 1 } } },
+  ]);
 });
 
 test("verify bytes are captured before later records in the same batch and only two digests can be pending", async () => {
