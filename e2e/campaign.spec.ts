@@ -5,7 +5,12 @@ import { test, expect, type Page } from "./fixtures";
 import { openBuild, openPane, readTerritoryMapCamera } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { installLeaderboardFixture } from "./leaderboard-fixture";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import {
+  editSavedGame,
+  readSavedGame,
+  readSaveRecords,
+  waitForSavedGame,
+} from "./save-fixture";
 import { TICKS_PER_MONTH, DIFFICULTY_LABELS } from "../src/Constants";
 import { LEGACY_SCENARIOS } from "../src/data/LegacyCampaign";
 import { resolveStoryAtDate } from "../src/data/WorldEvents";
@@ -73,6 +78,12 @@ async function startCampaignMap(page: Page) {
     .first()
     .click();
   return { map, cameraScale, openingScale };
+}
+
+async function readCampaignSaveId(page: Page) {
+  const saves = await readSaveRecords(page);
+  expect(saves).toHaveLength(1);
+  return saves[0].metadata.id;
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -289,6 +300,7 @@ for (const theme of ["light", "dark"] as const) {
         parseSave(JSON.parse(JSON.stringify(encodeSave(save)))),
       ).not.toBeNull();
     });
+    const saveId = await readCampaignSaveId(page);
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page
@@ -384,9 +396,13 @@ for (const theme of ["light", "dark"] as const) {
     }
     await page.keyboard.press("Escape");
     await expect(handover).toBeVisible();
-    const closed = await readSavedGame(page);
-    expect(closed?.campaign?.pendingHandover).toBe(true);
-    expect(closed?.date.monthsElapsed).toBe(240);
+    const closed = await waitForSavedGame(
+      page,
+      (game) => game.campaign?.pendingHandover === true,
+      "The campaign save contains the completed first term",
+      saveId,
+    );
+    expect(closed.date.monthsElapsed).toBe(240);
     await handover
       .getByRole("button", { name: "Save & exit", exact: true })
       .click();
@@ -400,16 +416,20 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Begin next term", exact: true })
       .click();
     await expect(handover).toHaveCount(0);
-    const successor = await readSavedGame(page);
-    expect(successor?.scenarioId).toBe(118);
-    expect(successor?.campaign?.generationIndex).toBe(1);
-    expect(successor?.campaign?.completedTerms).toHaveLength(1);
-    expect(successor?.date).toEqual(closed?.date);
-    expect(successor?.facilities).toEqual(closed?.facilities);
-    expect(successor?.customerMarketSize).toBe(closed?.customerMarketSize);
-    expect(successor?.customerRate).toBe(closed?.customerRate);
-    expect(successor?.dollarsPerkWh).toBe(closed?.dollarsPerkWh);
-    expect(successor?.timeline[0].cash).toBe(closed?.timeline[0].cash);
+    const successor = await waitForSavedGame(
+      page,
+      (game) => game.scenarioId === 118,
+      "The campaign save contains the successor scenario (118)",
+      saveId,
+    );
+    expect(successor.campaign?.generationIndex).toBe(1);
+    expect(successor.campaign?.completedTerms).toHaveLength(1);
+    expect(successor.date).toEqual(closed.date);
+    expect(successor.facilities).toEqual(closed.facilities);
+    expect(successor.customerMarketSize).toBe(closed.customerMarketSize);
+    expect(successor.customerRate).toBe(closed.customerRate);
+    expect(successor.dollarsPerkWh).toBe(closed.dollarsPerkWh);
+    expect(successor.timeline[0].cash).toBe(closed.timeline[0].cash);
     await expect.poll(cameraScale).toBeLessThan(openingScale * 0.97);
     await expect(
       map.getByRole("button", {
@@ -442,6 +462,7 @@ for (const theme of ["light", "dark"] as const) {
         parseSave(JSON.parse(JSON.stringify(encodeSave(save)))),
       ).not.toBeNull();
     });
+    const saveId = await readCampaignSaveId(page);
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     const lateHandover = page.getByRole("dialog", { name: "Term 8 complete" });
@@ -507,9 +528,13 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await lateHandover.getByRole("button", { name: "Begin next term" }).click();
     await expect(lateHandover).toHaveCount(0);
-    const finalCompany = await readSavedGame(page);
-    expect(finalCompany?.campaign?.generationIndex).toBe(8);
-    expect(finalCompany?.objectiveProgress?.completedMonths).toBe(0);
+    const finalCompany = await waitForSavedGame(
+      page,
+      (game) => game.campaign?.generationIndex === 8,
+      "The campaign save contains the final term",
+      saveId,
+    );
+    expect(finalCompany.objectiveProgress?.completedMonths).toBe(0);
     await expect.poll(cameraScale).toBeCloseTo(openingScale * 0.64, 5);
     const finalScale = await cameraScale();
     await page.reload();

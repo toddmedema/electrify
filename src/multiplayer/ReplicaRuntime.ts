@@ -175,12 +175,13 @@ export class ReplicaRuntime {
         break;
       }
     }
+    // Let the renderer report applied records before cloning and rendering a full seat view.
+    if (this.state === "live") this.report();
     this.requestViews({
       urgent: request.records.some(
         (record) => record.t !== "step" && record.t !== "verify",
       ),
     });
-    if (this.state === "live") this.report();
   }
 
   private capture() {
