@@ -1668,7 +1668,16 @@ test("players can leave while saves are unavailable and the last checkpoint rema
   campaign.fixture.failSaves("unavailable");
   await leaveMatch(guest);
   await expect(grid(host)).toBeVisible();
+  const beforeHostLeaves = campaign.fixture.operations.length;
   await leaveMatch(host);
+  expect(campaign.fixture.operations.slice(beforeHostLeaves)).toContainEqual(
+    expect.objectContaining({
+      page: host,
+      operation: "save/publish",
+      explicit: true,
+      status: 503,
+    }),
+  );
   await expect(entry(host)).toBeVisible();
   await expect(entry(guest)).toBeVisible();
   expect(await campaign.fixture.checkpoint()).toEqual(confirmed);

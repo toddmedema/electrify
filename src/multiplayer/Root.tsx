@@ -471,7 +471,7 @@ export default function MultiplayerRoot() {
     return registerShutdownCheckpoint((reason) => {
       if (reason === "quit" && state.lobby.hostId !== state.lobby.selfId)
         return Promise.resolve();
-      return session.save(true, reason === "suspend").catch(() => undefined);
+      return session.save(true, reason === "suspend");
     });
   }, [session, hasView, state.lobby.hostId, state.lobby.selfId]);
   const host =

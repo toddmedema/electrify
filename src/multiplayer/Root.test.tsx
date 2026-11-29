@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import * as desktop from "../Desktop";
 import { useDesktopState } from "../DesktopState";
+import { startDesktopSaves } from "../DesktopSaves";
+import { sessionChanged } from "../SaveLibrary";
+import { saveRepository } from "../SaveSession";
 import { store } from "../Store";
 import { quit } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
@@ -10,6 +13,7 @@ import { MultiplayerSession, SessionState } from "./Session";
 import { showMultiplayerLobby } from "./Registry";
 import MultiplayerRoot from "./Root";
 import { CrossplayApiError } from "./CrossplayApi";
+import type { RoomView } from "./Types";
 
 jest.mock("../DesktopState", () => ({ useDesktopState: jest.fn() }));
 jest.mock("./WorkerClient", () => ({}));
@@ -60,9 +64,10 @@ function renderRoot(
     initialize,
     onlineCampaigns: true,
     canLeaveInterruption: jest.fn(() => false),
-    isWaitingForHostToResume: () => false,
+    isWaitingForHostToResume: jest.fn(() => false),
     hasStoppedReplica: () => false,
     dispose: () => {},
+    save: jest.fn().mockResolvedValue(undefined),
     setActivity: () => {},
     join: jest.fn().mockResolvedValue(undefined),
   };
@@ -82,6 +87,112 @@ function renderRoot(
   };
   return { session, notify, unmount };
 }
+
+const pausedView: RoomView = {
+  matchId: "match",
+  epoch: "epoch",
+  revision: 1,
+  speed: "PAUSED",
+  reason: "Paused",
+  readyRequired: true,
+  ready: [],
+  disconnected: [],
+  lastSequence: 0,
+  grids: [],
+};
+
+async function renderDesktopHost() {
+  const onBeforeQuit = jest.fn((_callback: () => void) => () => {});
+  const onPowerStateChanged = jest.fn(
+    (_callback: (power: desktop.DesktopPowerState) => void) => () => {},
+  );
+  const readyToQuit = jest.fn();
+  const writeSaveLibrary = jest
+    .fn()
+    .mockResolvedValue({ cloudState: "disabled" });
+  const bridge: Pick<
+    desktop.DesktopBridge,
+    | "apiVersion"
+    | "getState"
+    | "onStateChanged"
+    | "onBeforeQuit"
+    | "onPowerStateChanged"
+    | "readyToQuit"
+    | "writeSaveLibrary"
+  > = {
+    apiVersion: 1,
+    getState: async () => ({
+      display: { width: 1280, height: 720, fullscreen: false, resolutions: [] },
+      steam: { available: true, online: true, cloudEnabled: false },
+    }),
+    onStateChanged: () => () => {},
+    onBeforeQuit,
+    onPowerStateChanged,
+    readyToQuit,
+    writeSaveLibrary,
+  };
+  jest
+    .spyOn(desktop, "getDesktop")
+    .mockReturnValue(bridge as desktop.DesktopBridge);
+  jest.spyOn(saveRepository, "backup").mockResolvedValue({
+    version: 1,
+    saves: [],
+    payloads: [],
+    sync: [],
+  });
+  const { session, notify } = renderRoot();
+  await notify({
+    view: pausedView,
+    lobby: { ...session.getSnapshot().lobby, hostId: "host" },
+  });
+  const dispatch = jest.fn();
+  const stop = startDesktopSaves({ ...store, dispatch });
+  return {
+    save: session.save,
+    readyToQuit,
+    writeSaveLibrary,
+    dispatch,
+    quit: onBeforeQuit.mock.calls[0][0],
+    powerChanged: onPowerStateChanged.mock.calls[0][0],
+    stop,
+  };
+}
+
+test("a failed host checkpoint returns the failed native quit result and can be retried", async () => {
+  const { save, readyToQuit, writeSaveLibrary, quit, stop } =
+    await renderDesktopHost();
+  save.mockRejectedValueOnce(new Error("Host checkpoint failed"));
+  try {
+    quit();
+    await waitFor(() => expect(readyToQuit).toHaveBeenCalledWith(false));
+    expect(save).toHaveBeenCalledWith(true, false);
+    expect(writeSaveLibrary).toHaveBeenCalled();
+    quit();
+    await waitFor(() => expect(readyToQuit).toHaveBeenLastCalledWith(true));
+    expect(save).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
+});
+
+test("a failed host checkpoint during system sleep reports the renderer save error", async () => {
+  const { save, dispatch, writeSaveLibrary, powerChanged, stop } =
+    await renderDesktopHost();
+  save.mockRejectedValueOnce(new Error("Host checkpoint failed"));
+  try {
+    powerChanged({ phase: "suspended", generation: 1 });
+    await waitFor(() =>
+      expect(dispatch).toHaveBeenCalledWith({
+        type: sessionChanged.type,
+        payload: { saveState: "failed", saveError: expect.any(String) },
+      }),
+    );
+    expect(save).toHaveBeenCalledWith(true, true);
+    expect(writeSaveLibrary).toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
 
 const invitation = "abcdefghijklmnopqrstuv";
 const newerInvitation = "zyxwvutsrqponmlkjihgfe";
@@ -257,18 +368,7 @@ test.each(["This multiplayer room is no longer available.", "The host left."])(
     const { session, notify } = renderRoot();
     session.canLeaveInterruption.mockReturnValue(true);
     await notify({
-      view: {
-        matchId: "match",
-        epoch: "epoch",
-        revision: 1,
-        speed: "PAUSED",
-        reason: "Paused",
-        readyRequired: true,
-        ready: [],
-        disconnected: [],
-        lastSequence: 0,
-        grids: [],
-      },
+      view: pausedView,
       lobby: {
         available: true,
         members: [],
@@ -284,5 +384,32 @@ test.each(["This multiplayer room is no longer available.", "The host left."])(
     expect(
       screen.getByRole("button", { name: "Return to main menu" }),
     ).toBeVisible();
+  },
+);
+
+test.each([
+  [41, "Wait for the host to continue it."],
+  [
+    42,
+    "Wait for the host to continue it. Progress since the last confirmed save will be lost.",
+  ],
+])(
+  "an expired match compares the guest's displayed revision %i with the confirmed save",
+  async (revision, description) => {
+    const { session, notify } = renderRoot();
+    session.isWaitingForHostToResume.mockReturnValue(true);
+    await notify({
+      view: { ...pausedView, revision },
+      lobby: {
+        ...session.getSnapshot().lobby,
+        hostId: "original-host",
+        hostLeaseOpen: false,
+        campaignLocked: true,
+        confirmedRevision: 41,
+      },
+    });
+    expect(
+      screen.getByRole("dialog", { name: "This match isn't open" }),
+    ).toHaveAccessibleDescription(description);
   },
 );
