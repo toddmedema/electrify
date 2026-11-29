@@ -1114,7 +1114,7 @@ for (const theme of ["light", "dark"] as const) {
     await setMapProjectCapacity(catalogue, false, "10");
     const surface = page.locator(".tileWorkspaceSurface");
     await catalogue
-      .getByRole("button", { name: /^(Choose sites|Pick site) for Wind$/ })
+      .getByRole("button", { name: /^(Choose sites|Select site) for Wind$/ })
       .click();
     await expect(
       surface.getByText("Choose a highlighted site.", { exact: true }),

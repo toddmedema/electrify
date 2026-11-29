@@ -1,3 +1,7 @@
+import {
+  multiplayerClaimQuote,
+  multiplayerOwnedTileIds,
+} from "../../helpers/MultiplayerTerritory";
 import * as React from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../../Store";
@@ -10,6 +14,16 @@ import { acquireTile } from "../../reducers/GameActions";
 import { waitForPurchase } from "../../helpers/WaitForPurchase";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
 import { useMoney } from "./CurrencyContext";
+
+export const mapConnectionQuote = (game: GameType, tileId: TerritoryTileId) =>
+  game.multiplayer?.territorial
+    ? multiplayerClaimQuote(game, tileId)
+    : tilePurchaseQuote(game, tileId);
+
+const ownsMapTile = (game: GameType, tileId: TerritoryTileId) =>
+  game.multiplayer?.territorial
+    ? multiplayerOwnedTileIds(game).some((id) => id === tileId)
+    : ownsTerritoryTile(game, tileId);
 
 export type TilePurchaseResult =
   { status: "started" } | { status: "rejected" | "cancelled"; message: string };
@@ -60,7 +74,7 @@ export function TerritoryTilePurchasesProvider({
   }, [runId, game.seed, game.scenarioId]);
   React.useEffect(() => {
     const accepted = [...pending.current.keys()].filter((id) =>
-      ownsTerritoryTile(game, id),
+      ownsMapTile(game, id),
     );
     if (!accepted.length) return;
     accepted.forEach((id) => pending.current.delete(id));
@@ -71,8 +85,7 @@ export function TerritoryTilePurchasesProvider({
   }, [game, money]);
   const pendingCostFor = (state: GameType) =>
     [...pending.current].reduce(
-      (sum, [id, entry]) =>
-        sum + (ownsTerritoryTile(state, id) ? 0 : entry.price),
+      (sum, [id, entry]) => sum + (ownsMapTile(state, id) ? 0 : entry.price),
       0,
     );
   const pendingCost = pendingCostFor(game);
@@ -87,15 +100,18 @@ export function TerritoryTilePurchasesProvider({
     expectedQuoteKey?: string,
   ): Promise<TilePurchaseResult> => {
     const latest = currentGame.current;
-    const quote = tilePurchaseQuote(latest, tileId);
-    if (!quote) {
+    const quote = mapConnectionQuote(latest, tileId);
+    if (!quote || latest.multiplayer?.ending) {
       setMessage("This site is no longer available. Select it to inspect.");
       return {
         status: "rejected",
         message: "This site is no longer available.",
       };
     }
-    const tileIds = quote.purchases.map(({ tileId }) => tileId);
+    const tileIds =
+      "purchases" in quote
+        ? quote.purchases.map(({ tileId }) => tileId)
+        : [tileId];
     if (
       [...pending.current.values()].some((entry) =>
         entry.tileIds.some((id) => tileIds.includes(id)),
@@ -131,14 +147,14 @@ export function TerritoryTilePurchasesProvider({
         await runtime.submit({ kind: "action", name: "acquireTile", payload });
       else {
         dispatch(acquireTile(payload));
-        if (!ownsTerritoryTile(store.getState().game, tileId))
+        if (!ownsMapTile(store.getState().game, tileId))
           throw new Error(
             "Connection unavailable. Review the site and try again.",
           );
       }
       const started = await waitForPurchase(
         () => store.getState(),
-        (state) => (ownsTerritoryTile(state.game, tileId) ? true : undefined),
+        (state) => (ownsMapTile(state.game, tileId) ? true : undefined),
       );
       if (operationSession !== session.current)
         return { status: "cancelled", message: "The run changed." };
@@ -152,7 +168,7 @@ export function TerritoryTilePurchasesProvider({
       if (operationSession !== session.current)
         return { status: "cancelled", message: "The run changed." };
       // Projected ownership is authoritative even if the receipt connection drops afterward.
-      if (ownsTerritoryTile(store.getState().game, tileId))
+      if (ownsMapTile(store.getState().game, tileId))
         return { status: "started" };
       pending.current.delete(tileId);
       setMessage(

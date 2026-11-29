@@ -100,7 +100,7 @@ test("matches the build hint to the actual workspace at large interface scale", 
   await expect(build).toHaveClass(/tutorialTarget/);
   await build.click();
   await expect(
-    page.getByRole("button", { name: "Pick site for Natural Gas Peaker" }),
+    page.getByRole("button", { name: "Select site for Natural Gas Peaker" }),
   ).toHaveClass(/tutorialTarget/);
 });
 

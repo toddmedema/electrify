@@ -1,3 +1,12 @@
+import {
+  multiplayerBuildAvailability,
+  multiplayerTerritoryTile,
+} from "./MultiplayerTerritory";
+import { regionalMapViews, regionalProjectSite } from "./RegionalMap";
+import {
+  territoryMapTileKey,
+  type TerritoryTileView,
+} from "./TerritoryMapState";
 import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import type {
   FacilityShoppingType,
@@ -137,6 +146,33 @@ export function projectSiteQuote(
   tileId: TerritoryTileId,
   connections?: ReturnType<typeof tilePurchaseQuotes>,
 ) {
+  if (!hasTerritoryNetwork(game)) {
+    const territorial = game.multiplayer?.territorial;
+    const tile = territorial
+      ? multiplayerTerritoryTile(game, tileId)
+      : regionalProjectSite(regionalMapViews(game), project, tileId);
+    const facility =
+      tile &&
+      getBuildFacilityQuote(
+        game,
+        project,
+        undefined,
+        territorial ? tileId : undefined,
+      );
+    if (!tile || !facility || facility.viableLocationsRemaining === 0)
+      return { reason: "This technology or size is unavailable at this site." };
+    if (territorial) {
+      const availability = multiplayerBuildAvailability(game, facility, tileId);
+      if (!availability.buildable) return { reason: availability.reason };
+    }
+    return {
+      facility,
+      tile,
+      owned: true,
+      connection: undefined,
+      connectionCost: 0,
+    };
+  }
   const tile = getTerritoryTile(tileId, game);
   if (!tile) return { reason: "Choose a discovered site." };
   if (
@@ -194,6 +230,48 @@ export type ReadyProjectSite = Extract<
   ProjectSiteQuote,
   { facility: FacilityShoppingType }
 >;
+
+/** Price the displayed sites for all map modes using their authoritative placement rules. */
+export function projectMapSites(
+  game: GameType,
+  project: ProjectSelection,
+  views: readonly TerritoryTileView[],
+) {
+  const territorial = !!game.multiplayer?.territorial;
+  const network = hasTerritoryNetwork(game);
+  const regional = !territorial && !network;
+  const connections = network ? tilePurchaseQuotes(game, views) : undefined;
+  const regionalFacility = regional
+    ? getBuildFacilityQuote(game, project)
+    : undefined;
+  return new Map(
+    views.flatMap(({ tile, owned, connectable, reserved }) => {
+      if (regional) {
+        if (
+          !regionalFacility ||
+          regionalFacility.viableLocationsRemaining === 0 ||
+          !regionalProjectSite(views, project, tile.id)
+        )
+          return [];
+        const ready: ReadyProjectSite = {
+          facility: regionalFacility,
+          tile,
+          owned: true,
+          connection: undefined,
+          connectionCost: 0,
+        };
+        return [[territoryMapTileKey(tile), ready] as const];
+      }
+      if ((!owned && !(network && connectable)) || (territorial && reserved))
+        return [];
+      const key = territoryMapTileKey(tile);
+      const quote = projectSiteQuote(game, project, tile.id, connections);
+      return quote.facility && territoryMapTileKey(quote.tile) === key
+        ? [[key, quote] as const]
+        : [];
+    }),
+  );
+}
 
 /** Total capital price, before choosing cash or loan terms in the final review. */
 export function projectSiteCapitalCost(quote: ReadyProjectSite): number {

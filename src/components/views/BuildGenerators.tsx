@@ -709,7 +709,7 @@ export function GeneratorBuildItem(
           : {
               pickSite: pickingSite,
               ariaLabel: pickingSite
-                ? `Pick site for ${generator.name}`
+                ? `Select site for ${generator.name}`
                 : `Review purchase of ${generator.name}`,
               disabled: !canBuild,
               onClick: openReview,

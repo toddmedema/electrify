@@ -291,7 +291,7 @@ export default function MapPanelWindow({
           ? `gameToolPanel tileWorkspaceSurface ${project.catalogue ? "tileWorkspaceBuilding" : "tileWorkspaceProject"}`
           : "gameToolPanel"
       }
-      role={project ? "dialog" : undefined}
+      role={project && !project.catalogue ? "dialog" : undefined}
       data-resizable={floating ? "true" : undefined}
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
@@ -362,7 +362,9 @@ export default function MapPanelWindow({
           {label}
         </h2>
         <IconButton
-          aria-label={project ? "Close project" : `Close ${label}`}
+          aria-label={
+            project && !project.catalogue ? "Close project" : `Close ${label}`
+          }
           onClick={onClose}
           ref={closeButton}
         >

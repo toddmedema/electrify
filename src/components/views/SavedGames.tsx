@@ -472,24 +472,24 @@ export default function SavedGames(): React.JSX.Element {
                       data-current-save={current || undefined}
                       aria-label={title}
                     >
-                      <Box
-                        sx={{
-                          position: "relative",
-                          pr: 5,
-                        }}
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: "flex-start" }}
                       >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography
-                            component="h2"
-                            variant="h6"
-                            sx={{ fontWeight: 600, overflowWrap: "anywhere" }}
-                          >
-                            {title}
-                          </Typography>
-                        </Box>
+                        <Typography
+                          component="h2"
+                          variant="h6"
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontWeight: 600,
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {title}
+                        </Typography>
                         <IconButton
-                          edge="end"
-                          sx={{ position: "absolute", top: -8, right: 0 }}
                           aria-label={`Actions for ${title}`}
                           aria-haspopup="menu"
                           aria-expanded={
@@ -502,7 +502,19 @@ export default function SavedGames(): React.JSX.Element {
                         >
                           <MoreVertIcon />
                         </IconButton>
-                      </Box>
+                        <Button
+                          variant="contained"
+                          sx={{ flexShrink: 0 }}
+                          disabled={
+                            busy || (!current && !!saves.unavailable?.[save.id])
+                          }
+                          onClick={() =>
+                            resumable ? loadSave(save) : viewResult(save)
+                          }
+                        >
+                          {resumable ? "Load" : "View result"}
+                        </Button>
+                      </Stack>
                       <Typography
                         variant="body2"
                         color="text.secondary"
@@ -532,44 +544,26 @@ export default function SavedGames(): React.JSX.Element {
                             : `Saved ${timestamp}`}
                         </time>
                       </Typography>
-                      <Stack
-                        direction={{ xs: "column", sm: "row" }}
-                        spacing={1.5}
-                        sx={{
-                          mt: 1.5,
-                          justifyContent: "space-between",
-                          alignItems: { xs: "stretch", sm: "center" },
-                        }}
-                      >
-                        <Box>
-                          {save.status !== "inProgress" && (
-                            <Typography
-                              variant="body2"
-                              color={resumable ? "text.primary" : "error.main"}
-                            >
-                              {STATUS_LABELS[save.status]}
-                            </Typography>
-                          )}
-                          {(saves.unavailable?.[save.id]?.message ||
-                            unavailable[save.id]) && (
-                            <Typography variant="body2" color="error.main">
-                              {saves.unavailable?.[save.id]?.message ||
-                                unavailable[save.id]}
-                            </Typography>
-                          )}
-                        </Box>
-                        <Button
-                          variant="contained"
-                          disabled={
-                            busy || (!current && !!saves.unavailable?.[save.id])
-                          }
-                          onClick={() =>
-                            resumable ? loadSave(save) : viewResult(save)
-                          }
+                      {save.status !== "inProgress" && (
+                        <Typography
+                          variant="body2"
+                          color={resumable ? "text.primary" : "error.main"}
+                          sx={{ mt: 0.5 }}
                         >
-                          {resumable ? "Load" : "View result"}
-                        </Button>
-                      </Stack>
+                          {STATUS_LABELS[save.status]}
+                        </Typography>
+                      )}
+                      {(saves.unavailable?.[save.id]?.message ||
+                        unavailable[save.id]) && (
+                        <Typography
+                          variant="body2"
+                          color="error.main"
+                          sx={{ mt: 0.5 }}
+                        >
+                          {saves.unavailable?.[save.id]?.message ||
+                            unavailable[save.id]}
+                        </Typography>
+                      )}
                     </Paper>
                   </Box>
                 </RemovalCollapse>

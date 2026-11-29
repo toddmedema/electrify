@@ -68,7 +68,7 @@ export default function BuildFacilities({
   const visibleCategories = categories.filter(
     ([name]) => intertiesAvailable || name !== "BUILD_INTERTIES",
   );
-  const localCategory = !!onPickSite || (mapCatalogue && !onCategoryChange);
+  const localCategory = !onCategoryChange && (!!onPickSite || mapCatalogue);
   const [projectCategory, setProjectCategory] = useToolState<
     (typeof categories)[number][0]
   >(localCategory ? "project.category" : undefined, "BUILD_GENERATORS");

@@ -67,7 +67,7 @@ test("players can choose a logo unless another company has claimed it", () => {
   expect(
     screen.getByRole("option", { name: /Sunburst.*Taken by Alice/ }),
   ).toHaveAttribute("aria-disabled", "true");
-  fireEvent.click(screen.getByRole("option", { name: "Grid pylon" }));
+  fireEvent.click(screen.getByRole("option", { name: "Pylon" }));
   expect(controls.pickUtilityLogo).toHaveBeenCalledWith("grid-pylon");
 });
 

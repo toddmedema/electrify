@@ -169,11 +169,7 @@ function show(game = ready(), width?: number, scale = 1) {
       <TerritoryNetwork
         game={state}
         facilityActions={facilityActions}
-        onBuild={jest.fn()}
-        onUpgrade={jest.fn()}
         onAcquire={onAcquire}
-        onBuyingRule={jest.fn()}
-        onSellingRule={jest.fn()}
       />
     );
   }
@@ -648,7 +644,7 @@ it("keeps a failed planner load in one closable panel and retries on the next op
   mockProjectLoadFailure = false;
   await openProjectPlanner(build);
   expect(
-    screen.getByLabelText("Pick site for Wind", {
+    screen.getByLabelText("Select site for Wind", {
       selector: "button",
     }),
   ).toBeEnabled();
@@ -675,7 +671,7 @@ it.each([undefined, 1280])(
     await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
     await openProjectPlanner(
       screen.getByLabelText(
-        width ? "Choose sites for Wind" : "Pick site for Wind",
+        width ? "Choose sites for Wind" : "Select site for Wind",
         { selector: "button" },
       ),
     );
@@ -727,7 +723,7 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
   const { store } = show(game);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
   const pick = within(surface()).getByRole("button", {
-    name: "Pick site for Offshore Wind",
+    name: "Select site for Offshore Wind",
   });
   expect(pick).toBeDisabled();
   expect(pick).toHaveAccessibleDescription(
@@ -919,7 +915,7 @@ it("keeps desktop upgrade editing out of the phone site review", async () => {
   show(game, 390);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
   fireEvent.click(
-    within(surface()).getByLabelText("Pick site for Solar", {
+    within(surface()).getByLabelText("Select site for Solar", {
       selector: "button",
     }),
   );

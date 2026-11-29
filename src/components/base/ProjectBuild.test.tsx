@@ -114,7 +114,9 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
       screen.getByRole("slider", { name: "Generator capacity" }),
       { target: { value: "10" } },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Pick site for Wind" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select site for Wind" }),
+    );
   };
   const adjacent = () => {
     choose();
@@ -234,7 +236,7 @@ it("shows a construction cash shortfall and charging requirements for storage", 
   const { store } = show(false, 2031);
   fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
   fireEvent.click(
-    screen.getByRole("button", { name: "Pick site for Lithium Battery" }),
+    screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(screen.getByText(/requires charging/)).toBeVisible();
@@ -280,12 +282,12 @@ it("corrects an oversized technology to the map's terrain maximum before choosin
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "34" },
   });
-  const choose = screen.getByRole("button", { name: "Pick site for Wind" });
+  const choose = screen.getByRole("button", { name: "Select site for Wind" });
   expect(choose).toBeDisabled();
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Wind" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Pick site for Wind" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select site for Wind" }));
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(screen.getByRole("heading", { name: "Wind · 450MW" })).toBeVisible();
   expect(
@@ -335,7 +337,7 @@ it("chooses the exact storage technology limit without requiring affordable cash
     screen.getByRole("button", { name: "Use max size for Lithium Battery" }),
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "Pick site for Lithium Battery" }),
+    screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
   expect(onSelection).toHaveBeenLastCalledWith(
     expect.objectContaining({ peakWh: limit }),

@@ -419,7 +419,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     await catalogue
       .getByRole("button", {
-        name: desktop ? "Choose sites for Wind" : "Pick site for Wind",
+        name: desktop ? "Choose sites for Wind" : "Select site for Wind",
         exact: true,
       })
       .click();

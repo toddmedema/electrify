@@ -274,7 +274,7 @@ export function StorageBuildItem(
           : {
               pickSite: pickingSite,
               ariaLabel: pickingSite
-                ? `Pick site for ${displayName}`
+                ? `Select site for ${displayName}`
                 : `Review purchase of ${displayName}`,
               disabled: !!shortfall || !buildable,
               onClick: openReview,

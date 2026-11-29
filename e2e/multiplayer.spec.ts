@@ -418,13 +418,11 @@ test(
     await expect(
       guest.getByRole("option", { name: /Sunburst.*Taken by SolarSam/ }),
     ).toBeDisabled();
-    await guest
-      .getByRole("option", { name: "Grid pylon", exact: true })
-      .click();
-    await expect(picker(guest)).toContainText("Grid pylon");
+    await guest.getByRole("option", { name: "Pylon", exact: true }).click();
+    await expect(picker(guest)).toContainText("Pylon");
     await picker(host).click();
     await expect(
-      host.getByRole("option", { name: /Grid pylon.*Taken by WindyWren/ }),
+      host.getByRole("option", { name: /Pylon.*Taken by WindyWren/ }),
     ).toBeDisabled();
     await host.getByRole("option", { name: "Random", exact: true }).click();
     await picker(guest).click();

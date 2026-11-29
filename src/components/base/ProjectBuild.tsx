@@ -1,3 +1,4 @@
+import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
 import * as React from "react";
 import { useStore } from "react-redux";
 import {
@@ -10,7 +11,12 @@ import {
 } from "@mui/material";
 import type { RootState } from "../../Store";
 import { useAppDispatch } from "../../Store";
-import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
+import {
+  isStorage,
+  type CardNameType,
+  type GameType,
+  type TerritoryTileId,
+} from "../../Types";
 import { facilityLoanMonths } from "../../helpers/Financials";
 import {
   formatBuildMonths,
@@ -49,6 +55,8 @@ export default function ProjectBuild({
   candidate,
   compatibleSites,
   catalogue,
+  buildCategory,
+  onCategoryChange,
   onProject,
   onUpdateProject,
   onClose,
@@ -60,6 +68,8 @@ export default function ProjectBuild({
   candidate?: TerritoryTileId;
   compatibleSites: number;
   catalogue: boolean;
+  buildCategory?: CardNameType;
+  onCategoryChange?: (category: CardNameType) => void;
   onProject: (project: ProjectSelection) => void;
   /** Update options without discarding the chosen geographic site. */
   onUpdateProject?: (project: ProjectSelection) => void;
@@ -68,6 +78,7 @@ export default function ProjectBuild({
   onConnectedBuild: (site: ReadyProjectSite) => void;
 }) {
   const dispatch = useAppDispatch();
+  const network = hasTerritoryNetwork(game);
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
@@ -87,7 +98,7 @@ export default function ProjectBuild({
     setMessage("");
     setPaymentMethod(undefined);
   }, [candidate, project, catalogue]);
-  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}`;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const quote = React.useMemo(
     () =>
       project && candidate
@@ -144,7 +155,7 @@ export default function ProjectBuild({
         purchaseFacility(
           latest.facility,
           financed,
-          latest.tile.territoryId,
+          network ? latest.tile.territoryId : undefined,
           candidate,
           details.buildKey,
           latest.connection?.quoteKey,
@@ -167,7 +178,8 @@ export default function ProjectBuild({
     facility && !isStorage(facility)
       ? expectedMonthlyOutputShape(facility, forecast?.timeline ?? [], {
           game,
-          tileId: candidate,
+          tileId:
+            network || game.multiplayer?.territorial ? candidate : undefined,
         })
       : undefined;
   const output = !facility
@@ -196,6 +208,8 @@ export default function ProjectBuild({
     >
       {catalogue ? (
         <BuildFacilities
+          category={buildCategory}
+          onCategoryChange={onCategoryChange}
           onPickSite={(option) => onProject(selectProject(option))}
         />
       ) : (
@@ -203,8 +217,8 @@ export default function ProjectBuild({
           <div className="projectCandidateScroll">
             {ready && (
               <p className="projectLocation">
-                {territoryTileLabel(ready.tile)} ·{" "}
-                {territoryMapLabel(ready.tile.territoryId)}
+                {territoryTileLabel(ready.tile)}
+                {network && ` · ${territoryMapLabel(ready.tile.territoryId)}`}
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
@@ -212,9 +226,8 @@ export default function ProjectBuild({
             )}
             {!candidate && compatibleSites === 0 && (
               <Alert severity="info">
-                No compatible connected or adjacent sites are available for this
-                project. Change the technology or size, or extend your network
-                with Connect.
+                No compatible sites are available for this project. Change the
+                technology or size{network ? ", or connect another site." : "."}
               </Alert>
             )}
             {quote?.pendingConnection ? (
@@ -278,10 +291,12 @@ export default function ProjectBuild({
                           </span>
                         </dd>
                       </div>
-                      <div>
-                        <dt>Connection</dt>
-                        <dd>Connected</dd>
-                      </div>
+                      {(network || game.multiplayer?.territorial) && (
+                        <div>
+                          <dt>Connection</dt>
+                          <dd>Connected</dd>
+                        </div>
+                      )}
                       <div>
                         <dt>Build cost</dt>
                         <dd>{price(ready.facility.buildCost)}</dd>
