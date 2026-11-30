@@ -63,3 +63,40 @@ it("takes focus again once the menu has closed", () => {
   );
   expect(screen.getByRole("heading", { name: "Build" })).toHaveFocus();
 });
+
+it("still takes focus when an overlay inside the panel is visible", () => {
+  const withPreview = (focusKey: string) => (
+    <MapProjectPanel
+      title="Build"
+      catalogue
+      focusKey={focusKey}
+      onClose={() => undefined}
+    >
+      <section data-escape-overlay="true">Technology preview</section>
+    </MapProjectPanel>
+  );
+  const { rerender } = render(withPreview("true:sites"));
+  const heading = screen.getByRole("heading", { name: "Build" });
+  expect(heading).toHaveFocus();
+  heading.blur();
+  rerender(withPreview("false:tile"));
+  expect(heading).toHaveFocus();
+});
+
+it("still takes focus when a lighter overlay outside the panel is visible", () => {
+  const { rerender } = render(
+    <>
+      {panel("true:sites")}
+      <section data-escape-overlay="true">Size popover</section>
+    </>,
+  );
+  const heading = screen.getByRole("heading", { name: "Build" });
+  heading.blur();
+  rerender(
+    <>
+      {panel("false:tile")}
+      <section data-escape-overlay="true">Size popover</section>
+    </>,
+  );
+  expect(heading).toHaveFocus();
+});

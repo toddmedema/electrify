@@ -152,8 +152,12 @@ export default function MapPanelWindow({
   React.useLayoutEffect(() => {
     // The panel can remount or change project while the player has a menu or dialog open
     // above it. Taking focus then strands the player outside that overlay, which restores
-    // it to its own container instead of the control they chose.
-    if (projectFocus !== undefined && !hasVisibleEscapeOverlay())
+    // it to its own container instead of the control they chose. Only a modal surface
+    // outside the panel counts: the size popover and technology preview never take over focus.
+    if (
+      projectFocus !== undefined &&
+      !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
+    )
       title.current?.focus({ preventScroll: true });
   }, [projectFocus]);
   const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
