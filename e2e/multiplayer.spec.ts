@@ -70,7 +70,12 @@ class V2Campaign {
     private readonly names: readonly string[] = companies,
   ) {}
 
-  async addPlayer(width = 1280, open = true, legacyScenario?: number) {
+  /**
+   * Create a player's context, bridge and fixture identity without loading the app. Prepare
+   * players in seat order: the fixture numbers Steam identities by installation order, and each
+   * page reports the identity for its own index.
+   */
+  private async prepare(width: number, legacyScenario?: number) {
     const index = this.players.length;
     if (index === 0) await this.fixture.prepareCheckpoints();
     const name = this.names[index];
@@ -198,9 +203,27 @@ class V2Campaign {
       },
       { name, index, legacyScenario },
     );
+    return page;
+  }
+
+  async addPlayer(width = 1280, open = true, legacyScenario?: number) {
+    const page = await this.prepare(width, legacyScenario);
     await page.goto("/");
     if (open) await entry(page).click();
     return page;
+  }
+
+  /** Boot every player's app and open its lobby together; the pages do not depend on each other. */
+  async addPlayers(widths: readonly number[]) {
+    const pages: Page[] = [];
+    for (const width of widths) pages.push(await this.prepare(width));
+    await Promise.all(
+      pages.map(async (page) => {
+        await page.goto("/");
+        await entry(page).click();
+      }),
+    );
+    return pages;
   }
 
   async create(host: Page) {
@@ -234,18 +257,46 @@ class V2Campaign {
     ).toBeVisible();
   }
 
-  async start(host = this.players[0]) {
-    for (const guest of this.players.filter((page) => page !== host)) {
-      const button = guest.getByRole("button", {
-        name: "I'm ready",
-        exact: true,
-      });
-      await expect(button).toBeEnabled();
-      await button.click();
-      await expect(
-        guest.getByRole("button", { name: "Ready", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+  /**
+   * Join guests in seat order, then let their lobbies settle together. A join reaches the host
+   * and the guest through the room's 1.5 s state poll, so settling each guest before the next
+   * pays that wait once per guest instead of once for the table. The fixture's own record of
+   * each join keeps the seats in order.
+   */
+  async join(host: Page, guests: readonly Page[], invite: string) {
+    for (const guest of guests) {
+      const known = this.fixture.operations.length;
+      await this.requestJoin(guest, invite);
+      await expect
+        .poll(() =>
+          this.fixture.operations
+            .slice(known)
+            .some(
+              ({ page, operation }) =>
+                page === guest && operation === "room/join",
+            ),
+        )
+        .toBe(true);
     }
+    for (const guest of guests) await this.waitForGuest(host, guest);
+  }
+
+  async start(host = this.players[0]) {
+    await Promise.all(
+      this.players
+        .filter((page) => page !== host)
+        .map(async (guest) => {
+          const button = guest.getByRole("button", {
+            name: "I'm ready",
+            exact: true,
+          });
+          await expect(button).toBeEnabled();
+          await button.click();
+          await expect(
+            guest.getByRole("button", { name: "Ready", exact: true }),
+          ).toHaveAttribute("aria-pressed", "true");
+        }),
+    );
     await host
       .getByRole("button", { name: "Start for everyone", exact: true })
       .click();
@@ -310,15 +361,15 @@ async function startCustom(
   compactWidth = 390,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
-  const host = await campaign.addPlayer(compact ? compactWidth : 1280);
+  const [host, ...guests] = await campaign.addPlayers(
+    Array.from({ length: count }, (_, index) =>
+      compact || (index > 0 && (touchGuest || index === 3))
+        ? compactWidth
+        : 1280,
+    ),
+  );
   const invite = await campaign.create(host);
-  for (let index = 1; index < count; index++) {
-    const guest = await campaign.addPlayer(
-      compact || touchGuest || index === 3 ? compactWidth : 1280,
-    );
-    await campaign.requestJoin(guest, invite);
-    await campaign.waitForGuest(host, guest);
-  }
+  await campaign.join(host, guests, invite);
   await campaign.start(host);
   return campaign;
 }
