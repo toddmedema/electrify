@@ -347,6 +347,36 @@ test.each([
   },
 );
 
+test("gives ocean tiles their nearby land and coastal land a sea-facing trim", () => {
+  const ocean: TerritoryTileView = {
+    ...view(),
+    tile: {
+      ...view().tile,
+      q: 2,
+      r: 1,
+      terrain: "ocean",
+      city: undefined,
+      siteKind: "wind",
+      maxPeakW: Infinity,
+    },
+  };
+  const shore = { ...view(1), tile: { ...view(1).tile, q: 3, r: 1 } };
+  const tiles = [ocean.tile, shore.tile];
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build([ocean, shore], tiles, [], 0, "run");
+  const byId = new Map(scene.map((instance) => [instance.id, instance]));
+  // The land tile is the ocean's second neighbour; the ocean is the land's fifth.
+  expect(byId.get(`terrain:${ocean.tile.id}`)!.shore).toBe(1 << 1);
+  expect(byId.get(`terrain:${shore.tile.id}`)!.shore).toBeUndefined();
+  expect(byId.has(`coast:${ocean.tile.id}`)).toBe(false);
+  const coast = byId.get(`coast:${shore.tile.id}`)!;
+  // Every other edge is off the map, which reads as open water.
+  expect(coast.model.key).toMatch(/^coast:(beach|cliff):16\/63(:|$)/);
+  expect(coast.position).toBe(byId.get(`terrain:${shore.tile.id}`)!.position);
+});
+
 test.each([undefined, "impact"] as const)(
   "keeps wires out of the solar panel racks from all six neighboring pylons (%s)",
   (hail) => {
@@ -999,6 +1029,45 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
   expect(high[0].waterLevel).toBe(0.8);
   expect(high[0].model).toBe(low[0].model);
   expect(high[1].model).toBe(low[1].model);
+});
+
+it("returns a dam's lake to ordinary water when no plant operates it", () => {
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const { view, facility } = operatingView();
+  if (isStorage(facility)) throw new Error("Expected a starting generator");
+  const hydro = {
+    ...facility,
+    fuel: "Hydro" as const,
+    reservoirCapacityWh: 100,
+    reservoirWh: 27,
+  };
+  const operating = {
+    ...view,
+    tile: { ...view.tile, terrain: "lake" as const },
+    facility: hydro,
+    operatingFacility: hydro,
+  };
+  // The dam is still on the tile, but no operating plant sets its reservoir.
+  const idle = { ...operating, operatingFacility: undefined };
+  const tiles = [operating.tile];
+  const build = (tile: typeof operating | typeof idle) =>
+    builder.build([tile], tiles, [], 0, "run");
+  const running = build(operating);
+  expect(running[0].waterLevel).toBe(0.27);
+  expect(running[0].model.key).toMatch(/:reservoir$/);
+  const stopped = build(idle);
+  expect(stopped[0].waterLevel).toBeUndefined();
+  expect(stopped[0].model.key).not.toMatch(/:reservoir$/);
+  expect(stopped[0].model.parts.some((part) => part.waterLevelRange)).toBe(
+    false,
+  );
+  // Operating again restores the same reservoir terrain, with no new model.
+  const resumed = build(operating);
+  expect(resumed[0].waterLevel).toBe(0.27);
+  expect(resumed[0].model).toBe(running[0].model);
 });
 
 it("leaves city activity unknown even when an unrelated facility is present in its view", () => {

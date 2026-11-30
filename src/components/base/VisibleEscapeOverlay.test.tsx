@@ -70,3 +70,14 @@ it("lets an overlay owner ignore its own surface while respecting a separate mod
     ),
   ).toBe(true);
 });
+
+it("leaves out lighter Escape surfaces when asked only for modal overlays", () => {
+  render(<section data-escape-overlay="true">Size popover</section>);
+  expect(hasVisibleEscapeOverlay()).toBe(true);
+  expect(hasVisibleEscapeOverlay(null, true)).toBe(false);
+});
+
+it("still counts a menu when asked only for modal overlays", () => {
+  render(<ul role="menu">Menu</ul>);
+  expect(hasVisibleEscapeOverlay(null, true)).toBe(true);
+});

@@ -82,10 +82,26 @@
 }
 @media (max-width: 740px) {
   .tileWorkspaceSurface.tileWorkspaceProject {
-    max-height: min(55%, calc(100% - var(--game-dock-clearance, 80px) - 176px));
+    // Keep a map target within reach while choosing a site. Once payments appear,
+    // reserve space for both the actions and a scrollable quote.
+    --project-panel-min: 88px;
+    &:has(.projectCandidateActions) {
+      --project-panel-min: 176px;
+    }
+    max-height: clamp(
+      min(
+        var(--project-panel-min),
+        calc(100% - var(--game-dock-clearance, 80px) - 8px)
+      ),
+      55%,
+      calc(100% - var(--game-dock-clearance, 80px) - 176px)
+    );
   }
   .tileWorkspaceProject .projectCandidateScroll {
     padding: 0 12px 8px;
+  }
+  .projectSitePrompt {
+    margin: 4px 0 0;
   }
   .projectFacts {
     gap: 8px;

@@ -38,6 +38,7 @@ const layout = [
   "project-build.spec.ts",
   "cities-capacity.spec.ts",
   "map-3d.spec.ts",
+  "ocean-shore-shader.spec.ts",
   "regional-map.spec.ts",
   "chernobyl-recovery.spec.ts",
   "difficulty-unlocks.spec.ts",

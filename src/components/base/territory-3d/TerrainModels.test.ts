@@ -82,6 +82,7 @@ function insidePad(triangle: readonly Vec3[], halfWidth: number) {
 function isWater({ material }: ModelPart) {
   return (
     material === "water" ||
+    material === "ocean-water" ||
     material === "watershed-water" ||
     material === "river-water"
   );
@@ -407,6 +408,47 @@ it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
   ).toBe(true);
 });
 
+it("keeps a hydro lake's bowed shore and holds river mouths at the dam except on the tile seam", () => {
+  for (const variant of [0, 1, 2, 3]) {
+    const open = getTerrainModel("lake", { variant });
+    const dam = getTerrainModel("lake", { variant, damShore: true });
+    const openPoints = waterTriangles(open).flat();
+    const damPoints = waterTriangles(dam).flat();
+    const behind = (points: readonly (readonly number[])[]) =>
+      new Set(
+        points
+          .filter((point) => point[2] < 0.1 - 1e-6)
+          .map((point) => `${point[0].toFixed(5)},${point[2].toFixed(5)}`),
+      );
+    // The dam clips the same bowed outline: every shore point behind the dam line
+    // is kept, and the water ends at that line.
+    expect(behind(damPoints)).toEqual(behind(openPoints));
+    expect(behind(damPoints).size).toBeGreaterThan(12);
+    expect(Math.max(...damPoints.map((point) => point[2]))).toBeLessThanOrEqual(
+      0.1 + 1e-6,
+    );
+    expect(Math.max(...openPoints.map((point) => point[2]))).toBeGreaterThan(
+      0.2,
+    );
+  }
+  // A river that crosses the dam line on a side edge keeps the width its neighbour
+  // shares at the seam. Everywhere else its water stays behind the dam.
+  for (const ports of [[1], [4], [1, 4]]) {
+    const model = getTerrainModel("lake", { damShore: true, ports });
+    const points = waterTriangles(model).flat();
+    const seam = (point: readonly number[]) =>
+      Math.abs(Math.abs(point[0]) - 0.5) < 1e-6;
+    expect(
+      points
+        .filter((point) => !seam(point))
+        .every((point) => point[2] <= 0.1 + 1e-6),
+    ).toBe(true);
+    const seamZ = points.filter(seam).map((point) => point[2]);
+    expect(Math.max(...seamZ)).toBeCloseTo(0.145, 3);
+    expect(Math.min(...seamZ)).toBeCloseTo(-0.145, 3);
+  }
+});
+
 it.each(["river", "lake"] as const)(
   "opens precisely the requested %s edges for every bounded port mask",
   (terrain) => {
@@ -518,8 +560,12 @@ it.each(["river", "lake"] as const)(
 );
 
 it("gives neighboring lake tiles a shared basin and retains the narrower river mouth", () => {
-  const west = getTerrainModel("lake", { adjacentEdges: 1 << 1, ports: [4] });
-  const east = getTerrainModel("lake", { adjacentEdges: 1 << 4 });
+  const west = getTerrainModel("lake", {
+    adjacentEdges: 1 << 1,
+    ports: [4],
+    variant: 1,
+  });
+  const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
   const westShore = edgeWater(west, 1)
     .map(([, y, z]) => [y, z])
     .sort();
@@ -533,6 +579,13 @@ it("gives neighboring lake tiles a shared basin and retains the narrower river m
   );
   const [[, , a], [, , b]] = edgeWater(west, 4);
   expect(Math.abs(a - b)).toBeCloseTo(0.29, 6);
+});
+
+it("gives isolated lakes distinct shore shapes for each art variant", () => {
+  const shapes = [0, 1, 2, 3].map((variant) =>
+    waterTriangles(getTerrainModel("lake", { variant })),
+  );
+  expect(new Set(shapes.map((shape) => JSON.stringify(shape))).size).toBe(4);
 });
 
 it.each([0, 1])(

@@ -1,7 +1,12 @@
 import path from "path";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { openBuild, openPane, openFleet } from "./layout";
+import {
+  openBuild,
+  openPane,
+  openFleet,
+  selectOwnedProjectSite,
+} from "./layout";
 import { selectManualText } from "./manual-selection";
 import { reviewScreenshot } from "./review-screenshot";
 import { tutorialJournal } from "./tutorial-fixture";
@@ -210,7 +215,7 @@ for (const theme of ["light", "dark"] as const) {
     await openFleet(page);
     const build = await openBuild(page);
     await build.getByRole("tab", { name: "Storage", exact: true }).click();
-    const capacity = page.getByRole("slider", { name: /^Capacity/ });
+    const capacity = page.getByRole("slider", { name: "Storage capacity" });
     await capacity.focus();
     await capacity.press("ArrowLeft");
     const selectedCapacity = await capacity.getAttribute("aria-valuenow");
@@ -230,10 +235,10 @@ for (const theme of ["light", "dark"] as const) {
       }),
     ).toHaveCount(0);
     await page
-      .locator('.buildOption button[aria-label^="Review purchase of"]:enabled')
+      .locator('.buildOption button[aria-label^="Select site for"]:enabled')
       .first()
       .click();
-    const purchase = page.getByRole("dialog", { name: /^Build / });
+    const purchase = await selectOwnedProjectSite(page);
     const help = purchase.getByRole("button", {
       name: "What is interest rate?",
       exact: true,
@@ -294,8 +299,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(manual).not.toBeVisible();
     await expect(purchase).toContainText("Loan option");
     await expect(help).toBeFocused();
-    await purchase.getByRole("button", { name: "close", exact: true }).click();
+    await purchase
+      .getByRole("button", { name: "Close project", exact: true })
+      .click();
     await expect(purchase).not.toBeVisible();
+    await openBuild(page);
     await expect(capacity).toHaveAttribute("aria-valuenow", selectedCapacity!);
     await expect(first.locator(".buildOptionMetrics")).toHaveText(metrics, {
       useInnerText: true,

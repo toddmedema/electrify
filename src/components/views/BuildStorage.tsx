@@ -135,6 +135,8 @@ export function StorageBuildItem(
     ),
   );
   const pickingSite = !!props.onPickSite;
+  const canPlanConnection =
+    pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
     name: storage.name,
     description: storage.description,
@@ -144,11 +146,11 @@ export function StorageBuildItem(
     location: props.location,
     viableLocationsRemaining: storage.viableLocationsRemaining,
   });
-  const buildable = pickingSite
+  const buildable = canPlanConnection
     ? sizeBuildable && maxSizeWh > 0
     : generalAvailability.buildable &&
       (props.territoryAvailability?.buildable ?? true);
-  const secondaryText = pickingSite
+  const secondaryText = canPlanConnection
     ? maxSizeWh <= 0
       ? "No suitable sites currently available."
       : `Maximum size per site: ${formatWattHours(maxSizeWh)}`
@@ -274,7 +276,7 @@ export function StorageBuildItem(
           : {
               pickSite: pickingSite,
               ariaLabel: pickingSite
-                ? `Pick site for ${displayName}`
+                ? `Select site for ${displayName}`
                 : `Review purchase of ${displayName}`,
               disabled: !!shortfall || !buildable,
               onClick: openReview,
@@ -473,7 +475,6 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
-    railSelection?: StorageShoppingType;
     onPickSite?: (facility: StorageShoppingType) => void;
   };
 
@@ -514,14 +515,6 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
-  const railSelection = props.railSelection;
-  React.useLayoutEffect(() => {
-    if (!railSelection) return;
-    const { name, peakWh } = railSelection;
-    setSliderTick(wToSliderTick(peakWh));
-    setExactSizes((sizes) => ({ ...sizes, [name]: peakWh }));
-    revealResizedRow(name === "Battery" ? "Lithium Battery" : name);
-  }, [railSelection, revealResizedRow, setExactSizes, setSliderTick]);
   const [sort, setSort] = useToolState<StorageSortKey>(
     `${memoryKey}.sort`,
     "buildCost",

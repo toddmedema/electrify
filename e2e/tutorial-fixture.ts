@@ -91,7 +91,13 @@ export async function buildTutorialProject(
     storage = false,
     size,
     openMap,
-  }: { storage?: boolean; size?: string; openMap?: Locator } = {},
+    paymentCue,
+  }: {
+    storage?: boolean;
+    size?: string;
+    openMap?: Locator;
+    paymentCue?: "visible" | "absent";
+  } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
   const desktop = await catalogue
@@ -102,7 +108,7 @@ export async function buildTutorialProject(
   }
   if (size) await setMapProjectCapacity(catalogue, storage, size);
   const choose = catalogue.getByRole("button", {
-    name: `${desktop ? "Choose sites" : "Pick site"} for ${desktop && name === "Lithium Battery" ? "Battery" : name}`,
+    name: `${desktop ? "Choose sites" : "Select site"} for ${desktop && name === "Lithium Battery" ? "Battery" : name}`,
     exact: true,
     disabled: false,
   });
@@ -119,6 +125,16 @@ export async function buildTutorialProject(
   const touch = await page.evaluate(
     () => matchMedia("(pointer: coarse)").matches,
   );
+  if (paymentCue === "visible") {
+    const picker = map.locator(".tileWorkspaceProject");
+    await expect(picker.getByRole("heading")).toBeInViewport({ ratio: 1 });
+    await expect(
+      picker.getByRole("button", { name: "Close project" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      picker.getByText("Choose a highlighted site.", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  }
   if (touch) await (await reachableTutorialTile(page, sites)).tap();
   else {
     // The project dialog takes focus when it opens. Let it finish before a
@@ -133,6 +149,45 @@ export async function buildTutorialProject(
     exact: true,
     disabled: false,
   });
+  if (paymentCue === "visible") {
+    await expect(loan).toHaveClass(/\btutorialTarget\b/);
+    const payments = map.getByRole("button", {
+      name: /^(Cash|Loan)$/,
+      disabled: false,
+    });
+    await expect(payments).toHaveCount(2);
+    for (const payment of await payments.all()) {
+      await expect(payment).toBeInViewport({ ratio: 1 });
+      expect((await payment.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expect(payment).toHaveClass(/\btutorialTarget\b/);
+    }
+    const project = map.locator(".tileWorkspaceProject");
+    const online = project.getByText("Estimated online", { exact: true });
+    await online.scrollIntoViewIfNeeded();
+    await expect(online).toBeInViewport({ ratio: 1 });
+    const geometry = await project.evaluate((element) => {
+      const panel = element.getBoundingClientRect();
+      const map = element.closest(".territoryNetwork")!.getBoundingClientRect();
+      const dock = document
+        .querySelector("#navfooter")!
+        .getBoundingClientRect();
+      return {
+        aboveMap: panel.top < map.top,
+        belowDock: panel.bottom > Math.min(map.bottom, dock.top),
+        outsideWidth: panel.left < 0 || panel.right > innerWidth,
+      };
+    });
+    expect(geometry).toEqual({
+      aboveMap: false,
+      belowDock: false,
+      outsideWidth: false,
+    });
+    await expect(
+      page.locator(".tutorialTargetRing:visible").first(),
+    ).toBeVisible();
+  } else if (paymentCue === "absent") {
+    await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
+  }
   if (desktop) await loan.press("Enter");
   else await loan.click();
 }

@@ -190,11 +190,17 @@ export function useToolFocusMemory(
       if (cancelled) return;
       const focused = document.activeElement;
       // Closing a tool, chart shortcuts and native focus restoration choose explicit destinations.
-      // Only replace an unfocused document or the workspace's initial tool heading.
+      // Only replace an unfocused document or the workspace's initial tool heading. The map
+      // stage has no tool heading of its own: a heading focused over it belongs to a window
+      // that took focus on purpose, such as Build.
+      const toolHeading =
+        active !== "map" &&
+        focused instanceof HTMLElement &&
+        focused.matches("h1,h2,h3,h4,h5,h6");
       if (
         focused instanceof HTMLElement &&
         focused !== document.body &&
-        !focused.matches("h1,h2,h3,h4,h5,h6") &&
+        !toolHeading &&
         !focused.closest("[hidden],[inert],[aria-hidden=true]")
       )
         return;

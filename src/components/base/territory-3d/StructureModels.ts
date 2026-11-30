@@ -2555,8 +2555,12 @@ function hydro(
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
     stage === 0 ? crest * 0.28 : stage === 1 ? crest * 0.4 : crest * 0.5;
-  const abutmentZ = 0.125,
-    abutmentDepth = 0.05;
+  // The abutments run from the lakeshore to just past the wall's ends at z = 0.2,
+  // so the wall is embedded in each bank rather than stopping short of it.
+  const abutmentBack = 0.1,
+    abutmentFront = 0.21;
+  const abutmentZ = (abutmentBack + abutmentFront) / 2,
+    abutmentDepth = abutmentFront - abutmentBack;
   // Earth abutments carry the dam into both banks instead of leaving it in the channel.
   for (const sign of [-1, 1]) {
     const width = reach - span + 0.02;

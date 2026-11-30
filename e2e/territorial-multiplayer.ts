@@ -74,7 +74,7 @@ export async function claimToPeerBorder(
   for (const [index, id] of path.entries()) {
     expect(multiplayerClaimQuote(await readGame(), id)).toBeDefined();
     const target = await selectTerritoryMapTile(page, tiles.get(id)!, map);
-    const claim = surface.getByRole("button", { name: /^Claim for / });
+    const claim = surface.getByRole("button", { name: /^Connect \(/ });
     await expect(claim).toBeEnabled();
     if (index === 0) await beforeFirstClaim?.(surface);
     await claim.click();

@@ -240,10 +240,10 @@ for (const nativeBindings of [false, true]) {
       await expect(menu).toHaveCount(0);
       await couch.input({ "202": ["build"] });
       await expect(
-        p2.getByRole("dialog", { name: "Build", exact: true }),
+        p2.getByRole("region", { name: "Build", exact: true }),
       ).toBeVisible();
       await expect(
-        p1.getByRole("dialog", { name: "Build", exact: true }),
+        p1.getByRole("region", { name: "Build", exact: true }),
       ).toHaveCount(0);
     } finally {
       clearTimeout(releaseTimer);
@@ -600,22 +600,28 @@ async function checkCouchPurchases(
   const originalCounts = couch
     .checkpoint()!
     .grids.map((grid) => grid.facilities.length);
+  // A construction review names the current month's prices and rates, and the host rejects a
+  // review that trails the shared clock across a month rollover. Hold the clock while both
+  // companies buy, so this journey checks independent dialogs and not how far a seat's view lags.
+  await couch.input({ "101": ["pause"] });
+  for (const seat of [p1, p2])
+    await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"], "202": ["build"] });
-  const build1 = p1.getByRole("dialog", { name: "Build", exact: true });
-  const build2 = p2.getByRole("dialog", { name: "Build", exact: true });
+  const build1 = p1.getByRole("region", { name: "Build", exact: true });
+  const build2 = p2.getByRole("region", { name: "Build", exact: true });
   await expect(build1).toBeVisible();
   await expect(build2).toBeVisible();
   const sizeSolar = (build: Locator) =>
     build
-      .getByRole("slider", { name: /^Capacity / })
+      .getByRole("slider", { name: "Generator capacity" })
       .fill(String(wToSliderTick(megawatts * 1e6)));
   await Promise.all([sizeSolar(build1), sizeSolar(build2)]);
   const review1 = build1.getByRole("button", {
-    name: "Review purchase of Solar",
+    name: "Select site for Solar",
     exact: true,
   });
   const review2 = build2.getByRole("button", {
-    name: "Review purchase of Solar",
+    name: "Select site for Solar",
     exact: true,
   });
   await expect(review1).toBeEnabled();
@@ -625,24 +631,22 @@ async function checkCouchPurchases(
   await review2.focus();
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   const purchase1 = p1.getByRole("dialog", {
-    name: `Build ${megawatts}MW Solar?`,
+    name: `Solar · ${megawatts}MW`,
   });
   const purchase2 = p2.getByRole("dialog", {
-    name: `Build ${megawatts}MW Solar?`,
+    name: `Solar · ${megawatts}MW`,
   });
   await expect(purchase1).toBeVisible();
   await expect(purchase2).toBeVisible();
-  await purchase1
-    .getByRole("button", { name: "Take loan", exact: true })
-    .focus();
-  await purchase2
-    .getByRole("button", { name: "Take loan", exact: true })
-    .focus();
+  await p1.locator('[data-project-site="owned"]').first().press("Enter");
+  await p2.locator('[data-project-site="owned"]').first().press("Enter");
+  await purchase1.getByRole("button", { name: "Loan", exact: true }).focus();
+  await purchase2.getByRole("button", { name: "Loan", exact: true }).focus();
   await couch.input({ "101": ["confirm"] });
   await expect(purchase1).toHaveCount(0);
   await expect(purchase2).toBeVisible();
   await expect(
-    purchase2.getByRole("button", { name: "Take loan", exact: true }),
+    purchase2.getByRole("button", { name: "Loan", exact: true }),
   ).toBeFocused();
   await couch.input({ "202": ["confirm"] });
   await expect(purchase2).toHaveCount(0);
@@ -652,6 +656,8 @@ async function checkCouchPurchases(
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
   ).toBeVisible();
+  // Run again, so the menu below is what stops the clock.
+  await runNormally(p1, p2);
   await couch.input({ "101": ["menu"] });
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
   await expectSharedMenu(page, gameMenu);
@@ -710,7 +716,7 @@ async function checkCouchPurchases(
     }),
   ).toBeVisible();
   await expect(
-    p2.getByRole("dialog", { name: "Build", exact: true }),
+    p2.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await globalSettings
     .getByRole("button", { name: "Back", exact: true })
@@ -1620,7 +1626,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await expect(gameMenu).toBeVisible();
   if (process.env.REVIEW_SCREENSHOT_DIR)
@@ -1642,7 +1648,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   for (const seat of [p1, p2])
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL");
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
@@ -1698,7 +1704,7 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true, includeHidden: true }),
+    p1.getByRole("region", { name: "Build", exact: true, includeHidden: true }),
   ).toHaveCount(0);
   await pointerTarget(
     page,
@@ -2350,14 +2356,14 @@ test("TV couch play controller binding recovery preserves the other company and 
   await expect(paused).toHaveCount(0);
   await couch.input({ "303": ["build"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toBeVisible();
   await expect(
-    p2.getByRole("dialog", { name: "Build", exact: true }),
+    p2.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   await couch.input({ "303": ["back"] });
   await expect(
-    p1.getByRole("dialog", { name: "Build", exact: true }),
+    p1.getByRole("region", { name: "Build", exact: true }),
   ).toHaveCount(0);
   const lost = couch.seats.get("local-p2")!;
   await page.evaluate(
@@ -2536,10 +2542,10 @@ for (const statusFailure of [false, true]) {
     const p2 = couch.seats.get("local-p2")!.page;
     await couch.input({ "404": ["build"] });
     await expect(
-      p2.getByRole("dialog", { name: "Build", exact: true }),
+      p2.getByRole("region", { name: "Build", exact: true }),
     ).toBeVisible();
     await expect(
-      p1.getByRole("dialog", { name: "Build", exact: true }),
+      p1.getByRole("region", { name: "Build", exact: true }),
     ).toHaveCount(0);
     expect(couch.nativeEvidence().topology["local-p2"]).toEqual(recoveredP2);
     expect(couch.nativeEvidence().calls.inputFrame).toBeGreaterThan(0);
@@ -2598,10 +2604,10 @@ test("TV couch keeps controller input usable when one backdrop capture stalls", 
     await expect(menu).toHaveCount(0);
     await couch.input({ "202": ["build"] });
     await expect(
-      p2.getByRole("dialog", { name: "Build", exact: true }),
+      p2.getByRole("region", { name: "Build", exact: true }),
     ).toBeVisible();
     await expect(
-      p1.getByRole("dialog", { name: "Build", exact: true }),
+      p1.getByRole("region", { name: "Build", exact: true }),
     ).toHaveCount(0);
   } finally {
     await stalledFont?.abort();

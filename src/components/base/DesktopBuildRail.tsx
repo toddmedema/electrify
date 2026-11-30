@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Button, Tooltip } from "@mui/material";
+import { Button } from "@mui/material";
 import {
   hasNavigationFocus,
   restoreToolTriggerFocus,
@@ -32,6 +32,7 @@ import {
 import {
   createTerritoryTileOwnership,
   getTerritoryTile,
+  hasTerritoryNetwork,
   getTerritoryTiles,
   ownsTerritoryTile,
   territoryTileInventory,
@@ -58,8 +59,6 @@ import {
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
 import { useToolState } from "./GameToolMemory";
-import ConceptIcon from "./ConceptIcon";
-import type { MapBuildCatalogue } from "./GameWorkspaceContext";
 import "./DesktopBuildRail.scss";
 
 const technologyOrder = [
@@ -178,7 +177,6 @@ export default function DesktopBuildRail({
   focusRequest,
   onProject,
   onProjectDrag,
-  catalogue,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -186,7 +184,6 @@ export default function DesktopBuildRail({
   busy: boolean;
   focusRequest: number;
   onProject?: (project: ProjectSelection | undefined) => void;
-  catalogue?: MapBuildCatalogue;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
 }) {
   const rail = React.useRef<HTMLElement>(null);
@@ -205,8 +202,8 @@ export default function DesktopBuildRail({
     pinned: boolean;
   }>();
   const [sizingTop, setSizingTop] = React.useState(0);
-  const catalogueMode = !!catalogue;
-  const legacyBounds = catalogueMode ? getLegacyBuildBounds(game) : undefined;
+  const catalogueMode = !hasTerritoryNetwork(game);
+  const legacyBounds = getLegacyBuildBounds(game);
   const generatorMin = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
   const generatorMax = legacyBounds ? wToSliderTick(legacyBounds.maxW) : 34;
   const [generatorTick, setGeneratorSize] = useToolState(
@@ -405,7 +402,7 @@ export default function DesktopBuildRail({
     const selected =
       size === requested
         ? option
-        : (catalogue
+        : (catalogueMode
             ? isStorage(option)
               ? STORAGE(game, size, siteId)
               : GENERATORS(game, size, [], [], [], [], undefined, siteId)
@@ -415,14 +412,13 @@ export default function DesktopBuildRail({
     const due =
       size === requested
         ? sites.get(selected.name)?.minimumDue
-        : (catalogue
+        : (catalogueMode
             ? catalogueSites(game, [selected], siteId)
             : railSites(game, [selected])
           ).get(selected.name)?.minimumDue;
     if ((due ?? Infinity) <= cash) {
       dismiss();
-      if (catalogue) catalogue.onChoose(selected);
-      else onProject?.(selectProject(selected));
+      onProject?.(selectProject(selected));
     }
   };
   const option = options.find((item) => item.name === previewName);
@@ -569,23 +565,6 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {catalogue && (
-        <Tooltip title="Build (B)" placement="right">
-          <Button
-            id="buildNav"
-            className="desktopBuildOpen button-buildFacility"
-            aria-label="Build"
-            aria-keyshortcuts="B"
-            aria-expanded={catalogue.open}
-            aria-controls={catalogue.open ? "tool-BUILD_GENERATORS" : undefined}
-            disabled={busy}
-            onClick={catalogue.onOpen}
-            startIcon={<ConceptIcon concept="build" />}
-          >
-            Build
-          </Button>
-        </Tooltip>
-      )}
       <div className="desktopBuildSizing">
         <h3>Generators</h3>
         {sizeControl(false)}
@@ -672,14 +651,10 @@ export default function DesktopBuildRail({
                       busy || canChoose(item)
                         ? item.name
                         : sites.get(item.name)?.minimumDue === Infinity
-                          ? `${item.name} · ${catalogue ? "Unavailable at this size" : "No available sites at this size"}`
+                          ? `${item.name} · No available sites at this size`
                           : `${item.name} · Insufficient cash to start construction`
                     }
-                    aria-label={
-                      catalogue
-                        ? `Choose ${item.name === "Battery" ? "Lithium Battery" : item.name}`
-                        : `Choose sites for ${item.name}`
-                    }
+                    aria-label={`Choose sites for ${item.name}`}
                     aria-pressed={project?.name === item.name}
                     aria-keyshortcuts="ArrowRight"
                     aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
@@ -823,7 +798,8 @@ export default function DesktopBuildRail({
                     forecast?.timeline ?? [],
                     {
                       game,
-                      tileId: quote?.facility || catalogue ? siteId : undefined,
+                      tileId:
+                        quote?.facility || catalogueMode ? siteId : undefined,
                     },
                   )}
                   territoryAvailability={siteAvailability}

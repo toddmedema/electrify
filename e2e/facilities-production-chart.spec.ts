@@ -215,10 +215,18 @@ for (const theme of ["light", "dark"]) {
         await openFleet(page);
         await expect(aligned).toPass();
       }
-      await openBuild(page);
+      const build = await openBuild(page);
+      await expect(build).toBeVisible();
+      await expect(
+        build.getByRole("list", { name: "Generator options", exact: true }),
+      ).toBeVisible();
+      await build
+        .getByRole("button", { name: "Close Build", exact: true })
+        .click();
+      await openFleet(page);
       await page.locator("#insightsNav").click();
-      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(3);
-      for (const name of ["Fleet", "Build", "Insights"])
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(2);
+      for (const name of ["Fleet", "Insights"])
         await expect(
           page.getByRole("region", { name, exact: true }),
         ).toBeVisible();

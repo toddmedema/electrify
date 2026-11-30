@@ -336,6 +336,8 @@ export function GeneratorBuildItem(
       }
     : undefined;
   const pickingSite = !!props.onPickSite;
+  const canPlanConnection =
+    pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
     hydroAvailability: props.hydroAvailability,
     name: generator.name,
@@ -347,11 +349,11 @@ export function GeneratorBuildItem(
     viableLocationsRemaining: generator.viableLocationsRemaining,
     siteInventory: territorialSites,
   });
-  const buildable = pickingSite
+  const buildable = canPlanConnection
     ? sizeBuildable && maxSizeW > 0
     : generalAvailability.buildable &&
       (props.territoryAvailability?.buildable ?? true);
-  const secondaryText = pickingSite
+  const secondaryText = canPlanConnection
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
       : `Maximum size per site: ${formatWatts(maxSizeW)}`
@@ -709,7 +711,7 @@ export function GeneratorBuildItem(
           : {
               pickSite: pickingSite,
               ariaLabel: pickingSite
-                ? `Pick site for ${generator.name}`
+                ? `Select site for ${generator.name}`
                 : `Review purchase of ${generator.name}`,
               disabled: !canBuild,
               onClick: openReview,
@@ -1186,7 +1188,6 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
-    railSelection?: GeneratorShoppingType;
     onPickSite?: (facility: GeneratorShoppingType) => void;
   };
 
@@ -1248,14 +1249,6 @@ function BuildGenerators(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
-  const railSelection = props.railSelection;
-  React.useLayoutEffect(() => {
-    if (!railSelection) return;
-    const { name, peakW } = railSelection;
-    setSliderTick(wToSliderTick(peakW));
-    setExactSizes((sizes) => ({ ...sizes, [name]: peakW }));
-    revealResizedRow(name);
-  }, [railSelection, revealResizedRow, setExactSizes, setSliderTick]);
   // A remembered site/technology shortcut can outlive the era's minimum project size.
   // Hydro may exceed the global slider maximum because its physical site owns that limit.
   const shownExactSizes = legacyBounds
@@ -1375,6 +1368,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   );
   // Forecast readiness gates review buttons. Keep the affordable options in place
   // when the background forecast arrives while the player is scrolling.
+  const canPlanConnection = onPickSite && hasTerritoryNetwork(game);
   const affordableBuildByName = new Map(
     shownGenerators.map((generator, index) => {
       const territoryAvailability = territoryAvailabilityByName.get(
@@ -1390,15 +1384,17 @@ function BuildGenerators(props: Props): React.JSX.Element {
         viableLocationsRemaining: generator.viableLocationsRemaining,
         siteInventory: territoryAvailability,
         hydroAvailability:
-          generator.name === "Hydro" ? hydroAvailability : undefined,
+          !onPickSite && generator.name === "Hydro"
+            ? hydroAvailability
+            : undefined,
       });
       return [
         generator.name,
-        onPickSite
+        canPlanConnection
           ? generator.peakW <= generator.maxPeakW
           : availability.buildable &&
             (territoryAvailability?.buildable ?? true) &&
-            affordability[index] === "1",
+            (!!onPickSite || affordability[index] === "1"),
       ];
     }),
   );

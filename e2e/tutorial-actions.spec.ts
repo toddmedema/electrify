@@ -40,9 +40,7 @@ for (const mission of missions) {
       (await tutorialMap(page).getAttribute("data-desktop-build-rail")) ===
       "true";
     const dock = page.getByRole("navigation", { name: "Game actions" });
-    const actions = mission.actions.filter(
-      (name) => !(desktop && name === "Build"),
-    );
+    const actions = mission.actions;
     await expect(dock.getByRole("button")).toHaveCount(actions.length);
     for (const name of actions) {
       await expect(
@@ -100,7 +98,7 @@ test("matches the build hint to the actual workspace at large interface scale", 
   await expect(build).toHaveClass(/tutorialTarget/);
   await build.click();
   await expect(
-    page.getByRole("button", { name: "Pick site for Natural Gas Peaker" }),
+    page.getByRole("button", { name: "Select site for Natural Gas Peaker" }),
   ).toHaveClass(/tutorialTarget/);
 });
 

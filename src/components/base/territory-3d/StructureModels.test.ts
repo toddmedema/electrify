@@ -695,7 +695,17 @@ it.each(["small", "medium", "large"] as const)(
     expect(Math.min(...crestEdge)).toBeGreaterThan(Math.min(...toeEdge) - 0.01);
     const rockZ = coloredVertices(mesh, PALETTE.rock).map((point) => point[2]);
     expect(Math.min(...rockZ)).toBeCloseTo(0.1, 5);
-    expect(Math.max(...rockZ)).toBeCloseTo(0.15, 5);
+    expect(Math.max(...rockZ)).toBeCloseTo(0.21, 5);
+    // Each end of the wall is set into its abutment, with no gap between them.
+    const wallEnds = coloredVertices(mesh, PALETTE.steel).filter(
+      ([x, y]) => Math.abs(Math.abs(x) - span) < 0.0001 && y > 0.04,
+    );
+    expect(wallEnds.map(([x]) => Math.sign(x))).toContain(-1);
+    expect(wallEnds.map(([x]) => Math.sign(x))).toContain(1);
+    for (const [, , z] of wallEnds) {
+      expect(z).toBeGreaterThan(Math.min(...rockZ));
+      expect(z).toBeLessThan(Math.max(...rockZ));
+    }
     const house = coloredVertices(mesh, PALETTE.cream).filter(
       (point) => point[1] > 0.05,
     );

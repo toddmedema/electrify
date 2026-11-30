@@ -94,7 +94,7 @@ export default function BuildOptionCard(
       aria-label={props.review.ariaLabel}
       aria-describedby={describedBy}
     >
-      {props.review.pickSite ? "Pick site" : "Review"}
+      {props.review.pickSite ? "Select site" : "Review"}
     </Button>
   );
   const action =

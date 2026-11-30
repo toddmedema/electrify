@@ -1,3 +1,4 @@
+import { regionalMapViews } from "./RegionalMap";
 import { TERRITORY_TILES } from "../data/TerritoryTiles";
 import {
   createTerritoryTileOwnership,
@@ -11,6 +12,7 @@ import {
   projectSiteQuote,
   projectSiteCapitalCost,
   projectCatalogue,
+  projectMapSites,
   selectProject,
 } from "./ProjectBuild";
 import { tilePurchaseQuotes } from "./Territories";
@@ -48,6 +50,35 @@ it.each([0, 1, 2, 3, 4, 5, 112, 116])(
     expect(sites.length).toBeGreaterThanOrEqual(2);
   },
 );
+
+it("builds and restores a regional project on the selected plot", () => {
+  const game = createGame({ scenarioId: 100, seed: 188 });
+  currentTick(game)!.cash = 1e9;
+  const project = { name: "Solar", fuel: "Sun", peakW: 30e6 } as const;
+  const views = regionalMapViews(game);
+  const sites = projectMapSites(game, project, views);
+  expect(sites.size).toBeGreaterThanOrEqual(2);
+  const { tile, facility } = [...sites.values()][1];
+  const order = { facility, financed: false, tileId: tile.id };
+  const built = gameReducer(game, buildFacility(order));
+  const plant = built.facilities.find(({ tileId }) => tileId === tile.id)!;
+  expect(plant).toMatchObject({ name: "Solar", peakW: 30e6 });
+  expect(gameReducer(built, buildFacility(order))).toBe(built);
+  const decoded = parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!;
+  expect(
+    regionalMapViews(decoded.game).find(({ tile: plot }) => plot.id === tile.id)
+      ?.operatingFacility?.id,
+  ).toBe(plant.id);
+  const malformed = {
+    ...built,
+    facilities: built.facilities.map((candidate) =>
+      candidate.id === plant.id
+        ? { ...candidate, tileId: "frontier:99:0" as const }
+        : candidate,
+    ),
+  };
+  expect(validTerritoryNetwork(malformed)).toBe(false);
+});
 
 it("offers terrain-bounded map catalogue maxima while retaining lower technology limits and off-map sizes", () => {
   const { game } = fixture();

@@ -1,4 +1,9 @@
 import {
+  regionalMapViews,
+  regionalProjectSite,
+  regionalTileCoordinates,
+} from "../helpers/RegionalMap";
+import {
   facilityExpansionQuote,
   validExpandFacilityAction,
   validCancelFacilityExpansionAction,
@@ -201,11 +206,15 @@ const buildFacility: Validator = (game, payload) => {
     ? build.territoryId
     : "champlain";
   const territorial = game.multiplayer?.territorial;
+  const network = hasTerritoryNetwork(game);
+  const regional = !territorial && !network;
   if (
     build.tileId !== undefined &&
-    (territorial
-      ? typeof build.tileId !== "string"
-      : !hasTerritoryNetwork(game) || !isTerritoryTileId(build.tileId, game))
+    !(territorial
+      ? typeof build.tileId === "string"
+      : network
+        ? isTerritoryTileId(build.tileId, game)
+        : regionalTileCoordinates(build.tileId))
   )
     return { error: "Choose a valid tile for this build" };
   // The territorial placement helper verifies actual membership and ownership below.
@@ -230,13 +239,19 @@ const buildFacility: Validator = (game, payload) => {
     pricingGame,
     { ...requested, resilience: undefined },
     territoryId,
-    tileId,
+    regional ? undefined : tileId,
   );
   if (!quote) return { error: "That build is unavailable" };
   if (!validResilienceRecord(quote.fuel, requested.resilience))
     return { error: "Choose valid facility options" };
   if (!isStorage(quote) && requested.resilience)
     quote = withResilienceOptions(quote, pricingGame, requested.resilience);
+  if (
+    regional &&
+    tileId &&
+    !regionalProjectSite(regionalMapViews(game), quote, tileId)
+  )
+    return { error: "Choose an available site for this build" };
   let selectedTileId = tileId;
   if (territorial || hasTerritoryNetwork(game)) {
     const availability = territorial

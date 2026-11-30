@@ -1,7 +1,7 @@
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import { expect, Locator, test } from "./fixtures";
-import { openBuild } from "./layout";
+import { openBuild, reviewBuildProject } from "./layout";
 
 async function expectTextToFit(elements: Locator) {
   await expect(elements.first()).toBeVisible();
@@ -143,6 +143,68 @@ for (const theme of ["light", "dark"] as const) {
         page,
       }, info) => {
         await page.getByRole("tab", { name: category, exact: true }).click();
+        if (category !== "Interties") {
+          const build = page.getByRole("region", {
+            name: "Build",
+            exact: true,
+          });
+          const project = await reviewBuildProject(build, name);
+          await expectDialogToFit(project);
+          const heading = project.getByRole("heading", { level: 2 });
+          const close = project.getByRole("button", {
+            name: "Close project",
+            exact: true,
+          });
+          await expect(heading).toContainText(name);
+          await expectTextToFit(heading);
+          const [titleBox, closeBox] = await Promise.all([
+            heading.boundingBox(),
+            close.boundingBox(),
+          ]);
+          expect(titleBox!.x + titleBox!.width + 7).toBeLessThanOrEqual(
+            closeBox!.x,
+          );
+          const details = project.locator(".projectCandidateScroll");
+          expect(
+            await details.evaluate((el) => el.scrollWidth - el.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await expectTextToFit(
+            details.locator(".projectFacts dd, .projectLoanTerms"),
+          );
+          const output = details.locator(".projectOutput dd");
+          await expect(output).toContainText(
+            category === "Storage"
+              ? /Stores .*requires charging/
+              : name === "Solar"
+                ? /average output/
+                : /on demand/,
+          );
+          if (category === "Storage" && page.viewportSize()!.width < 600) {
+            const lines = await output.evaluate(
+              (el) =>
+                el.getBoundingClientRect().height /
+                parseFloat(getComputedStyle(el).lineHeight),
+            );
+            expect(lines).toBeGreaterThan(1);
+          }
+          for (const button of await project
+            .locator(".projectCandidateActions button")
+            .all()) {
+            await expect(button).toBeInViewport({ ratio: 1 });
+          }
+          if (name === "Solar") {
+            await expect(
+              project.getByRole("checkbox", { name: /^Solar trackers/ }),
+            ).toBeVisible();
+            await reviewScreenshot(page, {
+              path: info.outputPath(`solar-purchase-${theme}.png`),
+              animations: "disabled",
+            });
+          }
+          await close.click();
+          await expect(project).toHaveCount(0);
+          return;
+        }
         await page
           .getByRole("button", {
             name: `Review purchase of ${name}`,
@@ -171,25 +233,6 @@ for (const theme of ["light", "dark"] as const) {
             .boundingBox(),
         ]);
         expect(title!.x + title!.width + 7).toBeLessThanOrEqual(close!.x);
-        if (name === "Solar") {
-          const description = dialog.getByText(
-            "Follows the sun for about 20% more energy a year, mostly in the morning and evening.",
-            { exact: true },
-          );
-          await expect(description).toBeVisible();
-          if (page.viewportSize()!.width < 600) {
-            const lines = await description.evaluate(
-              (el) =>
-                el.getBoundingClientRect().height /
-                parseFloat(getComputedStyle(el).lineHeight),
-            );
-            expect(lines).toBeGreaterThan(1);
-          }
-          await reviewScreenshot(page, {
-            path: info.outputPath(`solar-purchase-${theme}.png`),
-            animations: "disabled",
-          });
-        }
         await dialog
           .getByRole("button", { name: "close", exact: true })
           .click();
@@ -212,7 +255,7 @@ for (const theme of ["light", "dark"] as const) {
       );
       const gas = page.locator(".buildOption").filter({
         has: page.getByRole("button", {
-          name: "Review purchase of Natural Gas CC",
+          name: "Select site for Natural Gas CC",
           exact: true,
         }),
       });
