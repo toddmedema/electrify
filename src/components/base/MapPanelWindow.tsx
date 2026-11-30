@@ -150,7 +150,10 @@ export default function MapPanelWindow({
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
   React.useLayoutEffect(() => {
-    if (projectFocus !== undefined)
+    // The panel can remount or change project while the player has a menu or dialog open
+    // above it. Taking focus then strands the player outside that overlay, which restores
+    // it to its own container instead of the control they chose.
+    if (projectFocus !== undefined && !hasVisibleEscapeOverlay())
       title.current?.focus({ preventScroll: true });
   }, [projectFocus]);
   const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
