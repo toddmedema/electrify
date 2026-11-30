@@ -211,7 +211,10 @@ it("opens the shared Build catalogue from the territorial multiplayer desktop do
   const app = setup(1280, {}, "multiplayer");
   const trigger = app.action("Build");
   await app.user.click(trigger);
-  const build = await screen.findByRole("region", { name: "Build" });
+  // The planner loads lazily and replaces its loading panel with the real one. Wait for the
+  // loaded catalogue so Close is clicked on the panel that stays.
+  await screen.findByRole("tab", { name: "Generators" });
+  const build = screen.getByRole("region", { name: "Build" });
   expect(trigger).toHaveAttribute("aria-expanded", "true");
   await app.user.click(
     within(build).getByRole("button", { name: "Close Build" }),
