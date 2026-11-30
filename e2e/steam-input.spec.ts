@@ -1962,6 +1962,12 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     !testInfo.project.name.startsWith("tv-"),
     "TV projects cover couch-scale layouts",
   );
+  // The journey makes about 1,450 browser calls, and each waits for the next
+  // software-rendered map frame (about 0.2 s on hosted runners). It needs 70-90 s
+  // there, up to roughly 120 s on a slow runner, so the project's 90 s budget
+  // left no headroom: a slow runner failed every attempt. Leave room above the
+  // slowest run seen. A stuck step still fails, just at the longer limit.
+  test.setTimeout(180_000);
   for (const theme of [
     testInfo.project.use.colorScheme === "dark" ? "dark" : "light",
   ] as const) {
