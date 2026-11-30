@@ -359,6 +359,48 @@ async function selectSpeed(page: Page, label: string) {
   await clock(page).getByRole("button", { name: label, exact: true }).click();
 }
 
+/**
+ * Wait out the shared clock's safety stops, as a player does. The host holds the clock while a
+ * guest is more than two seconds behind, and resynchronizes one that stays behind. The hold
+ * clears by itself. The resynchronization pauses everyone until each player chooses a speed
+ * again, which the clock asks for with "Select a speed to resume." A slow runner can cause
+ * either while a journey keeps pressing speeds, so journeys settle the clock before they
+ * measure or assert what a speed does.
+ */
+async function settleSharedClock(pages: Page[], timeout = 30000) {
+  let resumed = 0;
+  await expect
+    .poll(
+      async () => {
+        for (const page of pages) {
+          const group = clock(page);
+          if ((await group.getAttribute("data-resume")) !== "true") continue;
+          await group.getByRole("button", { pressed: true }).click();
+          resumed++;
+        }
+        const stopped = await Promise.all(
+          pages.map(async (page) =>
+            /catch up|Synchronizing/.test(
+              (await clock(page).getAttribute("title")) ?? "",
+            ),
+          ),
+        );
+        return stopped.some(Boolean);
+      },
+      {
+        message: "the shared clock settles after a catch-up hold or resync",
+        timeout,
+      },
+    )
+    .toBe(false);
+  // A resync on a healthy runner would be a regression, so keep it visible in the report.
+  if (resumed)
+    test.info().annotations.push({
+      type: "shared-clock-resume",
+      description: `${resumed} player(s) chose a speed again after a resynchronization`,
+    });
+}
+
 test("desktop menu keyboard journey includes Play with friends in both directions", async ({
   newIsolatedContext,
 }) => {
@@ -642,6 +684,7 @@ for (const count of [2, 3, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      await settleSharedClock(campaign.players);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
       await selectSpeed(host, "pause");
@@ -652,6 +695,7 @@ for (const count of [2, 3, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
+      await settleSharedClock(campaign.players);
       await expect(clock(buyer)).toHaveAttribute(
         "data-active-speed",
         count === 2 ? "NORMAL" : "SLOW",
@@ -1351,6 +1395,7 @@ test(
           ["0", "PAUSED"],
           ["3", "FAST"],
         ]) {
+          await settleSharedClock(pages);
           const started = Date.now();
           await page.keyboard.press(key);
           for (const peer of pages)
@@ -1361,6 +1406,7 @@ test(
             );
           responses.push({ input: `key ${key}`, ms: Date.now() - started });
         }
+        await settleSharedClock(pages);
         const started = Date.now();
         await clock(page)
           .getByRole("button", { name: "normal speed", exact: true })
@@ -1373,6 +1419,7 @@ test(
           );
         responses.push({ input: "click 3x", ms: Date.now() - started });
         await page.keyboard.press("3");
+        await settleSharedClock(pages);
         for (const peer of pages)
           await expect(clock(peer)).toHaveAttribute(
             "data-active-speed",

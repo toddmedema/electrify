@@ -1968,6 +1968,11 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     !testInfo.project.name.startsWith("tv-"),
     "TV projects cover couch-scale layouts",
   );
+  // One real controller journey makes roughly 800 browser calls. A hosted runner needs 85 to
+  // 95 seconds for them, so the shared 90 second budget timed out about half the time on a
+  // runner that was only slightly slow. Keep every step's own deadline and give the whole walk
+  // room to finish.
+  test.setTimeout(180_000);
   for (const theme of [
     testInfo.project.use.colorScheme === "dark" ? "dark" : "light",
   ] as const) {

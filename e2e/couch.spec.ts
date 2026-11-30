@@ -600,6 +600,12 @@ async function checkCouchPurchases(
   const originalCounts = couch
     .checkpoint()!
     .grids.map((grid) => grid.facilities.length);
+  // A construction review names the current month's prices and rates, and the host rejects a
+  // review that trails the shared clock across a month rollover. Hold the clock while both
+  // companies buy, so this journey checks independent dialogs and not how far a seat's view lags.
+  await couch.input({ "101": ["pause"] });
+  for (const seat of [p1, p2])
+    await expect(clock(seat)).toHaveAttribute("data-active-speed", "PAUSED");
   await couch.input({ "101": ["build"], "202": ["build"] });
   const build1 = p1.getByRole("region", { name: "Build", exact: true });
   const build2 = p2.getByRole("region", { name: "Build", exact: true });
@@ -650,6 +656,8 @@ async function checkCouchPurchases(
   await expect(
     p2.getByRole("region", { name: "Insights", exact: true }),
   ).toBeVisible();
+  // Run again, so the menu below is what stops the clock.
+  await runNormally(p1, p2);
   await couch.input({ "101": ["menu"] });
   const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
   await expectSharedMenu(page, gameMenu);
