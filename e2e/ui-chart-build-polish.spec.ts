@@ -1,6 +1,12 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "./fixtures";
-import { openBuild, openPane, sortBuildCatalog, openFleet } from "./layout";
+import {
+  openBuild,
+  openPane,
+  reviewBuildProject,
+  sortBuildCatalog,
+  openFleet,
+} from "./layout";
 import { chartScale } from "../src/components/base/UPlotHelpers";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
@@ -294,7 +300,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(slider).not.toHaveAttribute("aria-valuenow", previousValue!);
       await swipe(build.locator(".constructionCapacity"), -70);
       await selected("Generators");
-      const scroller = build.locator(".scrollable").first();
+      const scroller = build.getByRole("list", { name: "Generator options" });
       const beforeScroll = await scroller.evaluate((el) => el.scrollTop);
       await swipe(metrics(), 0, -180);
       await selected("Generators");
@@ -572,10 +578,6 @@ for (const theme of ["light", "dark"] as const) {
     const colors = [];
     for (const category of ["Generators", "Storage", "Interties"]) {
       await build.getByRole("tab", { name: category, exact: true }).click();
-      if (category === "Storage")
-        await build
-          .getByRole("button", { name: "Use max size", exact: true })
-          .click();
       if (category !== "Interties") {
         for (const label of ["Build time", "Build cost"]) {
           await sortBuildCatalog(page, label);
@@ -585,7 +587,7 @@ for (const theme of ["light", "dark"] as const) {
         category === "Generators"
           ? build.locator(".buildOption").filter({
               has: page.getByRole("button", {
-                name: "Review purchase of Solar",
+                name: "Select site for Solar",
                 exact: true,
               }),
             })
@@ -655,21 +657,9 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await openBuild(page);
     await build.getByRole("tab", { name: "Storage", exact: true }).click();
-    const reviewBattery = page.getByRole("button", {
-      name: "Review purchase of Lithium Battery",
-      exact: true,
-    });
-    await build
-      .getByRole("listitem")
-      .filter({ has: reviewBattery })
-      .getByRole("button", { name: "Use max size", exact: true })
-      .click();
-    await expect(reviewBattery).toBeEnabled();
-    await reviewBattery.click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Take loan" })
-      .click();
+    const project = await reviewBuildProject(build, "Lithium Battery");
+    await project.getByRole("button", { name: "Loan", exact: true }).click();
+    await expect(project).toHaveCount(0);
     await openFleet(page);
     const battery = page.locator('.facilityRow[data-facility="Battery"]');
     await expect(battery.locator(".MuiAvatar-root")).toHaveCSS(

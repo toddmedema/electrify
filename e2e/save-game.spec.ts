@@ -37,7 +37,13 @@ test("an independent local copy preserves compact save data and resumes paused",
   const imported = records.find((record) => record.metadata.id !== originalId)!;
   expect(imported.metadata.lastPlayedAt).toBeUndefined();
   const importedRow = page.locator(`[data-save-id="${imported.metadata.id}"]`);
-  await importedRow.getByRole("button", { name: "Load", exact: true }).click();
+  const load = importedRow.getByRole("button", { name: "Load", exact: true });
+  const menu = importedRow.getByRole("button", { name: /^Actions for / });
+  const menuBox = (await menu.boundingBox())!;
+  const loadBox = (await load.boundingBox())!;
+  expect(loadBox.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width);
+  expect(loadBox.y).toBeLessThan(menuBox.y + menuBox.height);
+  await load.click();
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),

@@ -16,11 +16,7 @@ import { corridorsForLocation } from "../../data/AdjacentMarkets";
 import { getTutorialStep } from "../../data/Scenarios";
 import { accessContextForGame } from "../../data/IntertieAccess";
 import { intertieBuildQuote } from "../../helpers/Transmission";
-import {
-  isStorage,
-  type FacilityShoppingType,
-  type TerritoryTileId,
-} from "../../Types";
+import type { FacilityShoppingType } from "../../Types";
 import BuildGeneratorsContainer from "./BuildGeneratorsContainer";
 import BuildStorageContainer from "./BuildStorageContainer";
 import TransmissionPanel from "./TransmissionPanel";
@@ -39,18 +35,10 @@ export default function BuildFacilities({
   category,
   onCategoryChange,
   onPickSite,
-  mapCatalogue = false,
-  lockedTileId,
-  railSelection,
-  onRailSelectionApplied,
 }: {
   category?: string;
   onCategoryChange?: (category: (typeof categories)[number][0]) => void;
-  onPickSite?: (facility: import("../../Types").FacilityShoppingType) => void;
-  mapCatalogue?: boolean;
-  lockedTileId?: TerritoryTileId;
-  railSelection?: FacilityShoppingType;
-  onRailSelectionApplied?: (selection: FacilityShoppingType) => void;
+  onPickSite?: (facility: FacilityShoppingType) => void;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
   const closeTool = React.useContext(GameToolCloseContext);
@@ -68,7 +56,7 @@ export default function BuildFacilities({
   const visibleCategories = categories.filter(
     ([name]) => intertiesAvailable || name !== "BUILD_INTERTIES",
   );
-  const localCategory = !!onPickSite || (mapCatalogue && !onCategoryChange);
+  const localCategory = !onCategoryChange && !!onPickSite;
   const [projectCategory, setProjectCategory] = useToolState<
     (typeof categories)[number][0]
   >(localCategory ? "project.category" : undefined, "BUILD_GENERATORS");
@@ -78,14 +66,6 @@ export default function BuildFacilities({
         ([name]) =>
           name === (localCategory ? projectCategory : (category ?? card)),
       )?.[0] || "BUILD_GENERATORS";
-  React.useEffect(() => {
-    if (!railSelection) return;
-    const category = isStorage(railSelection)
-      ? "BUILD_STORAGE"
-      : "BUILD_GENERATORS";
-    if (active === category || introductoryChoices)
-      onRailSelectionApplied?.(railSelection);
-  }, [active, introductoryChoices, onRailSelectionApplied, railSelection]);
   const intertiesRef = useToolScroll<HTMLDivElement>(`build.${active}.scroll`);
   const close = closeTool ?? (() => dispatch(navigate("FACILITIES")));
   const gesture = React.useRef<{ id: number; x: number; y: number } | null>(
@@ -191,26 +171,10 @@ export default function BuildFacilities({
         }}
       >
         {active === "BUILD_GENERATORS" && (
-          <BuildGeneratorsContainer
-            onPickSite={onPickSite}
-            lockedTileId={lockedTileId}
-            railSelection={
-              railSelection && !isStorage(railSelection)
-                ? railSelection
-                : undefined
-            }
-          />
+          <BuildGeneratorsContainer onPickSite={onPickSite} />
         )}
         {active === "BUILD_STORAGE" && (
-          <BuildStorageContainer
-            onPickSite={onPickSite}
-            lockedTileId={lockedTileId}
-            railSelection={
-              railSelection && isStorage(railSelection)
-                ? railSelection
-                : undefined
-            }
-          />
+          <BuildStorageContainer onPickSite={onPickSite} />
         )}
         {active === "BUILD_INTERTIES" && (
           <div ref={intertiesRef} className="scrollable constructionInterties">

@@ -270,10 +270,10 @@ export const SCENARIOS: ScenarioType[] = [
         skipBeacon: true,
         card: "FACILITIES",
         revealActions: ["BUILD_GENERATORS"],
-        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Pick site for Natural Gas Peaker"]')}`,
+        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Natural Gas Peaker"]')}`,
         desktop: {
           target: projectTarget(
-            '[aria-label="Choose sites for Natural Gas Peaker"]',
+            ':is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"])',
           ),
           content: (
             <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a highlighted connected site, then choose Cash or Loan." />
@@ -352,10 +352,9 @@ export const SCENARIOS: ScenarioType[] = [
       {
         skipBeacon: true,
         card: "FACILITIES",
-        target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Pick site for Lithium Battery"]:not([aria-disabled="true"])`,
+        target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
-          target:
-            '[aria-label="Choose sites for Battery"]:not([aria-disabled="true"])',
+          target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
             <TutorialPrompt text="Choose Battery in the build rail, then pick a highlighted connected site. Storage saves spare electricity for busier hours." />
           ),
@@ -647,9 +646,11 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FACILITIES",
-        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Pick site for Oil"]')}`,
+        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Oil"]')}`,
         desktop: {
-          target: projectTarget('[aria-label="Choose sites for Oil"]'),
+          target: projectTarget(
+            ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
+          ),
           content: (
             <TutorialPrompt text="Set Power to 70 MW and try Oil. Pick a connected site and check the online date before buying." />
           ),

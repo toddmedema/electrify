@@ -471,6 +471,19 @@ export function tilePurchaseQuote(game: GameType, tileId: TerritoryTileId) {
   const tile = getTerritoryTile(tileId, game);
   return tile && tilePurchaseContext(game).quote(tile);
 }
+/** Why an inspected network tile has no connection offer. */
+export function unavailableTileConnectionReason(
+  game: GameType,
+  tileId: TerritoryTileId,
+): string | undefined {
+  if (!hasTerritoryNetwork(game)) return undefined;
+  const tile = getTerritoryTile(tileId, game);
+  if (!tile || tilePurchaseContext(game).quote(tile)) return undefined;
+  const owns = createTerritoryTileOwnership(game);
+  return availableLand(game, owns, tile) && !municipalUtilityAt(tile)?.plant
+    ? "Connect an adjacent tile first."
+    : "This tile cannot be connected.";
+}
 /** Quote neighboring cells on the fixed scenario board with one shared ownership lookup. */
 export function tilePurchaseQuotes(
   game: GameType,

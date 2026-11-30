@@ -26,7 +26,6 @@ type SurfaceProps = {
   /** Changes only for explicit activation or a new kind of tile content. */
   focusKey: React.Key;
   subtitle?: React.ReactNode;
-  building?: boolean;
   wide?: boolean;
   initialFocusSelector?: string;
   returnFocusSelector?: string;
@@ -43,10 +42,7 @@ export function TileInspectionSurface({
   if (tileWindow && (!tray || tileWindow.stackingIndex < 0)) return null;
 
   const surface = (
-    <TileWorkspaceSurface
-      {...props}
-      inspector={props.building ? undefined : { map, window: tileWindow }}
-    />
+    <TileWorkspaceSurface {...props} inspector={{ map, window: tileWindow }} />
   );
   return tray ? createPortal(surface, tray) : surface;
 }
@@ -61,7 +57,6 @@ export default function TileWorkspaceSurface({
   titleIcon,
   focusKey,
   subtitle,
-  building,
   wide,
   initialFocusSelector,
   returnFocusSelector = ".territoryMapBuyToggle",
@@ -75,8 +70,9 @@ export default function TileWorkspaceSurface({
   const heading = React.useRef<HTMLHeadingElement>(null);
   const window = inspector?.window;
   const stacked = !!window;
+  const mapOwnsReturnFocus = !!inspector;
   React.useLayoutEffect(() => {
-    if (stacked) return;
+    if (mapOwnsReturnFocus) return;
     const origin = document.activeElement;
     const map = heading.current?.closest(".territoryNetwork");
     return () => {
@@ -89,7 +85,7 @@ export default function TileWorkspaceSurface({
       else if (origin instanceof HTMLElement && origin.isConnected)
         origin.focus({ preventScroll: true });
     };
-  }, [returnFocusSelector, stacked]);
+  }, [returnFocusSelector, mapOwnsReturnFocus]);
   const lastFocus = React.useRef<{ key: React.Key; selector?: string }>();
   const mapRef = inspector?.map;
   const front = window?.front;
@@ -114,7 +110,7 @@ export default function TileWorkspaceSurface({
       role="dialog"
       aria-labelledby={titleId}
       id={stacked ? "tool-TILE" : id}
-      className={`tileWorkspaceSurface${inspector ? " tileWorkspaceInspector" : ""}${wide ? " tileWorkspaceWide" : ""}${building ? " tileWorkspaceBuilding" : ""}`}
+      className={`tileWorkspaceSurface${inspector ? " tileWorkspaceInspector" : ""}${wide ? " tileWorkspaceWide" : ""}`}
       data-game-tool={stacked ? "TILE" : undefined}
       data-map-window-front={front}
       style={window && { zIndex: window.stackingIndex }}

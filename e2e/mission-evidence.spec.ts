@@ -1,7 +1,12 @@
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import path from "path";
 import { expect, test, type Page } from "./fixtures";
-import { openPane, openBuild, openFleet } from "./layout";
+import {
+  openPane,
+  openBuild,
+  openFleet,
+  selectOwnedProjectSite,
+} from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
 const reviewProjects = new Set([
@@ -554,10 +559,11 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   const countBefore = (await readSavedGame(page))!.facilities.length;
   await openBuildGenerators(page);
   await page
-    .getByRole("button", { name: /Review purchase of/ })
+    .getByRole("button", { name: /Select site for/ })
     .first()
     .click();
-  await page.getByRole("button", { name: "Take loan", exact: true }).click();
+  const project = await selectOwnedProjectSite(page);
+  await project.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(page.locator(".MuiSnackbar-root")).toContainText("online in");
   await openInsights(page);
   expect(await range(page)).toEqual(origin);

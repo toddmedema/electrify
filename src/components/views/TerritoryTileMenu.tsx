@@ -2,7 +2,6 @@ import { TERRAIN_LABELS } from "../../data/TerrainLabels";
 import { utilityOffer } from "../../helpers/Expansion";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import type { TerritoryTileView } from "../../helpers/TerritoryMapState";
-import { tilePurchaseQuote } from "../../helpers/Territories";
 import type { GameType, UtilityAcquisitionId } from "../../Types";
 import ConceptIcon from "../base/ConceptIcon";
 import { useMoney } from "../base/CurrencyContext";
@@ -11,7 +10,10 @@ import {
   citySizeLabel,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
-import { useTerritoryTilePurchases } from "../base/TerritoryTilePurchases";
+import {
+  mapConnectionQuote,
+  useTerritoryTilePurchases,
+} from "../base/TerritoryTilePurchases";
 import FacilityContextMenu, {
   type ContextMenuAction,
   facilityActionIcon,
@@ -54,7 +56,7 @@ export default function TerritoryTileMenu({
   const acquisitionId = view?.acquisitionId;
   const offer = acquisitionId ? utilityOffer(game, acquisitionId) : undefined;
   const quote =
-    tile && view?.connectable ? tilePurchaseQuote(game, tile.id) : undefined;
+    tile && view?.connectable ? mapConnectionQuote(game, tile.id) : undefined;
   const limit =
     facility && actions.onExpand
       ? facilityExpansionQuote(
@@ -70,7 +72,7 @@ export default function TerritoryTileMenu({
     view.developed &&
     !view.reserved &&
     !view.facility &&
-    tileHasConstructionTechnology(tile);
+    (view.buildSite ?? tileHasConstructionTechnology(tile));
   const planProject =
     !projectSite &&
     quote &&
@@ -109,7 +111,7 @@ export default function TerritoryTileMenu({
       });
     }
     tileActions.push({
-      label: `${planProject ? "Connect only" : "Connect"} ${formatPurchasePrice(quote.price)}`,
+      label: `Connect (${formatPurchasePrice(quote.price)})`,
       detail:
         quote.price > availableCash
           ? `${formatMoneyConcise(quote.price - availableCash)} more cash needed.`

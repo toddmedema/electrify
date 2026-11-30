@@ -1,6 +1,8 @@
 import type {
   CitySizeType,
   FacilityOperatingType,
+  FacilityShoppingType,
+  TerritoryTileId,
   FrontierTerritoryId,
   GameType,
   TerrainType,
@@ -28,6 +30,7 @@ import type { TerritoryTileView } from "./TerritoryMapState";
 const HOME = { q: 0, r: 0 };
 const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
+const MAX_REGIONAL_PLACEMENT_RADIUS = REGIONAL_MAP_RADIUS + 8;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
   hexRadius({ q: a.q - b.q, r: a.r - b.r });
@@ -164,8 +167,7 @@ function layoutFor(
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
 
-  const spareLand = (isAvailable: (cell: Cell) => boolean = available) => {
-    if (ordinary.some(isAvailable)) return ordinary;
+  const addRing = () => {
     radius++;
     for (const coordinates of regionalHexes(radius)) {
       if (hexRadius(coordinates) !== radius) continue;
@@ -177,8 +179,38 @@ function layoutFor(
       if (land(extra)) ordinary.push(extra);
       if (freshwater(extra)) reservoirs.push(extra);
     }
+  };
+  const spareLand = (isAvailable: (cell: Cell) => boolean = available) => {
+    while (!ordinary.some(isAvailable)) addRing();
     return ordinary;
   };
+  // Reserve chosen plots before assigning illustrative positions to older plants.
+  const projectedFacilities = new Set<number>();
+  for (const facility of facilities) {
+    const position = regionalTileCoordinates(facility.tileId);
+    if (!position) continue;
+    while (radius < hexRadius(position)) addRing();
+    const id = tileId(position);
+    const cell = cells.get(id);
+    if (!cell || !available(cell)) continue;
+    const hydro =
+      isConventionalHydro(facility) || facility.name === "Pumped Hydro";
+    const offshore = facility.fuel === "Offshore Wind";
+    if (!(
+      land(cell) ||
+      (hydro && freshwater(cell)) ||
+      (offshore && cell.terrain === "ocean")
+    ))
+      continue;
+    if (offshore) cells.set(id, { ...cell, terrain: "ocean" });
+    else if (hydro)
+      cells.set(id, {
+        ...cell,
+        terrain: freshwater(cell) ? cell.terrain : "lake",
+      });
+    placements.set(id, facility);
+    projectedFacilities.add(facility.id);
+  }
 
   // A conventional site's reservoir remains after the plant retires. The existing
   // commissioned inventory keeps its place reserved when several dams share one direction.
@@ -189,11 +221,12 @@ function layoutFor(
         : [],
     ),
   );
-  const projectedFacilities = new Set<number>();
   for (const siteId of new Set([
     ...game.commissionedHydroSiteIds,
     ...namedHydro.keys(),
   ])) {
+    const namedFacility = namedHydro.get(siteId);
+    if (namedFacility && projectedFacilities.has(namedFacility.id)) continue;
     const site = getHydroSite(siteId);
     if (!site) continue;
     const position = plotNear(game.location, site.lat, site.lon);
@@ -209,10 +242,9 @@ function layoutFor(
     // Reserve the geometry itself, even when there is no operating asset.
     cells.set(id, cell);
     reserved.add(id);
-    const facility = namedHydro.get(siteId);
-    if (facility) {
-      placements.set(id, facility);
-      projectedFacilities.add(facility.id);
+    if (namedFacility) {
+      placements.set(id, namedFacility);
+      projectedFacilities.add(namedFacility.id);
     }
   }
 
@@ -325,6 +357,7 @@ function layoutFor(
     tiles,
     offMapRiverEdges,
     developed,
+    reserved,
     buildSites: new Set(ordinary.filter(connectedVacant).map(tileId)),
     facilityIds: new Map(
       [...placements].map(([id, facility]) => [id, facility.id]),
@@ -342,8 +375,7 @@ const layouts = new WeakMap<
   }
 >();
 
-/** A visual projection of the live regional company. Facility sales, purchases and upgrades
- * use their existing owning actions. No synthetic plots or links enter save/simulation state. */
+/** Project the fleet onto the regional board and draw its illustrative links. */
 export function regionalMapViews(
   game: GameType,
   sources?: DataCenterCustomerSources,
@@ -357,13 +389,14 @@ export function regionalMapViews(
     citySize,
     game.commissionedHydroSiteIds,
     facilities.map(
-      ({ id, fuel, name, startingAssetId, hydroSiteId, peakW }) => [
+      ({ id, fuel, name, startingAssetId, hydroSiteId, peakW, tileId }) => [
         id,
         fuel,
         name,
         startingAssetId,
         hydroSiteId,
         peakW,
+        tileId,
       ],
     ),
   ]);
@@ -384,7 +417,14 @@ export function regionalMapViews(
     layouts.set(game.location, cached);
   }
   const {
-    layout: { tiles, offMapRiverEdges, developed, buildSites, facilityIds },
+    layout: {
+      tiles,
+      offMapRiverEdges,
+      developed,
+      reserved,
+      buildSites,
+      facilityIds,
+    },
     utility,
   } = cached;
   const current = new Map(
@@ -406,9 +446,69 @@ export function regionalMapViews(
       facility,
       operatingFacility: facility,
       buildSite: buildSites.has(tile.id),
-      reserved: !!facility,
+      reserved: !!facility || reserved.has(tile.id),
       visibilityDistance: 0,
       disaster: readDisaster(tile, facility),
     };
   });
+}
+
+/** Regional plots can extend beyond the original atlas as a fleet grows. */
+export function regionalTileCoordinates(
+  id: unknown,
+): HexCoordinate | undefined {
+  if (typeof id !== "string") return undefined;
+  const match = /^frontier:(-?\d{1,2}):(-?\d{1,2})$/.exec(id);
+  if (!match) return undefined;
+  const position = { q: Number(match[1]), r: Number(match[2]) };
+  return tileId(position) === id &&
+    hexRadius(position) > 0 &&
+    hexRadius(position) <= MAX_REGIONAL_PLACEMENT_RADIUS
+    ? position
+    : undefined;
+}
+
+export function regionalProjectSites(
+  views: readonly TerritoryTileView[],
+  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+): TerritoryTileDefinition[] {
+  const available = views.filter(
+    ({ tile, reserved }) =>
+      !reserved && !tile.city && regionalTileCoordinates(tile.id),
+  );
+  const connected = () => available.filter(({ buildSite }) => buildSite);
+  const specialized =
+    facility.fuel === "Offshore Wind"
+      ? available.filter(({ tile }) => tile.terrain === "ocean")
+      : facility.fuel === "Hydro" || facility.name === "Pumped Hydro"
+        ? available.filter(({ tile }) => freshwater(tile))
+        : [];
+  return (specialized.length ? specialized : connected()).map(
+    ({ tile }) => tile,
+  );
+}
+
+export const regionalProjectSite = (
+  views: readonly TerritoryTileView[],
+  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+  id: TerritoryTileId,
+) =>
+  regionalProjectSites(views, facility).find(
+    ({ id: candidate }) => candidate === id,
+  );
+
+export function validRegionalPlacements(game: GameType): boolean {
+  const placements = game.facilities.filter(
+    ({ tileId }) => tileId !== undefined,
+  );
+  if (!placements.length) return true;
+  if (!placements.every(({ tileId }) => regionalTileCoordinates(tileId)))
+    return false;
+  const sites = new Map(
+    regionalMapViews(game).map(({ tile, operatingFacility }) => [
+      tile.id,
+      operatingFacility?.id,
+    ]),
+  );
+  return placements.every(({ id, tileId }) => sites.get(tileId!) === id);
 }

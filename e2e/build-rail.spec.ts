@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import {
   openMapProjectCatalogue,
   returnToTerritoryMap,
+  selectTerritoryMapTile,
   setMapProjectCapacity,
 } from "./layout";
 import { currentTick } from "../src/helpers/GameSelectors";
+import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
@@ -43,7 +45,10 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
   const openBuild = async () => {
     if (desktop) {
       await pause.click();
-      await page.keyboard.press("g");
+      await selectTerritoryMapTile(
+        page,
+        getTerritoryTile("champlain:site-13")!,
+      );
     } else {
       const build = page
         .getByRole("navigation", { name: "Game actions" })
@@ -70,7 +75,7 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
   await page.keyboard.press("Tab");
   const firstControl = desktop
     ? rail.getByRole("button", { name: /^Power:/ })
-    : map.getByRole("button", { name: "Close project" });
+    : map.getByRole("button", { name: "Close Build", exact: true });
   await expect(firstControl).toBeFocused();
   await expect(firstControl).toHaveCSS("outline-style", "solid");
   if (desktop) {
@@ -520,7 +525,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     await catalogue
       .getByRole("button", {
-        name: desktop ? "Choose sites for Wind" : "Pick site for Wind",
+        name: desktop ? "Choose sites for Wind" : "Select site for Wind",
         exact: true,
       })
       .click();

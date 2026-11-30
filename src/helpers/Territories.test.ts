@@ -4,6 +4,7 @@ import { createGame } from "../testing/Simulator";
 import { cityProfile } from "./CityProfiles";
 import {
   availableTerritoryTiles,
+  getTerritoryTiles,
   territoryTilePowerLimit,
 } from "./TerritoryTiles";
 import { currentTick } from "./GameSelectors";
@@ -15,6 +16,7 @@ import {
   territoryBuildAvailability,
   territorySiteInventory,
   territoryDemandShares,
+  unavailableTileConnectionReason,
 } from "./Territories";
 import { transferUtility, acquisitionQuote } from "./Expansion";
 import reducer, { buildFacility, sellFacility } from "../reducers/Game";
@@ -33,6 +35,29 @@ function buyLand(game: ReturnType<typeof ready>) {
     }),
   ).toBe(true);
 }
+it("explains a network tile that has no connection offer", () => {
+  const game = ready();
+  expect(
+    unavailableTileConnectionReason(game, "frontier:-5:-3"),
+  ).toBeUndefined();
+  expect(unavailableTileConnectionReason(game, "frontier:-7:-3")).toBe(
+    "Connect an adjacent tile first.",
+  );
+  expect(
+    unavailableTileConnectionReason(
+      { ...game, scenarioId: 100 },
+      "frontier:-7:-3",
+    ),
+  ).toBeUndefined();
+  expect(
+    getTerritoryTiles(game).some(
+      (tile) =>
+        unavailableTileConnectionReason(game, tile.id) ===
+        "This tile cannot be connected.",
+    ),
+  ).toBe(true);
+});
+
 it("enables site budgets only in the expansion scenario", () => {
   const game = ready();
   expect(hasTerritoryNetwork(game)).toBe(true);

@@ -16,6 +16,7 @@ import { createGame } from "../../testing/Simulator";
 import {
   tilePurchaseQuote,
   territoryDemandShares,
+  unavailableTileConnectionReason,
 } from "../../helpers/Territories";
 import {
   availableTerritoryTiles,
@@ -60,6 +61,7 @@ let mockProjectLoadFailure = false;
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
+  jest.restoreAllMocks();
 });
 
 jest.mock("../base/ProjectBuild", () => {
@@ -115,6 +117,7 @@ jest.mock("./TerritoryHexMap", () => ({
           return (
             <button
               className="territoryTileTarget"
+              data-map-target={key}
               tabIndex={props.selected === key ? 0 : -1}
               key={key}
               aria-pressed={props.selected === key}
@@ -143,7 +146,15 @@ function ready() {
   currentTick(game)!.cash = 1e9;
   return game;
 }
-function show(game = ready(), width?: number, scale = 1) {
+function show(
+  game = ready(),
+  width?: number,
+  scale = 1,
+  selectedTile?: TerritoryMapTileKey,
+) {
+  const memory = new Map<string, unknown>(
+    selectedTile ? [["network.tile", selectedTile]] : undefined,
+  );
   const store = configureStore({
     reducer: { game: gameReducer, card: cardReducer, ui: uiReducer },
     preloadedState: { game },
@@ -158,10 +169,6 @@ function show(game = ready(), width?: number, scale = 1) {
     onExpand: jest.fn(),
     onCancelRetrofit: jest.fn(),
   };
-  const memory = new Map<string, unknown>([
-    ["generators.size", wToSliderTick(30e6)],
-    ["storage.size", wToSliderTick(100e6)],
-  ]);
   const onAcquire = jest.fn();
   function Connected() {
     const state = useSelector((state: { game: GameType }) => state.game);
@@ -169,41 +176,43 @@ function show(game = ready(), width?: number, scale = 1) {
       <TerritoryNetwork
         game={state}
         facilityActions={facilityActions}
-        onBuild={jest.fn()}
-        onUpgrade={jest.fn()}
         onAcquire={onAcquire}
-        onBuyingRule={jest.fn()}
-        onSellingRule={jest.fn()}
       />
     );
   }
   const onInspect = jest.fn();
-  let projectRequested = false;
-  const openProject = () => {
-    if (projectRequested) utils.rerender(content());
-    projectRequested = true;
-    utils.rerender(content(false, true));
-  };
-  const content = (open = false, projectRequested = false) => (
+  let requestProject: () => void;
+  function Workspace({ open }: { open: boolean }) {
+    const [projectRequested, setProjectRequested] = React.useState(false);
+    const returnToMap = React.useCallback(() => {
+      onInspect();
+      setProjectRequested(false);
+    }, []);
+    requestProject = () => setProjectRequested(true);
+    return (
+      <MapWorkspacePanelContext.Provider
+        value={{ open, returnToMap, projectRequested }}
+      >
+        <GameWorkspaceLayoutContext.Provider
+          value={
+            width
+              ? {
+                  ...workspaceLayout(width, scale),
+                  fleetVisible: true,
+                }
+              : undefined
+          }
+        >
+          <button onClick={requestProject}>Build</button>
+          <Connected />
+        </GameWorkspaceLayoutContext.Provider>
+      </MapWorkspacePanelContext.Provider>
+    );
+  }
+  const content = (open = false) => (
     <Provider store={store}>
       <GameToolMemoryContext.Provider value={memory}>
-        <MapWorkspacePanelContext.Provider
-          value={{ open, returnToMap: onInspect, projectRequested }}
-        >
-          <GameWorkspaceLayoutContext.Provider
-            value={
-              width
-                ? {
-                    ...workspaceLayout(width, scale),
-                    fleetVisible: true,
-                  }
-                : undefined
-            }
-          >
-            <button onClick={openProject}>Build</button>
-            <Connected />
-          </GameWorkspaceLayoutContext.Provider>
-        </MapWorkspacePanelContext.Provider>
+        <Workspace open={open} />
       </GameToolMemoryContext.Provider>
     </Provider>
   );
@@ -214,9 +223,7 @@ function show(game = ready(), width?: number, scale = 1) {
     onAcquire,
     onInspect,
     showPanel: (open: boolean) => utils.rerender(content(open)),
-    requestProject: () => {
-      openProject();
-    },
+    requestProject: () => act(() => requestProject()),
     ...utils,
   };
 }
@@ -225,6 +232,7 @@ const inspect = (id: TerritoryTileId) =>
     screen.getByLabelText(`Inspect ${id}`, { selector: "button" }),
   );
 const surface = () => screen.getByRole("dialog");
+const catalogue = () => screen.getByRole("region", { name: "Build" });
 async function openProjectPlanner(button: HTMLElement) {
   fireEvent.click(button);
   // Let the mocked lazy import settle and flush the Suspense retry before reading the panel.
@@ -280,7 +288,40 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
 });
 
-it("focuses every explicit activation, including another tile with the same heading", () => {
+it("retries a failed planner load when Build reopens during the compact exit transition", async () => {
+  const matchMedia = window.matchMedia;
+  jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query === "(max-width: 699px), (pointer: coarse)",
+  }));
+  mockProjectLoadFailure = true;
+  const { store } = show(ready(), 390);
+  const cash = currentTick(store.getState().game)!.cash;
+  const build = screen.getByRole("button", { name: "Build" });
+  await openProjectPlanner(build);
+  const unavailable = screen.getByRole("region", {
+    name: "Project planner unavailable",
+  });
+  expect(unavailable).toBeVisible();
+  expect(screen.getByLabelText("Tile map")).toBeVisible();
+  fireEvent.keyDown(unavailable, { key: "Escape" });
+  expect(
+    screen.queryByRole("region", { name: "Project planner unavailable" }),
+  ).not.toBeInTheDocument();
+  expect(unavailable).toBeInTheDocument();
+  mockProjectLoadFailure = false;
+  await openProjectPlanner(build);
+  expect(
+    screen.getByLabelText("Select site for Wind", {
+      selector: "button",
+    }),
+  ).toBeEnabled();
+  expect(catalogue()).toBeVisible();
+  expect(currentTick(store.getState().game)!.cash).toBe(cash);
+  expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(0);
+});
+
+it("focuses every explicit activation, including another tile with the same heading", async () => {
   const game = ready();
   const sites = territoryTileViews(game).filter(
     ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
@@ -308,71 +349,67 @@ it("focuses every explicit activation, including another tile with the same head
   fireEvent.click(other);
   expect(heading).toHaveFocus();
   inspect(freeTile(game).id);
-  fireEvent.click(
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
-  const slider = within(surface()).getByRole("slider");
+  const slider = within(catalogue()).getByRole("slider");
   act(() => slider.focus());
   fireEvent.change(slider, { target: { value: 9 } });
   expect(slider).toHaveFocus();
 });
 
-it("opens the locked catalogue from the compact inspector and switches between generators and storage", () => {
+it("opens the shared catalogue from the compact inspector and switches between generators and storage", async () => {
   const game = ready();
-  const solar = GENERATORS(game, 30e6, [], []).find(
-    (item) => item.name === "Solar",
-  )!;
-  const tile = availableTerritoryTiles(game, solar, "champlain")[0];
+  const tile = freeTile(game);
   show(game);
   inspect(tile.id);
   expect(surface()).toHaveClass("tileWorkspaceInspector");
   expect(within(surface()).queryByRole("tab")).not.toBeInTheDocument();
   expect(
-    within(surface()).queryByRole("button", { name: "Close tile" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  ).toBeEnabled();
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
-  expect(surface()).toHaveClass("tileWorkspaceBuilding");
+  const build = within(catalogue());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(build.getByRole("tab", { name: "Generators" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   expect(
-    within(surface()).getByRole("tab", { name: "Generators" }),
-  ).toHaveAttribute("aria-selected", "true");
-  expect(
-    within(surface()).queryByRole("combobox", {
-      name: /Build destination|Build tile/,
-    }),
-  ).not.toBeInTheDocument();
-  expect(
-    within(surface()).getByRole("button", { name: "Review purchase of Solar" }),
+    build.getByRole("button", { name: "Select site for Solar" }),
   ).toBeEnabled();
-  fireEvent.click(within(surface()).getByRole("tab", { name: "Storage" }));
+  fireEvent.click(build.getByRole("tab", { name: "Storage" }));
+  expect(build.getByRole("tab", { name: "Storage" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(build.getByRole("slider")).toBeInTheDocument();
   expect(
-    within(surface()).getByRole("tab", { name: "Storage" }),
-  ).toHaveAttribute("aria-selected", "true");
-  expect(within(surface()).getByRole("slider")).toBeInTheDocument();
-  expect(
-    within(surface()).queryByRole("combobox", {
-      name: /Build destination|Build tile/,
-    }),
+    build.queryByRole("combobox", { name: /Build destination|Build tile/ }),
   ).not.toBeInTheDocument();
 });
 
-it("builds on the activated tile and replaces the catalogue with the shared facility controls", async () => {
+it("builds on the activated tile and shows the project in the shared facility controls", async () => {
   const game = ready();
   const tile = freeTile(game);
   const { store } = show(game);
   inspect(tile.id);
-  fireEvent.click(
+  await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
   );
   fireEvent.click(
-    within(surface()).getByRole("button", { name: "Review purchase of Wind" }),
+    within(catalogue()).getByRole("button", { name: "Select site for Wind" }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
-  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+  fireEvent.click(within(surface()).getByRole("button", { name: "Cash" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
   expect(
     store.getState().game.facilities.find((item) => item.tileId === tile.id),
   ).toMatchObject({ name: "Wind" });
+  inspect(tile.id);
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
   expect(
     within(surface()).getByRole("button", {
@@ -456,6 +493,27 @@ it("shows researched terrain effects before purchase, with speed labelled separa
   expect(surface()).not.toHaveTextContent(
     /MW max|Build a generator or storage|general construction/,
   );
+});
+
+it("explains an unowned tile instead of offering a disabled connection", () => {
+  const game = ready();
+  const blocked = territoryTileViews(game).find(
+    ({ tile, owned, ownerKey, connectable, acquisitionId }) =>
+      !owned &&
+      !ownerKey &&
+      !connectable &&
+      !acquisitionId &&
+      unavailableTileConnectionReason(game, tile.id),
+  );
+  expect(blocked).toBeDefined();
+  const reason = unavailableTileConnectionReason(game, blocked!.tile.id)!;
+  const key = mockTerritoryMapTileKey(blocked!.tile);
+  show(game, undefined, 1, key);
+  fireEvent.click(screen.getByRole("button", { name: `Inspect ${key}` }));
+  expect(surface()).toHaveTextContent(reason);
+  expect(
+    within(surface()).queryByRole("button", { name: /Connect/ }),
+  ).not.toBeInTheDocument();
 });
 
 it("starts construction on exactly the inspected tile and keeps building locked", () => {
@@ -632,31 +690,6 @@ it("replaces tile inspection with a dock panel, without resurrecting the old ins
   expect(app.onInspect).toHaveBeenCalledTimes(2);
 });
 
-it("keeps a failed planner load in one closable panel and retries on the next opening", async () => {
-  mockProjectLoadFailure = true;
-  const { store } = show();
-  const cash = currentTick(store.getState().game)!.cash;
-  const build = screen.getByRole("button", { name: "Build" });
-  await openProjectPlanner(build);
-  expect(
-    screen.getByRole("heading", { name: "Project planner unavailable" }),
-  ).toBeVisible();
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(screen.getByLabelText("Tile map")).toBeVisible();
-  fireEvent.keyDown(surface(), { key: "Escape" });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  mockProjectLoadFailure = false;
-  await openProjectPlanner(build);
-  expect(
-    screen.getByLabelText("Pick site for Wind", {
-      selector: "button",
-    }),
-  ).toBeEnabled();
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(currentTick(store.getState().game)!.cash).toBe(cash);
-  expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(0);
-});
-
 it.each([undefined, 1280])(
   "keeps the confirmed project locked when Build is activated during host Connect & build (%s)",
   async (width) => {
@@ -675,7 +708,7 @@ it.each([undefined, 1280])(
     await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
     await openProjectPlanner(
       screen.getByLabelText(
-        width ? "Choose sites for Wind" : "Pick site for Wind",
+        width ? "Choose sites for Wind" : "Select site for Wind",
         { selector: "button" },
       ),
     );
@@ -726,8 +759,8 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
   currentTick(game)!.cash = 0;
   const { store } = show(game);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pick = within(surface()).getByRole("button", {
-    name: "Pick site for Offshore Wind",
+  const pick = within(catalogue()).getByRole("button", {
+    name: "Select site for Offshore Wind",
   });
   expect(pick).toBeDisabled();
   expect(pick).toHaveAccessibleDescription(
@@ -741,9 +774,12 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   const game = ready();
   const { store } = show(game, 1280);
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
-  fireEvent.click(screen.getByRole("button", { name: "Build" }));
-  expect(rail).toHaveFocus();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+  expect(catalogue()).toBeVisible();
+  expect(rail).toBeVisible();
+  fireEvent.click(
+    within(catalogue()).getByRole("button", { name: "Close Build" }),
+  );
   const id = freeTile(game).id;
   inspect(id);
   expect(
@@ -846,7 +882,7 @@ it.each([
     ).not.toBeInTheDocument();
     await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
     expect(
-      within(surface()).getByRole("slider", { name: "Generator capacity" }),
+      within(catalogue()).getByRole("slider", { name: "Generator capacity" }),
     ).toBeInTheDocument();
   },
 );
@@ -912,22 +948,51 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   ).toMatchObject({ name: "Solar" });
 });
 
-it("keeps desktop upgrade editing out of the phone site review", async () => {
+it("ignores an operating plant while a highlighted site is still required", async () => {
+  const game = ready();
+  const plant = game.facilities.find(
+    (item) => item.tileId && item.yearsToBuildLeft <= 0,
+  )!;
+  show(game, 1280);
+  await openProjectPlanner(
+    screen.getByRole("button", { name: "Choose sites for Solar" }),
+  );
+  expect(
+    within(surface()).getByText("Choose a highlighted site."),
+  ).toBeVisible();
+  inspect(plant.tileId!);
+  expect(
+    within(surface()).getByText("Choose a highlighted site."),
+  ).toBeVisible();
+  expect(
+    within(surface()).queryByText(/unavailable at this site/i),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: `Inspect ${plant.tileId}` }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+it("allows a generator upgrade in the phone site review", async () => {
   const game = ready();
   game.date.year = 2025;
   game.startingYear = 2025;
   show(game, 390);
   await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
   fireEvent.click(
-    within(surface()).getByLabelText("Pick site for Solar", {
+    within(catalogue()).getByLabelText("Select site for Solar", {
       selector: "button",
     }),
   );
   inspect("champlain:site-13");
-  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
+  const review = within(surface());
+  const trackers = review.getByRole("checkbox", { name: /trackers/i });
+  expect(trackers).not.toBeChecked();
+  fireEvent.click(trackers);
+  expect(trackers).toBeChecked();
+  expect(review.getByRole("button", { name: "Cash" })).toBeEnabled();
   expect(
-    screen.queryByRole("checkbox", { name: /trackers/i }),
-  ).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "Inspect champlain:site-13" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 it.each([
