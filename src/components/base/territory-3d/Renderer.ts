@@ -559,6 +559,15 @@ export class MapRenderer {
         min,
         max,
         ...(waterSurfaceY.length ? { waterSurfaceY } : {}),
+        ...(instance.model.terminals.length
+          ? {
+              terminals: instance.model.terminals.map(([x, y, z]): Vec3 => [
+                x + instance.position[0],
+                y + instance.position[1],
+                z + instance.position[2],
+              ]),
+            }
+          : {}),
         ...(instance.model.connections
           ? {
               connections: instance.model.connections.map((wire) => ({

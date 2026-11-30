@@ -1,6 +1,7 @@
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
+import { PALETTE } from "./Palette";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
@@ -347,6 +348,105 @@ it("keeps opaque water level, lake water enclosed and ocean water continuous at 
     expect(edgeWater(getTerrainModel("ocean"), edge)).toHaveLength(2);
   }
   expect(getTerrainModel("lake").height).toBeGreaterThan(0.02);
+});
+
+it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
+  const shore = getTerrainModel("lake", { damShore: true });
+  const open = getTerrainModel("lake");
+  expect(shore).not.toBe(open);
+  expect(getTerrainModel("lake", { damShore: true })).toBe(shore);
+  expect(getTerrainModel("lake")).toBe(open);
+  const waterZ = waterTriangles(shore)
+    .flat()
+    .map((point) => point[2]);
+  expect(waterZ.every((z) => z <= 0.11)).toBe(true);
+  expect(waterZ.some((z) => z < -0.2)).toBe(true);
+  const floor = shore.parts[0].mesh;
+  const grassAhead = Array.from(floor.positions).some((_value, index) => {
+    if (index % 3 !== 2 || floor.positions[index] <= 0.15) return false;
+    const vertex = index - 2;
+    return PALETTE.grass.every(
+      (channel, axis) =>
+        Math.abs(channel - floor.colors[vertex + axis]) < 0.0001,
+    );
+  });
+  expect(grassAhead).toBe(true);
+  expect(
+    waterTriangles(open)
+      .flat()
+      .some((point) => point[2] > 0.2),
+  ).toBe(true);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [3] }), 3),
+  ).toHaveLength(0);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [0] }), 0),
+  ).toHaveLength(2);
+  expect(
+    edgeWater(getTerrainModel("lake", { damShore: true, ports: [1] }), 1)
+      .length,
+  ).toBeGreaterThan(0);
+  const side = getTerrainModel("lake", { damShore: true, ports: [1] });
+  const offEdge = waterTriangles(side)
+    .flat()
+    .filter((point) =>
+      CORNERS.every((corner, edge) => {
+        const next = CORNERS[(edge + 1) % 6];
+        const distance =
+          (next[0] - corner[0]) * (point[2] - corner[2]) -
+          (next[2] - corner[2]) * (point[0] - corner[0]);
+        return Math.abs(distance) > 0.02;
+      }),
+    );
+  expect(offEdge.every((point) => point[2] <= 0.11)).toBe(true);
+  const cutBank = side.parts[0].mesh.positions;
+  expect(
+    Array.from(cutBank).some(
+      (value, index) =>
+        index % 3 === 1 && value < -0.01 && cutBank[index + 1] > 0,
+    ),
+  ).toBe(true);
+});
+
+it("keeps a hydro lake's bowed shore and holds river mouths at the dam except on the tile seam", () => {
+  for (const variant of [0, 1, 2, 3]) {
+    const open = getTerrainModel("lake", { variant });
+    const dam = getTerrainModel("lake", { variant, damShore: true });
+    const openPoints = waterTriangles(open).flat();
+    const damPoints = waterTriangles(dam).flat();
+    const behind = (points: readonly (readonly number[])[]) =>
+      new Set(
+        points
+          .filter((point) => point[2] < 0.1 - 1e-6)
+          .map((point) => `${point[0].toFixed(5)},${point[2].toFixed(5)}`),
+      );
+    // The dam clips the same bowed outline: every shore point behind the dam line
+    // is kept, and the water ends at that line.
+    expect(behind(damPoints)).toEqual(behind(openPoints));
+    expect(behind(damPoints).size).toBeGreaterThan(12);
+    expect(Math.max(...damPoints.map((point) => point[2]))).toBeLessThanOrEqual(
+      0.1 + 1e-6,
+    );
+    expect(Math.max(...openPoints.map((point) => point[2]))).toBeGreaterThan(
+      0.2,
+    );
+  }
+  // A river that crosses the dam line on a side edge keeps the width its neighbour
+  // shares at the seam. Everywhere else its water stays behind the dam.
+  for (const ports of [[1], [4], [1, 4]]) {
+    const model = getTerrainModel("lake", { damShore: true, ports });
+    const points = waterTriangles(model).flat();
+    const seam = (point: readonly number[]) =>
+      Math.abs(Math.abs(point[0]) - 0.5) < 1e-6;
+    expect(
+      points
+        .filter((point) => !seam(point))
+        .every((point) => point[2] <= 0.1 + 1e-6),
+    ).toBe(true);
+    const seamZ = points.filter(seam).map((point) => point[2]);
+    expect(Math.max(...seamZ)).toBeCloseTo(0.145, 3);
+    expect(Math.min(...seamZ)).toBeCloseTo(-0.145, 3);
+  }
 });
 
 it.each(["river", "lake"] as const)(
