@@ -334,17 +334,17 @@ jobs:
     needs: [build, platform, cpu, browser, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      # The gate lists this run's jobs to tell a native build that never got a runner from a failure.
+      actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci/require-workers.js
+          sparse-checkout-cone-mode: false
       - name: Require every build and test worker
         env:
-          BUILD_RESULT: ${{ needs.build.result }}
-          PLATFORM_RESULT: ${{ needs.platform.result }}
-          CPU_RESULT: ${{ needs.cpu.result }}
-          BROWSER_RESULT: ${{ needs.browser.result }}
-          DESKTOP_RESULT: ${{ needs.desktop.result }}
-        run: |
-          test "$BUILD_RESULT" = success
-          test "$PLATFORM_RESULT" = success
-          test "$CPU_RESULT" = success
-          test "$BROWSER_RESULT" = success
-          test "$DESKTOP_RESULT" = success
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/require-workers.js
