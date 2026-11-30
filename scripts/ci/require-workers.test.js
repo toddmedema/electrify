@@ -130,8 +130,8 @@ test("a failed, timed out or unfinished native build fails the gate", () => {
   }
 });
 
-test("only a cancelled native build is forgiven", () => {
-  for (const result of ["failure", "skipped", "timed_out", "abandoned", ""]) {
+test("only a cancelled or abandoned native build is inspected", () => {
+  for (const result of ["failure", "skipped", "timed_out", ""]) {
     assert.deepEqual(
       evaluate(withResult("platform", result), mustNotLoadJobs).problems,
       [`platform finished ${result || "without a result"}`],
@@ -140,9 +140,31 @@ test("only a cancelled native build is forgiven", () => {
   }
 });
 
+test("the needs context calls a build that never got a runner abandoned", () => {
+  // Copied from the check job's log on a pull request run where the macOS job never started.
+  const needs = {
+    build: { result: "success", outputs: {} },
+    platform: { result: "abandoned", outputs: {} },
+    cpu: { result: "success", outputs: {} },
+    browser: { result: "success", outputs: {} },
+    desktop: { result: "success", outputs: {} },
+  };
+  assert.deepEqual(evaluate(needs, jobsFor(macNeverGotRunner)), {
+    problems: [],
+    unverified: ["macOS ARM64 build"],
+  });
+  assert.deepEqual(
+    evaluate(needs, jobsFor(ran("macOS ARM64 build", "cancelled"))).problems,
+    ["macOS ARM64 build finished cancelled"],
+  );
+  assert.deepEqual(evaluate(needs, jobsFor()).problems, [
+    "platform was abandoned, but no job explains it",
+  ]);
+});
+
 test("no other worker is forgiven for never getting a runner", () => {
   for (const worker of ["build", "cpu", "browser", "desktop"])
-    for (const result of ["cancelled", "failure", "skipped"]) {
+    for (const result of ["cancelled", "abandoned", "failure", "skipped"]) {
       assert.deepEqual(
         evaluate(withResult(worker, result), () => [macNeverGotRunner])
           .problems,

@@ -4,7 +4,8 @@
  *
  * One infrastructure outcome is not a verdict on the commit. When GitHub never assigns a hosted
  * runner to a native build (macOS arm64 capacity is the usual case), the job ends "cancelled"
- * with no runner and no steps, so nothing ran and nothing can have failed. That leaves the job
+ * in the jobs API, no runner and no steps, and `needs.platform.result` calls it "abandoned".
+ * Nothing ran, so nothing can have failed. That leaves the job
  * grey and `check` green, with a warning that the build was not verified. Anything that started
  * and was then cancelled, failed or timed out still fails the gate, as does every other worker.
  *
@@ -21,6 +22,8 @@ const fs = require("node:fs");
 const FORGIVEN_WORKER = "platform";
 const GATE_JOB = "check";
 const FINISHED_WELL = new Set(["success", "skipped"]);
+/** What `needs.<job>.result` reports for a worker that has jobs which may never have started. */
+const UNSTARTED_RESULTS = new Set(["cancelled", "abandoned"]);
 
 /** A job GitHub cancelled before any runner picked it up: no runner was assigned and no step ran. */
 function neverGotRunner(job) {
@@ -33,7 +36,7 @@ function neverGotRunner(job) {
 }
 
 /**
- * Judge every worker in `needs`. `loadJobs` is called only when a native build was cancelled.
+ * Judge every worker in `needs`. `loadJobs` is called only when a native build was cancelled or abandoned.
  * Returns the reasons the gate must fail and the jobs that never ran but were forgiven.
  */
 function evaluate(needs, loadJobs) {
@@ -43,7 +46,7 @@ function evaluate(needs, loadJobs) {
   if (workers.length === 0) problems.push("no workers were reported");
   for (const [name, { result } = {}] of workers) {
     if (result === "success") continue;
-    if (name !== FORGIVEN_WORKER || result !== "cancelled") {
+    if (name !== FORGIVEN_WORKER || !UNSTARTED_RESULTS.has(result)) {
       problems.push(`${name} finished ${result || "without a result"}`);
       continue;
     }
@@ -52,7 +55,7 @@ function evaluate(needs, loadJobs) {
       jobs = loadJobs();
     } catch (error) {
       problems.push(
-        `${name} was cancelled and its jobs could not be inspected: ${error.message}`,
+        `${name} was ${result} and its jobs could not be inspected: ${error.message}`,
       );
       continue;
     }
@@ -64,7 +67,7 @@ function evaluate(needs, loadJobs) {
       else
         problems.push(`${job.name} finished ${job.conclusion ?? "unfinished"}`);
     if (unsuccessful.length === 0)
-      problems.push(`${name} was cancelled, but no job explains it`);
+      problems.push(`${name} was ${result}, but no job explains it`);
   }
   return { problems, unverified };
 }

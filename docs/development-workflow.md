@@ -61,7 +61,7 @@ checks. Routine merges use the ruleset with its empty bypass list.
 
 `check` requires every build and test worker to succeed (`scripts/ci/require-workers.js`).
 One case is not a failure: a native build that GitHub never gave a runner, usually macOS
-arm64 during a capacity shortage. That job ends cancelled with no runner and no steps, so
+arm64 during a capacity shortage. That job ends cancelled (`abandoned` in the `needs` context) with no runner and no steps, so
 nothing ran. It stays grey, `check` goes green, and a warning plus the step summary name
 the build that was not verified. A build that started and then failed, timed out or was
 cancelled still fails `check`, and so does every other worker.
