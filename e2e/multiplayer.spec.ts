@@ -552,17 +552,14 @@ test("focus skips a guest who is still exiting after a quick second kick", async
   newIsolatedContext,
 }) => {
   const campaign = new V2Campaign(newIsolatedContext);
-  const host = await campaign.addPlayer();
+  const [host, ...guests] = await campaign.addPlayers([1280, 1280, 1280]);
   await host.emulateMedia({ reducedMotion: "no-preference" });
   const invite = await campaign.create(host);
-  for (const name of ["WindyWren", "HydroHal"]) {
-    const guest = await campaign.addPlayer();
-    await campaign.requestJoin(guest, invite);
-    await campaign.waitForGuest(host, guest);
+  await campaign.join(host, guests, invite);
+  for (const name of ["WindyWren", "HydroHal"])
     await expect(
       host.getByRole("button", { name: `Kick ${name}`, exact: true }),
     ).toBeVisible();
-  }
   const first = host.getByRole("button", {
     name: "Kick WindyWren",
     exact: true,
