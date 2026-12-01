@@ -116,7 +116,9 @@ test("a wildfire follows raised terrain and joins only adjacent active fuel", ()
     .filter(isBurningTerrain);
   expect(initial.map(({ id }) => id)).toEqual([`terrain:${slope.tile.id}`]);
   const slopeOnly = buildWildfireEmitters(initial);
-  expect(slopeOnly.some(({ origin }) => origin[1] > 0.25)).toBe(true);
+  // Emitters sit on the graded flank, which now tops out near 0.2 with the
+  // lower terrace; they still ride well above ground level.
+  expect(slopeOnly.some(({ origin }) => origin[1] > 0.1)).toBe(true);
   expect(slopeOnly.every(({ origin }) => Math.abs(origin[0]) < 0.5)).toBe(true);
 
   const neighboringFire = {
@@ -422,7 +424,8 @@ test("mountain pylons stand on the raised summit pad and lift nearby wire termin
   )!;
   const [wire] = frames.find((frame) => frame.id === "wires:0")!.model
     .connections!;
-  expect(tower.position[1]).toBeGreaterThan(0.6);
+  // The summit pad is deliberately low (0.384) so it reads as grading.
+  expect(tower.position[1]).toBeGreaterThan(0.3);
   expect(tower.position[1]).toBe(mountain.model.supportY);
   expect(tower.position[1]).toBeCloseTo(mountain.model.height);
   expect(wire.start[1] - wire.end[1]).toBeCloseTo(tower.position[1]);
