@@ -268,13 +268,17 @@ class V2Campaign {
       const known = this.fixture.operations.length;
       await this.requestJoin(guest, invite);
       await expect
-        .poll(() =>
-          this.fixture.operations
-            .slice(known)
-            .some(
-              ({ page, operation }) =>
-                page === guest && operation === "room/join",
-            ),
+        .poll(
+          () =>
+            this.fixture.operations
+              .slice(known)
+              .some(
+                ({ page, operation }) =>
+                  page === guest && operation === "room/join",
+              ),
+          {
+            message: `${this.names[this.players.indexOf(guest)]} sent room/join`,
+          },
         )
         .toBe(true);
     }
