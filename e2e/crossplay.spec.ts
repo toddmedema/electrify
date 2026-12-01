@@ -380,3 +380,68 @@ test("offline desktop cannot start online play", async ({ page }, testInfo) => {
     lobby(page).getByRole("button", { name: "Local Co-op" }),
   ).toHaveCount(0);
 });
+
+/** Reports the tab hidden or visible the way the browser does when the player changes desktop. */
+async function setVisibility(page: Page, state: "hidden" | "visible") {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => next,
+    });
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => next === "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+test("a host who leaves the tab for a few seconds keeps the match and its lease", async ({
+  page,
+  newIsolatedContext,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop-chromium",
+    "Hiding a tab does not depend on the layout.",
+  );
+  const fixture = crossplayFixture();
+  await fixture.prepareCheckpoints();
+  const guestContext = await newIsolatedContext({ ...testInfo.project.use });
+  try {
+    const guest = await guestContext.newPage();
+    await Promise.all([
+      fixture.install(page, "web"),
+      fixture.install(guest, "web"),
+    ]);
+    await Promise.all([enter(page), enter(guest)]);
+    await start(page, guest);
+
+    const hidden = fixture.operations.length;
+    await setVisibility(page, "hidden");
+    await page.waitForTimeout(3_000);
+    await setVisibility(page, "visible");
+    // A full lease later, a host who stopped renewing on return would have lost the match.
+    await page.waitForTimeout(16_000);
+
+    const since = fixture.operations.slice(hidden);
+    const states = since.filter(
+      ({ page: from, operation }) =>
+        from === page && operation === "room/state",
+    );
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every(({ status }) => status === 200)).toBe(true);
+    expect(states.at(-1)?.leaseRemainingMs).toBeGreaterThan(0);
+    expect(since.map(({ operation }) => operation)).not.toContain(
+      "room/reconnect",
+    );
+    for (const player of [page, guest]) {
+      await expect(player.getByRole("dialog")).toHaveCount(0);
+      await expect(clock(player)).toBeVisible();
+    }
+  } catch (error) {
+    await attachOperations(testInfo, fixture, page);
+    throw error;
+  } finally {
+    await guestContext.close();
+  }
+});

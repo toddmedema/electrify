@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createCrossplay } = require("./crossplay-http.cjs");
 const { createTurnSignaling } = require("./coop-signaling.cjs");
+const { leaseWriteAllowed } = require("../rules-mirror.cjs");
 
 const ORIGIN = "https://electrifygame.com";
 const RULES = `coop-2-${"a".repeat(64)}`;
@@ -121,11 +122,13 @@ function setup({
             room.members.some((member) => member.account === account),
           )
           .map((room) => current(room.id)),
-      writeRoom: async (version, room, actor) => {
+      writeRoom: async (version, room, actor, guard) => {
         const account = accounts.get(actor.account);
         if (account?.tokenHash !== actor.tokenHash || account.revoked)
           return false;
         if (documents.get(room.id) !== (version ?? undefined)) return false;
+        if (!leaseWriteAllowed(documents.get(room.id), room, guard, now))
+          return false;
         documents.set(room.id, structuredClone(room));
         return true;
       },
@@ -785,6 +788,92 @@ test("a hidden host does not renew the lease until they return", async () => {
   ctx.advance(5_000);
   await ctx.call("room/state", { roomId }, { token: host });
   assert.ok(ctx.documents.get(roomId).leaseUntil > parked);
+});
+
+/** Hides the host for `hiddenMs`, returns, then polls as a visible host does. */
+async function hideAndReturn(ctx, host, room, hiddenMs, afterMs, seq = 1) {
+  const roomId = room.lobby.lobbyId;
+  const presence = room.authority.presence;
+  assert.equal(
+    (await ctx.call("room/suspend", { roomId, presence, seq }, { token: host }))
+      .status,
+    200,
+  );
+  ctx.advance(hiddenMs);
+  assert.equal(
+    (
+      await ctx.call(
+        "room/resume",
+        { roomId, presence, seq: seq + 1 },
+        { token: host },
+      )
+    ).status,
+    200,
+  );
+  const leases = [];
+  for (let elapsed = 0; elapsed <= afterMs; elapsed += 1_500) {
+    const polled = await ctx.call("room/state", { roomId }, { token: host });
+    assert.equal(polled.status, 200);
+    leases.push(polled.body.authority.leaseRemainingMs);
+    ctx.advance(1_500);
+  }
+  return leases;
+}
+
+test("a host who briefly hides the tab keeps the same lease and epoch", async () => {
+  const ctx = setup();
+  const host = await ctx.login("host");
+  const room = await ctx.create(host);
+  const roomId = room.lobby.lobbyId;
+  // Renewals land at least four seconds apart, so a lease has between 8 and 12 seconds left
+  // at any moment. Hiding for less than that must never cost the host their match.
+  for (const [index, hiddenMs] of [500, 3_000, 7_000].entries()) {
+    const leases = await hideAndReturn(
+      ctx,
+      host,
+      room,
+      hiddenMs,
+      30_000,
+      1 + index * 2,
+    );
+    assert.ok(
+      leases.every((remaining) => remaining > 0),
+      `hidden ${hiddenMs}ms: ${leases.join(", ")}`,
+    );
+    assert.equal(ctx.documents.get(roomId).epoch, room.authority.epoch);
+    assert.equal(ctx.documents.get(roomId).members[0].away, undefined);
+  }
+});
+
+test("a host who returns as the lease ends still keeps it", async () => {
+  const ctx = setup();
+  const host = await ctx.login("host");
+  const room = await ctx.create(host);
+  const roomId = room.lobby.lobbyId;
+  const leases = await hideAndReturn(ctx, host, room, 11_000, 30_000);
+  assert.ok(
+    leases.every((remaining) => remaining > 0),
+    leases.join(", "),
+  );
+  assert.equal(ctx.documents.get(roomId).epoch, room.authority.epoch);
+});
+
+test("a host whose hide outlasts the lease must reconnect, and is no longer marked away", async () => {
+  const ctx = setup();
+  const host = await ctx.login("host");
+  const room = await ctx.create(host);
+  const roomId = room.lobby.lobbyId;
+  const [first] = await hideAndReturn(ctx, host, room, 20_000, 0);
+  assert.equal(first, 0);
+  assert.equal(ctx.documents.get(roomId).members[0].away, undefined);
+  const reconnected = await ctx.call(
+    "room/reconnect",
+    { roomId, rules: RULES },
+    { token: host },
+  );
+  assert.equal(reconnected.status, 200);
+  assert.notEqual(reconnected.body.authority.epoch, room.authority.epoch);
+  assert.ok(reconnected.body.authority.leaseRemainingMs > 0);
 });
 
 test("a late suspend cannot mark a returned host away", async () => {
