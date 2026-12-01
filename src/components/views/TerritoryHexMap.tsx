@@ -405,8 +405,15 @@ export default function TerritoryHexMap({
   const worldHeight = size.height / scale;
   const moveStage = React.useCallback(
     ({ x, y }: ReturnType<typeof hexCenter>) => {
-      if (stage.current)
-        stage.current.style.transform = `translate(${-x * scale}px, ${-y * scale}px)`;
+      const node = stage.current;
+      if (!node) return;
+      const panX = -x * scale;
+      const panY = -y * scale;
+      node.style.transform = `translate(${panX}px, ${panY}px)`;
+      // Rain and snow are a screen overlay. Shift the pattern with the ground.
+      const viewport = node.parentElement;
+      viewport?.style.setProperty("--map-weather-pan-x", `${panX}px`);
+      viewport?.style.setProperty("--map-weather-pan-y", `${panY}px`);
     },
     [scale],
   );

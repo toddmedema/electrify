@@ -44,27 +44,38 @@ export function base(mesh: MeshBuilder, width = 0.64, depth = 0.4): void {
   mesh.box([0, 0.018, 0], [width, 0.036, depth], P.steelShade);
 }
 
-export const switchgearDepth = 0.06;
+/** Cap centers on the four ground edges. Conductors attach to the nearest one. */
+export function edgeTerminals(mesh: MeshBuilder, y = 0.036): Vec3[] {
+  const bounds = mesh.groundExtents();
+  if (!bounds)
+    return [
+      [-0.12, y, 0],
+      [0.12, y, 0],
+      [0, y, -0.1],
+      [0, y, 0.1],
+    ];
+  const midX = (bounds.minX + bounds.maxX) / 2;
+  const midZ = (bounds.minZ + bounds.maxZ) / 2;
+  const margin = 0.006;
+  return [
+    [bounds.minX - margin, y, midZ],
+    [bounds.maxX + margin, y, midZ],
+    [midX, y, bounds.minZ - margin],
+    [midX, y, bounds.maxZ + margin],
+  ];
+}
 
-/** Drawn cap centers are the conductor endpoints exported to the network. */
-export function switchgear(
+/** Draw the posts whose cap centers are the exported conductor endpoints. */
+export function feederPosts(
   mesh: MeshBuilder,
-  z = 0.22,
-  { bottom = 0.02, width = 0.24, height = 0.09 } = {},
+  terminals: readonly Vec3[],
+  bottom = 0,
 ): readonly Vec3[] {
-  const top = bottom + height;
-  mesh.box(
-    [0, bottom + height / 2, z],
-    [width, height, switchgearDepth],
-    P.steel,
-  );
-  const terminals: Vec3[] = [];
-  for (const x of [-0.085, 0.085]) {
+  for (const [x, y, z] of terminals) {
+    const base = Math.min(bottom, y - 0.016);
     mesh
-      .cylinder([x, top, z], 0.012, 0.012, 0.032, P.cream)
-      .cylinder([x, top + 0.009, z], 0.018, 0.018, 0.008, P.steelShade)
-      .cylinder([x, top + 0.032, z], 0.014, 0.014, 0.008, P.steelShade);
-    terminals.push([x, top + 0.04, z]);
+      .cylinder([x, base, z], 0.01, 0.01, y - base - 0.006, P.steelShade)
+      .cylinder([x, y - 0.006, z], 0.008, 0.008, 0.006, P.cream);
   }
   return terminals;
 }

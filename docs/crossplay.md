@@ -56,7 +56,11 @@ Firestore stores the roster, lease, epoch, and checkpoint manifests. The
 12-second lease renews using a write-time expiry guard. A verified relay stays
 up until that lease ends or the epoch changes. A room response older than four
 seconds does not extend the lease. Hiding the tab stops renewal without
-closing the relay. A lost peer connection clears the descriptions and reuses
+closing the relay. A host who returns before the lease ends renews it with a
+host-guarded write, because the rules let only that guard extend a lease; a
+presence write that tried would be refused and leave the host marked away, so
+renewal would stay off and the lease would lapse soon after they return. A lost
+peer connection clears the descriptions and reuses
 that generation's TURN credential while more than 20 seconds remain. Replacing
 a live credential still waits for the rotation cooldown. An active host and
 guest bind authenticated SDP to a connection generation and both verify the

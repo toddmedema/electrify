@@ -34,6 +34,7 @@ import {
 } from "./CoastModels";
 import { tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
+import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -82,6 +83,37 @@ function fillFraction(
   )
     return undefined;
   return Math.max(0, Math.min(1, stored / capacity));
+}
+
+const reservoirLakes = new WeakMap<MapModel, MapModel>();
+const reservoirSources = new WeakMap<MapModel, MapModel>();
+
+/** The lake surface rises and falls with the dam. Weather no longer lifts it too. */
+function reservoirLake(model: MapModel): MapModel {
+  if (reservoirSources.has(model)) return model;
+  const cached = reservoirLakes.get(model);
+  if (cached) return cached;
+  const controlled: MapModel = {
+    ...model,
+    key: `${model.key}:reservoir`,
+    parts: model.parts.map((part) =>
+      part.material === "watershed-water" || part.material === "river-water"
+        ? {
+            ...part,
+            material: "water",
+            waterLevelRange: WATERSHED_LEVEL_OFFSETS,
+          }
+        : part,
+    ),
+  };
+  reservoirLakes.set(model, controlled);
+  reservoirSources.set(controlled, model);
+  return controlled;
+}
+
+/** The terrain a dam tile shows when no operating plant sets its reservoir. */
+function uncontrolledLake(model: MapModel): MapModel {
+  return reservoirSources.get(model) ?? model;
 }
 
 function reservoirFill(facility?: FacilityOperatingType) {
@@ -326,6 +358,7 @@ export class SceneBuilder {
         const terrain = this.factories.terrain(tile.terrain, {
           footprint: model?.footprint ?? 0,
           weather,
+          damShore: kind === "hydro",
           variant:
             tile.terrain === "plains"
               ? farmLayout(tile.q, tile.r, this.farms)
@@ -437,6 +470,20 @@ export class SceneBuilder {
         cell.terrain = { ...cell.terrain, frost };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
+      // A hydro tile's lake follows the dam's reservoir while the plant operates.
+      // Otherwise it returns to the ordinary watershed terrain with no stale level.
+      const reservoir = reservoirFill(view.operatingFacility);
+      if (kind === "hydro") {
+        const model =
+          reservoir === undefined
+            ? uncontrolledLake(cell.terrain.model)
+            : reservoirLake(cell.terrain.model);
+        if (
+          cell.terrain.waterLevel !== reservoir ||
+          cell.terrain.model !== model
+        )
+          cell.terrain = { ...cell.terrain, model, waterLevel: reservoir };
+      }
       const position = cell.structure?.position ?? cell.terrain.position;
       const model = cell.model;
       const endpoint: WireEndpoint = { position };
@@ -495,9 +542,7 @@ export class SceneBuilder {
         endpoint.gridJunction = cell.gridJunction;
       }
       const onPlayerGrid = tile.city && view.owned ? true : undefined;
-      const waterLevel = tile.city
-        ? undefined
-        : reservoirFill(view.operatingFacility);
+      const waterLevel = tile.city || kind === "hydro" ? undefined : reservoir;
       if (
         cell.structure?.model !== displayedModel ||
         cell.structure.active !== active ||

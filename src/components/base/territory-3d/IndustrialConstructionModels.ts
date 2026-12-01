@@ -1,6 +1,7 @@
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P } from "./Palette";
-import { base, facilityModel, gable, switchgear } from "./StructureMesh";
+import { facilityModel, feederPosts, gable } from "./StructureMesh";
+import { getStructureModel } from "./StructureModels";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -17,9 +18,6 @@ export function gasCombinedCycleConstruction(
   const body = new MeshBuilder();
   const small = size === "small",
     large = size === "large";
-  const width = small ? 0.46 : large ? 0.77 : 0.64,
-    depth = small ? 0.36 : large ? 0.51 : 0.4;
-  base(body, width, depth);
 
   const skidXs = small ? [-0.146] : large ? [-0.296, -0.183] : [-0.24],
     skidZ = small ? 0.014 : 0.026,
@@ -39,23 +37,22 @@ export function gasCombinedCycleConstruction(
     condenserZ = small ? 0.091 : large ? 0.115 : 0.103,
     condenserWidth = small ? 0.119 : large ? 0.22 : 0.18,
     condenserDepth = small ? 0.079 : large ? 0.103 : 0.096;
-  const slabTop = 0.036,
-    plinthY = 0.058;
+  const plinthY = 0.058;
   body
-    .box(
-      [recoveryX, 0.047, recoveryZ],
-      [recoveryWidth, 0.022, recoveryDepth],
+    .groundedBox(
+      [recoveryX, plinthY, recoveryZ],
+      [recoveryWidth, recoveryDepth],
       P.rock,
     )
-    .box(
-      [condenserX, 0.047, condenserZ],
-      [condenserWidth, 0.022, condenserDepth],
+    .groundedBox(
+      [condenserX, plinthY, condenserZ],
+      [condenserWidth, condenserDepth],
       P.rock,
     );
   for (const x of skidXs)
-    body.box(
-      [x, 0.047, skidZ],
-      [skidRadius * 2.2, 0.022, skidLength + 0.017],
+    body.groundedBox(
+      [x, plinthY, skidZ],
+      [skidRadius * 2.2, skidLength + 0.017],
       P.rockShade,
     );
   if (stage === 0) return facilityModel("gas", body, []);
@@ -125,9 +122,9 @@ export function gasCombinedCycleConstruction(
       [ductEnd - skidXs[0], ductWidth, ductWidth],
       P.steel,
     )
-    .box(
-      [lastSkidX, (slabTop + skidY) / 2, recoveryZ],
-      [ductWidth, skidY - slabTop, ductWidth],
+    .groundedBox(
+      [lastSkidX, skidY, recoveryZ],
+      [ductWidth, ductWidth],
       P.steelShade,
     )
     .box(
@@ -214,9 +211,16 @@ export function gasCombinedCycleConstruction(
       )
       .box([returnX, returnY, to], [0.04, 0.038, 0.01], P.timber);
   }
-  const switchgearZ = small ? 0.166 : 0.22;
-  body.box([0, 0.014, switchgearZ], [0.26, 0.028, 0.074], P.rock);
-  return facilityModel("gas", body, switchgear(body, switchgearZ));
+  const front = getStructureModel("gas-combined-cycle", [], size).terminals[3];
+  body.box([front[0] + 0.04, 0.02, front[2]], [0.04, 0.04, 0.04], P.timber);
+  return facilityModel(
+    "gas",
+    body,
+    feederPosts(
+      body,
+      getStructureModel("gas-combined-cycle", [], size).terminals,
+    ),
+  );
 }
 
 export function biomassConstruction(
@@ -254,27 +258,19 @@ export function biomassConstruction(
       stack: [0.266, 0.437],
     },
   }[size];
-  const [padWidth, padDepth] = layout.pad;
   const [hallX, hallZ, width, depth, eave, rise] = layout.hall;
   const [binX, binZ, binWidth, binDepth] = layout.bin;
   const [stackX, stackHeight] = layout.stack;
   const { radius } = layout;
-  base(body, padWidth, padDepth);
   body
-    .box([binX, 0.046, binZ], [binWidth, 0.02, binDepth], P.rock)
-    .cylinder([stackX, 0.036, -0.11], 0.034, 0.034, 0.016, P.rock, 8);
-  if (stage < 2) body.box([hallX, 0.05, hallZ], [width, 0.028, depth], P.rock);
+    .groundedBox([binX, 0.056, binZ], [binWidth, binDepth], P.rock)
+    .cylinder([stackX, 0, -0.11], 0.034, 0.034, 0.052, P.rock, 8);
+  if (stage < 2)
+    body.groundedBox([hallX, 0.064, hallZ], [width, depth], P.rock);
 
   for (const [x, z, height] of layout.silos) {
     if (stage < 2) {
-      body.cylinder(
-        [x, 0.036, z],
-        radius + 0.008,
-        radius + 0.008,
-        0.014,
-        P.rock,
-        8,
-      );
+      body.cylinder([x, 0, z], radius + 0.008, radius + 0.008, 0.05, P.rock, 8);
       const top = stage === 0 ? 0.064 : 0.05 + height * 0.66;
       // Open octagonal walls expose the work inside the silo before the cap goes on.
       for (let side = 0; side < 8; side++) {
@@ -309,7 +305,7 @@ export function biomassConstruction(
       }
     } else {
       body
-        .cylinder([x, 0.036, z], radius, radius, height, P.cream, 8)
+        .cylinder([x, 0, z], radius, radius, 0.036 + height, P.cream, 8)
         .cylinder(
           [x, 0.036 + height, z],
           radius + 0.005,
@@ -351,11 +347,7 @@ export function biomassConstruction(
     );
   }
   if (stage >= 2) {
-    body.box(
-      [hallX, (eave + 0.036) / 2, hallZ],
-      [width, eave - 0.036, depth],
-      P.cream,
-    );
+    body.groundedBox([hallX, eave, hallZ], [width, depth], P.cream);
     gable(
       body,
       [hallX, eave, hallZ],
@@ -415,7 +407,9 @@ export function biomassConstruction(
   return facilityModel(
     "biomass",
     body,
-    stage === 3 ? switchgear(body, small ? 0.166 : 0.22) : [],
+    stage === 3
+      ? feederPosts(body, getStructureModel("biomass", [], size).terminals)
+      : [],
   );
 }
 
@@ -453,15 +447,7 @@ export function enhancedGeothermalConstruction(
       switchgear: 0.227,
     },
   } as const;
-  const {
-    pad,
-    wells,
-    rows,
-    mast,
-    hall,
-    roof,
-    switchgear: switchgearZ,
-  } = layout[size];
+  const { wells, rows, mast, hall, roof } = layout[size];
   const [injection, production] = wells;
   const [hallX, hallZ, hallWidth, hallDepth, hallTop] = hall;
   const drillZ = rows[rows.length - 1];
@@ -471,19 +457,18 @@ export function enhancedGeothermalConstruction(
   const trenchLength = drillZ - rows[0] + 0.13;
   const headerEnd = drillZ + 0.064;
 
-  base(body, pad[0], pad[1]);
   // The return trench remains visible between the paired fields until surfacing.
   if (stage < 3)
-    body.box(
-      [(injection + production) / 2, padTop + 0.001, trenchZ],
-      [0.031, 0.004, trenchLength],
+    body.groundedBox(
+      [(injection + production) / 2, padTop + 0.003, trenchZ],
+      [0.031, trenchLength],
       P.earthShade,
     );
   for (const z of rows) {
     for (const x of wells) {
       const isInjection = x === injection;
       body
-        .box([x, padTop - 0.001, z], [0.072, 0.01, 0.07], P.earth)
+        .groundedBox([x, padTop + 0.004, z], [0.072, 0.07], P.earth)
         .cylinder([x, padTop + 0.004, z], 0.027, 0.024, 0.014, P.steelShade)
         .cylinder(
           [x, padTop + 0.018, z],
@@ -504,27 +489,23 @@ export function enhancedGeothermalConstruction(
   }
 
   if (stage < 2) {
-    body.box(
-      [hallX, padTop + 0.003, hallZ],
-      [hallWidth, 0.006, hallDepth],
+    body.groundedBox(
+      [hallX, padTop + 0.006, hallZ],
+      [hallWidth, hallDepth],
       P.rock,
     );
   } else {
     // The exterior remains roofless during test-skid installation.
     const wallTop = stage === 2 ? hallTop * 0.8 : hallTop;
-    body.box(
-      [hallX, (padTop + wallTop) / 2, hallZ],
-      [hallWidth, wallTop - padTop, hallDepth],
-      P.cream,
-    );
+    body.groundedBox([hallX, wallTop, hallZ], [hallWidth, hallDepth], P.cream);
     if (stage === 3) gable(body, [hallX, hallTop, hallZ], roof, P.steel);
   }
 
   if (stage === 1) {
     // A tapered rig with cross-bracing bears on the active bore's timber mat.
-    body.box(
-      [injection, padTop + 0.002, drillZ],
-      [0.096, 0.005, 0.093],
+    body.groundedBox(
+      [injection, padTop + 0.0045, drillZ],
+      [0.096, 0.093],
       P.timber,
     );
     for (const side of [-1, 1]) {
@@ -566,9 +547,9 @@ export function enhancedGeothermalConstruction(
   if (stage >= 2) {
     // The temporary skid supports both headers as they approach the test crossing.
     const skidX = (injection + production) / 2;
-    body.box(
-      [skidX, padTop + 0.008, headerEnd - 0.02],
-      [production - injection + 0.047, 0.016, 0.075],
+    body.groundedBox(
+      [skidX, padTop + 0.016, headerEnd - 0.02],
+      [production - injection + 0.047, 0.075],
       P.timber,
     );
     for (const [index, x] of wells.entries()) {
@@ -646,5 +627,12 @@ export function enhancedGeothermalConstruction(
       [0.008, 0.065, 0.044],
       P.steelShade,
     );
-  return facilityModel("geothermal", body, switchgear(body, switchgearZ));
+  return facilityModel(
+    "geothermal",
+    body,
+    feederPosts(
+      body,
+      getStructureModel("enhanced-geothermal", [], size).terminals,
+    ),
+  );
 }
