@@ -213,10 +213,30 @@ class V2Campaign {
     return page;
   }
 
-  /** Boot every player's app and open its lobby together; the pages do not depend on each other. */
-  async addPlayers(widths: readonly number[]) {
+  /**
+   * Boot every player's app and open its lobby together; the pages do not depend on each other.
+   * `legacyScenario` seeds the host's saved game. `beforeLoad` runs once per page, in seat order,
+   * after its bridge exists and before its app loads, for scripts that must see the first load.
+   */
+  async addPlayers(
+    widths: readonly number[],
+    {
+      legacyScenario,
+      beforeLoad,
+    }: {
+      legacyScenario?: number;
+      beforeLoad?: (page: Page) => Promise<void>;
+    } = {},
+  ) {
     const pages: Page[] = [];
-    for (const width of widths) pages.push(await this.prepare(width));
+    for (const width of widths) {
+      const page = await this.prepare(
+        width,
+        pages.length === 0 ? legacyScenario : undefined,
+      );
+      await beforeLoad?.(page);
+      pages.push(page);
+    }
     await Promise.all(
       pages.map(async (page) => {
         await page.goto("/");
@@ -1537,14 +1557,10 @@ for (const [scenarioId, width] of [
   }) => {
     test.setTimeout(240000);
     const campaign = new V2Campaign(newIsolatedContext);
-    const host = await campaign.addPlayer(width, true, scenarioId),
-      guest = await campaign.addPlayer(width);
-    for (const page of campaign.players) {
-      await observeNativeForecasts(page);
-      await page.reload();
-    }
-    await entry(host).click();
-    await entry(guest).click();
+    const [host, guest] = await campaign.addPlayers([width, width], {
+      legacyScenario: scenarioId,
+      beforeLoad: observeNativeForecasts,
+    });
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
