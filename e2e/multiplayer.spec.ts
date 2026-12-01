@@ -1507,8 +1507,7 @@ for (const width of [1280, 360]) {
       [[cooperativeMod(width === 1280)], []],
       names,
     );
-    const host = await campaign.addPlayer(width);
-    const guest = await campaign.addPlayer(width);
+    const [host, guest] = await campaign.addPlayers([width, width]);
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
