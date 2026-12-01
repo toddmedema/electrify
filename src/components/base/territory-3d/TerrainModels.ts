@@ -36,6 +36,8 @@ const cache: Record<
   lake: [],
   ocean: [],
 };
+/** Hydro shore lakes must not reuse a normal lake slot. */
+const damShoreLakes: (MapModel | undefined)[] = [];
 
 let mountainFloor: MapMesh | undefined;
 /** Shore radius at each corner, per closed-lake art variant. */
@@ -63,6 +65,31 @@ const scaled = (p: GroundPoint, scale: number): GroundPoint => [
   p[0] * scale,
   p[1] * scale,
 ];
+
+/** The hydro wall sits forward of this line, so the lake can fill the tile behind it. */
+const DAM_SHORE_Z = 0.1;
+
+/** Keep one side of a convex ground polygon at the dam's shore line. */
+function clipGroundZ(
+  polygon: readonly GroundPoint[],
+  keepPositive: boolean,
+  shore = DAM_SHORE_Z,
+): GroundPoint[] {
+  const output: GroundPoint[] = [];
+  const inside = (z: number) => (keepPositive ? z >= shore : z <= shore);
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const inA = inside(a[1]);
+    const inB = inside(b[1]);
+    if (inA) output.push(a);
+    if (inA !== inB) {
+      const t = (shore - a[1]) / (b[1] - a[1]);
+      output.push([a[0] + (b[0] - a[0]) * t, shore]);
+    }
+  }
+  return output;
+}
 
 /** Give each convex ground/relief face an upward flat normal, regardless of its perimeter order. */
 function surface(builder: MeshBuilder, polygon: readonly Vec3[], color: RGB) {
@@ -674,32 +701,62 @@ function riverBasin(
   inner: readonly GroundPoint[],
   center: GroundPoint,
   lakeEdges = 0,
+  damShore = false,
 ) {
   const bed = (p: GroundPoint) => lerp(center, p, 0.8);
+  const basin = damShore ? clipGroundZ(inner, false) : inner;
   surface(
     water,
-    inner.map((p) => point(p)),
+    basin.map((p) => point(p)),
     PALETTE.riverWater,
   );
+  if (damShore) {
+    const cap = clipGroundZ(inner, true);
+    if (cap.length >= 3)
+      surface(
+        floor,
+        cap.map((p) => point(p)),
+        PALETTE.grass,
+      );
+    // The cut is a bank, so a low reservoir shows shore instead of a gap.
+    for (let i = 0; i < basin.length; i++) {
+      const a = basin[i];
+      const b = basin[(i + 1) % basin.length];
+      if (
+        Math.abs(a[1] - DAM_SHORE_Z) > 1e-4 ||
+        Math.abs(b[1] - DAM_SHORE_Z) > 1e-4
+      )
+        continue;
+      riverShelf(floor, a, b, bed(a), bed(b));
+    }
+  }
   for (let i = 0; i < 6; i++) {
     const a = HEX[i],
       b = HEX[(i + 1) % 6],
       ia = inner[i],
       ib = inner[(i + 1) % 6];
-    if (ports & (1 << i)) {
+    // A mouth whose whole outer edge is in front of the dam is dry shore.
+    const frontMouth = damShore && a[1] > DAM_SHORE_Z && b[1] > DAM_SHORE_Z;
+    if (ports & (1 << i) && !frontMouth) {
       const [wa, wb] = riverPort(a, b, !!(lakeEdges & (1 << i)));
-      const iwa = lerp(ia, ib, 0.06);
-      const iwb = lerp(ia, ib, 0.94);
+      const hold = (p: GroundPoint): GroundPoint =>
+        !damShore || p[1] <= DAM_SHORE_Z
+          ? p
+          : [p[0] * (DAM_SHORE_Z / p[1]), DAM_SHORE_Z];
+      const iwa = hold(lerp(ia, ib, 0.06));
+      const iwb = hold(lerp(ia, ib, 0.94));
+      const shoreA = hold(ia);
+      const shoreB = hold(ib);
       // Ease the arm into the bend while keeping the same approach at the seam.
       let previous: RiverSection = [a, wa, wb, b];
       for (const [distance, taper] of [
         [0.32, 0.13],
         [0.67, 0.53],
       ]) {
-        const landA = lerp(a, ia, distance);
-        const landB = lerp(b, ib, distance);
-        const midWa = lerp(wa, iwa, taper);
-        const midWb = lerp(wb, iwb, taper);
+        const landA = hold(lerp(a, ia, distance));
+        const landB = hold(lerp(b, ib, distance));
+        const midWa = hold(lerp(wa, iwa, taper));
+        const midWb = hold(lerp(wb, iwb, taper));
         const section: RiverSection = [
           landA,
           lerp(landA, landB, edgeFraction(midWa, landA, landB)),
@@ -709,10 +766,10 @@ function riverBasin(
         riverStrip(floor, water, previous, section);
         previous = section;
       }
-      riverStrip(floor, water, previous, [ia, iwa, iwb, ib]);
+      riverStrip(floor, water, previous, [shoreA, iwa, iwb, shoreB]);
       const [iwaBed, iwbBed] = riverBed(iwa, iwb);
-      riverShelf(floor, ia, iwa, bed(ia), bed(iwa));
-      riverShelf(floor, iwb, ib, bed(iwb), bed(ib));
+      riverShelf(floor, shoreA, iwa, bed(shoreA), bed(iwa));
+      riverShelf(floor, iwb, shoreB, bed(iwb), bed(shoreB));
       riverShelf(floor, iwa, iwa, bed(iwa), iwaBed);
       riverShelf(floor, iwb, iwb, bed(iwb), iwbBed);
     } else {
@@ -730,12 +787,13 @@ function lake(
   ports: number,
   variant: number,
   lakeEdges: number,
+  damShore = false,
 ) {
   const shore = HEX.map((p, index) =>
     scaled(p, LAKE_CORNERS[variant & 3][index]),
   );
   if (ports) {
-    riverBasin(floor, water, ports, shore, [0, 0], lakeEdges);
+    riverBasin(floor, water, ports, shore, [0, 0], lakeEdges, damShore);
     return;
   }
   // Bow each side outward between pinned corners, so a closed lake reads as a
@@ -765,11 +823,22 @@ function lake(
       berm.push(scaled(curved[curved.length - 1], width / radius));
     }
   }
+  // A dam holds the lake only on its far side. The near side stays dry shore.
+  const basin = damShore ? clipGroundZ(curved, false) : curved;
   surface(
     water,
-    curved.map((p) => point(p)),
+    basin.map((p) => point(p)),
     PALETTE.water,
   );
+  if (damShore) {
+    const cap = clipGroundZ(curved, true);
+    if (cap.length >= 3)
+      surface(
+        floor,
+        cap.map((p) => point(p)),
+        PALETTE.grass,
+      );
+  }
   for (let i = 0; i < curved.length; i++) {
     const next = (i + 1) % curved.length;
     const a = curved[i],
@@ -790,6 +859,7 @@ function build(
   mask: number,
   variant = 0,
   lakeEdges = 0,
+  damShore = false,
 ): MapModel {
   const clear =
     (terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] / 2;
@@ -810,7 +880,7 @@ function build(
       river(floor, water, mask, variant);
       break;
     case "lake":
-      lake(floor, relief, water, clear, mask, variant, lakeEdges);
+      lake(floor, relief, water, clear, mask, variant, lakeEdges, damShore);
       break;
     case "ocean":
       // The ocean shader derives depth, texture and foam from nearby land.
@@ -874,7 +944,7 @@ function build(
   const floorMesh = sharedFloor ?? floor.build();
   if (terrain === "mountain") mountainFloor = floorMesh;
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}`,
     parts: [
       { mesh: floorMesh, castsShadow: false, receivesShadow: true },
       ...(raised.positions.length
@@ -972,6 +1042,15 @@ export function getTerrainModel(
   // Connected lakes use their wide edge mask. Closed lakes use their art variant.
   const shape = lakeEdges || modelVariant;
   const index = (shape * CLEAR_WIDTHS.length + bucket) * 64 + ports;
+  if (terrain === "lake" && options?.damShore)
+    return (damShoreLakes[index] ??= build(
+      terrain,
+      bucket,
+      ports,
+      modelVariant,
+      lakeEdges,
+      true,
+    ));
   const model = (cache[terrain][index] ??= build(
     terrain,
     bucket,

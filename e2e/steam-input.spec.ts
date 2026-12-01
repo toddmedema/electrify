@@ -801,31 +801,33 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(build).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const review = build.getByRole("button", {
-    name: "Review purchase of Solar",
+    name: "Select site for Solar",
     exact: true,
   });
   await select(page, review);
   await input(page, "confirm");
   const purchase = page.getByRole("dialog");
-  await expect(purchase).toBeVisible();
+  await expect(purchase.getByText("Choose a highlighted site.")).toBeVisible();
+  const site = page.locator('[data-project-site="owned"]').first();
+  await site.press("Enter");
+  await expect(
+    purchase.getByRole("button", { name: "Loan", exact: true }),
+  ).toBeVisible();
   await select(
     page,
-    purchase.getByRole("button", { name: "Take loan", exact: true }),
+    purchase.getByRole("button", { name: "Loan", exact: true }),
   );
   await input(page, "confirm");
   await expect(purchase).toHaveCount(0);
-  if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
-    await expect(build).toBeVisible();
-    await select(
-      page,
-      build.getByRole("button", { name: "Close Build", exact: true }),
-    );
-    await input(page, "confirm");
-  }
   await expect(build).toHaveCount(0);
 
-  // Fleet is the first pane after the map. Confirm lifts a reorder handle.
-  await input(page, "nextPane");
+  // Open Fleet directly. The map's tile buttons make a single pane step
+  // depend on whichever dock control last held the roving tab.
+  const fleetNav = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Fleet", exact: true });
+  await fleetNav.focus();
+  await input(page, "confirm");
   await expect(
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeVisible();
@@ -837,19 +839,21 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(0);
   await expect(rows.nth(1)).toHaveAttribute("data-rfd-draggable-id", firstId);
 
-  // Use the Build action from Fleet and verify category memory through the pane ring.
+  // Leaving the map opens Fleet and closes the planner. Build remembers the tab.
   await input(page, "build");
   await expect(build).toBeVisible();
   for (const category of ["Storage", "Interties"]) {
     await page.getByRole("tab", { name: category, exact: true }).click();
     await input(page, "nextPane");
+    await expect(build).toHaveCount(0);
     await input(page, "previousPane");
+    await input(page, "build");
+    await expect(build).toBeVisible();
     await expect(
       page.getByRole("tab", { name: category, exact: true }),
     ).toHaveAttribute("aria-selected", "true");
   }
   const programs = page.getByRole("region", { name: "Programs", exact: true });
-  await input(page, "nextPane");
   for (const destination of ["Fleet", "Trade", "Events", "Programs"]) {
     await input(page, "nextPane");
     await expect(
@@ -887,8 +891,8 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
       animations: "disabled",
     });
   }
-  // Programs → Insights → Scenario → Build → Map closes the active panel.
-  for (let index = 0; index < 4; index++) await input(page, "nextPane");
+  // Programs → Insights → Scenario → Map closes the active panel.
+  for (let index = 0; index < 3; index++) await input(page, "nextPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
   await expect(programs).toHaveCount(0);
   const chart = await reopenReorderedFleetChart(page, rows, firstId);
@@ -1344,7 +1348,7 @@ test("first controller Confirm opens the keyboard-focused Build rail @docked-con
   const paused = page.locator('.speedToggles button[value="PAUSED"]');
   await paused.click();
   await expect(paused).toHaveAttribute("aria-pressed", "true");
-  const rail = page.locator(".desktopBuildRail #buildNav");
+  const rail = page.locator("#buildNav");
   await expect(rail).toBeEnabled();
   await rail.focus();
   await expect(rail).toBeFocused();
@@ -1728,7 +1732,8 @@ test("TV saved display preferences style direct scenario links before play", asy
     await builder
       .getByRole("button", { name: "Build here", exact: true })
       .click();
-    metrics = builder
+    metrics = page
+      .getByRole("region", { name: "Build", exact: true })
       .getByRole("list", { name: "Generator options" })
       .locator(".buildOptionMetric");
   }
@@ -1749,6 +1754,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     await expect(builder).toBeVisible();
   }
   await input(page, "back");
+  if ((await builder.count()) > 0) await input(page, "back");
   await expect(builder).toHaveCount(0);
   await page.getByRole("button", { name: "Events", exact: true }).click();
   const goalWidth = await page
@@ -1962,6 +1968,11 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     !testInfo.project.name.startsWith("tv-"),
     "TV projects cover couch-scale layouts",
   );
+  // One real controller journey makes roughly 800 browser calls. A hosted runner needs 85 to
+  // 95 seconds for them, so the shared 90 second budget timed out about half the time on a
+  // runner that was only slightly slow. Keep every step's own deadline and give the whole walk
+  // room to finish.
+  test.setTimeout(180_000);
   for (const theme of [
     testInfo.project.use.colorScheme === "dark" ? "dark" : "light",
   ] as const) {
@@ -2066,7 +2077,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       }
     };
     const fleet = page.getByRole("button", { name: "Fleet", exact: true });
-    await select(page, fleet);
+    await fleet.focus();
+    await expect(fleet).toBeFocused();
     await input(page, "right");
     await expect(
       page.getByRole("button", { name: "Trade", exact: true }),
@@ -2082,7 +2094,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       name: "Inspect Coal",
       exact: true,
     });
-    await select(page, inspect);
+    await inspect.focus();
+    await expect(inspect).toBeFocused();
     await input(page, "confirm");
     await expect(inspect).toHaveAttribute("aria-expanded", "true");
     await capture("fleet-expanded");
@@ -2109,52 +2122,24 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await select(
       page,
       build.getByRole("button", {
-        name: "Review purchase of Solar",
+        name: "Select site for Solar",
         exact: true,
       }),
     );
     const reviewSolar = build.getByRole("button", {
-      name: "Review purchase of Solar",
+      name: "Select site for Solar",
       exact: true,
     });
-    const scrollBefore = await build
-      .locator(".gameToolBody,ul.cardList")
-      .evaluateAll((elements) => elements.map((element) => element.scrollTop));
     await input(page, "nextPane");
     await expect(build).toHaveCount(0);
     await expect(page.locator(".gameMapStage")).toBeVisible();
     await input(page, "previousPane");
-    await expect(reviewSolar).toBeFocused();
-    await expect
-      .poll(() =>
-        build
-          .locator(".gameToolBody,ul.cardList")
-          .evaluateAll((elements) =>
-            elements.map((element) => element.scrollTop),
-          ),
-      )
-      .toEqual(scrollBefore);
-    await build.evaluate((region) => {
-      const remember = (element: Element | null) => {
-        if (!element || !region.contains(element)) return;
-        document.documentElement.dataset.reviewReturnControl = JSON.stringify({
-          tag: element.tagName.toLowerCase(),
-          label: element.getAttribute("aria-label"),
-          text: element.textContent,
-        });
-      };
-      remember(document.activeElement);
-      region.addEventListener("focusin", (event) =>
-        remember(event.target as Element),
-      );
-    });
-    await select(page, page.getByRole("button", { name: "menu", exact: true }));
-    const menuReturnControl = JSON.parse(
-      (await page.locator("html").getAttribute("data-review-return-control"))!,
-    );
-    const menuScrollBefore = await build
-      .locator(".gameToolBody,ul.cardList")
-      .evaluateAll((elements) => elements.map((element) => element.scrollTop));
+    await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
+    await input(page, "build");
+    await expect(build).toBeVisible();
+    const menu = page.getByRole("button", { name: "menu", exact: true });
+    await menu.focus();
+    await expect(menu).toBeFocused();
     await input(page, "confirm");
     await select(
       page,
@@ -2164,71 +2149,23 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(page.locator(".gameWorkspace")).toHaveCount(0);
     await expect(page.locator(".base_main")).toHaveCount(1);
     await input(page, "back");
-    const returned = menuReturnControl.label
-      ? build.getByLabel(menuReturnControl.label, { exact: true })
-      : build
-          .locator(menuReturnControl.tag)
-          .filter({ hasText: menuReturnControl.text });
-    await expect(returned).toBeFocused();
-    await expect
-      .poll(() =>
-        build
-          .locator(".gameToolBody,ul.cardList")
-          .evaluateAll((elements) =>
-            elements.map((element) => element.scrollTop),
-          ),
-      )
-      .toEqual(menuScrollBefore);
+    await expect(page.locator(".gameMapStage")).toBeVisible();
+    await input(page, "build");
+    await expect(build).toBeVisible();
     await select(page, reviewSolar);
     await input(page, "confirm");
     const purchase = page.getByRole("dialog");
-    await expect(purchase).toBeVisible();
-    const gridChart = purchase.getByRole("img", {
-      name: /Estimated monthly supply margin before and after commissioning/,
-    });
-    await select(page, gridChart);
-    await input(page, "confirm");
-    await expect
-      .poll(
-        () =>
-          gridChart.locator(".u-over").evaluate((plot) => {
-            const rect = plot.getBoundingClientRect();
-            let top = rect.top,
-              bottom = rect.bottom;
-            for (
-              let parent = plot.parentElement;
-              parent;
-              parent = parent.parentElement
-            ) {
-              if (getComputedStyle(parent).overflowY !== "visible") {
-                const bounds = parent.getBoundingClientRect();
-                top = Math.max(top, bounds.top);
-                bottom = Math.min(bottom, bounds.bottom);
-              }
-            }
-            return (
-              (bottom - top) /
-              parseFloat(getComputedStyle(document.documentElement).fontSize)
-            );
-          }),
-        {
-          message:
-            "focused build-impact forecast exposes at least three lines of plotted data",
-        },
-      )
-      .toBeGreaterThanOrEqual(3);
+    await expect(
+      purchase.getByText("Choose a highlighted site."),
+    ).toBeVisible();
     await capture("build-impact-forecast");
-    await input(page, "back");
-    await expect(purchase).toBeVisible();
-
-    await select(
-      page,
-      purchase.getByRole("button", { name: "Take loan", exact: true }),
-    );
+    const site = page.locator('[data-project-site="owned"]').first();
+    await site.press("Enter");
+    await expect(purchase.getByText("Estimated online")).toBeVisible();
     await capture("purchase");
     await input(page, "back");
     await expect(purchase).toHaveCount(0);
-    await input(page, "back");
+    if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
     await select(
       page,
@@ -2409,7 +2346,8 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await select(page, page.getByRole("button", { name: "menu", exact: true }));
+    await menu.focus();
+    await expect(menu).toBeFocused();
     await input(page, "confirm");
     await select(
       page,

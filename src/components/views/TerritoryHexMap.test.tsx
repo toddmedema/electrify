@@ -437,6 +437,11 @@ it("uses project candidates for construction and connection quotes for Rapid eli
   expect(project.target("champlain:site-12")).toHaveAccessibleDescription(
     /Unavailable for this project/,
   );
+  const occupied = screen
+    .getAllByRole("button")
+    .find((button) => button.dataset.mapFacility);
+  expect(occupied).toBeDefined();
+  expect(occupied).not.toHaveAccessibleName(/unavailable for this project/i);
   project.unmount();
 
   const rapid = show();
@@ -977,6 +982,40 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
   ).toHaveAccessibleDescription(/Select a priced site to pay/);
   tap(map.target(id));
   expect(host.submit).toHaveBeenCalledTimes(1);
+});
+
+it("shifts weather with the ground when the camera pans", () => {
+  const map = show();
+  const anchored = () => {
+    const match = map.stage.style.transform.match(
+      /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/,
+    );
+    expect(match).not.toBeNull();
+    expect(map.viewport.style.getPropertyValue("--map-weather-pan-x")).toBe(
+      `${match![1]}px`,
+    );
+    expect(map.viewport.style.getPropertyValue("--map-weather-pan-y")).toBe(
+      `${match![2]}px`,
+    );
+  };
+  anchored();
+  fireEvent.pointerDown(map.viewport, {
+    clientX: 80,
+    clientY: 80,
+    pointerId: 1,
+  });
+  fireEvent.pointerMove(map.viewport, {
+    clientX: 140,
+    clientY: 30,
+    pointerId: 1,
+  });
+  fireEvent.pointerUp(map.viewport, {
+    clientX: 140,
+    clientY: 30,
+    pointerId: 1,
+  });
+  expect(map.stage.style.transform).not.toBe("");
+  anchored();
 });
 
 it("hands the phone camera back to a drag during a tile inspection shift", () => {

@@ -1,3 +1,4 @@
+import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
 import { territoryTileViews } from "../../../helpers/TerritoryMapState";
@@ -215,6 +216,7 @@ test("terrain reserves the structure footprint and unknown operation stays still
   const result = builder.build([tile], [tile.tile], [], 0, "run");
   expect(terrain).toHaveBeenCalledWith("plains", {
     footprint: 0.7,
+    damShore: false,
     variant: expect.any(Number),
     ports: undefined,
   });
@@ -272,11 +274,12 @@ test("conductors use elevated real terminals and retain mesh identity across unr
 });
 
 test.each([
-  ["small", 50e6],
-  ["medium", 150e6],
+  ["small", 50e6, 1, 0, 1],
+  ["medium", 150e6, 1, 0, 1],
+  ["large", 500e6, 0, 1, 3],
 ] as const)(
-  "lands the submerged wire on %s offshore switchgear",
-  (size, peakW) => {
+  "lands the submerged wire on %s offshore switchgear through handoff",
+  (size, peakW, dq, dr, terminalIndex) => {
     const ocean: TerritoryTileView = {
       ...view(),
       tile: {
@@ -288,42 +291,61 @@ test.each([
         siteKind: "wind",
         maxPeakW: Infinity,
       },
-      facility: {
-        name: "Offshore Wind",
-        fuel: "Offshore Wind",
-        peakW,
-        yearsToBuildLeft: 0,
-      },
     };
-    const shore = { ...view(1), tile: { ...view(1).tile, q: 3, r: 1 } };
+    const shore = {
+      ...view(1),
+      tile: { ...view(1).tile, q: 2 + dq, r: 1 + dr },
+    };
     const tiles = [ocean.tile, shore.tile];
-    const scene = new SceneBuilder({
+    const wires = hexWires(
+      tiles,
+      () => true,
+      () => true,
+      (tile) => tile.terrain === "ocean",
+    );
+    const builder = new SceneBuilder({
       terrain: getTerrainModel,
       structure: getStructureModel,
-    }).build(
-      [ocean, shore],
-      tiles,
-      hexWires(
-        tiles,
-        () => true,
-        () => true,
-        (tile) => tile.terrain === "ocean",
-      ),
-      0,
-      "run",
+    });
+    const [commissioning, operating] = ([3, undefined] as const).map(
+      (stage) => {
+        const scene = builder.build(
+          [
+            {
+              ...ocean,
+              facility: {
+                name: "Offshore Wind",
+                fuel: "Offshore Wind",
+                peakW,
+                yearsToBuild: 1,
+                yearsToBuildLeft: stage === 3 ? 0.2 : 0,
+              },
+            },
+            shore,
+          ],
+          tiles,
+          wires,
+          0,
+          "run",
+        );
+        const turbine = scene.find(
+          ({ id }) => id === `structure:${ocean.tile.id}`,
+        )!;
+        expect(turbine.model).toBe(
+          getStructureModel("offshore-wind", [], size, stage),
+        );
+        const terminal = turbine.model.terminals[terminalIndex];
+        const wire = scene.find(({ id }) => id === "wires:0")!;
+        const [connection] = wire.model.connections!;
+        expect(connection.from).toBe(ocean.tile.id);
+        expect(connection.kind).toBe("submerged");
+        expect(connection.start).toEqual(
+          terminal.map((axis, i) => axis + turbine.position[i]),
+        );
+        return connection;
+      },
     );
-    const turbine = scene.find(
-      ({ id }) => id === `structure:${ocean.tile.id}`,
-    )!;
-    expect(turbine.model).toBe(getStructureModel("offshore-wind", [], size));
-    const terminal = turbine.model.terminals[1];
-    const wire = scene.find(({ id }) => id === "wires:0")!;
-    const [connection] = wire.model.connections!;
-    expect(connection.from).toBe(ocean.tile.id);
-    expect(connection.kind).toBe("submerged");
-    expect(connection.start).toEqual(
-      terminal.map((axis, i) => axis + turbine.position[i]),
-    );
+    expect(commissioning).toEqual(operating);
   },
 );
 
@@ -393,6 +415,121 @@ test.each([undefined, "impact"] as const)(
           mesh[i + 1] + wire.position[1] > 0.07,
       );
       expect(aboveRacks).toBe(false);
+    }
+  },
+);
+
+test.each(["small", "medium", "large"] as const)(
+  "keeps the %s city feeder caps and outgoing wires clear of the residential lot",
+  (size) => {
+    const city: TerritoryTileView = {
+      ...view(),
+      tile: {
+        id: "green-uplands:city",
+        territoryId: "green-uplands",
+        q: 0,
+        r: 0,
+        terrain: "plains",
+        city: { size },
+      },
+    };
+    const kind = `city-${size}` as const;
+    const opening = getStructureModel(kind);
+    const residential = getStructureModel(kind, ["Residential"]);
+    const points = ({
+      parts: [
+        {
+          mesh: { positions },
+        },
+      ],
+    }: MapModel) => {
+      const result: number[][] = [];
+      for (let i = 0; i < positions.length; i += 3)
+        result.push(Array.from(positions.subarray(i, i + 3)));
+      return result;
+    };
+    const openingPoints = new Set(
+      points(opening).map((point) => point.join(",")),
+    );
+    const lot = points(residential).filter(
+      (point) => !openingPoints.has(point.join(",")),
+    );
+    expect(lot.length).toBeGreaterThan(0);
+    const left = Math.min(...lot.map(([x]) => x));
+    const right = Math.max(...lot.map(([x]) => x));
+    const back = Math.min(...lot.map(([, , z]) => z));
+    const front = Math.max(...lot.map(([, , z]) => z));
+    for (const [q, r] of HEX_NEIGHBORS) {
+      const neighbor = { ...view(1), tile: { ...view(1).tile, q, r } };
+      const views = [city, neighbor];
+      const tiles = views.map(({ tile }) => tile);
+      const wires = hexWires(tiles, () => true);
+      const builder = new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      });
+      const build = (growth: readonly CityGrowthSector[] = []) =>
+        builder.build(
+          views,
+          tiles,
+          wires,
+          0,
+          "run",
+          new Map([["green-uplands", growth]]),
+        );
+      const openingLinks = build().find(({ id }) => id === "wires:0")!.model
+        .connections;
+      for (const growth of [
+        ["Residential"],
+        ["Residential", "Commercial"],
+        ["Residential", "Industrial"],
+        ["Residential", "Commercial", "Industrial"],
+      ] as const) {
+        const scene = build(growth);
+        const house = scene.find(
+          ({ id }) => id === `structure:${city.tile.id}`,
+        )!;
+        const wire = scene.find(({ id }) => id === "wires:0")!;
+        expect(wire.model.connections).toEqual(openingLinks);
+        const { from, start, end } = wire.model.connections![0];
+        const cap = from === city.tile.id ? start : end;
+        expect(
+          points(house.model).some(
+            ([x, y, z]) =>
+              Math.hypot(
+                x + house.position[0] - cap[0],
+                y + house.position[1] - cap[1],
+                z + house.position[2] - cap[2],
+              ) < 0.000001,
+          ),
+        ).toBe(true);
+        const [capX, , capZ] = cap;
+        const clearsLot = (
+          triangle: readonly number[][],
+          xShift = 0,
+          zShift = 0,
+          margin = 0,
+        ) =>
+          triangle.every(([x]) => x + xShift + margin < left) ||
+          triangle.every(([x]) => x + xShift - margin > right) ||
+          triangle.every(([, , z]) => z + zShift + margin < back) ||
+          triangle.every(([, , z]) => z + zShift - margin > front);
+        const conductor = points(wire.model);
+        const conductorClear = conductor.every(
+          (_point, i) =>
+            i % 3 !== 0 ||
+            clearsLot(
+              conductor.slice(i, i + 3),
+              wire.position[0],
+              wire.position[2],
+            ),
+        );
+        // Verify both the clearance around the cap and every rendered conductor triangle.
+        expect({
+          capClear: clearsLot([[capX, 0, capZ]], 0, 0, 0.01),
+          conductorClear,
+        }).toEqual({ capClear: true, conductorClear: true });
+      }
     }
   },
 );
@@ -864,7 +1001,10 @@ it.each(["Battery", "Pumped Hydro"] as const)(
 );
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
-  const { builder } = setup();
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
   const { view, facility } = operatingView();
   if (isStorage(facility)) throw new Error("Expected a starting generator");
   const hydro = {
@@ -873,16 +1013,64 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
-  const tile = { ...view, facility: hydro, operatingFacility: hydro };
+  const tile = {
+    ...view,
+    tile: { ...view.tile, terrain: "lake" as const },
+    facility: hydro,
+    operatingFacility: hydro,
+  };
   const tiles = [tile.tile];
   const build = () => builder.build([tile], tiles, [], 0, "run");
   const low = build();
-  expect(low[1].waterLevel).toBe(0.27);
+  const surface = low[0].model.parts.find((part) => part.waterLevelRange);
+  expect(low[0].waterLevel).toBe(0.27);
+  expect(surface?.material).toBe("water");
+  expect(surface?.waterLevelRange).toEqual([-0.045, -0.0005]);
+  expect(low[1].waterLevel).toBeUndefined();
   hydro.reservoirWh = 80;
   const high = build();
-  expect(high[1].waterLevel).toBe(0.8);
-  expect(high[0]).toBe(low[0]);
+  expect(high[0].waterLevel).toBe(0.8);
+  expect(high[0].model).toBe(low[0].model);
   expect(high[1].model).toBe(low[1].model);
+});
+
+it("returns a dam's lake to ordinary water when no plant operates it", () => {
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const { view, facility } = operatingView();
+  if (isStorage(facility)) throw new Error("Expected a starting generator");
+  const hydro = {
+    ...facility,
+    fuel: "Hydro" as const,
+    reservoirCapacityWh: 100,
+    reservoirWh: 27,
+  };
+  const operating = {
+    ...view,
+    tile: { ...view.tile, terrain: "lake" as const },
+    facility: hydro,
+    operatingFacility: hydro,
+  };
+  // The dam is still on the tile, but no operating plant sets its reservoir.
+  const idle = { ...operating, operatingFacility: undefined };
+  const tiles = [operating.tile];
+  const build = (tile: typeof operating | typeof idle) =>
+    builder.build([tile], tiles, [], 0, "run");
+  const running = build(operating);
+  expect(running[0].waterLevel).toBe(0.27);
+  expect(running[0].model.key).toMatch(/:reservoir$/);
+  const stopped = build(idle);
+  expect(stopped[0].waterLevel).toBeUndefined();
+  expect(stopped[0].model.key).not.toMatch(/:reservoir$/);
+  expect(stopped[0].model.parts.some((part) => part.waterLevelRange)).toBe(
+    false,
+  );
+  // Operating again restores the same reservoir terrain, with no new model.
+  const resumed = build(operating);
+  expect(resumed[0].waterLevel).toBe(0.27);
+  expect(resumed[0].model).toBe(running[0].model);
 });
 
 it("leaves city activity unknown even when an unrelated facility is present in its view", () => {

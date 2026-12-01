@@ -10,6 +10,10 @@ import {
 
 import UtilityLogoIcon from "./UtilityLogoIcon";
 
+const sortedLogos = UTILITY_LOGOS.toSorted((a, b) =>
+  a.name.localeCompare(b.name),
+);
+
 function Choice({ logo }: { logo?: UtilityLogoId }) {
   return (
     <span className="utilityLogoChoice">
@@ -55,7 +59,7 @@ export default function UtilityLogoPicker({
         <MenuItem value="random" className="utilityLogoOption">
           <Choice />
         </MenuItem>
-        {UTILITY_LOGOS.map(({ id }) => (
+        {sortedLogos.map(({ id }) => (
           <MenuItem
             key={id}
             value={id}

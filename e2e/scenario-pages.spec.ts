@@ -2,7 +2,7 @@ import path from "path";
 import { expectReadableText } from "./contrast";
 import scenarios from "../site/scenarios.json";
 import { expect, test } from "./fixtures";
-import { openBuild, openPane } from "./layout";
+import { openBuild, openPane, selectOwnedProjectSite } from "./layout";
 
 // The longest challenge and campaign headings stress wrapping in the shared template.
 const responsiveSlugs = new Set([
@@ -229,10 +229,10 @@ for (const { id, symbol, theme } of [
     const build = await openBuild(page);
     await build.locator(".button-buildGenerator").click();
     const purchase = build
-      .getByRole("button", { name: /^Review purchase of / })
+      .getByRole("button", { name: /^Select site for / })
       .first();
     await purchase.click();
-    const dialog = page.getByRole("dialog");
+    const dialog = await selectOwnedProjectSite(page);
     await expect(dialog).toContainText(symbol);
     await expect(dialog).not.toContainText("$");
     await page.keyboard.press("Escape");

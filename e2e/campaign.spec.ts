@@ -2,7 +2,12 @@ import { DIFFICULTY_STORAGE_KEY, unlockedJournal } from "./difficulty-fixture";
 import path from "path";
 import "../src/Store";
 import { test, expect, type Page } from "./fixtures";
-import { openBuild, openPane, readTerritoryMapCamera } from "./layout";
+import {
+  openBuild,
+  openPane,
+  readTerritoryMapCamera,
+  selectOwnedProjectSite,
+} from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { installLeaderboardFixture } from "./leaderboard-fixture";
 import {
@@ -234,10 +239,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(size).toHaveAttribute("min", "-14");
     await size.press("Home");
     await expect(size).toHaveValue("-14");
-    await build
-      .getByRole("button", { name: "Review purchase of Coal" })
-      .click();
-    await page.getByRole("button", { name: "Take loan", exact: true }).click();
+    await build.getByRole("button", { name: "Select site for Coal" }).click();
+    const project = await selectOwnedProjectSite(page);
+    await project.getByRole("button", { name: "Loan", exact: true }).click();
     const opened = await readSavedGame(page);
     expect(opened?.scenarioId).toBe(117);
     expect(opened?.difficulty).toBe("Manager");

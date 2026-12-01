@@ -4,7 +4,14 @@ import { test } from "./advance-world";
 import { crossplayFixture } from "./crossplay-fixture";
 import { verifyMenuKeyboard } from "./menu-keyboard";
 import { reviewScreenshot } from "./review-screenshot";
-import { openFleet, openPane, selectTerritoryMapTile } from "./layout";
+import {
+  openBuild,
+  openFleet,
+  openPane,
+  selectTerritoryMapTile,
+  reviewBuildProject,
+  setMapProjectCapacity,
+} from "./layout";
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
 import type { GameType } from "../src/Types";
@@ -352,6 +359,48 @@ async function selectSpeed(page: Page, label: string) {
   await clock(page).getByRole("button", { name: label, exact: true }).click();
 }
 
+/**
+ * Wait out the shared clock's safety stops, as a player does. The host holds the clock while a
+ * guest is more than two seconds behind, and resynchronizes one that stays behind. The hold
+ * clears by itself. The resynchronization pauses everyone until each player chooses a speed
+ * again, which the clock asks for with "Select a speed to resume." A slow runner can cause
+ * either while a journey keeps pressing speeds, so journeys settle the clock before they
+ * measure or assert what a speed does.
+ */
+async function settleSharedClock(pages: Page[], timeout = 30000) {
+  let resumed = 0;
+  await expect
+    .poll(
+      async () => {
+        for (const page of pages) {
+          const group = clock(page);
+          if ((await group.getAttribute("data-resume")) !== "true") continue;
+          await group.getByRole("button", { pressed: true }).click();
+          resumed++;
+        }
+        const stopped = await Promise.all(
+          pages.map(async (page) =>
+            /catch up|Synchronizing/.test(
+              (await clock(page).getAttribute("title")) ?? "",
+            ),
+          ),
+        );
+        return stopped.some(Boolean);
+      },
+      {
+        message: "the shared clock settles after a catch-up hold or resync",
+        timeout,
+      },
+    )
+    .toBe(false);
+  // A resync on a healthy runner would be a regression, so keep it visible in the report.
+  if (resumed)
+    test.info().annotations.push({
+      type: "shared-clock-resume",
+      description: `${resumed} player(s) chose a speed again after a resynchronization`,
+    });
+}
+
 test("desktop menu keyboard journey includes Play with friends in both directions", async ({
   newIsolatedContext,
 }) => {
@@ -418,13 +467,11 @@ test(
     await expect(
       guest.getByRole("option", { name: /Sunburst.*Taken by SolarSam/ }),
     ).toBeDisabled();
-    await guest
-      .getByRole("option", { name: "Grid pylon", exact: true })
-      .click();
-    await expect(picker(guest)).toContainText("Grid pylon");
+    await guest.getByRole("option", { name: "Pylon", exact: true }).click();
+    await expect(picker(guest)).toContainText("Pylon");
     await picker(host).click();
     await expect(
-      host.getByRole("option", { name: /Grid pylon.*Taken by WindyWren/ }),
+      host.getByRole("option", { name: /Pylon.*Taken by WindyWren/ }),
     ).toBeDisabled();
     await host.getByRole("option", { name: "Random", exact: true }).click();
     await picker(guest).click();
@@ -549,29 +596,28 @@ for (const count of [2, 3, 4]) {
         const rail = territorialMap(buyer).getByRole("complementary", {
           name: "Build facilities",
         });
-        const trigger = rail.getByRole("button", {
-          name: "Build",
-          exact: true,
-        });
+        await expect(
+          rail.getByRole("button", { name: "Build", exact: true }),
+        ).toHaveCount(0);
+        const trigger = buyer
+          .getByRole("navigation", { name: "Game actions" })
+          .getByRole("button", { name: "Build", exact: true });
         await expect(trigger).toHaveId("buildNav");
         await trigger.click();
         const build = buyer.getByRole("region", { name: "Build", exact: true });
-        await expect(build).toHaveAttribute("data-resizable", "true");
-        await expect(fleet).toBeVisible();
+        await expect(build).toBeVisible();
+        await expect(fleet).toHaveCount(0);
         await build
           .getByRole("button", { name: "Close Build", exact: true })
           .click();
         await expect(build).toHaveCount(0);
-        await expect(fleet).toBeVisible();
+        await expect(fleet).toHaveCount(0);
         await expect(trigger).toBeFocused();
-        await buyer
-          .getByRole("button", { name: "Close Fleet", exact: true })
-          .click();
       } else if (count === 2) {
         const dockBuild = buyer
           .getByRole("navigation", { name: "Game actions" })
           .getByRole("button", { name: "Build", exact: true });
-        const project = buyer.getByRole("dialog", {
+        const project = buyer.getByRole("region", {
           name: "Build",
           exact: true,
         });
@@ -585,7 +631,7 @@ for (const count of [2, 3, 4]) {
             exact: true,
           })
           .getByRole("button", {
-            name: "Review purchase of Lithium Battery",
+            name: "Select site for Lithium Battery",
             exact: true,
           });
         const generators = project.getByRole("tab", {
@@ -593,7 +639,7 @@ for (const count of [2, 3, 4]) {
           exact: true,
         });
         const close = project.getByRole("button", {
-          name: "Close project",
+          name: "Close Build",
           exact: true,
         });
         await dockBuild.click();
@@ -627,11 +673,9 @@ for (const count of [2, 3, 4]) {
         .getByRole("button", { name: "Build here", exact: true })
         .click();
       await buyer
-        .getByRole("button", { name: "Review purchase of Wind", exact: true })
+        .getByRole("button", { name: "Select site for Wind", exact: true })
         .click();
-      await buyer
-        .getByRole("button", { name: "Take loan", exact: true })
-        .click();
+      await buyer.getByRole("button", { name: "Loan", exact: true }).click();
       await expect
         .poll(async () => (await captureState(buyer)).facilities)
         .toBe(before + 1);
@@ -640,6 +684,7 @@ for (const count of [2, 3, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      await settleSharedClock(campaign.players);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
       await selectSpeed(host, "pause");
@@ -650,6 +695,7 @@ for (const count of [2, 3, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
+      await settleSharedClock(campaign.players);
       await expect(clock(buyer)).toHaveAttribute(
         "data-active-speed",
         count === 2 ? "NORMAL" : "SLOW",
@@ -1204,34 +1250,15 @@ async function observeNativeForecasts(page: Page) {
 }
 
 async function buyNativeBackup(page: Page, peakW: number, rate: number) {
-  await page.locator(".button-buildFacility").click();
-  await page.locator(".button-buildGenerator").click();
-  const capacity = page.getByRole("slider", { name: /^Capacity/ });
-  await capacity.press("Home");
-  for (let tick = 0; tick < wToSliderTick(peakW); tick++)
-    await capacity.press("ArrowRight");
-  await expect(page.locator("#construction-capacity")).toContainText(
+  const build = await openBuild(page);
+  await build.getByRole("tab", { name: "Generators", exact: true }).click();
+  await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
+  await expect(build.locator("#construction-capacity")).toContainText(
     peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
   );
-  await page
-    .getByRole("button", {
-      name: "Review purchase of Natural Gas Peaker",
-      exact: true,
-    })
-    .click();
-  const purchase = page.getByRole("dialog", { name: /^Build / });
-  await purchase
-    .getByRole("button", { name: "Take loan", exact: true })
-    .click();
-  await expect(purchase).toBeHidden();
-  const build = page.getByRole("region", { name: "Build", exact: true });
-  // Desktop rails support repeated purchases; compact sheets close after a purchase.
-  if (page.viewportSize()!.width >= 1024) {
-    await expect(build).toBeVisible();
-    await build
-      .getByRole("button", { name: "Close Build", exact: true })
-      .click();
-  }
+  const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
+  await purchase.getByRole("button", { name: "Loan", exact: true }).click();
+  await expect(purchase).toHaveCount(0);
   await expect(build).toHaveCount(0);
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   await openPane(
@@ -1368,6 +1395,7 @@ test(
           ["0", "PAUSED"],
           ["3", "FAST"],
         ]) {
+          await settleSharedClock(pages);
           const started = Date.now();
           await page.keyboard.press(key);
           for (const peer of pages)
@@ -1378,6 +1406,7 @@ test(
             );
           responses.push({ input: `key ${key}`, ms: Date.now() - started });
         }
+        await settleSharedClock(pages);
         const started = Date.now();
         await clock(page)
           .getByRole("button", { name: "normal speed", exact: true })
@@ -1390,6 +1419,7 @@ test(
           );
         responses.push({ input: "click 3x", ms: Date.now() - started });
         await page.keyboard.press("3");
+        await settleSharedClock(pages);
         for (const peer of pages)
           await expect(clock(peer)).toHaveAttribute(
             "data-active-speed",

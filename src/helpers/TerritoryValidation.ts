@@ -1,3 +1,4 @@
+import { validRegionalPlacements } from "./RegionalMap";
 import { pendingTileConnections } from "./TerritoryConnections";
 import {
   getTerritoryTile,
@@ -172,7 +173,7 @@ export function validTerritoryNetwork(
   game: GameType,
   peers?: TerritoryPurchaseContext,
 ): boolean {
-  if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game))
+  if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (
       game.territoryNetwork === undefined &&
       game.facilities.every(
@@ -180,9 +181,10 @@ export function validTerritoryNetwork(
           facility.territoryId === undefined ||
           facility.territoryId === "champlain",
       ) &&
-      game.facilities.every((facility) => facility.tileId === undefined) &&
+      validRegionalPlacements(game) &&
       game.timeline.every((tick) => tick.territories === undefined)
     );
+  }
   if (
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||

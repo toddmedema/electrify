@@ -1,3 +1,4 @@
+import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import {
   projectReview,
   withProjectSiteOwnership,
@@ -3172,12 +3173,19 @@ function applyBuildFacility(
   )
     return false;
   const territorial = state.multiplayer?.territorial;
-  if (
-    payload.tileId !== undefined &&
-    !hasTerritoryNetwork(state) &&
-    !territorial
-  )
-    return false;
+  const regionalTileId =
+    payload.tileId !== undefined && !hasTerritoryNetwork(state) && !territorial
+      ? payload.tileId
+      : undefined;
+  if (regionalTileId !== undefined) {
+    const quote = getMatchingBuildFacilityQuote(state, requested, territoryId);
+    if (
+      !quote ||
+      !regionalProjectSite(regionalMapViews(state), quote, regionalTileId)
+    )
+      return false;
+    requested = quote;
+  }
   const connection =
     !territorial && payload.connectionQuoteKey !== undefined && payload.tileId
       ? tilePurchaseQuote(state, payload.tileId)
@@ -3336,7 +3344,8 @@ function applyBuildFacility(
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (hasTerritoryNetwork(state)) added.territoryId = territoryId;
-  if (placement) added.tileId = placement.tileId;
+  if (placement || regionalTileId !== undefined)
+    added.tileId = placement?.tileId ?? regionalTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
   if (payload.financed || connection) refreshInterestRate(state, now.cash);
   if (isMaterialCapacityDecision(state, added.peakW)) {

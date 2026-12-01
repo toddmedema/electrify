@@ -1,3 +1,4 @@
+import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
 import { Button, Tooltip, useTheme } from "@mui/material";
@@ -155,7 +156,8 @@ interface Props {
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
-  onCloseInspection?: () => void;
+  onCloseInspection?: (restoreTileFocus?: boolean) => void;
+  onCloseProject?: (event: KeyboardEvent) => void;
   inspectionWindow?: "front" | "background";
   onDeselect?: () => void;
   onTileMenu?: (anchor: MapTileMenuTarget) => void;
@@ -175,6 +177,7 @@ export default function TerritoryHexMap({
   inspected,
   onSelect,
   onCloseInspection,
+  onCloseProject,
   inspectionWindow,
   onDeselect,
   onTileMenu,
@@ -286,7 +289,7 @@ export default function TerritoryHexMap({
         // The desktop stack owns window dismissal. The map still exits rapid
         // connection mode when its own inspector has the foreground.
         (inspectionWindow && (inspectionWindow !== "front" || !buyMode)) ||
-        !(onCloseInspection || activeSelected || buyMode) ||
+        !(onCloseInspection || onCloseProject || activeSelected || buyMode) ||
         hasVisibleEscapeOverlay()
       )
         return;
@@ -326,12 +329,16 @@ export default function TerritoryHexMap({
       event.preventDefault();
       event.stopPropagation();
       setBuyMode(false);
-      onCloseInspection?.();
+      if (onCloseProject) {
+        onCloseProject(event);
+        return;
+      }
+      onCloseInspection?.(false);
       onDeselect?.();
       const entry =
         buyingControl.current ??
         map.querySelector<HTMLButtonElement>(".territoryMapLayerToggle");
-      entry?.focus({ preventScroll: true });
+      restoreToolTriggerFocus(entry ?? null, event);
     };
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
@@ -340,6 +347,7 @@ export default function TerritoryHexMap({
     buyMode,
     inspectionWindow,
     onCloseInspection,
+    onCloseProject,
     onDeselect,
   ]);
   const homeTile =
@@ -397,8 +405,15 @@ export default function TerritoryHexMap({
   const worldHeight = size.height / scale;
   const moveStage = React.useCallback(
     ({ x, y }: ReturnType<typeof hexCenter>) => {
-      if (stage.current)
-        stage.current.style.transform = `translate(${-x * scale}px, ${-y * scale}px)`;
+      const node = stage.current;
+      if (!node) return;
+      const panX = -x * scale;
+      const panY = -y * scale;
+      node.style.transform = `translate(${panX}px, ${panY}px)`;
+      // Rain and snow are a screen overlay. Shift the pattern with the ground.
+      const viewport = node.parentElement;
+      viewport?.style.setProperty("--map-weather-pan-x", `${panX}px`);
+      viewport?.style.setProperty("--map-weather-pan-y", `${panY}px`);
     },
     [scale],
   );
@@ -897,23 +912,14 @@ export default function TerritoryHexMap({
       color: "var(--interactive-blue)",
       reason,
     });
-    if (regional && !territorial) return available("");
-    if (territorial) {
-      return {
-        color: view.ownerKey ? color(view.ownerKey) : "var(--interactive-blue)",
-        reason: "",
-      };
-    }
-    if (buyMode && !showingProjectSites && view.connectable)
-      return available("");
     if (showingProjectSites && projectSites?.has(territoryMapTileKey(tile)))
       return available("Compatible site");
     if (view.ownerKey && !view.owned)
-      return {
-        color: color(view.ownerKey),
-        reason: "",
-      };
-    if (showingProjectSites) return unavailable("Unavailable for this project");
+      return { color: color(view.ownerKey), reason: "" };
+    if (showingProjectSites && !view.facility && !tile.city)
+      return unavailable("Unavailable for this project");
+    if (territorial || regional) return available("");
+    if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
     if (buyMode || tile.city) return unavailable("");
     if (view.reserved)
@@ -1596,7 +1602,7 @@ export default function TerritoryHexMap({
                 ? formatTerrainPercent(outputFactor)
                 : undefined;
             const projectLabel = projectSite
-              ? `Total project cost ${projectPrice} · ${projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
@@ -1691,7 +1697,11 @@ export default function TerritoryHexMap({
                 tabIndex={key === activeRoving ? 0 : -1}
                 aria-label={
                   showingProjectSites
-                    ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel ?? "unavailable for this project"}`
+                    ? projectLabel
+                      ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
+                      : facility || tile.city
+                        ? label
+                        : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
                     : quote
                       ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)} · ${formatConnectionDuration(quote.buildMonths)}${unaffordable ? "; not enough available cash" : ""}`
                       : label

@@ -1,5 +1,5 @@
 import { createContext, useContext, type RefObject } from "react";
-import type { CardNameType, FacilityShoppingType } from "../../Types";
+import type { CardNameType } from "../../Types";
 import type { WorkspaceLayout } from "../../WorkspaceLayout";
 
 /** Close a tool while leaving the other map windows open. */
@@ -26,12 +26,6 @@ export type MapTileWindow = {
   raise: () => void;
 };
 
-export type MapBuildCatalogue = {
-  open: boolean;
-  onOpen: () => void;
-  onChoose: (selection: FacilityShoppingType) => void;
-};
-
 /** Share tile activation and exclusive project navigation with the map workspace. */
 export const MapWorkspacePanelContext = createContext<
   | {
@@ -43,7 +37,6 @@ export const MapWorkspacePanelContext = createContext<
       projectRequested?: boolean;
       buildCategory?: CardNameType;
       setBuildCategory?: (category: CardNameType) => void;
-      buildCatalogue?: MapBuildCatalogue;
       showProject?: (close: () => void) => void;
       hideProject?: () => void;
       onProjectBusyChange?: (busy: boolean) => void;

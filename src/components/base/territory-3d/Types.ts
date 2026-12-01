@@ -62,6 +62,8 @@ export interface TerrainModelOptions {
   ports?: readonly number[];
   /** Bits for edges shared with the same terrain, in HEX_NEIGHBORS order. */
   adjacentEdges?: number;
+  /** Clip lake water to the far side of a dam. +Z, toward the camera, stays shore. */
+  damShore?: boolean;
 }
 export type FacilitySize = "small" | "medium" | "large";
 export type FacilityConstructionStage = 0 | 1 | 2 | 3;
@@ -175,6 +177,8 @@ export interface RendererSceneInstance {
   max: Vec3;
   /** World-space elevations of submitted water surfaces. */
   waterSurfaceY?: readonly number[];
+  /** World-space cap centers for the submitted structure or junction. */
+  terminals?: readonly Vec3[];
   connections?: readonly MapWireConnection[];
 }
 

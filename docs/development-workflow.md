@@ -59,6 +59,17 @@ Keep feature branches in flight in parallel. When several are ready, merge one
 at a time and update the next candidate to the new base before relying on its
 checks. Routine merges use the ruleset with its empty bypass list.
 
+`check` requires every build and test worker to succeed (`scripts/ci/require-workers.js`).
+One case is not a failure: a native build that GitHub never gave a runner, usually macOS
+arm64 during a capacity shortage. That job ends cancelled (`abandoned` in the `needs` context) with no runner and no steps, so
+nothing ran. It stays grey, `check` goes green, and a warning plus the step summary name
+the build that was not verified. A build that started and then failed, timed out or was
+cancelled still fails `check`, and so does every other worker.
+
+The macOS job is the only arm64 run of the replica transcript. When a change touches
+simulation math or `src/helpers/Libm.ts`, rerun the failed jobs
+(`gh run rerun <run-id> --failed`) to get that evidence before merging.
+
 ### PR monitor survey
 
 `node scripts/dev/pr-triage.js --repo toddmedema/electrify` prints one compact JSON

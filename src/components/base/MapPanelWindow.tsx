@@ -134,7 +134,7 @@ export default function MapPanelWindow({
   front?: boolean;
   floating?: MapWindowLayout;
   onRaise?: (toClose: boolean) => void;
-  onClose: () => void;
+  onClose: (dismissedBy?: KeyboardEvent) => void;
   onBack?: () => void;
   project?: { catalogue: boolean; focusKey: React.Key };
   children: React.ReactNode;
@@ -150,7 +150,14 @@ export default function MapPanelWindow({
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
   React.useLayoutEffect(() => {
-    if (projectFocus !== undefined)
+    // The panel can remount or change project while the player has a menu or dialog open
+    // above it. Taking focus then strands the player outside that overlay, which restores
+    // it to its own container instead of the control they chose. Only a modal surface
+    // outside the panel counts: the size popover and technology preview never take over focus.
+    if (
+      projectFocus !== undefined &&
+      !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
+    )
       title.current?.focus({ preventScroll: true });
   }, [projectFocus]);
   const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
@@ -291,7 +298,7 @@ export default function MapPanelWindow({
           ? `gameToolPanel tileWorkspaceSurface ${project.catalogue ? "tileWorkspaceBuilding" : "tileWorkspaceProject"}`
           : "gameToolPanel"
       }
-      role={project ? "dialog" : undefined}
+      role={project && !project.catalogue ? "dialog" : undefined}
       data-resizable={floating ? "true" : undefined}
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
@@ -328,7 +335,7 @@ export default function MapPanelWindow({
             return;
           event.preventDefault();
           event.stopPropagation();
-          onClose();
+          onClose(event.nativeEvent);
         })
       }
     >
@@ -362,8 +369,10 @@ export default function MapPanelWindow({
           {label}
         </h2>
         <IconButton
-          aria-label={project ? "Close project" : `Close ${label}`}
-          onClick={onClose}
+          aria-label={
+            project && !project.catalogue ? "Close project" : `Close ${label}`
+          }
+          onClick={() => onClose()}
           ref={closeButton}
         >
           <CloseIcon />
@@ -402,7 +411,7 @@ export function MapProjectPanel({
   title: string;
   catalogue: boolean;
   focusKey: React.Key;
-  onClose: () => void;
+  onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
   return (

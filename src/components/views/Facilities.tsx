@@ -1,7 +1,5 @@
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
 import TerritoryNetwork from "./TerritoryNetwork";
-import RegionalGridMap from "./RegionalGridMap";
-import MultiplayerTerritoryMap from "./MultiplayerTerritoryMap";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
@@ -1408,10 +1406,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         id={this.props.paneId ?? "facilitiesPane"}
       >
         <>
-          {territorial && territoryView === "FACILITIES" && (
+          {territoryView === "FACILITIES" && (
             <div className="territoryWorkspace">
-              <MultiplayerTerritoryMap
+              <TerritoryNetwork
                 game={game}
+                onAcquire={this.props.onUtilityAcquire}
                 onAgreements={(peer) =>
                   this.props.onTerritoryView?.("AGREEMENTS", peer)
                 }
@@ -1429,79 +1428,56 @@ export default class Facilities extends React.Component<Props, SelectionState> {
               />
             </div>
           )}
-          {!territorial && !showFleet && (
+          {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace">
-              {territoryView === "FACILITIES" ? (
-                territoryNetwork ? (
-                  <TerritoryNetwork
-                    game={game}
-                    onBuild={onTransmissionBuild}
-                    onUpgrade={onTransmissionUpgrade}
-                    onAcquire={this.props.onUtilityAcquire}
-                    onCancel={this.props.onTransmissionCancel}
-                    onPause={this.props.onTransmissionPause}
-                    onBuyingRule={onBuyingRule}
-                    onSellingRule={onSellingRule}
-                    facilityActions={facilityActions}
-                  />
-                ) : (
-                  <RegionalGridMap
-                    game={game}
-                    facilityActions={facilityActions}
-                  />
-                )
-              ) : (
-                <div className="territoryAgreements">
-                  {!territoryNetwork &&
-                    (intertiesAvailable ? (
-                      <section>
-                        <TradingControls
-                          game={game}
-                          onBuyingRule={onBuyingRule}
-                          onSellingRule={onSellingRule}
-                        />
-                        <Typography variant="body2">
-                          Open Fleet to manage existing interties or choose
-                          Interties in Build to add a connection.
-                        </Typography>
-                      </section>
-                    ) : (
-                      <Typography variant="body2">
-                        Interties are unavailable for this grid.
-                      </Typography>
-                    ))}
-                  {territoryNetwork && game.multiplayer && (
+              <div className="territoryAgreements">
+                {!territoryNetwork &&
+                  (intertiesAvailable ? (
                     <section>
-                      <Typography component="h3" variant="subtitle1">
-                        Co-op trade
-                      </Typography>
                       <TradingControls
                         game={game}
                         onBuyingRule={onBuyingRule}
                         onSellingRule={onSellingRule}
                       />
+                      <Typography variant="body2">
+                        Open Fleet to manage existing interties or choose
+                        Interties in Build to add a connection.
+                      </Typography>
                     </section>
-                  )}
-                  {territoryNetwork &&
-                    (Object.keys(INHERITED_CONNECTIONS) as UtilityId[])
-                      .filter((id) =>
-                        utilityOwnedAt(game, id, game.date.minute),
-                      )
-                      .map((id, index, portfolio) => (
-                        <section key={id} className="powerAgreementPortfolio">
-                          {portfolio.length > 1 && (
-                            <Typography component="h3" variant="subtitle2">
-                              {getTerritoryDefinition(id)?.name}
-                            </Typography>
-                          )}
-                          <PowerAgreements
-                            game={game}
-                            line={inheritedConnection(id, index + 1)}
-                          />
-                        </section>
-                      ))}
-                </div>
-              )}
+                  ) : (
+                    <Typography variant="body2">
+                      Interties are unavailable for this grid.
+                    </Typography>
+                  ))}
+                {territoryNetwork && game.multiplayer && (
+                  <section>
+                    <Typography component="h3" variant="subtitle1">
+                      Co-op trade
+                    </Typography>
+                    <TradingControls
+                      game={game}
+                      onBuyingRule={onBuyingRule}
+                      onSellingRule={onSellingRule}
+                    />
+                  </section>
+                )}
+                {territoryNetwork &&
+                  (Object.keys(INHERITED_CONNECTIONS) as UtilityId[])
+                    .filter((id) => utilityOwnedAt(game, id, game.date.minute))
+                    .map((id, index, portfolio) => (
+                      <section key={id} className="powerAgreementPortfolio">
+                        {portfolio.length > 1 && (
+                          <Typography component="h3" variant="subtitle2">
+                            {getTerritoryDefinition(id)?.name}
+                          </Typography>
+                        )}
+                        <PowerAgreements
+                          game={game}
+                          line={inheritedConnection(id, index + 1)}
+                        />
+                      </section>
+                    ))}
+              </div>
             </div>
           )}
           {showFleet && (

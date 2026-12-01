@@ -1491,10 +1491,6 @@ it.each([false, true])(
             onPause: jest.fn(),
             onTogglePause: jest.fn(),
           }}
-          onBuild={jest.fn()}
-          onUpgrade={jest.fn()}
-          onBuyingRule={jest.fn()}
-          onSellingRule={jest.fn()}
           onAcquire={onAcquire}
         />
       </Provider>,

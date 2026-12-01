@@ -219,3 +219,37 @@ test.each(["keyboard", "controller"])(
     expect(screen.getByRole("button", { name: "Programs dock" })).toHaveFocus();
   },
 );
+
+test.each(["keyboard", "controller"])(
+  "%s focus on a window heading over the map is not replaced by a map control",
+  async (device) => {
+    function Workspace() {
+      const ref = React.useRef<HTMLDivElement>(null);
+      useToolFocusMemory(ref, inputMemory, "map");
+      return (
+        <div ref={ref}>
+          <div className="gameMapStage">
+            <aside>
+              <button>Power</button>
+            </aside>
+            <section>
+              <h2 tabIndex={-1}>Build</h2>
+            </section>
+          </div>
+        </div>
+      );
+    }
+    if (device === "controller")
+      document.documentElement.dataset.controllerInput = "true";
+    else fireEvent.keyDown(document, { key: "Tab" });
+    const view = render(<Workspace />);
+    const heading = screen.getByRole("heading", { name: "Build" });
+    act(() => heading.focus());
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(heading).toHaveFocus();
+    view.unmount();
+  },
+);

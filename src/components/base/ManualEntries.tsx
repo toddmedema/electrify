@@ -1525,10 +1525,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <GameNavigationLabel destination="BUILD_GENERATORS">
             Build
           </GameNavigationLabel>{" "}
-          to highlight project sites on the 3D map. You can also select an
-          eligible tile and choose <strong>Plan project here</strong>. Each site
-          holds one facility. Select a site to compare its cost, construction
-          time and expected output before committing.
+          and choose <strong>Select site</strong> to highlight compatible tiles
+          on the 3D map. You can also select an eligible tile and choose{" "}
+          <strong>Plan project here</strong>. Each site holds one facility.
+          Select a site to compare its cost, construction time and expected
+          output before committing.
         </p>
         <p>
           At a site that can be connected to your grid,{" "}
@@ -1537,8 +1538,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           loan, you pay for the connection and the facility's down payment up
           front. Construction runs in parallel, so the longer of the two
           timelines determines when the facility comes online. Choose{" "}
-          <strong>Connect only</strong> from the tile to extend the grid on its
-          own.
+          <strong>Connect</strong> from the tile to extend the grid on its own.
         </p>
         <p>
           Terrain affects what fits on a site and can change the cost, build

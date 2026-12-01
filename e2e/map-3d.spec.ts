@@ -875,9 +875,18 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         exact: true,
       });
       await expect(inspector).toBeVisible();
-      await expect(
-        inspector.getByRole("button", { name: "Close tile" }),
-      ).toHaveCount(0);
+      const close = inspector.getByRole("button", {
+        name: "Close tile",
+        exact: true,
+      });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const closeBox = (await close.boundingBox())!;
+      const inspectorBox = (await inspector.boundingBox())!;
+      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(
+        inspectorBox.x + inspectorBox.width,
+      );
+      expect(closeBox.y).toBeGreaterThanOrEqual(inspectorBox.y);
+      if (phone) expect(closeBox.height).toBeGreaterThanOrEqual(44);
 
       if (phone) {
         const corner = await inspector.evaluate((element) => {
@@ -1115,7 +1124,7 @@ for (const theme of ["light", "dark"] as const) {
     await setMapProjectCapacity(catalogue, false, "10");
     const surface = page.locator(".tileWorkspaceSurface");
     await catalogue
-      .getByRole("button", { name: /^(Choose sites|Pick site) for Wind$/ })
+      .getByRole("button", { name: /^(Choose sites|Select site) for Wind$/ })
       .click();
     await expect(
       surface.getByText("Choose a highlighted site.", { exact: true }),
@@ -2001,8 +2010,8 @@ test("tile inspection shares the desktop window stack", async ({
   });
   await expect(heading).toBeFocused();
   await expect(
-    inspector.getByRole("button", { name: "Close tile" }),
-  ).toHaveCount(0);
+    inspector.getByRole("button", { name: "Close tile", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await expect(inspector.locator(".mapWindowResizeEdge")).toHaveCount(0);
   const placement = await inspector.evaluate((element) => {
     const box = element.getBoundingClientRect();

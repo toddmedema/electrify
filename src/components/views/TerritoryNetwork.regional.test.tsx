@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
-import RegionalGridMap from "./RegionalGridMap";
+import TerritoryNetwork from "./TerritoryNetwork";
 import type TerritoryHexMap from "./TerritoryHexMap";
 
 jest.mock("../../data/DataCenterCustomers", () => ({
@@ -33,17 +33,17 @@ jest.mock("./TerritoryHexMap", () => ({
   },
 }));
 
-it("opens the ordinary Build tool from a vacant connected site", () => {
+it("opens the map project catalogue from a vacant connected site", async () => {
   const game = {
     ...createGame({ scenarioId: 106, seed: 931 }),
     facilities: [],
   };
   const store = configureStore({
-    reducer: { card: cardReducer, ui: uiReducer },
+    reducer: { card: cardReducer, ui: uiReducer, game: () => game },
   });
   render(
     <Provider store={store}>
-      <RegionalGridMap
+      <TerritoryNetwork
         game={game}
         facilityActions={{
           onPause: jest.fn(),
@@ -60,8 +60,8 @@ it("opens the ordinary Build tool from a vacant connected site", () => {
   fireEvent.click(tiles[0]);
   const site = screen.getByRole("dialog");
   expect(within(site).getByText("Connected site")).toBeVisible();
-  fireEvent.click(within(site).getByRole("button", { name: "Build" }));
-  expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+  fireEvent.click(within(site).getByRole("button", { name: "Build here" }));
+  expect(await screen.findByRole("region", { name: "Build" })).toBeVisible();
   expect(site).not.toBeInTheDocument();
 });
 
@@ -89,7 +89,7 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
   const store = configureStore({ reducer: { ui: uiReducer } });
   const show = (state: typeof game) => (
     <Provider store={store}>
-      <RegionalGridMap game={state} facilityActions={actions} />
+      <TerritoryNetwork game={state} facilityActions={actions} />
     </Provider>
   );
   const { rerender } = render(show(game));

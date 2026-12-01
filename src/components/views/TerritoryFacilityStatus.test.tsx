@@ -60,11 +60,7 @@ function show(
             onPause: jest.fn(),
             onTogglePause: jest.fn(),
           }}
-          onBuild={jest.fn()}
-          onUpgrade={jest.fn()}
           onAcquire={jest.fn()}
-          onBuyingRule={jest.fn()}
-          onSellingRule={jest.fn()}
         />
       </GameToolMemoryContext.Provider>
     </Provider>,
