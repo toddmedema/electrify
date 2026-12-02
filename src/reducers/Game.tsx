@@ -361,6 +361,12 @@ import {
   isUpgradingAt,
 } from "../helpers/Hazards";
 import {
+  advanceAuthoredWildfire,
+  authoredWildfire,
+  authoredWildfireAnnouncement,
+  authoredWildfireContacts,
+} from "../helpers/AuthoredWildfire";
+import {
   advanceTerritoryWeather,
   FIRE_REPAIR_MINUTES,
   wildfireContacts,
@@ -1093,7 +1099,9 @@ function recordWildfireDamage(
   state: GameType,
   constructionYearsElapsed = 0,
 ): boolean {
-  const contacts = wildfireContacts(state, constructionYearsElapsed);
+  const contacts = authoredWildfire(state)
+    ? authoredWildfireContacts(state, constructionYearsElapsed)
+    : wildfireContacts(state, constructionYearsElapsed);
   if (!contacts.length) return false;
   const startsMinute = state.date.minute;
   const damage = contacts.map(
@@ -1145,18 +1153,24 @@ function updateTerritoryWeather(
   state: GameType,
   sharedFirebreaks?: ReadonlySet<string>,
 ) {
-  const weather = advanceTerritoryWeather(state, sharedFirebreaks);
+  const authored = authoredWildfire(state);
+  const weather = authored
+    ? advanceAuthoredWildfire(state)
+    : advanceTerritoryWeather(state, sharedFirebreaks);
   if (!weather) return;
   state.territoryWeather = weather;
   const fire = weather.fires.at(-1);
   if (fire?.startsMinute !== state.date.minute) return;
   const key = `terrain-fire:${fire.startsMinute}`;
+  const announcement = authored
+    ? authoredWildfireAnnouncement(state)
+    : undefined;
   logGameEvent(
     state,
     "WORLD_EVENT",
-    "A wildfire ignited on the territory map.",
+    announcement?.message ?? "A wildfire ignited on the territory map.",
     {
-      title: "Wildfire",
+      title: announcement?.title ?? "Wildfire",
       importance: "NOTABLE",
       concept: "severeWeather",
       actionTarget: { card: "FACILITIES", view: "FLEET" },

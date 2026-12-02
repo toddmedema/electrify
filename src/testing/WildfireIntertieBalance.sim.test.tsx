@@ -1,4 +1,5 @@
 import cloneDeep from "lodash.clonedeep";
+import * as authoredWildfire from "../helpers/AuthoredWildfire";
 import { parseSave, serializeSave } from "../SaveGame";
 import { runMonths } from "./SimulationTestHelpers";
 import { createGame, runSimulation } from "./Simulator";
@@ -52,6 +53,47 @@ it.each(["Intern", "CEO"] as const)(
       });
       expectNoViolations(upgrades);
       expect(shortage(upgrades)).toBeGreaterThan(0);
+    }
+  },
+);
+
+// Seeds whose starting fleet stands on the map fire's path (a plant on a burning tile is cut).
+it.each(["Intern", "CEO"] as const)(
+  "a plant caught by the map fire costs output but never the run on %s",
+  (difficulty) => {
+    for (const seed of [1, 5, 10]) {
+      const play = (name?: string, peakW?: number) =>
+        runSimulation({
+          scenarioId: 111,
+          difficulty,
+          seed,
+          ...(name
+            ? { initialBuild: { name, peakW: peakW!, financed: true } }
+            : {}),
+        });
+      const shortage = (result: ReturnType<typeof play>) =>
+        result.months
+          .filter((month) => month.year === 2025 && month.month <= 2)
+          .reduce(
+            (total, month) =>
+              total + Math.max(0, month.demandWh - month.supplyWh),
+            0,
+          );
+      const neglected = play();
+      const prepared = play("Natural Gas Peaker", 20e6);
+      const spared = jest
+        .spyOn(authoredWildfire, "authoredWildfireContacts")
+        .mockReturnValue([]);
+      const withoutDamage = play();
+      spared.mockRestore();
+      for (const result of [neglected, prepared]) {
+        expectNoViolations(result);
+        expect(result.outcome).toBe("completed");
+      }
+      // The fire hit a plant, so the shortage grows, but preparing still beats neglecting.
+      expect(shortage(neglected)).toBeGreaterThan(shortage(withoutDamage));
+      expect(shortage(neglected)).toBeLessThan(shortage(withoutDamage) * 1.25);
+      expect(shortage(prepared)).toBeLessThan(shortage(neglected));
     }
   },
 );

@@ -72,6 +72,17 @@ function weatherMapFocus(
     });
   if (!weather) return undefined;
 
+  // A scenario's authored fire is the map's picture of its outage: show where it started.
+  const fire = occurrences.some(({ definitionId }) =>
+    definitionId.startsWith("wildfire-intertie:"),
+  )
+    ? game.territoryWeather?.fires.findLast(
+        ({ startsMinute }) =>
+          startsMinute > previousMinute && startsMinute <= game.date.minute,
+      )
+    : undefined;
+  if (fire) return { tileId: fire.tiles[0].tileId };
+
   const facilityIds = game.facilities
     .filter((facility) =>
       occurrences.some(
