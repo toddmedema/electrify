@@ -1,0 +1,373 @@
+# Wakes the electrify repair agent (one durable OpenAI Agents session) when a PR needs work.
+#
+# Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
+# repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions). Optional repository
+# variable AGENT_SESSION_ID overrides the session id below if you ever replace the session.
+#
+# How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (merge conflicts,
+# plus failing checks and unresolved CodeRabbit threads once nothing is still running) -> if the digest is empty or
+# every entry in it was already sent, nothing happens and nothing is billed -> otherwise the whole digest,
+# with new entries marked, is posted as a message to the existing session. It never creates sessions, so
+# there are no duplicate agents.
+#
+# Test the connection once after installing: Actions > Wake repair agent > Run workflow > tick "ping".
+#
+# Safety: every automatic trigger below runs the workflow as defined on the default branch. A manual run
+# could pick another branch's copy, so the job skips any manual run not started from the default branch.
+# The job never checks out or executes PR code. The digest holds numbers, short SHAs, booleans and check names reduced to a
+# safe character set; no PR titles, branch names or comment text.
+
+name: Wake repair agent
+
+on:
+  workflow_run:
+    workflows: ["Test Code"]
+    types: [completed]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 */2 * * *" # safety net for anything an event missed; costs nothing when there is no work
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Send the digest even if an identical one was already sent"
+        type: boolean
+        default: false
+      ping:
+        description: "Connection test only: send a harmless message instead of a digest"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+# One run at a time, at most one waiting: a burst of events collapses into a single digest.
+concurrency:
+  group: wake-repair-agent
+  cancel-in-progress: false
+
+env:
+  SESSION_ID: ${{ vars.AGENT_SESSION_ID || 'sess_0d94d3db77b00bf3806b0f67d2ede0819a8d48b3e4746f6f42' }}
+  INCLUDE_DRAFTS: "false"
+  BOT_LOGIN: '^coderabbitai(\[bot\])?$' # author of the review threads to count
+  BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
+  BOT_CHECK_WAIT_S: "1200" # a CodeRabbit check running longer than this is treated as stuck, not reviewing
+  CI_STUCK_AFTER_S: "21600" # a CI check pending longer than this (GitHub's 6 hour job limit) is stuck
+  SELF_CHECK: "^wake-repair-agent$" # this job's own check run, which may sit on a PR head while it runs
+
+jobs:
+  wake:
+    # Must match SELF_CHECK above.
+    name: wake-repair-agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
+    # the digest, so their events skip the job instead of spending eight minutes settling. Manual runs must
+    # use the default branch's copy of this file.
+    if: >-
+      (github.event_name != 'workflow_run'
+        || (github.event.workflow_run.conclusion != 'cancelled'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
+      && (github.event_name != 'pull_request_target'
+        || github.event.pull_request.head.repo.full_name == github.repository)
+      && (github.event_name != 'workflow_dispatch'
+        || github.ref_name == github.event.repository.default_branch)
+    steps:
+      - name: Check the session id
+        run: |
+          [[ "$SESSION_ID" =~ ^sess_[A-Za-z0-9]+$ ]] || { echo "::error::SESSION_ID looks wrong."; exit 1; }
+
+      - name: Debounce
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        run: sleep 30
+
+      # The most recent record of digest entries already sent to this session, so an unchanged PR never
+      # wakes the agent twice, even when other PRs come and go from the digest. A replacement session
+      # starts with an empty record.
+      - name: Restore the sent record
+        if: github.event.inputs.ping != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .agent-wake
+          key: agent-wake-seen-${{ env.SESSION_ID }}-${{ github.run_id }}
+          restore-keys: agent-wake-seen-${{ env.SESSION_ID }}-
+
+      - name: Build digest
+        id: digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PING: ${{ github.event.inputs.ping }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          set -euo pipefail
+
+          if [ "${PING:-}" = "true" ]; then
+            jq -n '{events: [{type: "agent.session.input.message", input: [{role: "user", content: [{type: "input_text",
+              text: "PREFLIGHT - connection test from the GitHub wake workflow. Do not check anything and change nothing. Reply with the single word: pong"}]}]}]}' \
+              > "$RUNNER_TEMP/payload.json"
+            echo "send=true" >> "$GITHUB_OUTPUT"
+            echo "hash=ping-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          owner="${GITHUB_REPOSITORY%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+
+          # GitHub rejects a query that defines a fragment it doesn't use, so each query appends its own.
+          read -r -d '' CTX_FRAGMENT <<'GQL' || true
+          fragment Ctx on StatusCheckRollupContext {
+            __typename
+            ... on CheckRun { name status conclusion startedAt checkSuite { createdAt } }
+            ... on StatusContext { context state createdAt }
+          }
+          GQL
+          read -r -d '' THREAD_FRAGMENT <<'GQL' || true
+          fragment Thread on PullRequestReviewThread { isResolved comments(first: 1) { nodes { author { login } } } }
+          GQL
+
+          # Every open PR, with the first page of its checks and review threads. Ordered by creation so
+          # paging is stable while PRs are being updated.
+          read -r -d '' PRS_QUERY <<'GQL' || true
+          query($owner: String!, $repo: String!, $after: String) {
+            repository(owner: $owner, name: $repo) {
+              pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  number isDraft isCrossRepository headRefOid mergeable
+                  commits(last: 1) { nodes { commit { statusCheckRollup {
+                    contexts(first: 100) { pageInfo { hasNextPage } nodes { ...Ctx } }
+                  } } } }
+                  reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { ...Thread } }
+                }
+              }
+            }
+          }
+          GQL
+
+          # The rest of one PR's checks or threads, for the rare PR with more than one page of either.
+          read -r -d '' CTX_QUERY <<'GQL' || true
+          query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+            repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+              commits(last: 1) { nodes { commit { statusCheckRollup {
+                contexts(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ...Ctx } }
+              } } } }
+            } }
+          }
+          GQL
+          read -r -d '' THREAD_QUERY <<'GQL' || true
+          query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+            repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+              reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ...Thread } }
+            } }
+          }
+          GQL
+
+          # all_nodes QUERY JQ_PATH [gh args]: every node of the connection at JQ_PATH, across all pages.
+          all_nodes() {
+            local query=$1 path=$2 page="$RUNNER_TEMP/page.json" out="$RUNNER_TEMP/nodes.json" after=() cursor="" prev=""
+            shift 2
+            echo '[]' > "$out"
+            while :; do
+              gh api graphql -f query="$query" -f owner="$owner" -f repo="$repo" "$@" ${after[@]+"${after[@]}"} > "$page"
+              jq -c --slurpfile prev "$out" "\$prev[0] + ($path.nodes // [])" "$page" > "$out.next"
+              mv "$out.next" "$out"
+              [ "$(jq -r "$path.pageInfo.hasNextPage // false" "$page")" = "true" ] || break
+              # A page that claims more but gives no new cursor would repeat itself until the job times out.
+              cursor=$(jq -r "$path.pageInfo.endCursor // empty" "$page")
+              if [ -z "$cursor" ] || [ "$cursor" = "$prev" ]; then
+                echo "::error::GraphQL pagination did not advance (cursor '$cursor')." >&2
+                return 1
+              fi
+              prev=$cursor
+              after=(-f after="$cursor")
+            done
+            cat "$out"
+          }
+
+          # Open same-repo PRs (drafts only if INCLUDE_DRAFTS), each with all of its checks and threads.
+          fetch() {
+            local prs="$RUNNER_TEMP/prs.json" extra="$RUNNER_TEMP/extra.json" ctx thr n
+            ctx='.commits.nodes[0].commit.statusCheckRollup.contexts'
+            thr='.reviewThreads'
+            all_nodes "$PRS_QUERY$CTX_FRAGMENT$THREAD_FRAGMENT" '.data.repository.pullRequests' \
+              | jq -c --arg drafts "$INCLUDE_DRAFTS" \
+                  'unique_by(.number) | map(select((.isCrossRepository | not) and ($drafts == "true" or (.isDraft | not))))' \
+                  > "$prs.next"
+            mv "$prs.next" "$prs"
+            for n in $(jq -r ".[] | select($ctx.pageInfo.hasNextPage // false) | .number" "$prs"); do
+              all_nodes "$CTX_QUERY$CTX_FRAGMENT" ".data.repository.pullRequest$ctx" -F number="$n" > "$extra"
+              jq -c --argjson n "$n" --slurpfile all "$extra" \
+                "map(if .number == \$n then $ctx.nodes = \$all[0] else . end)" "$prs" > "$prs.next"
+              mv "$prs.next" "$prs"
+            done
+            for n in $(jq -r ".[] | select($thr.pageInfo.hasNextPage // false) | .number" "$prs"); do
+              all_nodes "$THREAD_QUERY$THREAD_FRAGMENT" ".data.repository.pullRequest$thr" -F number="$n" > "$extra"
+              jq -c --argjson n "$n" --slurpfile all "$extra" \
+                "map(if .number == \$n then $thr.nodes = \$all[0] else . end)" "$prs" > "$prs.next"
+              mv "$prs.next" "$prs"
+            done
+          }
+
+          read -r -d '' RECORDS <<'JQ' || true
+          def lbl: (.name // .context // "");
+          def is_bot: (lbl | test($bot_check; "i"));
+          def is_self: (lbl | test($self_check));
+          # A queued check can have no startedAt, so fall back to when its suite was created. A check with
+          # no usable time at all cannot prove it is recent and counts as stuck, so the limit always ends the wait.
+          def started_within($limit): ((.startedAt // .checkSuite.createdAt // .createdAt // null) as $s
+              | $s != null and (now - (try ($s | fromdateiso8601) catch 0)) < ($limit | tonumber));
+          def running: select(
+              ((.__typename == "CheckRun") and (.status != "COMPLETED"))
+              or ((.__typename == "StatusContext") and (.state == "PENDING" or .state == "EXPECTED")));
+          def broken: select(
+              ((.__typename == "CheckRun") and (.status == "COMPLETED")
+                and (.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "STARTUP_FAILURE"))
+              or ((.__typename == "StatusContext") and (.state == "FAILURE" or .state == "ERROR")));
+          map(
+              (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $ctx
+              | ($ctx | map(select((is_bot or is_self) | not))) as $ci
+              | {
+                  pr: .number,
+                  sha: .headRefOid[0:7],
+                  running: ($ci | map(running | select(started_within($ci_stuck))) | length),
+                  reviewing: ($ctx | map(select(is_bot) | running | select(started_within($bot_wait))) | length),
+                  failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]
+                                     | if length == 0 then "(unnamed check)" else . end) | unique),
+                  conflict: (.mergeable == "CONFLICTING"),
+                  unknown: (.mergeable == "UNKNOWN"),
+                  threads: (.reviewThreads.nodes
+                            | map(select((.isResolved | not)
+                                         and ((.comments.nodes[0].author.login // "") | test($bot_login))))
+                            | length)
+                })
+          JQ
+
+          # Worth another look: GitHub hasn't computed mergeability (a conflict is news whatever CI is doing,
+          # so this waits even while CI runs), or CodeRabbit is still reviewing a PR whose CI is done.
+          read -r -d '' SETTLING <<'JQ' || true
+          any(.[]; .unknown or (.running == 0 and .reviewing > 0))
+          JQ
+
+          # A conflict is news whatever CI is doing. Failures and threads wait for CI to finish, so one wake
+          # carries the whole result and threads a push is about to resolve aren't reported mid-review. While
+          # CI runs they are also left out of the entry, so they stay out of its key and are still news later.
+          read -r -d '' ACTIONABLE <<'JQ' || true
+          [.[] | if .running > 0 then . + {failed: [], threads: 0} else . end
+               | select(.conflict or (.failed | length) > 0 or .threads > 0)] | sort_by(.pr)
+          JQ
+
+          # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
+          # changed thread count is news; the same PR in the same state is not.
+          read -r -d '' KEYED <<'JQ' || true
+          map(({pr, sha, failed, conflict, threads} | tojson) as $k
+              | . + {key: $k, new: ($force == "true" or (any($seen[0][]; . == $k) | not))})
+          JQ
+
+          # Remember the newest 500 keys; older ones belong to heads that have long since moved on.
+          read -r -d '' REMEMBER <<'JQ' || true
+          reduce (map(.key)[]) as $k ($seen[0]; if any(.[]; . == $k) then . else . + [$k] end) | .[-500:]
+          JQ
+
+          read -r -d '' MESSAGE <<'JQ' || true
+          "WAKE: open PRs in " + $repo + " that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.\n"
+          + (map("- #\(.pr) head \(.sha)" + (if .new then " [new]" else "" end) + ": " + ([
+              (if (.failed | length) > 0 then "failing checks: " + (.failed | join("; ")) else empty end),
+              (if .conflict then "merge conflict with base" else empty end),
+              (if .threads > 0 then "\(.threads) unresolved CodeRabbit thread(s)" else empty end)
+            ] | join(" | "))) | join("\n"))
+          JQ
+
+          # Query, and look again for up to 8 minutes while something is still settling, so one digest
+          # carries everything.
+          for i in $(seq 1 16); do
+            fetch
+            jq -c --arg bot_login "$BOT_LOGIN" --arg bot_check "$BOT_CHECK" --arg bot_wait "$BOT_CHECK_WAIT_S" \
+              --arg ci_stuck "$CI_STUCK_AFTER_S" --arg self_check "$SELF_CHECK" \
+              "$RECORDS" "$RUNNER_TEMP/prs.json" > "$RUNNER_TEMP/records.json"
+            settling=$(jq "$SETTLING" "$RUNNER_TEMP/records.json")
+            [ "$settling" = "false" ] && break
+            echo "Waiting for GitHub/CodeRabbit to settle (try $i)"
+            sleep 30
+          done
+
+          jq -c "$ACTIONABLE" "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
+
+          if [ "$(jq length "$RUNNER_TEMP/actionable.json")" = "0" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            echo "No open PR needs work. Nothing sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          seen="$RUNNER_TEMP/seen-before.json"
+          if [ -s .agent-wake/seen.json ] && jq -e 'type == "array"' .agent-wake/seen.json > /dev/null 2>&1; then
+            cp .agent-wake/seen.json "$seen"
+          else
+            echo '[]' > "$seen"
+          fi
+          jq -c --slurpfile seen "$seen" --arg force "${FORCE:-}" "$KEYED" \
+            "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/items.json"
+
+          if [ "$(jq 'any(.[]; .new)' "$RUNNER_TEMP/items.json")" != "true" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            echo "Every PR in the digest was already sent in this state. Nothing sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          mkdir -p "$RUNNER_TEMP/agent-wake"
+          jq -c --slurpfile seen "$seen" "$REMEMBER" "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/agent-wake/seen.json"
+
+          jq -r --arg repo "$GITHUB_REPOSITORY" "$MESSAGE" "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/message.txt"
+
+          jq -n --rawfile text "$RUNNER_TEMP/message.txt" '
+            {events: [{type: "agent.session.input.message",
+                       input: [{role: "user", content: [{type: "input_text", text: $text}]}]}]}
+          ' > "$RUNNER_TEMP/payload.json"
+
+          # The idempotency key names this notification, not this run: if a send lands but its response is
+          # lost, the next run builds the same message and the session drops the repeat. The message holds
+          # no run-specific text. A forced send is a new notification and gets its own key.
+          hash=$( { echo "$SESSION_ID"; cat "$RUNNER_TEMP/message.txt"; } | sha256sum | cut -c1-32)
+          if [ "${FORCE:-}" = "true" ]; then hash="$hash-force-$GITHUB_RUN_ID"; fi
+
+          { echo "### Digest ($hash)"; echo '```'; cat "$RUNNER_TEMP/message.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "send=true" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Wake the agent
+        id: wake
+        if: steps.digest.outputs.send == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          HASH: ${{ steps.digest.outputs.hash }}
+        run: |
+          set -euo pipefail
+          [ -n "$OPENAI_API_KEY" ] || { echo "::error::Add the OPENAI_API_KEY repository secret."; exit 1; }
+          code=$(curl -sS -o "$RUNNER_TEMP/response.json" -w '%{http_code}' --retry 3 --retry-delay 5 \
+            -X POST "https://api.openai.com/v1/agents/sessions/${SESSION_ID}/events" \
+            -H "Authorization: Bearer ${OPENAI_API_KEY}" \
+            -H "OpenAI-Beta: agents=v1" \
+            -H "Content-Type: application/json" \
+            -H "Idempotency-Key: wake-${HASH}" \
+            --data-binary @"$RUNNER_TEMP/payload.json")
+          if [[ ! "$code" =~ ^2 ]]; then
+            echo "::error::OpenAI returned HTTP $code"
+            head -c 2000 "$RUNNER_TEMP/response.json"; echo
+            exit 1
+          fi
+          echo "Woke the agent (HTTP $code)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the digest as sent
+        if: steps.wake.outcome == 'success' && github.event.inputs.ping != 'true'
+        run: mkdir -p .agent-wake && cp "$RUNNER_TEMP/agent-wake/seen.json" .agent-wake/seen.json
+
+      - name: Save the sent record
+        if: steps.wake.outcome == 'success' && github.event.inputs.ping != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .agent-wake
+          key: agent-wake-seen-${{ env.SESSION_ID }}-${{ github.run_id }}-${{ github.run_attempt }}
