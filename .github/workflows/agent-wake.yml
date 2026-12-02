@@ -4,8 +4,8 @@
 # repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions). Optional repository
 # variable AGENT_SESSION_ID overrides the session id below if you ever replace the session.
 #
-# How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (failing checks
-# with nothing still running, merge conflicts, unresolved CodeRabbit threads) -> if the digest is empty or
+# How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (merge conflicts,
+# plus failing checks and unresolved CodeRabbit threads once nothing is still running) -> if the digest is empty or
 # every entry in it was already sent, nothing happens and nothing is billed -> otherwise the whole digest,
 # with new entries marked, is posted as a message to the existing session. It never creates sessions, so
 # there are no duplicate agents.
@@ -122,7 +122,7 @@ jobs:
           read -r -d '' CTX_FRAGMENT <<'GQL' || true
           fragment Ctx on StatusCheckRollupContext {
             __typename
-            ... on CheckRun { name status conclusion startedAt }
+            ... on CheckRun { name status conclusion startedAt checkSuite { createdAt } }
             ... on StatusContext { context state createdAt }
           }
           GQL
@@ -210,8 +210,10 @@ jobs:
           def lbl: (.name // .context // "");
           def is_bot: (lbl | test($bot_check; "i"));
           def is_self: (lbl | test($self_check));
-          def started_within($limit): ((.startedAt // .createdAt // null) as $s
-              | $s == null or (now - (try ($s | fromdateiso8601) catch 0)) < ($limit | tonumber));
+          # A queued check can have no startedAt, so fall back to when its suite was created. A check with
+          # no usable time at all cannot prove it is recent and counts as stuck, so the limit always ends the wait.
+          def started_within($limit): ((.startedAt // .checkSuite.createdAt // .createdAt // null) as $s
+              | $s != null and (now - (try ($s | fromdateiso8601) catch 0)) < ($limit | tonumber));
           def running: select(
               ((.__typename == "CheckRun") and (.status != "COMPLETED"))
               or ((.__typename == "StatusContext") and (.state == "PENDING" or .state == "EXPECTED")));
@@ -252,8 +254,10 @@ jobs:
           done
 
           # A conflict is news whatever CI is doing. Failures and threads wait for CI to finish, so one wake
-          # carries the whole result and threads a push is about to resolve aren't reported mid-review.
-          jq -c '[.[] | select(.conflict or (.running == 0 and ((.failed | length) > 0 or .threads > 0)))] | sort_by(.pr)' \
+          # carries the whole result and threads a push is about to resolve aren't reported mid-review. While
+          # CI runs they are also left out of the entry, so they stay out of its key and are still news later.
+          jq -c '[.[] | if .running > 0 then . + {failed: [], threads: 0} else . end
+                  | select(.conflict or (.failed | length) > 0 or .threads > 0)] | sort_by(.pr)' \
             "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
 
           if [ "$(jq length "$RUNNER_TEMP/actionable.json")" = "0" ]; then
