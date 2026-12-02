@@ -596,6 +596,15 @@ export function crossplayFixture() {
   const {
     CrossplayError,
   } = require("../firebase/functions/crossplay-errors.cjs");
+  // The deployed rules refuse lease writes that the in-memory store would accept.
+  const { leaseWriteAllowed } = require("../firebase/rules-mirror.cjs") as {
+    leaseWriteAllowed: (
+      before: Room | undefined,
+      after: Room,
+      guard: { type: string },
+      now: number,
+    ) => boolean;
+  };
   const { handle: checkpoint } =
     require("../firebase/functions/coop-checkpoints.cjs") as {
       handle: (
@@ -864,12 +873,13 @@ export function crossplayFixture() {
         version: Room | null,
         room: Room,
         actor: Account & { account: string },
-        guard: { deadline: number },
+        guard: { deadline: number; type: string },
       ) => {
         if (
           guard.deadline <= Date.now() ||
           accounts.get(actor.account)?.tokenHash !== actor.tokenHash ||
-          rooms.get(room.id) !== (version ?? undefined)
+          rooms.get(room.id) !== (version ?? undefined) ||
+          !leaseWriteAllowed(rooms.get(room.id), room, guard, Date.now())
         )
           return false;
         rooms.set(room.id, structuredClone(room));
