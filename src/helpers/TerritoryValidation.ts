@@ -1,5 +1,9 @@
-import { validRegionalPlacements } from "./RegionalMap";
-import { pendingTileConnections } from "./TerritoryConnections";
+import { regionalMapViews, validRegionalPlacements } from "./RegionalMap";
+import { MAX_REGIONAL_CONNECTIONS } from "./RegionalConnections";
+import {
+  pendingTileConnections,
+  tileConnectionDuration,
+} from "./TerritoryConnections";
 import {
   getTerritoryTile,
   tileFitsFacility,
@@ -127,8 +131,90 @@ function validConnectionDistance(
   return false;
 }
 
+const REGIONAL_RECEIPT_KEYS = [
+  "tileId",
+  "minute",
+  "price",
+  "connectionDistance",
+  "connectionMinute",
+];
+
+/** Receipts are owner-recorded facts, so each must still describe a legal, priced connection. */
+function validRegionalConnectionStructure(game: GameType): boolean {
+  const receipts = game.regionalConnections;
+  if (receipts === undefined) return true;
+  if (
+    !Array.isArray(receipts) ||
+    !receipts.length ||
+    receipts.length > MAX_REGIONAL_CONNECTIONS ||
+    game.multiplayer
+  )
+    return false;
+  const tiles = new Map(
+    regionalMapViews(game).map(({ tile }) => [tile.id as string, tile]),
+  );
+  const duration = tileConnectionDuration(game.difficulty);
+  const seen = new Set<string>();
+  return receipts.every((receipt) => {
+    if (
+      !record(receipt) ||
+      Object.keys(receipt).length !== REGIONAL_RECEIPT_KEYS.length ||
+      !REGIONAL_RECEIPT_KEYS.every((key) => key in receipt) ||
+      typeof receipt.tileId !== "string" ||
+      seen.has(receipt.tileId) ||
+      !Number.isSafeInteger(receipt.minute) ||
+      (receipt.minute as number) < 0 ||
+      (receipt.minute as number) > game.date.minute ||
+      (receipt.minute as number) % TICK_MINUTES !== 0 ||
+      !nonnegative(receipt.price) ||
+      !Number.isSafeInteger(receipt.connectionDistance) ||
+      (receipt.connectionDistance as number) < 1 ||
+      !Number.isSafeInteger(receipt.connectionMinute) ||
+      (receipt.connectionMinute as number) <
+        (receipt.minute as number) + duration
+    )
+      return false;
+    seen.add(receipt.tileId);
+    const tile = tiles.get(receipt.tileId);
+    return (
+      !!tile &&
+      !tile.city &&
+      tile.terrain !== "river" &&
+      tile.terrain !== "lake" &&
+      tile.terrain !== "ocean" &&
+      receipt.connectionDistance ===
+        Math.max(1, territoryHexDistance({ q: 0, r: 0 }, tile))
+    );
+  });
+}
+
+function validRegionalConnectionPrices(game: GameType): boolean {
+  const receipts = game.regionalConnections;
+  if (!receipts?.length) return true;
+  if (!hasEconomy()) return false;
+  const tiles = new Map(
+    regionalMapViews(game).map(({ tile }) => [tile.id as string, tile]),
+  );
+  return receipts.every(({ tileId, minute, price, connectionDistance }) => {
+    const tile = tiles.get(tileId);
+    return (
+      !!tile &&
+      close(
+        price,
+        ordinaryTileConnectionPrice(
+          game,
+          minute,
+          tile.terrain,
+          connectionDistance,
+        ),
+      )
+    );
+  });
+}
+
 /** A cold save can validate receipt structure before the dated economy is ready. */
 export function validTerritoryPurchasePrices(game: GameType): boolean {
+  if (!validRegionalConnectionPrices(game)) return false;
   const state = game.territoryNetwork;
   if (
     !state ||
@@ -176,6 +262,8 @@ export function validTerritoryNetwork(
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (
       game.territoryNetwork === undefined &&
+      validRegionalConnectionStructure(game) &&
+      (!hasEconomy() || validRegionalConnectionPrices(game)) &&
       game.facilities.every(
         (facility) =>
           facility.territoryId === undefined ||
@@ -186,6 +274,7 @@ export function validTerritoryNetwork(
     );
   }
   if (
+    game.regionalConnections !== undefined ||
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||
     Object.keys(game.territoryNetwork).some(

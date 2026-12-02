@@ -116,6 +116,13 @@ Schema 28 keeps the recorded observations for the remaining official goal in
 ongoing Across the Valley and Legacy runs. Completed Legacy terms retain their
 original objectives and verdicts.
 
+Schema 32 records connections bought on regional maps, the board every scenario
+outside Across the Valley and its tutorials uses. Land the layout already wires to the
+home city stays derived from the fleet, so older runs need no receipts and keep every
+facility, price and balance. Current saves validate each receipt's tile, hookup price,
+distance and construction lead time, and reject receipts in Valley, tutorial and co-op
+runs.
+
 Recognized published schema 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26 and 27 co-op identities
 have ordered transitions that preserve the run's original scoring provenance.
 Existing company-local land rights, including old duplicate ownership, are

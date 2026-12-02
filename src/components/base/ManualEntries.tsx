@@ -1541,6 +1541,13 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <strong>Connect</strong> from the tile to extend the grid on its own.
         </p>
         <p>
+          Every map lets you extend your grid onto land beside it. Select the
+          tile and choose <strong>Connect</strong>, or turn on Rapid connection
+          mode to see each price on the map. The price grows with distance from
+          the city and with rough terrain. A new tower takes one to six months,
+          depending on difficulty, and you can build there once it's live.
+        </p>
+        <p>
           Terrain affects what fits on a site and can change the cost, build
           time and output. Conventional geothermal needs a geothermal site,
           offshore wind needs an offshore site, and{" "}
