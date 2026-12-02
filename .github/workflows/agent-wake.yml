@@ -169,7 +169,7 @@ jobs:
 
           # all_nodes QUERY JQ_PATH [gh args]: every node of the connection at JQ_PATH, across all pages.
           all_nodes() {
-            local query=$1 path=$2 page="$RUNNER_TEMP/page.json" out="$RUNNER_TEMP/nodes.json" after=()
+            local query=$1 path=$2 page="$RUNNER_TEMP/page.json" out="$RUNNER_TEMP/nodes.json" after=() cursor="" prev=""
             shift 2
             echo '[]' > "$out"
             while :; do
@@ -177,7 +177,14 @@ jobs:
               jq -c --slurpfile prev "$out" "\$prev[0] + ($path.nodes // [])" "$page" > "$out.next"
               mv "$out.next" "$out"
               [ "$(jq -r "$path.pageInfo.hasNextPage // false" "$page")" = "true" ] || break
-              after=(-f after="$(jq -r "$path.pageInfo.endCursor" "$page")")
+              # A page that claims more but gives no new cursor would repeat itself until the job times out.
+              cursor=$(jq -r "$path.pageInfo.endCursor // empty" "$page")
+              if [ -z "$cursor" ] || [ "$cursor" = "$prev" ]; then
+                echo "::error::GraphQL pagination did not advance (cursor '$cursor')." >&2
+                return 1
+              fi
+              prev=$cursor
+              after=(-f after="$cursor")
             done
             cat "$out"
           }
@@ -240,25 +247,55 @@ jobs:
                 })
           JQ
 
-          # Query, and if GitHub is still computing mergeability or CodeRabbit is still reviewing a PR whose CI
-          # is done, look again for up to 8 minutes so one digest carries everything.
+          # Worth another look: GitHub hasn't computed mergeability (a conflict is news whatever CI is doing,
+          # so this waits even while CI runs), or CodeRabbit is still reviewing a PR whose CI is done.
+          read -r -d '' SETTLING <<'JQ' || true
+          any(.[]; .unknown or (.running == 0 and .reviewing > 0))
+          JQ
+
+          # A conflict is news whatever CI is doing. Failures and threads wait for CI to finish, so one wake
+          # carries the whole result and threads a push is about to resolve aren't reported mid-review. While
+          # CI runs they are also left out of the entry, so they stay out of its key and are still news later.
+          read -r -d '' ACTIONABLE <<'JQ' || true
+          [.[] | if .running > 0 then . + {failed: [], threads: 0} else . end
+               | select(.conflict or (.failed | length) > 0 or .threads > 0)] | sort_by(.pr)
+          JQ
+
+          # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
+          # changed thread count is news; the same PR in the same state is not.
+          read -r -d '' KEYED <<'JQ' || true
+          map(({pr, sha, failed, conflict, threads} | tojson) as $k
+              | . + {key: $k, new: ($force == "true" or (any($seen[0][]; . == $k) | not))})
+          JQ
+
+          # Remember the newest 500 keys; older ones belong to heads that have long since moved on.
+          read -r -d '' REMEMBER <<'JQ' || true
+          reduce (map(.key)[]) as $k ($seen[0]; if any(.[]; . == $k) then . else . + [$k] end) | .[-500:]
+          JQ
+
+          read -r -d '' MESSAGE <<'JQ' || true
+          "WAKE: open PRs in " + $repo + " that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.\n"
+          + (map("- #\(.pr) head \(.sha)" + (if .new then " [new]" else "" end) + ": " + ([
+              (if (.failed | length) > 0 then "failing checks: " + (.failed | join("; ")) else empty end),
+              (if .conflict then "merge conflict with base" else empty end),
+              (if .threads > 0 then "\(.threads) unresolved CodeRabbit thread(s)" else empty end)
+            ] | join(" | "))) | join("\n"))
+          JQ
+
+          # Query, and look again for up to 8 minutes while something is still settling, so one digest
+          # carries everything.
           for i in $(seq 1 16); do
             fetch
             jq -c --arg bot_login "$BOT_LOGIN" --arg bot_check "$BOT_CHECK" --arg bot_wait "$BOT_CHECK_WAIT_S" \
               --arg ci_stuck "$CI_STUCK_AFTER_S" --arg self_check "$SELF_CHECK" \
               "$RECORDS" "$RUNNER_TEMP/prs.json" > "$RUNNER_TEMP/records.json"
-            settling=$(jq 'any(.[]; .running == 0 and (.unknown or .reviewing > 0))' "$RUNNER_TEMP/records.json")
+            settling=$(jq "$SETTLING" "$RUNNER_TEMP/records.json")
             [ "$settling" = "false" ] && break
             echo "Waiting for GitHub/CodeRabbit to settle (try $i)"
             sleep 30
           done
 
-          # A conflict is news whatever CI is doing. Failures and threads wait for CI to finish, so one wake
-          # carries the whole result and threads a push is about to resolve aren't reported mid-review. While
-          # CI runs they are also left out of the entry, so they stay out of its key and are still news later.
-          jq -c '[.[] | if .running > 0 then . + {failed: [], threads: 0} else . end
-                  | select(.conflict or (.failed | length) > 0 or .threads > 0)] | sort_by(.pr)' \
-            "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
+          jq -c "$ACTIONABLE" "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
 
           if [ "$(jq length "$RUNNER_TEMP/actionable.json")" = "0" ]; then
             echo "send=false" >> "$GITHUB_OUTPUT"
@@ -266,18 +303,14 @@ jobs:
             exit 0
           fi
 
-          # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
-          # changed thread count is news; the same PR in the same state is not.
           seen="$RUNNER_TEMP/seen-before.json"
           if [ -s .agent-wake/seen.json ] && jq -e 'type == "array"' .agent-wake/seen.json > /dev/null 2>&1; then
             cp .agent-wake/seen.json "$seen"
           else
             echo '[]' > "$seen"
           fi
-          jq -c --slurpfile seen "$seen" --arg force "${FORCE:-}" '
-            map(({pr, sha, failed, conflict, threads} | tojson) as $k
-                | . + {key: $k, new: ($force == "true" or (any($seen[0][]; . == $k) | not))})
-          ' "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/items.json"
+          jq -c --slurpfile seen "$seen" --arg force "${FORCE:-}" "$KEYED" \
+            "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/items.json"
 
           if [ "$(jq 'any(.[]; .new)' "$RUNNER_TEMP/items.json")" != "true" ]; then
             echo "send=false" >> "$GITHUB_OUTPUT"
@@ -285,20 +318,10 @@ jobs:
             exit 0
           fi
 
-          # Remember the newest 500 keys; older ones belong to heads that have long since moved on.
           mkdir -p "$RUNNER_TEMP/agent-wake"
-          jq -c --slurpfile seen "$seen" '
-            reduce (map(.key)[]) as $k ($seen[0]; if any(.[]; . == $k) then . else . + [$k] end) | .[-500:]
-          ' "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/agent-wake/seen.json"
+          jq -c --slurpfile seen "$seen" "$REMEMBER" "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/agent-wake/seen.json"
 
-          jq -r --arg repo "$GITHUB_REPOSITORY" '
-            "WAKE: open PRs in " + $repo + " that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.\n"
-            + (map("- #\(.pr) head \(.sha)" + (if .new then " [new]" else "" end) + ": " + ([
-                (if (.failed | length) > 0 then "failing checks: " + (.failed | join("; ")) else empty end),
-                (if .conflict then "merge conflict with base" else empty end),
-                (if .threads > 0 then "\(.threads) unresolved CodeRabbit thread(s)" else empty end)
-              ] | join(" | "))) | join("\n"))
-          ' "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/message.txt"
+          jq -r --arg repo "$GITHUB_REPOSITORY" "$MESSAGE" "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/message.txt"
 
           jq -n --rawfile text "$RUNNER_TEMP/message.txt" '
             {events: [{type: "agent.session.input.message",
