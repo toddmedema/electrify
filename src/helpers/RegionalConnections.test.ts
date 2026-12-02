@@ -1,5 +1,8 @@
 import { createNextState } from "@reduxjs/toolkit";
-import { getRegionalGeography } from "../data/RegionalGeography";
+import {
+  getRegionalGeography,
+  REGIONAL_MAP_RADIUS,
+} from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -212,6 +215,42 @@ describe("connecting tiles in every scenario", () => {
     expect(chained.regionalConnections).toHaveLength(2);
   });
 
+  it("keeps a purchased outer-ring site when the fleet no longer needs that ring", () => {
+    const { game } = losAngeles();
+    const outerPlant = {
+      ...game.facilities[0],
+      id: Math.max(...game.facilities.map(({ id }) => id)) + 1,
+      tileId: `frontier:${REGIONAL_MAP_RADIUS + 1}:0` as const,
+    };
+    const expanded = { ...game, facilities: [...game.facilities, outerPlant] };
+    const quote = [...regionalConnectionQuotes(expanded).values()].find(
+      ({ connectionDistance }) => connectionDistance > REGIONAL_MAP_RADIUS,
+    )!;
+    const bought = buy(expanded, quote);
+    const reduced = { ...bought, facilities: game.facilities };
+    const views = regionalMapViews(reduced);
+    const purchased = views.find(({ tile }) => tile.id === quote.tileId);
+    expect(purchased).toMatchObject({
+      owned: true,
+      developed: false,
+      connection: { connectionMinute: quote.connectionMinute },
+    });
+    expect(validTerritoryNetwork(reduced)).toBe(true);
+    expect(validTerritoryPurchasePrices(reduced)).toBe(true);
+    const finished = {
+      ...reduced,
+      date: { ...reduced.date, minute: quote.connectionMinute },
+    };
+    expect(
+      regionalMapViews(finished).find(({ tile }) => tile.id === quote.tileId),
+    ).toMatchObject({ owned: true, developed: true, buildSite: true });
+    const placements = (board: ReturnType<typeof regionalMapViews>) =>
+      board.flatMap(({ tile, operatingFacility }) =>
+        operatingFacility ? [[operatingFacility.id, tile.id]] : [],
+      );
+    expect(placements(views)).toEqual(placements(regionalMapViews(game)));
+  });
+
   it("rejects stale quotes, duplicates, thin cash and tiles that are not adjacent", () => {
     const { game, quote } = losAngeles();
     expect(buy(game, { ...quote, quoteKey: "stale" })).toBe(game);
@@ -302,6 +341,16 @@ describe("connecting tiles in every scenario", () => {
 });
 
 describe("regional connection receipts in saved games", () => {
+  it("rejects a null receipt before projecting the regional map", () => {
+    const { game, quote } = losAngeles();
+    const bought = buy(game, quote);
+    const malformed = {
+      ...bought,
+      regionalConnections: [...bought.regionalConnections!, null],
+    } as unknown as GameType;
+    expect(validTerritoryNetwork(malformed)).toBe(false);
+  });
+
   it("accepts a valid receipt and refuses edited or misplaced ones", () => {
     const { game, quote } = losAngeles();
     const bought = buy(game, quote);

@@ -385,6 +385,14 @@ function layoutFor(
     connectToCity(site);
   }
 
+  // Keep paid sites on the board even after the fleet shrinks. Extend the layout
+  // after siting plants and their connections so purchased rings cannot move them.
+  for (const id of bought) {
+    const position = regionalTileCoordinates(id);
+    if (!position) continue;
+    while (radius < hexRadius(position)) addRing();
+  }
+
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
   for (const [id, cell] of cells) {

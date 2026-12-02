@@ -150,12 +150,10 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     game.multiplayer
   )
     return false;
-  const tiles = new Map(
-    regionalMapViews(game).map(({ tile }) => [tile.id as string, tile]),
-  );
   const duration = tileConnectionDuration(game.difficulty);
   const seen = new Set<string>();
-  return receipts.every((receipt) => {
+  // The map reads the receipts to project ownership and construction schedules.
+  for (const receipt of receipts) {
     if (
       !record(receipt) ||
       Object.keys(receipt).length !== REGIONAL_RECEIPT_KEYS.length ||
@@ -175,14 +173,19 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     )
       return false;
     seen.add(receipt.tileId);
-    const tile = tiles.get(receipt.tileId);
+  }
+  const tiles = new Map(
+    regionalMapViews(game).map(({ tile }) => [tile.id as string, tile]),
+  );
+  return receipts.every(({ tileId, connectionDistance }) => {
+    const tile = tiles.get(tileId);
     return (
       !!tile &&
       !tile.city &&
       tile.terrain !== "river" &&
       tile.terrain !== "lake" &&
       tile.terrain !== "ocean" &&
-      receipt.connectionDistance ===
+      connectionDistance ===
         Math.max(1, territoryHexDistance({ q: 0, r: 0 }, tile))
     );
   });
