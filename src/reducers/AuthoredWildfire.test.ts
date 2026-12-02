@@ -1,0 +1,290 @@
+import cloneDeep from "lodash.clonedeep";
+import { TICK_MINUTES } from "../Constants";
+import { parseSave, serializeSave } from "../SaveGame";
+import { createGame } from "../testing/Simulator";
+import type { DifficultyType, GameType } from "../Types";
+import { authoredWildfireFront } from "../helpers/AuthoredWildfire";
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { facilityHazardStatus, WILDFIRE_DAMAGE_ID } from "../helpers/Hazards";
+import { regionalMapViews } from "../helpers/RegionalMap";
+import {
+  FIRE_BURN_MINUTES,
+  FIRE_REPAIR_MINUTES,
+  FIRE_SCAR_MINUTES,
+  FIRE_SPREAD_MINUTES,
+  wildfireTileConditions,
+} from "../helpers/TerritoryWildfire";
+import { tickState } from "./Game";
+
+jest.setTimeout(120000);
+
+const IGNITES = 36 * MINUTES_PER_MONTH;
+const FOOTPRINT = [
+  "frontier:1:-4",
+  "frontier:0:-3",
+  "frontier:-1:-2",
+  "frontier:-2:-1",
+];
+
+function playTo(game: GameType, month: number, dryness?: number[]) {
+  while (game.date.monthsElapsed < month) {
+    tickState(game);
+    if (dryness && game.date.minute % MINUTES_PER_MONTH === 0)
+      dryness.push(game.territoryWeather!.dryness);
+  }
+  return game;
+}
+const ticks = (game: GameType, count: number) => {
+  for (let i = 0; i < count; i++) tickState(game);
+  return game;
+};
+
+const lit = new Map<string, GameType>();
+/** A shared, read-only Wildfire Emergency run stopped on the tick the outage and fire begin. */
+function ignition(difficulty: DifficultyType, seed: number): GameType {
+  const key = `${difficulty}:${seed}`;
+  if (!lit.has(key))
+    lit.set(key, playTo(createGame({ scenarioId: 111, difficulty, seed }), 36));
+  return lit.get(key)!;
+}
+
+const view = (game: GameType, tileId: string) =>
+  regionalMapViews(game).find(({ tile }) => tile.id === tileId)!;
+
+it.each([
+  ["Intern", 12345],
+  ["CEO", 7],
+  ["Manager", 1],
+] as [DifficultyType, number][])(
+  "lights the same fire with the outage on %s with seed %i",
+  (difficulty, seed) => {
+    const game = ignition(difficulty, seed);
+    expect(game.date.minute).toBe(IGNITES);
+    expect(game.territoryWeather!.fires).toEqual([
+      {
+        startsMinute: IGNITES,
+        tiles: FOOTPRINT.map((tileId, index) => ({
+          tileId,
+          ignitesMinute: IGNITES + index * FIRE_SPREAD_MINUTES,
+        })),
+      },
+    ]);
+    // Forest reads parched on the map, and the log says what happened and what else is down.
+    expect(game.territoryWeather!.dryness).toBeGreaterThanOrEqual(0.65);
+    const titles = game.eventLog.map(({ title }) => title);
+    expect(titles.indexOf("Wildfire in the foothills")).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(titles.indexOf("Wildfire in the foothills")).toBeLessThan(
+      titles.indexOf("Northern intertie capacity down 90%"),
+    );
+    expect(
+      game.eventLog.find(({ title }) => title === "Wildfire in the foothills")!
+        .message,
+    ).toBe(
+      "A wildfire started in the foothills as winds and dry fuel peaked. The northern intertie is down 90% at the same time.",
+    );
+    expect(
+      game.worldEvents.active.map(({ definitionId }) => definitionId),
+    ).toEqual(["wildfire-intertie:outage"]);
+  },
+);
+
+it("shows dry ground before the fire, and no fire before the outage", () => {
+  const dryness: number[] = [];
+  const game = playTo(
+    createGame({ scenarioId: 111, difficulty: "CEO", seed: 7 }),
+    35,
+    dryness,
+  );
+  expect(game.territoryWeather!.fires).toEqual([]);
+  // The three months before the outage, from the representative-day weather.
+  expect(dryness.slice(-3).every((value) => value >= 0.65)).toBe(true);
+  const parched = regionalMapViews(game).find(
+    ({ tile }) => tile.terrain === "forest",
+  )!;
+  expect(parched.disaster).toMatchObject({
+    ground: "parched",
+    condition: "Parched forest",
+  });
+  expect(
+    regionalMapViews(game).every(
+      ({ disaster }) => disaster?.ground !== "burning",
+    ),
+  ).toBe(true);
+});
+
+it("surfaces burning, then scorched, then recovered ground on the regional map", () => {
+  const game = cloneDeep(ignition("Intern", 12345));
+  const ground = (id: string) => view(game, id).disaster?.ground;
+  expect(ground("frontier:1:-4")).toBe("burning");
+  expect(view(game, "frontier:1:-4").disaster?.condition).toBe(
+    "Wildfire burning",
+  );
+  expect(ground("frontier:0:-3")).toBeUndefined();
+
+  // The front moves one tile every two hours; each tile burns for four.
+  ticks(game, (FIRE_SPREAD_MINUTES * 2) / TICK_MINUTES);
+  expect(game.date.minute).toBe(IGNITES + FIRE_SPREAD_MINUTES * 2);
+  expect(ground("frontier:1:-4")).toBe("scorched");
+  expect(ground("frontier:0:-3")).toBe("burning");
+  expect(ground("frontier:-1:-2")).toBe("burning");
+  expect(ground("frontier:-2:-1")).toBeUndefined();
+  // Other terrain never burns: a city and plains are firebreaks.
+  expect(ground("frontier:0:0")).toBeUndefined();
+
+  ticks(game, (FIRE_SPREAD_MINUTES * 3 + FIRE_BURN_MINUTES) / TICK_MINUTES);
+  expect(FOOTPRINT.map(ground)).toEqual(Array(4).fill("scorched"));
+  expect(view(game, "frontier:-2:-1").disaster?.condition).toBe(
+    "Scorched by wildfire",
+  );
+
+  const last = game.territoryWeather!.fires[0].tiles.at(-1)!;
+  const recovered = last.ignitesMinute + FIRE_BURN_MINUTES + FIRE_SCAR_MINUTES;
+  expect(
+    wildfireTileConditions(game.territoryWeather, recovered - 1).size,
+  ).toBe(1);
+  expect(wildfireTileConditions(game.territoryWeather, recovered).size).toBe(0);
+});
+
+it("cuts a plant caught on a burning tile for the repair window and spares the rest", () => {
+  const caughtGame = cloneDeep(ignition("Intern", 1));
+  const caught = regionalMapViews(caughtGame).find(
+    ({ tile, operatingFacility }) =>
+      tile.id === "frontier:-2:-1" && operatingFacility,
+  )!.operatingFacility!;
+  const arrives = IGNITES + FIRE_SPREAD_MINUTES * 3;
+  expect(
+    caughtGame.worldEvents.active.filter(
+      ({ definitionId }) => definitionId === WILDFIRE_DAMAGE_ID,
+    ),
+  ).toEqual([]);
+
+  ticks(caughtGame, (arrives - IGNITES) / TICK_MINUTES);
+  const damage = caughtGame.worldEvents.active.filter(
+    ({ definitionId }) => definitionId === WILDFIRE_DAMAGE_ID,
+  );
+  expect(damage).toHaveLength(1);
+  expect(damage[0]).toMatchObject({
+    startsMinute: arrives,
+    endsMinute: arrives + FIRE_REPAIR_MINUTES,
+    attributes: { hazard: "WILDFIRE", facilityId: caught.id },
+  });
+  const fraction =
+    damage[0].effects.facilityOutputMultipliersById![String(caught.id)];
+  expect(fraction).toBeGreaterThanOrEqual(0.4);
+  expect(fraction).toBeLessThan(0.65);
+  expect(facilityHazardStatus(caughtGame, caught)).toMatchObject({
+    label: "Wildfire damage",
+    endsMinute: arrives + FIRE_REPAIR_MINUTES,
+  });
+  expect(
+    caughtGame.facilities.find(({ id }) => id === caught.id)!.currentW,
+  ).toBeLessThanOrEqual(caught.peakW * fraction);
+  expect(view(caughtGame, "frontier:-2:-1").disaster?.facilityImpact).toContain(
+    "to repair",
+  );
+  // Repairs finish within the day, long before the next month's outage accounting.
+  ticks(caughtGame, FIRE_REPAIR_MINUTES / TICK_MINUTES);
+  expect(facilityHazardStatus(caughtGame, caught)).toBeUndefined();
+
+  // A seed whose fleet stands elsewhere loses nothing.
+  const spared = ticks(cloneDeep(ignition("Intern", 12345)), 48);
+  expect(
+    spared.worldEvents.active.filter(
+      ({ definitionId }) => definitionId === WILDFIRE_DAMAGE_ID,
+    ),
+  ).toEqual([]);
+});
+
+it("saves and resumes a running fire without changing what burns", () => {
+  const original = cloneDeep(ignition("Intern", 12345));
+  // On the ignition tick, in the first hours of the front, and after it has passed.
+  for (const ahead of [0, 9, 21]) {
+    ticks(original, ahead);
+    const saved = parseSave(serializeSave(original));
+    expect(saved).not.toBeNull();
+    expect(saved!.game.territoryWeather).toEqual(original.territoryWeather);
+    const resumed = cloneDeep(saved!.game);
+    const reference = cloneDeep(original);
+    ticks(resumed, 24);
+    ticks(reference, 24);
+    expect(resumed.territoryWeather).toEqual(reference.territoryWeather);
+    expect(resumed.worldEvents).toEqual(reference.worldEvents);
+    expect(resumed.eventLog).toEqual(reference.eventLog);
+  }
+});
+
+it("refuses a saved fire that is not the one the scenario lights", () => {
+  const game = ignition("Intern", 12345);
+  const tampered = (
+    change: (weather: NonNullable<GameType["territoryWeather"]>) => void,
+  ) => {
+    const weather = cloneDeep(game.territoryWeather!);
+    change(weather);
+    return parseSave(
+      serializeSave({ ...cloneDeep(game), territoryWeather: weather }),
+    );
+  };
+  expect(tampered(() => undefined)).not.toBeNull();
+  expect(
+    tampered((w) => (w.fires[0].tiles[0].tileId = "frontier:2:-4")),
+  ).toBeNull();
+  expect(
+    tampered((w) =>
+      w.fires[0].tiles.push({
+        tileId: "frontier:-3:0",
+        ignitesMinute: IGNITES + FIRE_SPREAD_MINUTES * 4,
+      }),
+    ),
+  ).toBeNull();
+  expect(tampered((w) => (w.fires[0].tiles.length = 2))).toBeNull();
+  expect(
+    tampered((w) => (w.fires[0].startsMinute -= MINUTES_PER_MONTH)),
+  ).toBeNull();
+  expect(tampered((w) => w.fires.push(cloneDeep(w.fires[0])))).toBeNull();
+  expect(tampered((w) => (w.dryness = 1.5))).toBeNull();
+  // The same fire in a run that has not reached the outage cannot exist yet.
+  const early = playTo(createGame({ scenarioId: 111, seed: 12345 }), 20);
+  expect(
+    parseSave(
+      serializeSave({ ...early, territoryWeather: game.territoryWeather }),
+    ),
+  ).toBeNull();
+});
+
+it("lights no fire without the scenario's authored events", () => {
+  const control = playTo(
+    createGame({
+      scenarioId: 111,
+      seed: 12345,
+      storyEffectsEnabled: false,
+    }),
+    38,
+  );
+  expect(control.worldEvents.active).toEqual([]);
+  expect(control.territoryWeather).toBeUndefined();
+  expect(
+    control.eventLog.some(({ title }) => title === "Wildfire in the foothills"),
+  ).toBe(false);
+});
+
+it("lights one fire per run and lets it fade, whatever the hazard setting", () => {
+  const game = createGame({
+    scenarioId: 111,
+    seed: 12345,
+    weatherHazardsEnabled: false,
+  });
+  const starts = new Set<number>();
+  while (game.date.monthsElapsed < 60) {
+    tickState(game);
+    if (game.date.minute % MINUTES_PER_MONTH === 0)
+      game.territoryWeather?.fires.forEach(({ startsMinute }) =>
+        starts.add(startsMinute),
+      );
+  }
+  expect([...starts]).toEqual([IGNITES]);
+  // Scars last six months, then the history clears.
+  expect(game.territoryWeather!.fires).toEqual([]);
+  expect(authoredWildfireFront(game, IGNITES)).toHaveLength(4);
+});

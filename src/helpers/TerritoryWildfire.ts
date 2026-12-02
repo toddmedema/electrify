@@ -44,7 +44,10 @@ const neighbors = [
   [0, 1],
 ] as const;
 
-export const combustibleTile = ({ terrain, city }: TerritoryTileDefinition) =>
+export const combustibleTile = ({
+  terrain,
+  city,
+}: Pick<TerritoryTileDefinition, "terrain" | "city">) =>
   !city &&
   (terrain === "mountain" || terrain === "hills" || terrain === "forest");
 
@@ -67,6 +70,14 @@ export function retainedWildfireFirebreaks(
 const fuelTiles = VALLEY_BOARD.filter(combustibleTile);
 const fuelAt = new Map(fuelTiles.map((tile) => [tileCoordinate(tile), tile]));
 const fuelById = new Map(fuelTiles.map((tile) => [tile.id, tile]));
+
+/** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
+export function regionalFireCoordinates(
+  id: string,
+): { q: number; r: number } | undefined {
+  const match = /^frontier:(-?\d{1,2}):(-?\d{1,2})$/.exec(id);
+  return match ? { q: Number(match[1]), r: Number(match[2]) } : undefined;
+}
 
 const draw = (seed: number, month: number, key: string) =>
   randomAt(
@@ -200,7 +211,7 @@ export function wildfireTileConditions(
   for (const fire of weather?.fires ?? []) {
     for (const { tileId, ignitesMinute } of fire.tiles) {
       const elapsed = minute - ignitesMinute;
-      const tile = fuelById.get(tileId);
+      const tile = fuelById.get(tileId) ?? regionalFireCoordinates(tileId);
       if (
         tile &&
         elapsed >= 0 &&
