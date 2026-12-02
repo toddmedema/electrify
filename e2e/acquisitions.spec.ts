@@ -323,10 +323,13 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
           ({ id }) => id === `grid-junction:${tileId}`,
         );
         if (!junction) {
+          const structure = scene.find(
+            ({ id }) => id === `structure:${tileId}`,
+          );
           expect(
-            endpoint[1],
-            `permanent terminal at ${tileId}`,
-          ).toBeGreaterThan(0.1);
+            structure?.terminals,
+            `permanent terminal at ${tileId} lands on a rendered cap`,
+          ).toContainEqual(endpoint);
           continue;
         }
         expect(

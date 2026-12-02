@@ -624,6 +624,10 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
             room.leaseUntil = now + LEASE_MS;
             if (!room.locked)
               room.expiresAt = Math.max(room.expiresAt, now + LOBBY_MS);
+            // Firestore rules let only a host-guarded write extend the lease. A "bound"
+            // write that does would be refused, leaving the host marked away; renewal
+            // then stays off and the lease lapses moments after they return.
+            return { room, guard: "host" };
           }
           return { room };
         });

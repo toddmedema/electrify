@@ -278,35 +278,46 @@ test("trusted master runs warm all three transform caches", () => {
 test("the required gate rejects every failed, skipped, cancelled or timed-out dependency", () => {
   const { jobs } = workflow();
   assert.equal(jobs.check.if, "always()");
-  assert.deepEqual([...jobs.check.needs].sort(), [
-    "browser",
-    "build",
-    "cpu",
-    "desktop",
-    "platform",
-  ]);
-  const gate = jobs.check.steps[0];
+  const dependencies = ["browser", "build", "cpu", "desktop", "platform"];
+  assert.deepEqual([...jobs.check.needs].sort(), dependencies);
+  // The gate reads the whole `needs` context, so a new dependency cannot be left out of it.
+  const [checkout, gate] = jobs.check.steps;
+  assert.equal(gate.name, "Require every build and test worker");
+  assert.equal(gate.run, "node scripts/ci/require-workers.js");
   assert.deepEqual(gate.env, {
-    BUILD_RESULT: `\${{ needs.build.result }}`,
-    PLATFORM_RESULT: `\${{ needs.platform.result }}`,
-    CPU_RESULT: `\${{ needs.cpu.result }}`,
-    BROWSER_RESULT: `\${{ needs.browser.result }}`,
-    DESKTOP_RESULT: `\${{ needs.desktop.result }}`,
+    NEEDS: `\${{ toJSON(needs) }}`,
+    GH_TOKEN: `\${{ github.token }}`,
   });
-  const successful = {
-    BUILD_RESULT: "success",
-    PLATFORM_RESULT: "success",
-    CPU_RESULT: "success",
-    BROWSER_RESULT: "success",
-    DESKTOP_RESULT: "success",
-  };
+  // Listing the run's jobs needs the actions scope. The script is the only file the gate runs.
+  assert.deepEqual(jobs.check.permissions, {
+    actions: "read",
+    contents: "read",
+  });
+  assert.match(checkout.uses, /^actions\/checkout@/);
+  assert.equal(
+    checkout.with["sparse-checkout"],
+    "scripts/ci/require-workers.js",
+  );
   const run = (results) =>
     spawnSync("bash", ["-e", "-c", gate.run], {
       encoding: "utf8",
-      env: { ...process.env, ...results },
+      env: {
+        PATH: process.env.PATH,
+        NEEDS: JSON.stringify(
+          Object.fromEntries(
+            dependencies.map((name) => [
+              name,
+              { result: results[name] ?? "success" },
+            ]),
+          ),
+        ),
+        // Without a run to inspect, a cancelled native build cannot be explained and must fail.
+        GITHUB_REPOSITORY: "",
+        GITHUB_RUN_ID: "",
+      },
     });
-  assert.equal(run(successful).status, 0);
-  for (const dependency of Object.keys(successful))
+  assert.equal(run({}).status, 0);
+  for (const dependency of dependencies)
     for (const result of [
       "failure",
       "skipped",
@@ -316,7 +327,7 @@ test("the required gate rejects every failed, skipped, cancelled or timed-out de
       "",
     ]) {
       assert.notEqual(
-        run({ ...successful, [dependency]: result }).status,
+        run({ [dependency]: result }).status,
         0,
         `${dependency}: ${result}`,
       );

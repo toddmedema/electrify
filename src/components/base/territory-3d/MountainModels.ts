@@ -12,11 +12,13 @@ const CORNERS: readonly Vec3[] = [
   [-0.5, 0, -GROUND_RADIUS / 2],
 ];
 const SADDLE_ELEVATION = 0.31;
+// Cut terraces sit well below the natural crest: a building pad reads as grading
+// into the slope, not a new peak beside the mountain it replaces.
 const MOUNTAIN_PROFILES = [
   { pad: 0, elevation: 0 },
-  { pad: 0.26, elevation: 0.64 },
-  { pad: 0.68, elevation: 0.46 },
-  { pad: 0.96, elevation: 0.38 },
+  { pad: 0.26, elevation: 0.384 },
+  { pad: 0.68, elevation: 0.276 },
+  { pad: 0.96, elevation: 0.228 },
 ] as const;
 
 const LOWER_ROCK = [rgb("#879894"), rgb("#778986"), PALETTE.rockShade] as const;
