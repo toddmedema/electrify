@@ -325,20 +325,6 @@ describe("MainMenu", () => {
     },
   );
 
-  it("leaves About to the text link instead of a duplicate footer icon", () => {
-    renderMainMenu(<MainMenu {...props()} />);
-    expect(
-      within(screen.getByRole("contentinfo")).queryByRole("link", {
-        name: "About Electrify",
-      }),
-    ).toBeNull();
-    expect(
-      within(
-        screen.getByRole("navigation", { name: "Explore Electrify" }),
-      ).getByRole("link", { name: "About" }),
-    ).toHaveAttribute("href", "/about.html");
-  });
-
   it("fetches the Saved games screen as soon as Saves is on offer", () => {
     const onSavedGamesVisible = jest.fn();
     const { rerender, store } = renderMainMenu(

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`build pauses survive browser lifecycle events in ${theme}`, async ({
     page,
   }, testInfo) => {

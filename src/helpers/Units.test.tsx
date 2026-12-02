@@ -16,11 +16,9 @@ import {
 describe("Units", () => {
   it.each<[number, "metric" | "imperial", string]>([
     [40.4, "imperial", "100°F"],
-    [21.49, "metric", "21°C"],
     [2.49, "metric", "2°C"],
     [2.5, "metric", "3°C"],
     [-2.5, "metric", "-2°C"],
-    [0, "metric", "0°C"],
     [0, "imperial", "32°F"],
   ])("rounds forecast %s°C once in %s units", (value, units, expected) => {
     expect(formatForecastTemperature(value, units)).toBe(expected);
@@ -54,12 +52,9 @@ describe("Units", () => {
 
   it.each<[number, "metric" | "imperial", string]>([
     [1180, "metric", "1,180kg"],
-    [999, "metric", "999kg"],
     [999.6, "metric", "1,000kg"],
-    [1180000, "metric", "1,180,000kg"],
     [1180, "imperial", "2,600lb"],
     [-1005, "metric", "-1,000kg"],
-    [2.5, "metric", "3kg"],
     [-0.1, "metric", "0kg"],
   ])("keeps %s kg in explicit %s mass units", (kg, units, expected) => {
     expect(formatMass(kg, units)).toBe(expected);

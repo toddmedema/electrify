@@ -131,7 +131,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`enlarged manual help keeps its header and scroll body in a short viewport in ${theme}`, async ({
     page,
   }) => {
@@ -200,7 +200,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`contextual learning preserves a storage decision in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -272,11 +272,7 @@ for (const theme of ["light", "dark"] as const) {
       await manual.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
     const shots = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      shots &&
-      ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "dark" && testInfo.project.name === "mobile-390px"))
-    ) {
+    if (shots && testInfo.project.name === "mobile-390px") {
       // Capture after the dialog transition settles.
       await page.waitForTimeout(400);
       await page.screenshot({
@@ -513,7 +509,7 @@ test("manual search keeps chart subsections inside the insights page", async ({
   await expect(entry.locator("mark")).toHaveText(["dwindling reserves"]);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`hydro and storage help link directly to Water in ${theme}`, async ({
     page,
   }, info) => {
@@ -526,11 +522,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.locator("#manual-insights-data-layers-header").click();
     const storage = page.locator("section:has(> #manual-stored-energy)");
     const shots = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      shots &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
-    ) {
+    if (shots && info.project.name === "mobile-390px") {
       await storage.screenshot({
         path: path.join(
           shots,

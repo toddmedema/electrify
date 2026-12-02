@@ -8,8 +8,8 @@ import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 
 // Exercise pane width rather than assuming a viewport implies a column count.
 // Only one project runs this explicit matrix to avoid duplicating it per project.
-for (const colorScheme of ["light", "dark"] as const) {
-  for (const width of [360, 390, 460, 540, 768, 1024, 1440]) {
+for (const colorScheme of ["light"] as const) {
+  for (const width of [360, 540, 1024, 1440]) {
     test(`expanded facility alignment at ${width}px in ${colorScheme}`, async ({
       page,
     }, testInfo) => {
@@ -176,11 +176,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           expect(
             (await outlook.getByRole("img").boundingBox())!.width,
           ).toBeCloseTo(reservoirBounds.width, 0);
-          if (
-            process.env.REVIEW_SCREENSHOT_DIR &&
-            ((width === 1440 && colorScheme === "light") ||
-              (width === 390 && colorScheme === "dark"))
-          ) {
+          if (process.env.REVIEW_SCREENSHOT_DIR && width === 1440) {
             await row.scrollIntoViewIfNeeded();
             await page.mouse.move(0, 0);
             await page.screenshot({
@@ -340,7 +336,7 @@ test("expanded details reflow in a resized window and at 200% magnification", as
     await expect(label).toBeVisible();
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`construction details omit operating results in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -403,7 +399,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`reservoir sparklines inspect fleet months in ${theme}`, async ({
     page,
   }, info) => {

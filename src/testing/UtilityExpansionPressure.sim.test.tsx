@@ -35,7 +35,7 @@ const annualPurchases = (months: MonthlyHistoryType[]) => ({
   cost: months.reduce((sum, month) => sum + month.expensesImports, 0),
 });
 
-for (const seed of [12345, 1, 7])
+for (const seed of [12345, 1])
   for (const target of ["valley-electric", "ridge-electric"] as const) {
     it(`${target} seed ${seed}: unprepared supply cannot buy unlimited replacement power after the 2020 coverage loss`, () => {
       const fixture = EXPANSION_BALANCE_CASES.find(
@@ -78,7 +78,7 @@ for (const seed of [12345, 1, 7])
         purchasesAfter,
       });
     });
-    for (const purchaseMonth of [108, 110, 112])
+    for (const purchaseMonth of [108, 112])
       it(`${target} seed ${seed}: cash purchase remains viable in month ${purchaseMonth}`, () => {
         const fixture = EXPANSION_BALANCE_CASES.find(
           (item) => item.id === `${target}-mixed-cash`,

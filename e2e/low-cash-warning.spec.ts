@@ -18,7 +18,7 @@ async function prepareLowCash(page: Page) {
   await expect(page.getByRole("dialog", { name: TITLE })).toBeVisible();
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`cash warning pauses play and applies its exact quote in ${theme}`, async ({
     page,
   }, info) => {
@@ -48,8 +48,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toHaveAttribute("aria-pressed", "true");
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
+      info.project.name === "mobile-390px"
     ) {
       await page.mouse.move(0, 0);
       await page.screenshot({

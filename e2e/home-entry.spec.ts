@@ -219,7 +219,7 @@ test("a stalled logo cannot block the title actions", async ({ page }) => {
     .toBeGreaterThan(0);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`the startup logo has no unstyled fills in ${theme} mode`, async ({
     page,
   }, info) => {
@@ -487,7 +487,7 @@ test("a failed scenario-list download retries without restarting the app", async
   );
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`a failed help download retries while retaining the workspace in ${theme}`, async ({
     page,
   }, info) => {

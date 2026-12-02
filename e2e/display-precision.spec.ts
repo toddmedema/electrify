@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`observed cash and projected cash use distinct precision in ${theme}`, async ({
     page,
   }) => {

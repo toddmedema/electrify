@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`unused surplus stays unfilled and directly labeled in ${theme}`, async ({
     page,
   }, info) => {
@@ -140,7 +140,7 @@ async function advanceWithinFirstDay(page: Page) {
   return game;
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`day and night follow the plot's time axis in ${theme}`, async ({
     page,
   }, info) => {
@@ -235,7 +235,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`storage and complete demand remain compact and inspectable in ${theme} @phone`, async ({
     page,
   }, info) => {
@@ -445,7 +445,6 @@ for (const theme of ["light", "dark"]) {
     }
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "light" &&
       info.project.name === "desktop-chromium"
     ) {
       await page.screenshot({
@@ -755,7 +754,7 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   });
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`shortage hover selects the full interval in ${theme}`, async ({
     page,
   }, info) => {

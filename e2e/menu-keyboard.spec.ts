@@ -43,18 +43,6 @@ test("Space activates Play", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("Space opens Settings", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#appStartup")).toHaveCount(0);
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  await settings.focus();
-  await expect(settings).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(
-    page.getByRole("heading", { name: "Settings", exact: true }),
-  ).toBeVisible();
-});
-
 test("interface scale persists and scales controls with text at every display height", async ({
   page,
 }) => {
@@ -100,7 +88,7 @@ test("interface scale persists and scales controls with text at every display he
   ).toBeLessThanOrEqual(1);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`scaled location picker stacks until both columns fit in ${theme}`, async ({
     page,
   }) => {

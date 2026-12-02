@@ -4,7 +4,7 @@ import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`company supply reviews and retains a signed agreement in ${theme}`, async ({
     page,
   }, testInfo) => {

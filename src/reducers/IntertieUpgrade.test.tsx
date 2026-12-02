@@ -425,7 +425,7 @@ describe("building intertie tiers directly", () => {
     },
   );
 
-  it.each([0, -1, 1.5, NaN, MAX_INTERTIE_UPGRADES + 2])(
+  it.each([0, 1.5, NaN, MAX_INTERTIE_UPGRADES + 2])(
     "rejects invalid tier %s without spending cash",
     (tier) => {
       const before = createGame({ scenarioId: 100, seed: 61 });

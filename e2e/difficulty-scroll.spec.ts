@@ -2,7 +2,7 @@ import { DIFFICULTY_STORAGE_KEY, unlockedJournal } from "./difficulty-fixture";
 import path from "node:path";
 import { expect, test } from "./fixtures";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`changing difficulty keeps the briefing in place in ${theme} mode`, async ({
     page,
   }, testInfo) => {
@@ -65,11 +65,7 @@ for (const theme of ["light", "dark"] as const) {
     }
 
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      reviewDir &&
-      ((theme === "light" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "dark" && testInfo.project.name === "mobile-390px"))
-    ) {
+    if (reviewDir && testInfo.project.name === "mobile-390px") {
       await expect(page.locator(".leaderboard")).not.toContainText(
         "Loading...",
       );

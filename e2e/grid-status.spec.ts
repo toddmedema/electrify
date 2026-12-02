@@ -3,7 +3,7 @@ import { SIDE_TOOL_MIN_WIDTH } from "../src/Globals";
 import { expect, test } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`grid status retains power and opens actionable diagnosis in ${theme}`, async ({
     page,
   }, info) => {

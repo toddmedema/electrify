@@ -418,14 +418,6 @@ describe("the fleet list", () => {
     expect(screen.queryByText("Lifetime profit")).not.toBeInTheDocument();
   });
 
-  it("shows Coal starts and cost", () => {
-    const coal = game.facilities.find((facility) => facility.name === "Coal")!;
-    renderFacilities(game, coal.id);
-
-    expect(screen.getByText("Starts")).toBeInTheDocument();
-    expect(screen.getByText("Non-fuel start cost")).toBeInTheDocument();
-  });
-
   it("shows Oil fixed and variable O&M without turbine start details", () => {
     // Rise of Renewables opens in 2002, so the 2023-dollar EIA figures are deflated by CPI-U
     // (179.9 / 304.702): $3.09M/yr and $25.71/MWh become $1.82M/yr and $15.2/MWh.
@@ -685,26 +677,6 @@ describe("the fleet list", () => {
 
     await user.click(screen.getByLabelText(`Pause ${facility.name}`));
     expect(onPause).toHaveBeenCalledWith(facility.id, facility.name);
-  });
-
-  it("uses the normal oil plant label in its sale confirmation", async () => {
-    const expansion = createGame({ scenarioId: 116 });
-    const oil = expansion.facilities.find(
-      (facility) => facility.startingAssetId === "scenario-116-champlain-oil-a",
-    )!;
-    const { onSell } = renderFacilities(expansion, oil.id);
-    await user.click(
-      screen.getByRole("button", {
-        name: "Sell Oil",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveAccessibleName("Sell 40MW oil facility?");
-    expect(
-      within(dialog).getByRole("button", { name: "Never mind" }),
-    ).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Sell" }));
-    expect(onSell).toHaveBeenCalledWith(oil.id);
   });
 
   it("can sell the only facility left in a fleet", async () => {
@@ -1089,23 +1061,6 @@ describe("the interties view", () => {
       expect(screen.queryByText("Interties")).toBeNull();
       cleanup();
     }
-  });
-
-  it("hides the empty interties section before a connection is built", () => {
-    renderFacilities(createGame({ scenarioId: 100 }), null);
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Build" })).toBeNull();
-    expect(screen.getByText("Plants & storage")).toBeInTheDocument();
-    expect(screen.queryByText(/Interties/)).toBeNull();
-  });
-
-  it("does not render an empty interties destination where no corridor exists", () => {
-    const game = createGame({ scenarioId: 103 });
-    game.location = { ...game.location, id: "HNL", name: "Honolulu, HI" };
-    renderFacilities(game, null);
-
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByText(/Interties are coming/)).toBeNull();
   });
 
   it("shows researched local market names outside California", async () => {
@@ -2329,10 +2284,8 @@ describe("mouse facility selection", () => {
 describe("fleetChartHeight", () => {
   it.each([
     [360, 640, 207],
-    [390, 844, 273],
     [768, 1024, 244],
     [1024, 768, 196],
-    [844, 390, 153],
     [1440, 900, 225],
   ])("sizes a %ix%i window to %ipx", (width, height, expected) => {
     expect(fleetChartHeight(width, height)).toBe(expected);

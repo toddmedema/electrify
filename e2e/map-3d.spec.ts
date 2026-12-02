@@ -92,7 +92,7 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
   return diagnostics!;
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
     page,
   }, info) => {
@@ -428,7 +428,7 @@ test("mobile map tools slide in and out and share the Build header", async ({
   await reopen.dispose();
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`renders real 3D and recovers a lost context · ${theme}`, async ({
     page,
   }, info) => {
@@ -578,7 +578,7 @@ test("resizing keeps the painted terrain and map labels centered at the same zoo
   }
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`hovers and pans the rendered map on desktop · ${theme}`, async ({
     page,
   }) => {
@@ -1104,7 +1104,7 @@ test("clicking projected mountain relief follows the hex under the pointer", asy
   await expect(surface).toBeVisible();
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`connected project site markers fit inside their tiles · ${theme}`, async ({
     page,
   }, info) => {

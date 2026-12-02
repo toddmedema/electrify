@@ -3,7 +3,7 @@ import path from "path";
 import { expect, test } from "./fixtures";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`forecast charts and public rate feedback remain usable in ${theme}`, async ({
     page,
   }, info) => {

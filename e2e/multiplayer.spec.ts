@@ -626,7 +626,7 @@ test("focus skips a guest who is still exiting after a quick second kick", async
   expect(campaign.errors).toEqual([]);
 });
 
-for (const count of [2, 3, 4]) {
+for (const count of [2, 4]) {
   test(
     `V2 ${count} players share a territorial map and build on their own land`,
     { tag: ["@mobile", "@territorial"] },

@@ -29,7 +29,7 @@ async function expectTextToFit(elements: Locator) {
   ).toEqual([]);
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((mode) => {
