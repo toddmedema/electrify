@@ -210,7 +210,10 @@ export function facilityExpansionQuote(
   const targetPeakW = isStorage(facility)
     ? facility.peakW + (target.peakW - current.peakW)
     : targetSize;
-  if (tile && !tileFitsFacility(tile, { ...target, peakW: targetPeakW }))
+  if (
+    tile &&
+    !tileFitsFacility(tile, { ...target, peakW: targetPeakW }, false, true)
+  )
     return unavailable(
       "This capacity exceeds the building tile limit.",
       maxSize,
@@ -389,11 +392,16 @@ export function validExpandedFacilityCapacity(
   const tile = facility.tileId && getTerritoryTile(facility.tileId, game);
   return (
     !!tile &&
-    tileFitsFacility(tile, {
-      ...facility,
-      peakW: targetPeakW,
-      peakWh: targetPeakWh,
-    })
+    tileFitsFacility(
+      tile,
+      {
+        ...facility,
+        peakW: targetPeakW,
+        peakWh: targetPeakWh,
+      },
+      false,
+      true,
+    )
   );
 }
 
