@@ -20,6 +20,10 @@ import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
+// Stagger parallel app boots so a slow runner does not parse and mount every player's
+// app at once. The loads still overlap, so journeys keep most of their speed; the lower
+// peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
+const BOOT_STAGGER_MS = 500;
 const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends", exact: true });
 const entry = (page: Page) =>
@@ -215,8 +219,10 @@ class V2Campaign {
 
   /**
    * Boot every player's app and open its lobby together; the pages do not depend on each other.
-   * `legacyScenario` seeds the host's saved game. `beforeLoad` runs once per page, in seat order,
-   * after its bridge exists and before its app loads, for scripts that must see the first load.
+   * The loads are staggered by `BOOT_STAGGER_MS` so a slow runner does not parse and mount every
+   * app at once, while still overlapping most of the boot. `legacyScenario` seeds the host's saved
+   * game. `beforeLoad` runs once per page, in seat order, after its bridge exists and before its
+   * app loads, for scripts that must see the first load.
    */
   async addPlayers(
     widths: readonly number[],
@@ -238,7 +244,8 @@ class V2Campaign {
       pages.push(page);
     }
     await Promise.all(
-      pages.map(async (page) => {
+      pages.map(async (page, index) => {
+        if (index > 0) await page.waitForTimeout(BOOT_STAGGER_MS);
         await page.goto("/");
         await entry(page).click();
       }),
