@@ -1,4 +1,5 @@
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
+import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
   projectReview,
   withProjectSiteOwnership,
@@ -1822,6 +1823,7 @@ export const gameSlice = createSlice({
     },
     initGame: (state, action: PayloadAction<NewGameAction>) => {
       delete state.territoryNetwork;
+      delete state.regionalConnections;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2726,6 +2728,17 @@ export const gameSlice = createSlice({
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, true);
         logGameEvent(state, "BUILD", "Claimed land tile");
+        return;
+      }
+      if (!hasTerritoryNetwork(state)) {
+        // Every other map extends its own regional grid, one priced tile at a time.
+        if (!purchaseRegionalConnection(state, action.payload)) return;
+        refreshInterestRate(
+          state,
+          getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
+        );
+        state.timeline = reforecastSupply(state, true);
+        logGameEvent(state, "BUILD", "Connected map tile");
         return;
       }
       if (!purchaseTile(state, action.payload)) return;
@@ -8548,7 +8561,10 @@ function getNetWorth(
   transmissionLines: readonly TransmissionLineOperatingType[] = [],
   game?: Pick<
     GameType,
-    "utilityExpansion" | "territoryNetwork" | "multiplayer"
+    | "utilityExpansion"
+    | "territoryNetwork"
+    | "multiplayer"
+    | "regionalConnections"
   >,
 ): number {
   let netWorth = cash;
@@ -8584,6 +8600,10 @@ function getNetWorth(
           0,
         ) ?? 0) +
         (game.multiplayer?.territorial?.claims.reduce(
+          (sum, receipt) => sum + receipt.price,
+          0,
+        ) ?? 0) +
+        (game.regionalConnections?.reduce(
           (sum, receipt) => sum + receipt.price,
           0,
         ) ?? 0)

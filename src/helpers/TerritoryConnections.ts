@@ -32,12 +32,21 @@ export function facilityBuildConnectionMinute(
   )?.connectionMinute;
 }
 
+/** Valley receipts and regional-map receipts share one construction clock. */
 export function pendingTileConnections(
-  game: Pick<GameType, "date" | "difficulty" | "territoryNetwork">,
+  game: Pick<GameType, "date" | "difficulty" | "territoryNetwork"> &
+    Partial<Pick<GameType, "regionalConnections">>,
 ): ReadonlyMap<TerritoryTileId, TileConnection> {
   const result = new Map<TerritoryTileId, TileConnection>();
-  for (const { tileId, minute, connectionMinute } of game.territoryNetwork
-    ?.tilePurchases ?? []) {
+  const receipts: readonly {
+    tileId: TerritoryTileId;
+    minute: number;
+    connectionMinute?: number;
+  }[] = [
+    ...(game.territoryNetwork?.tilePurchases ?? []),
+    ...(game.regionalConnections ?? []),
+  ];
+  for (const { tileId, minute, connectionMinute } of receipts) {
     if (connectionMinute !== undefined && connectionMinute > game.date.minute)
       result.set(tileId, {
         startedMinute: minute,

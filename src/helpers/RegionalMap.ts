@@ -25,6 +25,7 @@ import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { cos } from "./Libm";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
+import { pendingTileConnections } from "./TerritoryConnections";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 const HOME = { q: 0, r: 0 };
@@ -123,6 +124,7 @@ function layoutFor(
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
   citySize: CitySizeType,
+  bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
   const cells = new Map(
     CORE_CELLS.map((cell) => [
@@ -303,7 +305,10 @@ function layoutFor(
         next[0];
     }
   };
-  for (const id of placements.keys()) connectToCity(cells.get(id)!);
+  // A plant on a bought tile is already wired by its receipt. Tracing a representative path
+  // from it would hand over every tile along the way without paying for them.
+  for (const id of placements.keys())
+    if (!bought.has(id)) connectToCity(cells.get(id)!);
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
@@ -388,6 +393,7 @@ export function regionalMapViews(
     game.startingYear,
     citySize,
     game.commissionedHydroSiteIds,
+    game.regionalConnections?.map(({ tileId }) => tileId),
     facilities.map(
       ({ id, fuel, name, startingAssetId, hydroSiteId, peakW, tileId }) => [
         id,
@@ -412,7 +418,13 @@ export function regionalMapViews(
       key,
       utility: geography.utility,
       sources,
-      layout: layoutFor(game, geography, facilities, citySize),
+      layout: layoutFor(
+        game,
+        geography,
+        facilities,
+        citySize,
+        new Set(game.regionalConnections?.map(({ tileId }) => tileId)),
+      ),
     };
     layouts.set(game.location, cached);
   }
@@ -431,8 +443,17 @@ export function regionalMapViews(
     facilities.map((facility) => [facility.id, facility]),
   );
   const readDisaster = readTerritoryDisasters(game);
-  return tiles.map((tile) => {
-    const owned = developed.has(tile.id);
+  // Layout wiring is derived, so older saves keep their property. Receipts add to it: a bought
+  // tile is owned at once and becomes a live, buildable site when its connection completes.
+  const receipts = new Set(
+    (game.regionalConnections ?? []).map(({ tileId }) => tileId),
+  );
+  const pending = pendingTileConnections(game);
+  const views = tiles.map((tile): TerritoryTileView => {
+    const bought = receipts.has(tile.id);
+    const connection = pending.get(tile.id);
+    const owned = developed.has(tile.id) || bought;
+    const wired = developed.has(tile.id) || (bought && !connection);
     const facilityId = facilityIds.get(tile.id);
     const facility =
       facilityId === undefined ? undefined : current.get(facilityId);
@@ -442,14 +463,34 @@ export function regionalMapViews(
       ownerName: owned ? utility : "Regional terrain",
       ownerKey: owned ? "you" : undefined,
       owned,
-      developed: owned,
+      developed: wired,
+      ...(connection ? { connection } : {}),
       facility,
       operatingFacility: facility,
-      buildSite: buildSites.has(tile.id),
+      buildSite:
+        buildSites.has(tile.id) ||
+        (bought && wired && !facility && !reserved.has(tile.id) && land(tile)),
       reserved: !!facility || reserved.has(tile.id),
       visibilityDistance: 0,
       disaster: readDisaster(tile, facility),
     };
+  });
+  if (game.multiplayer) return views;
+  // Land beside company property, including a tower still going up, can be connected.
+  const reached = new Set(
+    views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
+  );
+  return views.map((view) => {
+    const { tile } = view;
+    return !view.owned &&
+      !view.reserved &&
+      !tile.city &&
+      land(tile) &&
+      HEX_NEIGHBORS.some(([dq, dr]) =>
+        reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
+      )
+      ? { ...view, connectable: true }
+      : view;
   });
 }
 

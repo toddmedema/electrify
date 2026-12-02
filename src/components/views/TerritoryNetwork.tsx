@@ -2,11 +2,9 @@ import {
   initDataCenterCustomers,
   type DataCenterCustomerSources,
 } from "../../data/DataCenterCustomers";
-import {
-  multiplayerTerritoryClaimable,
-  multiplayerTerritoryViews,
-} from "../../helpers/MultiplayerTerritory";
+import { multiplayerTerritoryViews } from "../../helpers/MultiplayerTerritory";
 import { regionalMapViews } from "../../helpers/RegionalMap";
+import { unavailableMapConnectionReason } from "../../helpers/MapConnections";
 import "./MultiplayerTerritory.scss";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
@@ -777,7 +775,9 @@ function TileNetwork(props: Props) {
                 ? `${view.ownerName} · Illustrative grid`
                 : view.buildSite
                   ? "Connected site"
-                  : undefined
+                  : view.owned
+                    ? undefined
+                    : "Unconnected"
               : (view.ownerKey || territorial) && (
                   <CouchPlayerText
                     seatId={
@@ -853,7 +853,7 @@ function TileNetwork(props: Props) {
             </Typography>
           )}
           {view.connection &&
-            !buildConnection &&
+            !(network && buildConnection) &&
             (view.facility ? (
               <TileConnectionBuildStatus
                 connection={view.connection}
@@ -925,17 +925,11 @@ function TileNetwork(props: Props) {
                   Build here
                 </Button>
               )}
-              {territorial &&
-                !view.owned &&
-                !view.ownerKey &&
-                !quote &&
-                !companyEnded && (
-                  <Typography variant="body2">
-                    {multiplayerTerritoryClaimable(tile)
-                      ? "Connect an adjacent tile first."
-                      : "This tile cannot be connected."}
-                  </Typography>
-                )}
+              {!view.owned && !view.ownerKey && !quote && !companyEnded && (
+                <Typography variant="body2">
+                  {unavailableMapConnectionReason(game, view)}
+                </Typography>
+              )}
               {peer && (
                 <Button
                   onClick={() => {

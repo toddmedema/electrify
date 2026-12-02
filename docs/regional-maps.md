@@ -8,6 +8,14 @@ A local account reference supplies the map label from its published observation 
 
 The seed and facility IDs place ordinary plants on distinct sites. Local dams and offshore wind use water. A named site outside the window is represented in its general direction near the edge. Some existing plants require a schematic water plot because their site falls between samples or outside the local window. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game. The procedure also displays old saves without assigning new property to a utility or altering an operating plant.
 
+## Connecting more land
+
+Every map can extend the player's grid, not only Across the Valley. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites.
+
+A connection follows the Across the Valley rule. The price is a fixed hookup plus a charge per hex of distance from the home city, scaled by the destination's terrain, and is paid when work starts. It takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth, like Valley land. A plant on a bought tile does not wire the tiles around it. Co-op boards keep their own claims.
+
+Receipts live in `regionalConnections` on the saved game and exist only after the first purchase. See [saves](saves.md).
+
 ## Official locations
 
 - **San Francisco** sits on a hilly peninsula between the Pacific and San Francisco Bay. Pacific Gas and Electric is the distribution reference from 1905. Earlier Legacy generations use the city's model grid label. [National Park Service geography](https://www.nps.gov/goga/learn/nature/hydrologicactivity.htm), [California State Parks PG&E history](https://ohp.parks.ca.gov/pages/1067/files/CA_Multiple_PGE%20Historic%20Era%20Electrical%20Infrastructure%20MPDF%20DRAFT.pdf), [San Francisco electricity programs](https://www.sfpuc.gov/programs/clean-energy)

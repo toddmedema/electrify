@@ -35,9 +35,18 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const map = regionalMap(page);
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
+  // Every map prices connections, not only Across the Valley.
+  const rapid = map.getByRole("button", { name: "Rapid connection mode" });
+  await expect(rapid).toBeInViewport();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "true");
   await expect(
-    map.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveCount(0);
+    map
+      .getByRole("button", { name: /^(Connect|Inspect) .* · General site/ })
+      .first(),
+  ).toBeVisible();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "false");
   await expect(
     map.getByRole("button", { name: "Map layers" }),
   ).toBeInViewport();
