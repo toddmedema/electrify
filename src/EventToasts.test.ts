@@ -137,6 +137,7 @@ describe("event toasts", () => {
       storyPhaseKey: "story:111:wildfire-intertie:outage",
     });
     const current = game([outage, ...history], 101, "PAUSED");
+    current.scenarioId = 111;
     current.worldEvents = {
       active: [],
       checkedKeys: [],
@@ -168,6 +169,17 @@ describe("event toasts", () => {
     expect(eventToastForUpdate(before, current)?.mapFocus).toEqual({
       tileId: "frontier:1:-4",
     });
+    // An imported arc with the same ids, or a community copy, is not this scenario's fire.
+    expect(
+      eventToastForUpdate(before, { ...current, scenarioId: 116 })?.mapFocus,
+    ).toEqual({});
+    expect(
+      eventToastForUpdate(before, {
+        ...current,
+        scenarioId: 999,
+        customScenario: {},
+      } as unknown as GameType)?.mapFocus,
+    ).toEqual({});
   });
 
   it("uses the affected fuels in an authored freeze and can show the entire grid", () => {

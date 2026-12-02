@@ -144,6 +144,31 @@ export function wildfireFront(
 }
 
 /** Same representative day as dispatch, with memory across dry or wet months. */
+export function monthlyDryness(
+  game: Pick<GameType, "startingYear" | "seed" | "location">,
+  startsMinute: number,
+  priorDryness = 0.2,
+): { warmth: number; dryness: number } {
+  const readings = [3, 9, 15, 21].map((hour) =>
+    getWeather(
+      getDateFromMinute(startsMinute + hour * 60, game.startingYear),
+      game.seed,
+      0,
+      game.location.id,
+    ),
+  );
+  const warmth = Math.max(...readings.map(({ TEMP_C }) => TEMP_C));
+  const rain = readings.reduce((sum, { PRECIP_MM }) => sum + PRECIP_MM, 0) * 6;
+  return {
+    warmth,
+    dryness: unit(
+      priorDryness * 0.7 +
+        unit((warmth - 9) / 21) * 0.47 -
+        unit(rain / 5) * 0.54,
+    ),
+  };
+}
+
 export function advanceTerritoryWeather(
   game: GameType,
   sharedFirebreaks?: ReadonlySet<string>,
@@ -157,20 +182,10 @@ export function advanceTerritoryWeather(
   const month = game.date.monthsElapsed;
   const startsMinute = month * MINUTES_PER_MONTH;
   const prior = game.territoryWeather;
-  const readings = [3, 9, 15, 21].map((hour) =>
-    getWeather(
-      getDateFromMinute(startsMinute + hour * 60, game.startingYear),
-      game.seed,
-      0,
-      game.location.id,
-    ),
-  );
-  const warmth = Math.max(...readings.map(({ TEMP_C }) => TEMP_C));
-  const rain = readings.reduce((sum, { PRECIP_MM }) => sum + PRECIP_MM, 0) * 6;
-  const dryness = unit(
-    (prior?.dryness ?? 0.2) * 0.7 +
-      unit((warmth - 9) / 21) * 0.47 -
-      unit(rain / 5) * 0.54,
+  const { warmth, dryness } = monthlyDryness(
+    game,
+    startsMinute,
+    prior?.dryness,
   );
   const fires = (prior?.fires ?? []).filter((fire) =>
     fire.tiles.some(

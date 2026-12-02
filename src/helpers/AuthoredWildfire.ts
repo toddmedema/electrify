@@ -4,7 +4,7 @@ import {
   REGIONAL_MAP_RADIUS,
   type HexCoordinate,
 } from "../data/RegionalGeography";
-import { getWeather } from "../data/Weather";
+import { frontierCoordinates } from "../data/Territories";
 import { storyHash } from "../data/WorldEvents";
 import type {
   FacilityOperatingType,
@@ -12,7 +12,7 @@ import type {
   GameType,
   TerrainType,
 } from "../Types";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+import { MINUTES_PER_MONTH } from "./DateTime";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { randomAt, RANDOM_STREAM } from "./Math";
 import { regionalMapViews } from "./RegionalMap";
@@ -21,6 +21,7 @@ import {
   FIRE_BURN_MINUTES,
   FIRE_SCAR_MINUTES,
   FIRE_SPREAD_MINUTES,
+  monthlyDryness,
   validTerritoryWeather,
   type TerritoryWeatherState,
 } from "./TerritoryWildfire";
@@ -38,11 +39,18 @@ import {
  * The fire reuses the saved `territoryWeather` shape, tile ground states, damage events and map
  * art. Model limits, kept deliberately: only hills, mountains and forest burn, so a city is a
  * firebreak, and the only direct harm is the existing temporary output cut on a plant caught
- * on a burning tile. There is no pole, service line or evacuation-load modelling.
+ * on a burning tile. There is no pole, service line or evacuation-load modelling. The opening
+ * fleet is never caught (its sites are seed-placed, so exposing it would be luck, not a choice);
+ * only plants the player built are exposed, which makes siting on the fire's path the player's call.
  */
 interface AuthoredWildfireDefinition {
-  /** Regional-map tile where the fire starts. Tests pin that it burns on the shipped board. */
-  origin: HexCoordinate;
+  /**
+   * The footprint, pinned: the origin first, then each tile one spread step after the last.
+   * Saves, co-op checkpoints and the ground states all follow this list, so a change to the map's
+   * terrain or to the downwind rule cannot move or reject a fire in a run already saved.
+   * `deriveAuthoredWildfireFront` explains how it was chosen and a test keeps the two equal.
+   */
+  footprint: readonly FrontierTerritoryId[];
   /** Occurrence whose start is the ignition month. */
   outageDefinitionId: string;
   /** The event-log entry when the fire starts. It names no real fire and gives no cause. */
@@ -53,18 +61,23 @@ interface AuthoredWildfireDefinition {
 export const AUTHORED_WILDFIRES: Readonly<
   Record<number, AuthoredWildfireDefinition>
 > = {
-  // The San Gabriel relief north of downtown Los Angeles: the centre of the northern mountains.
+  // The origin is the centre of the San Gabriel relief north of downtown Los Angeles, one ring in
+  // from the board's northern edge. The wind carries the fire south-west toward the coast. Four
+  // tiles stays well inside the territory model's eight-tile cap.
   111: {
-    origin: { q: 1, r: -4 },
+    footprint: [
+      "frontier:1:-4",
+      "frontier:0:-3",
+      "frontier:-1:-2",
+      "frontier:-2:-1",
+    ],
     outageDefinitionId: "wildfire-intertie:outage",
     title: "Wildfire in the foothills",
     message:
-      "A wildfire started in the foothills as winds and dry fuel peaked. The northern intertie is down 90% at the same time.",
+      "A wildfire is burning in the foothills. Facilities you built on burning tiles lose output for about eight hours. The northern intertie is also cut by 90%.",
   },
 };
 
-/** The origin plus the tiles the wind carries it onto. Stays well inside the existing 8-tile cap. */
-export const AUTHORED_FIRE_TILES = 4;
 const MAX_FIRE_HISTORY = 3;
 /** At or above the map's parched-forest threshold (0.65). */
 const IGNITION_DRYNESS = 0.8;
@@ -96,6 +109,17 @@ export function authoredWildfireAnnouncement(
   return definition && { title: definition.title, message: definition.message };
 }
 
+/** Whether an occurrence is the outage this game's authored fire starts with. */
+export function startsAuthoredWildfire(
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+  definitionId: string,
+): boolean {
+  return (
+    authoredWildfire(game) &&
+    AUTHORED_WILDFIRES[game.scenarioId].outageDefinitionId === definitionId
+  );
+}
+
 /** Months the scenario's outage began, read from the run's recorded story receipts. */
 function ignitionMinutes(
   game: Pick<GameType, "scenarioId" | "worldEvents">,
@@ -111,6 +135,17 @@ function ignitionMinutes(
     : [];
 }
 
+/** The tiles that burn and when each ignites, from the pinned footprint. The same on every run. */
+export function authoredWildfireFront(
+  game: Pick<GameType, "scenarioId">,
+  startsMinute: number,
+): FireTile[] {
+  return AUTHORED_WILDFIRES[game.scenarioId].footprint.map((tileId, index) => ({
+    tileId,
+    ignitesMinute: startsMinute + index * FIRE_SPREAD_MINUTES,
+  }));
+}
+
 /**
  * Santa Ana winds blow offshore, from the north-east toward the south-west. A tile's score is how
  * far it lies downwind: west and south both count, with south measured in hex rows.
@@ -118,16 +153,19 @@ function ignitionMinutes(
 const downwindScore = ({ q, r }: HexCoordinate) => -(q + r / 2) + r * SQRT3_2;
 
 /**
- * The fire's footprint: from its origin, repeatedly burn the unburned fuel tile farthest downwind
- * of anything already burning. Each tile takes the usual spread time from the tile it caught
- * from, so the ordinary ground states and contact timing apply unchanged.
+ * How the pinned footprint was chosen, kept so a test can prove it still holds: from the origin,
+ * repeatedly burn the unburned fuel tile farthest downwind of anything already burning. Each tile
+ * takes the usual spread time from the tile it caught from. Nothing at run time calls this. If
+ * the shipped terrain or this rule changes, the test that compares it to the pin fails and the
+ * pin is changed on purpose, with its save consequences considered.
  */
-export function authoredWildfireFront(
+export function deriveAuthoredWildfireFront(
   game: Pick<GameType, "scenarioId" | "location" | "startingYear">,
   startsMinute: number,
-  count = AUTHORED_FIRE_TILES,
 ): FireTile[] {
-  const { origin } = AUTHORED_WILDFIRES[game.scenarioId];
+  const { footprint } = AUTHORED_WILDFIRES[game.scenarioId];
+  const origin = frontierCoordinates(footprint[0]);
+  if (!origin) return [];
   const { terrainAt } = getRegionalGeography(
     game.location,
     game.startingYear,
@@ -141,7 +179,7 @@ export function authoredWildfireFront(
     { ...origin, ignitesMinute: startsMinute },
   ];
   const taken = new Set([coordinateKey(origin)]);
-  while (burning.length < count) {
+  while (burning.length < footprint.length) {
     let next:
       (HexCoordinate & { ignitesMinute: number; score: number }) | undefined;
     for (const source of burning) {
@@ -174,30 +212,6 @@ export function authoredWildfireFront(
     }));
 }
 
-const unit = (value: number) => Math.min(1, Math.max(0, value));
-
-/**
- * Same representative-day dryness as the territory model, so forest on the map shows its dry
- * and parched ground before the fire. It is a label only; it never changes dispatch.
- */
-function dryness(game: GameType, startsMinute: number): number {
-  const readings = [3, 9, 15, 21].map((hour) =>
-    getWeather(
-      getDateFromMinute(startsMinute + hour * 60, game.startingYear),
-      game.seed,
-      0,
-      game.location.id,
-    ),
-  );
-  const warmth = Math.max(...readings.map(({ TEMP_C }) => TEMP_C));
-  const rain = readings.reduce((sum, { PRECIP_MM }) => sum + PRECIP_MM, 0) * 6;
-  return unit(
-    (game.territoryWeather?.dryness ?? 0.2) * 0.7 +
-      unit((warmth - 9) / 21) * 0.47 -
-      unit(rain / 5) * 0.54,
-  );
-}
-
 /**
  * Runs at each month rollover, after the scenario's story phases have started. The fire is a
  * story effect, so it follows `storyEffectsDisabled` (control runs and replays without authored
@@ -221,13 +235,18 @@ export function advanceAuthoredWildfire(
     ignitionMinutes(game).includes(startsMinute) &&
     !fires.some((fire) => fire.startsMinute === startsMinute)
   ) {
-    const tiles = authoredWildfireFront(game, startsMinute);
-    if (tiles.length) {
-      fires.push({ startsMinute, tiles });
-      parched = true;
-    }
+    fires.push({
+      startsMinute,
+      tiles: authoredWildfireFront(game, startsMinute),
+    });
+    parched = true;
   }
-  const weather = dryness(game, startsMinute);
+  // The map's dry and parched labels follow the territory model's representative-day dryness.
+  const { dryness: weather } = monthlyDryness(
+    game,
+    startsMinute,
+    game.territoryWeather?.dryness,
+  );
   // A fire burned, so the fuel was dry enough: forest reads parched whatever the month's rain.
   return {
     dryness: parched ? Math.max(weather, IGNITION_DRYNESS) : weather,
@@ -236,8 +255,10 @@ export function advanceAuthoredWildfire(
 }
 
 /**
- * Plants caught by the front at the tick it arrives. Same rule and damage range as the territory
- * model: occupants are resolved at arrival only, and a plant still under construction is spared.
+ * Plants the player built that the front catches at the tick it arrives. Same rule and damage
+ * range as the territory model: occupants are resolved at arrival only, and a plant still under
+ * construction is spared. The scenario's opening fleet is spared too: its sites are placed by the
+ * seed, so a loss there would be luck rather than a siting decision.
  */
 export function authoredWildfireContacts(
   game: GameType,
@@ -263,6 +284,7 @@ export function authoredWildfireContacts(
     ({ tile, operatingFacility: facility }) => {
       if (
         !facility ||
+        facility.startingAssetId ||
         !arrivals.has(tile.id) ||
         !combustibleTile(tile) ||
         facility.yearsToBuildLeft > constructionYearsElapsed
@@ -285,7 +307,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * A saved authored fire must be the one the scenario would have lit: it starts the minute the
- * outage began and covers exactly the authored footprint. Nothing else is accepted, so a save
+ * outage began and covers exactly the pinned footprint. Nothing else is accepted, so a save
  * or co-op checkpoint cannot invent a fire or move one.
  */
 export function validAuthoredTerritoryWeather(

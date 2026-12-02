@@ -5,6 +5,7 @@ import type {
   GameType,
   MapFocusTarget,
 } from "./Types";
+import { startsAuthoredWildfire } from "./helpers/AuthoredWildfire";
 import { storyOutputMultiplier } from "./helpers/Story";
 import { navigate } from "./reducers/Card";
 import { setMapFocus, snackbarClose, snackbarOpen } from "./reducers/UI";
@@ -74,7 +75,7 @@ function weatherMapFocus(
 
   // A scenario's authored fire is the map's picture of its outage: show where it started.
   const fire = occurrences.some(({ definitionId }) =>
-    definitionId.startsWith("wildfire-intertie:"),
+    startsAuthoredWildfire(game, definitionId),
   )
     ? game.territoryWeather?.fires.findLast(
         ({ startsMinute }) =>

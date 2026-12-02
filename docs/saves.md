@@ -121,7 +121,12 @@ outside Across the Valley and its tutorials uses. Land the layout already wires 
 home city stays derived from the fleet, so older runs need no receipts and keep every
 facility, price and balance. Current saves validate each receipt's tile, hookup price,
 distance and construction lead time, and reject receipts in Valley, tutorial and co-op
-runs.
+runs. Every Wildfire Emergency (scenario 111) run now also carries `territoryWeather`
+from its first month, holding the dry-ground reading and, once the outage begins, the
+authored fire. Builds that predate the connect-tiles work report such a save as newer than
+they understand, and the schema 32 tag already covers that, so there is no further
+migration. A run saved before the fire existed gains the reading at its next monthly check,
+and one already past the outage never gets a fire.
 
 Recognized published schema 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26 and 27 co-op identities
 have ordered transitions that preserve the run's original scoring provenance.

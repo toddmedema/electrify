@@ -1,18 +1,21 @@
-import { getRegionalGeography, hexRadius } from "../data/RegionalGeography";
+import * as RegionalGeography from "../data/RegionalGeography";
 import { SCENARIOS } from "../data/Scenarios";
+import { frontierCoordinates } from "../data/Territories";
 import { createGame } from "../testing/Simulator";
-import type { DifficultyType } from "../Types";
+import type { GameType } from "../Types";
 import {
-  AUTHORED_FIRE_TILES,
   AUTHORED_WILDFIRES,
   authoredWildfire,
   authoredWildfireFront,
+  deriveAuthoredWildfireFront,
+  startsAuthoredWildfire,
   validGameTerritoryWeather,
 } from "./AuthoredWildfire";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { FIRE_SPREAD_MINUTES, combustibleTile } from "./TerritoryWildfire";
 
 const IGNITES = 36 * MINUTES_PER_MONTH;
+const { getRegionalGeography, hexRadius } = RegionalGeography;
 // North to south-west: the San Gabriel relief toward the coast.
 const FOOTPRINT = [
   "frontier:1:-4",
@@ -28,7 +31,7 @@ const coordinates = (id: string) => {
 
 it("starts on combustible relief inside Los Angeles's regional map", () => {
   const game = createGame({ scenarioId: 111, seed: 1 });
-  const { origin } = AUTHORED_WILDFIRES[111];
+  const origin = frontierCoordinates(AUTHORED_WILDFIRES[111].footprint[0])!;
   const { terrainAt } = getRegionalGeography(
     game.location,
     game.startingYear,
@@ -38,7 +41,8 @@ it("starts on combustible relief inside Los Angeles's regional map", () => {
   expect(origin).toEqual({ q: 1, r: -4 });
   expect(combustibleTile({ terrain: terrainAt(origin) })).toBe(true);
   expect(terrainAt(origin)).toBe("mountain");
-  // The northern San Gabriel side, well inside the board the camera frames.
+  // The centre of the northern relief: one ring in from the board's northern edge (row -5),
+  // well inside the board the camera frames.
   expect(origin.r).toBeLessThanOrEqual(-3);
   expect(hexRadius(origin)).toBeLessThanOrEqual(4);
 });
@@ -52,7 +56,7 @@ it("burns three to four combustible tiles, each downwind of the last", () => {
   );
   const front = authoredWildfireFront(game, IGNITES);
   expect(front.map(({ tileId }) => tileId)).toEqual(FOOTPRINT);
-  expect(front.length).toBe(AUTHORED_FIRE_TILES);
+  expect(front.length).toBe(4);
   expect(front.length).toBeGreaterThanOrEqual(3);
   front.forEach(({ tileId, ignitesMinute }, index) => {
     expect(combustibleTile({ terrain: terrainAt(coordinates(tileId)) })).toBe(
@@ -73,20 +77,81 @@ it("burns three to four combustible tiles, each downwind of the last", () => {
   });
 });
 
-it.each([
-  ["Intern", 12345],
-  ["Employee", 1],
-  ["CEO", 7],
-  ["VP", 99],
-] as [DifficultyType, number][])(
-  "is the same fire on %s with seed %i",
-  (difficulty, seed) => {
-    const game = createGame({ scenarioId: 111, difficulty, seed });
-    expect(authoredWildfireFront(game, IGNITES)).toEqual(
-      authoredWildfireFront(createGame({ scenarioId: 111, seed: 4 }), IGNITES),
+it("pins the footprint that the downwind rule derives from the shipped map", () => {
+  // A terrain or spread-rule tweak that moves the fire fails here, loudly, rather than making
+  // saves from runs already past the outage unreadable.
+  const game = createGame({ scenarioId: 111, seed: 1 });
+  expect(AUTHORED_WILDFIRES[111].footprint).toEqual(FOOTPRINT);
+  expect(deriveAuthoredWildfireFront(game, IGNITES)).toEqual(
+    authoredWildfireFront(game, IGNITES),
+  );
+});
+
+it("accepts a saved fire against the pin whatever the terrain would derive today", () => {
+  const start = createGame({ scenarioId: 111, seed: 1 });
+  const game: GameType = {
+    ...start,
+    date: { ...start.date, minute: IGNITES },
+    worldEvents: {
+      active: [],
+      checkedKeys: [],
+      occurrences: [
+        {
+          key: "story:111:wildfire-intertie:outage",
+          definitionId: "wildfire-intertie:outage",
+          startsMinute: IGNITES,
+          endsMinute: IGNITES + 1,
+          attributes: {},
+          effects: {},
+        },
+      ],
+    } as unknown as GameType["worldEvents"],
+  };
+  const fire = (tileIds: string[]) => ({
+    dryness: 0.9,
+    fires: [
+      {
+        startsMinute: IGNITES,
+        tiles: tileIds.map((tileId, index) => ({
+          tileId,
+          ignitesMinute: IGNITES + index * FIRE_SPREAD_MINUTES,
+        })),
+      },
+    ],
+  });
+  expect(validGameTerritoryWeather(fire(FOOTPRINT), game)).toBe(true);
+  // Terrain that would pick a different footprint changes nothing that runs or validates.
+  const terrain = jest
+    .spyOn(RegionalGeography, "getRegionalGeography")
+    .mockReturnValue({ terrainAt: () => "ocean" } as never);
+  try {
+    expect(deriveAuthoredWildfireFront(game, IGNITES)).not.toEqual(
+      authoredWildfireFront(game, IGNITES),
     );
-  },
-);
+    expect(validGameTerritoryWeather(fire(FOOTPRINT), game)).toBe(true);
+    expect(validGameTerritoryWeather(fire(FOOTPRINT.slice(1)), game)).toBe(
+      false,
+    );
+  } finally {
+    terrain.mockRestore();
+  }
+});
+
+it("starts the toast's fire focus only from the official scenario's outage", () => {
+  const official = { scenarioId: 111, customScenario: undefined };
+  expect(startsAuthoredWildfire(official, "wildfire-intertie:outage")).toBe(
+    true,
+  );
+  expect(startsAuthoredWildfire(official, "wildfire-intertie:restored")).toBe(
+    false,
+  );
+  expect(
+    startsAuthoredWildfire(
+      { scenarioId: 116, customScenario: undefined },
+      "wildfire-intertie:outage",
+    ),
+  ).toBe(false);
+});
 
 it("belongs to the official Wildfire Emergency mission alone", () => {
   expect(Object.keys(AUTHORED_WILDFIRES)).toEqual(["111"]);
