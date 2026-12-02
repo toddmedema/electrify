@@ -6,8 +6,9 @@
 #
 # How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (failing checks
 # with nothing still running, merge conflicts, unresolved CodeRabbit threads) -> if the digest is empty or
-# identical to one already sent, nothing happens and nothing is billed -> otherwise the digest is posted as a
-# message to the existing session. It never creates sessions, so there are no duplicate agents.
+# every entry in it was already sent, nothing happens and nothing is billed -> otherwise the whole digest,
+# with new entries marked, is posted as a message to the existing session. It never creates sessions, so
+# there are no duplicate agents.
 #
 # Test the connection once after installing: Actions > Wake repair agent > Run workflow > tick "ping".
 #
@@ -54,23 +55,44 @@ env:
   INCLUDE_DRAFTS: "false"
   BOT_LOGIN: '^coderabbitai(\[bot\])?$' # author of the review threads to count
   BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
+  BOT_CHECK_WAIT_S: "1200" # a CodeRabbit check running longer than this is treated as stuck, not reviewing
+  SELF_CHECK: "^wake-repair-agent$" # this job's own check run, which may sit on a PR head while it runs
 
 jobs:
   wake:
+    # Must match SELF_CHECK above.
+    name: wake-repair-agent
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # A cancelled CI run was superseded by a newer one that will report on its own.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
+    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
+    # the digest, so their events skip the job instead of spending eight minutes settling.
+    if: >-
+      (github.event_name != 'workflow_run'
+        || (github.event.workflow_run.conclusion != 'cancelled'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
+      && (github.event_name != 'pull_request_target'
+        || github.event.pull_request.head.repo.full_name == github.repository)
     steps:
       - name: Debounce
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         run: sleep 30
+
+      # The most recent record of digest entries already sent, so an unchanged PR never wakes the agent
+      # twice, even when other PRs come and go from the digest.
+      - name: Restore the sent record
+        if: github.event.inputs.ping != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .agent-wake
+          key: agent-wake-seen-${{ github.run_id }}
+          restore-keys: agent-wake-seen-
 
       - name: Build digest
         id: digest
         env:
           GH_TOKEN: ${{ github.token }}
           PING: ${{ github.event.inputs.ping }}
+          FORCE: ${{ github.event.inputs.force }}
         run: |
           set -euo pipefail
 
@@ -89,15 +111,15 @@ jobs:
           read -r -d '' QUERY <<'GQL' || true
           query($owner: String!, $repo: String!) {
             repository(owner: $owner, name: $repo) {
-              pullRequests(states: OPEN, first: 50) {
+              pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
                 nodes {
                   number isDraft isCrossRepository headRefOid mergeable
                   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
                     __typename
-                    ... on CheckRun { name status conclusion }
+                    ... on CheckRun { name status conclusion startedAt }
                     ... on StatusContext { context state }
                   } } } } } }
-                  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
+                  reviewThreads(last: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
                 }
               }
             }
@@ -107,6 +129,9 @@ jobs:
           read -r -d '' RECORDS <<'JQ' || true
           def lbl: (.name // .context // "");
           def is_bot: (lbl | test($bot_check; "i"));
+          def is_self: (lbl | test($self_check));
+          def recent: ((.startedAt // null) as $s
+              | $s == null or (now - (try ($s | fromdateiso8601) catch 0)) < ($bot_wait | tonumber));
           def running: select(
               ((.__typename == "CheckRun") and (.status != "COMPLETED"))
               or ((.__typename == "StatusContext") and (.state == "PENDING" or .state == "EXPECTED")));
@@ -119,13 +144,14 @@ jobs:
           | map(select(($drafts == "true") or (.isDraft | not)))
           | map(
               (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $ctx
-              | ($ctx | map(select(is_bot | not))) as $ci
+              | ($ctx | map(select((is_bot or is_self) | not))) as $ci
               | {
                   pr: .number,
                   sha: .headRefOid[0:7],
                   running: ($ci | map(running) | length),
-                  reviewing: ($ctx | map(select(is_bot) | running) | length),
-                  failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]) | unique),
+                  reviewing: ($ctx | map(select(is_bot) | running | select(recent)) | length),
+                  failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]
+                                     | if length == 0 then "(unnamed check)" else . end) | unique),
                   conflict: (.mergeable == "CONFLICTING"),
                   unknown: (.mergeable == "UNKNOWN"),
                   threads: (.reviewThreads.nodes
@@ -140,6 +166,7 @@ jobs:
           for i in $(seq 1 16); do
             gh api graphql -f query="$QUERY" -f owner="$owner" -f repo="$repo" > "$RUNNER_TEMP/raw.json"
             jq -c --arg drafts "$INCLUDE_DRAFTS" --arg bot_login "$BOT_LOGIN" --arg bot_check "$BOT_CHECK" \
+              --arg bot_wait "$BOT_CHECK_WAIT_S" --arg self_check "$SELF_CHECK" \
               "$RECORDS" "$RUNNER_TEMP/raw.json" > "$RUNNER_TEMP/records.json"
             settling=$(jq 'any(.[]; .running == 0 and (.unknown or .reviewing > 0))' "$RUNNER_TEMP/records.json")
             [ "$settling" = "false" ] && break
@@ -156,16 +183,41 @@ jobs:
             exit 0
           fi
 
-          hash=$(jq -c 'map({pr, sha, failed, conflict, threads})' "$RUNNER_TEMP/actionable.json" | sha256sum | cut -c1-20)
+          # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
+          # changed thread count is news; the same PR in the same state is not.
+          seen="$RUNNER_TEMP/seen-before.json"
+          if [ -s .agent-wake/seen.json ] && jq -e 'type == "array"' .agent-wake/seen.json > /dev/null 2>&1; then
+            cp .agent-wake/seen.json "$seen"
+          else
+            echo '[]' > "$seen"
+          fi
+          jq -c --slurpfile seen "$seen" --arg force "${FORCE:-}" '
+            map(({pr, sha, failed, conflict, threads} | tojson) as $k
+                | . + {key: $k, new: ($force == "true" or (any($seen[0][]; . == $k) | not))})
+          ' "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/items.json"
+
+          if [ "$(jq 'any(.[]; .new)' "$RUNNER_TEMP/items.json")" != "true" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            echo "Every PR in the digest was already sent in this state. Nothing sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Remember the newest 500 keys; older ones belong to heads that have long since moved on.
+          mkdir -p "$RUNNER_TEMP/agent-wake"
+          jq -c --slurpfile seen "$seen" '
+            reduce (map(.key)[]) as $k ($seen[0]; if any(.[]; . == $k) then . else . + [$k] end) | .[-500:]
+          ' "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/agent-wake/seen.json"
+
+          hash=$(jq -c 'map(.key)' "$RUNNER_TEMP/items.json" | sha256sum | cut -c1-20)
 
           jq -r --arg repo "$GITHUB_REPOSITORY" --arg ev "$GITHUB_EVENT_NAME" '
-            "WAKE (GitHub " + $ev + "): open PRs in " + $repo + " that need work. Handle only these, per your standing instructions.\n"
-            + (map("- #\(.pr) head \(.sha): " + ([
+            "WAKE (GitHub " + $ev + "): open PRs in " + $repo + " that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.\n"
+            + (map("- #\(.pr) head \(.sha)" + (if .new then " [new]" else "" end) + ": " + ([
                 (if (.failed | length) > 0 then "failing checks: " + (.failed | join("; ")) else empty end),
                 (if .conflict then "merge conflict with base" else empty end),
                 (if .threads > 0 then "\(.threads) unresolved CodeRabbit thread(s)" else empty end)
               ] | join(" | "))) | join("\n"))
-          ' "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/message.txt"
+          ' "$RUNNER_TEMP/items.json" > "$RUNNER_TEMP/message.txt"
 
           jq -n --rawfile text "$RUNNER_TEMP/message.txt" '
             {events: [{type: "agent.session.input.message",
@@ -176,19 +228,9 @@ jobs:
           echo "send=true" >> "$GITHUB_OUTPUT"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
-      # The cache key is the record of what was already sent, so an unchanged state never wakes the agent twice.
-      - name: Already sent?
-        id: seen
-        if: steps.digest.outputs.send == 'true' && github.event.inputs.force != 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: .agent-wake
-          key: agent-wake-${{ steps.digest.outputs.hash }}
-          lookup-only: true
-
       - name: Wake the agent
         id: wake
-        if: steps.digest.outputs.send == 'true' && steps.seen.outputs.cache-hit != 'true'
+        if: steps.digest.outputs.send == 'true'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           HASH: ${{ steps.digest.outputs.hash }}
@@ -211,12 +253,12 @@ jobs:
           echo "Woke the agent (HTTP $code)." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Record the digest as sent
-        if: steps.wake.outcome == 'success'
-        run: mkdir -p .agent-wake && echo "$GITHUB_RUN_ID" > .agent-wake/sent
+        if: steps.wake.outcome == 'success' && github.event.inputs.ping != 'true'
+        run: mkdir -p .agent-wake && cp "$RUNNER_TEMP/agent-wake/seen.json" .agent-wake/seen.json
 
-      - name: Save the dedupe marker
-        if: steps.wake.outcome == 'success'
+      - name: Save the sent record
+        if: steps.wake.outcome == 'success' && github.event.inputs.ping != 'true'
         uses: actions/cache/save@v6
         with:
           path: .agent-wake
-          key: agent-wake-${{ steps.digest.outputs.hash }}
+          key: agent-wake-seen-${{ github.run_id }}-${{ github.run_attempt }}
