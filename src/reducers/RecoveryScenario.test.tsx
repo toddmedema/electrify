@@ -20,7 +20,7 @@ it.each([
   [scenarioId, true],
   [100, false],
 ] as const)(
-  "describes the actual customer consequences of blackouts in scenario %i",
+  "states the shortfall, and notes score impact only where blackouts reduce score in scenario %i",
   (id, retainsCustomers) => {
     jest.useFakeTimers();
     try {
@@ -33,8 +33,8 @@ it.each([
       jest.runOnlyPendingTimers();
       expect(getStore().getState().ui.snackbar.message).toContain("Blackout:");
       const message = getStore().getState().ui.snackbar.message;
-      expect(message.includes("Customers leave while it lasts.")).toBe(
-        !retainsCustomers,
+      expect(message).toMatch(
+        /^Blackout: \d+(?:\.\d+)?(?:kW|MW|GW) short\.( Blackouts reduce your score\.)?$/,
       );
       expect(message.includes("Blackouts reduce your score.")).toBe(
         retainsCustomers,

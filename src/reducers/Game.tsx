@@ -4844,7 +4844,7 @@ export function* tickStatePhases(
         state.customScenario,
       )?.retainCustomersDuringShortages;
       const message = inBlackout
-        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short. ${retainsCustomers ? "Blackouts reduce your score." : "Customers leave while it lasts."} Build more supply, or resume a paused plant.`
+        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
