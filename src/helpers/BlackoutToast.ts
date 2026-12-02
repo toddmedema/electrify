@@ -1,7 +1,6 @@
 /** Shared so the blackout toast and its all-clear can recognize and replace each other. */
 export const BLACKOUT_TOAST_PREFIX = "Blackout:";
-export const BLACKOUT_OVER_TOAST =
-  "Blackout over. Supply is meeting demand again.";
+export const BLACKOUT_OVER_TOAST = "Blackout over.";
 
 export function isBlackoutToast(message: string): boolean {
   return (

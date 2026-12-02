@@ -252,7 +252,6 @@ export default function AcquisitionReviewDialog({
                           concept: "money",
                           label: "Transaction fee",
                           value: formatPurchasePrice(offer.fee),
-                          detail: "Paid in cash with either option",
                         },
                         {
                           concept: "finances",
@@ -270,7 +269,6 @@ export default function AcquisitionReviewDialog({
                           concept: "money",
                           label: "Added utility operations",
                           value: `${formatMoneyConcise(offer.networkOMPerMonth)}/mo`,
-                          detail: "At today’s costs",
                         },
                       ]
                 }
