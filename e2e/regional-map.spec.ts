@@ -78,9 +78,8 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await cityDetails.getByRole("heading").press("Escape");
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toHaveAttribute("aria-pressed", "false");
-  await expect(
-    stacked ? city : map.getByRole("button", { name: "Map layers" }),
-  ).toBeFocused();
+  // Escape returns to the map's entry control, the same one the Valley uses.
+  await expect(stacked ? city : rapid).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
     const plant = map.locator("[data-map-facility]").first();

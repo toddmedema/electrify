@@ -205,6 +205,10 @@ function layoutFor(
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
+  // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
+  // the purchase would sit under water, and a saved receipt on a lake is refused.
+  const unbought = (cell: HexCoordinate) =>
+    available(cell) && !bought.has(tileId(cell));
 
   const addRing = () => {
     radius++;
@@ -274,7 +278,7 @@ function layoutFor(
       nearby && distance(nearby, position) <= 2
         ? nearby
         : {
-            ...firstSite(spareLand(), 1, available, position)!,
+            ...firstSite(spareLand(unbought), 1, unbought, position)!,
             terrain: "lake" as const,
           };
     const id = tileId(cell);
@@ -307,9 +311,9 @@ function layoutFor(
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
-        spareLand(),
+        spareLand(unbought),
         facility.id,
-        available,
+        unbought,
         offshore ? offshoreSite : undefined,
       )!;
       cell = {
@@ -327,9 +331,9 @@ function layoutFor(
   for (const dam of remainingNamedDams(game, facilities)) {
     if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
     const spare = firstSite(
-      spareLand(),
+      spareLand(unbought),
       1,
-      available,
+      unbought,
       plotNear(game.location, dam.lat, dam.lon),
     )!;
     const reservoir = { ...spare, terrain: "lake" as const };

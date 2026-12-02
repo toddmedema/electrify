@@ -1,4 +1,5 @@
 import { createNextState } from "@reduxjs/toolkit";
+import { getRegionalGeography } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { getBuildFacilityQuote } from "../data/Facilities";
@@ -254,6 +255,41 @@ describe("connecting tiles in every scenario", () => {
       views.filter(({ buildSite }) => buildSite).length,
     ).toBeGreaterThanOrEqual(2);
     expect(views.every(({ connection }) => !connection)).toBe(true);
+  });
+
+  it("never draws an illustrative reservoir over land the company has connected", () => {
+    const game = createGame({ scenarioId: 111, seed: 4 });
+    const { terrainAt } = getRegionalGeography(
+      game.location,
+      game.startingYear,
+      game.scenarioId,
+    );
+    const drawn = (state: GameType) =>
+      regionalMapViews(state).filter(
+        ({ tile }) => tile.terrain === "lake" && terrainAt(tile) !== "lake",
+      );
+    const reservoirs = drawn(game);
+    expect(reservoirs.length).toBeGreaterThan(0);
+    const { tile } = reservoirs[0];
+    const connected: GameType = {
+      ...game,
+      regionalConnections: [
+        {
+          tileId: tile.id as `frontier:${number}:${number}`,
+          minute: 0,
+          price: 1,
+          connectionDistance: 1,
+          connectionMinute: 0,
+        },
+      ],
+    };
+    const view = regionalMapViews(connected).find(
+      ({ tile: other }) => other.id === tile.id,
+    )!;
+    // A saved receipt on a lake is refused, so the board keeps the land and draws elsewhere.
+    expect(view.tile.terrain).toBe(terrainAt(tile));
+    expect(view.owned).toBe(true);
+    expect(drawn(connected).length).toBe(reservoirs.length);
   });
 
   it("does not offer regional connections in co-op, where claims own the board", () => {

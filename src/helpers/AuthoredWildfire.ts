@@ -39,9 +39,9 @@ import {
  * The fire reuses the saved `territoryWeather` shape, tile ground states, damage events and map
  * art. Model limits, kept deliberately: only hills, mountains and forest burn, so a city is a
  * firebreak, and the only direct harm is the existing temporary output cut on a plant caught
- * on a burning tile. There is no pole, service line or evacuation-load modelling. The opening
- * fleet is never caught (its sites are seed-placed, so exposing it would be luck, not a choice);
- * only plants the player built are exposed, which makes siting on the fire's path the player's call.
+ * on a burning tile. There is no pole, service line or evacuation-load modelling. Only a plant
+ * the player sited on a burning tile is caught. The opening fleet and any plant built without
+ * choosing a tile have seed-placed positions, so exposing them would be luck, not a decision.
  */
 interface AuthoredWildfireDefinition {
   /**
@@ -255,10 +255,11 @@ export function advanceAuthoredWildfire(
 }
 
 /**
- * Plants the player built that the front catches at the tick it arrives. Same rule and damage
+ * Plants the player sited that the front catches at the tick it arrives. Same rule and damage
  * range as the territory model: occupants are resolved at arrival only, and a plant still under
- * construction is spared. The scenario's opening fleet is spared too: its sites are placed by the
- * seed, so a loss there would be luck rather than a siting decision.
+ * construction is spared. A plant is exposed only on the tile the player chose for it. The
+ * scenario's opening fleet and a plant built without choosing a tile are placed by the seed, so a
+ * loss there would be luck rather than a siting decision.
  */
 export function authoredWildfireContacts(
   game: GameType,
@@ -285,6 +286,7 @@ export function authoredWildfireContacts(
       if (
         !facility ||
         facility.startingAssetId ||
+        facility.tileId !== tile.id ||
         !arrivals.has(tile.id) ||
         !combustibleTile(tile) ||
         facility.yearsToBuildLeft > constructionYearsElapsed

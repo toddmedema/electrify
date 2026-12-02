@@ -402,3 +402,38 @@ it("lights one fire per run and lets it fade, whatever the hazard setting", () =
   expect(game.territoryWeather!.fires).toEqual([]);
   expect(authoredWildfireFront(game, IGNITES)).toHaveLength(4);
 });
+
+it("never cuts a plant built without choosing a tile, even where the seed places it on the fire", () => {
+  // Last in the file because its seed differs from the shared runs above: the dated land-price
+  // checks read a process-wide inflation cache that follows whichever run priced last.
+  // Seed 6 seats a 20 MW solar plant that the build form places without a tile on the fire's
+  // second tile. Nothing the player chose put it there, so the fire leaves it alone.
+  const seeded = createNextState(
+    createGame({ scenarioId: 111, difficulty: "Intern", seed: 6 }),
+    (draft) => {
+      currentTick(draft)!.cash = 1e12;
+    },
+  );
+  const facility = getBuildFacilityQuote(seeded, {
+    name: "Solar",
+    peakW: 20e6,
+  })!;
+  const game = playTo(
+    cloneDeep(gameReducer(seeded, buildFacility({ facility, financed: true }))),
+    36,
+  );
+  const placed = regionalMapViews(game).find(
+    ({ operatingFacility }) =>
+      operatingFacility && !operatingFacility.startingAssetId,
+  )!;
+  expect(placed.operatingFacility!.tileId).toBeUndefined();
+  expect(FOOTPRINT).toContain(placed.tile.id);
+  // The front reaches the plant's tile and burns it for four hours.
+  ticks(
+    game,
+    (FIRE_SPREAD_MINUTES * FOOTPRINT.indexOf(placed.tile.id)) / TICK_MINUTES,
+  );
+  expect(view(game, placed.tile.id).disaster?.ground).toBe("burning");
+  expect(damageEvents(game)).toEqual([]);
+  expect(facilityHazardStatus(game, placed.operatingFacility!)).toBeUndefined();
+});

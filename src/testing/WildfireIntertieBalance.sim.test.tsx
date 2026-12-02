@@ -103,12 +103,13 @@ it.each(["Intern", "CEO"] as const)(
   },
 );
 
-// Seeds where the plant a player builds without choosing a tile lands on the fire's path. A
-// solar plant is the plan the cut can hurt (a gas plan covers the gap either way): it loses
-// output for eight hours on the first day, the measured shortage grows by under 6% over the two
-// outage months, and preparing still beats neglecting.
+// A plant built without choosing a tile is placed by the seed, exactly like the opening fleet.
+// On these seeds that position is on the fire's path, and a solar plant (the plan a cut could
+// hurt) is exactly as productive as with the fire's damage switched off: nothing the player did
+// put it there. Preparing still beats neglecting. A plant the player sites on a burning tile is
+// cut, and `reducers/AuthoredWildfire.test.ts` covers that case.
 it.each(["Intern", "CEO"] as const)(
-  "a plant the player built that the map fire catches costs output but never the run on %s",
+  "a plant built without choosing a tile is never cut by the map fire on %s",
   (difficulty) => {
     for (const seed of [6, 11, 20]) {
       const neglected = play(difficulty, seed);
@@ -120,12 +121,7 @@ it.each(["Intern", "CEO"] as const)(
         expectNoViolations(result);
         expect(result.outcome).toBe("completed");
       }
-      expect(outageShortage(prepared)).toBeGreaterThan(
-        outageShortage(undamaged),
-      );
-      expect(outageShortage(prepared)).toBeLessThan(
-        outageShortage(undamaged) * 1.06,
-      );
+      expect(outageShortage(prepared)).toBe(outageShortage(undamaged));
       expect(outageShortage(prepared)).toBeLessThan(outageShortage(neglected));
     }
   },
