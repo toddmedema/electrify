@@ -30,6 +30,7 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { cos } from "./Libm";
+import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
   territoryTilePowerLimit,
   tileFitsFacility,
@@ -237,17 +238,13 @@ function boardFor(
     cells
       .filter(
         (cell) =>
-          !wet(cell.terrain) &&
+          // Conventional geothermal sits on relief; a plain gets no named site.
+          terrainSuitsTechnology(cell.terrain, { fuel: "Geothermal" }) &&
           !used.has(cell.id) &&
           !namedHydro.has(cell.id) &&
           homes.every((home) => distance(home, cell) > 1),
       )
-      .sort(
-        (a, b) =>
-          Number(b.terrain === "mountain" || b.terrain === "hills") -
-            Number(a.terrain === "mountain" || a.terrain === "hills") ||
-          rank(a) - rank(b),
-      )
+      .sort((a, b) => rank(a) - rank(b))
       .slice(0, geothermal * seatCount)
       .forEach((cell) => {
         byId.set(cell.id, {

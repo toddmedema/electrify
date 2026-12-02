@@ -1,0 +1,84 @@
+import { createNextState } from "@reduxjs/toolkit";
+import { currentTick } from "./helpers/GameSelectors";
+import { regionalConnectionQuotes } from "./helpers/RegionalConnections";
+import { regionalMapViews } from "./helpers/RegionalMap";
+import gameReducer, { tickState } from "./reducers/Game";
+import { acquireTile } from "./reducers/GameActions";
+import { parseSave, serializeSave } from "./SaveGame";
+import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
+import { createGame } from "./testing/Simulator";
+import type { GameType } from "./Types";
+
+const raw = (game: GameType) =>
+  JSON.parse(JSON.stringify(serializeSave(game))) as ReturnType<
+    typeof serializeSave
+  > & { game: Record<string, unknown> };
+
+/** Los Angeles, a regional map, with one connection already under construction. */
+const connected = () => {
+  const opening = createNextState(
+    createGame({ scenarioId: 111, seed: 4 }),
+    (draft) => {
+      currentTick(draft)!.cash = 1e12;
+    },
+  );
+  const quote = [...regionalConnectionQuotes(opening).values()][0];
+  return gameReducer(
+    opening,
+    acquireTile({ tileId: quote.tileId, quoteKey: quote.quoteKey }),
+  );
+};
+
+it("loads a schema 31 regional save with its fleet, cash and wired land unchanged", () => {
+  const game = createGame({ scenarioId: 111, seed: 4 });
+  const old = raw(game);
+  old.schemaVersion = 31;
+  const parsed = parseSave(old);
+  expect(parsed).not.toBeNull();
+  expect(parsed!.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+  expect(parsed!.game.facilities).toEqual(old.game.facilities);
+  expect(currentTick(parsed!.game)!.cash).toBe(currentTick(game)!.cash);
+  expect(parsed!.game.regionalConnections).toBeUndefined();
+  // Ownership comes from the fleet, so the same tiles are company property as before.
+  const owned = (state: GameType) =>
+    regionalMapViews(state)
+      .filter(({ owned }) => owned)
+      .map(({ tile }) => tile.id);
+  expect(owned(parsed!.game)).toEqual(owned(game));
+  expect(parseSave(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+});
+
+it("keeps purchased connections through a current-schema round trip and resumed play", () => {
+  const game = connected();
+  const parsed = parseSave(raw(game));
+  expect(parsed).not.toBeNull();
+  expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
+  const again = parseSave(raw(parsed!.game))!;
+  expect(again.game).toEqual(parsed!.game);
+  const a = parsed!.game;
+  const b = again.game;
+  for (let step = 0; step < 5; step++) {
+    tickState(a);
+    tickState(b);
+  }
+  expect(JSON.stringify(b)).toEqual(JSON.stringify(a));
+  expect(a.regionalConnections).toEqual(game.regionalConnections);
+});
+
+it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
+  const game = connected();
+  const edited = raw(game);
+  (edited.game.regionalConnections as { price: number }[])[0].price = 1;
+  expect(parseSave(edited)).toBeNull();
+
+  const valley = raw(createGame({ scenarioId: 116, seed: 4 }));
+  valley.game.regionalConnections = raw(game).game.regionalConnections;
+  expect(parseSave(valley)).toBeNull();
+
+  expect(
+    parseSave({ ...raw(game), schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
+  ).toBeNull();
+  const wrongShape = raw(game);
+  Object.assign(wrongShape.game, { regionalConnections: {} });
+  expect(parseSave(wrongShape)).toBeNull();
+});

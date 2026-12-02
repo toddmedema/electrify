@@ -29,6 +29,7 @@ import {
 import { isTutorialMapGame, isUtilityExpansionGame } from "./ExpansionContext";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
+import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
   pendingTileConnections,
   tileConnectionDuration,
@@ -98,12 +99,20 @@ export function isGeneralBuildingLand(tile: TerritoryTileDefinition): boolean {
     tile.siteKind !== "geothermal"
   );
 }
-/** Catalogue compatibility ignores selected size, ownership, occupancy and affordability. */
+/**
+ * Catalogue compatibility ignores selected size, ownership, occupancy and affordability.
+ * `retained` is for a plant already standing on the tile: earlier versions let Pumped Hydro use
+ * any ordinary land, and such a plant keeps its tile. A new build never passes it.
+ */
 export function tileSupportsFacilityTechnology(
   tile: TerritoryTileDefinition,
   facility: SiteTechnology,
+  retained = false,
 ): boolean {
   if (tile.city) return false;
+  // The physical resource comes first: a named or general site label never overrides terrain.
+  if (!retained && !terrainSuitsTechnology(tile.terrain, facility))
+    return false;
   if (tile.terrain === "ocean")
     return (
       !isStorage(facility) &&
@@ -147,6 +156,7 @@ export function tileFitsFacility(
   tile: TerritoryTileDefinition,
   facility: SiteTechnology & Pick<FacilityShoppingType, "peakW">,
   allowHistoricalSize = false,
+  retained = allowHistoricalSize,
 ): boolean {
   return (
     Number.isFinite(facility.peakW) &&
@@ -155,7 +165,7 @@ export function tileFitsFacility(
       (Number.isFinite(facility.peakWh) && facility.peakWh > 0)) &&
     (allowHistoricalSize ||
       facility.peakW <= territoryTilePowerLimit(tile, facility)) &&
-    (tileSupportsFacilityTechnology(tile, facility) ||
+    (tileSupportsFacilityTechnology(tile, facility, retained) ||
       // Older legal EGS plants used the named geothermal sites. Preserve those placements only.
       (allowHistoricalSize && isRetainedEnhancedGeothermalSite(tile, facility)))
   );

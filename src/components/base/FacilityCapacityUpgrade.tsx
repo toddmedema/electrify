@@ -110,7 +110,7 @@ export default function FacilityCapacityUpgrade({
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
     : hasTerritoryNetwork(game) &&
-        (!tile || !tileSupportsFacilityTechnology(tile, facility))
+        (!tile || !tileSupportsFacilityTechnology(tile, facility, true))
       ? "This plant has no expandable building tile."
       : physicalMaximum <= size
         ? "This capacity exceeds the technology or site limit."
