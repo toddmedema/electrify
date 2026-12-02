@@ -1,0 +1,222 @@
+# Wakes the electrify repair agent (one durable OpenAI Agents session) when a PR needs work.
+#
+# Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
+# repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions). Optional repository
+# variable AGENT_SESSION_ID overrides the session id below if you ever replace the session.
+#
+# How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (failing checks
+# with nothing still running, merge conflicts, unresolved CodeRabbit threads) -> if the digest is empty or
+# identical to one already sent, nothing happens and nothing is billed -> otherwise the digest is posted as a
+# message to the existing session. It never creates sessions, so there are no duplicate agents.
+#
+# Test the connection once after installing: Actions > Wake repair agent > Run workflow > tick "ping".
+#
+# Safety: every trigger below runs the workflow as defined on the default branch, and the job never checks
+# out or executes PR code. The digest holds numbers, short SHAs, booleans and check names reduced to a
+# safe character set; no PR titles, branch names or comment text.
+
+name: Wake repair agent
+
+on:
+  workflow_run:
+    workflows: ["Test Code"]
+    types: [completed]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 */2 * * *" # safety net for anything an event missed; costs nothing when there is no work
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Send the digest even if an identical one was already sent"
+        type: boolean
+        default: false
+      ping:
+        description: "Connection test only: send a harmless message instead of a digest"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+# One run at a time, at most one waiting: a burst of events collapses into a single digest.
+concurrency:
+  group: wake-repair-agent
+  cancel-in-progress: false
+
+env:
+  SESSION_ID: ${{ vars.AGENT_SESSION_ID || 'sess_0d94d3db77b00bf3806b0f67d2ede0819a8d48b3e4746f6f42' }}
+  INCLUDE_DRAFTS: "false"
+  BOT_LOGIN: '^coderabbitai(\[bot\])?$' # author of the review threads to count
+  BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A cancelled CI run was superseded by a newer one that will report on its own.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
+    steps:
+      - name: Debounce
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        run: sleep 30
+
+      - name: Build digest
+        id: digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PING: ${{ github.event.inputs.ping }}
+        run: |
+          set -euo pipefail
+
+          if [ "${PING:-}" = "true" ]; then
+            jq -n '{events: [{type: "agent.session.input.message", input: [{role: "user", content: [{type: "input_text",
+              text: "PREFLIGHT - connection test from the GitHub wake workflow. Do not check anything and change nothing. Reply with the single word: pong"}]}]}]}' \
+              > "$RUNNER_TEMP/payload.json"
+            echo "send=true" >> "$GITHUB_OUTPUT"
+            echo "hash=ping-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          owner="${GITHUB_REPOSITORY%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+
+          read -r -d '' QUERY <<'GQL' || true
+          query($owner: String!, $repo: String!) {
+            repository(owner: $owner, name: $repo) {
+              pullRequests(states: OPEN, first: 50) {
+                nodes {
+                  number isDraft isCrossRepository headRefOid mergeable
+                  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+                    __typename
+                    ... on CheckRun { name status conclusion }
+                    ... on StatusContext { context state }
+                  } } } } } }
+                  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
+                }
+              }
+            }
+          }
+          GQL
+
+          read -r -d '' RECORDS <<'JQ' || true
+          def lbl: (.name // .context // "");
+          def is_bot: (lbl | test($bot_check; "i"));
+          def running: select(
+              ((.__typename == "CheckRun") and (.status != "COMPLETED"))
+              or ((.__typename == "StatusContext") and (.state == "PENDING" or .state == "EXPECTED")));
+          def broken: select(
+              ((.__typename == "CheckRun") and (.status == "COMPLETED")
+                and (.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "STARTUP_FAILURE"))
+              or ((.__typename == "StatusContext") and (.state == "FAILURE" or .state == "ERROR")));
+          .data.repository.pullRequests.nodes
+          | map(select(.isCrossRepository | not))
+          | map(select(($drafts == "true") or (.isDraft | not)))
+          | map(
+              (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $ctx
+              | ($ctx | map(select(is_bot | not))) as $ci
+              | {
+                  pr: .number,
+                  sha: .headRefOid[0:7],
+                  running: ($ci | map(running) | length),
+                  reviewing: ($ctx | map(select(is_bot) | running) | length),
+                  failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]) | unique),
+                  conflict: (.mergeable == "CONFLICTING"),
+                  unknown: (.mergeable == "UNKNOWN"),
+                  threads: (.reviewThreads.nodes
+                            | map(select((.isResolved | not)
+                                         and ((.comments.nodes[0].author.login // "") | test($bot_login))))
+                            | length)
+                })
+          JQ
+
+          # Query, and if GitHub is still computing mergeability or CodeRabbit is still reviewing a PR whose CI
+          # is done, look again for up to 8 minutes so one digest carries everything.
+          for i in $(seq 1 16); do
+            gh api graphql -f query="$QUERY" -f owner="$owner" -f repo="$repo" > "$RUNNER_TEMP/raw.json"
+            jq -c --arg drafts "$INCLUDE_DRAFTS" --arg bot_login "$BOT_LOGIN" --arg bot_check "$BOT_CHECK" \
+              "$RECORDS" "$RUNNER_TEMP/raw.json" > "$RUNNER_TEMP/records.json"
+            settling=$(jq 'any(.[]; .running == 0 and (.unknown or .reviewing > 0))' "$RUNNER_TEMP/records.json")
+            [ "$settling" = "false" ] && break
+            echo "Waiting for GitHub/CodeRabbit to settle (try $i)"
+            sleep 30
+          done
+
+          jq -c '[.[] | select(.running == 0 and ((.failed | length) > 0 or .conflict or .threads > 0))] | sort_by(.pr)' \
+            "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
+
+          if [ "$(jq length "$RUNNER_TEMP/actionable.json")" = "0" ]; then
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            echo "No open PR needs work. Nothing sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          hash=$(jq -c 'map({pr, sha, failed, conflict, threads})' "$RUNNER_TEMP/actionable.json" | sha256sum | cut -c1-20)
+
+          jq -r --arg repo "$GITHUB_REPOSITORY" --arg ev "$GITHUB_EVENT_NAME" '
+            "WAKE (GitHub " + $ev + "): open PRs in " + $repo + " that need work. Handle only these, per your standing instructions.\n"
+            + (map("- #\(.pr) head \(.sha): " + ([
+                (if (.failed | length) > 0 then "failing checks: " + (.failed | join("; ")) else empty end),
+                (if .conflict then "merge conflict with base" else empty end),
+                (if .threads > 0 then "\(.threads) unresolved CodeRabbit thread(s)" else empty end)
+              ] | join(" | "))) | join("\n"))
+          ' "$RUNNER_TEMP/actionable.json" > "$RUNNER_TEMP/message.txt"
+
+          jq -n --rawfile text "$RUNNER_TEMP/message.txt" '
+            {events: [{type: "agent.session.input.message",
+                       input: [{role: "user", content: [{type: "input_text", text: $text}]}]}]}
+          ' > "$RUNNER_TEMP/payload.json"
+
+          { echo "### Digest ($hash)"; echo '```'; cat "$RUNNER_TEMP/message.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "send=true" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      # The cache key is the record of what was already sent, so an unchanged state never wakes the agent twice.
+      - name: Already sent?
+        id: seen
+        if: steps.digest.outputs.send == 'true' && github.event.inputs.force != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .agent-wake
+          key: agent-wake-${{ steps.digest.outputs.hash }}
+          lookup-only: true
+
+      - name: Wake the agent
+        id: wake
+        if: steps.digest.outputs.send == 'true' && steps.seen.outputs.cache-hit != 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          HASH: ${{ steps.digest.outputs.hash }}
+        run: |
+          set -euo pipefail
+          [ -n "$OPENAI_API_KEY" ] || { echo "::error::Add the OPENAI_API_KEY repository secret."; exit 1; }
+          [[ "$SESSION_ID" =~ ^sess_[A-Za-z0-9]+$ ]] || { echo "::error::SESSION_ID looks wrong."; exit 1; }
+          code=$(curl -sS -o "$RUNNER_TEMP/response.json" -w '%{http_code}' --retry 3 --retry-delay 5 \
+            -X POST "https://api.openai.com/v1/agents/sessions/${SESSION_ID}/events" \
+            -H "Authorization: Bearer ${OPENAI_API_KEY}" \
+            -H "OpenAI-Beta: agents=v1" \
+            -H "Content-Type: application/json" \
+            -H "Idempotency-Key: wake-${HASH}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --data-binary @"$RUNNER_TEMP/payload.json")
+          if [[ ! "$code" =~ ^2 ]]; then
+            echo "::error::OpenAI returned HTTP $code"
+            head -c 2000 "$RUNNER_TEMP/response.json"; echo
+            exit 1
+          fi
+          echo "Woke the agent (HTTP $code)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the digest as sent
+        if: steps.wake.outcome == 'success'
+        run: mkdir -p .agent-wake && echo "$GITHUB_RUN_ID" > .agent-wake/sent
+
+      - name: Save the dedupe marker
+        if: steps.wake.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: .agent-wake
+          key: agent-wake-${{ steps.digest.outputs.hash }}
