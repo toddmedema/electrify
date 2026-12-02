@@ -9,7 +9,12 @@ import type {
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
-import { getHydroSite, isConventionalHydro } from "../data/HydroSites";
+import {
+  getHydroAvailability,
+  getHydroSite,
+  isConventionalHydro,
+  type HydroSite,
+} from "../data/HydroSites";
 import {
   getRegionalGeography,
   hexRadius,
@@ -24,12 +29,15 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { cos } from "./Libm";
+import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 const HOME = { q: 0, r: 0 };
 const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
+/** Vacant reservoirs kept on the board while named dams remain to be built. */
+const MIN_RESERVOIR_OFFERS = 2;
 const MAX_REGIONAL_PLACEMENT_RADIUS = REGIONAL_MAP_RADIUS + 8;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
@@ -115,10 +123,39 @@ function growCitySize(
       : "large";
 }
 
+/** Unbuilt named dams, largest first, or none where this game may not build them. */
+function remainingNamedDams(
+  game: Pick<
+    GameType,
+    | "location"
+    | "scenarioId"
+    | "customScenario"
+    | "commissionedHydroSiteIds"
+    | "utilityExpansion"
+    | "territoryNetwork"
+  >,
+  facilities: readonly FacilityOperatingType[],
+): HydroSite[] {
+  // The year is left out so every unbuilt dam shows its direction, whatever its start date.
+  const { status, remaining } = getHydroAvailability(
+    { ...game, facilities: [...facilities] },
+    1e6,
+  );
+  return status === "prohibited" || status === "unavailable"
+    ? []
+    : [...remaining].reverse();
+}
+
 function layoutFor(
   game: Pick<
     GameType,
-    "seed" | "location" | "scenarioId" | "commissionedHydroSiteIds"
+    | "seed"
+    | "location"
+    | "scenarioId"
+    | "customScenario"
+    | "commissionedHydroSiteIds"
+    | "utilityExpansion"
+    | "territoryNetwork"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
@@ -282,6 +319,23 @@ function layoutFor(
     placements.set(tileId(cell), facility);
   }
 
+  // A named dam outside the window is drawn as an illustrative reservoir in its direction, as
+  // for the commissioned dams above. A new dam therefore always has a reservoir to claim and is
+  // never offered dry land. Placed after the fleet, so no existing plant moves.
+  for (const dam of remainingNamedDams(game, facilities)) {
+    if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
+    const spare = firstSite(
+      spareLand(),
+      1,
+      available,
+      plotNear(game.location, dam.lat, dam.lon),
+    )!;
+    const reservoir = { ...spare, terrain: "lake" as const };
+    cells.set(tileId(reservoir), reservoir);
+    ordinary.splice(ordinary.indexOf(spare), 1);
+    reservoirs.push(reservoir);
+  }
+
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
   const developed = new Set([tileId(HOME)]);
@@ -384,6 +438,7 @@ export function regionalMapViews(
   const citySize = growCitySize(game);
   const key = JSON.stringify([
     game.scenarioId,
+    game.customScenario?.hydroInventoryKey,
     game.seed,
     game.startingYear,
     citySize,
@@ -468,29 +523,31 @@ export function regionalTileCoordinates(
     : undefined;
 }
 
+/**
+ * Sites a project may use. A technology that needs a physical resource (see `requiredTerrain`)
+ * is offered only the vacant tiles that have it. It never falls back to ordinary land, so a map
+ * without that resource offers no site rather than a wrong one. Other technologies use the
+ * vacant land already connected to the city.
+ */
 export function regionalProjectSites(
   views: readonly TerritoryTileView[],
-  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
 ): TerritoryTileDefinition[] {
   const available = views.filter(
     ({ tile, reserved }) =>
       !reserved && !tile.city && regionalTileCoordinates(tile.id),
   );
-  const connected = () => available.filter(({ buildSite }) => buildSite);
-  const specialized =
-    facility.fuel === "Offshore Wind"
-      ? available.filter(({ tile }) => tile.terrain === "ocean")
-      : facility.fuel === "Hydro" || facility.name === "Pumped Hydro"
-        ? available.filter(({ tile }) => freshwater(tile))
-        : [];
-  return (specialized.length ? specialized : connected()).map(
-    ({ tile }) => tile,
-  );
+  const required = requiredTerrain(facility);
+  return (
+    required
+      ? available.filter(({ tile }) => required.includes(tile.terrain))
+      : available.filter(({ buildSite }) => buildSite)
+  ).map(({ tile }) => tile);
 }
 
 export const regionalProjectSite = (
   views: readonly TerritoryTileView[],
-  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
   id: TerritoryTileId,
 ) =>
   regionalProjectSites(views, facility).find(
