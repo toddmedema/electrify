@@ -423,7 +423,7 @@ describe("the fleet list", () => {
     renderFacilities(game, coal.id);
 
     expect(screen.getByText("Starts")).toBeInTheDocument();
-    expect(screen.getByText("Non-fuel start cost")).toBeInTheDocument();
+    expect(screen.getByText("Startup cost")).toBeInTheDocument();
   });
 
   it("shows Oil fixed and variable O&M without turbine start details", () => {
@@ -438,7 +438,7 @@ describe("the fleet list", () => {
     expect(screen.getByText("Variable")).toBeInTheDocument();
     expect(screen.getByText("$15.2/MWh")).toBeInTheDocument();
     expect(screen.queryByText("Starts")).toBeNull();
-    expect(screen.queryByText("Non-fuel start cost")).toBeNull();
+    expect(screen.queryByText("Startup cost")).toBeNull();
   });
 
   it("shows the available MW and explains only events limiting this facility", async () => {

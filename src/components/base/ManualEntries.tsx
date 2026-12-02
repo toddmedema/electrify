@@ -1375,7 +1375,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
             <strong>Variable:</strong> Cost per MWh generated.
           </li>
           <li>
-            <strong>Non-fuel start cost:</strong> Charged at each start, because
+            <strong>Startup cost:</strong> Charged at each start, because
             heating up strains equipment.
           </li>
         </ul>
