@@ -9,7 +9,12 @@ import type {
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
-import { getHydroSite, isConventionalHydro } from "../data/HydroSites";
+import {
+  getHydroAvailability,
+  getHydroSite,
+  isConventionalHydro,
+  type HydroSite,
+} from "../data/HydroSites";
 import {
   getRegionalGeography,
   hexRadius,
@@ -24,12 +29,16 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { cos } from "./Libm";
+import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
+import { pendingTileConnections } from "./TerritoryConnections";
 import type { TerritoryTileView } from "./TerritoryMapState";
 
 const HOME = { q: 0, r: 0 };
 const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
+/** Vacant reservoirs kept on the board while named dams remain to be built. */
+const MIN_RESERVOIR_OFFERS = 2;
 const MAX_REGIONAL_PLACEMENT_RADIUS = REGIONAL_MAP_RADIUS + 8;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
@@ -115,14 +124,44 @@ function growCitySize(
       : "large";
 }
 
+/** Unbuilt named dams, largest first, or none where this game may not build them. */
+function remainingNamedDams(
+  game: Pick<
+    GameType,
+    | "location"
+    | "scenarioId"
+    | "customScenario"
+    | "commissionedHydroSiteIds"
+    | "utilityExpansion"
+    | "territoryNetwork"
+  >,
+  facilities: readonly FacilityOperatingType[],
+): HydroSite[] {
+  // The year is left out so every unbuilt dam shows its direction, whatever its start date.
+  const { status, remaining } = getHydroAvailability(
+    { ...game, facilities: [...facilities] },
+    1e6,
+  );
+  return status === "prohibited" || status === "unavailable"
+    ? []
+    : [...remaining].reverse();
+}
+
 function layoutFor(
   game: Pick<
     GameType,
-    "seed" | "location" | "scenarioId" | "commissionedHydroSiteIds"
+    | "seed"
+    | "location"
+    | "scenarioId"
+    | "customScenario"
+    | "commissionedHydroSiteIds"
+    | "utilityExpansion"
+    | "territoryNetwork"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],
   citySize: CitySizeType,
+  bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
   const cells = new Map(
     CORE_CELLS.map((cell) => [
@@ -166,6 +205,10 @@ function layoutFor(
     plotNear(game.location, geography.offshore.lat, geography.offshore.long);
   const available = (cell: HexCoordinate) =>
     !placements.has(tileId(cell)) && !reserved.has(tileId(cell));
+  // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
+  // the purchase would sit under water, and a saved receipt on a lake is refused.
+  const unbought = (cell: HexCoordinate) =>
+    available(cell) && !bought.has(tileId(cell));
 
   const addRing = () => {
     radius++;
@@ -235,7 +278,7 @@ function layoutFor(
       nearby && distance(nearby, position) <= 2
         ? nearby
         : {
-            ...firstSite(spareLand(), 1, available, position)!,
+            ...firstSite(spareLand(unbought), 1, unbought, position)!,
             terrain: "lake" as const,
           };
     const id = tileId(cell);
@@ -268,9 +311,9 @@ function layoutFor(
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
-        spareLand(),
+        spareLand(unbought),
         facility.id,
-        available,
+        unbought,
         offshore ? offshoreSite : undefined,
       )!;
       cell = {
@@ -280,6 +323,23 @@ function layoutFor(
       cells.set(tileId(cell), cell);
     }
     placements.set(tileId(cell), facility);
+  }
+
+  // A named dam outside the window is drawn as an illustrative reservoir in its direction, as
+  // for the commissioned dams above. A new dam therefore always has a reservoir to claim and is
+  // never offered dry land. Placed after the fleet, so no existing plant moves.
+  for (const dam of remainingNamedDams(game, facilities)) {
+    if (reservoirs.filter(available).length >= MIN_RESERVOIR_OFFERS) break;
+    const spare = firstSite(
+      spareLand(unbought),
+      1,
+      unbought,
+      plotNear(game.location, dam.lat, dam.lon),
+    )!;
+    const reservoir = { ...spare, terrain: "lake" as const };
+    cells.set(tileId(reservoir), reservoir);
+    ordinary.splice(ordinary.indexOf(spare), 1);
+    reservoirs.push(reservoir);
   }
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
@@ -303,7 +363,10 @@ function layoutFor(
         next[0];
     }
   };
-  for (const id of placements.keys()) connectToCity(cells.get(id)!);
+  // A plant on a bought tile is already wired by its receipt. Tracing a representative path
+  // from it would hand over every tile along the way without paying for them.
+  for (const id of placements.keys())
+    if (!bought.has(id)) connectToCity(cells.get(id)!);
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
@@ -320,6 +383,14 @@ function layoutFor(
       HOME,
     )!;
     connectToCity(site);
+  }
+
+  // Keep paid sites on the board even after the fleet shrinks. Extend the layout
+  // after siting plants and their connections so purchased rings cannot move them.
+  for (const id of bought) {
+    const position = regionalTileCoordinates(id);
+    if (!position) continue;
+    while (radius < hexRadius(position)) addRing();
   }
 
   const tiles: RegionalTile[] = [];
@@ -384,10 +455,12 @@ export function regionalMapViews(
   const citySize = growCitySize(game);
   const key = JSON.stringify([
     game.scenarioId,
+    game.customScenario?.hydroInventoryKey,
     game.seed,
     game.startingYear,
     citySize,
     game.commissionedHydroSiteIds,
+    game.regionalConnections?.map(({ tileId }) => tileId),
     facilities.map(
       ({ id, fuel, name, startingAssetId, hydroSiteId, peakW, tileId }) => [
         id,
@@ -412,7 +485,13 @@ export function regionalMapViews(
       key,
       utility: geography.utility,
       sources,
-      layout: layoutFor(game, geography, facilities, citySize),
+      layout: layoutFor(
+        game,
+        geography,
+        facilities,
+        citySize,
+        new Set(game.regionalConnections?.map(({ tileId }) => tileId)),
+      ),
     };
     layouts.set(game.location, cached);
   }
@@ -431,8 +510,17 @@ export function regionalMapViews(
     facilities.map((facility) => [facility.id, facility]),
   );
   const readDisaster = readTerritoryDisasters(game);
-  return tiles.map((tile) => {
-    const owned = developed.has(tile.id);
+  // Layout wiring is derived, so older saves keep their property. Receipts add to it: a bought
+  // tile is owned at once and becomes a live, buildable site when its connection completes.
+  const receipts = new Set(
+    (game.regionalConnections ?? []).map(({ tileId }) => tileId),
+  );
+  const pending = pendingTileConnections(game);
+  const views = tiles.map((tile): TerritoryTileView => {
+    const bought = receipts.has(tile.id);
+    const connection = pending.get(tile.id);
+    const owned = developed.has(tile.id) || bought;
+    const wired = developed.has(tile.id) || (bought && !connection);
     const facilityId = facilityIds.get(tile.id);
     const facility =
       facilityId === undefined ? undefined : current.get(facilityId);
@@ -442,14 +530,34 @@ export function regionalMapViews(
       ownerName: owned ? utility : "Regional terrain",
       ownerKey: owned ? "you" : undefined,
       owned,
-      developed: owned,
+      developed: wired,
+      ...(connection ? { connection } : {}),
       facility,
       operatingFacility: facility,
-      buildSite: buildSites.has(tile.id),
+      buildSite:
+        buildSites.has(tile.id) ||
+        (bought && wired && !facility && !reserved.has(tile.id) && land(tile)),
       reserved: !!facility || reserved.has(tile.id),
       visibilityDistance: 0,
       disaster: readDisaster(tile, facility),
     };
+  });
+  if (game.multiplayer) return views;
+  // Land beside company property, including a tower still going up, can be connected.
+  const reached = new Set(
+    views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
+  );
+  return views.map((view) => {
+    const { tile } = view;
+    return !view.owned &&
+      !view.reserved &&
+      !tile.city &&
+      land(tile) &&
+      HEX_NEIGHBORS.some(([dq, dr]) =>
+        reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
+      )
+      ? { ...view, connectable: true }
+      : view;
   });
 }
 
@@ -468,29 +576,31 @@ export function regionalTileCoordinates(
     : undefined;
 }
 
+/**
+ * Sites a project may use. A technology that needs a physical resource (see `requiredTerrain`)
+ * is offered only the vacant tiles that have it. It never falls back to ordinary land, so a map
+ * without that resource offers no site rather than a wrong one. Other technologies use the
+ * vacant land already connected to the city.
+ */
 export function regionalProjectSites(
   views: readonly TerritoryTileView[],
-  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
 ): TerritoryTileDefinition[] {
   const available = views.filter(
     ({ tile, reserved }) =>
       !reserved && !tile.city && regionalTileCoordinates(tile.id),
   );
-  const connected = () => available.filter(({ buildSite }) => buildSite);
-  const specialized =
-    facility.fuel === "Offshore Wind"
-      ? available.filter(({ tile }) => tile.terrain === "ocean")
-      : facility.fuel === "Hydro" || facility.name === "Pumped Hydro"
-        ? available.filter(({ tile }) => freshwater(tile))
-        : [];
-  return (specialized.length ? specialized : connected()).map(
-    ({ tile }) => tile,
-  );
+  const required = requiredTerrain(facility);
+  return (
+    required
+      ? available.filter(({ tile }) => required.includes(tile.terrain))
+      : available.filter(({ buildSite }) => buildSite)
+  ).map(({ tile }) => tile);
 }
 
 export const regionalProjectSite = (
   views: readonly TerritoryTileView[],
-  facility: Pick<FacilityShoppingType, "name" | "fuel">,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">,
   id: TerritoryTileId,
 ) =>
   regionalProjectSites(views, facility).find(

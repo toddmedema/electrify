@@ -129,6 +129,59 @@ describe("event toasts", () => {
     });
   });
 
+  it("centers the wildfire mission's outage on the fire it lights", () => {
+    const outage = event({
+      importance: "CRITICAL",
+      concept: "danger",
+      title: "Northern intertie capacity down 90%",
+      storyPhaseKey: "story:111:wildfire-intertie:outage",
+    });
+    const current = game([outage, ...history], 101, "PAUSED");
+    current.scenarioId = 111;
+    current.worldEvents = {
+      active: [],
+      checkedKeys: [],
+      occurrences: [
+        {
+          key: outage.storyPhaseKey!,
+          definitionId: "wildfire-intertie:outage",
+          startsMinute: 101,
+          endsMinute: 301,
+          attributes: {},
+          effects: {},
+        } as unknown as ActiveWorldEventType,
+      ],
+    };
+    // Without a map fire the outage has no place to show, so the toast shows the whole grid.
+    expect(eventToastForUpdate(before, current)).toMatchObject({
+      message: "Paused: Northern intertie capacity down 90%",
+      mapFocus: {},
+    });
+    current.territoryWeather = {
+      dryness: 0.9,
+      fires: [
+        {
+          startsMinute: 101,
+          tiles: [{ tileId: "frontier:1:-4", ignitesMinute: 101 }],
+        },
+      ],
+    };
+    expect(eventToastForUpdate(before, current)?.mapFocus).toEqual({
+      tileId: "frontier:1:-4",
+    });
+    // An imported arc with the same ids, or a community copy, is not this scenario's fire.
+    expect(
+      eventToastForUpdate(before, { ...current, scenarioId: 116 })?.mapFocus,
+    ).toEqual({});
+    expect(
+      eventToastForUpdate(before, {
+        ...current,
+        scenarioId: 999,
+        customScenario: {},
+      } as unknown as GameType)?.mapFocus,
+    ).toEqual({});
+  });
+
   it("uses the affected fuels in an authored freeze and can show the entire grid", () => {
     const freeze = event({
       importance: "CRITICAL",

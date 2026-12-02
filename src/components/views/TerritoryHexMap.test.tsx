@@ -1443,3 +1443,49 @@ it.each([
     );
   },
 );
+
+it("offers Rapid connection mode on a regional map and starts a priced connection", async () => {
+  const game = createGame({ scenarioId: 111, seed: 4 });
+  currentTick(game)!.cash = 1e12;
+  const store = configureStore({
+    reducer: {
+      game: reducer,
+      ui: (state: { evidenceRunId: number } = { evidenceRunId: 1 }) => state,
+    },
+    preloadedState: { game, ui: { evidenceRunId: 1 } },
+  });
+  function Workspace() {
+    const live = useAppSelector((state) => state.game);
+    return (
+      <TerritoryTilePurchasesProvider game={live}>
+        <TerritoryHexMap
+          regional
+          game={live}
+          views={regionalMapViews(live)}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    );
+  }
+  render(
+    <Provider store={store}>
+      <Workspace />
+    </Provider>,
+  );
+  expect(screen.queryByRole("button", { name: /^Connect / })).toBeNull();
+  const rapid = screen.getByRole("button", { name: "Rapid connection mode" });
+  fireEvent.click(rapid);
+  expect(rapid).toHaveAttribute("aria-pressed", "true");
+  const offers = screen.getAllByRole("button", { name: /^Connect / });
+  expect(offers[0]).toHaveAccessibleName(/ · General site · 2 months$/);
+  fireEvent.click(offers[0]);
+  await waitFor(() =>
+    expect(store.getState().game.regionalConnections).toHaveLength(1),
+  );
+  expect(
+    screen.getByRole("status", { name: "Connection result" }),
+  ).toHaveTextContent("Connection construction started");
+  expect(
+    screen.getByRole("button", { name: "Rapid connection mode" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
