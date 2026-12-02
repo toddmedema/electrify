@@ -332,7 +332,22 @@ it("projects real facilities, reserves their cells and connects them to the city
       .filter((view) => view.operatingFacility)
       .map((view) => view.operatingFacility),
   ).toEqual(expect.arrayContaining(game.facilities));
-  expect(views.filter((view) => view.connectable)).toHaveLength(0);
+  // Connectable land is ordinary, vacant and beside company property; nothing wired is offered.
+  const owned = new Set(
+    views.filter((view) => view.owned).map(({ tile }) => `${tile.q}:${tile.r}`),
+  );
+  const connectable = views.filter((view) => view.connectable);
+  expect(connectable.length).toBeGreaterThan(0);
+  for (const view of connectable) {
+    expect(view).toMatchObject({ owned: false, reserved: false });
+    expect(view.tile.city).toBeUndefined();
+    expect(isGeneralBuildingLand(view.tile)).toBe(true);
+    expect(
+      HEX_NEIGHBORS.some(([dq, dr]) =>
+        owned.has(`${view.tile.q + dq}:${view.tile.r + dr}`),
+      ),
+    ).toBe(true);
+  }
   expectConnectedBuildSites(game);
 });
 
