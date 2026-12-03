@@ -207,6 +207,23 @@ test("scatters the four farm layouts across open plains consistently on scene re
     expect(layouts([site])[0]).toBe(original[i]);
 });
 
+test("hill slopes use neighboring terrain even outside the rendered view", () => {
+  const hill: TerritoryTileView = {
+    ...view(),
+    tile: { ...view().tile, terrain: "hills" },
+    developed: false,
+  };
+  const mountain = { ...view(1).tile, terrain: "mountain" } as const;
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const [isolated] = builder.build([hill], [hill.tile], [], 0, "run");
+  const [foothill] = builder.build([hill], [hill.tile, mountain], [], 0, "run");
+  expect(surfaceHeight(isolated.model, 0.5, 0)).toBe(0);
+  expect(surfaceHeight(foothill.model, 0.5, 0)).toBeGreaterThan(0.1);
+});
+
 test("terrain reserves the structure footprint and unknown operation stays still", () => {
   const tile = {
     ...view(),

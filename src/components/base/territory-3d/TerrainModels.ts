@@ -2,6 +2,7 @@ import { tintTerrainMesh } from "./TerrainWeatherMaterials";
 import type { TerrainType } from "../../../Types";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
+import { buildHillRelief } from "./HillModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { buildMountainRelief, mountainProfile } from "./MountainModels";
 import { PALETTE } from "./Palette";
@@ -40,6 +41,7 @@ const cache: Record<
 const damShoreLakes: (MapModel | undefined)[] = [];
 
 let mountainFloor: MapMesh | undefined;
+let hillFloor: MapMesh | undefined;
 /** Shore radius at each corner, per closed-lake art variant. */
 const LAKE_CORNERS = [
   [0.73, 0.76, 0.69, 0.75, 0.7, 0.74],
@@ -156,6 +158,7 @@ function clip(
   boundary: number,
   sign: number,
   keepOutside: boolean,
+  cutToGrade = true,
 ): RaisedPoint[] {
   const output: RaisedPoint[] = [];
   const distance = (p: RaisedPoint) => (p[axis] - boundary) * sign;
@@ -169,7 +172,11 @@ function clip(
     if (insideA) output.push(a);
     if (insideA !== insideB) {
       const t = da / (da - db);
-      output.push([a[0] + (b[0] - a[0]) * t, 0, a[2] + (b[2] - a[2]) * t]);
+      output.push([
+        a[0] + (b[0] - a[0]) * t,
+        cutToGrade ? 0 : a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+      ]);
     }
   }
   return output;
@@ -196,21 +203,37 @@ function raisedFace(
   }
 }
 
-function mound(
-  builder: MeshBuilder,
-  base: readonly GroundPoint[],
-  summit: Vec3,
-  clear: number,
-  color: RGB,
-  shade: RGB,
-) {
-  for (let i = 0; i < base.length; i++)
-    raisedFace(
-      builder,
-      [point(base[i]), point(base[(i + 1) % base.length]), summit],
+/** Grade only the square itself. Keep the original heights on the extensions
+ * of its cut lines so they don't cut four visible gullies through the slopes. */
+function hillFace(builder: MeshBuilder, face: readonly Vec3[], clear: number) {
+  if (!clear) {
+    surface(builder, face, PALETTE.grass);
+    return;
+  }
+  const strips = (poly: readonly Vec3[], axis: 0 | 2) => [
+    clip(poly, axis, -clear, -1, true, false),
+    clip(
+      clip(poly, axis, -clear, -1, false, false),
+      axis,
       clear,
-      i % 3 === 1 ? shade : color,
-    );
+      1,
+      false,
+      false,
+    ),
+    clip(poly, axis, clear, 1, true, false),
+  ];
+  strips(face, 0).forEach((column, x) => {
+    if (column.length < 3) return;
+    strips(column, 2).forEach((strip, z) => {
+      if (x === 1 && z === 1) return;
+      const graded = strip.map(([px, y, pz]): Vec3 => [
+        px,
+        Math.max(Math.abs(px), Math.abs(pz)) <= clear + 1e-9 ? 0 : y,
+        pz,
+      ]);
+      if (graded.some((p) => p[1] > 0)) surface(builder, graded, PALETTE.grass);
+    });
+  });
 }
 
 /** A low sandy berm between two shore points, pushed outward by each point's own offset. */
@@ -860,14 +883,21 @@ function build(
   variant = 0,
   lakeEdges = 0,
   damShore = false,
+  foothillEdges = 0,
 ): MapModel {
   const clear =
-    (terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] / 2;
+    ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
+    2;
   const floor = new MeshBuilder();
   const relief = new MeshBuilder();
   const water = new MeshBuilder();
   let supportY: number | undefined;
-  const sharedFloor = terrain === "mountain" ? mountainFloor : undefined;
+  const sharedFloor =
+    terrain === "mountain"
+      ? mountainFloor
+      : terrain === "hills"
+        ? hillFloor
+        : undefined;
   if (!sharedFloor)
     substrate(
       floor,
@@ -888,36 +918,22 @@ function build(
       break;
     case "mountain":
       if (!sharedFloor) ground(floor, PALETTE.rock);
-      supportY = buildMountainRelief(relief, bucket, mask, variant);
+      supportY = buildMountainRelief(
+        relief,
+        bucket,
+        mask,
+        variant,
+        foothillEdges,
+      );
       break;
     case "hills":
-      ground(floor, PALETTE.grass);
-      mound(
-        relief,
-        [
-          [-0.28, -0.32],
-          [-0.14, -0.49],
-          [0.02, -0.54],
-          [0.25, -0.31],
-          [0.1, -0.22],
-        ],
-        [-0.025, 0.13, -0.44],
-        clear,
-        PALETTE.grass,
-        PALETTE.grassShade,
-      );
-      mound(
-        relief,
-        [
-          [0.27, -0.2],
-          [0.48, -0.18],
-          [0.48, 0.19],
-          [0.25, 0.27],
-        ],
-        [0.395, 0.105, 0.065],
-        clear,
-        PALETTE.grass,
-        PALETTE.grassShade,
+      if (!sharedFloor) ground(floor, PALETTE.grass);
+      supportY = 0;
+      buildHillRelief(
+        (face) => hillFace(relief, face, clear),
+        mask,
+        foothillEdges,
+        variant,
       );
       break;
     case "plains":
@@ -943,8 +959,9 @@ function build(
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
   if (terrain === "mountain") mountainFloor = floorMesh;
+  if (terrain === "hills") hillFloor = floorMesh;
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}`,
     parts: [
       { mesh: floorMesh, castsShadow: false, receivesShadow: true },
       ...(raised.positions.length
@@ -1001,20 +1018,30 @@ export function getTerrainModel(
   const scorched =
     options?.weather === "burning" || options?.weather === "scorched";
   const variant = (options?.variant ?? 0) & 3;
-  if (terrain === "mountain") {
-    const profile = mountainProfile(requested);
+  const bucket =
+    requested > 0.8 ? 3 : requested > 0.65 ? 2 : requested > 0.55 ? 1 : 0;
+  if (terrain === "mountain" || terrain === "hills") {
     const edges = (options?.adjacentEdges ?? 0) & 63;
-    const crest = profile ? 0 : variant;
-    const model = (cache.mountain[(crest * 4 + profile) * 64 + edges] ??= build(
-      "mountain",
-      profile,
+    const foothills = (options?.foothillEdges ?? 0) & 63 & ~edges;
+    const profile =
+      terrain === "mountain"
+        ? mountainProfile(requested)
+        : requested > 0
+          ? bucket + 1
+          : 0;
+    const art = terrain === "mountain" && profile ? 0 : variant;
+    const index = ((art * 5 + profile) * 64 + foothills) * 64 + edges;
+    const model = (cache[terrain][index] ??= build(
+      terrain,
+      terrain === "hills" ? profile - 1 : profile,
       edges,
-      crest,
+      art,
+      0,
+      false,
+      foothills,
     ));
     return scorched ? scorchedRelief(model) : model;
   }
-  const bucket =
-    requested > 0.8 ? 3 : requested > 0.65 ? 2 : requested > 0.55 ? 1 : 0;
   if (terrain === "plains") {
     const match = FARM_CLEAR_WIDTHS.findIndex((width) => requested <= width);
     const clearing = match < 0 ? FARM_CLEAR_WIDTHS.length - 1 : match;
@@ -1051,12 +1078,11 @@ export function getTerrainModel(
       lakeEdges,
       true,
     ));
-  const model = (cache[terrain][index] ??= build(
+  return (cache[terrain][index] ??= build(
     terrain,
     bucket,
     ports,
     modelVariant,
     lakeEdges,
   ));
-  return terrain === "hills" && scorched ? scorchedRelief(model) : model;
 }

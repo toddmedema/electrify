@@ -56,12 +56,14 @@ export interface TerrainModelOptions {
   weather?: TerrainWeather;
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;
-  /** Stable tile artwork choice for plains and natural mountain relief. */
+  /** Stable tile artwork choice for terrain with art variants. */
   variant?: number;
   /** Open water edges, in HEX_NEIGHBORS order. */
   ports?: readonly number[];
   /** Bits for edges shared with the same terrain, in HEX_NEIGHBORS order. */
   adjacentEdges?: number;
+  /** Shared edges between hill and mountain terrain, in HEX_NEIGHBORS order. */
+  foothillEdges?: number;
   /** Clip lake water to the far side of a dam. +Z, toward the camera, stays shore. */
   damShore?: boolean;
 }

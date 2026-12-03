@@ -2,6 +2,7 @@ import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { PALETTE } from "./Palette";
+import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
@@ -253,7 +254,10 @@ it.each([0, 0.6, 1.01])(
   "reserves the entire central square for a %s-wide occupant",
   (footprint) => {
     for (const terrain of TERRAINS) {
-      if (!footprint && ["mountain", "forest", "plains"].includes(terrain))
+      if (
+        !footprint &&
+        ["mountain", "forest", "plains", "hills"].includes(terrain)
+      )
         continue;
       const model = getTerrainModel(terrain, { footprint });
       const halfWidth = Math.max(0.55, footprint) / 2;
@@ -290,6 +294,52 @@ it("retains recognizable forest, hill and mountain volume beside a wide building
     getTerrainModel("forest", { footprint: 0.8 }).parts[1].mesh.positions
       .length,
   ).toBeLessThan(getTerrainModel("forest").parts[1].mesh.positions.length);
+});
+
+it("connects the hill slopes across every neighbor edge and descends to open land", () => {
+  const plainNeighbor = getTerrainModel("hills");
+  for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+    const [x, , z] = tilePosition3D({ q, r });
+    const opposite = 1 << ((edge + 3) % 6);
+    const same = getTerrainModel("hills", { adjacentEdges: 1 << edge });
+    const foothill = getTerrainModel("hills", { foothillEdges: 1 << edge });
+    const hillNeighbor = getTerrainModel("hills", {
+      adjacentEdges: opposite,
+      variant: 3,
+      footprint: 0.6,
+    });
+    const mountainNeighbor = getTerrainModel("mountain", {
+      foothillEdges: opposite,
+      variant: 2,
+    });
+    for (const along of [-0.18, 0, 0.18]) {
+      const a = x / 2 - z * along;
+      const b = z / 2 + x * along;
+      const low = surfaceHeight(plainNeighbor, a, b);
+      const hill = surfaceHeight(same, a, b);
+      const mountain = surfaceHeight(foothill, a, b);
+      expect(low).toBeCloseTo(0, 6);
+      expect(hill).toBeGreaterThan(0.02);
+      expect(hill).toBeCloseTo(surfaceHeight(hillNeighbor, a - x, b - z), 6);
+      expect(mountain).toBeGreaterThan(hill);
+      expect(mountain).toBeCloseTo(
+        surfaceHeight(mountainNeighbor, a - x, b - z),
+        6,
+      );
+    }
+  }
+});
+
+it("gives the four natural hill variants different hilltops above their graded building pads", () => {
+  const variants = [0, 1, 2, 3].map((variant) =>
+    getTerrainModel("hills", { variant }),
+  );
+  expect(new Set(variants.map((model) => model.height)).size).toBe(4);
+  for (const [variant, natural] of variants.entries()) {
+    const graded = getTerrainModel("hills", { variant, footprint: 0.6 });
+    expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.1);
+    expect(surfaceHeight(graded, 0, 0)).toBe(0);
+  }
 });
 
 it("joins all six mountain edges at the same rise across natural and graded slopes", () => {
@@ -681,7 +731,7 @@ it("canonicalizes repeated options into a bounded cache without leaking tile var
         const ports = [0, 1, 2, 3, 4, 5].filter((edge) => mask & (1 << edge));
         models.add(getTerrainModel(terrain, { footprint, ports }));
       }
-  expect(models.size).toBe(534);
+  expect(models.size).toBe(535);
   expect(
     getTerrainModel("mountain", { adjacentEdges: 65, footprint: 0.27 }),
   ).toBe(getTerrainModel("mountain", { adjacentEdges: 1, footprint: 0.67 }));
