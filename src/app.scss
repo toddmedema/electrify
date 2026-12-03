@@ -9284,11 +9284,72 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   max-width: 320px;
 }
 
+.utilityLogoGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+}
+
+.utilityLogoOption.MuiMenuItem-root {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+
+  &:focus-visible,
+  &.Mui-focusVisible {
+    outline: 2px solid var(--font-color-primary);
+    outline-offset: -4px;
+  }
+
+  &.Mui-disabled {
+    opacity: 1;
+
+    .utilityLogoIcon {
+      opacity: 0.38;
+    }
+  }
+}
+
+.utilityLogoRandomOption.MuiMenuItem-root {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
 .utilityLogoChoice {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.utilityLogoOption .utilityLogoChoice {
+  width: 40px;
+  height: 40px;
+}
+
+.utilityLogoState {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  border-radius: 50%;
+  color: var(--font-color-secondary);
+  background: var(--bg-raised);
+  pointer-events: none;
+}
+
+.utilityLogoSelected {
+  color: var(--interactive-blue);
 }
 
 .utilityLogoIcon {
@@ -9303,17 +9364,14 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   height: 40px;
 }
 
-.utilityLogoPicker .utilityLogoIcon,
+.utilityLogoPicker .utilityLogoIcon {
+  width: 28px;
+  height: 28px;
+}
+
 .utilityLogoOption .utilityLogoIcon {
   width: 40px;
   height: 40px;
-}
-
-.utilityLogoTaken {
-  min-width: 0;
-  margin-inline-start: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tradeUtilityName {
@@ -9323,7 +9381,20 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 
 @media (pointer: coarse) {
-  .utilityLogoPicker .utilityLogoIcon,
+  .utilityLogoGrid {
+    grid-template-columns: repeat(4, 52px);
+  }
+
+  .utilityLogoOption.MuiMenuItem-root {
+    width: 52px;
+    min-height: 52px;
+  }
+
+  .utilityLogoRandomOption.MuiMenuItem-root {
+    width: 100%;
+  }
+
+  .utilityLogoOption .utilityLogoChoice,
   .utilityLogoOption .utilityLogoIcon {
     width: 44px;
     height: 44px;
