@@ -414,7 +414,11 @@ const rerun = (openHeads, states = ["2 completed"]) => {
       `echo "$*" >> "${dir}/calls"`,
       'case "$*" in',
       `  *"/pulls "*) printf '%s' "${openHeads.join("\n")}" ;;`,
-      `  *"/actions/runs/"*) head -n1 "${dir}/states"; sed -i 1d "${dir}/states" ;;`,
+      `  *"/actions/runs/"*)
+    head -n 1 "${dir}/states"
+    sed '1d' "${dir}/states" > "${dir}/remaining-states"
+    mv "${dir}/remaining-states" "${dir}/states"
+    ;;`,
       "esac",
     ].join("\n"),
     { mode: 0o755 },

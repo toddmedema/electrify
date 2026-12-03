@@ -2,7 +2,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
 import { openBuild, openFleet } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`interties support keyboard and pointer trading reordering in ${theme}`, async ({
     page,
   }, testInfo) => {

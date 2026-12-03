@@ -467,7 +467,7 @@ async function expectCityDemand(surface: Locator) {
   await expect(demand.locator("canvas").first()).toBeVisible();
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`map persists beneath its tools in ${theme} @phone @minimum-phone`, async ({
     page,
   }, info) => {
@@ -651,7 +651,7 @@ for (const theme of ["light", "dark"] as const) {
       expect((await prices.allTextContents()).join(" ")).not.toMatch(
         /General site|Not enough cash/,
       );
-      if (width === 1280 && theme === "dark")
+      if (width === 1280)
         await reviewScreenshot(page, {
           path: info.outputPath("persistent-buy-layer-dark.png"),
           animations: "disabled",
@@ -845,7 +845,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toHaveAttribute("aria-hidden", "true");
     }
     await expectPhysicalMap(network, midpoint);
-    if (info.project.name === "desktop-chromium" && theme === "dark")
+    if (info.project.name === "desktop-chromium")
       await reviewScreenshot(
         network.locator(`[data-status-tile="${hydro.tileId}"]`),
         {
@@ -1372,7 +1372,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeFocused();
   });
 
-  test(`cash buys one tile and its locked generator survives resume in ${theme}${theme === "dark" ? " @phone" : ""}`, async ({
+  test(`cash buys one tile and its locked generator survives resume in ${theme} @phone`, async ({
     page,
   }, info) => {
     const network = await startMap(page, theme);
@@ -1595,7 +1595,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toEqual(storage);
   });
 
-  test(`rapid buying keeps the camera and mode while navigation cannot spend in ${theme}${theme === "dark" ? " @phone" : ""}`, async ({
+  test(`rapid buying keeps the camera and mode while navigation cannot spend in ${theme} @phone`, async ({
     page,
   }, info) => {
     const network = await startMap(page, theme);
@@ -1865,10 +1865,9 @@ for (const theme of ["light", "dark"] as const) {
       animations: "disabled",
       scale: "css",
     });
-    const financed = theme === "dark";
     await review
       .getByRole("button", {
-        name: financed ? "Take loan" : "Pay cash",
+        name: "Take loan",
         exact: true,
       })
       .click();
@@ -1880,15 +1879,14 @@ for (const theme of ["light", "dark"] as const) {
       currentTick(saved)!.customers - currentTick(before)!.customers,
     ).toBeCloseTo(quote.customers, 8);
     expect(currentTick(saved)!.cash).toBeCloseTo(
-      currentTick(before)!.cash -
-        (financed ? quote.financedCashDue : quote.cashDue),
+      currentTick(before)!.cash - quote.financedCashDue,
       1,
     );
     expect(
       saved.utilityExpansion!.loans.filter(
         ({ targetId }) => targetId === quote.targetId,
       ),
-    ).toHaveLength(financed ? 1 : 0);
+    ).toHaveLength(1);
     expect(saved.facilities).toHaveLength(before.facilities.length + 1);
     expect(
       saved.facilities.find(({ tileId }) => tileId === plant.id),

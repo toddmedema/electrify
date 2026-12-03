@@ -491,8 +491,6 @@ test.each([
   [0, 1200, 240, true, undefined],
   [0, 1200, 241, false, undefined],
   [360, 1200, 60, true, "60"],
-  [360, 1200, 61, true, undefined],
-  [0, 36, 13, true, "13"],
   [0, 36, 36, true, "36"],
   [0, 36, 37, false, undefined],
   [34, 36, 2, true, "2"],

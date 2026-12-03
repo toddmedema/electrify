@@ -4,13 +4,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { crossplayFixture, installSteamBridge } from "./crossplay-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
 const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends" });
 const mainEntry = (page: Page) =>
   page.getByRole("button", { name: "Play with friends", exact: true });
-const clock = (page: Page) =>
-  page.locator(".multiplayerSpeedToggles:visible").last();
 
 async function enter(page: Page) {
   // Both 3D maps stay live while the test drives the clocks, saves and relay.
@@ -43,12 +42,15 @@ async function start(host: Page, guest: Page) {
   await host
     .getByRole("button", { name: "Start for everyone", exact: true })
     .click();
+  await Promise.all(
+    [host, guest].map((player) => expect(clock(player)).toBeVisible()),
+  );
   for (const player of [host, guest]) {
-    await expect(clock(player)).toBeVisible();
     await clock(player)
       .getByRole("button", { name: "slow speed", exact: true })
       .click({ timeout: 20_000 });
   }
+  await settleSharedClock([host, guest], 20_000);
   for (const player of [host, guest])
     await expect(clock(player)).toHaveAttribute("data-active-speed", "SLOW");
 }

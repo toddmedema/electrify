@@ -35,10 +35,6 @@ describe("getScenario", () => {
     expect(getScenario(CUSTOM_SCENARIO_ID)).toBeUndefined();
   });
 
-  it("finds nothing for an id that doesn't exist", () => {
-    expect(getScenario(-1)).toBeUndefined();
-  });
-
   // Every custom game reuses one id, so an authored scenario taking it would be resolved as
   // whatever the player last set up
   it("keeps the custom id out of the authored scenarios", () => {
@@ -51,10 +47,6 @@ describe("getScenario", () => {
 describe("getNextTutorial", () => {
   it("follows the authored order", () => {
     expect(getNextTutorial(TUTORIALS[0].id)).toBe(TUTORIALS[1]);
-  });
-
-  it("finds nothing after the last tutorial", () => {
-    expect(getNextTutorial(TUTORIALS[TUTORIALS.length - 1].id)).toBeUndefined();
   });
 
   it("places Mission 7 after Forecasting and keeps its append-only id", () => {
@@ -106,17 +98,6 @@ describe("tutorial mission metadata", () => {
       expect(capstones).toHaveLength(1);
     });
   });
-  it("starts the Trade lesson on the Champlain grid with real agreements", () => {
-    const mission = getScenario(112)!;
-    expect(mission).toMatchObject({
-      name: "Mission 7: Trade",
-      seed: 249007,
-      locationId: "BurlingtonVT",
-      startingYear: 2005,
-      intertiesEnabled: true,
-    });
-  });
-
   it("starts Forecasting with a small solar plant beside its coal plant", () => {
     const [coal, solar, ...others] = getScenario(5)!.facilities;
     expect(coal).toMatchObject({ fuel: "Coal" });

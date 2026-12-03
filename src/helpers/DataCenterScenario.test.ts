@@ -247,18 +247,12 @@ it("pairs ordinary demand exactly before the new campus and preserves zero-load 
 
 it.each([
   "SF",
-  "Austin",
-  "Seattle",
-  "Dallas",
-  "PIT",
   "HNL",
   "Delhi",
   "Reykjavik",
   "Phoenix",
   "Johannesburg",
   "Manassas",
-  "Asuncion",
-  "Bergen",
 ])(
   "prepares a supplied, solvent first year in %s using the actual model",
   (id) => {

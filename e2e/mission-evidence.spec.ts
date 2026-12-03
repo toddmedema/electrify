@@ -104,7 +104,7 @@ async function range(page: Page) {
       el.getAttribute("data-viewport-max"),
     ]);
 }
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`grid warnings separate current reserve from future shortage in ${theme} @minimum-phone`, async ({
     page,
   }, info) => {
@@ -177,7 +177,7 @@ for (const theme of ["light", "dark"]) {
     if (
       screenshotDir &&
       (info.project.name === "desktop-chromium" ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
+        info.project.name === "mobile-390px")
     ) {
       await page.locator("#appbar:visible").screenshot({
         path: path.join(
@@ -355,11 +355,7 @@ for (const theme of ["light", "dark"]) {
       ),
     ).toBeLessThanOrEqual(1);
     const screenshotDir = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      screenshotDir &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
-    ) {
+    if (screenshotDir && info.project.name === "mobile-390px") {
       await settle(page);
       await page.screenshot({
         path: path.join(

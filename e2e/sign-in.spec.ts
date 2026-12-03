@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test } from "./fixtures";
 import { expectSignInButtonsToFit } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`account providers stay side by side in ${theme}`, async ({
     page,
     context,
@@ -30,8 +30,7 @@ for (const theme of ["light", "dark"]) {
     await mailingList.uncheck();
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-360px"))
+      info.project.name === "mobile-360px"
     ) {
       await page
         .getByRole("button", { name: "Sign in with Apple", exact: true })

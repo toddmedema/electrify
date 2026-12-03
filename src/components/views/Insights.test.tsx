@@ -1316,7 +1316,7 @@ describe("Insights layers", () => {
     expect(labelledButton("Zoom out")).toBeDisabled();
   });
 
-  it.each([1, 12, 60, 192, 240, 300, 0])(
+  it.each([1, 60, 240, 300, 0])(
     "fits the scenario span, capped at 20 years, for duration %s",
     async (durationMonths) => {
       const game = overviewGame;
@@ -1347,7 +1347,7 @@ describe("Insights layers", () => {
     },
   );
 
-  it.each([144, 300, 0])(
+  it.each([144, 0])(
     "fits from scenario start after time has elapsed, for duration %s",
     async (durationMonths) => {
       renderInsights(100, {

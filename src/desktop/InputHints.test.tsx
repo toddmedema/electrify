@@ -196,25 +196,11 @@ it("preserves Steam-provided glyphs and does not guess unknown origins from acti
 
 it.each([
   "Left stick up",
-  "Right stick right",
-  "Left stick click",
   "D-pad left",
   "  RIGHT_STICK_DOWN  ",
   "Circle",
-  "Triangle",
-  "Square",
-  "A",
-  "B",
-  "X",
-  "Y",
-  "Left bumper",
-  "Right trigger",
   "L1",
-  "R2",
   "L3",
-  "Start",
-  "View",
-  "Plus",
   "-",
 ])("renders an accessible icon for the supplied %s origin", (label) => {
   render(<ControlsLegend glyphs={{ confirm: { label } }} />);

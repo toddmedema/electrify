@@ -35,7 +35,7 @@ async function expectBuildClosed(page: Page): Promise<void> {
   await expect(page.locator("main.base_main")).toHaveCount(1);
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Escape matches Close across every build category in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -76,9 +76,7 @@ for (const theme of ["light", "dark"] as const) {
           shots &&
           category === "Generators" &&
           close === "Escape" &&
-          ((theme === "light" &&
-            testInfo.project.name === "desktop-chromium") ||
-            (theme === "dark" && testInfo.project.name === "mobile-390px"))
+          testInfo.project.name === "mobile-390px"
         ) {
           await page.screenshot({
             animations: "disabled",

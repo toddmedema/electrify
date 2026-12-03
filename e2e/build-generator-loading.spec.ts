@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openBuild } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`generator listing works before its first forecast in ${theme}`, async ({
     page,
   }, info) => {

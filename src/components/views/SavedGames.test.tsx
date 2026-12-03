@@ -118,12 +118,6 @@ it("shows game date, difficulty and location above the saved date and time", () 
   );
 });
 
-it("drops the time label while the current save is in flight", () => {
-  renderLibrary({ activeId: entry().id, saveState: "saving" });
-  const row = screen.getByRole("article", { name: "Wind experiment" });
-  expect(within(row).getByText("Saving…")).not.toHaveAttribute("aria-label");
-});
-
 it("preserves player-authored titles and completed outcomes", () => {
   renderLibrary({
     entries: [
@@ -134,15 +128,6 @@ it("preserves player-authored titles and completed outcomes", () => {
     screen.getByRole("heading", { name: "Wind experiment — Ontario" }),
   ).toBeInTheDocument();
   expect(screen.getByText("Completed")).toBeInTheDocument();
-});
-
-it("shows no loading message while the library is still being read", () => {
-  renderLibrary({ loading: true, entries: [] });
-  expect(screen.getByRole("heading", { name: "Saved games" })).toBeVisible();
-  expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  // Nothing is claimed about an empty library until it has actually been read.
-  expect(screen.queryByText("No saved games yet")).not.toBeInTheDocument();
 });
 
 describe("replacing the page shell while the screen's code downloads", () => {

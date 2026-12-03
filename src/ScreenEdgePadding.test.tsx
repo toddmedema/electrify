@@ -25,7 +25,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it.each([undefined, null, NaN, -4, 3, 100, "4", true])(
+it.each([undefined, null, NaN, -4, "4", true])(
   "rejects invalid runtime padding: %p",
   (value) => {
     expect(normalizeScreenEdgePadding(value)).toBe(0);

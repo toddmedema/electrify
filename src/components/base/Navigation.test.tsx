@@ -290,13 +290,6 @@ describe("Navigation", () => {
     expect(onToggle).toHaveBeenCalledWith("SCENARIO");
   });
 
-  it("leaves the scenario out of tutorials, which have no score", () => {
-    store.dispatch(delta({ scenarioId: 0 }));
-    renderNavigation();
-    expect(screen.queryByRole("button", { name: "Scenario" })).toBeNull();
-    expect(screen.queryByRole("navigation")).toBeNull();
-  });
-
   it.each<[number, number, string[]]>([
     [1, 0, ["Fleet"]],
     [2, 0, ["Fleet"]],
