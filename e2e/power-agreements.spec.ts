@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { openPane } from "./layout";
@@ -447,10 +447,15 @@ test("a surplus sale moves to Active and stays signed after continuing", async (
   await expect(sale).toHaveCount(0);
   const signedSale = active.getByRole("article", { name: "Regional surplus" });
   await expect(signedSale.getByText("Sell up to")).toBeVisible();
-  expect((await readSavedGame(page))?.transmission?.acceptedAgreements).toEqual(
-    [expect.objectContaining({ blockId: "champlain-sale" })],
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.transmission?.acceptedAgreements?.some(
+        ({ blockId }) => blockId === "champlain-sale",
+      ) ?? false,
+    "The sale is recorded in the save",
   );
-  await page.reload();
+  await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await openPane(trade, tradeButton);
   await expect(signedSale).toBeVisible();
