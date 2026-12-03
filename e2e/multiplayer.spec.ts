@@ -18,6 +18,7 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
+import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -28,8 +29,6 @@ const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends", exact: true });
 const entry = (page: Page) =>
   page.getByRole("button", { name: "Play with friends", exact: true });
-const clock = (page: Page) =>
-  page.locator(".multiplayerSpeedToggles:visible").last();
 const grid = (page: Page) => page.locator("#mapPane");
 
 type MultiplayerWindow = Window & {
@@ -441,48 +440,6 @@ async function selectSpeed(page: Page, label: string) {
   await clock(page).getByRole("button", { name: label, exact: true }).click();
 }
 
-/**
- * Wait out the shared clock's safety stops, as a player does. The host holds the clock while a
- * guest is more than two seconds behind, and resynchronizes one that stays behind. The hold
- * clears by itself. The resynchronization pauses everyone until each player chooses a speed
- * again, which the clock asks for with "Select a speed to resume." A slow runner can cause
- * either while a journey keeps pressing speeds, so journeys settle the clock before they
- * measure or assert what a speed does.
- */
-async function settleSharedClock(pages: Page[], timeout = 30000) {
-  let resumed = 0;
-  await expect
-    .poll(
-      async () => {
-        for (const page of pages) {
-          const group = clock(page);
-          if ((await group.getAttribute("data-resume")) !== "true") continue;
-          await group.getByRole("button", { pressed: true }).click();
-          resumed++;
-        }
-        const stopped = await Promise.all(
-          pages.map(async (page) =>
-            /catch up|Synchronizing/.test(
-              (await clock(page).getAttribute("title")) ?? "",
-            ),
-          ),
-        );
-        return stopped.some(Boolean);
-      },
-      {
-        message: "the shared clock settles after a catch-up hold or resync",
-        timeout,
-      },
-    )
-    .toBe(false);
-  // A resync on a healthy runner would be a regression, so keep it visible in the report.
-  if (resumed)
-    test.info().annotations.push({
-      type: "shared-clock-resume",
-      description: `${resumed} player(s) chose a speed again after a resynchronization`,
-    });
-}
-
 test("desktop menu keyboard journey includes Play with friends in both directions", async ({
   newIsolatedContext,
 }) => {
@@ -662,14 +619,8 @@ for (const count of [2, 4]) {
             corridorId.startsWith("peer:"),
           ),
         ).toEqual([]);
-        await selectSpeed(page, "slow speed");
       }
-      await selectSpeed(host, "ultra speed");
-      for (const page of campaign.players)
-        await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
-      await expect(clock(host)).toHaveAccessibleDescription(
-        /SolarSam \(you\) selected 24×/,
-      );
+      // Leave the match paused while rendering four maps and completing the build.
       if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
         const fleet = await openFleet(buyer);
         const rail = territorialMap(buyer).getByRole("complementary", {
@@ -763,6 +714,11 @@ for (const count of [2, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      for (const page of guests) await selectSpeed(page, "slow speed");
+      await selectSpeed(host, "ultra speed");
+      await expect(clock(host)).toHaveAccessibleDescription(
+        /SolarSam \(you\) selected 24×/,
+      );
       await settleSharedClock(campaign.players);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
@@ -1375,8 +1331,6 @@ test(
     );
     const host = pages[0];
     const cdp = await host.context().newCDPSession(host);
-    // Reserve CPU headroom for the competing call, on a production desktop renderer too.
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
     await host.evaluate(async () => {
       const canvas = document.createElement("canvas");
       canvas.width = 640;
@@ -1411,16 +1365,25 @@ test(
       receiver.ontrack = (event) => {
         video.srcObject = event.streams[0];
       };
-      sender.onicecandidate = (event) => {
-        if (event.candidate) void receiver.addIceCandidate(event.candidate);
-      };
-      receiver.onicecandidate = (event) => {
-        if (event.candidate) void sender.addIceCandidate(event.candidate);
+      // This call is local to one page. Exchange complete descriptions so an ICE
+      // candidate cannot arrive before its peer has installed a remote description.
+      const gather = (peer: RTCPeerConnection) => {
+        if (peer.iceGatheringState === "complete") return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          const complete = () => {
+            if (peer.iceGatheringState !== "complete") return;
+            peer.removeEventListener("icegatheringstatechange", complete);
+            resolve();
+          };
+          peer.addEventListener("icegatheringstatechange", complete);
+        });
       };
       stream.getTracks().forEach((track) => sender.addTrack(track, stream));
       await sender.setLocalDescription(await sender.createOffer());
+      await gather(sender);
       await receiver.setRemoteDescription(sender.localDescription!);
       await receiver.setLocalDescription(await receiver.createAnswer());
+      await gather(receiver);
       await sender.setRemoteDescription(receiver.localDescription!);
       (window as MultiplayerWindow).videoWorkload = {
         frames: async () => {
@@ -1445,8 +1408,46 @@ test(
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
       );
+    const changeSpeed = async (
+      company: string,
+      label: string,
+      activeSpeed: string,
+      input: string,
+      act: () => Promise<void>,
+    ) => {
+      await settleSharedClock(pages);
+      const started = performance.now();
+      await act();
+      // Both players must see the selection promptly, even if the clock's
+      // safety hold briefly overrides the effective speed.
+      const selection = new RegExp(
+        `${company}(?: \\(you\\))? selected ${label}`,
+      );
+      await Promise.all(
+        pages.map((peer) =>
+          expect(clock(peer)).toHaveAccessibleDescription(selection, {
+            timeout: 3000,
+          }),
+        ),
+      );
+      responses.push({ input, ms: performance.now() - started });
+      await settleSharedClock(pages);
+      await Promise.all(
+        pages.map((peer) =>
+          expect(clock(peer)).toHaveAttribute(
+            "data-active-speed",
+            activeSpeed,
+            {
+              timeout: 3000,
+            },
+          ),
+        ),
+      );
+    };
     try {
       await expect.poll(frames).toBeGreaterThan(10);
+      // Exercise input under CPU contention after the video call is established.
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
       for (const page of pages) await selectSpeed(page, "slow speed");
       for (const page of pages)
         await clock(page)
@@ -1467,43 +1468,25 @@ test(
         )
         .toBeGreaterThanOrEqual(12);
       const encodedBefore = await frames();
-      for (const page of pages) {
-        for (const [key, speed] of [
-          ["1", "SLOW"],
-          ["3", "FAST"],
-          ["0", "PAUSED"],
-          ["3", "FAST"],
+      for (const [index, page] of pages.entries()) {
+        for (const [key, label, speed] of [
+          ["1", "1×", "SLOW"],
+          ["3", "12×", "FAST"],
+          ["0", "Paused", "PAUSED"],
+          ["3", "12×", "FAST"],
         ]) {
-          await settleSharedClock(pages);
-          const started = Date.now();
-          await page.keyboard.press(key);
-          for (const peer of pages)
-            await expect(clock(peer)).toHaveAttribute(
-              "data-active-speed",
-              speed,
-              { timeout: 3000 },
-            );
-          responses.push({ input: `key ${key}`, ms: Date.now() - started });
+          await changeSpeed(companies[index], label, speed, `key ${key}`, () =>
+            page.keyboard.press(key),
+          );
         }
-        await settleSharedClock(pages);
-        const started = Date.now();
-        await clock(page)
-          .getByRole("button", { name: "normal speed", exact: true })
-          .click({ timeout: 3000 });
-        for (const peer of pages)
-          await expect(clock(peer)).toHaveAttribute(
-            "data-active-speed",
-            "NORMAL",
-            { timeout: 3000 },
-          );
-        responses.push({ input: "click 3x", ms: Date.now() - started });
-        await page.keyboard.press("3");
-        await settleSharedClock(pages);
-        for (const peer of pages)
-          await expect(clock(peer)).toHaveAttribute(
-            "data-active-speed",
-            "FAST",
-          );
+        await changeSpeed(companies[index], "3×", "NORMAL", "click 3x", () =>
+          clock(page)
+            .getByRole("button", { name: "normal speed", exact: true })
+            .click({ timeout: 3000, noWaitAfter: true }),
+        );
+        await changeSpeed(companies[index], "12×", "FAST", "key 3", () =>
+          page.keyboard.press("3"),
+        );
       }
       await expect.poll(frames).toBeGreaterThan(encodedBefore);
       expect(errors).toEqual([]);

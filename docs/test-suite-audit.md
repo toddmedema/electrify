@@ -730,7 +730,8 @@ This pass cut about a tenth of the slowest or most repetitive cases. It override
   `menu-keyboard` drops "Space opens Settings" (native button activation, covered by Space on Play).
 - **Jest UI.** Removed absence-only, copy-only and mirror cases, and near-identical `.each` rows (for
   example `GlobalShortcuts` keys that share a binding, `StructureModels` medium size, `CoastModels`
-  edges 2, 4 and 5).
+  edges 2, 4 and 5). Direct cancellation after an animation frame and the build forecast cache and
+  missing-frame checks still guard behavior beyond the render and forecast parity suites.
 - **Jest backend.** Shared-loop matrices keep their ends (`ScenarioRulesSchema` difficulties, couch
   `Bindings` 2 and 4 companies, `Achievements` first and last official IDs, `PeakWindows` hours 0,
   12, 19-21 and 23). Data-center calibration keeps seven climates (about 60 s less). Lookup-table

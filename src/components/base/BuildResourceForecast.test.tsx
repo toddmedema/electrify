@@ -260,6 +260,14 @@ it("preserves exact inflow multipliers and expiry within a month, including zero
   expectUnchangedForecast({ ...game, storyEffectsDisabled: true });
 });
 
+it("reuses an unchanged build forecast and declines a game without a current frame", () => {
+  const game = createGame({ scenarioId: 103, seed: 3 });
+  const forecast = computeOutlook("build", game);
+  expect(forecast).toBeDefined();
+  expect(computeOutlook("build", game)).toBe(forecast);
+  expect(computeOutlook("build", { ...game, timeline: [] })).toBeUndefined();
+});
+
 it("preserves forecasts and commitment state after an imported save round trip", () => {
   const game = createGame({ scenarioId: 108, seed: 41, difficulty: "Intern" });
   runMonths(game, 13);

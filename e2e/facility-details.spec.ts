@@ -1,10 +1,12 @@
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openBuild, openFleet, reviewBuildProject } from "./layout";
 import path from "node:path";
 import { editSavedGame } from "./save-fixture";
 import { getHydroAvailability, validHydroClaims } from "../src/data/HydroSites";
 import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
+
+const wideFleet = { x: 0, y: 0, width: 1050, height: 720 };
 
 // Exercise pane width rather than assuming a viewport implies a column count.
 // Only one project runs this explicit matrix to avoid duplicating it per project.
@@ -212,10 +214,11 @@ test("reduced output stays inline beside capacity and fuel history shares the gr
 }, info) => {
   if (info.project.name === "desktop-chromium")
     await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.addInitScript(() => {
+  await page.addInitScript((bounds) => {
     localStorage.clear();
     localStorage.setItem("theme", "dark");
-  });
+    localStorage.setItem("electrify.mapWindow.FLEET", JSON.stringify(bounds));
+  }, wideFleet);
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   // Let a real month complete so the save keeps its scenario receipts and fuel history.
@@ -234,6 +237,7 @@ test("reduced output stays inline beside capacity and fuel history shares the gr
   });
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await openFleet(page);
   const row = page.locator(
     '.facilities:visible .facilityRow[data-facility="Natural Gas CC"]',
   );
@@ -258,10 +262,10 @@ test("reduced output stays inline beside capacity and fuel history shares the gr
   });
   const historySummary = (await history.textContent())!;
   await history.getByRole("img").hover({ position: { x: 1, y: 10 } });
-  await expect(history).toContainText(/^Jan 2023: \$[\d.]+\/MMBtu$/);
+  await expect(history).toContainText(/^Jan 2023: €[\d.]+\/MMBtu$/);
   await history.focus();
   await history.press("End");
-  await expect(history).toContainText(/^Feb 2023: \$[\d.]+\/MMBtu$/);
+  await expect(history).toContainText(/^Feb 2023: €[\d.]+\/MMBtu$/);
   await history.evaluate((element: HTMLElement) => element.blur());
   await page.mouse.move(0, 0);
   await expect(history).toHaveText(historySummary);
@@ -291,11 +295,15 @@ test("expanded details reflow in a resized window and at 200% magnification", as
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
-  // Facilities fills the window, so a narrow window is a narrow pane.
+  // Fleet fills the phone viewport and restores its saved floating size on desktop.
   await page.setViewportSize({ width: 500, height: 1000 });
-  await page.addInitScript(() => localStorage.clear());
+  await page.addInitScript((bounds) => {
+    localStorage.clear();
+    localStorage.setItem("electrify.mapWindow.FLEET", JSON.stringify(bounds));
+  }, wideFleet);
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openFleet(page);
   const facilities = page.locator(".facilities:visible");
   await expect(facilities).toBeVisible();
   const row = facilities.locator(".facilityRow").filter({
@@ -346,14 +354,12 @@ for (const theme of ["light"] as const) {
     }, theme);
     await page.goto("/?scenario=100");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    const pane = page.locator(".facilities:visible");
+    const build = await openBuild(page);
+    await build.getByRole("tab", { name: "Generators", exact: true }).click();
+    const project = await reviewBuildProject(build, "Solar");
+    await project.getByRole("button", { name: "Cash", exact: true }).click();
     await openFleet(page);
-    await openBuild(page);
-    await page.locator(".button-buildGenerator").click();
-    await page
-      .getByRole("button", { name: "Review purchase of Solar", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Pay cash", exact: true }).click();
+    const pane = page.locator(".facilities:visible");
     const row = pane.locator('.facilityRow[data-facility="Solar"]');
     await row.locator(".facilityDisclosure").click();
     await expect(row).toContainText(/Building \d+%/);

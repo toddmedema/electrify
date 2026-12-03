@@ -14,6 +14,15 @@ describe("afterPaint", () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  it("can cancel after the frame has queued the callback", () => {
+    const callback = jest.fn();
+    const cancel = afterPaint(callback);
+    jest.advanceTimersToNextTimer();
+    cancel();
+    jest.runAllTimers();
+    expect(callback).not.toHaveBeenCalled();
+  });
+
   it("falls back to a timeout without requestAnimationFrame", () => {
     const raf = window.requestAnimationFrame;
     // @ts-expect-error: simulating an environment without animation frames
