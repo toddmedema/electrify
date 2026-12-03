@@ -637,6 +637,8 @@ for (const count of [2, 3, 4]) {
     `V2 ${count} players share a territorial map and build on their own land`,
     { tag: ["@mobile", "@territorial"] },
     async ({ newIsolatedContext }, info) => {
+      // Both clock settles can take 60 seconds each, before setup and assertions.
+      test.setTimeout(240_000);
       const campaign = await startCustom(
         newIsolatedContext,
         count,
