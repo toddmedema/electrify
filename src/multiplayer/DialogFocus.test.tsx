@@ -119,6 +119,27 @@ test("joining a Steam invitation shows join progress without submitting the code
   });
 });
 
+test("hosting centers the lobby status while it is creating", async () => {
+  const { session, bridge } = await showLobby();
+  const created = Promise.withResolvers<LobbyState>();
+  jest.spyOn(bridge, "multiplayerRequest").mockReturnValueOnce(created.promise);
+  let creating: Promise<void>;
+  await act(async () => {
+    creating = session.create();
+  });
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("Creating lobby…");
+  expect(status).toHaveStyle({ justifyContent: "center" });
+  await act(async () => {
+    created.resolve({
+      ...session.getSnapshot().lobby,
+      lobbyId: "10977524123456789",
+      hostId: "guest",
+    });
+    await creating;
+  });
+});
+
 test.each(["6-digit invite code", "Host a game"])(
   "the lobby preserves focus on %s when navigation precedes the end of its opening animation",
   async (name) => {
