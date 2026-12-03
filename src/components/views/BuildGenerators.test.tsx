@@ -646,7 +646,7 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   for (const name of [
     /Fixed.*\$2\.88M/,
     /Variable.*\$1\.24\/MWh/,
-    /Non-fuel start cost.*\$23\.1k\/start/,
+    /Startup cost.*\$23\.1k\/start/,
     /Estimated annual upkeep.*\$12M\/yr/,
   ]) {
     const matches = rows.filter((row) => name.test(row.textContent || ""));
@@ -748,7 +748,7 @@ it("shows Coal's start charge without the representative-day breakdown", () => {
 
   expect(
     screen.getByRole("row", {
-      name: /Non-fuel start cost.*\$52\.7k\/start/,
+      name: /Startup cost.*\$52\.7k\/start/,
     }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Representative-day charge/)).toBeNull();
@@ -797,7 +797,7 @@ it("shows Oil's fixed, variable, and expected-output O&M", () => {
       name: /Estimated annual upkeep.*\$7\.6M\/yr/,
     }),
   ).toBeInTheDocument();
-  expect(screen.queryByText("Non-fuel start cost")).toBeNull();
+  expect(screen.queryByText("Startup cost")).toBeNull();
 });
 
 it("keeps primary generator metrics visible and discloses secondary details", () => {

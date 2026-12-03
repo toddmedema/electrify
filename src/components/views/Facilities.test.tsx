@@ -418,6 +418,14 @@ describe("the fleet list", () => {
     expect(screen.queryByText("Lifetime profit")).not.toBeInTheDocument();
   });
 
+  it("shows Coal starts and cost", () => {
+    const coal = game.facilities.find((facility) => facility.name === "Coal")!;
+    renderFacilities(game, coal.id);
+
+    expect(screen.getByText("Starts")).toBeInTheDocument();
+    expect(screen.getByText("Startup cost")).toBeInTheDocument();
+  });
+
   it("shows Oil fixed and variable O&M without turbine start details", () => {
     // Rise of Renewables opens in 2002, so the 2023-dollar EIA figures are deflated by CPI-U
     // (179.9 / 304.702): $3.09M/yr and $25.71/MWh become $1.82M/yr and $15.2/MWh.
@@ -430,7 +438,7 @@ describe("the fleet list", () => {
     expect(screen.getByText("Variable")).toBeInTheDocument();
     expect(screen.getByText("$15.2/MWh")).toBeInTheDocument();
     expect(screen.queryByText("Starts")).toBeNull();
-    expect(screen.queryByText("Non-fuel start cost")).toBeNull();
+    expect(screen.queryByText("Startup cost")).toBeNull();
   });
 
   it("shows the available MW and explains only events limiting this facility", async () => {

@@ -680,7 +680,6 @@ export default function DesktopBuildRail({
                       draggable={false}
                       alt=""
                     />
-                    {storage && <span>{item.name}</span>}
                   </button>
                 </div>
               ))}

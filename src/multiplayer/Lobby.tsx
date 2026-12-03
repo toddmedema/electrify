@@ -373,7 +373,7 @@ export default function Lobby({
               direction="row"
               spacing={1}
               role="status"
-              sx={{ alignItems: "center" }}
+              sx={{ alignItems: "center", justifyContent: "center" }}
             >
               <CircularProgress size={20} aria-hidden="true" />
               <Typography variant="body2">
