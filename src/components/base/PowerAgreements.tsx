@@ -1,9 +1,15 @@
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import * as React from "react";
-import { Box, Button, Slider, Typography } from "@mui/material";
-import type { GameType, TransmissionLineOperatingType } from "../../Types";
+import { Avatar, Box, Button, Slider, Typography } from "@mui/material";
+import type {
+  GameType,
+  PowerAgreementAccount,
+  TransmissionLineOperatingType,
+  UtilityId,
+} from "../../Types";
 import {
+  AGREEMENT_UTILITIES,
   agreementCorridorId,
   agreementDate,
   agreementYearMinute,
@@ -11,6 +17,7 @@ import {
   inheritedUtilityForCorridor,
   POWER_AGREEMENT_BLOCKS,
   powerAgreementQuote,
+  utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
 import { formatNumber, formatPercent, formatWatts } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -30,10 +37,12 @@ import AgreementForecastDetails, {
 } from "./AgreementForecastDetails";
 import { useAgreementForecast } from "./useAgreementForecast";
 import DecisionDialog from "./DecisionDialog";
-import ConceptIcon from "./ConceptIcon";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
+import { getTerritoryDefinition } from "../../data/Territories";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
+import BuildMetric from "./BuildMetric";
+import BuildOptionCard from "./BuildOptionCard";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
 
 export function agreementSummary(game: GameType, corridorId: string) {
@@ -41,17 +50,23 @@ export function agreementSummary(game: GameType, corridorId: string) {
   if (!utility) return undefined;
   const coverage = connectionAgreements(game, utility).reduce(
     (sum, source) =>
-      sum + (source.active ? source.nominalW * source.deliverability : 0),
+      sum +
+      (source.active && source.direction === "buy"
+        ? source.nominalW * source.deliverability
+        : 0),
     0,
   );
   const replacement = POWER_AGREEMENT_BLOCKS.some(
     (block) =>
-      block.utilityId === utility && powerAgreementQuote(game, block.id),
+      block.utilityId === utility &&
+      powerAgreementQuote(game, block.id)?.direction === "buy",
   );
   return `${formatWatts(coverage)} committed${replacement ? " · Replacement available" : ""}`;
 }
 const monthlyEnergy = (value: number) =>
   `${formatNumber(value, { maximumFractionDigits: 0 })} MWh/month`;
+type AgreementSource = ReturnType<typeof connectionAgreements>[number];
+type AgreementQuote = NonNullable<ReturnType<typeof powerAgreementQuote>>;
 const years = (value: number) => {
   const amount = formatNumber(value, {
     maximumFractionDigits: value < 0.01 ? 5 : value < 0.1 ? 3 : 1,
@@ -85,23 +100,35 @@ function AgreementMetrics({
   capacityW,
   price,
   endMinute,
-  minimum,
-  children,
+  termsVersion,
+  minimumMWh,
+  selling,
 }: {
   capacityW: number;
   price: string;
   endMinute: number;
-  minimum: React.ReactNode;
-  children?: React.ReactNode;
+  termsVersion: number;
+  minimumMWh: number;
+  selling: boolean;
 }) {
   return (
-    <BuildDetails label="Trade summary">
-      <BuildDetailRow label="Max supply" value={formatWatts(capacityW)} />
-      <BuildDetailRow label="Price" value={price} />
-      <BuildDetailRow label="Final month" value={finalMonth(endMinute)} />
-      <BuildDetailRow label="Min payment" value={minimum} />
-      {children}
-    </BuildDetails>
+    <>
+      <BuildMetric
+        label={selling ? "Sell up to" : "Buy up to"}
+        value={formatWatts(capacityW)}
+      />
+      <BuildMetric label="Price" value={price} />
+      <BuildMetric label="Final month" value={finalMonth(endMinute)} />
+      {selling ? (
+        <BuildMetric label="Delivery" value="Surplus only" />
+      ) : (
+        <BuildMetric
+          label="Min payment"
+          value={minimumPurchase(termsVersion, minimumMWh, capacityW)}
+          note={termsVersion === 1 ? undefined : "Paid even if unused"}
+        />
+      )}
+    </>
   );
 }
 
@@ -109,23 +136,15 @@ function finalMonth(endMinute: number) {
   return agreementDate(endMinute, true).replace(/^\d+ /, "");
 }
 
-function minimumPayment(
+function minimumPurchase(
   version: number,
   minimumMWh: number,
   deliverableW: number,
 ) {
-  return version === 1 ? (
-    "No minimum purchase"
-  ) : (
-    <DetailValue
-      value={
-        version === 2
-          ? `${formatWatts(deliverableW)} whenever available`
-          : monthlyEnergy(minimumMWh)
-      }
-      caption="Paid even if unused"
-    />
-  );
+  if (version === 1) return "No minimum purchase";
+  return version === 2
+    ? `${formatWatts(deliverableW)} when available`
+    : monthlyEnergy(minimumMWh);
 }
 
 function DetailValue({
@@ -147,12 +166,82 @@ function DetailValue({
   );
 }
 
+function ActiveTradeDetails({
+  source,
+  marketPrice,
+  rate,
+  account,
+}: {
+  source: AgreementSource;
+  marketPrice?: number;
+  rate: (value: number) => string;
+  account?: PowerAgreementAccount;
+}) {
+  const selling = source.direction === "sell";
+  const totals = account?.months.reduce(
+    (sum, row) => ({
+      available: sum.available + row.availableMWh,
+      useful: sum.useful + row.usefulMWh,
+    }),
+    { available: 0, useful: 0 },
+  );
+  return (
+    <BuildDetails label="Trade details">
+      <BuildDetailRow
+        label="First month"
+        value={agreementDate(source.startMinute).replace(/^\d+ /, "")}
+      />
+      <BuildDetailRow
+        label={selling ? "Max monthly delivery" : "Max monthly supply"}
+        value={monthlyEnergy(source.maximumMWhPerMonth)}
+      />
+      {marketPrice !== undefined && marketPrice > 0 && (
+        <BuildDetailRow
+          label="Market now"
+          value={
+            <DetailValue
+              value={rate(marketPrice)}
+              caption={marketComparison(source.priceToday, marketPrice)}
+            />
+          }
+        />
+      )}
+      {account && totals && (
+        <BuildDetailRow
+          label={selling ? "Energy sold" : "Energy used"}
+          value={
+            <div className="powerAgreementUsage">
+              <DetailValue
+                value={
+                  selling
+                    ? `${formatNumber(totals.useful, { maximumFractionDigits: 0 })} MWh sold`
+                    : totals.available > 0
+                      ? `${formatPercent(totals.useful / totals.available, 1)} used`
+                      : "No available minimum"
+                }
+                caption={`Recorded since ${agreementDate(account.accountingStartMinute)}`}
+              />
+              {!selling && totals.available > 0 && (
+                <meter
+                  aria-label="Share of available energy used"
+                  value={totals.useful}
+                  max={totals.available}
+                />
+              )}
+            </div>
+          }
+        />
+      )}
+    </BuildDetails>
+  );
+}
+
 export default function PowerAgreements({
   game,
   line,
 }: {
   game: GameType;
-  line: TransmissionLineOperatingType;
+  line?: TransmissionLineOperatingType;
 }) {
   const { currency, formatMoneyFull } = useMoney(
     currencyForLocation(game.location, game.startingYear),
@@ -160,22 +249,47 @@ export default function PowerAgreements({
   const rate = (value: number) =>
     Number.isFinite(value) ? `${formatMoneyFull(value)}/MWh` : "Unavailable";
   const dispatch = useAppDispatch();
-  const [review, setReview] =
-    React.useState<ReturnType<typeof powerAgreementQuote>>();
+  const [review, setReview] = React.useState<AgreementQuote>();
   const [historyId, setHistoryId] = React.useState<string>();
   const [forecastCommitted, setForecastCommitted] = React.useState(true);
   const [accepting, setAccepting] = React.useState(false);
   const [acceptanceError, setAcceptanceError] = React.useState<string>();
-  const utility = inheritedUtilityForCorridor(line.corridorId);
-  const sources = utility ? connectionAgreements(game, utility) : [];
+  const corridorUtility = line && inheritedUtilityForCorridor(line.corridorId);
+  const utilities = line
+    ? corridorUtility
+      ? [corridorUtility]
+      : []
+    : AGREEMENT_UTILITIES.filter((id) =>
+        utilityOwnedAt(game, id, game.date.minute),
+      );
+  const sources = utilities.flatMap((utility) =>
+    connectionAgreements(game, utility).map((source) => ({ source, utility })),
+  );
+  const active = sources.filter(
+    ({ source }) => game.date.minute < source.endMinute,
+  );
+  const expired = sources.filter(
+    ({ source }) => game.date.minute >= source.endMinute,
+  );
+  const offers = POWER_AGREEMENT_BLOCKS.flatMap((block) => {
+    if (!utilities.includes(block.utilityId)) return [];
+    const quote = powerAgreementQuote(game, block.id);
+    return quote ? [quote] : [];
+  });
   const branding = gameUtilityBranding(game);
-  const replacement =
-    review &&
-    sources.some(
-      (source) =>
-        source.id === review.id || source.id.startsWith(`${review.id}:`),
+  const selling = review?.direction === "sell";
+  const replacement = review && !selling && isReplacement(review);
+  const reviewTitle = (quote: AgreementQuote) =>
+    `Review ${quote.name} ${quote.direction === "sell" ? "sale" : isReplacement(quote) ? "replacement" : "trade"}`;
+  function isReplacement(quote: AgreementQuote) {
+    return sources.some(
+      ({ source }) =>
+        source.id === quote.id || source.id.startsWith(`${quote.id}:`),
     );
-  const recordedAgreement = sources.find((source) => source.id === historyId);
+  }
+  const recordedAgreement = expired.find(
+    ({ source }) => source.id === historyId,
+  )?.source;
   const forecast = useAgreementForecast(
     game,
     review?.receipt,
@@ -183,7 +297,8 @@ export default function PowerAgreements({
   );
   const restore = React.useRef<HTMLElement | null>(null);
   const portfolio = React.useRef<HTMLElement | null>(null);
-  const token = `power-agreement:${line.id}`;
+  const sectionId = React.useId();
+  const token = `power-agreement:${line?.id ?? "portfolio"}`;
   const reviewing = !!review;
   React.useEffect(() => {
     if (!reviewing && !historyId) return;
@@ -192,10 +307,10 @@ export default function PowerAgreements({
       dispatch(closePolicyDecision(token));
     };
   }, [dispatch, token, reviewing, historyId]);
-  if (!utility) return null;
+  if (utilities.length === 0) return null;
   const now = currentTick(game);
   const marketContext = intertieContextForGame(game);
-  const marketPriceFor = (sourceId: string) =>
+  const marketPriceFor = (sourceId: string, utility: UtilityId) =>
     now
       ? adjacentMarketPricePerMWh(
           agreementCorridorId(sourceId, utility),
@@ -206,7 +321,8 @@ export default function PowerAgreements({
       : undefined;
   const referencePrice =
     review &&
-    (review.receipt.signingMarketPricePerMWh ?? marketPriceFor(review.id));
+    (review.receipt.signingMarketPricePerMWh ??
+      marketPriceFor(review.id, review.utilityId));
   const changeDuration = (value: number | number[]) => {
     if (!review) return;
     const quote = powerAgreementQuote(
@@ -225,240 +341,194 @@ export default function PowerAgreements({
     setHistoryId(undefined);
     setAcceptanceError(undefined);
   };
+  const territoryContext = (utility: UtilityId) =>
+    utilities.length > 1 ? getTerritoryDefinition(utility)?.name : undefined;
+  const avatarFor = (id: string) => (
+    <Avatar className="powerAgreementAvatar">
+      <UtilityLogoIcon logo={branding.forTrade(id)} />
+    </Avatar>
+  );
+  const accountFor = (id: string) =>
+    game.transmission?.agreementAccounts?.find(
+      (entry) => entry.agreementId === id,
+    );
   return (
     <Box
       component="section"
       ref={portfolio}
       tabIndex={-1}
-      aria-label="Supply trades"
+      aria-label="Power trades"
       className="powerAgreements"
     >
-      {sources.map((source) => {
-        const marketPrice = marketPriceFor(source.id);
-        const expired = game.date.minute >= source.endMinute;
-        const account = game.transmission?.agreementAccounts?.find(
-          (entry) => entry.agreementId === source.id,
-        );
-        // A block's next cycle belongs beneath its latest agreement, never duplicated beneath
-        // the original inherited reduction after that replacement was accepted.
-        const block = POWER_AGREEMENT_BLOCKS.find((entry) =>
-          source.inherited
-            ? entry.id === source.id
-            : source.id.startsWith(`${entry.id}:`),
-        );
-        const latest =
-          block &&
-          sources.filter((other) => other.id.startsWith(`${block.id}:`)).at(-1);
-        const hasLater = !!latest && latest.id !== source.id;
-        const quote =
-          block && !hasLater ? powerAgreementQuote(game, block.id) : undefined;
-        return (
-          <Box
-            component="article"
-            aria-label={source.name}
-            key={source.id}
-            className="powerAgreement"
-          >
-            <header className="powerAgreementHeader">
-              <h4 className="tradeUtilityName">
-                <UtilityLogoIcon logo={branding.forTrade(source.id)} />
-                {source.name}
-              </h4>
-              <span className="powerAgreementStatus">
-                {expired
-                  ? `Expired ${agreementDate(source.endMinute)}`
-                  : source.inherited
-                    ? "Inherited"
-                    : source.startMinute > game.date.minute
-                      ? `Scheduled · starts ${agreementDate(source.startMinute)}`
-                      : "Active"}
-              </span>
-            </header>
-            {!expired && (
-              <AgreementMetrics
-                capacityW={source.nominalW * source.deliverability}
-                price={rate(source.priceToday)}
-                endMinute={source.endMinute}
-                minimum={minimumPayment(
-                  source.termsVersion,
-                  source.minimumMWhPerMonth,
-                  source.nominalW * source.deliverability,
-                )}
-              >
-                {source.reductionYear !== undefined &&
-                  game.date.minute <
-                    agreementYearMinute(source.reductionYear) &&
-                  (source.reducedNominalW ?? 0) > 0 && (
-                    <BuildDetailRow
-                      label="Scheduled reduction"
-                      value={
-                        <Typography
-                          component="span"
-                          variant="body2"
-                          color="warning.main"
-                        >
-                          {formatWatts(source.nominalW * source.deliverability)}{" "}
-                          →{" "}
-                          {formatWatts(
-                            source.reducedNominalW! * source.deliverability,
-                          )}{" "}
-                          on 1 Jan {source.reductionYear}
-                        </Typography>
-                      }
-                    />
-                  )}
-              </AgreementMetrics>
-            )}
-            <div className="powerAgreementActions">
-              {quote && (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  aria-label={`Review ${quote.name} replacement`}
-                  onClick={(event) => {
-                    restore.current = event.currentTarget;
-                    setForecastCommitted(true);
-                    setAcceptanceError(undefined);
-                    setReview(quote);
-                  }}
-                >
-                  Review replacement
-                </Button>
-              )}
-              {!expired && (
-                <details
-                  className="powerAgreementDetails"
-                  aria-label={`${source.name} details`}
-                >
-                  <summary>Details</summary>
-                  <BuildDetails label="Trade details">
-                    <BuildDetailRow
-                      label="First month"
-                      value={agreementDate(source.startMinute).replace(
-                        /^\d+ /,
-                        "",
-                      )}
-                    />
-                    <BuildDetailRow
-                      label="Max monthly supply"
-                      value={monthlyEnergy(source.maximumMWhPerMonth)}
-                    />
-                    {marketPrice !== undefined && marketPrice > 0 && (
-                      <BuildDetailRow
-                        label="Market now"
-                        value={
-                          <DetailValue
-                            value={rate(marketPrice)}
-                            caption={marketComparison(
-                              source.priceToday,
-                              marketPrice,
-                            )}
-                          />
-                        }
-                      />
-                    )}
-                    {account &&
-                      (() => {
-                        const { available, useful } = account.months.reduce(
-                          (sum, row) => ({
-                            available: sum.available + row.availableMWh,
-                            useful: sum.useful + row.usefulMWh,
-                          }),
-                          { available: 0, useful: 0 },
-                        );
-                        return (
-                          <BuildDetailRow
-                            label="Energy used"
-                            value={
-                              <div className="powerAgreementUsage">
-                                <DetailValue
-                                  value={
-                                    available > 0
-                                      ? `${formatPercent(useful / available, 1)} used`
-                                      : "No available minimum"
-                                  }
-                                  caption={`Recorded since ${agreementDate(account.accountingStartMinute)}`}
-                                />
-                                {available > 0 && (
-                                  <meter
-                                    aria-label="Share of available energy used"
-                                    value={useful}
-                                    max={available}
-                                  />
-                                )}
-                              </div>
-                            }
-                          />
-                        );
-                      })()}
-                  </BuildDetails>
-                </details>
-              )}
-              {expired && account && (
-                <Button
-                  size="small"
-                  onClick={(event) => {
-                    restore.current = event.currentTarget;
-                    setHistoryId(source.id);
-                  }}
-                  aria-label={`${source.name} recorded history`}
-                >
-                  View recorded history
-                </Button>
-              )}
-            </div>
-          </Box>
-        );
-      })}
-      {POWER_AGREEMENT_BLOCKS.filter(
-        (block) =>
-          "sellerUtilityId" in block &&
-          block.utilityId === utility &&
-          !sources.some((source) => source.id.startsWith(`${block.id}:`)),
-      ).map((block) => {
-        const quote = powerAgreementQuote(game, block.id);
-        return (
-          quote && (
-            <Box
-              component="article"
-              aria-label={quote.name}
-              key={block.id}
-              className="powerAgreement powerAgreementOffer"
-            >
-              <header className="powerAgreementHeader">
-                <h4 className="tradeUtilityName">
-                  <UtilityLogoIcon logo={branding.forTrade(quote.id)} />
-                  {quote.name}
-                </h4>
-                <span className="powerAgreementStatus">Offer</span>
-              </header>
-              <AgreementMetrics
-                capacityW={quote.deliverableW}
-                price={rate(quote.priceToday)}
-                endMinute={quote.receipt.endMinute}
-                minimum={minimumPayment(
-                  quote.receipt.termsVersion,
-                  quote.minimumMWhPerMonth,
-                  quote.deliverableW,
-                )}
+      <section
+        className="powerAgreementSection"
+        aria-labelledby={`${sectionId}-active`}
+      >
+        <Typography
+          component="h3"
+          variant="subtitle2"
+          id={`${sectionId}-active`}
+        >
+          Active
+        </Typography>
+        <div className="powerAgreementCards">
+          {active.map(({ source, utility }) => {
+            const capacityW = source.nominalW * source.deliverability;
+            const marketPrice = marketPriceFor(source.id, utility);
+            const account = accountFor(source.id);
+            const startsLater = source.startMinute > game.date.minute;
+            const reduction =
+              source.reductionYear !== undefined &&
+              game.date.minute < agreementYearMinute(source.reductionYear) &&
+              (source.reducedNominalW ?? 0) > 0
+                ? {
+                    year: source.reductionYear,
+                    capacityW: source.reducedNominalW! * source.deliverability,
+                  }
+                : undefined;
+            return (
+              <BuildOptionCard
+                key={source.id}
+                name={source.name}
+                component="article"
+                titleComponent="h4"
+                className="powerAgreement"
+                avatar={avatarFor(source.id)}
+                context={[
+                  territoryContext(utility),
+                  startsLater && `Starts ${agreementDate(source.startMinute)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                summary={
+                  reduction && (
+                    <Typography
+                      className="powerAgreementReduction"
+                      variant="body2"
+                      color="warning.main"
+                    >
+                      {formatWatts(capacityW)} →{" "}
+                      {formatWatts(reduction.capacityW)} on 1 Jan{" "}
+                      {reduction.year}
+                    </Typography>
+                  )
+                }
+                metrics={
+                  <AgreementMetrics
+                    capacityW={capacityW}
+                    price={rate(source.priceToday)}
+                    endMinute={source.endMinute}
+                    termsVersion={source.termsVersion}
+                    minimumMWh={source.minimumMWhPerMonth}
+                    selling={source.direction === "sell"}
+                  />
+                }
+                details={
+                  <ActiveTradeDetails
+                    source={source}
+                    marketPrice={marketPrice}
+                    rate={rate}
+                    account={account}
+                  />
+                }
               />
-              <Button
-                variant="outlined"
-                startIcon={<ConceptIcon concept="buy" decorative />}
-                aria-label={`Review ${quote.name} trade`}
-                onClick={(event) => {
+            );
+          })}
+          {!active.length && (
+            <Typography color="textSecondary" variant="body2">
+              No active trades.
+            </Typography>
+          )}
+        </div>
+      </section>
+      <section
+        className="powerAgreementSection"
+        aria-labelledby={`${sectionId}-offers`}
+      >
+        <Typography
+          component="h3"
+          variant="subtitle2"
+          id={`${sectionId}-offers`}
+        >
+          Offers
+        </Typography>
+        <div className="powerAgreementCards">
+          {offers.map((quote) => (
+            <BuildOptionCard
+              key={quote.id}
+              name={quote.name}
+              component="article"
+              titleComponent="h4"
+              className="powerAgreement"
+              avatar={avatarFor(quote.id)}
+              context={territoryContext(quote.utilityId)}
+              metrics={
+                <AgreementMetrics
+                  capacityW={quote.deliverableW}
+                  price={rate(quote.priceToday)}
+                  endMinute={quote.receipt.endMinute}
+                  termsVersion={quote.receipt.termsVersion}
+                  minimumMWh={quote.minimumMWhPerMonth}
+                  selling={quote.direction === "sell"}
+                />
+              }
+              review={{
+                ariaLabel: reviewTitle(quote),
+                disabled: false,
+                hideBuyIcon: quote.direction === "sell",
+                onClick: (event) => {
                   restore.current = event.currentTarget;
                   setForecastCommitted(true);
                   setAcceptanceError(undefined);
                   setReview(quote);
-                }}
-              >
-                Review
-              </Button>
-            </Box>
-          )
-        );
-      })}
+                },
+              }}
+            />
+          ))}
+          {!offers.length && (
+            <Typography color="textSecondary" variant="body2">
+              No offers right now.
+            </Typography>
+          )}
+        </div>
+      </section>
+      {expired.length > 0 && (
+        <details className="powerAgreementHistory">
+          <summary>History</summary>
+          <div className="powerAgreementCards">
+            {expired.map(({ source, utility }) => (
+              <BuildOptionCard
+                key={source.id}
+                name={source.name}
+                component="article"
+                titleComponent="h4"
+                className="powerAgreement"
+                avatar={avatarFor(source.id)}
+                context={[
+                  territoryContext(utility),
+                  `Expired ${agreementDate(source.endMinute)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                headerActions={
+                  accountFor(source.id) && (
+                    <Button
+                      size="small"
+                      onClick={(event) => {
+                        restore.current = event.currentTarget;
+                        setHistoryId(source.id);
+                      }}
+                      aria-label={`${source.name} recorded history`}
+                    >
+                      View history
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </div>
+        </details>
+      )}
       <DecisionDialog
         open={!!review || !!recordedAgreement}
         fullWidth
@@ -467,7 +537,7 @@ export default function PowerAgreements({
         closeDisabled={accepting}
         title={
           review
-            ? `Review ${review.name} ${replacement ? "replacement" : "trade"}`
+            ? reviewTitle(review)
             : `${recordedAgreement?.name ?? "Trade"} recorded history`
         }
         onClose={close}
@@ -529,9 +599,11 @@ export default function PowerAgreements({
                         "Trade terms changed. Review the updated offer.",
                       );
                     restore.current =
-                      document.getElementById(
-                        `intertie-disclosure-${line.id}`,
-                      ) ?? portfolio.current;
+                      (line &&
+                        document.getElementById(
+                          `intertie-disclosure-${line.id}`,
+                        )) ||
+                      portfolio.current;
                     close();
                     dispatch(
                       snackbarOpen(
@@ -558,7 +630,7 @@ export default function PowerAgreements({
                   }
                 }}
               >
-                Accept trade
+                {selling ? "Accept sale" : "Accept trade"}
               </Button>
             )}
           </>
@@ -573,9 +645,8 @@ export default function PowerAgreements({
           <RecordedAgreementHistory
             currency={currency}
             startMinute={recordedAgreement.startMinute}
-            account={game.transmission?.agreementAccounts?.find(
-              (entry) => entry.agreementId === historyId,
-            )}
+            account={accountFor(recordedAgreement.id)}
+            selling={recordedAgreement.direction === "sell"}
           />
         ) : (
           review && (
@@ -621,20 +692,43 @@ export default function PowerAgreements({
                         : rate(referencePrice)
                     }
                   />
+                  {!selling && (
+                    <BuildDetailRow
+                      label="Discount"
+                      value={discountRate(review.priceToday, referencePrice)}
+                    />
+                  )}
+                  {selling ? (
+                    <BuildDetailRow
+                      label="What you sell"
+                      value={
+                        <DetailValue
+                          value="Surplus power"
+                          caption="You earn only for power delivered after serving customers and charging storage."
+                        />
+                      }
+                    />
+                  ) : (
+                    <BuildDetailRow
+                      label="Min payment"
+                      value={
+                        <DetailValue
+                          value={minimumPurchase(
+                            review.receipt.termsVersion,
+                            review.minimumMWhPerMonth,
+                            review.deliverableW,
+                          )}
+                          caption={
+                            review.receipt.termsVersion === 1
+                              ? undefined
+                              : "Paid even if unused"
+                          }
+                        />
+                      }
+                    />
+                  )}
                   <BuildDetailRow
-                    label="Discount"
-                    value={discountRate(review.priceToday, referencePrice)}
-                  />
-                  <BuildDetailRow
-                    label="Min payment"
-                    value={minimumPayment(
-                      review.receipt.termsVersion,
-                      review.minimumMWhPerMonth,
-                      review.deliverableW,
-                    )}
-                  />
-                  <BuildDetailRow
-                    label="Maximum supply"
+                    label={selling ? "Maximum delivery" : "Maximum supply"}
                     value={
                       <DetailValue
                         value={`${formatNumber(review.deliverableW / 1e6, { maximumFractionDigits: 1 })} MW`}

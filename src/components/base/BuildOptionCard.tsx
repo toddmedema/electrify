@@ -12,21 +12,20 @@ import {
 import { ChevronDownGlyph, ChevronUpGlyph } from "./Glyphs";
 import ConceptIcon from "./ConceptIcon";
 
-export interface BuildOptionCardProps {
+interface BuildOptionCardContent {
   name: string;
-  iconSrc: string;
-  /** The avatar's alt text; the name by default */
-  iconAlt?: string;
+  component?: "li" | "article";
   className?: string;
   compared?: boolean;
   /** Attributes for the card root, such as data-testid */
   cardProps?: Record<`data-${string}`, string>;
-  /** Heading semantics for the title (interties are navigable by heading) */
-  titleComponent?: "h6";
+  /** Heading semantics for cards within a section */
+  titleComponent?: "h4" | "h6";
   /** Omitted to leave the card without a Review button */
   review?: {
     ariaLabel: string;
     pickSite?: boolean;
+    hideBuyIcon?: boolean;
     disabled: boolean;
     id?: string;
     onClick: (event: React.MouseEvent<HTMLElement>) => void;
@@ -60,6 +59,12 @@ export interface BuildOptionCardProps {
   children?: React.ReactNode;
 }
 
+export type BuildOptionCardProps = BuildOptionCardContent &
+  (
+    | { iconSrc: string; iconAlt?: string; avatar?: never }
+    | { iconSrc?: never; iconAlt?: never; avatar: React.ReactNode }
+  );
+
 /**
  * The shared shell of a build catalog card: heading and Review, an optional resize shortcut, a
  * context line, the reason it can't be bought when it can't, a metric grid, then everything that
@@ -72,6 +77,7 @@ export default function BuildOptionCard(
   const expanded = disclosed;
   const { name, sizeAction, context, metrics, details } = props;
   const titleComponent = props.preview ? "h2" : props.titleComponent;
+  const titleId = React.useId();
   const detailContent =
     typeof details === "function" ? details(expanded) : details;
   const warningId = React.useId();
@@ -89,7 +95,10 @@ export default function BuildOptionCard(
       onClick={props.review.onClick}
       disabled={props.review.disabled}
       startIcon={
-        !props.review.pickSite && <ConceptIcon concept="buy" fontSize="small" />
+        !props.review.pickSite &&
+        !props.review.hideBuyIcon && (
+          <ConceptIcon concept="buy" fontSize="small" />
+        )
       }
       aria-label={props.review.ariaLabel}
       aria-describedby={describedBy}
@@ -114,8 +123,8 @@ export default function BuildOptionCard(
 
   return (
     <Card
-      // Every catalog renders these cards as the items of its list.
-      component="li"
+      component={props.component ?? "li"}
+      aria-labelledby={props.component === "article" ? titleId : undefined}
       className={[
         "build-list-item buildOption",
         props.className,
@@ -130,10 +139,14 @@ export default function BuildOptionCard(
         className={
           sizeAction && !props.preview ? "stackedActionsHeader" : undefined
         }
-        avatar={<Avatar alt={props.iconAlt ?? name} src={props.iconSrc} />}
+        avatar={
+          props.avatar ?? (
+            <Avatar alt={props.iconAlt ?? name} src={props.iconSrc} />
+          )
+        }
         action={action}
         slotProps={{
-          ...(titleComponent && { title: { component: titleComponent } }),
+          title: { component: titleComponent, id: titleId },
           ...(warningInHeader && {
             subheader: {
               component: "div",
@@ -210,9 +223,7 @@ export default function BuildOptionCard(
                       ? undefined
                       : `${expanded ? "Hide" : "Show"} ${name} details`
                   }
-                  aria-controls={
-                    expanded && props.preview ? detailsId : undefined
-                  }
+                  aria-controls={expanded ? detailsId : undefined}
                   aria-expanded={expanded}
                   endIcon={expanded ? <ChevronUpGlyph /> : <ChevronDownGlyph />}
                   onClick={(event) => {
@@ -234,7 +245,12 @@ export default function BuildOptionCard(
             (props.preview ? (
               expanded && <div id={detailsId}>{detailContent}</div>
             ) : (
-              <Collapse in={expanded} timeout="auto" unmountOnExit>
+              <Collapse
+                id={detailsId}
+                in={expanded}
+                timeout="auto"
+                unmountOnExit
+              >
                 {detailContent}
               </Collapse>
             ))}

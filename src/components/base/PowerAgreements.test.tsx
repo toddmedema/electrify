@@ -123,28 +123,29 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
       (entry) => entry.id === "champlain-nuclear",
     )!;
     mount(game);
-    const agreement = screen.getByRole("article", { name: "Regional nuclear" });
-    expect(within(agreement).getByText("Max supply")).toBeVisible();
+    const active = screen.getByRole("region", { name: "Active" });
+    const agreement = within(active).getByRole("article", {
+      name: "Regional nuclear",
+    });
+    expect(within(agreement).getByText("Buy up to")).toBeVisible();
     expect(within(agreement).getByText("95MW")).toBeVisible();
     expect(within(agreement).getByText(rate(source.priceToday))).toBeVisible();
+    expect(within(agreement).getByText("Dec 2019")).toBeVisible();
     expect(
-      within(agreement).getByRole("row", { name: /^Final month/ }),
-    ).toHaveTextContent("Dec 2019");
-    expect(
-      within(agreement).getByRole("row", { name: /^Min payment/ }),
-    ).toHaveTextContent(
-      version === 1 ? "No minimum purchase" : /Paid even if unused/,
-    );
-    const details = within(agreement).getByRole("group", {
-      name: "Regional nuclear details",
+      within(agreement).getByText(
+        version === 1 ? "No minimum purchase" : /Paid even if unused/,
+      ),
+    ).toBeVisible();
+    const disclosure = within(agreement).getByRole("button", {
+      name: "Show Regional nuclear details",
     });
-    expect(details).not.toHaveAttribute("open");
-    expect(within(agreement).getByText(/Market now/)).not.toBeVisible();
-    fireEvent.click(within(agreement).getByText("Details"));
-    expect(details).toHaveAttribute("open");
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(within(agreement).queryByText(/Market now/)).not.toBeInTheDocument();
+    fireEvent.click(disclosure);
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
     expect(within(agreement).getByText(/Market now/)).toBeVisible();
     expect(
-      within(details).getByRole("table", { name: "Trade details" }),
+      within(agreement).getByRole("table", { name: "Trade details" }),
     ).toBeVisible();
   },
 );
@@ -171,7 +172,11 @@ it("shows recorded usage as a labeled share of available energy in Details", () 
   ];
   mount(game);
   const agreement = screen.getByRole("article", { name: "Regional nuclear" });
-  fireEvent.click(within(agreement).getByText("Details"));
+  fireEvent.click(
+    within(agreement).getByRole("button", {
+      name: "Show Regional nuclear details",
+    }),
+  );
   expect(
     within(agreement).getByLabelText("Share of available energy used"),
   ).toHaveAttribute("value", "65");
@@ -183,7 +188,8 @@ it("uses a short offer action with a unique accessible contract name", () => {
   expect(screen.getAllByRole("article")[0]).toHaveAccessibleName(
     "Regional nuclear",
   );
-  const offer = screen.getByRole("button", {
+  const offers = screen.getByRole("region", { name: "Offers" });
+  const offer = within(offers).getByRole("button", {
     name: "Review Valley Electric supply trade",
   });
   expect(offer).toHaveTextContent(/^Review$/);
@@ -198,6 +204,46 @@ it("uses a short offer action with a unique accessible contract name", () => {
   });
   expect(
     within(dialog).getByRole("table", { name: "Trade terms" }),
+  ).toBeVisible();
+});
+
+it("reviews the surplus terms and moves the signed sale from Offers to Active", async () => {
+  const { store } = mount();
+  const offers = screen.getByRole("region", { name: "Offers" });
+  const offer = within(offers).getByRole("article", {
+    name: "Regional surplus",
+  });
+  expect(within(offer).getByText("Sell up to")).toBeVisible();
+  expect(within(offer).getByText("38MW")).toBeVisible();
+  fireEvent.click(
+    within(offer).getByRole("button", { name: "Review Regional surplus sale" }),
+  );
+  const dialog = screen.getByRole("dialog", {
+    name: "Review Regional surplus sale",
+  });
+  expect(
+    within(dialog).getByRole("row", { name: /What you sell/ }),
+  ).toHaveTextContent(
+    "You earn only for power delivered after serving customers and charging storage.",
+  );
+  expect(
+    within(dialog).queryByRole("row", { name: /Discount|Min payment/ }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Accept sale" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(
+    store.getState().game.transmission?.acceptedAgreements?.[0],
+  ).toMatchObject({
+    blockId: "champlain-sale",
+  });
+  expect(
+    within(offers).queryByRole("article", { name: "Regional surplus" }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole("region", { name: "Active" })).getByRole(
+      "article",
+      { name: "Regional surplus" },
+    ),
   ).toBeVisible();
 });
 
@@ -223,11 +269,12 @@ it("retains expired recorded history without a live commitment or forecast", () 
     },
   ];
   mount(game);
+  fireEvent.click(screen.getByText("History", { exact: true }));
   const agreement = screen.getByRole("article", { name: "Regional nuclear" });
   expect(
     within(agreement).queryByText(/Minimum payment/),
   ).not.toBeInTheDocument();
-  expect(within(agreement).queryByText("Max supply")).not.toBeInTheDocument();
+  expect(within(agreement).queryByText("Buy up to")).not.toBeInTheDocument();
   fireEvent.click(
     within(agreement).getByRole("button", {
       name: "Regional nuclear recorded history",

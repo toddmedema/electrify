@@ -7,7 +7,7 @@ import type { ManualEntryTitleType } from "./ManualEntries";
 export default function BuildMetric(props: {
   label: string;
   value: string;
-  entry: ManualEntryTitleType;
+  entry?: ManualEntryTitleType;
   // A qualifier on the value, such as what a quoted price includes
   note?: string;
   asDetailRow?: boolean;
@@ -29,15 +29,25 @@ export default function BuildMetric(props: {
       />
     );
   return (
-    <div className="buildOptionMetric manual-help-region">
+    <div
+      className={
+        props.entry
+          ? "buildOptionMetric manual-help-region"
+          : "buildOptionMetric"
+      }
+    >
       <Typography variant="caption" color="textSecondary" component="div">
-        <ManualLink
-          entry={props.entry}
-          label={props.label.toLowerCase()}
-          region
-        >
-          {props.label}
-        </ManualLink>
+        {props.entry ? (
+          <ManualLink
+            entry={props.entry}
+            label={props.label.toLowerCase()}
+            region
+          >
+            {props.label}
+          </ManualLink>
+        ) : (
+          props.label
+        )}
       </Typography>
       <Typography variant="body2" component="div" sx={{ fontWeight: 600 }}>
         {props.value}

@@ -1128,8 +1128,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <GameNavigationLabel destination="AGREEMENTS">
             Trade
           </GameNavigationLabel>{" "}
-          to review supply trades and available offers. In co-op on the map, set
-          buying and selling under <strong>Co-op trade</strong>.
+          to see active trades and review offers to buy or sell power. In co-op
+          on the map, set buying and selling under <strong>Co-op trade</strong>.
         </p>
         <p>
           In <strong>Fleet</strong>, Trade shows current imports and exports and
@@ -1146,10 +1146,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           connections.
         </p>
         <p>
-          A regional connection carries power. A supply trade sets the pricing,
-          capacity and dates for part of what you can buy through that
-          connection. Contracted supply serves your customers before market
-          purchases.
+          A regional connection carries power. Trades set the price, capacity
+          and dates for buying or selling through that connection. Contracted
+          supply serves your customers before market purchases. Sales earn money
+          on surplus power you deliver after serving customers and charging
+          storage.
         </p>
         <p>
           Acquiring another utility can bring its supply trades with their

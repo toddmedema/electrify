@@ -8950,122 +8950,76 @@ option {
 }
 
 .powerAgreements {
-  overflow-wrap: anywhere;
+  display: grid;
+  gap: 16px;
+
   .buildDetails .MuiTableCell-root {
     height: auto;
   }
-  .powerAgreement {
-    padding: 16px 0;
-    border-bottom: 1px solid var(--border-subtle);
-    &:last-child {
-      border-bottom: 0;
-    }
-    button,
-    summary {
-      min-height: 40px;
-    }
+
+  .powerAgreementSection > h3 {
+    margin: 0 0 8px;
   }
-  .powerAgreementHeader {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
-    margin-bottom: 8px;
-    h4 {
-      margin: 0;
-      font-size: var(--font-size-body1);
-      font-weight: var(--font-weight-emphasis);
-      line-height: 1.5;
-    }
+
+  .powerAgreementCards {
+    display: grid;
+    gap: 8px;
   }
-  .powerAgreementStatus {
-    padding: 2px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--font-color-faded);
-    font-size: var(--font-size-caption);
-    line-height: 1.5;
+
+  .powerAgreement .MuiCardHeader-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .powerAgreement.powerAgreementOffer {
-    margin-top: 8px;
-    padding: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    > .MuiButton-root {
-      min-width: 0;
-      margin-top: 8px;
+
+  .powerAgreementAvatar.MuiAvatar-root {
+    background: transparent;
+
+    .utilityLogoIcon {
+      width: 36px;
+      height: 36px;
     }
   }
+
+  .powerAgreementReduction {
+    padding: 0 12px 8px;
+  }
+
   .powerAgreementUsage meter {
     display: block;
     width: 100%;
     height: 12px;
   }
-  .powerAgreementActions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 4px 8px;
-    margin-top: 8px;
-    > button {
-      flex: 0 1 auto;
-    }
+
+  .powerAgreementHistory summary {
+    align-content: center;
+    min-height: 40px;
+    cursor: pointer;
+    font-size: var(--font-size-body2);
+    font-weight: var(--font-weight-emphasis);
   }
-  .powerAgreementDetails {
-    flex: 1 1 auto;
-    min-width: 0;
-    summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: fit-content;
-      padding: 0 8px;
-      color: var(--font-color-primary);
-      font-size: var(--font-size-body2);
-      font-weight: var(--font-weight-emphasis);
-      cursor: pointer;
-      border-radius: var(--radius-md);
-      list-style: none;
-      &::-webkit-details-marker {
-        display: none;
-      }
-      &::after {
-        color: var(--interactive-blue);
-        content: "+";
-      }
-      &:hover {
-        background: var(--interactive-tint);
-      }
-      &:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: 2px;
-      }
-    }
-    &[open] {
-      flex-basis: 100%;
-      summary::after {
-        content: "−";
-      }
-    }
-  }
+
   @media (pointer: coarse) {
-    .powerAgreement button,
-    .powerAgreement summary {
+    .powerAgreementHistory summary {
       min-height: 44px;
     }
   }
-}
-.powerAgreementPortfolio {
-  & + & {
-    padding-top: 16px;
-    margin-top: 8px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  > h3 {
-    color: var(--font-color-faded);
-  }
-  &:first-child > .powerAgreements > .powerAgreement:first-child {
-    padding-top: 0;
+
+  @media (min-width: 1024px) {
+    @container game-tool (max-width: 479px) {
+      // Trade cards have four short measures, best read in a pair of equal rows.
+      .powerAgreement .buildOptionMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+      .powerAgreement .buildOptionMetric:nth-child(n) {
+        grid-column: auto;
+      }
+    }
+    @container game-tool (min-width: 700px) {
+      .powerAgreementCards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+    }
   }
 }
 
