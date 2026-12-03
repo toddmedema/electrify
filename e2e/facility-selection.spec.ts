@@ -229,6 +229,8 @@ for (const theme of ["dark"] as const) {
       const target = rows.nth(destination).locator(".facilityDragHandle");
       await handle.scrollIntoViewIfNeeded();
       await handle.click({ trial: true });
+      await target.scrollIntoViewIfNeeded();
+      await expect(handle).toBeInViewport({ ratio: 1 });
       await expect(target).toBeInViewport({ ratio: 1 });
       const from = (await handle.boundingBox())!;
       const x = from.x + from.width / 2;
