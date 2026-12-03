@@ -1,0 +1,59 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import UtilityLogoPicker from "./UtilityLogoPicker";
+import type { UtilityLogoId } from "../../data/UtilityLogos";
+
+test("supports name typeahead and spatial navigation without selecting taken logos", () => {
+  const onChange = jest.fn<void, [UtilityLogoId | null]>();
+  render(
+    <UtilityLogoPicker
+      onChange={onChange}
+      taken={new Map([["sunburst", "Alice"]])}
+    />,
+  );
+  const picker = screen.getByRole("combobox", {
+    name: "Company logo: Random",
+  });
+
+  fireEvent.keyDown(picker, { key: "p" });
+  fireEvent.keyDown(picker, { key: "y" });
+  expect(onChange).toHaveBeenNthCalledWith(1, "riven-peak");
+  expect(onChange).toHaveBeenNthCalledWith(2, "grid-pylon");
+  onChange.mockClear();
+
+  fireEvent.mouseDown(picker);
+  const option = (name: string | RegExp) =>
+    screen.getByRole("option", { name });
+  const focusOption = (name: string) => {
+    const item = option(name);
+    act(() => item.focus());
+    return item;
+  };
+  focusOption("Random");
+  fireEvent.keyDown(option("Random"), { key: "ArrowDown" });
+  expect(option("Bolt")).toHaveFocus();
+  fireEvent.keyDown(option("Bolt"), { key: "ArrowRight" });
+  expect(option("Flyhweel")).toHaveFocus();
+  fireEvent.keyDown(option("Flyhweel"), { key: "ArrowDown" });
+  expect(option("Pinesward")).toHaveFocus();
+  fireEvent.keyDown(option("Pinesward"), { key: "ArrowUp" });
+  expect(option("Flyhweel")).toHaveFocus();
+  fireEvent.keyDown(option("Flyhweel"), { key: "ArrowUp" });
+  expect(option("Random")).toHaveFocus();
+
+  focusOption("Pinesward");
+  fireEvent.keyDown(option("Pinesward"), { key: "p" });
+  fireEvent.keyDown(option("Plume"), { key: "y" });
+  expect(option("Pylon")).toHaveFocus();
+
+  focusOption("Starharbor");
+  fireEvent.keyDown(option("Starharbor"), { key: "ArrowRight" });
+  const taken = option(/Sunburst · Taken by Alice/);
+  expect(taken).toHaveFocus();
+  expect(taken).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(taken);
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(option("Pylon"));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith("grid-pylon");
+});
