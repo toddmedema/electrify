@@ -16,6 +16,9 @@
 # could pick another branch's copy, so the job skips any manual run not started from the default branch.
 # The job never checks out or executes PR code. The digest holds numbers, short SHAs, booleans and check names reduced to a
 # safe character set; no PR titles, branch names or comment text.
+#
+# There is deliberately no pull_request_target trigger: GitHub blocks it on public repositories by default.
+# "Test Code" runs on pull requests, so workflow_run reports on new and updated PRs once CI finishes.
 
 name: Wake repair agent
 
@@ -23,8 +26,6 @@ on:
   workflow_run:
     workflows: ["Test Code"]
     types: [completed]
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [master]
   schedule:
@@ -73,8 +74,6 @@ jobs:
       (github.event_name != 'workflow_run'
         || (github.event.workflow_run.conclusion != 'cancelled'
           && github.event.workflow_run.head_repository.full_name == github.repository))
-      && (github.event_name != 'pull_request_target'
-        || github.event.pull_request.head.repo.full_name == github.repository)
       && (github.event_name != 'workflow_dispatch'
         || github.ref_name == github.event.repository.default_branch)
     steps:
