@@ -553,7 +553,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             {facility.costPerStart !== undefined &&
               facilityMaintenanceCost(facility, date.minute) === undefined && (
                 <Stat
-                  label="Non-fuel start cost"
+                  label="Startup cost"
                   entry={MANUAL_ENTRY.OPERATING_COSTS}
                   value={`${formatMoneyConcise(facility.costPerStart)}/start`}
                 />
