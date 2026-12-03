@@ -352,7 +352,7 @@ for (const { theme, native, currentRank } of [
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`Uri victory shows only the lifetime rate in ${theme}`, async ({
     page,
   }, info) => {

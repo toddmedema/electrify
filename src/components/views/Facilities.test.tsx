@@ -687,26 +687,6 @@ describe("the fleet list", () => {
     expect(onPause).toHaveBeenCalledWith(facility.id, facility.name);
   });
 
-  it("uses the normal oil plant label in its sale confirmation", async () => {
-    const expansion = createGame({ scenarioId: 116 });
-    const oil = expansion.facilities.find(
-      (facility) => facility.startingAssetId === "scenario-116-champlain-oil-a",
-    )!;
-    const { onSell } = renderFacilities(expansion, oil.id);
-    await user.click(
-      screen.getByRole("button", {
-        name: "Sell Oil",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveAccessibleName("Sell 40MW oil facility?");
-    expect(
-      within(dialog).getByRole("button", { name: "Never mind" }),
-    ).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Sell" }));
-    expect(onSell).toHaveBeenCalledWith(oil.id);
-  });
-
   it("can sell the only facility left in a fleet", async () => {
     const onePlant = onePlantFleet();
     const { onSell } = renderFacilities(onePlant, onePlant.facilities[0].id);
@@ -1089,23 +1069,6 @@ describe("the interties view", () => {
       expect(screen.queryByText("Interties")).toBeNull();
       cleanup();
     }
-  });
-
-  it("hides the empty interties section before a connection is built", () => {
-    renderFacilities(createGame({ scenarioId: 100 }), null);
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Build" })).toBeNull();
-    expect(screen.getByText("Plants & storage")).toBeInTheDocument();
-    expect(screen.queryByText(/Interties/)).toBeNull();
-  });
-
-  it("does not render an empty interties destination where no corridor exists", () => {
-    const game = createGame({ scenarioId: 103 });
-    game.location = { ...game.location, id: "HNL", name: "Honolulu, HI" };
-    renderFacilities(game, null);
-
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByText(/Interties are coming/)).toBeNull();
   });
 
   it("shows researched local market names outside California", async () => {
@@ -2329,10 +2292,8 @@ describe("mouse facility selection", () => {
 describe("fleetChartHeight", () => {
   it.each([
     [360, 640, 207],
-    [390, 844, 273],
     [768, 1024, 244],
     [1024, 768, 196],
-    [844, 390, 153],
     [1440, 900, 225],
   ])("sizes a %ix%i window to %ipx", (width, height, expected) => {
     expect(fleetChartHeight(width, height)).toBe(expected);

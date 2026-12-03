@@ -401,3 +401,71 @@ test("pagination rejects a missing cursor", { skip: skipBash }, () => {
   assert.match(run.stderr, /did not advance/);
   assert.equal(run.calls.length, 1);
 });
+
+// Run the rerun step against a stand-in for `gh` that reports `openHeads` as the branch's open PR heads
+// and serves `states` ("attempt status") to successive looks at the run.
+const rerun = (openHeads, states = ["2 completed"]) => {
+  const dir = fs.mkdtempSync(path.join(tmp, "rerun-"));
+  fs.writeFileSync(path.join(dir, "states"), `${states.join("\n")}\n`);
+  fs.writeFileSync(
+    path.join(dir, "gh"),
+    [
+      "#!/bin/bash",
+      `echo "$*" >> "${dir}/calls"`,
+      'case "$*" in',
+      `  *"/pulls "*) printf '%s' "${openHeads.join("\n")}" ;;`,
+      `  *"/actions/runs/"*)
+    head -n 1 "${dir}/states"
+    sed '1d' "${dir}/states" > "${dir}/remaining-states"
+    mv "${dir}/remaining-states" "${dir}/states"
+    ;;`,
+      "esac",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(path.join(dir, "sleep"), "#!/bin/bash\n", { mode: 0o755 });
+  const run = spawnSync("bash", ["-c", workflow.jobs.rerun.steps[0].run], {
+    env: {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      GITHUB_REPOSITORY: "owner/name",
+      GITHUB_STEP_SUMMARY: path.join(dir, "summary"),
+      RUN_ID: "42",
+      HEAD_SHA: "aaa",
+      HEAD_BRANCH: "topic",
+    },
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const calls = fs.readFileSync(path.join(dir, "calls"), "utf8");
+  return { calls, looks: calls.match(/actions\/runs\/42/g)?.length ?? 0 };
+};
+
+test(
+  "failed jobs are rerun only while a PR is still on that commit",
+  { skip: skipBash },
+  () => {
+    assert.match(rerun(["aaa"]).calls, /^run rerun 42 --failed/m);
+    assert.doesNotMatch(rerun(["bbb"]).calls, /run rerun/);
+    assert.doesNotMatch(rerun([]).calls, /run rerun/);
+  },
+);
+
+test(
+  "the rerun job waits for the second attempt to finish",
+  { skip: skipBash },
+  () => {
+    const states = ["1 completed", "2 queued", "2 in_progress", "2 completed"];
+    assert.equal(rerun(["aaa"], states).looks, 4);
+  },
+);
+
+test("only a first failure on a pull request is rerun", () => {
+  const condition = workflow.jobs.rerun.if;
+  assert.match(condition, /workflow_run\.event == 'pull_request'/);
+  assert.match(condition, /workflow_run\.conclusion == 'failure'/);
+  assert.match(condition, /workflow_run\.run_attempt == 1/);
+  assert.match(condition, /head_repository\.full_name == github\.repository/);
+  assert.equal(workflow.jobs.wake.needs, "rerun");
+  assert.match(workflow.jobs.wake.if, /^!cancelled\(\)/);
+});

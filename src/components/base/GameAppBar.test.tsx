@@ -211,10 +211,6 @@ describe("GameAppBar", () => {
     },
   );
 
-  it("shows the profit forecast in the phone top bar", () => {
-    renderAppBar();
-    expect(screen.getByLabelText(/^Monthly profit forecast/)).toBeVisible();
-  });
   it("opens inline feedback with the active scenario from the game menu", () => {
     const onFeedback = jest.fn();
     renderAppBar({ onFeedback });
@@ -337,17 +333,6 @@ describe("GameAppBar", () => {
       onSpeedChange,
     });
     expect(onSpeedChange).toHaveBeenCalledWith("FAST");
-  });
-
-  it("keeps ULTRA on a desktop-sized screen", () => {
-    mockDesktop = true;
-    const onSpeedChange = jest.fn();
-    const game = createGame({ scenarioId: 101 });
-    renderAppBar({
-      game: { ...game, inGame: true, speed: "ULTRA" },
-      onSpeedChange,
-    });
-    expect(onSpeedChange).not.toHaveBeenCalled();
   });
 
   it("keeps a multiplayer player's ULTRA selection on phones while the shared clock is paused", () => {

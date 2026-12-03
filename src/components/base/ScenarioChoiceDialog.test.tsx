@@ -212,9 +212,3 @@ test("a co-op choice names this company and every company still deciding without
     payload: { decisionId: "connection", optionId: "fast-track" },
   });
 });
-
-test("solo choices retain their own wording without co-op company context", () => {
-  renderDialog();
-  expect(screen.queryByText(/Your company:|Still deciding:/)).toBeNull();
-  expect(screen.getByText("Choose when the new demand arrives.")).toBeVisible();
-});

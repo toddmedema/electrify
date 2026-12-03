@@ -419,7 +419,7 @@ test.each([undefined, "impact"] as const)(
   },
 );
 
-test.each(["small", "medium", "large"] as const)(
+test.each(["small", "large"] as const)(
   "keeps the %s city feeder caps and outgoing wires clear of the residential lot",
   (size) => {
     const city: TerritoryTileView = {

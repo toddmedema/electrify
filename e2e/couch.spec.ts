@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures";
+import { errors } from "@playwright/test";
 import type {
   BrowserContext,
   Frame,
   Locator,
   Page,
-  Route,
   TestInfo,
 } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -2561,8 +2561,21 @@ test("TV couch keeps controller input usable when one backdrop capture stalls", 
     !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
     "Bounded native capture behavior in both palettes",
   );
+  let requested = false;
+  let timeOutCapture!: () => void;
+  const stalled = new Promise<void>((resolve) => {
+    timeOutCapture = resolve;
+  });
+  let healthyBackdrop: Buffer | undefined;
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
+    captureSeat: async (seatId, capture) => {
+      if (!healthyBackdrop) return capture();
+      if (seatId === "local-p2") return healthyBackdrop;
+      requested = true;
+      await stalled;
+      throw new errors.TimeoutError("Player one's native capture stalled");
+    },
   });
   await startCouch(page, couch);
   const p1 = couch.seats.get("local-p1")!.page;
@@ -2571,28 +2584,16 @@ test("TV couch keeps controller input usable when one backdrop capture stalls", 
     await expect(seat.locator("#appbar:visible")).toBeVisible();
   await couch.settleCaptures();
   const revision = couch.backdropRevision();
-  // A real pending font request blocks screenshot preparation in every browser
-  // world. Native capture failure must omit only that seat, not trap input.
-  let stalledFont: Route | undefined;
-  await p1.route("**/couch-capture-stall.woff2", (route) => {
-    stalledFont = route;
-  });
-  await p1.evaluate(() => {
-    const font = new FontFace(
-      "CouchCaptureStall",
-      "url('/couch-capture-stall.woff2')",
-    );
-    document.fonts.add(font);
-    void font.load().catch(() => {});
-  });
-  await expect.poll(() => !!stalledFont).toBe(true);
-  await expect
-    .poll(() => p1.evaluate(() => document.fonts.status))
-    .toBe("loading");
+  // Model two native capture outcomes. Taking P2's image before the stall keeps
+  // Playwright screenshot preparation out of the simulated native deadline.
+  healthyBackdrop = await p2.screenshot();
   try {
     await couch.input({ "101": ["menu"] });
     const menu = page.getByRole("dialog", { name: "Game menu", exact: true });
     await expect(menu).toBeVisible();
+    await expect.poll(() => requested).toBe(true);
+    expect(couch.backdropRevision()).toBe(revision);
+    timeOutCapture();
     await expect.poll(couch.backdropRevision).toBeGreaterThan(revision);
     await expect(
       page.locator('[data-couch-backdrop-seat="local-p1"]'),
@@ -2610,6 +2611,6 @@ test("TV couch keeps controller input usable when one backdrop capture stalls", 
       p1.getByRole("region", { name: "Build", exact: true }),
     ).toHaveCount(0);
   } finally {
-    await stalledFont?.abort();
+    timeOutCapture();
   }
 });

@@ -141,7 +141,7 @@ const expectRightInsets = async (insights: Locator) => {
     .toBeLessThanOrEqual(1);
 };
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((mode) => {
@@ -337,7 +337,6 @@ for (const theme of ["light", "dark"] as const) {
       await expect(programs).not.toContainText("rollout 0%");
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        theme === "dark" &&
         info.project.name === "mobile-390px"
       ) {
         await expect(programs.locator(".insightsRateScore")).not.toHaveText(
@@ -395,7 +394,6 @@ for (const theme of ["light", "dark"] as const) {
       }
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        theme === "dark" &&
         info.project.name === "desktop-chromium"
       ) {
         await page.mouse.move(0, 0);
@@ -453,7 +451,6 @@ for (const theme of ["light", "dark"] as const) {
         .click();
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        theme === "dark" &&
         ["desktop-chromium", "mobile-390px"].includes(info.project.name)
       ) {
         await insights

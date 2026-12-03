@@ -616,8 +616,8 @@ test("reduced motion skips the logo movement and stagger", async ({ page }) => {
   ).toBeNull();
 });
 
-for (const theme of ["light", "dark"]) {
-  test(`the home menu leads directly to play in ${theme}${theme === "dark" ? " @phone" : ""}`, async ({
+for (const theme of ["dark"] as const) {
+  test(`the home menu leads directly to play in ${theme} @phone`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

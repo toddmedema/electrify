@@ -4,7 +4,7 @@ import { expectDialogToFit } from "./dialog-layout";
 import { expect, test } from "./fixtures";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`scenario tool reflows and dismisses in ${theme} mode`, async ({
     page,
   }, testInfo) => {

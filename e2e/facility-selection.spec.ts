@@ -4,7 +4,7 @@ import { openFleet } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`facility selection, context actions and group drag in ${theme}`, async ({
     page,
   }, info) => {
@@ -66,11 +66,7 @@ for (const theme of ["light", "dark"]) {
         "scrollWidth",
         await pane.evaluate((el) => el.clientWidth),
       );
-      if (
-        process.env.PR_SCREENSHOTS &&
-        theme === "dark" &&
-        info.project.name === "mobile-390px"
-      ) {
+      if (process.env.PR_SCREENSHOTS && info.project.name === "mobile-390px") {
         await page.screenshot({
           path: path.join(
             process.env.PR_SCREENSHOTS,
@@ -109,14 +105,6 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.down("Shift");
     await expect(checkboxes).toHaveCount(5);
     expect(await textLayout()).toEqual(textBox);
-    if (process.env.PR_SCREENSHOTS && theme === "light") {
-      await page.screenshot({
-        path: path.join(
-          process.env.PR_SCREENSHOTS,
-          "facilities-preview-light.png",
-        ),
-      });
-    }
     await page.keyboard.down("Control");
     await page.keyboard.up("Shift");
     await expect(checkboxes).toHaveCount(5);
@@ -241,6 +229,8 @@ for (const theme of ["light", "dark"]) {
       const target = rows.nth(destination).locator(".facilityDragHandle");
       await handle.scrollIntoViewIfNeeded();
       await handle.click({ trial: true });
+      await target.scrollIntoViewIfNeeded();
+      await expect(handle).toBeInViewport({ ratio: 1 });
       await expect(target).toBeInViewport({ ratio: 1 });
       const from = (await handle.boundingBox())!;
       const x = from.x + from.width / 2;

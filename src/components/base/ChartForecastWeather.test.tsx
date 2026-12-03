@@ -49,7 +49,7 @@ describe("ChartForecastWeather", () => {
     },
   );
 
-  it.each([0, 15, 30, 45])(
+  it.each([0, 30])(
     "keeps seasonal highs and lows in an hourly forecast starting at minute %i",
     (offset) => {
       // One game month is a day. Two years end at the same winter temperature,

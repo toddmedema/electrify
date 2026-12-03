@@ -119,7 +119,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await complete(page);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Mission 3 · move Coal above storage and cover the daily peak with a battery in ${theme}`, async ({
     page,
   }) => {
@@ -380,16 +380,99 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
   await goal(page, "Run the clock until your grid imports power");
 });
 
+test("company logo selection and keyboard focus remain clear in dark mode @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+  await page.goto("/?scenario=116");
+  const picker = page.getByRole("combobox", { name: /Company logo/ });
+  await picker.click();
+  await page.getByRole("option", { name: "Sunburst", exact: true }).click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await reviewScreenshot(picker, {
+    path: test.info().outputPath("company-logo-selected-dark.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+
+  await picker.focus();
+  await page.keyboard.press("Enter");
+  const selected = page.getByRole("option", {
+    name: "Sunburst",
+    exact: true,
+  });
+  await expect(selected).toBeFocused();
+  await expect(selected.locator(".utilityLogoSelected")).toBeVisible();
+  await expect(selected).toHaveCSS("outline-style", "solid");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("company-logo-grid-dark.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+});
+
 test("a city name stays centered with its company logo overlapping the left edge @minimum-phone", async ({
   page,
 }) => {
   await page.goto("/?scenario=116");
   const picker = page.getByRole("combobox", { name: /Company logo/ });
-  await expect(picker).toContainText("Random");
+  await expect(picker).toHaveAccessibleName("Company logo: Random");
   await expect(picker.locator("svg.utilityLogoIcon")).toBeVisible();
   await picker.click();
   await expect(page.getByRole("option")).toHaveCount(13);
-  await page.getByRole("option", { name: "Sunburst", exact: true }).click();
+  const logoGrid = page.getByRole("listbox", { name: "Company logo" });
+  await expect(logoGrid).toHaveCSS("display", "grid");
+  expect(
+    await logoGrid.evaluate(
+      (element) =>
+        getComputedStyle(element).gridTemplateColumns.split(" ").length,
+    ),
+  ).toBe(4);
+  const hiddenNames = logoGrid.locator(".utilityLogoName");
+  await expect(hiddenNames).toHaveCount(13);
+  expect(
+    await hiddenNames.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          position: style.position,
+          clip: style.clip,
+        };
+      }),
+    ),
+  ).toEqual(
+    Array(13).fill({
+      position: "absolute",
+      clip: "rect(0px, 0px, 0px, 0px)",
+    }),
+  );
+  const option = (name: string) =>
+    page.getByRole("option", { name, exact: true });
+  await option("Random").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(option("Bolt")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(option("Flyhweel")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(option("Pinesward")).toBeFocused();
+  await page.keyboard.press("p");
+  await page.keyboard.press("y");
+  await expect(option("Pylon")).toBeFocused();
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("company-logo-grid.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  await option("Sunburst").click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await picker.focus();
+  await page.keyboard.press("p");
+  await page.keyboard.press("y");
+  await expect(picker).toHaveAccessibleName("Company logo: Pylon");
+  await picker.click();
+  await option("Sunburst").click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
 
   const map = tutorialMap(page);

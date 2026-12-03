@@ -55,20 +55,20 @@ test("guests see who they follow and every player's state as a named icon", () =
   ).not.toBeInTheDocument();
 });
 
-test("players can choose a logo unless another company has claimed it", () => {
+test("players can choose from an icon-only grid unless another company has claimed a logo", () => {
   render(
     <CoopBrowseBar
       coop={coop({ selfId: "b", utilityLogos: { a: "sunburst" } })}
     />,
   );
   const picker = screen.getByRole("combobox", { name: /Company logo/ });
-  expect(picker).toHaveTextContent("Random");
+  expect(picker).toHaveAccessibleName("Company logo: Random");
+  expect(picker.textContent).toBe("");
   fireEvent.mouseDown(picker);
-  expect(
-    screen
-      .getAllByRole("option")
-      .map((option) => option.textContent?.split(" · ")[0]),
-  ).toEqual([
+  expect(screen.getByRole("listbox", { name: "Company logo" })).toHaveClass(
+    "utilityLogoGrid",
+  );
+  const optionNames = [
     "Random",
     "Bolt",
     "Flyhweel",
@@ -82,7 +82,17 @@ test("players can choose a logo unless another company has claimed it", () => {
     "Spanford",
     "Starharbor",
     "Sunburst",
-  ]);
+  ];
+  const options = screen.getAllByRole("option");
+  expect(
+    options.map((option) => option.getAttribute("aria-label")?.split(" · ")[0]),
+  ).toEqual(optionNames);
+  for (const [index, option] of options.entries()) {
+    expect(within(option).getByText(optionNames[index])).toHaveClass(
+      "srOnly",
+      "utilityLogoName",
+    );
+  }
   expect(
     screen.getByRole("option", { name: /Sunburst.*Taken by Alice/ }),
   ).toHaveAttribute("aria-disabled", "true");

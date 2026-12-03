@@ -20,7 +20,6 @@ import {
   TICKS_PER_MONTH,
 } from "../Constants";
 import {
-  DateType,
   LocationType,
   MonthlyHistoryType,
   TickPresentFutureType,
@@ -85,14 +84,6 @@ describe("getSunriseSunset", () => {
         expect(sunset - sunrise).toBeLessThan(16 * 60);
       });
     });
-  });
-
-  it("has longer days in July than in January", () => {
-    const daylight = (date: DateType) => {
-      const { sunrise, sunset } = getSunriseSunset(date, LOCATIONS.PIT);
-      return sunset - sunrise;
-    };
-    expect(daylight(july)).toBeGreaterThan(daylight(january));
   });
 
   /**

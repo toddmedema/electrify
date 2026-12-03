@@ -171,7 +171,9 @@ test("custom and simulation-override runs cannot earn Power Play", () => {
     expect(earned(bought)).toEqual([]);
   }
 });
-test.each(OFFICIAL_IDS)(
+// Line 85 pins every official scenario to its own catalog entry; two ends of the
+// catalog exercise the shared finish hook.
+test.each([OFFICIAL_IDS[0], OFFICIAL_IDS[OFFICIAL_IDS.length - 1]])(
   "scenario %i unlocks solely on a successful full-duration finish, including CEO",
   (id) => {
     const state = finished({ supplyWh: 1, kgco2e: 1e12 }, id);

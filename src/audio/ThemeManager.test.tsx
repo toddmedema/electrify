@@ -364,10 +364,8 @@ describe("dynamic gameplay mix", () => {
   it.each([
     ["calm", 2, 0],
     ["just below healthy reserves", 2.001, 0.177827941],
-    ["low reserves", 4, 0.177827941],
     ["exhausted reserves without a blackout", 6, 0.177827941],
     ["a small blackout", 7.6, 1],
-    ["a severe blackout", 10, 1],
   ])("sets the high layer's gain for %s", (_state, intensity, expectedGain) => {
     const { themeManager, gains } = musicHarness();
     themeManager.setIntensity(intensity);

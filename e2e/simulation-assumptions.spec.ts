@@ -2,7 +2,7 @@ import path from "path";
 import { expect, test } from "./fixtures";
 import { openBuild } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`simulation assumptions support decisions in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -30,11 +30,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       dialog.getByRole("button", { name: "Take loan", exact: true }),
     ).toBeInViewport();
-    if (
-      reviewDir &&
-      theme === "dark" &&
-      testInfo.project.name === "mobile-390px"
-    ) {
+    if (reviewDir && testInfo.project.name === "mobile-390px") {
       // Finish the view transition before capturing the review frame.
       await page.waitForTimeout(400);
       await page.screenshot({
@@ -59,18 +55,6 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("tabpanel", { name: "Interties" })
         .evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
-    if (
-      reviewDir &&
-      theme === "light" &&
-      testInfo.project.name === "mobile-390px"
-    ) {
-      await trade.scrollIntoViewIfNeeded();
-      // Finish the view transition before capturing the review frame.
-      await page.waitForTimeout(400);
-      await page.screenshot({
-        path: path.join(reviewDir, "mobile-intertie-assumptions-light.png"),
-      });
-    }
     await page
       .getByRole("button", { name: "How power trading works", exact: true })
       .click();

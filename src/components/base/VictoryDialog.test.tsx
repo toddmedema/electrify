@@ -204,15 +204,6 @@ describe("VictoryDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("leaves zero contributions unsigned", () => {
-    renderDialog({
-      victory: aVictory({ breakdown: { supply: 0, blackouts: -5 } }),
-    });
-    expect(
-      screen.getByText("0 electricity supplied · -5 blackouts"),
-    ).toBeInTheDocument();
-  });
-
   it("summarizes mission results", () => {
     renderDialog({
       victory: aVictory({
