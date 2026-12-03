@@ -493,21 +493,33 @@ test(
     const pick = async (page: Page, name: string) => {
       await picker(page).click();
       await page.getByRole("option", { name, exact: true }).click();
-      await expect(picker(page)).toContainText(name);
+      await expect(picker(page)).toHaveAccessibleName(`Company logo: ${name}`);
     };
-    await expect(picker(host)).toContainText("Random");
+    await expect(picker(host)).toHaveAccessibleName("Company logo: Random");
     await pick(host, "Sunburst");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
-    await expect(picker(guest)).toContainText("Random");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
     await picker(guest).click();
+    const claimed = guest.getByRole("option", {
+      name: /Sunburst.*Taken by SolarSam/,
+    });
+    await expect(claimed).toBeDisabled();
+    await claimed.focus();
+    await expect(claimed).toBeFocused();
+    await guest.keyboard.press("Enter");
     await expect(
-      guest.getByRole("option", { name: /Sunburst.*Taken by SolarSam/ }),
-    ).toBeDisabled();
+      guest.getByRole("option", { name: "Random", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await reviewScreenshot(guest, {
+      path: test.info().outputPath("company-logo-taken.png"),
+      animations: "disabled",
+      scale: "css",
+    });
     await guest.getByRole("option", { name: "Pylon", exact: true }).click();
-    await expect(picker(guest)).toContainText("Pylon");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Pylon");
     await picker(host).click();
     await expect(
       host.getByRole("option", { name: /Pylon.*Taken by WindyWren/ }),
@@ -518,7 +530,7 @@ test(
       guest.getByRole("option", { name: "Sunburst", exact: true }),
     ).toBeEnabled();
     await guest.getByRole("option", { name: "Sunburst", exact: true }).click();
-    await expect(picker(guest)).toContainText("Sunburst");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Sunburst");
 
     await campaign.start(host);
     for (const page of [host, guest]) {
