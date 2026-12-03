@@ -20,6 +20,10 @@ import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
+// Stagger parallel app boots so a slow runner does not parse and mount every player's
+// app at once. The loads still overlap, so journeys keep most of their speed; the lower
+// peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
+const BOOT_STAGGER_MS = 500;
 const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends", exact: true });
 const entry = (page: Page) =>
@@ -70,7 +74,12 @@ class V2Campaign {
     private readonly names: readonly string[] = companies,
   ) {}
 
-  async addPlayer(width = 1280, open = true, legacyScenario?: number) {
+  /**
+   * Create a player's context, bridge and fixture identity without loading the app. Prepare
+   * players in seat order: the fixture numbers Steam identities by installation order, and each
+   * page reports the identity for its own index.
+   */
+  private async prepare(width: number, legacyScenario?: number) {
     const index = this.players.length;
     if (index === 0) await this.fixture.prepareCheckpoints();
     const name = this.names[index];
@@ -198,9 +207,50 @@ class V2Campaign {
       },
       { name, index, legacyScenario },
     );
+    return page;
+  }
+
+  async addPlayer(width = 1280, open = true, legacyScenario?: number) {
+    const page = await this.prepare(width, legacyScenario);
     await page.goto("/");
     if (open) await entry(page).click();
     return page;
+  }
+
+  /**
+   * Boot every player's app and open its lobby together; the pages do not depend on each other.
+   * The loads are staggered by `BOOT_STAGGER_MS` so a slow runner does not parse and mount every
+   * app at once, while still overlapping most of the boot. `legacyScenario` seeds the host's saved
+   * game. `beforeLoad` runs once per page, in seat order, after its bridge exists and before its
+   * app loads, for scripts that must see the first load.
+   */
+  async addPlayers(
+    widths: readonly number[],
+    {
+      legacyScenario,
+      beforeLoad,
+    }: {
+      legacyScenario?: number;
+      beforeLoad?: (page: Page) => Promise<void>;
+    } = {},
+  ) {
+    const pages: Page[] = [];
+    for (const width of widths) {
+      const page = await this.prepare(
+        width,
+        pages.length === 0 ? legacyScenario : undefined,
+      );
+      await beforeLoad?.(page);
+      pages.push(page);
+    }
+    await Promise.all(
+      pages.map(async (page, index) => {
+        if (index > 0) await page.waitForTimeout(BOOT_STAGGER_MS);
+        await page.goto("/");
+        await entry(page).click();
+      }),
+    );
+    return pages;
   }
 
   async create(host: Page) {
@@ -234,18 +284,50 @@ class V2Campaign {
     ).toBeVisible();
   }
 
-  async start(host = this.players[0]) {
-    for (const guest of this.players.filter((page) => page !== host)) {
-      const button = guest.getByRole("button", {
-        name: "I'm ready",
-        exact: true,
-      });
-      await expect(button).toBeEnabled();
-      await button.click();
-      await expect(
-        guest.getByRole("button", { name: "Ready", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
+  /**
+   * Join guests in seat order, then let their lobbies settle together. A join reaches the host
+   * and the guest through the room's 1.5 s state poll, so settling each guest before the next
+   * pays that wait once per guest instead of once for the table. The fixture's own record of
+   * each join keeps the seats in order.
+   */
+  async join(host: Page, guests: readonly Page[], invite: string) {
+    for (const guest of guests) {
+      const known = this.fixture.operations.length;
+      await this.requestJoin(guest, invite);
+      await expect
+        .poll(
+          () =>
+            this.fixture.operations
+              .slice(known)
+              .some(
+                ({ page, operation }) =>
+                  page === guest && operation === "room/join",
+              ),
+          {
+            message: `${this.names[this.players.indexOf(guest)]} sent room/join`,
+          },
+        )
+        .toBe(true);
     }
+    for (const guest of guests) await this.waitForGuest(host, guest);
+  }
+
+  async start(host = this.players[0]) {
+    await Promise.all(
+      this.players
+        .filter((page) => page !== host)
+        .map(async (guest) => {
+          const button = guest.getByRole("button", {
+            name: "I'm ready",
+            exact: true,
+          });
+          await expect(button).toBeEnabled();
+          await button.click();
+          await expect(
+            guest.getByRole("button", { name: "Ready", exact: true }),
+          ).toHaveAttribute("aria-pressed", "true");
+        }),
+    );
     await host
       .getByRole("button", { name: "Start for everyone", exact: true })
       .click();
@@ -310,15 +392,15 @@ async function startCustom(
   compactWidth = 390,
 ) {
   const campaign = new V2Campaign(newIsolatedContext);
-  const host = await campaign.addPlayer(compact ? compactWidth : 1280);
+  const [host, ...guests] = await campaign.addPlayers(
+    Array.from({ length: count }, (_, index) =>
+      compact || (index > 0 && (touchGuest || index === 3))
+        ? compactWidth
+        : 1280,
+    ),
+  );
   const invite = await campaign.create(host);
-  for (let index = 1; index < count; index++) {
-    const guest = await campaign.addPlayer(
-      compact || touchGuest || index === 3 ? compactWidth : 1280,
-    );
-    await campaign.requestJoin(guest, invite);
-    await campaign.waitForGuest(host, guest);
-  }
+  await campaign.join(host, guests, invite);
   await campaign.start(host);
   return campaign;
 }
@@ -497,17 +579,14 @@ test("focus skips a guest who is still exiting after a quick second kick", async
   newIsolatedContext,
 }) => {
   const campaign = new V2Campaign(newIsolatedContext);
-  const host = await campaign.addPlayer();
+  const [host, ...guests] = await campaign.addPlayers([1280, 1280, 1280]);
   await host.emulateMedia({ reducedMotion: "no-preference" });
   const invite = await campaign.create(host);
-  for (const name of ["WindyWren", "HydroHal"]) {
-    const guest = await campaign.addPlayer();
-    await campaign.requestJoin(guest, invite);
-    await campaign.waitForGuest(host, guest);
+  await campaign.join(host, guests, invite);
+  for (const name of ["WindyWren", "HydroHal"])
     await expect(
       host.getByRole("button", { name: `Kick ${name}`, exact: true }),
     ).toBeVisible();
-  }
   const first = host.getByRole("button", {
     name: "Kick WindyWren",
     exact: true,
@@ -1452,8 +1531,7 @@ for (const width of [1280, 360]) {
       [[cooperativeMod(width === 1280)], []],
       names,
     );
-    const host = await campaign.addPlayer(width);
-    const guest = await campaign.addPlayer(width);
+    const [host, guest] = await campaign.addPlayers([width, width]);
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
@@ -1486,14 +1564,10 @@ for (const [scenarioId, width] of [
   }) => {
     test.setTimeout(240000);
     const campaign = new V2Campaign(newIsolatedContext);
-    const host = await campaign.addPlayer(width, true, scenarioId),
-      guest = await campaign.addPlayer(width);
-    for (const page of campaign.players) {
-      await observeNativeForecasts(page);
-      await page.reload();
-    }
-    await entry(host).click();
-    await entry(guest).click();
+    const [host, guest] = await campaign.addPlayers([width, width], {
+      legacyScenario: scenarioId,
+      beforeLoad: observeNativeForecasts,
+    });
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);

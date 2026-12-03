@@ -1,4 +1,5 @@
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
+import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
   projectReview,
   withProjectSiteOwnership,
@@ -360,6 +361,12 @@ import {
   upgradeInProgress,
   isUpgradingAt,
 } from "../helpers/Hazards";
+import {
+  advanceAuthoredWildfire,
+  authoredWildfire,
+  authoredWildfireAnnouncement,
+  authoredWildfireContacts,
+} from "../helpers/AuthoredWildfire";
 import {
   advanceTerritoryWeather,
   FIRE_REPAIR_MINUTES,
@@ -1093,7 +1100,9 @@ function recordWildfireDamage(
   state: GameType,
   constructionYearsElapsed = 0,
 ): boolean {
-  const contacts = wildfireContacts(state, constructionYearsElapsed);
+  const contacts = authoredWildfire(state)
+    ? authoredWildfireContacts(state, constructionYearsElapsed)
+    : wildfireContacts(state, constructionYearsElapsed);
   if (!contacts.length) return false;
   const startsMinute = state.date.minute;
   const damage = contacts.map(
@@ -1145,18 +1154,24 @@ function updateTerritoryWeather(
   state: GameType,
   sharedFirebreaks?: ReadonlySet<string>,
 ) {
-  const weather = advanceTerritoryWeather(state, sharedFirebreaks);
+  const authored = authoredWildfire(state);
+  const weather = authored
+    ? advanceAuthoredWildfire(state)
+    : advanceTerritoryWeather(state, sharedFirebreaks);
   if (!weather) return;
   state.territoryWeather = weather;
   const fire = weather.fires.at(-1);
   if (fire?.startsMinute !== state.date.minute) return;
   const key = `terrain-fire:${fire.startsMinute}`;
+  const announcement = authored
+    ? authoredWildfireAnnouncement(state)
+    : undefined;
   logGameEvent(
     state,
     "WORLD_EVENT",
-    "A wildfire ignited on the territory map.",
+    announcement?.message ?? "A wildfire ignited on the territory map.",
     {
-      title: "Wildfire",
+      title: announcement?.title ?? "Wildfire",
       importance: "NOTABLE",
       concept: "severeWeather",
       actionTarget: { card: "FACILITIES", view: "FLEET" },
@@ -1822,6 +1837,7 @@ export const gameSlice = createSlice({
     },
     initGame: (state, action: PayloadAction<NewGameAction>) => {
       delete state.territoryNetwork;
+      delete state.regionalConnections;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2726,6 +2742,17 @@ export const gameSlice = createSlice({
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, true);
         logGameEvent(state, "BUILD", "Claimed land tile");
+        return;
+      }
+      if (!hasTerritoryNetwork(state)) {
+        // Every other map extends its own regional grid, one priced tile at a time.
+        if (!purchaseRegionalConnection(state, action.payload)) return;
+        refreshInterestRate(
+          state,
+          getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
+        );
+        state.timeline = reforecastSupply(state, true);
+        logGameEvent(state, "BUILD", "Connected map tile");
         return;
       }
       if (!purchaseTile(state, action.payload)) return;
@@ -4844,7 +4871,7 @@ export function* tickStatePhases(
         state.customScenario,
       )?.retainCustomersDuringShortages;
       const message = inBlackout
-        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short. ${retainsCustomers ? "Blackouts reduce your score." : "Customers leave while it lasts."} Build more supply, or resume a paused plant.`
+        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
@@ -8548,7 +8575,10 @@ function getNetWorth(
   transmissionLines: readonly TransmissionLineOperatingType[] = [],
   game?: Pick<
     GameType,
-    "utilityExpansion" | "territoryNetwork" | "multiplayer"
+    | "utilityExpansion"
+    | "territoryNetwork"
+    | "multiplayer"
+    | "regionalConnections"
   >,
 ): number {
   let netWorth = cash;
@@ -8584,6 +8614,10 @@ function getNetWorth(
           0,
         ) ?? 0) +
         (game.multiplayer?.territorial?.claims.reduce(
+          (sum, receipt) => sum + receipt.price,
+          0,
+        ) ?? 0) +
+        (game.regionalConnections?.reduce(
           (sum, receipt) => sum + receipt.price,
           0,
         ) ?? 0)
