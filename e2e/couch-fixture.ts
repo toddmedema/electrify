@@ -337,61 +337,63 @@ export async function createCouchFixture(
     captureQueue = captureQueue
       .then(async () => {
         if (!current()) return;
-        const snapshots = [];
         try {
-          for (const [
-            index,
-            { seatId, route, generation },
-          ] of capturedSeats.entries()) {
-            if (!current()) return;
-            if (!capturedLayout.fits) break;
-            let png: Buffer;
-            if (isPage(route.page)) {
-              try {
-                // Match native captureSeat's bounded failure: a screenshot can
-                // stall during navigation, but must never trap controller input.
-                png = await route.page.screenshot({ timeout: 1500 });
-              } catch (error) {
-                if (error instanceof errors.TimeoutError) continue;
-                throw error;
+          // Capture every seat concurrently, like native's Promise.all over
+          // captureSeat: a stalled or slow seat omits only itself and never
+          // delays the others, so one timed-out capture cannot empty the backdrop.
+          const results = await Promise.all(
+            capturedSeats.map(async ({ seatId, route, generation }, index) => {
+              if (!current() || !capturedLayout.fits) return undefined;
+              let png: Buffer;
+              if (isPage(route.page)) {
+                try {
+                  // Match native captureSeat's bounded failure: a screenshot can
+                  // stall during navigation, but must never trap controller input.
+                  png = await route.page.screenshot({ timeout: 1500 });
+                } catch (error) {
+                  if (error instanceof errors.TimeoutError) return undefined;
+                  throw error;
+                }
+              } else {
+                // Native capturePage reads a seat document alone, including while
+                // its view is hidden during refresh. Temporarily expose that real
+                // document and suppress only the outer shell in this capture.
+                await shell
+                  .locator(`#${iframeId(seatId)}`)
+                  .evaluate((frame) => {
+                    (frame as HTMLElement).style.visibility = "visible";
+                  });
+                png = await route.page.locator("html").screenshot({
+                  animations: "disabled",
+                  // Suppress only painting: visibility:hidden would discard the
+                  // shared menu's focus, unlike native capturePage.
+                  style:
+                    'html:not([data-couch-seat]) body > :not(iframe[id^="couch-fixture-"]) { opacity: 0 !important; }',
+                });
               }
-            } else {
-              // Native capturePage reads a seat document alone, including while
-              // its view is hidden during refresh. Temporarily expose that real
-              // document and suppress only the outer shell in this capture.
-              await shell.locator(`#${iframeId(seatId)}`).evaluate((frame) => {
-                (frame as HTMLElement).style.visibility = "visible";
-              });
-              png = await route.page.locator("html").screenshot({
-                animations: "disabled",
-                // Suppress only painting: visibility:hidden would discard the
-                // shared menu's focus, unlike native capturePage.
-                style:
-                  'html:not([data-couch-seat]) body > :not(iframe[id^="couch-fixture-"]) { opacity: 0 !important; }',
-              });
-            }
-            if (!current()) return;
-            snapshots.push({
-              seatId,
-              generation,
-              bounds: capturedLayout.bounds[index],
-              image: `data:image/png;base64,${png.toString("base64")}`,
-            });
-          }
+              if (!current()) return undefined;
+              return {
+                seatId,
+                generation,
+                bounds: capturedLayout.bounds[index],
+                image: `data:image/png;base64,${png.toString("base64")}`,
+              };
+            }),
+          );
+          if (!current()) return;
+          publishedCaptureId = id;
+          await emit({
+            kind: "overlay-backdrop",
+            owner,
+            version,
+            captureId: id,
+            layout: capturedLayout,
+            viewport,
+            snapshots: results.filter(Boolean),
+          });
         } finally {
           await relayout({}, false);
         }
-        if (!current()) return;
-        publishedCaptureId = id;
-        await emit({
-          kind: "overlay-backdrop",
-          owner,
-          version,
-          captureId: id,
-          layout: capturedLayout,
-          viewport,
-          snapshots,
-        });
       })
       .catch((error) => {
         if (
