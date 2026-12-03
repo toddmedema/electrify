@@ -22,7 +22,8 @@ export interface ModelPart {
     | "watershed-water"
     | "river-water"
     | "mountain"
-    | "map-border";
+    | "map-border"
+    | "map-border-glow";
   /** Tile-width offsets at empty and full storage, respectively. */
   waterLevelRange?: readonly [empty: number, full: number];
   position?: Vec3;
