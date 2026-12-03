@@ -8,7 +8,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { ChevronDownGlyph } from "./Glyphs";
 import type { ScenarioType } from "../../Types";
 import type { ModDiagnostic } from "../../mods/ModSchema";
 import {
@@ -146,7 +146,7 @@ export function ModFacts({
             }}
           >
             <AccordionSummary
-              expandIcon={<ExpandMoreIcon />}
+              expandIcon={<ChevronDownGlyph />}
               sx={{ px: 0, minHeight: 44, "&.Mui-expanded": { minHeight: 44 } }}
             >
               <Typography

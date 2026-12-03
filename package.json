@@ -8,8 +8,8 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@hello-pangea/dnd": "^18.0.1",
-    "@mui/icons-material": "^9.3.1",
     "@mui/material": "^9.3.1",
+    "@phosphor-icons/react": "^2.1.10",
     "@reduxjs/toolkit": "^2.12.0",
     "firebase": "^12.18.0",
     "koffi": "3.3.3",
@@ -326,6 +326,13 @@
     "node": ">= 26 < 27"
   },
   "jest": {
+    "moduleNameMapper": {
+      "^@phosphor-icons/react/dist/csr/([^/]+)$": "<rootDir>/node_modules/@phosphor-icons/react/dist/csr/$1.es.js"
+    },
+    "transformIgnorePatterns": [
+      "[/\\\\]node_modules[/\\\\](?!@phosphor-icons[/\\\\]react[/\\\\]).+\\.(js|jsx|mjs|cjs|ts|tsx)$",
+      "^.+\\.module\\.(css|sass|scss)$"
+    ],
     "extraGlobals": [
       "Math",
       "Number",

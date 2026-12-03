@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
-import AppleIcon from "@mui/icons-material/Apple";
-import GoogleIcon from "@mui/icons-material/Google";
+import AppIcon from "./AppIcon";
+import { AppleLogoIcon } from "@phosphor-icons/react/dist/csr/AppleLogo";
+import { GoogleLogoIcon } from "@phosphor-icons/react/dist/csr/GoogleLogo";
 import { login, SignInOptions, SignInProvider } from "../../Globals";
 import MailingListCheckbox from "./MailingListCheckbox";
 
@@ -56,7 +57,13 @@ export default function SignInButtons({
               key={provider}
               variant="outlined"
               color="primary"
-              startIcon={provider === "google" ? <GoogleIcon /> : <AppleIcon />}
+              startIcon={
+                provider === "google" ? (
+                  <AppIcon glyph={GoogleLogoIcon} weight="fill" />
+                ) : (
+                  <AppIcon glyph={AppleLogoIcon} weight="fill" />
+                )
+              }
               disabled={disabled || !!busy}
               aria-label={label}
               onClick={() => void signIn(provider)}

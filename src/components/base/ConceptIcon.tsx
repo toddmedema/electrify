@@ -1,25 +1,27 @@
-import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import AttachMoneyIcon from "@mui/icons-material/AttachMoney";
-import BatteryChargingFullIcon from "@mui/icons-material/BatteryChargingFull";
-import BoltIcon from "@mui/icons-material/Bolt";
-import BuildIcon from "@mui/icons-material/Build";
-import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
-import ConstructionIcon from "@mui/icons-material/Construction";
-import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
-import FactoryIcon from "@mui/icons-material/Factory";
-import FlashOffIcon from "@mui/icons-material/FlashOff";
-import FlashOnIcon from "@mui/icons-material/FlashOn";
-import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
-import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
-import PauseCircleIcon from "@mui/icons-material/PauseCircle";
-import PeopleIcon from "@mui/icons-material/People";
-import PlayArrowIcon from "@mui/icons-material/PlayArrow";
-import PriceChangeIcon from "@mui/icons-material/PriceChange";
-import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
-import SwapVertIcon from "@mui/icons-material/SwapVert";
-import ThunderstormIcon from "@mui/icons-material/Thunderstorm";
-import WarningIcon from "@mui/icons-material/Warning";
-import WbSunnyIcon from "@mui/icons-material/WbSunny";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import AppIcon from "./AppIcon";
+import { BankIcon } from "@phosphor-icons/react/dist/csr/Bank";
+import { CurrencyDollarIcon } from "@phosphor-icons/react/dist/csr/CurrencyDollar";
+import { BatteryChargingVerticalIcon } from "@phosphor-icons/react/dist/csr/BatteryChargingVertical";
+import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
+import { WrenchIcon } from "@phosphor-icons/react/dist/csr/Wrench";
+import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
+import { HammerIcon } from "@phosphor-icons/react/dist/csr/Hammer";
+import { TrophyIcon } from "@phosphor-icons/react/dist/csr/Trophy";
+import { FactoryIcon } from "@phosphor-icons/react/dist/csr/Factory";
+import { LightningSlashIcon } from "@phosphor-icons/react/dist/csr/LightningSlash";
+import { PlugChargingIcon } from "@phosphor-icons/react/dist/csr/PlugCharging";
+import { HourglassSimpleIcon } from "@phosphor-icons/react/dist/csr/HourglassSimple";
+import { GasPumpIcon } from "@phosphor-icons/react/dist/csr/GasPump";
+import { PauseCircleIcon } from "@phosphor-icons/react/dist/csr/PauseCircle";
+import { UsersIcon } from "@phosphor-icons/react/dist/csr/Users";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
+import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
+import { ArrowsDownUpIcon } from "@phosphor-icons/react/dist/csr/ArrowsDownUp";
+import { CloudLightningIcon } from "@phosphor-icons/react/dist/csr/CloudLightning";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
+import { SunIcon } from "@phosphor-icons/react/dist/csr/Sun";
 import * as React from "react";
 import { ConceptNameType } from "../../Types";
 
@@ -81,31 +83,28 @@ export const CONCEPT_LABELS: Record<ConceptNameType, string> = {
 };
 
 // Storage renders the battery illustration the fleet list already uses, so it's absent here
-const CONCEPT_ICONS: Record<
-  Exclude<ConceptNameType, "storage">,
-  React.ElementType
-> = {
-  money: AttachMoneyIcon,
-  supply: FlashOnIcon,
-  demand: BoltIcon,
-  blackout: FlashOffIcon,
-  customers: PeopleIcon,
+const CONCEPT_ICONS: Record<Exclude<ConceptNameType, "storage">, Icon> = {
+  money: CurrencyDollarIcon,
+  supply: PlugChargingIcon,
+  demand: LightningIcon,
+  blackout: LightningSlashIcon,
+  customers: UsersIcon,
   generator: FactoryIcon,
-  build: BuildIcon,
+  build: WrenchIcon,
   buy: ShoppingCartIcon,
-  reorder: SwapVertIcon,
+  reorder: ArrowsDownUpIcon,
   pause: PauseCircleIcon,
-  play: PlayArrowIcon,
-  time: HourglassEmptyIcon,
-  construction: ConstructionIcon,
-  finances: AccountBalanceIcon,
-  forecast: CalendarTodayOutlinedIcon,
-  rate: PriceChangeIcon,
-  fuel: LocalGasStationIcon,
-  weather: WbSunnyIcon,
-  severeWeather: ThunderstormIcon,
+  play: PlayIcon,
+  time: HourglassSimpleIcon,
+  construction: HammerIcon,
+  finances: BankIcon,
+  forecast: CalendarBlankIcon,
+  rate: TagIcon,
+  fuel: GasPumpIcon,
+  weather: SunIcon,
+  severeWeather: CloudLightningIcon,
   danger: WarningIcon,
-  goal: EmojiEventsIcon,
+  goal: TrophyIcon,
 };
 
 // Colour reinforces the meanings the app already assigns: green supply, red blackout
@@ -127,8 +126,8 @@ export interface ConceptIconProps {
   className?: string;
   // Overrides the concept's own tone, e.g. "inherit" where a status badge supplies the colour
   color?: "inherit" | "success" | "error" | "warning";
-  // Drops the concept's name when visible text beside it already says it. MUI already hides its
-  // SVG glyphs from assistive technology, so this mainly empties the storage image's alt text.
+  // Drops the concept's name when visible text beside it already says it. SVG glyphs are
+  // hidden from assistive technology, so this mainly empties the storage image's alt text.
   decorative?: boolean;
   // Draws storage as a one-colour glyph instead of the battery illustration, for spots too small
   // or too quiet for full colour such as stat labels
@@ -162,10 +161,13 @@ export default function ConceptIcon({
       />
     );
   }
-  const Icon =
-    concept === "storage" ? BatteryChargingFullIcon : CONCEPT_ICONS[concept];
+  const glyph =
+    concept === "storage"
+      ? BatteryChargingVerticalIcon
+      : CONCEPT_ICONS[concept];
   return (
-    <Icon
+    <AppIcon
+      glyph={glyph}
       className={classes}
       {...a11y}
       data-concept={concept}

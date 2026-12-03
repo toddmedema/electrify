@@ -1,8 +1,9 @@
 import type { KeyboardEvent } from "react";
 import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import LockIcon from "@mui/icons-material/Lock";
-import QuestionMarkIcon from "@mui/icons-material/QuestionMark";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
+import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
+import AppIcon from "./AppIcon";
 import {
   UTILITY_LOGOS,
   isUtilityLogo,
@@ -30,12 +31,24 @@ function Choice({
       {logo ? (
         <UtilityLogoIcon logo={logo} />
       ) : (
-        <QuestionMarkIcon className="utilityLogoIcon" aria-hidden />
+        <AppIcon
+          glyph={QuestionMarkIcon}
+          weight="bold"
+          className="utilityLogoIcon"
+          aria-hidden
+        />
       )}
       {taken ? (
-        <LockIcon className="utilityLogoState" aria-hidden />
+        <AppIcon
+          glyph={LockIcon}
+          weight="fill"
+          className="utilityLogoState"
+          aria-hidden
+        />
       ) : selected ? (
-        <CheckCircleIcon
+        <AppIcon
+          glyph={CheckCircleIcon}
+          weight="fill"
           className="utilityLogoState utilityLogoSelected"
           aria-hidden
         />

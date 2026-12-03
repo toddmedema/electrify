@@ -1,7 +1,8 @@
 import { useCurrency } from "./CurrencyContext";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import HighlightOffIcon from "@mui/icons-material/HighlightOff";
-import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
+import AppIcon from "./AppIcon";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
+import { CircleIcon } from "@phosphor-icons/react/dist/csr/Circle";
 import {
   Box,
   Button,
@@ -74,19 +75,21 @@ export default function CampaignHandover({
           }}
         >
           {term.objectiveResults.map((result) => {
-            const StatusIcon =
+            const statusGlyph =
               result.status === "completed"
                 ? CheckCircleIcon
                 : result.status === "failed"
-                  ? HighlightOffIcon
-                  : RadioButtonUncheckedIcon;
+                  ? XCircleIcon
+                  : CircleIcon;
             return (
               <Box
                 component="li"
                 key={result.id}
                 sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}
               >
-                <StatusIcon
+                <AppIcon
+                  glyph={statusGlyph}
+                  weight={result.status === "completed" ? "fill" : "regular"}
                   titleAccess={finishedObjectiveStatusText[result.status]}
                   color={
                     result.status === "completed"
@@ -128,7 +131,8 @@ export default function CampaignHandover({
               key={objective.id}
               sx={{ display: "flex", gap: 1 }}
             >
-              <RadioButtonUncheckedIcon
+              <AppIcon
+                glyph={CircleIcon}
                 aria-hidden="true"
                 sx={{
                   fontSize: 20,

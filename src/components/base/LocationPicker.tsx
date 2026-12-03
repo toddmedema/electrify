@@ -1,8 +1,9 @@
 import * as React from "react";
-import ZoomInIcon from "@mui/icons-material/ZoomIn";
-import ZoomOutIcon from "@mui/icons-material/ZoomOut";
-import PublicIcon from "@mui/icons-material/Public";
-import MyLocationIcon from "@mui/icons-material/MyLocation";
+import AppIcon from "./AppIcon";
+import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
+import { MagnifyingGlassMinusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
+import { GlobeHemisphereWestIcon } from "@phosphor-icons/react/dist/csr/GlobeHemisphereWest";
+import { CrosshairIcon } from "@phosphor-icons/react/dist/csr/Crosshair";
 import {
   Autocomplete,
   CircularProgress,
@@ -640,7 +641,7 @@ export default function LocationPicker({
                   {findingNearest ? (
                     <CircularProgress size={24} />
                   ) : (
-                    <MyLocationIcon />
+                    <AppIcon glyph={CrosshairIcon} />
                   )}
                 </IconButton>
               </span>
@@ -789,7 +790,7 @@ export default function LocationPicker({
                 disabled={viewport.zoom === 0}
                 onClick={() => setZoom(viewport.zoom - 1)}
               >
-                <ZoomOutIcon />
+                <AppIcon glyph={MagnifyingGlassMinusIcon} />
               </IconButton>
             </span>
           </Tooltip>
@@ -801,7 +802,7 @@ export default function LocationPicker({
                 disabled={viewport.zoom === MAX_ZOOM}
                 onClick={() => setZoom(viewport.zoom + 1)}
               >
-                <ZoomInIcon />
+                <AppIcon glyph={MagnifyingGlassPlusIcon} />
               </IconButton>
             </span>
           </Tooltip>
@@ -811,7 +812,7 @@ export default function LocationPicker({
               aria-label="Show world"
               onClick={() => setZoom(0, WORLD_VIEW.center)}
             >
-              <PublicIcon />
+              <AppIcon glyph={GlobeHemisphereWestIcon} />
             </IconButton>
           </Tooltip>
         </div>
