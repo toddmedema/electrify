@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import UtilityLogoPicker from "./UtilityLogoPicker";
 import type { UtilityLogoId } from "../../data/UtilityLogos";
 
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
 test("supports name typeahead and spatial navigation without selecting taken logos", () => {
   const onChange = jest.fn<void, [UtilityLogoId | null]>();
   render(
@@ -14,7 +17,9 @@ test("supports name typeahead and spatial navigation without selecting taken log
     name: "Company logo: Random",
   });
 
+  // Keep both typed prefixes within the typeahead window under any runner load.
   fireEvent.keyDown(picker, { key: "p" });
+  act(() => jest.advanceTimersByTime(100));
   fireEvent.keyDown(picker, { key: "y" });
   expect(onChange).toHaveBeenNthCalledWith(1, "riven-peak");
   expect(onChange).toHaveBeenNthCalledWith(2, "grid-pylon");
@@ -42,6 +47,7 @@ test("supports name typeahead and spatial navigation without selecting taken log
 
   focusOption("Pinesward");
   fireEvent.keyDown(option("Pinesward"), { key: "p" });
+  act(() => jest.advanceTimersByTime(100));
   fireEvent.keyDown(option("Plume"), { key: "y" });
   expect(option("Pylon")).toHaveFocus();
 
