@@ -72,8 +72,8 @@ for (const theme of ["light", "dark"] as const) {
       });
       // Separate boundingBox calls can straddle animation frames and invent a misalignment.
       // Sample the actual controls together, keeping the one-pixel alignment contract.
-      const [heading, dismiss, hudBar, statusBox, clock] =
-        await header.evaluate((element) => {
+      const readGeometry = () =>
+        header.evaluate((element) => {
           const controls = [
             element.querySelector("h2"),
             element.querySelector('button[aria-label="Close Build"]'),
@@ -90,6 +90,7 @@ for (const theme of ["light", "dark"] as const) {
             return { x, y, width, height };
           });
         });
+      const [heading, dismiss, hudBar, statusBox, clock] = await readGeometry();
       // The tool header has a separator below its 56px control area.
       expect(
         await header.evaluate((element) => element.clientHeight),
@@ -100,7 +101,14 @@ for (const theme of ["light", "dark"] as const) {
           heading.y + heading.height / 2 - dismiss.y - dismiss.height / 2,
         ),
       ).toBeLessThanOrEqual(1);
-      expect(heading.x + heading.width + 8).toBeLessThanOrEqual(dismiss.x);
+      // Visibility can precede the final flex-layout frame on a loaded CI runner.
+      // Keep the 8px contract, but do not fail on that first transitional sample.
+      await expect
+        .poll(async () => {
+          const [currentHeading, currentDismiss] = await readGeometry();
+          return currentHeading.x + currentHeading.width + 8 - currentDismiss.x;
+        })
+        .toBeLessThanOrEqual(0);
       expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(clock.x + 1);
       expect(clock.x + clock.width).toBeLessThanOrEqual(
         hudBar.x + hudBar.width,
