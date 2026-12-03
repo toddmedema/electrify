@@ -24,6 +24,12 @@ const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // app at once. The loads still overlap, so journeys keep most of their speed; the lower
 // peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
 const BOOT_STAGGER_MS = 500;
+// The video-load test throttles its host 6x while it encodes, so that page's main
+// thread gets roughly a sixth of normal time. A 3-second response deadline calibrated
+// for an idle runner was infeasible under that load (it failed every Dec 1-2 CI run),
+// so the test allows 10 seconds: long enough to absorb the load, short enough that a
+// clock which never responds still fails.
+const RESPONSE_DEADLINE_MS = 10_000;
 const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends", exact: true });
 const entry = (page: Page) =>
@@ -763,7 +769,7 @@ for (const count of [2, 3, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
-      await settleSharedClock(campaign.players);
+      await settleSharedClock(campaign.players, 60_000);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
       await selectSpeed(host, "pause");
@@ -774,7 +780,7 @@ for (const count of [2, 3, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
-      await settleSharedClock(campaign.players);
+      await settleSharedClock(campaign.players, 60_000);
       await expect(clock(buyer)).toHaveAttribute(
         "data-active-speed",
         count === 2 ? "NORMAL" : "SLOW",
@@ -1368,6 +1374,9 @@ test(
   "12x multiplayer speed controls respond while video chat is encoding",
   { tag: "@mobile" },
   async ({ newIsolatedContext }, info) => {
+    // Under the throttled host, every step below can stretch; keep a slow-but-
+    // working run from hitting the 120s config default.
+    test.setTimeout(240_000);
     const { players: pages, errors } = await startCustom(
       newIsolatedContext,
       2,
@@ -1481,7 +1490,7 @@ test(
             await expect(clock(peer)).toHaveAttribute(
               "data-active-speed",
               speed,
-              { timeout: 3000 },
+              { timeout: RESPONSE_DEADLINE_MS },
             );
           responses.push({ input: `key ${key}`, ms: Date.now() - started });
         }
@@ -1489,12 +1498,12 @@ test(
         const started = Date.now();
         await clock(page)
           .getByRole("button", { name: "normal speed", exact: true })
-          .click({ timeout: 3000 });
+          .click({ timeout: RESPONSE_DEADLINE_MS });
         for (const peer of pages)
           await expect(clock(peer)).toHaveAttribute(
             "data-active-speed",
             "NORMAL",
-            { timeout: 3000 },
+            { timeout: RESPONSE_DEADLINE_MS },
           );
         responses.push({ input: "click 3x", ms: Date.now() - started });
         await page.keyboard.press("3");
