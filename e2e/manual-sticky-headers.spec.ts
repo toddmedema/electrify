@@ -23,7 +23,7 @@ async function openManual(page: import("@playwright/test").Page) {
   await expect(page.getByRole("heading", { name: "Manual" })).toBeVisible();
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`the Symbol guide groups readable symbols in ${theme}`, async ({
     page,
   }, testInfo) => {

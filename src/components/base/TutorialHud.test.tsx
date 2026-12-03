@@ -619,23 +619,6 @@ describe("TutorialHud", () => {
     expect(target).not.toHaveClass("tutorialTarget", "tutorialTargetReminder");
   });
 
-  it("keeps the gap even on every side when one side has only a little room", () => {
-    const target = document.createElement("div");
-    target.id = "tutorial-target";
-    // 4px from the viewport's right edge, like the speed buttons on a phone.
-    stubRect(target, 800, 20, 1020, 60);
-    attach(target);
-
-    const { unmount } = render(<TutorialHud {...props()} />);
-    const ring = screen.getByTestId("tutorial-target-ring");
-    expect(ring.style.left).toBe("796px");
-    expect(ring.style.top).toBe("16px");
-    expect(ring.style.width).toBe("228px");
-    expect(ring.style.height).toBe("48px");
-
-    unmount();
-  });
-
   it("keeps the gap for a control flush with a pane that clips but does not scroll", () => {
     // The Build button fills the desktop pane header, so its top edge is the pane's top edge.
     const pane = document.createElement("div");

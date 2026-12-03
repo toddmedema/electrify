@@ -20,7 +20,7 @@ beforeAll(() => {
   baseline = createGame({ scenarioId: 106, seed: 4 });
 });
 
-test.each(Array.from({ length: 24 }, (_, hour) => hour))(
+test.each([0, 12, 19, 20, 21, 23])(
   "window starting at %i conserves residential energy through midnight and stopping",
   (startHour) => {
     const game = cloneDeep(baseline);

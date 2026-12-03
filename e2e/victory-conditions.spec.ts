@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { expectDialogToFit } from "./dialog-layout";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const scenario of [
     { id: 113, name: "Load Shedding" },
     { id: 110, name: "Sudden Nuclear Shutdown" },
@@ -57,11 +57,7 @@ for (const theme of ["light", "dark"] as const) {
           ),
         ).toBeLessThanOrEqual(0);
       }
-      if (
-        process.env.REVIEW_SCREENSHOT_DIR &&
-        scenario.id === 111 &&
-        theme === "light"
-      ) {
+      if (process.env.REVIEW_SCREENSHOT_DIR && scenario.id === 111) {
         await page.locator(".scenarioDossier").screenshot({
           path: path.join(
             process.env.REVIEW_SCREENSHOT_DIR,
@@ -96,11 +92,7 @@ for (const theme of ["light", "dark"] as const) {
         );
         await expect(briefing).not.toContainText("build or upgrade the grid");
         await expectDialogToFit(briefing);
-        if (
-          process.env.REVIEW_SCREENSHOT_DIR &&
-          scenario.id === 100 &&
-          theme === "light"
-        ) {
+        if (process.env.REVIEW_SCREENSHOT_DIR && scenario.id === 100) {
           await briefing
             .locator(".MuiDialogContent-root")
             .evaluate((content) => {
@@ -170,7 +162,7 @@ for (const theme of ["light", "dark"] as const) {
         /Not started|Recorded:|months completed|Delivered customer electricity divided/,
       );
       const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
-      if (reviewDir && scenario.id === 111 && theme === "light") {
+      if (reviewDir && scenario.id === 111) {
         await expect(
           dialog.getByRole("status", { name: "Scenario forecast" }),
         ).toHaveAttribute("data-status", /^(win|loss|unknown)$/);

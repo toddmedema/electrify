@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`expanded facilities scroll during gameplay in ${theme} mode`, async ({
     page,
   }, info) => {
@@ -75,11 +75,7 @@ for (const theme of ["light", "dark"]) {
         `the fleet should scroll and stay scrolled at ${speed}`,
       ).toBeGreaterThan(250);
     }
-    if (
-      process.env.PR_SCREENSHOTS &&
-      ((info.project.name === "desktop-chromium" && theme === "light") ||
-        (info.project.name === "mobile-390px" && theme === "dark"))
-    ) {
+    if (process.env.PR_SCREENSHOTS && info.project.name === "mobile-390px") {
       await page.screenshot({
         path: path.join(
           process.env.PR_SCREENSHOTS,

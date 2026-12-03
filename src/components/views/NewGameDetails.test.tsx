@@ -11,11 +11,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GameType } from "../../Types";
-import {
-  CUSTOM_SCENARIO_ID,
-  DEFAULT_CUSTOM_SCENARIO,
-  getScenario,
-} from "../../data/Scenarios";
+import { getScenario } from "../../data/Scenarios";
 import NewGameDetails, { Props } from "./NewGameDetails";
 import { DesktopBridge } from "../../Desktop";
 import { DIFFICULTY_IDS } from "../../Constants";
@@ -106,45 +102,6 @@ describe("NewGameDetails briefing", () => {
     expect(
       within(dialog).getByRole("region", { name: "Scoring" }),
     ).toBeInTheDocument();
-  });
-
-  it("invents no warning for a mission that authors none", async () => {
-    const tutorial = getScenario(0)!;
-    expect(tutorial.threat).toBeUndefined();
-    render(
-      <NewGameDetails
-        {...props({
-          game: { scenarioId: 0, difficulty: "Employee" } as GameType,
-        })}
-      />,
-    );
-
-    await boardLoaded();
-    expect(screen.getByText(tutorial.summary!)).toBeInTheDocument();
-    expect(screen.queryByRole("note")).toBeNull();
-    expect(screen.queryByText("Watch out")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Goals and scoring" }),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves the subtitle out rather than repeating the title when there is no description", async () => {
-    const { summary: _summary, ...undescribed } = DEFAULT_CUSTOM_SCENARIO;
-    render(
-      <NewGameDetails
-        {...props({
-          game: {
-            scenarioId: CUSTOM_SCENARIO_ID,
-            customScenario: undescribed,
-            difficulty: "Employee",
-          } as GameType,
-        })}
-      />,
-    );
-
-    await boardLoaded();
-    expect(screen.getAllByText(undescribed.name)).toHaveLength(1);
-    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 

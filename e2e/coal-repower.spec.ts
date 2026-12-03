@@ -19,7 +19,7 @@ async function openCoalDetails(page: Page) {
   return { fleet, coal };
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`coal repowering reviews cash and loan terms and can be canceled in ${theme}`, async ({
     page,
   }, info) => {

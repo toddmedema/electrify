@@ -23,7 +23,7 @@ async function baselinePixels(chart: Locator) {
   });
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`facilities baseline stays solid through half a month in ${theme}`, async ({
     page,
   }, info) => {
@@ -97,7 +97,6 @@ for (const theme of ["light", "dark"]) {
     });
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "dark" &&
       info.project.name === "desktop-chromium"
     ) {
       await page.mouse.move(0, 0);

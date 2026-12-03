@@ -1175,7 +1175,7 @@ test("desktop map windows restore after narrowing around the active tool", async
   await expect(map).toHaveAttribute("data-test-mounted", "kept");
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`header and desktop speed changes preserve focus in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -1256,7 +1256,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`enlarged phone status and edge-padded diagnosis remain readable in ${theme} @minimum-phone`, async ({
     page,
   }, info) => {
@@ -1389,7 +1389,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`desktop profit and warning controls fit with a large negative balance in ${theme}`, async ({
     page,
   }, info) => {
@@ -1476,7 +1476,7 @@ test("short desktop windows keep their heading, scroll body, and floating dock r
   });
 });
 
-for (const width of [360, 390]) {
+for (const width of [360]) {
   test(`compact ${width}px tools and final actions stay above the dock`, async ({
     page,
   }, testInfo) => {

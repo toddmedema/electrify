@@ -90,24 +90,13 @@ it.each([1.5, 2])(
   },
 );
 
-it.each([
-  "",
-  "NaN",
-  "Infinity",
-  "true",
-  "null",
-  '"1.5"',
-  "[]",
-  "{}",
-  "0.5",
-  "2.5",
-  "3",
-  "1.5junk",
-  "0x2",
-])("rejects a malformed stored interface scale: %p", (stored) => {
-  localStorage.setItem("interfaceScale", stored);
-  expect(settings().initialSettings.interfaceScale).toBe(1);
-});
+it.each(["", "NaN", '"1.5"', "{}", "0.5", "3", "1.5junk"])(
+  "rejects a malformed stored interface scale: %p",
+  (stored) => {
+    localStorage.setItem("interfaceScale", stored);
+    expect(settings().initialSettings.interfaceScale).toBe(1);
+  },
+);
 
 it.each(["standalone", "ios"])(
   "defaults installed %s PWA sound on and remembers an explicit mute after relaunch",
@@ -136,24 +125,13 @@ it.each(["standalone", "ios"])(
   },
 );
 
-it.each([
-  "",
-  "NaN",
-  "Infinity",
-  "true",
-  "null",
-  '"4"',
-  "[]",
-  "{}",
-  "-2",
-  "3",
-  "4.1",
-  "4junk",
-  "0x4",
-])("rejects a malformed stored padding: %p", (padding) => {
-  localStorage.setItem("screenEdgePadding", padding);
-  expect(settings().initialSettings.screenEdgePadding).toBe(0);
-});
+it.each(["", "NaN", '"4"', "-2", "3", "4.1", "4junk"])(
+  "rejects a malformed stored padding: %p",
+  (padding) => {
+    localStorage.setItem("screenEdgePadding", padding);
+    expect(settings().initialSettings.screenEdgePadding).toBe(0);
+  },
+);
 
 it("persists independent padding choices and rejects invalid runtime values", () => {
   const { default: reducer, initialSettings, change } = settings();

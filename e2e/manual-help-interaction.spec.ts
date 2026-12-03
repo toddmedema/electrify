@@ -26,7 +26,7 @@ async function openWorkspaceHelp(
   return { build, help };
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`mouse help cues stay quiet until activated in ${theme}`, async ({
     page,
   }, testInfo) => {

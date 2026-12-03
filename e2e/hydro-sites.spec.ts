@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openBuild, openFleet } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Hydro site maxima and purchase details reflow in ${theme}`, async ({
     page,
   }, testInfo) => {

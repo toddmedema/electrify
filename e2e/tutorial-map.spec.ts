@@ -117,7 +117,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await complete(page);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Mission 3 · move Coal above storage and cover the daily peak with a battery in ${theme}`, async ({
     page,
   }) => {

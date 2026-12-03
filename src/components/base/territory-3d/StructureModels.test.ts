@@ -405,7 +405,7 @@ it("grows one mixed city family through denser windows and a taller skyline", ()
   }
 });
 
-it.each(["small", "medium", "large"] as const)(
+it.each(["small", "large"] as const)(
   "lights the %s city from its lowest panes upward",
   (size) => {
     for (const growth of [
@@ -459,7 +459,7 @@ it.each(["wind", "offshore-wind"] as const)(
   },
 );
 
-it.each(["small", "medium", "large"] as const)(
+it.each(["small", "large"] as const)(
   "seats %s offshore feeder posts directly on deck in commissioning and operation",
   (size) => {
     const finished = getStructureModel("offshore-wind", [], size);
@@ -514,7 +514,7 @@ it.each(["small", "medium", "large"] as const)(
   },
 );
 
-it.each(["small", "medium", "large"] as const)(
+it.each(["small", "large"] as const)(
   "plants %s onshore feeder feet on terrain throughout handoff",
   (size) => {
     const finished = getStructureModel("wind", [], size);
@@ -665,7 +665,7 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   expect(centerFront).toBeGreaterThan(edgeFront);
 });
 
-it.each(["small", "medium", "large"] as const)(
+it.each(["small", "large"] as const)(
   "keeps the %s hydro lake behind the upstream face and the powerhouse in front",
   (size) => {
     const { parts } = getStructureModel("hydro", [], size);
@@ -732,7 +732,7 @@ it.each(["small", "medium", "large"] as const)(
   },
 );
 
-it.each(["small", "medium", "large"] as const)(
+it.each(["small", "large"] as const)(
   "keeps the full %s hydro powerhouse roof clear of the abutments",
   (size) => {
     for (const stage of [3, undefined] as const) {

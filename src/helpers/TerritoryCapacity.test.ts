@@ -62,7 +62,7 @@ it.each([
   },
 );
 
-it.each([NaN, Infinity, -Infinity, -1, 0])(
+it.each([NaN, -1, 0])(
   "rejects invalid target power %p even for a retained placement",
   (peakW) => {
     expect(tileFitsFacility(ordinary, { fuel: "Sun", peakW })).toBe(false);

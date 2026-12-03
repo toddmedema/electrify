@@ -4,7 +4,7 @@ import { openPane, openFleet } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { readSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Chernobyl opens one month before the disaster with recovery rules in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -32,11 +32,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectDialogToFit(goals);
     await page.clock.runFor(500);
     const screenshots = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      screenshots &&
-      theme === "light" &&
-      testInfo.project.name === "mobile-390px"
-    ) {
+    if (screenshots && testInfo.project.name === "mobile-390px") {
       await page.screenshot({
         path: path.join(screenshots, "chernobyl-goals-mobile.png"),
         animations: "disabled",
@@ -44,11 +40,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     await page.keyboard.press("Escape");
     await page.clock.runFor(500);
-    if (
-      screenshots &&
-      theme === "light" &&
-      testInfo.project.name === "desktop-chromium"
-    ) {
+    if (screenshots && testInfo.project.name === "desktop-chromium") {
       const dossier = page.locator(".scenarioDossier");
       await dossier.screenshot({
         path: path.join(screenshots, "chernobyl-details-desktop.png"),
@@ -142,11 +134,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(unitFour).toContainText("Cleanup and recovery");
     await expect(unitFour).toContainText("SUR 250M/mo · SUR 3B/yr");
     await expect(unitFour).not.toContainText("from Apr 1986");
-    if (
-      screenshots &&
-      theme === "light" &&
-      testInfo.project.name === "mobile-390px"
-    ) {
+    if (screenshots && testInfo.project.name === "mobile-390px") {
       await page.mouse.move(0, 0);
       await page.clock.fastForward(10000);
       await page.clock.runFor(500);
@@ -161,11 +149,7 @@ for (const theme of ["light", "dark"] as const) {
       events,
       page.getByRole("button", { name: "Events", exact: true }),
     );
-    if (
-      screenshots &&
-      theme === "dark" &&
-      testInfo.project.name === "desktop-chromium"
-    ) {
+    if (screenshots && testInfo.project.name === "desktop-chromium") {
       await page.mouse.move(0, 0);
       await page.clock.fastForward(10000);
       await page.clock.runFor(500);

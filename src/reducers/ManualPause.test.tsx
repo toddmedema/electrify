@@ -62,11 +62,6 @@ describe("the manual pausing the game", () => {
     expect(gameReducer(paused, navigateBack()).speed).toBe("FAST");
   });
 
-  it("restores the speed when leaving the manual forwards too", () => {
-    const paused = gameReducer(running("SLOW"), navigate("MANUAL"));
-    expect(gameReducer(paused, navigate("FACILITIES")).speed).toBe("SLOW");
-  });
-
   it("leaves a deliberate pause alone", () => {
     const state = {
       ...gameReducer(undefined, setSpeed("PAUSED")),

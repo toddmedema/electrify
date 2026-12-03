@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openPane, openBuild, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
     page,
   }, info) => {

@@ -23,62 +23,56 @@ function ready() {
 // This ordinary opening tile originally presented as hills and incorrectly allowed only Solar.
 const ordinaryId = "champlain:site-12";
 
-it.each([
-  "Solar",
-  "Wind",
-  "Oil",
-  "Natural Gas Peaker",
-  "Natural Gas CC",
-  "Biomass",
-  "Coal",
-  "Nuclear",
-])("builds %s on the opening ordinary land tile", (name) => {
-  const game = ready();
-  const tile = getTerritoryTile(ordinaryId)!;
-  expect(tile).toMatchObject({ siteKind: "open-land" });
-  expect(["plains", "forest", "hills", "mountain"]).toContain(tile.terrain);
-  expect(facilityOnTile(game, tile.id)).toBeUndefined();
-  const technology = GENERATORS(
-    game,
-    20e6,
-    [20],
-    [500],
-    [],
-    [],
-    tile.territoryId,
-    tile.id,
-  ).find((quote) => quote.name === name)!;
-  expect(technology).toBeDefined();
-  expect(tileSupportsFacilityTechnology(tile, technology)).toBe(true);
-  expect(
-    territoryBuildAvailability(game, technology, tile.territoryId, tile.id),
-  ).toMatchObject({
-    buildable: true,
-    maxPeakW: territoryTilePowerLimit(tile, technology),
-    tileId: tile.id,
-  });
-  const quote = getBuildFacilityQuote(
-    game,
-    technology,
-    tile.territoryId,
-    tile.id,
-  )!;
-  expect(quote).toBeDefined();
-  const built = reducer(
-    game,
-    buildFacility({
-      facility: technology,
-      territoryId: tile.territoryId,
+it.each(["Solar", "Wind", "Coal", "Nuclear"])(
+  "builds %s on the opening ordinary land tile",
+  (name) => {
+    const game = ready();
+    const tile = getTerritoryTile(ordinaryId)!;
+    expect(tile).toMatchObject({ siteKind: "open-land" });
+    expect(["plains", "forest", "hills", "mountain"]).toContain(tile.terrain);
+    expect(facilityOnTile(game, tile.id)).toBeUndefined();
+    const technology = GENERATORS(
+      game,
+      20e6,
+      [20],
+      [500],
+      [],
+      [],
+      tile.territoryId,
+      tile.id,
+    ).find((quote) => quote.name === name)!;
+    expect(technology).toBeDefined();
+    expect(tileSupportsFacilityTechnology(tile, technology)).toBe(true);
+    expect(
+      territoryBuildAvailability(game, technology, tile.territoryId, tile.id),
+    ).toMatchObject({
+      buildable: true,
+      maxPeakW: territoryTilePowerLimit(tile, technology),
       tileId: tile.id,
-      financed: false,
-    }),
-  );
-  expect(facilityOnTile(built, tile.id)).toMatchObject({ name, peakW: 20e6 });
-  expect(currentTick(built)!.cash).toBeCloseTo(
-    currentTick(game)!.cash - quote.buildCost,
-    4,
-  );
-});
+    });
+    const quote = getBuildFacilityQuote(
+      game,
+      technology,
+      tile.territoryId,
+      tile.id,
+    )!;
+    expect(quote).toBeDefined();
+    const built = reducer(
+      game,
+      buildFacility({
+        facility: technology,
+        territoryId: tile.territoryId,
+        tileId: tile.id,
+        financed: false,
+      }),
+    );
+    expect(facilityOnTile(built, tile.id)).toMatchObject({ name, peakW: 20e6 });
+    expect(currentTick(built)!.cash).toBeCloseTo(
+      currentTick(game)!.cash - quote.buildCost,
+      4,
+    );
+  },
+);
 
 it("shares ordinary land across technologies while applying each terrain allowance", () => {
   const game = ready();

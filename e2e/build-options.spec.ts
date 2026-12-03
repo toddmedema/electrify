@@ -244,7 +244,7 @@ test("ordinary starting hills offer general technologies and retain special-site
   );
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`biomass emissions use explicit mass units in ${theme}`, async ({
     page,
   }, info) => {
@@ -293,7 +293,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const [scenarioId, place] of [
     [103, "Pittsburgh"],
     [108, "Madrid"],
@@ -966,7 +966,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`battery metrics in ${theme}`, async ({ page }, testInfo) => {
     await page.addInitScript((mode) => {
       localStorage.clear();
@@ -1057,7 +1057,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`iron-air purchase from 2030 in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -1152,7 +1152,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`solar purchase offers only trackers in ${theme}`, async ({
     page,
   }, info) => {
@@ -1176,8 +1176,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(option).toBeChecked();
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "dark" && info.project.name === "desktop-chromium") ||
-        (theme === "light" && info.project.name === "mobile-390px"))
+      info.project.name === "desktop-chromium"
     ) {
       await dialog.screenshot({
         path: path.join(

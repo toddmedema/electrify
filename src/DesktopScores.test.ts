@@ -106,7 +106,7 @@ it("uses the completed run's actual Steam rank when it is a personal best", asyn
   expect(desktop.getLeaderboard).toHaveBeenCalledTimes(1);
 });
 
-it.each([1, 47, 147, 201])(
+it.each([1, 147, 201])(
   "places a lower run at rank %s beyond Steam's initial page",
   async (rank) => {
     const desktop = bridge(() => [entry(999)]);

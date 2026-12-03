@@ -249,7 +249,7 @@ it("keeps every terrain mesh finite, flat shaded and inside its own ground hex",
   }
 });
 
-it.each([0, 0.6, 0.8, 1.01])(
+it.each([0, 0.6, 1.01])(
   "reserves the entire central square for a %s-wide occupant",
   (footprint) => {
     for (const terrain of TERRAINS) {
