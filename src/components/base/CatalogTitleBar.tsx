@@ -2,7 +2,8 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
 import * as React from "react";
 import { IconButton, Toolbar, Typography } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { setSpeed } from "../../reducers/Game";
 import { isDesktopScreen } from "../../Globals";
@@ -55,7 +56,7 @@ export default function CatalogTitleBar(
         aria-label={props.closeLabel ?? "close"}
         size="large"
       >
-        <CloseIcon />
+        <AppIcon glyph={XIcon} weight="bold" />
       </IconButton>
       <Typography
         variant="h6"

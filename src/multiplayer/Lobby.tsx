@@ -13,7 +13,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import { ChevronLeftGlyph } from "../components/base/Glyphs";
 import type { MultiplayerSession } from "./Session";
 import { seatAssignments } from "./Slots";
 import { crossplayFailure } from "./CrossplayApi";
@@ -172,7 +172,7 @@ export default function Lobby({
             disabled={busy}
             onClick={dismissEntry}
           >
-            <ChevronLeftIcon />
+            <ChevronLeftGlyph />
           </IconButton>
         )}
         <Typography

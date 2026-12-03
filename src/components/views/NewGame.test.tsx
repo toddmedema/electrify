@@ -337,19 +337,15 @@ describe("NewGame", () => {
       ...emptyRecord(),
       tutorials: [TUTORIALS[0].id],
     });
-    /* eslint-disable testing-library/no-container, testing-library/no-node-access --
-       The badge's painted tick is the behaviour under test; SVG paths carry no accessible text */
-    const { container } = render(<NewGame {...props()} />);
+    render(<NewGame {...props()} />);
 
     fireEvent.click(screen.getByRole("button", { name: viewAllTutorialsName }));
-    const badge = container.querySelector(
-      `[data-testid="mission-complete-${TUTORIALS[0].id}"]`,
-    )!;
-    const [disc, tick] = badge.querySelectorAll("path");
-    /* eslint-enable testing-library/no-container, testing-library/no-node-access */
-    // The disc keeps the badge's primary colour; the tick is painted, not cut out of it
+    const badge = screen.getByTestId(`mission-complete-${TUTORIALS[0].id}`);
+    // eslint-disable-next-line testing-library/no-node-access -- Verify the badge's paint order and colours.
+    const [backing, disc] = badge.querySelectorAll("circle, path");
+    expect(backing).toHaveAttribute("fill", "var(--interactive-contrast)");
     expect(disc).not.toHaveAttribute("fill");
-    expect(tick).toHaveAttribute("fill", "var(--interactive-contrast)");
+    expect(disc).toHaveAttribute("d");
   });
 
   it("starts the recommended tutorial and opens challenge and custom details", () => {

@@ -2,9 +2,10 @@ import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import * as React from "react";
 import { Typography } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import RemoveIcon from "@mui/icons-material/Remove";
+import AppIcon from "./AppIcon";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { GameType, TickPresentFutureType } from "../../Types";
 import { formatWatts } from "../../helpers/Format";
 import { useAppSelector } from "../../Store";
@@ -79,11 +80,11 @@ export default function PowerExchangeSummary({
               onAnimationEnd={() => setMoving(null)}
             >
               {direction === "Importing" ? (
-                <ArrowBackIcon />
+                <AppIcon glyph={ArrowLeftIcon} weight="bold" />
               ) : direction === "Exporting" ? (
-                <ArrowForwardIcon />
+                <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : (
-                <RemoveIcon />
+                <AppIcon glyph={MinusIcon} weight="bold" />
               )}
             </span>
           </Typography>

@@ -1,5 +1,6 @@
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import TouchAppOutlinedIcon from "@mui/icons-material/TouchAppOutlined";
+import AppIcon from "./AppIcon";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { HandTapIcon } from "@phosphor-icons/react/dist/csr/HandTap";
 import { Button, Typography } from "@mui/material";
 import * as React from "react";
 import { TutorialStepType, isGatedStep } from "../../Types";
@@ -535,7 +536,7 @@ export default function TutorialHud({
           <div key={stepIndex} className="tutorialHudStep">
             <p className="tutorialHudAction">
               {!controllerInput && (
-                <TouchAppOutlinedIcon fontSize="small" aria-hidden />
+                <AppIcon glyph={HandTapIcon} fontSize="small" aria-hidden />
               )}
               <span>{action}</span>
             </p>
@@ -565,7 +566,11 @@ export default function TutorialHud({
             color="primary"
             size="small"
             variant={requiresNext ? "contained" : "text"}
-            endIcon={requiresNext ? <ArrowForwardIcon /> : undefined}
+            endIcon={
+              requiresNext ? (
+                <AppIcon glyph={ArrowRightIcon} weight="bold" />
+              ) : undefined
+            }
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}

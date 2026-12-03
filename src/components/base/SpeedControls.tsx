@@ -2,7 +2,8 @@ import * as React from "react";
 import { ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { couchPlayerColor } from "../../couch/PlayerColor";
-import PauseIcon from "@mui/icons-material/Pause";
+import AppIcon from "./AppIcon";
+import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { TICK_MS } from "../../Constants";
 import { GameType, SpeedType } from "../../Types";
 import "./SpeedControls.scss";
@@ -257,7 +258,7 @@ function speedOptions(
                 className={multiplayer ? "multiplayerSpeedLabel" : "speedLabel"}
               >
                 {option === "PAUSED" ? (
-                  <PauseIcon fontSize="small" />
+                  <AppIcon glyph={PauseIcon} weight="fill" fontSize="small" />
                 ) : (
                   <SpeedChevrons speed={option} />
                 )}

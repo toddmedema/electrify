@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
-import QuestionMarkIcon from "@mui/icons-material/QuestionMark";
+import AppIcon from "./AppIcon";
+import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
 import {
   UTILITY_LOGOS,
   isUtilityLogo,
@@ -20,7 +21,12 @@ function Choice({ logo }: { logo?: UtilityLogoId }) {
       {logo ? (
         <UtilityLogoIcon logo={logo} />
       ) : (
-        <QuestionMarkIcon className="utilityLogoIcon" aria-hidden />
+        <AppIcon
+          glyph={QuestionMarkIcon}
+          weight="bold"
+          className="utilityLogoIcon"
+          aria-hidden
+        />
       )}
       <span>{logo ? utilityLogoName(logo) : "Random"}</span>
     </span>

@@ -9,7 +9,8 @@ import {
   Menu,
   MenuItem,
 } from "@mui/material";
-import CancelIcon from "@mui/icons-material/Cancel";
+import AppIcon from "../base/AppIcon";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConceptIcon from "../base/ConceptIcon";
 import {
   COAL_REPOWER_UPGRADES,
@@ -75,7 +76,7 @@ export function facilityActionIcon(
       return <ConceptIcon concept="play" fontSize={fontSize} decorative />;
     case "cancelUpgrade":
     case "cancelConstruction":
-      return <CancelIcon fontSize={fontSize} />;
+      return <AppIcon glyph={XCircleIcon} weight="fill" fontSize={fontSize} />;
     // Selling returns cash, as the event log's sale rows already show; it isn't a delete
     case "sell":
       return <ConceptIcon concept="money" fontSize={fontSize} decorative />;

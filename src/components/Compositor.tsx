@@ -8,7 +8,8 @@ import {
   IconButton,
   SnackbarContent,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./base/AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import * as React from "react";
 import { CSSTransition, TransitionGroup } from "react-transition-group";
 import { CARD_TRANSITION_ANIMATION_MS, NAV_CARDS } from "../Constants";
@@ -929,7 +930,7 @@ export default class Compositor extends React.Component<Props, {}> {
                   size="small"
                   onClick={closeSnackbar}
                 >
-                  <CloseIcon fontSize="small" />
+                  <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
                 </IconButton>
               </>
             }

@@ -9,7 +9,13 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
-import SortIcon from "@mui/icons-material/Sort";
+import type { SvgIconProps } from "@mui/material/SvgIcon";
+import AppIcon from "./AppIcon";
+import { SortDescendingIcon } from "@phosphor-icons/react/dist/csr/SortDescending";
+
+function SortGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={SortDescendingIcon} {...props} />;
+}
 
 interface Props {
   capacity: string;
@@ -83,7 +89,7 @@ export default function ConstructionBuildHeader(
               value={props.sort}
               onChange={(event) => updateSort(event.target.value)}
               renderValue={() => currentSortLabel}
-              IconComponent={SortIcon}
+              IconComponent={SortGlyph}
               inputProps={{
                 "aria-label": props.sortLabel || "Sort facilities",
               }}
@@ -104,7 +110,7 @@ export default function ConstructionBuildHeader(
               aria-label={`${props.sortLabel || "Sort facilities"}: ${currentSortLabel}`}
               size="large"
             >
-              <SortIcon />
+              <SortGlyph />
             </IconButton>
             <Menu
               id="sort-menu"

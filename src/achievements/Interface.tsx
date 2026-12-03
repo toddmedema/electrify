@@ -3,8 +3,9 @@ import { Button, Paper, Portal, Snackbar, Typography } from "@mui/material";
 import LinearProgress from "@mui/material/LinearProgress";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import AppIcon from "../components/base/AppIcon";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import ScreenPage from "../components/base/ScreenPage";
 import { useAppDispatch, useAppSelector } from "../Store";
 import { navigateBack } from "../reducers/Card";
@@ -168,9 +169,9 @@ export function AchievementGallery(): React.JSX.Element {
                         title={unlocked ? "Unlocked" : "Locked"}
                       >
                         {unlocked ? (
-                          <CheckCircleOutlineIcon />
+                          <AppIcon glyph={CheckCircleIcon} />
                         ) : (
-                          <LockOutlinedIcon />
+                          <AppIcon glyph={LockIcon} />
                         )}
                       </span>
                     </div>

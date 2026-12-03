@@ -1,6 +1,7 @@
 import * as React from "react";
 import { IconButton, Popover, Typography } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import {
   MANUAL_ENTRIES,
   ManualEntryTitleType,
@@ -65,7 +66,7 @@ export function ManualHelpContent(props: ContentProps): React.JSX.Element {
           color="primary"
           size="small"
         >
-          <CloseIcon fontSize="small" />
+          <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
         </IconButton>
       </div>
       <div className="manual-popover-body" ref={props.scrollRef}>

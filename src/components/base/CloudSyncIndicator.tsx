@@ -8,10 +8,12 @@ import {
   Popper,
   Typography,
 } from "@mui/material";
-import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import CloudOffRoundedIcon from "@mui/icons-material/CloudOffRounded";
-import SyncRoundedIcon from "@mui/icons-material/SyncRounded";
-import WarningRoundedIcon from "@mui/icons-material/WarningRounded";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import AppIcon from "./AppIcon";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CloudSlashIcon } from "@phosphor-icons/react/dist/csr/CloudSlash";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { useAppSelector } from "../../Store";
 import { retryCloudSync } from "../../CloudSaves";
 import { isDesktopApp } from "../../Desktop";
@@ -20,7 +22,7 @@ import { useScreenEdgeMargin } from "../../ScreenEdgePadding";
 type IndicatorState = "synced" | "syncing" | "offline" | "failed";
 
 type Indicator = {
-  icon: typeof SyncRoundedIcon;
+  icon: Icon;
   label: string;
   spin?: boolean;
 };
@@ -29,20 +31,20 @@ type Indicator = {
 // heaviest (a filled triangle), so weight follows urgency rather than the green check shouting
 const INDICATORS: Record<IndicatorState, Indicator> = {
   synced: {
-    icon: CheckCircleOutlineRoundedIcon,
+    icon: CheckCircleIcon,
     label: "Cloud backup up to date",
   },
   syncing: {
-    icon: SyncRoundedIcon,
+    icon: ArrowsClockwiseIcon,
     label: "Syncing cloud backup",
     spin: true,
   },
   offline: {
-    icon: CloudOffRoundedIcon,
+    icon: CloudSlashIcon,
     label: "Cloud backup offline",
   },
   failed: {
-    icon: WarningRoundedIcon,
+    icon: WarningIcon,
     label: "Cloud backup couldn't finish",
   },
 };
@@ -157,7 +159,7 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
         : state === "failed"
           ? cloudError || FAILED_FALLBACK
           : "Syncing cloud backup. Games load from this device.";
-  const { icon: Icon, label, spin } = INDICATORS[state];
+  const { icon: glyph, label, spin } = INDICATORS[state];
   const close = () => {
     cancel();
     setPinned(false);
@@ -223,7 +225,11 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
         size="large"
         className="cloudSyncIndicator"
       >
-        <Icon className={spin ? "cloudSyncSpin" : undefined} />
+        <AppIcon
+          glyph={glyph}
+          weight={state === "failed" ? "fill" : "regular"}
+          className={spin ? "cloudSyncSpin" : undefined}
+        />
       </IconButton>
       <span id={descriptionId} className="srOnly">
         {message}

@@ -36,11 +36,12 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
-import RemoveIcon from "@mui/icons-material/Remove";
-import AddIcon from "@mui/icons-material/Add";
-import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   DragDropContext,
@@ -225,12 +226,24 @@ function activityIcon(activity: FacilityActivityType, color: string) {
     case "PAUSED":
       return <ConceptIcon concept="pause" style={style} />;
     case "IDLE":
-      return <RemoveIcon style={{ color: "var(--delta-bad)" }} />;
+      return (
+        <AppIcon
+          glyph={MinusIcon}
+          weight="bold"
+          style={{ color: "var(--delta-bad)" }}
+        />
+      );
     case "CHARGING":
-      return <ArrowUpwardIcon style={style} />;
+      return <AppIcon glyph={ArrowUpIcon} weight="bold" style={style} />;
     case "DISCHARGING":
     case "RUNNING":
-      return <AddIcon style={{ color: "var(--delta-good)" }} />;
+      return (
+        <AppIcon
+          glyph={PlusIcon}
+          weight="bold"
+          style={{ color: "var(--delta-good)" }}
+        />
+      );
     default:
       return <ConceptIcon concept="supply" style={style} />;
   }
@@ -559,7 +572,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                     props.onRowClick(facility.id, event);
                 }}
               >
-                <DragIndicatorIcon aria-hidden />
+                <AppIcon
+                  glyph={DotsSixVerticalIcon}
+                  weight="fill"
+                  aria-hidden
+                />
                 {icon}
                 {snapshot.isDragging &&
                   props.bulkSelected &&
@@ -639,7 +656,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 {props.selectionEnabled && (
                   <span className="facilitySelectionSlot" aria-hidden>
                     {props.bulkSelected && !props.showCheckboxes && (
-                      <CheckIcon fontSize="small" />
+                      <AppIcon
+                        glyph={CheckIcon}
+                        weight="bold"
+                        fontSize="small"
+                      />
                     )}
                   </span>
                 )}
