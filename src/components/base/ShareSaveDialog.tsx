@@ -133,7 +133,7 @@ export default function ShareSaveDialog({
           )}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ flexWrap: "wrap", gap: 1, px: 3, pb: 2 }}>
+      <DialogActions>
         <Button onClick={onClose}>Close</Button>
         {url ? (
           <Button

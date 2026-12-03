@@ -1114,6 +1114,17 @@ for (const theme of ["dark"] as const) {
       exact: true,
     });
     await expectDialogToFit(review);
+    const facts = review.getByRole("region", { name: "Expected impact" });
+    await expect(facts).toHaveCSS("padding-top", "0px");
+    await expect(facts).toHaveCSS("border-bottom-width", "0px");
+    await expect(
+      facts.locator(".decisionImpactFact").filter({ hasText: "Supply margin" }),
+    ).toHaveCSS("padding-bottom", "8px");
+    await expect(
+      review.locator(".acquisitionDisclosure").filter({
+        hasText: "Plants & trade",
+      }),
+    ).toHaveCSS("border-top-width", "1px");
     await expect(
       review.getByRole("region", { name: "Operating plants" }),
     ).toBeVisible();
