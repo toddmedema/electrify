@@ -87,7 +87,7 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
   for (const id of Object.keys(UTILITY_AREAS) as UtilityId[]) {
     if (!utilityOwnedAt(game, id, game.date.minute)) continue;
     for (const source of connectionAgreements(game, id).filter(
-      (agreement) => !agreement.inherited,
+      (agreement) => agreement.direction === "buy" && !agreement.inherited,
     )) {
       for (const [phase, startsMinute] of [
         ["start", source.startMinute],
