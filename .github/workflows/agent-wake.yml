@@ -10,6 +10,10 @@
 # with new entries marked, is posted as a message to the existing session. It never creates sessions, so
 # there are no duplicate agents.
 #
+# A "Test Code" run that fails on a pull request first gets its failed jobs rerun once, without involving
+# the agent: a test that passes on retry still fails the run, and the agent's token cannot rerun jobs.
+# The agent is woken only if the PR still needs work after that rerun.
+#
 # Test the connection once after installing: Actions > Wake repair agent > Run workflow > tick "ping".
 #
 # Safety: every automatic trigger below runs the workflow as defined on the default branch. A manual run
@@ -47,11 +51,6 @@ permissions:
   checks: read
   statuses: read
 
-# One run at a time, at most one waiting: a burst of events collapses into a single digest.
-concurrency:
-  group: wake-repair-agent
-  cancel-in-progress: false
-
 env:
   SESSION_ID: ${{ vars.AGENT_SESSION_ID || 'sess_0d94d3db77b00bf3806b0f67d2ede0819a8d48b3e4746f6f42' }}
   INCLUDE_DRAFTS: "false"
@@ -62,16 +61,64 @@ env:
   SELF_CHECK: "^wake-repair-agent$" # this job's own check run, which may sit on a PR head while it runs
 
 jobs:
+  # Outside the wake job's concurrency group, so a burst of events cannot drop a rerun.
+  rerun:
+    name: rerun-failed-once
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.run_attempt == 1
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # Waits for the result: a rerun started with this token may not raise another workflow_run event.
+      - name: Rerun the failed jobs and wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          current=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f head="${GITHUB_REPOSITORY%/*}:$HEAD_BRANCH" --jq '.[].head.sha')
+          # Rerunning a superseded run would cancel the newer commit's run through "Test Code" concurrency.
+          if ! grep -qxF "$HEAD_SHA" <<< "$current"; then
+            echo "No open PR is still on $HEAD_SHA. Not rerun." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          echo "Reran the failed jobs of run $RUN_ID once." | tee -a "$GITHUB_STEP_SUMMARY"
+          for _ in $(seq 170); do
+            sleep 60
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.run_attempt) \(.status)"') || continue
+            read -r attempt status <<< "$state"
+            if [[ "$status" == completed && "$attempt" -gt 1 ]]; then exit 0; fi
+          done
+          echo "::warning::The rerun is still going. A later event or the schedule will report it."
+
   wake:
     # Must match SELF_CHECK above.
     name: wake-repair-agent
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # After the rerun, so a PR being rerun already shows as running. A failed or skipped rerun still wakes.
+    needs: rerun
+    # One at a time, at most one waiting: a burst of events collapses into a single digest.
+    concurrency:
+      group: wake-repair-agent
+      cancel-in-progress: false
     # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
     # the digest, so their events skip the job instead of spending eight minutes settling. Manual runs must
     # use the default branch's copy of this file.
     if: >-
-      (github.event_name != 'workflow_run'
+      !cancelled()
+      && (github.event_name != 'workflow_run'
         || (github.event.workflow_run.conclusion != 'cancelled'
           && github.event.workflow_run.head_repository.full_name == github.repository))
       && (github.event_name != 'workflow_dispatch'
