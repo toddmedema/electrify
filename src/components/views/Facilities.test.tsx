@@ -2433,7 +2433,7 @@ it.each(["FLEET", "FACILITIES"] as const)(
       );
       const inspector = screen.getByRole("dialog", { name: plant.name });
       await user.click(
-        within(inspector).getByRole("button", { name: "Details", exact: true }),
+        within(inspector).getByRole("button", { name: /^Details$/ }),
       );
     }
     await user.click(screen.getByRole("button", { name: "Upgrade capacity" }));
