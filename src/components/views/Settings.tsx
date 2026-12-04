@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
+  ClockType,
   SettingsType,
   ScreenEdgePaddingType,
   ThemeChoiceType,
@@ -70,6 +71,7 @@ export interface DispatchProps {
   onSoundEffectsVolumeChange: (change: number) => void;
   onUnitsChange: (change: UnitSystemType) => void;
   onThemeChange: (change: ThemeChoiceType) => void;
+  onClockTypeChange: (change: ClockType) => void;
   onInterfaceScaleChange: (change: number) => void;
   onScreenEdgePaddingChange: (change: ScreenEdgePaddingType) => void;
   onBack: () => void;
@@ -265,6 +267,23 @@ export default function Settings(props: Props): React.JSX.Element {
                         {interfaceScaleLabel(scale)}
                       </option>
                     ))}
+                </Select>
+              </SettingRow>
+
+              <SettingRow label="Clock type">
+                <Select
+                  native
+                  value={props.settings.clockType ?? "analog"}
+                  inputProps={{ "aria-label": "Clock type" }}
+                  onChange={(event) =>
+                    props.onClockTypeChange(
+                      event.target.value === "digital" ? "digital" : "analog",
+                    )
+                  }
+                  sx={{ minWidth: "7rem" }}
+                >
+                  <option value="analog">Analog</option>
+                  <option value="digital">Digital</option>
                 </Select>
               </SettingRow>
 

@@ -1822,6 +1822,7 @@ export type ThemeModeType = "light" | "dark";
 export type ThemeChoiceType = ThemeModeType | "system";
 
 export type ScreenEdgePaddingType = 0 | 2 | 4;
+export type ClockType = "analog" | "digital";
 
 export interface SettingsType {
   audioEnabled?: boolean;
@@ -1833,6 +1834,7 @@ export interface SettingsType {
   steamTimelineEnabled?: boolean;
   units: UnitSystemType;
   theme: ThemeChoiceType;
+  clockType?: ClockType;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
   // Percent of the shorter screen edge, shared by the app frame and overlays.

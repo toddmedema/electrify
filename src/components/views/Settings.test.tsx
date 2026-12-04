@@ -49,6 +49,7 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onSoundEffectsVolumeChange: () => undefined,
     onUnitsChange: () => undefined,
     onThemeChange: () => undefined,
+    onClockTypeChange: () => undefined,
     onInterfaceScaleChange: () => undefined,
     onScreenEdgePaddingChange: () => undefined,
     onBack: () => undefined,

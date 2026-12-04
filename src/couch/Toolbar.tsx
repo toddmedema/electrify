@@ -9,7 +9,7 @@ import type {
   ActiveEventGroupType,
   UpcomingStoryEventType,
 } from "../components/views/StoryEventSelectors";
-import type { EvidenceTargetType, GameType } from "../Types";
+import type { ClockType, EvidenceTargetType, GameType } from "../Types";
 import type { CouchSummary } from "./Protocol";
 import "./Toolbar.scss";
 
@@ -72,6 +72,7 @@ function pauseHolders(clock: SharedClock) {
 export interface CouchToolbarProps {
   game: GameType;
   clock: SharedClock;
+  clockType?: ClockType;
   /** Native seat zoom; shell and seats already share the explicit interface scale. */
   statusScale?: number;
   menuOpen: boolean;
@@ -89,6 +90,7 @@ export interface CouchToolbarProps {
 export default function CouchToolbar({
   game,
   clock,
+  clockType,
   statusScale = 1,
   menuOpen,
   menuFooter,
@@ -114,7 +116,13 @@ export default function CouchToolbar({
         <div id="topbar">
           <Toolbar>
             <Typography variant="h6" className="gameStatus couchCalendar">
-              <GameDate date={game.date} showTime />
+              <GameDate
+                date={game.date}
+                location={game.location}
+                speed={clock.speed}
+                clockType={clockType}
+                showTime
+              />
             </Typography>
             <div className="gameStatusBar couchSharedMission">
               <MissionSummary

@@ -46,6 +46,9 @@ const mapDispatchToProps = (
     onThemeChange: (v: ThemeChoiceType) => {
       dispatch(changeSettings({ theme: v }));
     },
+    onClockTypeChange: (clockType) => {
+      dispatch(changeSettings({ clockType }));
+    },
     onInterfaceScaleChange: (interfaceScale: number) => {
       dispatch(changeSettings({ interfaceScale }));
     },

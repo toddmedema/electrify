@@ -182,3 +182,11 @@ it("projects zero padding to seats without overwriting shared shell preferences"
     audioEnabled: true,
   });
 });
+
+it("defaults the clock to analog and restores an explicit digital choice", () => {
+  localStorage.setItem("clockType", "24-hour");
+  const { default: reducer, initialSettings, change } = settings();
+  expect(initialSettings.clockType).toBe("analog");
+  reducer(initialSettings, change({ clockType: "digital" }));
+  expect(settings().initialSettings.clockType).toBe("digital");
+});

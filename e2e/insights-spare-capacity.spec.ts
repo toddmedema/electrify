@@ -13,8 +13,8 @@ for (const theme of ["dark"] as const) {
     await page.goto("/?scenario=103");
     await page.getByRole("button", { name: "Start game" }).click();
     const bar = page.locator("#appbar:visible");
-    const date = bar.locator(".gameStatusValue.weak").first();
-    const startingMonth = (await date.innerText()).split(",")[0];
+    const date = bar.locator(".gameClockDate");
+    const startingMonth = await date.innerText();
     await bar.getByRole("button", { name: "fast speed", exact: true }).click();
     await expect(date).not.toContainText(startingMonth);
     await bar.getByRole("button", { name: "pause", exact: true }).click();
