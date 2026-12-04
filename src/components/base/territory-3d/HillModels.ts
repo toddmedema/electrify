@@ -31,6 +31,7 @@ export function buildHillRelief(
   hillEdges: number,
   mountainEdges: number,
   variant: number,
+  padHalfWidth = 0,
 ) {
   const rim = RIM.map(([x, , z], i): Vec3 => {
     const edge = i % 2 ? 1 << ((i - 1) / 2) : 0;
@@ -63,8 +64,22 @@ export function buildHillRelief(
     });
   const shoulder = ring(true);
   const brow = ring(false);
+  // Wide facilities use a circular clearance envelope. An inscribed hex
+  // leaves room for slopes to meet the shared rim outside that envelope.
+  const pad = padHalfWidth
+    ? rim.map(([x, , z]): Vec3 => [
+        x * padHalfWidth * 2,
+        0,
+        z * padHalfWidth * 2,
+      ])
+    : undefined;
   for (let i = 0; i < rim.length; i++) {
     const next = (i + 1) % rim.length;
+    if (pad) {
+      face([rim[i], pad[i], rim[next]]);
+      face([rim[next], pad[i], pad[next]]);
+      continue;
+    }
     face([rim[i], shoulder[i], rim[next]]);
     face([rim[next], shoulder[i], shoulder[next]]);
     face([shoulder[i], brow[i], shoulder[next]]);

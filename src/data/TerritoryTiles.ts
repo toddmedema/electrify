@@ -287,9 +287,10 @@ export function territoryTileAt(
 const lakeShore = coordinates([
   [-5, [-5, -4, -3]],
   [-4, [-6, -5]],
-  [-3, [-6]],
-  [-2, [-6, -5]],
-  [-1, [-5]],
+  // The shoreline bends around a two-cell land approach west of Burlington.
+  [-3, [-7]],
+  [-2, [-8, -6, -5]],
+  [-1, [-8, -7, -5]],
   [0, [-6, -5]],
   [1, [-6, -5]],
   [2, [-6]],

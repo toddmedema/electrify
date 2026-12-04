@@ -342,6 +342,45 @@ it("gives the four natural hill variants different hilltops above their graded b
   }
 });
 
+it.each([0.7, 0.9])(
+  "keeps the shared hill and mountain rims beside a %s-wide building pad",
+  (footprint) => {
+    for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+      const [x, , z] = tilePosition3D({ q, r });
+      const opposite = 1 << ((edge + 3) % 6);
+      for (const terrain of ["hills", "mountain"] as const) {
+        const graded = getTerrainModel("hills", {
+          footprint,
+          ...(terrain === "hills"
+            ? { adjacentEdges: 1 << edge }
+            : { foothillEdges: 1 << edge }),
+        });
+        const neighbor = getTerrainModel(terrain, {
+          ...(terrain === "hills"
+            ? { adjacentEdges: opposite }
+            : { foothillEdges: opposite }),
+        });
+        for (const along of [-0.18, 0, 0.18]) {
+          const a = x / 2 - z * along;
+          const b = z / 2 + x * along;
+          const shared = surfaceHeight(neighbor, a - x, b - z);
+          expect(shared).toBeGreaterThan(0.02);
+          expect(surfaceHeight(graded, a, b)).toBeCloseTo(shared, 6);
+        }
+        for (const [px, pz] of [
+          [0, 0],
+          [footprint / 2, 0],
+          [0, -footprint / 2],
+        ])
+          expect(surfaceHeight(graded, px, pz)).toBeCloseTo(
+            graded.supportY!,
+            6,
+          );
+      }
+    }
+  },
+);
+
 it("joins all six mountain edges at the same rise across natural and graded slopes", () => {
   const edgeProfile = (model: MapModel, edge: number, offset: Vec3) => {
     const a = CORNERS[edge],

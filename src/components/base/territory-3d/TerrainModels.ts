@@ -950,11 +950,16 @@ function build(
     case "hills":
       if (!sharedFloor) ground(floor, PALETTE.grass);
       supportY = 0;
+      // The wider square cut intersects diagonal edges. A hexagonal pad
+      // clears the structure radius and retains the neighboring saddle.
+      const hexPad =
+        clear > 0.325 && (mask || foothillEdges) ? Math.min(clear, 0.49) : 0;
       buildHillRelief(
-        (face) => hillFace(relief, face, clear),
+        (face) => hillFace(relief, face, hexPad ? 0 : clear),
         mask,
         foothillEdges,
         variant,
+        hexPad,
       );
       break;
     case "plains":
