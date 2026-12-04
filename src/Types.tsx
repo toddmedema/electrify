@@ -939,7 +939,12 @@ export type TutorialUiIdType =
   | "menu" // the ⋮ game menu
   | "speed" // speed buttons, and their hotkeys
   | "facilityActions" // row actions (Pause, Sell, Move) and drag handles
+  | "date" // the game date and time
   | "yearProgress" // the thin year progress bar
+  | "gridStatus" // reserve and shortfall readouts
+  | "balance" // cash and the monthly profit forecast
+  | "mapLayers" // map annotations
+  | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
 export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
@@ -948,7 +953,12 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
   menu: [".gameMenuButton"],
   speed: ["#speedChangeButtons"],
   facilityActions: [".facilityActions", ".facilityDragHandle"],
+  date: [".gameStatus [data-game-minute]"],
   yearProgress: ["#yearProgressBar"],
+  gridStatus: [".gridStatusButton"],
+  balance: [".gameBalance"],
+  mapLayers: [".territoryMapLayerToggle"],
+  rapidConnection: [".territoryMapBuyToggle"],
   sidePanes: ["#insightsPane", "#eventsPane"],
 };
 

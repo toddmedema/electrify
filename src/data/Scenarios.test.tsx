@@ -237,7 +237,7 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("advances first-mission actions on a tap and gives the two readings a manual Next", () => {
+  it("gives exploration and reading steps a manual Next", () => {
     const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
     const readings = steps.filter(
       (step) =>
@@ -246,6 +246,7 @@ describe("tutorial step actions", () => {
     );
     expect(readings.map((step) => step.target)).toEqual([
       ".tileWorkspaceInspector .tileFacilityOutput",
+      ".territoryMapLayerToggle",
       "#yearProgressBar",
     ]);
     expect(steps.length - readings.length).toBe(7);

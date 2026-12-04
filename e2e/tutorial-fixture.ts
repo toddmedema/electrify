@@ -81,7 +81,7 @@ export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
   await page.locator("#chartSupplyDemand").click();
   const hud = page.locator(".tutorialHud");
-  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(hud).toContainText("Explore Map layers");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
@@ -114,6 +114,13 @@ export async function completeTutorialSolarDemonstration(
     "720",
   );
   await activate(resume);
+  await expect(hud).toContainText("Read the Year elapsed bar");
+  const calendar = page.getByRole("progressbar", {
+    name: "Year 2019 elapsed",
+  });
+  await expect(calendar).toHaveText("Year elapsed");
+  await expect(calendar).toHaveClass(/tutorialTarget/);
+  await activate(hud.getByRole("button", { name: "Next", exact: true }));
   await expect(hud).toContainText("Reach midnight without a blackout");
 }
 

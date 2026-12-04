@@ -22,7 +22,7 @@ export default connect(
     return {
       text: result
         ? `Coal picked up the load and now supplies ${coal}. The grid still has ${reserve} in reserve.`
-        : `At noon, Coal supplies ${coal}. The grid has ${reserve} in reserve. What will Coal do if Solar stops?`,
+        : `At noon, Coal supplies ${coal}. The grid has ${reserve} of spare capacity in Grid status. What will Coal do if Solar stops?`,
     };
   },
 )(TutorialPrompt);

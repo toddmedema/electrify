@@ -506,7 +506,12 @@ export function GameAppBar(props: Props) {
                 </Typography>
               </Tooltip>
             </span>
-            {!couchSeat && <GameDate date={date} showTime={bigScreen} />}
+            {!couchSeat && (
+              <GameDate
+                date={date}
+                showTime={bigScreen || (isTutorial && game.scenarioId === 0)}
+              />
+            )}
           </Typography>
           {singleRow && statusRow}
           <div id="speedChangeButtons">{speedOptions}</div>

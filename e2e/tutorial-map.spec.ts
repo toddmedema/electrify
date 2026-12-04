@@ -66,6 +66,21 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
 }, info) => {
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
+  const layers = page.getByRole("button", { name: "Map layers", exact: true });
+  const rapid = page.getByRole("button", {
+    name: "Rapid connection mode",
+    exact: true,
+  });
+  const date = page.locator("#appbar [data-game-minute]");
+  const gridStatus = page.getByRole("button", { name: /^Current grid status/ });
+  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
+  await expect(layers).toBeHidden();
+  await expect(rapid).toBeHidden();
+  await expect(page.locator("#topbar")).toBeHidden();
+  await expect(date).toBeHidden();
+  await expect(gridStatus).toBeHidden();
+  await expect(calendar).toBeHidden();
+  await expect(page.locator("#appbar .gameBalance")).toBeHidden();
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
   await tutorialMap(page).evaluate((map) => {
     new MutationObserver((records) => {
@@ -109,20 +124,35 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await next(page);
   await next(page, "Resume");
   await page.locator("#chartSupplyDemand").click();
-  await goal(page, "Read the Year elapsed bar");
-  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
-  await expect(calendar).toBeVisible();
-  await expect(calendar).toHaveText("Year elapsed");
-  await expect(calendar).toHaveClass(/tutorialTarget/);
+  await goal(page, "Explore Map layers");
+  await expect(hud(page)).toContainText(
+    info.project.use.hasTouch ? "Pinch to zoom" : "scroll to zoom",
+  );
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toBeHidden();
+  await expect(rapid).toBeHidden();
+  await expect(layers).toHaveClass(/tutorialTarget/);
+  await layers.click();
+  const layerMenu = page.getByRole("dialog", { name: "Map layers" });
+  await expect(
+    layerMenu.getByRole("checkbox", { name: "Names" }),
+  ).toBeChecked();
+  await layerMenu.getByRole("checkbox", { name: "Facility status" }).check();
+  await page.keyboard.press("Escape");
+  await expect(layerMenu).toBeHidden();
   await next(page);
   await goal(page, "Start the clock");
-  await slow.click();
+  await expect(date).toBeVisible();
+  await expect(date.locator(".gameStatusHour")).toBeVisible();
+  await expect(calendar).toBeHidden();
+  if (info.project.use.hasTouch) await slow.click();
+  else await page.keyboard.press("1");
   await goal(page, "Watch the grid until noon");
   await expect(
     page.getByRole("button", { name: "Pause Solar", exact: true }),
   ).toHaveClass(/tutorialTarget/);
+  await expect(gridStatus).toBeVisible();
+  await expect(calendar).toBeHidden();
   await reviewScreenshot(page, { path: info.outputPath("tutorial-noon.png") });
   await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
@@ -143,6 +173,11 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await startMission(page, 1);
   await goal(page, "Open Build");
   const build = gameAction(page, "Build");
+  const rapid = page.getByRole("button", {
+    name: "Rapid connection mode",
+    exact: true,
+  });
+  await expect(rapid).toBeHidden();
   await expect(build).toHaveAttribute("aria-expanded", "false");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -168,6 +203,15 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
   });
+  await goal(page, "Check connection prices");
+  await expect(rapid).toHaveClass(/tutorialTarget/);
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-connection-prices.png"),
+  });
+  await rapid.click();
+  await next(page);
   await goal(page, "Select 1× to watch construction advance");
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);

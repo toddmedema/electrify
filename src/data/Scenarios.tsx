@@ -11,7 +11,9 @@ import {
 import * as React from "react";
 import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge";
 
-import TutorialPrompt from "../components/base/TutorialPrompt";
+import TutorialPrompt, {
+  TutorialMapOrientationPrompt,
+} from "../components/base/TutorialPrompt";
 import StorageChargingPrompt from "../components/base/StorageChargingPrompt";
 import TutorialSolarDispatchPrompt from "../components/base/TutorialSolarDispatchPrompt";
 import {
@@ -34,20 +36,37 @@ import {
 } from "./TutorialConstruction";
 import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 
-const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
+const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
+const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
+  ...MISSION_ONE_LESSON,
   "menu",
   "speed",
+  "facilityActions",
+];
+const MISSION_ONE_CLOCK_HIDDEN: TutorialUiIdType[] = [
+  ...MISSION_ONE_DEMO_CONTROLS_HIDDEN,
+  "date",
+  "yearProgress",
+  "gridStatus",
+];
+const MISSION_ONE_OPENING: TutorialUiIdType[] = [
+  ...MISSION_ONE_CLOCK_HIDDEN,
+  "mapLayers",
+];
+const MISSION_ONE_WATCH: TutorialUiIdType[] = [
+  ...MISSION_ONE_LESSON,
+  "menu",
   "facilityActions",
   "yearProgress",
+  "gridStatus",
 ];
-
+const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
+  ...MISSION_ONE_DEMO_CONTROLS_HIDDEN,
+  "yearProgress",
+];
 const MISSION_ONE_SOLAR = "scenario-0-sun";
 const MISSION_ONE_NOON = 12 * 60;
-const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
-  "menu",
-  "speed",
-  "facilityActions",
-];
+
 const CLOSED_FLEET = '#fleetNav[aria-expanded="false"]';
 const PAUSE_SOLAR = '[aria-label="Pause Solar"]';
 const RESUME_SOLAR = '[aria-label="Resume Solar"]';
@@ -59,10 +78,16 @@ const missionOneSolar = (game: GameType) =>
 
 const STORAGE_DEMO_COAL = "scenario-2-coal";
 const STORAGE_DEMO_HYDRO = "scenario-2-pumped-hydro";
-const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = ["speed", "facilityActions"];
+const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = [
+  "speed",
+  "facilityActions",
+  "balance",
+];
 
 const SLOW_CLOCK = '#speedChangeButtons [aria-label="slow speed"]';
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
+const MAP_LAYERS = ".territoryMapLayerToggle";
+const RAPID_CONNECTION = ".territoryMapBuyToggle";
 const BUILD_DOCK = '.button-buildFacility:not([aria-expanded="true"])';
 const PUMPED_HYDRO_CHARGE =
   '.facilityRow[data-facility="Pumped Hydro"] .capacityProgressBar';
@@ -224,7 +249,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         skipBeacon: true,
         card: "FACILITIES",
-        hideUi: MISSION_ONE_PAUSED,
+        hideUi: MISSION_ONE_OPENING,
         target: MAP_COAL,
         advanceOnAction: (action, s) =>
           tutorialInspectedMapFacility.match(action) &&
@@ -240,7 +265,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FACILITIES",
-        hideUi: MISSION_ONE_PAUSED,
+        hideUi: MISSION_ONE_OPENING,
         target: ".tileWorkspaceInspector .tileFacilityOutput",
         reviewFacilityAssetId: "scenario-0-coal",
         action: "Read Current output",
@@ -252,7 +277,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         target: "#fleetNav",
         revealActions: ["FLEET"],
-        hideUi: MISSION_ONE_PAUSED,
+        hideUi: MISSION_ONE_OPENING,
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet",
         content: (
@@ -262,7 +287,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: "#chartSupplyDemand",
-        hideUi: MISSION_ONE_PAUSED,
+        hideUi: MISSION_ONE_OPENING,
         continueOnClick: "#chartSupplyDemand",
         action: "Select the supply and demand chart",
         content: (
@@ -270,32 +295,30 @@ export const SCENARIOS: ScenarioType[] = [
         ),
       },
       {
-        card: "FLEET",
-        target: "#yearProgressBar",
-        hideUi: ["menu", "speed", "facilityActions"],
-        action: "Read the Year elapsed bar",
-        content: (
-          <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
-        ),
+        card: "FACILITIES",
+        target: MAP_LAYERS,
+        hideUi: MISSION_ONE_CLOCK_HIDDEN,
+        action: "Explore Map layers",
+        content: <TutorialMapOrientationPrompt />,
       },
       {
         card: "FLEET",
         target: SLOW_CLOCK,
-        hideUi: ["menu", "facilityActions"],
+        hideUi: MISSION_ONE_WATCH,
         advanceOn: (s) => s.game.speed !== "PAUSED",
         action: "Start the clock",
         content: (
-          <TutorialPrompt text="The city uses more power as it wakes up. Select 1× to watch demand rise." />
+          <TutorialPrompt text="The clock starts at midnight. Select 1× or press 1 to see demand rise as the city wakes up." />
         ),
       },
       {
         card: "FLEET",
         target: "#chartSupplyDemand",
-        hideUi: ["menu", "facilityActions"],
+        hideUi: MISSION_ONE_WATCH,
         pauseAtMinute: MISSION_ONE_NOON,
         action: "Watch the grid until noon",
         content: (
-          <TutorialPrompt text="Watch solar output rise after sunrise. The clock will pause at noon so you can see how the two plants share the load." />
+          <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon, the clock pauses for the next step." />
         ),
       },
       {
@@ -318,9 +341,19 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FLEET",
+        target: "#yearProgressBar",
+        hideUi: MISSION_ONE_DEMO_CONTROLS_HIDDEN,
+        action: "Read the Year elapsed bar",
+        content: (
+          <TutorialPrompt text="January is halfway over. The Year elapsed bar fills as the months pass and reaches the end in December." />
+        ),
+      },
+      {
+        card: "FLEET",
+        hideUi: MISSION_ONE_LESSON,
         action: "Reach midnight without a blackout",
         content: (
-          <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. Start the clock again and watch how they carry your grid to midnight." />
+          <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. Select 12× or press 3 to watch the rest of the day." />
         ),
         capstone: {
           preserveProgress: true,
@@ -362,8 +395,10 @@ export const SCENARIOS: ScenarioType[] = [
       {
         ...OPEN_BUILD_STEP,
         skipBeacon: true,
+        hideUi: ["balance", "rapidConnection"],
       },
       {
+        hideUi: ["balance", "rapidConnection"],
         // Compatible sites already have a map highlight.
         target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
@@ -385,7 +420,17 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FACILITIES",
+        target: RAPID_CONNECTION,
+        hideUi: ["balance", "speed"],
+        action: "Check connection prices",
+        content: (
+          <TutorialPrompt text="Rapid connection mode shows the price of connecting each available site. Select it again to turn the prices off." />
+        ),
+      },
+      {
+        card: "FACILITIES",
         target: SLOW_CLOCK,
+        hideUi: ["balance"],
         advanceOn: ({ game }) =>
           game.speed === "SLOW" &&
           game.facilities.some(
@@ -401,6 +446,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FACILITIES",
+        hideUi: ["balance"],
         action: "Build a second type of generator",
         content: (
           <TutorialPrompt text="Solar can complement your peaker by generating in daylight without using fuel. Compare cost and output, then choose a site for Solar." />
@@ -497,7 +543,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
-        hideUi: ["speed"],
+        hideUi: ["balance", "speed"],
         desktop: {
           content: (
             <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
@@ -529,6 +575,7 @@ export const SCENARIOS: ScenarioType[] = [
           );
         },
         pauseOnAdvance: true,
+        hideUi: ["balance"],
         action: "Watch storage charge from surplus power",
         content: (
           <StorageChargingPrompt
@@ -540,6 +587,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: PUMPED_HYDRO_CHARGE,
+        hideUi: ["balance"],
         nextLabel: "Start final challenge",
         action: "Try a grid with only coal",
         content: (
@@ -551,6 +599,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FACILITIES",
+        hideUi: ["balance"],
         action: "Cover peak demand with storage",
         content: (
           <TutorialPrompt text="MW is how fast a battery supplies power. MWh is how much energy it can store, which helps it cover longer peaks. Size and build a battery, then fast-forward to cover the daily peak." />
@@ -609,7 +658,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "INSIGHTS",
         action: "Open Insights",
         content: (
-          <TutorialPrompt text="Start by finding out whether the grid earns enough to pay its bills." />
+          <TutorialPrompt text="Cash is what you can spend now. The monthly profit forecast estimates what’s left after paying to run the grid." />
         ),
       },
       {

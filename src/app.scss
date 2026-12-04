@@ -4793,12 +4793,28 @@ $pane_header_height: 48px;
 [data-tutorial-hide~="menu"] .gameMenuButton,
 [data-tutorial-hide~="facilityActions"] .facilityActions,
 [data-tutorial-hide~="facilityActions"] .facilityDragHandle,
-[data-tutorial-hide~="yearProgress"] #yearProgressBar {
+[data-tutorial-hide~="date"] .gameStatus [data-game-minute],
+[data-tutorial-hide~="yearProgress"] #yearProgressBar,
+[data-tutorial-hide~="gridStatus"] .gameStatusBar,
+[data-tutorial-hide~="balance"] .gameBalance,
+[data-tutorial-hide~="mapLayers"] .territoryMapLayerToggle,
+[data-tutorial-hide~="rapidConnection"] .territoryMapBuyToggle {
   display: none !important;
 }
 
 [data-tutorial-hide~="speed"] #speedChangeButtons {
   visibility: hidden;
+}
+
+// When the map is the only thing on offer, let it fill the empty header space.
+[data-tutorial-hide~="date"][data-tutorial-hide~="balance"][data-tutorial-hide~="gridStatus"][data-tutorial-hide~="menu"][data-tutorial-hide~="speed"]
+  #topbar {
+  display: none;
+}
+
+// The early clock lesson has room for the hour beside the speed controls.
+[data-tutorial-hide~="balance"] .gameStatusHour {
+  display: inline;
 }
 
 // A restrained cue rather than a spotlight: it names the relevant control without dimming the
