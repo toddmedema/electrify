@@ -218,16 +218,40 @@ function restoreCheckpoint(dispatch: AppDispatch, save: SaveGameType): void {
 export async function openTutorialCampaign(
   dispatch: AppDispatch,
   firstScenarioId: number,
+  discard?: { revision: number },
 ): Promise<void> {
   if (openingCampaign) return;
   openingCampaign = true;
   const requestedFrom = getStore().getState().card;
   try {
+    if (discard) {
+      await saveRepository.discardTutorialCampaign(discard.revision);
+      try {
+        localStorage.removeItem(CAMPAIGN_HINT_KEY);
+      } catch {
+        // IndexedDB remains the source of the checkpoint.
+      }
+    }
     const stored = await saveRepository.readTutorialCampaign();
     if (getStore().getState().card !== requestedFrom) return;
-    const checkpoint = stored && decodeTutorialCampaign(stored);
-    if (stored && !checkpoint)
-      throw new Error("This tutorial checkpoint could not be opened.");
+    const saved = stored && !stored.discarded ? stored : undefined;
+    const checkpoint = saved && decodeTutorialCampaign(saved);
+    if (saved && !checkpoint) {
+      const { revision } = saved;
+      dispatch(
+        dialogOpen({
+          title: "Could not open Tutorials",
+          message:
+            "This tutorial checkpoint couldn’t be opened. Start over to discard the saved grid and start a new lesson.",
+          open: true,
+          destructive: true,
+          actionLabel: "Start over",
+          action: () =>
+            void openTutorialCampaign(dispatch, firstScenarioId, { revision }),
+        }),
+      );
+      return;
+    }
     await runSaveTransition(() => {
       if (checkpoint) restoreCheckpoint(dispatch, checkpoint.current);
       else {
@@ -241,14 +265,17 @@ export async function openTutorialCampaign(
               opening: checkpoint.opening,
               teachingGrid: checkpoint.teachingGrid,
             }
-          : { revision: 0 },
+          : { revision: stored?.revision ?? 0 },
       );
     });
   } catch (error) {
     dispatch(
       dialogOpen({
         title: "Could not open Tutorials",
-        message: getSaveErrorMessage(error),
+        message:
+          error instanceof SaveRepositoryError && error.code === "conflict"
+            ? error.message
+            : getSaveErrorMessage(error),
         open: true,
       }),
     );
@@ -347,8 +374,16 @@ export function resetTutorialCampaignExercise(
   if (!session || session.leaving || !isActiveTutorialCampaign()) return false;
   session.leaving = true;
   clearTimeout(session.debounce);
-  startTutorial(dispatch, scenarioId, true);
-  dispatch(delta({ tutorialCampaign: true, tutorialStep }));
+  const opening = session.opening;
+  if (opening?.game.tutorialChapterFirstFacilityId !== undefined) {
+    restoreCheckpoint(dispatch, {
+      ...opening,
+      game: { ...opening.game, tutorialStep },
+    });
+  } else {
+    startTutorial(dispatch, scenarioId, true);
+    dispatch(delta({ tutorialCampaign: true, tutorialStep }));
+  }
   session.leaving = false;
   return true;
 }

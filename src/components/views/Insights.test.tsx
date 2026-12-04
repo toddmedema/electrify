@@ -1134,6 +1134,28 @@ describe("Insights layers", () => {
     }
   });
 
+  it("returns to the latest closed month after leaving the tutorial result", () => {
+    const [first, second] = tutorialProjection.financeProjected;
+    const game = { ...tutorialGame, monthlyHistory: [second, first] };
+    cacheProjection(game, tutorialProjection);
+    const props = {
+      game,
+      selectedFacilityId: null,
+      facilityDragActive: false,
+      focusLayer: "financeDetails" as const,
+    };
+    const view = render(
+      <Insights {...props} tutorialResultLayer="financeDetails" />,
+    );
+    const table = within(
+      screen.getByRole("table", { name: "Monthly profit comparison" }),
+    );
+    expect(table.getByRole("row", { name: /^Jan closed/ })).toBeVisible();
+
+    view.rerender(<Insights {...props} />);
+    expect(table.getByRole("row", { name: /^Feb closed/ })).toBeVisible();
+  });
+
   it("checks required tutorial layers when the selected preset omits them", async () => {
     loadSimData(tutorialGame.location);
     cacheProjection(tutorialGame, tutorialProjection);

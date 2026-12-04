@@ -93,6 +93,25 @@ describe("SaveRepository", () => {
     await expect(repository.list()).resolves.toEqual([]);
   });
 
+  it("discards a tutorial checkpoint without letting a stale tab replace the new campaign", async () => {
+    const state = { current: { step: 2 }, opening: { step: 0 } };
+    await repository.writeTutorialCampaign(0, state);
+    await other.writeTutorialCampaign(1, state);
+    await expect(repository.discardTutorialCampaign(1)).rejects.toMatchObject({
+      code: "conflict",
+    });
+
+    await repository.discardTutorialCampaign(2);
+    await expect(other.readTutorialCampaign()).resolves.toEqual({
+      discarded: true,
+      revision: 3,
+    });
+    await expect(repository.writeTutorialCampaign(3, state)).resolves.toBe(4);
+    await expect(other.writeTutorialCampaign(2, state)).rejects.toMatchObject({
+      code: "conflict",
+    });
+  });
+
   it("continues one campaign save across a native generation ID without accepting another company's evidence", async () => {
     const closed = closingCompany();
     await repository.create({

@@ -354,8 +354,9 @@ export default function DesktopBuildRail({
     window.addEventListener("resize", positionSizing);
     return () => window.removeEventListener("resize", positionSizing);
   }, [sizing, positionSizing]);
+  const showSizeControls = !buildGuide;
   React.useEffect(() => {
-    if (busy) return;
+    if (busy || !showSizeControls) return;
     const generator = generatorSizeButton.current;
     const storage = storageSizeButton.current;
     const adjustSize = (event: WheelEvent) => {
@@ -400,6 +401,7 @@ export default function DesktopBuildRail({
     onGeneratorPowerCommit,
     setGeneratorSize,
     setStorageSize,
+    showSizeControls,
   ]);
   React.useLayoutEffect(() => {
     if (previewEntry) previewPanel.current?.focus({ preventScroll: true });
@@ -647,7 +649,7 @@ export default function DesktopBuildRail({
       {!buildGuide?.storage && (
         <div className="desktopBuildSizing">
           <h3>Generators</h3>
-          {!buildGuide && sizeControl(false)}
+          {showSizeControls && sizeControl(false)}
         </div>
       )}
       <span className="srOnly" id={previewHintId}>
@@ -689,7 +691,7 @@ export default function DesktopBuildRail({
             {storage && (
               <>
                 <h3>Storage</h3>
-                {!buildGuide && (
+                {showSizeControls && (
                   <div className="desktopBuildSizing">{sizeControl(true)}</div>
                 )}
               </>

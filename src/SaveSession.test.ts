@@ -38,9 +38,14 @@ import type {
   SaveGameType,
 } from "./Types";
 import { parseSave, serializeSave } from "./SaveGame";
+import { TUTORIALS } from "./data/Scenarios";
 import {
+  checkpointTutorialCampaignForExit,
+  continueTutorialCampaign,
+  decodeTutorialCampaign,
   isActiveTutorialCampaign,
   openTutorialCampaign,
+  resetTutorialCampaignExercise,
 } from "./TutorialCampaign";
 import {
   currentRunSaveEffects,
@@ -646,6 +651,44 @@ function confirmLeavingTutorialWithoutSaving() {
   expect(store.getState().ui.dialog.title).toBe("Leave without saving?");
   store.getState().ui.dialog.action?.(dialogClick);
 }
+
+test("retrying a carried exercise preserves the chapter opening and a readable checkpoint", async () => {
+  const repository = await openTutorialForTransition();
+  repository.writeTutorialCampaign.mockImplementation(
+    async (revision: number) => revision + 1,
+  );
+
+  try {
+    const generators = TUTORIALS[1].id;
+    continueTutorialCampaign(store.dispatch, generators);
+    await eventually(() => store.getState().game.scenarioId === generators);
+    const opening = store.getState().game;
+    expect(opening.tutorialChapterFirstFacilityId).toBeDefined();
+    store.dispatch(delta({ tutorialStep: 2 }));
+
+    expect(resetTutorialCampaignExercise(store.dispatch, generators, 1)).toBe(
+      true,
+    );
+    store.dispatch(delta({ inGame: true }));
+    await checkpointTutorialCampaignForExit();
+
+    const [previousRevision, payload] =
+      repository.writeTutorialCampaign.mock.calls.at(-1);
+    const checkpoint = decodeTutorialCampaign({
+      ...payload,
+      revision: previousRevision + 1,
+    });
+    expect(checkpoint?.current.game.tutorialStep).toBe(1);
+    expect(checkpoint?.opening.game.tutorialStep).toBe(0);
+    expect(checkpoint?.current.game.seed).toBe(opening.seed);
+    expect(checkpoint?.current.game.tutorialChapterFirstFacilityId).toBe(
+      opening.tutorialChapterFirstFacilityId,
+    );
+    expect(checkpoint?.current.game.facilities).toEqual(opening.facilities);
+  } finally {
+    await closeTutorialTransitionTest();
+  }
+});
 
 test("opening a regular save waits for the latest tutorial checkpoint and reports write failure", async () => {
   const repository = await openTutorialForTransition();

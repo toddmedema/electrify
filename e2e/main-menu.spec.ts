@@ -178,8 +178,15 @@ test("finishing every tutorial leaves a compact heading and replayable lessons",
   await page
     .getByRole("button", { name: "Review Electricity", exact: true })
     .click();
+  const electricity = TUTORIALS[0];
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 7" }),
+    page.getByRole("heading", {
+      name: `Step 1 of ${electricity.tutorialSteps!.length}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Inspect the coal plant on the map", { exact: true }),
   ).toBeVisible();
 });
 

@@ -8,6 +8,10 @@ import { currentTick } from "../../helpers/GameSelectors";
 import { projectCatalogue } from "../../helpers/ProjectBuild";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import { getHydroAvailability } from "../../data/HydroSites";
+import {
+  TUTORIAL_SOLAR,
+  type TutorialBuildGuide,
+} from "../../data/TutorialMap";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 import { projectSiteQuote, selectProject } from "../../helpers/ProjectBuild";
 import { formatPurchasePrice } from "../../helpers/Format";
@@ -40,12 +44,17 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
   const memory = new Map<string, unknown>();
   const onProject = jest.fn();
   const onGeneratorPowerCommit = jest.fn();
-  const content = (busy = false, focusRequest = 0) => (
+  const content = (
+    busy = false,
+    focusRequest = 0,
+    buildGuide?: TutorialBuildGuide,
+  ) => (
     <GameToolMemoryContext.Provider value={memory}>
       <DesktopBuildRail
         game={game}
         siteId={siteId}
         busy={busy}
+        buildGuide={buildGuide}
         focusRequest={focusRequest}
         onGeneratorPowerCommit={onGeneratorPowerCommit}
         onProject={onProject}
@@ -59,8 +68,8 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
     onProject,
     onGeneratorPowerCommit,
     ...utils,
-    update: (busy = false, focusRequest = 0) =>
-      utils.rerender(content(busy, focusRequest)),
+    update: (busy = false, focusRequest = 0, buildGuide?: TutorialBuildGuide) =>
+      utils.rerender(content(busy, focusRequest, buildGuide)),
   };
 }
 const wind = () =>
@@ -221,6 +230,30 @@ it("commits the final generator Power after a wheel gesture", () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+it("restores wheel sizing after leaving guided build mode", () => {
+  const { update } = show();
+  const power = () => screen.getByRole("button", { name: /^Power:/ });
+  const energy = () => screen.getByRole("button", { name: /^Energy:/ });
+  const initialPower = power().getAttribute("aria-label")!;
+  const initialEnergy = energy().getAttribute("aria-label")!;
+
+  update(false, 0, TUTORIAL_SOLAR);
+  expect(
+    screen.queryByRole("button", { name: /^Power:/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /^Energy:/ }),
+  ).not.toBeInTheDocument();
+
+  update();
+  expect(power()).toHaveAccessibleName(initialPower);
+  expect(energy()).toHaveAccessibleName(initialEnergy);
+  fireEvent.wheel(power(), { deltaY: -100 });
+  fireEvent.wheel(energy(), { deltaY: -100 });
+  expect(power()).not.toHaveAccessibleName(initialPower);
+  expect(energy()).not.toHaveAccessibleName(initialEnergy);
 });
 
 it("opens just one compact card on hover without spending or stealing focus", () => {

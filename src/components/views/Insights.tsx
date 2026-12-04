@@ -835,6 +835,7 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.game.feePerKgCO2e !== this.props.game.feePerKgCO2e ||
       nextProps.selectedFacilityId !== this.props.selectedFacilityId ||
       nextProps.focusLayer !== this.props.focusLayer ||
+      nextProps.tutorialResultLayer !== this.props.tutorialResultLayer ||
       nextProps.upcomingEvents !== this.props.upcomingEvents ||
       nextProps.game.monthlyHistory !== this.props.game.monthlyHistory ||
       projectionSignature(nextProps.game) !==

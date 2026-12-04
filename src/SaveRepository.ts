@@ -31,11 +31,15 @@ export interface StoredTutorialCampaign {
   current: unknown;
   opening: unknown;
   teachingGrid?: unknown;
+  discarded?: never;
 }
+
+type TutorialCampaignRecord =
+  StoredTutorialCampaign | { revision: number; discarded: true };
 
 type TutorialCampaignEntry = {
   key: typeof TUTORIAL_CAMPAIGN_KEY;
-  value: StoredTutorialCampaign;
+  value: TutorialCampaignRecord;
 };
 
 interface SessionRecord {
@@ -522,13 +526,46 @@ export class SaveRepository {
     });
   }
 
-  readTutorialCampaign(): Promise<StoredTutorialCampaign | undefined> {
+  readTutorialCampaign(): Promise<TutorialCampaignRecord | undefined> {
     return this.transaction(["sync"], "readonly", (tx, done, request) =>
       request(
         tx.objectStore("sync").get(TUTORIAL_CAMPAIGN_KEY),
         (entry: TutorialCampaignEntry | undefined) => done(entry?.value),
       ),
     );
+  }
+
+  async discardTutorialCampaign(revision: number): Promise<void> {
+    await this.transaction<void>(["sync"], "readwrite", (tx, done, request) => {
+      const sync = tx.objectStore("sync");
+      request(
+        sync.get(TUTORIAL_CAMPAIGN_KEY),
+        (entry?: TutorialCampaignEntry) => {
+          if (
+            !entry?.value ||
+            entry.value.discarded ||
+            !Object.is(entry.value.revision, revision)
+          )
+            throw new SaveRepositoryError(
+              "conflict",
+              "Tutorial progress changed in another window. Reopen Tutorials to load it.",
+            );
+          // Retain the revision fence so a stale writer cannot reuse a discarded revision.
+          const next =
+            Number.isSafeInteger(revision) &&
+            revision > 0 &&
+            revision < Number.MAX_SAFE_INTEGER - 1
+              ? revision + 1
+              : 1;
+          sync.put({
+            key: TUTORIAL_CAMPAIGN_KEY,
+            value: { revision: next, discarded: true },
+          });
+          done(undefined);
+        },
+      );
+    });
+    this.changed();
   }
 
   async writeTutorialCampaign(
