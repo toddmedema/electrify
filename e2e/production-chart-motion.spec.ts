@@ -146,24 +146,29 @@ async function sample(page: Page) {
   return page.evaluate(() => window.__productionMotion!.stopSampling!());
 }
 
-test("1x smoothly advances Now with stationary curves, then snaps for inspection and pause", async ({
-  page,
-}, info) => {
+async function startMotion(page: Page, projectName: string) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  if (info.project.name === "desktop-chromium")
+  if (projectName === "desktop-chromium")
     await page.setViewportSize({ width: 1920, height: 1080 });
   const pane = await start(
     page,
-    info.project.name.startsWith("mobile") ? "dark" : "light",
+    projectName.startsWith("mobile") ? "dark" : "light",
   );
   const appbar = page.locator("#appbar:visible").first();
   const chart = pane.getByRole("img", {
     name: /electricity supply and demand over the day/,
   });
-  const canvas = chart.locator(".u-wrap > canvas");
   await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   // The label stays clamped near the day's edges, then moves with the guide.
   await page.clock.runFor(1200);
+  return { chart, appbar };
+}
+
+test("1x smoothly advances Now with stationary curves and snaps for inspection", async ({
+  page,
+}, info) => {
+  const { chart } = await startMotion(page, info.project.name);
+  const canvas = chart.locator(".u-wrap > canvas");
   // Starting playback can finish status/layout changes; anchor the stationary-curve
   // observation after their debounced chart rebuild, before sampling ongoing ticks.
   const bounds = await canvas.boundingBox();
@@ -206,12 +211,24 @@ test("1x smoothly advances Now with stationary curves, then snaps for inspection
   expect(inspected.samples.length).toBeLessThanOrEqual(5);
   await chart.press("Escape");
   await expect(chart.locator(".chartTooltip")).toBeHidden();
+});
+
+test("Now responds to speed changes and stops at Pause after inspection", async ({
+  page,
+}, info) => {
+  const { chart, appbar } = await startMotion(page, info.project.name);
+  await chart.focus();
+  await chart.press("Enter");
+  await expect(chart.locator(".chartTooltip")).toContainText("Total supply");
+  await chart.press("Escape");
+  await expect(chart.locator(".chartTooltip")).toBeHidden();
   await appbar
     .getByRole("button", { name: "normal speed", exact: true })
     .click();
   expect((await sample(page)).samples).toHaveLength(0);
   await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   expect(interpolates((await sample(page)).samples)).toBe(true);
+  await expect(chart.locator(".chartTooltip")).toBeHidden();
   await appbar.getByRole("button", { name: "pause", exact: true }).click();
   const paused = await sample(page);
   expect(paused.samples).toHaveLength(0);

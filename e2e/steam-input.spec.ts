@@ -1,3 +1,4 @@
+import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { expect, test, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
@@ -368,6 +369,7 @@ async function navigateMapTiles(
 }
 
 test.beforeEach(async ({ page }, info) => {
+  await stubSteamReleaseMarker(page);
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
@@ -772,9 +774,7 @@ test("controller text entry searches the manual, cancels and restores field focu
   await expect(search).not.toBeFocused();
 });
 
-test("semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale", async ({
-  page,
-}, testInfo) => {
+async function startControllerCarbonFee(page: Page) {
   await page.addInitScript(() =>
     localStorage.setItem("interfaceScale", "1.25"),
   );
@@ -804,6 +804,12 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     "data-mock-input-context",
     "Gameplay",
   );
+}
+
+test("semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale", async ({
+  page,
+}, testInfo) => {
+  await startControllerCarbonFee(page);
   await expect.poll(async () => (await readSaveRecords(page)).length).toBe(1);
   const original = decodeSave(
     (await readSaveRecords(page))[0].save,
@@ -852,20 +858,8 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(0);
   await expect(rows.nth(1)).toHaveAttribute("data-rfd-draggable-id", firstId);
 
-  // Leaving the map opens Fleet and closes the planner. Build remembers the tab.
   await input(page, "build");
   await expect(build).toBeVisible();
-  for (const category of ["Storage", "Interties"]) {
-    await page.getByRole("tab", { name: category, exact: true }).click();
-    await input(page, "nextPane");
-    await expect(build).toHaveCount(0);
-    await input(page, "previousPane");
-    await input(page, "build");
-    await expect(build).toBeVisible();
-    await expect(
-      page.getByRole("tab", { name: category, exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-  }
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   for (const destination of ["Fleet", "Trade", "Events", "Programs"]) {
     await input(page, "nextPane");
@@ -984,6 +978,34 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(
     page.getByRole("article", { name: "Deck renamed save", exact: true }),
   ).toBeVisible();
+});
+
+test("controller Build remembers Storage and Interties when reopened at 125% interface scale", async ({
+  page,
+}) => {
+  await startControllerCarbonFee(page);
+  const fleetNav = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Fleet", exact: true });
+  await fleetNav.focus();
+  await input(page, "confirm");
+  await expect(
+    page.getByRole("region", { name: "Fleet", exact: true }),
+  ).toBeVisible();
+  await input(page, "build");
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  await expect(build).toBeVisible();
+  for (const category of ["Storage", "Interties"]) {
+    await page.getByRole("tab", { name: category, exact: true }).click();
+    await input(page, "nextPane");
+    await expect(build).toHaveCount(0);
+    await input(page, "previousPane");
+    await input(page, "build");
+    await expect(build).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: category, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+  }
 });
 
 test("controller hints follow the active device without blocking keyboard navigation @controller-touch", async ({

@@ -18,7 +18,11 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
-import { settleSharedClock, sharedClock as clock } from "./shared-clock";
+import {
+  observeRunningClocks,
+  settleSharedClock,
+  sharedClock as clock,
+} from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -745,7 +749,7 @@ for (const count of [2, 4]) {
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
       );
-      await settleSharedClock(campaign.players);
+      await settleSharedClock(campaign.players, "SLOW", 20000);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
       await selectSpeed(host, "pause");
@@ -756,7 +760,11 @@ for (const count of [2, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
-      await settleSharedClock(campaign.players);
+      await settleSharedClock(
+        campaign.players,
+        count === 2 ? "NORMAL" : "SLOW",
+        20000,
+      );
       await expect(clock(buyer)).toHaveAttribute(
         "data-active-speed",
         count === 2 ? "NORMAL" : "SLOW",
@@ -1467,7 +1475,8 @@ test(
         });
         // A player who deliberately paused cannot acknowledge readiness until
         // their next running selection. Verify the pause before that selection.
-        if (activeSpeed !== "PAUSED") await settleSharedClock(pages);
+        if (activeSpeed !== "PAUSED")
+          await settleSharedClock(pages, activeSpeed);
         await Promise.all(
           pages.map((peer) =>
             expect(clock(peer)).toHaveAttribute(
@@ -1495,21 +1504,32 @@ test(
             .getByRole("button", { name: "fast speed", exact: true })
             .click();
         await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
+        const observeClocks = observeRunningClocks(pages);
         await expect
           .poll(
-            () =>
-              pages[1].evaluate(
-                () =>
-                  (window as MultiplayerWindow).observedRoomView?.game?.date
-                    .monthsElapsed,
-              ),
+            async () => {
+              const [speeds, month] = await Promise.all([
+                observeClocks(),
+                guest.evaluate(
+                  () =>
+                    (window as MultiplayerWindow).observedRoomView?.game?.date
+                      .monthsElapsed,
+                ),
+              ]);
+              return {
+                speeds,
+                month,
+                reachedMonth12: month !== undefined && month >= 12,
+              };
+            },
             {
               timeout: 60000,
+              message:
+                "the guest reaches month 12 with both clocks running at FAST under video load",
             },
           )
-          .toBeGreaterThanOrEqual(12);
+          .toMatchObject({ speeds: ["FAST", "FAST"], reachedMonth12: true });
       });
-      await settleSharedClock(pages);
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
         if (mobile) {
