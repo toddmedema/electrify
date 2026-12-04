@@ -25,7 +25,7 @@ test(
         'printf "%s\\n" "$@" > "$ARGS_OUTPUT"',
         'env > "$ENV_OUTPUT"',
         'printf "%s\\n" "$GIT_CONFIG_VALUE_2" >&2',
-        'exit "${PUSH_STATUS:-0}"',
+        'exit "$PUSH_STATUS"',
         "",
       ].join("\n"),
       { mode: 0o700 },
@@ -42,6 +42,7 @@ test(
       GIT_CONFIG_KEY_0: "obsolete",
       GIT_CONFIG_VALUE_0: "obsolete",
       ARGS_OUTPUT: argsOutput,
+      PUSH_STATUS: "0",
       ENV_OUTPUT: envOutput,
     };
 
