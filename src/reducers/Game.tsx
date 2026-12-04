@@ -638,6 +638,22 @@ function logGameEvent(
   return true;
 }
 
+function announceConstructionCompletion(
+  state: GameType,
+  facility: FacilityOperatingType,
+) {
+  const capacity = isStorage(facility)
+    ? formatWattHours(facility.peakWh)
+    : formatWatts(facility.peakW);
+  const message = `Construction complete: ${facility.name}, ${capacity}`;
+  logGameEvent(state, "CONSTRUCTION", message, {
+    actionTarget: { card: "FACILITIES", facilityId: facility.id },
+  });
+  setTimeout(() => {
+    getStore().dispatch(snackbarOpen(message));
+  }, 0);
+}
+
 // How far a fuel has to move in a month to be worth a line in the log. Prices wander a percent
 // or two on their own; this is the size of move that changes which plant is cheapest to run
 const FUEL_PRICE_SPIKE = 0.15;
@@ -4955,7 +4971,13 @@ export function* tickStatePhases(
           }),
       );
 
-      // Pre-roll a few frames to compensate for temperature / demand jumps across months
+      // Pre-roll compensates for temperature and demand jumps at the start of the month.
+      // It moves the real construction clock but leaves announcements to this live tick.
+      const pendingFacilities = state.multiplayer
+        ? undefined
+        : state.facilities.filter(
+            ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
+          );
       for (let i = 0; i < 4; i++) {
         if (sharedImportRounds) {
           yield* supplyFacilitiesFinancesPhases(
@@ -4979,6 +5001,10 @@ export function* tickStatePhases(
           );
         }
       }
+      pendingFacilities?.forEach((facility) => {
+        if (facility.yearsToBuildLeft === 0)
+          announceConstructionCompletion(state, facility);
+      });
 
       if (state.multiplayer) {
         // The host judges each company by the single-player rules, then leaves every effect
@@ -6071,15 +6097,8 @@ function* supplyFacilitiesFinancesPhases(
           !state.commissionedHydroSiteIds.includes(f.hydroSiteId)
         )
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
-        if (!simulated && !state.multiplayer) {
-          const message = `Construction complete: ${f.name}, ${f.peakWh ? formatWattHours(f.peakWh) : formatWatts(f.peakW)}`; // defining for functions running inside of setTimeout
-          logGameEvent(state, "CONSTRUCTION", message, {
-            actionTarget: { card: "FACILITIES", facilityId: f.id },
-          });
-          setTimeout(() => {
-            getStore().dispatch(snackbarOpen(message));
-          }, 0);
-        }
+        if (!simulated && !state.multiplayer)
+          announceConstructionCompletion(state, f);
       }
     }
   });
