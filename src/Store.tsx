@@ -12,14 +12,21 @@ import cardReducer, { navigationDestinationMiddleware } from "./reducers/Card";
 import gameReducer, { facilityCompletionsSince, tick } from "./reducers/Game";
 import settingsReducer from "./reducers/Settings";
 import { tutorialGateMiddleware } from "./reducers/Tutorial";
-import uiReducer, { showFacilityCompletionPause } from "./reducers/UI";
+import uiReducer, {
+  showFacilityCompletionPause,
+  showFastForwardBlackouts,
+} from "./reducers/UI";
 import userReducer, { submitHighscore } from "./reducers/User";
 import { logEvent } from "./Globals";
 import { recordScenarioPlayed } from "./LocalStorage";
 import { multiplayerMiddleware } from "./multiplayer/Registry";
 import { invalidateLeaderboards } from "./Leaderboard";
 import { victoryOpen } from "./reducers/GameActions";
-import type { AppStateType } from "./Types";
+import type { AppStateType, SpeedType } from "./Types";
+import {
+  captureFastForwardBlackouts,
+  summarizeFastForwardBlackouts,
+} from "./helpers/BlackoutToast";
 
 // Refresh before result subscribers read standings, including losses and guest/custom runs.
 // Successful score writes still invalidate again after the remote board changes.
@@ -28,40 +35,75 @@ const leaderboardCacheMiddleware: Middleware = () => (next) => (action) => {
   return next(action);
 };
 
-/** Inject the device preference only into the live browser clock. */
-const completionPauseMiddleware: Middleware = (api) => (next) => (action) => {
-  if (!tick.match(action)) return next(action);
-  const before = api.getState() as AppStateType;
-  const { game, settings } = before;
-  if (
-    !game.inGame ||
-    game.multiplayer ||
-    game.speed === "PAUSED" ||
-    settings.autoPauseOnFacilityCompletion === false
-  )
-    return next(action);
+const isFastForward = (speed: SpeedType) =>
+  speed === "FAST" || speed === "ULTRA";
 
-  const result = next(tick(true));
-  const after = api.getState() as AppStateType;
-  if (
-    after.game.inGame &&
-    after.game.eventLog !== game.eventLog &&
-    after.ui.evidenceRunId === before.ui.evidenceRunId
-  ) {
-    const facilityIds = facilityCompletionsSince(
-      after.game.eventLog,
-      game.eventLog[0]?.id ?? 0,
-    );
-    if (facilityIds.length)
-      api.dispatch(
-        showFacilityCompletionPause({
-          facilityIds,
-          minute: after.game.date.minute,
-          resumeSpeed: game.speed,
-        }),
+/** Commissioning pauses and blackout summaries both belong to the live solo clock. */
+const liveClockMiddleware: Middleware = (api) => {
+  let groupingBlackouts = false;
+  return (next) => (action) => {
+    if (!tick.match(action)) {
+      const result = next(action);
+      if (!isFastForward((api.getState() as AppStateType).game.speed))
+        groupingBlackouts = false;
+      return result;
+    }
+    const before = api.getState() as AppStateType;
+    const { game, settings } = before;
+    if (!game.inGame || game.multiplayer || game.speed === "PAUSED")
+      return next(action);
+
+    const continuingGroup = groupingBlackouts;
+    const advance = () =>
+      next(
+        settings.autoPauseOnFacilityCompletion === false ? action : tick(true),
       );
-  }
-  return result;
+    const captured = isFastForward(game.speed)
+      ? captureFastForwardBlackouts(advance)
+      : undefined;
+    const result = captured ? captured.result : advance();
+    const after = api.getState() as AppStateType;
+    if (
+      !after.game.inGame ||
+      after.ui.evidenceRunId !== before.ui.evidenceRunId
+    ) {
+      groupingBlackouts = false;
+      return result;
+    }
+
+    const previous = after.ui.fastForwardBlackouts;
+    if (captured && after.game.date.minute !== game.date.minute) {
+      const summary = summarizeFastForwardBlackouts(
+        continuingGroup ? previous : undefined,
+        captured.batch,
+      );
+      // A quiet tick can keep the burst alive, but doesn't open a new notice.
+      groupingBlackouts = !!summary && isFastForward(after.game.speed);
+      if (summary && summary !== previous)
+        api.dispatch(showFastForwardBlackouts(summary));
+    } else if (previous?.ongoing && game.blackout && !after.game.blackout) {
+      api.dispatch(showFastForwardBlackouts({ ...previous, ongoing: false }));
+    }
+
+    if (
+      settings.autoPauseOnFacilityCompletion !== false &&
+      after.game.eventLog !== game.eventLog
+    ) {
+      const facilityIds = facilityCompletionsSince(
+        after.game.eventLog,
+        game.eventLog[0]?.id ?? 0,
+      );
+      if (facilityIds.length)
+        api.dispatch(
+          showFacilityCompletionPause({
+            facilityIds,
+            minute: after.game.date.minute,
+            resumeSpeed: game.speed,
+          }),
+        );
+    }
+    return result;
+  };
 };
 
 export const store = configureStore({
@@ -105,7 +147,7 @@ export const store = configureStore({
       },
     }).concat(
       multiplayerMiddleware,
-      completionPauseMiddleware,
+      liveClockMiddleware,
       tutorialGateMiddleware,
       navigationDestinationMiddleware,
       leaderboardCacheMiddleware,

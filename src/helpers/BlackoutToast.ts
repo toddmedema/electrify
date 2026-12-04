@@ -1,3 +1,5 @@
+import type { FastForwardBlackoutSummary } from "../Types";
+
 /** Shared so the blackout toast and its all-clear can recognize and replace each other. */
 export const BLACKOUT_TOAST_PREFIX = "Blackout:";
 export const BLACKOUT_OVER_TOAST = "Blackout over.";
@@ -17,4 +19,76 @@ export function blackoutToastCanShow(snackbar: {
   message: string;
 }): boolean {
   return !snackbar.open || isBlackoutToast(snackbar.message);
+}
+
+interface BlackoutBatch {
+  count: number;
+  firstShortfallW?: number;
+  firstAlreadyOngoing?: boolean;
+  peakShortfallW: number;
+  ongoing: boolean;
+}
+
+// The live store captures a batch before month rollover can replace its settled frames.
+let liveBatch: BlackoutBatch | undefined;
+
+export function captureFastForwardBlackouts<T>(advance: () => T) {
+  const previous = liveBatch;
+  const batch: BlackoutBatch = { count: 0, peakShortfallW: 0, ongoing: false };
+  liveBatch = batch;
+  try {
+    return { result: advance(), batch };
+  } finally {
+    liveBatch = previous;
+  }
+}
+
+/** Returns whether this tick belongs to a live fast-forward batch. */
+export function observeFastForwardBlackout(
+  shortfallW: number,
+  wasInBlackout: boolean,
+) {
+  if (!liveBatch) return false;
+  liveBatch.ongoing = shortfallW > 0;
+  if (shortfallW > 0) {
+    if (liveBatch.firstShortfallW === undefined) {
+      liveBatch.firstShortfallW = shortfallW;
+      liveBatch.firstAlreadyOngoing = wasInBlackout;
+    }
+    if (!wasInBlackout) liveBatch.count++;
+    liveBatch.peakShortfallW = Math.max(liveBatch.peakShortfallW, shortfallW);
+  }
+  return true;
+}
+
+export function summarizeFastForwardBlackouts(
+  previous: FastForwardBlackoutSummary | undefined,
+  batch: BlackoutBatch,
+): FastForwardBlackoutSummary | undefined {
+  if (!previous) {
+    return batch.firstShortfallW === undefined
+      ? undefined
+      : {
+          count: batch.count + Number(!!batch.firstAlreadyOngoing),
+          firstShortfallW: batch.firstShortfallW,
+          peakShortfallW: batch.peakShortfallW,
+          ongoing: batch.ongoing,
+        };
+  }
+  const peakShortfallW = Math.max(
+    previous.peakShortfallW,
+    batch.peakShortfallW,
+  );
+  if (
+    !batch.count &&
+    peakShortfallW === previous.peakShortfallW &&
+    batch.ongoing === previous.ongoing
+  )
+    return previous;
+  return {
+    ...previous,
+    count: previous.count + batch.count,
+    peakShortfallW,
+    ongoing: batch.ongoing,
+  };
 }

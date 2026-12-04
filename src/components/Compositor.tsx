@@ -38,6 +38,7 @@ import TutorialHud, { type TutorialHudProps } from "./base/TutorialHud";
 import DataCenterGuide from "./base/DataCenterGuide";
 import LowCashWarning from "./base/LowCashWarning";
 import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
+import FastForwardBlackoutNotice from "./base/FastForwardBlackoutNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
 import LoadingContainer from "./views/LoadingContainer";
@@ -770,7 +771,12 @@ export default class Compositor extends React.Component<Props, {}> {
           )}
         <DataCenterGuide />
         <LowCashWarning />
-        {!menuLayout && <FacilityCompletionNotice />}
+        {!menuLayout && (
+          <>
+            <FacilityCompletionNotice />
+            <FastForwardBlackoutNotice />
+          </>
+        )}
         {ui.manualHelpEntry && (
           <LazyViewBoundary
             onClose={() => store.dispatch(manualHelpClose())}

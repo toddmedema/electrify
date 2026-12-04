@@ -109,6 +109,7 @@ import {
   BLACKOUT_OVER_TOAST,
   BLACKOUT_TOAST_PREFIX,
   blackoutToastCanShow,
+  observeFastForwardBlackout,
 } from "../helpers/BlackoutToast";
 import {
   matchesStartingFacility,
@@ -4874,7 +4875,8 @@ export function* tickStatePhases(
     // looking at Finances or Forecasts. Fire on the edges only, never per tick.
     // Edge-detected against the slice, so a sustained blackout announces itself once rather than
     // four times an hour of game time, and a resumed save picks up the one it was taken during
-    const inBlackout = now.supplyW < now.demandW;
+    const shortfallW = now.demandW - now.supplyW;
+    const inBlackout = shortfallW > 0;
     const wasInBlackout = state.blackout !== undefined;
     if (inBlackout) {
       if (!state.blackout) {
@@ -4882,14 +4884,14 @@ export function* tickStatePhases(
         logGameEvent(
           state,
           "BLACKOUT",
-          `Blackout: ${formatWatts(now.demandW - now.supplyW)} short.`,
+          `Blackout: ${formatWatts(shortfallW)} short.`,
         );
       }
       // What the lights being out is actually costing, in the same units the score is docked in.
       // Accumulated per tick rather than worked out at the end, since the gap moves the whole
       // time the blackout lasts
       state.blackout.unservedWh +=
-        ((now.demandW - now.supplyW) / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
+        (shortfallW / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
     } else if (state.blackout) {
       // The toast that says this vanishes in four seconds and the pulsing bar stops the moment
       // it's over, so without this a player who was looking elsewhere never learns what it cost
@@ -4900,13 +4902,17 @@ export function* tickStatePhases(
       );
       delete state.blackout;
     }
-    if (!state.multiplayer && inBlackout !== wasInBlackout) {
+    if (
+      !state.multiplayer &&
+      !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
+      inBlackout !== wasInBlackout
+    ) {
       const retainsCustomers = getScenario(
         state.scenarioId,
         state.customScenario,
       )?.retainCustomersDuringShortages;
       const message = inBlackout
-        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
+        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(shortfallW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /

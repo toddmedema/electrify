@@ -6,6 +6,7 @@ import {
   VictoryType,
   EvidenceTargetType,
   EvidenceRequestType,
+  FastForwardBlackoutSummary,
   MapFocusTarget,
 } from "../Types";
 import { launchRun, quit, start, resume, loaded } from "./GameActions";
@@ -89,6 +90,16 @@ export const uiSlice = createSlice({
     delta: (state, action: PayloadAction<Partial<UIType>>) => {
       return { ...state, ...action.payload };
     },
+    showFastForwardBlackouts: (
+      state,
+      action: PayloadAction<FastForwardBlackoutSummary>,
+    ) => {
+      state.fastForwardBlackouts = action.payload;
+    },
+    dismissFastForwardBlackouts: (state) => {
+      if (state.fastForwardBlackouts)
+        state.fastForwardBlackouts.dismissed = true;
+    },
     showFacilityCompletionPause: (
       state,
       action: PayloadAction<NonNullable<UIType["facilityCompletionPause"]>>,
@@ -170,6 +181,7 @@ export const uiSlice = createSlice({
       }
       delete state.feedback;
       delete state.facilityCompletionPause;
+      delete state.fastForwardBlackouts;
       delete state.dataCenterGuideRequested;
       delete state.arrivingFacilityId;
       state.snackbar = { ...initialUI.snackbar };
@@ -208,6 +220,7 @@ export const uiSlice = createSlice({
       (state) => {
         delete state.arrivingFacilityId;
         delete state.facilityCompletionPause;
+        delete state.fastForwardBlackouts;
         delete state.tutorialReview;
         delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
@@ -258,6 +271,8 @@ export const {
   viewForecastingOpening,
   delta,
   snackbarClose,
+  showFastForwardBlackouts,
+  dismissFastForwardBlackouts,
   showFacilityCompletionPause,
   dismissFacilityCompletionPause,
   selectFacility,

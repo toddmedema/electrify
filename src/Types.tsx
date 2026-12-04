@@ -2048,6 +2048,14 @@ export interface MapFocusTarget {
   inspectFacilityId?: number;
 }
 
+export interface FastForwardBlackoutSummary {
+  count: number;
+  firstShortfallW: number;
+  peakShortfallW: number;
+  ongoing: boolean;
+  dismissed?: boolean;
+}
+
 export interface UIType {
   feedback?: import("./Feedback").FeedbackContext;
   /** Set while this player chooses a co-op game together with their lobby. */
@@ -2073,6 +2081,7 @@ export interface UIType {
     returnCard: CardNameType;
     returnSpeed: SpeedType;
   };
+  fastForwardBlackouts?: FastForwardBlackoutSummary;
   facilityCompletionPause?: {
     facilityIds: number[];
     minute: number;
