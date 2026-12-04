@@ -148,7 +148,7 @@ describe("Navigation", () => {
     renderNavigation();
     const events = screen.getByRole("button", { name: "Events" });
     expect(events).toHaveAccessibleDescription(/Ongoing emergency/);
-    expect(screen.getByTestId("ErrorIcon")).toBeVisible();
+    expect(screen.getByTestId("events-emergency-icon")).toBeVisible();
     act(() => {
       store.dispatch(markEventsRead());
       store.dispatch(delta({ speed: "NORMAL" }));
@@ -162,14 +162,14 @@ describe("Navigation", () => {
           }),
         ),
       );
-      expect(screen.getByTestId("ErrorIcon")).toBeVisible();
+      expect(screen.getByTestId("events-emergency-icon")).toBeVisible();
     }
     act(() =>
       store.dispatch(
         delta({ date: { ...store.getState().game.date, minute: minute + 20 } }),
       ),
     );
-    expect(screen.queryByTestId("ErrorIcon")).toBeNull();
+    expect(screen.queryByTestId("events-emergency-icon")).toBeNull();
     expect(events).not.toHaveAccessibleDescription();
   });
 
@@ -258,7 +258,7 @@ describe("Navigation", () => {
         }),
       );
       renderNavigation();
-      expect(screen.queryByTestId("ErrorIcon")).toBeNull();
+      expect(screen.queryByTestId("events-emergency-icon")).toBeNull();
       expect(
         screen.getByRole("button", { name: "Events" }),
       ).toHaveAccessibleDescription("Unread events");
@@ -347,13 +347,6 @@ describe("Navigation", () => {
     expect(onToggle).toHaveBeenCalledWith("SCENARIO");
   });
 
-  it("leaves the scenario out of tutorials, which have no score", () => {
-    store.dispatch(delta({ scenarioId: 0 }));
-    renderNavigation();
-    expect(screen.queryByRole("button", { name: "Scenario" })).toBeNull();
-    expect(screen.queryByRole("navigation")).toBeNull();
-  });
-
   it.each<[number, number, string[]]>([
     [1, 0, ["Fleet"]],
     [2, 0, ["Fleet"]],
@@ -428,7 +421,10 @@ describe("Navigation", () => {
     fireEvent.pointerDown(dock, { clientX: 10, clientY: 10 });
     act(() => jest.advanceTimersByTime(600));
     expect(screen.queryByRole("tooltip")).toBeNull();
-    hitTest.mockReturnValue(screen.getByTestId("BuildIcon"));
+    // eslint-disable-next-line testing-library/no-node-access -- Hit the nested icon to exercise event delegation.
+    const buildIcon = build.querySelector("svg");
+    expect(buildIcon).toBeVisible();
+    hitTest.mockReturnValue(buildIcon);
     fireEvent.pointerMove(dock, { clientX: 30, clientY: 30 });
     // A touch preview names the tool alone: there may be no keyboard to press it on.
     expect(screen.getByRole("tooltip")).toHaveTextContent(/^Build$/);

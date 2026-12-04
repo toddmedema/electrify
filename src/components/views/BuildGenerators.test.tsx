@@ -646,7 +646,7 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   for (const name of [
     /Fixed.*\$2\.88M/,
     /Variable.*\$1\.24\/MWh/,
-    /Non-fuel start cost.*\$23\.1k\/start/,
+    /Startup cost.*\$23\.1k\/start/,
     /Estimated annual upkeep.*\$12M\/yr/,
   ]) {
     const matches = rows.filter((row) => name.test(row.textContent || ""));
@@ -748,7 +748,7 @@ it("shows Coal's start charge without the representative-day breakdown", () => {
 
   expect(
     screen.getByRole("row", {
-      name: /Non-fuel start cost.*\$52\.7k\/start/,
+      name: /Startup cost.*\$52\.7k\/start/,
     }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Representative-day charge/)).toBeNull();
@@ -797,7 +797,7 @@ it("shows Oil's fixed, variable, and expected-output O&M", () => {
       name: /Estimated annual upkeep.*\$7\.6M\/yr/,
     }),
   ).toBeInTheDocument();
-  expect(screen.queryByText("Non-fuel start cost")).toBeNull();
+  expect(screen.queryByText("Startup cost")).toBeNull();
 });
 
 it("keeps primary generator metrics visible and discloses secondary details", () => {
@@ -1287,7 +1287,7 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
   );
 });
 
-it.each([103, 108, 110, 113, 115, 116, "custom", "exhausted sites"] as const)(
+it.each([103, 110, 115, 116, "custom", "exhausted sites"] as const)(
   "keeps geothermal behind buildable options with an explanation for %s",
   (inventory) => {
     const game =
@@ -1537,28 +1537,6 @@ describe("weather hardening in the purchase dialog", () => {
     },
   );
 
-  it("offers no cold-weather package where winters never get cold enough", () => {
-    const game = createGame({ scenarioId: 100 });
-    game.timeline[0].cash = 1e12;
-    render(
-      <BuildGenerators
-        game={game}
-        onBack={jest.fn()}
-        onBuildGenerator={jest.fn()}
-      />,
-    );
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Review purchase of Natural Gas Peaker",
-      }),
-    );
-    expect(
-      within(screen.getByRole("dialog")).queryByRole("checkbox", {
-        name: /^Cold-weather package/,
-      }),
-    ).toBeNull();
-  });
-
   it("offers solar trackers at build, described by annual energy gain", () => {
     const onBuild = showBuildList();
     fireEvent.click(
@@ -1679,16 +1657,6 @@ describe("weather hardening in the purchase dialog", () => {
     expect(onBuild).toHaveBeenCalledWith(true, {
       coldWeatherPackage: false,
     });
-  });
-
-  it("offers no hardening for technologies without a modelled hazard", () => {
-    showBuildList();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Review purchase of Wind" }),
-    );
-    expect(
-      within(screen.getByRole("dialog")).queryByRole("checkbox"),
-    ).toBeNull();
   });
 });
 

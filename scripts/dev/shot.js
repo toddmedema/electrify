@@ -14,6 +14,7 @@ const VIEWS = [
   "facilities",
   "map",
   "build",
+  "trade",
   "programs",
   "insights",
   "events",

@@ -23,15 +23,16 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
-import CasinoIcon from "@mui/icons-material/Casino";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlined";
+import AppIcon from "../base/AppIcon";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { DiceFiveIcon } from "@phosphor-icons/react/dist/csr/DiceFive";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import ScreenPage from "../base/ScreenPage";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
-import DeleteIcon from "@mui/icons-material/Delete";
-import InfoIcon from "@mui/icons-material/Info";
-import PlayCircleIcon from "@mui/icons-material/PlayCircleOutlined";
+import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
+import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
+import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
@@ -772,7 +773,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                           color="primary"
                           size="small"
                         >
-                          <InfoIcon />
+                          <AppIcon glyph={InfoIcon} weight="fill" />
                         </IconButton>
                       </span>
                     </TableCell>
@@ -832,7 +833,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                           color="primary"
                           size="small"
                         >
-                          <InfoIcon />
+                          <AppIcon glyph={InfoIcon} weight="fill" />
                         </IconButton>
                       </span>
                     </TableCell>
@@ -916,7 +917,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                           color="primary"
                           size="small"
                         >
-                          <CasinoIcon />
+                          <AppIcon glyph={DiceFiveIcon} />
                         </IconButton>
                       </div>
                     </TableCell>
@@ -1031,7 +1032,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             decorative
                           />
                         ) : (
-                          <CheckCircleOutlineIcon
+                          <AppIcon
+                            glyph={CheckCircleIcon}
                             fontSize="small"
                             aria-hidden="true"
                           />
@@ -1105,7 +1107,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                               color="primary"
                               size="large"
                             >
-                              <DeleteIcon />
+                              <AppIcon glyph={TrashIcon} />
                             </IconButton>
                           }
                         />
@@ -1180,7 +1182,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   disabled={addBlocked}
                   size="large"
                 >
-                  <AddIcon />
+                  <AppIcon glyph={PlusIcon} weight="bold" />
                 </IconButton>
               </div>
             </section>
@@ -1199,7 +1201,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               size="large"
               variant="contained"
               color="primary"
-              startIcon={<PlayCircleIcon />}
+              startIcon={<AppIcon glyph={PlayCircleIcon} />}
               disabled={startDisabled}
               onClick={startGame}
             >

@@ -11,7 +11,7 @@ export function facilityConstructionReview(
   tileId?: TerritoryTileId,
 ) {
   const interestRate = financed ? game.interestRate : 0;
-  const loanMonths = facilityLoanMonths(facility.lifespanYears);
+  const loanMonths = financed ? facilityLoanMonths(facility.lifespanYears) : 0;
   const terms = purchaseTerms(
     facility.buildCost,
     financed,
@@ -42,5 +42,5 @@ export function facilityConstructionReview(
     !!facility.resilience?.coldWeatherPackage,
     !!facility.resilience?.solarTrackers,
   ]);
-  return { key, terms, online };
+  return { key, terms, online, interestRate, loanMonths };
 }

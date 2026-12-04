@@ -19,7 +19,7 @@ import {
   tileConnectionLabel,
   tileConnectionProgress,
 } from "../../helpers/TerritoryConnections";
-import { tilePurchaseQuotes } from "../../helpers/Territories";
+import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import { projectSiteCapitalCost } from "../../helpers/ProjectBuild";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
@@ -272,7 +272,7 @@ export default function TerritoryHexMap({
   const purchaseQuotes = React.useMemo(
     () =>
       buyMode && !showingProjectSites
-        ? tilePurchaseQuotes(game, views)
+        ? mapConnectionQuotes(game, views)
         : undefined,
     [buyMode, showingProjectSites, game, views],
   );
@@ -660,12 +660,21 @@ export default function TerritoryHexMap({
       onDeselect();
       return;
     }
-    const affected = views.filter(
-      ({ tile, operatingFacility }) =>
-        tile.id === mapFocus.tileId ||
-        (operatingFacility &&
-          mapFocus.facilityIds?.includes(operatingFacility.id)),
-    );
+    const facilityToInspect =
+      mapFocus.inspectFacilityId === undefined
+        ? undefined
+        : views.find(
+            ({ operatingFacility }) =>
+              operatingFacility?.id === mapFocus.inspectFacilityId,
+          );
+    const affected = facilityToInspect
+      ? [facilityToInspect]
+      : views.filter(
+          ({ tile, operatingFacility }) =>
+            tile.id === mapFocus.tileId ||
+            (operatingFacility &&
+              mapFocus.facilityIds?.includes(operatingFacility.id)),
+        );
     const points = affected.length
       ? affected.map(({ tile }) => hexCenter(tile))
       : [hexCenter(homeTile)];
@@ -690,7 +699,9 @@ export default function TerritoryHexMap({
       y: (top + bottom) / 2,
       zoom: Math.min(camera.getZoom(), Math.max(minZoom, fit)),
     });
-    viewport.current?.focus({ preventScroll: true });
+    if (facilityToInspect)
+      onSelect(territoryMapTileKey(facilityToInspect.tile), true);
+    else viewport.current?.focus({ preventScroll: true });
   }, [
     baseScale,
     camera,
@@ -700,6 +711,7 @@ export default function TerritoryHexMap({
     inspected,
     mapFocus,
     onDeselect,
+    onSelect,
     projectPending,
     projectPlanning,
     selected,
@@ -1202,66 +1214,64 @@ export default function TerritoryHexMap({
         showNames={showNames}
         onNamesChange={setShowNames}
       />
-      {!regional && (
-        <>
-          <Tooltip
-            title={
-              buyMode
-                ? "Rapid connection mode is on · Select again to exit."
-                : "Rapid connection mode · Show connection prices."
-            }
-            placement="top"
-            arrow
+      <>
+        <Tooltip
+          title={
+            buyMode
+              ? "Rapid connection mode is on · Select again to exit."
+              : "Rapid connection mode · Show connection prices."
+          }
+          placement="top"
+          arrow
+        >
+          <button
+            type="button"
+            className="territoryMapControl territoryMapBuyToggle"
+            ref={buyingControl}
+            aria-label="Rapid connection mode"
+            aria-pressed={buyMode}
+            aria-disabled={projectPending || undefined}
+            aria-describedby={`${mapId}-buy-status`}
+            onClick={() => {
+              if (projectPending) return;
+              if (projectPlanning) onDeselect?.();
+              setBuyMode((value) => !value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowUp") return;
+              const entry = stage.current?.querySelector<HTMLButtonElement>(
+                "[data-map-target][tabindex='0']",
+              );
+              if (!entry) return;
+              event.preventDefault();
+              entry.focus({ preventScroll: true });
+            }}
           >
-            <button
-              type="button"
-              className="territoryMapControl territoryMapBuyToggle"
-              ref={buyingControl}
-              aria-label="Rapid connection mode"
-              aria-pressed={buyMode}
-              aria-disabled={projectPending || undefined}
-              aria-describedby={`${mapId}-buy-status`}
-              onClick={() => {
-                if (projectPending) return;
-                if (projectPlanning) onDeselect?.();
-                setBuyMode((value) => !value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowUp") return;
-                const entry = stage.current?.querySelector<HTMLButtonElement>(
-                  "[data-map-target][tabindex='0']",
-                );
-                if (!entry) return;
-                event.preventDefault();
-                entry.focus({ preventScroll: true });
-              }}
-            >
-              <RapidConnectionIcon aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <span
-            className="srOnly"
-            id={`${mapId}-buy-status`}
-            role="status"
-            aria-label="Rapid connection instructions"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {buyMode
-              ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
-              : ""}
-          </span>
-          <span
-            className="srOnly"
-            role="status"
-            aria-label="Connection result"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {message}
-          </span>
-        </>
-      )}
+            <RapidConnectionIcon aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <span
+          className="srOnly"
+          id={`${mapId}-buy-status`}
+          role="status"
+          aria-label="Rapid connection instructions"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {buyMode
+            ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
+            : ""}
+        </span>
+        <span
+          className="srOnly"
+          role="status"
+          aria-label="Connection result"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {message}
+        </span>
+      </>
       {rendererState !== "ready" && (
         <div className="territoryRendererMessage">
           <span role="status" aria-label="3D map">
@@ -1610,7 +1620,6 @@ export default function TerritoryHexMap({
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,
-              view.buildSite ? "Connected site" : undefined,
               status?.kind === "unknown" ? undefined : status?.label,
               view.connection &&
                 tileConnectionLabel(view.connection, game.date.minute),
@@ -1703,7 +1712,7 @@ export default function TerritoryHexMap({
                         ? label
                         : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
                     : quote
-                      ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)} · ${formatConnectionDuration(quote.buildMonths)}${unaffordable ? "; not enough available cash" : ""}`
+                      ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
                       : label
                 }
                 aria-pressed={key === activeSelected}

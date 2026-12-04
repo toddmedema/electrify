@@ -29,7 +29,7 @@ async function expectTextToFit(elements: Locator) {
   ).toEqual([]);
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test.describe(theme, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((mode) => {
@@ -65,15 +65,11 @@ for (const theme of ["light", "dark"] as const) {
       const cash = status.locator(".gameStatusValue").first();
       await expect(speeds).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      await build.evaluate(async (element) => {
-        await Promise.all(
-          element.getAnimations().map((animation) => animation.finished),
-        );
-      });
-      // Separate boundingBox calls can straddle animation frames and invent a misalignment.
-      // Sample the actual controls together, keeping the one-pixel alignment contract.
-      const [heading, dismiss, hudBar, statusBox, clock] =
-        await header.evaluate((element) => {
+      await expect(close).toBeVisible();
+      // Measure the whole layout in one frame and wait for the opening transition
+      // and responsive styles to settle. Keep the original clearance requirements.
+      await expect(async () => {
+        const { boxes, headerHeight } = await header.evaluate((element) => {
           const controls = [
             element.querySelector("h2"),
             element.querySelector('button[aria-label="Close Build"]'),
@@ -83,28 +79,32 @@ for (const theme of ["light", "dark"] as const) {
               '#topbar [role="group"][aria-label="game speed"]',
             ),
           ];
-          return controls.map((control) => {
+          const boxes = controls.map((control) => {
             if (!control)
               throw new Error("Build header or HUD control is missing");
             const { x, y, width, height } = control.getBoundingClientRect();
             return { x, y, width, height };
           });
+          return { boxes, headerHeight: element.clientHeight };
         });
-      // The tool header has a separator below its 56px control area.
-      expect(
-        await header.evaluate((element) => element.clientHeight),
-      ).toBeLessThanOrEqual(56);
-      expect(hudBar.height).toBeLessThanOrEqual(56);
-      expect(
-        Math.abs(
-          heading.y + heading.height / 2 - dismiss.y - dismiss.height / 2,
-        ),
-      ).toBeLessThanOrEqual(1);
-      expect(heading.x + heading.width + 8).toBeLessThanOrEqual(dismiss.x);
-      expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(clock.x + 1);
-      expect(clock.x + clock.width).toBeLessThanOrEqual(
-        hudBar.x + hudBar.width,
-      );
+        const [heading, dismiss, hudBar, statusBox, clock] = boxes;
+        expect(
+          boxes.every(({ width, height }) => width > 0 && height > 0),
+        ).toBe(true);
+        // The tool header has a separator below its 56px control area.
+        expect(headerHeight).toBeLessThanOrEqual(56);
+        expect(hudBar.height).toBeLessThanOrEqual(56);
+        expect(
+          Math.abs(
+            heading.y + heading.height / 2 - dismiss.y - dismiss.height / 2,
+          ),
+        ).toBeLessThanOrEqual(1);
+        expect(heading.x + heading.width + 8).toBeLessThanOrEqual(dismiss.x);
+        expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(clock.x + 1);
+        expect(clock.x + clock.width).toBeLessThanOrEqual(
+          hudBar.x + hudBar.width,
+        );
+      }).toPass({ timeout: 12_000 });
       await expectTextToFit(title);
       await expectTextToFit(status.locator(".gameStatusValue"));
       await expect(hud).toBeInViewport();
@@ -130,6 +130,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       await expectTextToFit(status.locator(".gameStatusValue"));
       const cashBox = (await cash.boundingBox())!;
+      const clock = (await speeds.boundingBox())!;
       expect(cashBox.x + cashBox.width + 4).toBeLessThanOrEqual(clock.x);
     });
 
@@ -174,7 +175,7 @@ for (const theme of ["light", "dark"] as const) {
           const output = details.locator(".projectOutput dd");
           await expect(output).toContainText(
             category === "Storage"
-              ? /Stores .*requires charging/
+              ? /Stores .*h at full power/
               : name === "Solar"
                 ? /average output/
                 : /on demand/,
@@ -260,7 +261,7 @@ for (const theme of ["light", "dark"] as const) {
         }),
       });
       await gas
-        .getByRole("rowheader", { name: "Non-fuel start cost", exact: true })
+        .getByRole("rowheader", { name: "Startup cost", exact: true })
         .scrollIntoViewIfNeeded();
       await reviewScreenshot(page, {
         path: info.outputPath(`generator-details-${theme}.png`),

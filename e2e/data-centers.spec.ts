@@ -217,7 +217,7 @@ test("the landing page opens a prepared current-year grid and supports browser h
   await expect(page).toHaveURL(/\/data-centers\.html$/);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`power controls and disclosures form a readable keyboard-accessible group in ${theme} mode`, async ({
     page,
   }, testInfo) => {

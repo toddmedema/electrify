@@ -4,17 +4,10 @@ import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
 import {
-  INHERITED_CONNECTIONS,
-  inheritedConnection,
-  utilityOwnedAt,
-} from "../../helpers/PowerAgreements";
-import { UtilityId } from "../../Types";
-import {
   hasTerritoryNetwork,
   facilityTerritoryId,
 } from "../../helpers/Territories";
 import { territoryName } from "../base/TerritoryBuildDestination";
-import { getTerritoryDefinition } from "../../data/Territories";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -36,11 +29,12 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
-import RemoveIcon from "@mui/icons-material/Remove";
-import AddIcon from "@mui/icons-material/Add";
-import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   DragDropContext,
@@ -225,12 +219,24 @@ function activityIcon(activity: FacilityActivityType, color: string) {
     case "PAUSED":
       return <ConceptIcon concept="pause" style={style} />;
     case "IDLE":
-      return <RemoveIcon style={{ color: "var(--delta-bad)" }} />;
+      return (
+        <AppIcon
+          glyph={MinusIcon}
+          weight="bold"
+          style={{ color: "var(--delta-bad)" }}
+        />
+      );
     case "CHARGING":
-      return <ArrowUpwardIcon style={style} />;
+      return <AppIcon glyph={ArrowUpIcon} weight="bold" style={style} />;
     case "DISCHARGING":
     case "RUNNING":
-      return <AddIcon style={{ color: "var(--delta-good)" }} />;
+      return (
+        <AppIcon
+          glyph={PlusIcon}
+          weight="bold"
+          style={{ color: "var(--delta-good)" }}
+        />
+      );
     default:
       return <ConceptIcon concept="supply" style={style} />;
   }
@@ -413,7 +419,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       </>
     );
   } else if (facility.peakWh) {
-    reading = formatWattHoursOfPeak(facility.currentWh, facility.peakWh);
+    reading = `${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)} stored`;
   } else {
     reading = outputReading;
     // A reservoir row's percentage would read as how full it is, which its gauge already shows.
@@ -493,13 +499,29 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           src={facilityIconSrc(facility)}
         />
         {capacityFraction !== null && !underConstruction && (
-          <div className="capacityProgressBar" aria-hidden="true">
+          <div
+            className="capacityProgressBar"
+            role={storage ? "meter" : undefined}
+            aria-label={storage ? "Stored energy" : undefined}
+            aria-valuemin={storage ? 0 : undefined}
+            aria-valuemax={storage ? 100 : undefined}
+            aria-valuenow={
+              storage
+                ? Math.round(Math.max(0, Math.min(1, capacityFraction)) * 100)
+                : undefined
+            }
+            aria-valuetext={
+              storage
+                ? formatWattHoursOfPeak(storage.currentWh, storage.peakWh)
+                : undefined
+            }
+            aria-hidden={storage ? undefined : true}
+          >
             <div
               className="capacityProgressBarFill"
               style={{
                 transform: `scaleY(${capacityFraction})`,
-                backgroundColor:
-                  activity === "CHARGING" ? chartPalette().storage : undefined,
+                backgroundColor: storage ? chartPalette().storage : undefined,
               }}
             />
           </div>
@@ -559,7 +581,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                     props.onRowClick(facility.id, event);
                 }}
               >
-                <DragIndicatorIcon aria-hidden />
+                <AppIcon
+                  glyph={DotsSixVerticalIcon}
+                  weight="fill"
+                  aria-hidden
+                />
                 {icon}
                 {snapshot.isDragging &&
                   props.bulkSelected &&
@@ -639,7 +665,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 {props.selectionEnabled && (
                   <span className="facilitySelectionSlot" aria-hidden>
                     {props.bulkSelected && !props.showCheckboxes && (
-                      <CheckIcon fontSize="small" />
+                      <AppIcon
+                        glyph={CheckIcon}
+                        weight="bold"
+                        fontSize="small"
+                      />
                     )}
                   </span>
                 )}
@@ -737,6 +767,7 @@ function FacilitySupplyChart({
         speed={game.speed}
         location={game.location}
         legend
+        highlightSurplus={game.scenarioId === 0 && game.tutorialStep >= 0}
         startingYear={game.startingYear}
       />
     </div>
@@ -1461,22 +1492,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     />
                   </section>
                 )}
-                {territoryNetwork &&
-                  (Object.keys(INHERITED_CONNECTIONS) as UtilityId[])
-                    .filter((id) => utilityOwnedAt(game, id, game.date.minute))
-                    .map((id, index, portfolio) => (
-                      <section key={id} className="powerAgreementPortfolio">
-                        {portfolio.length > 1 && (
-                          <Typography component="h3" variant="subtitle2">
-                            {getTerritoryDefinition(id)?.name}
-                          </Typography>
-                        )}
-                        <PowerAgreements
-                          game={game}
-                          line={inheritedConnection(id, index + 1)}
-                        />
-                      </section>
-                    ))}
+                {territoryNetwork && <PowerAgreements game={game} />}
               </div>
             </div>
           )}

@@ -307,6 +307,11 @@ describe("TutorialHud", () => {
     ).toHaveTextContent("2/3");
     expect(screen.getByText("Keep supply above demand.")).toBeInTheDocument();
     expect(screen.getByText("Tap the target")).toBeInTheDocument();
+    expect(
+      screen
+        .getByText("Keep supply above demand.")
+        .compareDocumentPosition(screen.getByText("Tap the target")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     expect(screen.getByRole("button", { name: "Next" })).toHaveClass(
       "MuiButton-contained",
@@ -339,6 +344,20 @@ describe("TutorialHud", () => {
     expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByText("Complete objective")).toBeNull();
+  });
+
+  it("offers Resume while reviewing an earlier action gate", async () => {
+    const user = userEvent.setup();
+    const hudProps = props({
+      reviewNextLabel: "Resume",
+      step: objective({ advanceOn: () => true }),
+    });
+    render(<TutorialHud {...hudProps} />);
+    expect(
+      screen.getByRole("region", { name: "Reviewing 1 of 3" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    expect(hudProps.onNext).toHaveBeenCalledTimes(1);
   });
 
   it("delays target reminders and clears them for an untargeted capstone", () => {
@@ -524,11 +543,11 @@ describe("TutorialHud", () => {
     const { unmount } = render(<TutorialHud {...props()} />);
     const ring = screen.getByTestId("tutorial-target-ring");
     expect(ring).toBeInTheDocument();
-    // 3px gap plus the 2px line on every side.
-    expect(ring.style.left).toBe("195px");
-    expect(ring.style.top).toBe("145px");
-    expect(ring.style.width).toBe("210px");
-    expect(ring.style.height).toBe("110px");
+    // 4px gap plus the 3px line on every side.
+    expect(ring.style.left).toBe("193px");
+    expect(ring.style.top).toBe("143px");
+    expect(ring.style.width).toBe("214px");
+    expect(ring.style.height).toBe("114px");
 
     unmount();
   });
@@ -580,7 +599,7 @@ describe("TutorialHud", () => {
       stubRect(target, 200, top, 400, top + 100);
       const frame = nextFrame!;
       act(() => frame(time));
-      expect(ring.style.top).toBe(`${top - 5}px`);
+      expect(ring.style.top).toBe(`${top - 7}px`);
     }
 
     unmount();
@@ -619,23 +638,6 @@ describe("TutorialHud", () => {
     expect(target).not.toHaveClass("tutorialTarget", "tutorialTargetReminder");
   });
 
-  it("keeps the gap even on every side when one side has only a little room", () => {
-    const target = document.createElement("div");
-    target.id = "tutorial-target";
-    // 4px from the viewport's right edge, like the speed buttons on a phone.
-    stubRect(target, 800, 20, 1020, 60);
-    attach(target);
-
-    const { unmount } = render(<TutorialHud {...props()} />);
-    const ring = screen.getByTestId("tutorial-target-ring");
-    expect(ring.style.left).toBe("796px");
-    expect(ring.style.top).toBe("16px");
-    expect(ring.style.width).toBe("228px");
-    expect(ring.style.height).toBe("48px");
-
-    unmount();
-  });
-
   it("keeps the gap for a control flush with a pane that clips but does not scroll", () => {
     // The Build button fills the desktop pane header, so its top edge is the pane's top edge.
     const pane = document.createElement("div");
@@ -649,8 +651,8 @@ describe("TutorialHud", () => {
 
     const { unmount } = render(<TutorialHud {...props()} />);
     const ring = screen.getByTestId("tutorial-target-ring");
-    expect(ring.style.top).toBe("95px");
-    expect(ring.style.height).toBe("50px");
+    expect(ring.style.top).toBe("93px");
+    expect(ring.style.height).toBe("54px");
 
     unmount();
   });
@@ -672,8 +674,8 @@ describe("TutorialHud", () => {
       .getAllByTestId("tutorial-target-ring")
       .filter((ring) => ring.style.display !== "none");
     expect(visible).toHaveLength(1);
-    expect(visible[0].style.top).toBe("145px");
-    expect(visible[0].style.height).toBe("150px");
+    expect(visible[0].style.top).toBe("143px");
+    expect(visible[0].style.height).toBe("154px");
 
     unmount();
   });

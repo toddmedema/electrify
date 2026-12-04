@@ -360,7 +360,7 @@ it("bounds uncovered imports separately from finite agreement power", () => {
     expect.arrayContaining([
       expect.objectContaining({
         rule: "trade stays within transmission capacity",
-        detail: "external imports 400000000W + exported 0W vs 300000000W",
+        detail: "spot imports 400000000W + exports 0W vs 300000000W",
       }),
     ]),
   );

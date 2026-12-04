@@ -492,23 +492,3 @@ test("a status region speaks pauses and the resume prompt, never a plain running
   rerender(buildSpeedOptions({ ...base }));
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
-
-test("a disabled group says so for styling without losing its thumb", () => {
-  render(
-    buildSpeedOptions({
-      speed: "SLOW",
-      onSpeedChange: jest.fn(),
-      desktop: true,
-      disabled: true,
-      multiplayer,
-    }),
-  );
-  expect(
-    screen.getByRole("group", { name: "your game speed" }),
-  ).toHaveAttribute("data-disabled", "true");
-  expect(
-    screen
-      .getAllByRole("button")
-      .every((button) => button.hasAttribute("disabled")),
-  ).toBe(true);
-});

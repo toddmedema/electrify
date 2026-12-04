@@ -9,14 +9,15 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import HourglassIcon from "@mui/icons-material/HourglassEmpty";
-import QuestionMarkIcon from "@mui/icons-material/QuestionMark";
-import StarIcon from "@mui/icons-material/StarBorder";
-import SyncIcon from "@mui/icons-material/Sync";
-import FolderOpenIcon from "@mui/icons-material/FolderOpenOutlined";
-import PlayCircleIcon from "@mui/icons-material/PlayCircleOutlined";
+import AppIcon from "./AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { HourglassSimpleIcon } from "@phosphor-icons/react/dist/csr/HourglassSimple";
+import { StarIcon } from "@phosphor-icons/react/dist/csr/Star";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import { FolderOpenIcon } from "@phosphor-icons/react/dist/csr/FolderOpen";
+import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
+import { QuestionMarkIcon } from "@phosphor-icons/react/dist/csr/QuestionMark";
 import { coopControls } from "../../multiplayer/Registry";
 import type { CoopSelectionType } from "../../Types";
 import CoopInviteCode from "./CoopInviteCode";
@@ -40,11 +41,11 @@ function PlayerState({
       : player.ready
         ? "Ready"
         : "Reviewing";
-  const Icon = {
+  const glyph = {
     Host: StarIcon,
-    Connecting: SyncIcon,
+    Connecting: ArrowsClockwiseIcon,
     Ready: CheckCircleIcon,
-    Reviewing: HourglassIcon,
+    Reviewing: HourglassSimpleIcon,
   }[state];
   const colorClass =
     state === "Ready"
@@ -54,7 +55,12 @@ function PlayerState({
         : "";
   return (
     <>
-      <Icon className={"coopBrowseState" + colorClass} titleAccess={state} />
+      <AppIcon
+        glyph={glyph}
+        weight={state === "Ready" ? "fill" : "regular"}
+        className={"coopBrowseState" + colorClass}
+        titleAccess={state}
+      />
       <span className="coopBrowseStateLabel" aria-hidden="true">
         {state}
       </span>
@@ -67,7 +73,12 @@ function PlayerLogo({ logo }: { logo?: UtilityLogoId }): React.JSX.Element {
   return logo ? (
     <UtilityLogoIcon logo={logo} className="coopBrowsePlayerLogo" />
   ) : (
-    <QuestionMarkIcon className="coopBrowsePlayerLogo" aria-hidden />
+    <AppIcon
+      glyph={QuestionMarkIcon}
+      weight="bold"
+      className="coopBrowsePlayerLogo"
+      aria-hidden
+    />
   );
 }
 
@@ -316,14 +327,14 @@ export function CoopSavesButton({
           color="primary"
           onClick={() => coopControls()?.openSaves()}
         >
-          <FolderOpenIcon />
+          <AppIcon glyph={FolderOpenIcon} />
         </IconButton>
       </Tooltip>
     );
   return (
     <Button
       className="coopSavesTrailing"
-      startIcon={<FolderOpenIcon />}
+      startIcon={<AppIcon glyph={FolderOpenIcon} />}
       onClick={() => coopControls()?.openSaves()}
     >
       Load multiplayer save
@@ -363,7 +374,7 @@ export function CoopStartButton({
         color="primary"
         disabled={coop.starting || disabled || waiting}
         onClick={onStart}
-        startIcon={<PlayCircleIcon />}
+        startIcon={<AppIcon glyph={PlayCircleIcon} />}
       >
         {coop.starting
           ? "Starting…"
@@ -389,7 +400,9 @@ export function CoopStartButton({
       }
       aria-pressed={coop.ready}
       onClick={() => coopControls()?.ready(!coop.ready)}
-      startIcon={coop.ready ? <CheckIcon /> : undefined}
+      startIcon={
+        coop.ready ? <AppIcon glyph={CheckIcon} weight="bold" /> : undefined
+      }
     >
       {coop.receivingScenario
         ? "Receiving scenario…"

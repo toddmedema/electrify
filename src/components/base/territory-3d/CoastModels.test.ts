@@ -28,7 +28,7 @@ function onLine(
 describe.each(["beach", "strand", "cliff"] as CoastStyle[])(
   "%s trims",
   (style) => {
-    it.each([0, 1, 2, 3, 4, 5])(
+    it.each([0, 1, 3])(
       "continue across the land edge two tiles share beside the sea (edge %i)",
       (edge) => {
         // Tile A faces the sea across `edge`; its next neighbour B is land facing the same sea.

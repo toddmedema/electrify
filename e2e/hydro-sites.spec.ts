@@ -1,8 +1,9 @@
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openBuild, openFleet, reviewBuildProject } from "./layout";
+import { readSavedGame, waitForSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
-  test(`Hydro site maxima and purchase details reflow in ${theme}`, async ({
+for (const theme of ["dark"] as const) {
+  test(`Hydro whole-site purchase details reflow in ${theme}`, async ({
     page,
   }, testInfo) => {
     await page.addInitScript((mode) => {
@@ -11,121 +12,81 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     await page.goto("/?scenario=103");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    await openFleet(page);
-    await page.locator(".button-buildFacility").click();
-    await page.locator(".button-buildGenerator").click();
+    const build = await openBuild(page);
+    await page.getByRole("tab", { name: "Generators", exact: true }).click();
     const hydro = page.locator(".buildOption").filter({
       has: page.getByRole("button", {
-        name: "Review purchase of Hydro",
+        name: "Select site for Hydro",
         exact: true,
       }),
     });
-    await expect(hydro).toContainText("sites left");
-    await expect(hydro).toContainText("largest:");
-    const slider = page.getByRole("slider");
-    const before = await slider.getAttribute("aria-valuenow");
-    const reviewBounds = (await hydro
-      .getByRole("button", { name: "Review purchase of Hydro" })
-      .boundingBox())!;
-    const maximumBounds = (await hydro
-      .getByRole("button", { name: "Use site maximum" })
-      .boundingBox())!;
-    expect(
-      maximumBounds.y - reviewBounds.y - reviewBounds.height,
-    ).toBeGreaterThanOrEqual(4);
-    expect(
-      Math.abs(
-        maximumBounds.x +
-          maximumBounds.width -
-          reviewBounds.x -
-          reviewBounds.width,
-      ),
-    ).toBeLessThanOrEqual(1);
-    expect(maximumBounds.height).toBeGreaterThanOrEqual(
-      testInfo.project.name.startsWith("mobile") ? 44 : 40,
-    );
+    await expect(
+      hydro.getByRole("button", { name: "Select site for Hydro", exact: true }),
+    ).toBeEnabled();
+    const hydroBefore = (await readSavedGame(page))!.facilities.filter(
+      (facility) => facility.name === "Hydro",
+    ).length;
+    const minimumTarget = testInfo.project.use.hasTouch ? 44 : 40;
+    const cashButton = () =>
+      page
+        .locator(".tileWorkspaceProject:visible")
+        .getByRole("button", { name: "Cash", exact: true });
 
-    await hydro.getByRole("button", { name: "Use site maximum" }).click();
-    // The shortcut sizes the catalog to the largest open site, then hides at that size.
-    await expect(slider).not.toHaveAttribute("aria-valuenow", before!);
+    // Choosing a technology starts a project; the first highlighted site prices it.
+    await reviewBuildProject(build, "Hydro");
     await expect(
-      hydro.getByRole("button", { name: "Use site maximum" }),
-    ).toHaveCount(0);
-    await expect(hydro).toContainText("Site:");
+      page
+        .locator(".tileWorkspaceProject")
+        .getByText("Cash purchase", { exact: true }),
+    ).toBeVisible();
     await expect(
-      hydro.getByRole("region", { name: "About Hydro" }),
-    ).toContainText("Each plant uses a whole site");
+      page
+        .locator(".tileWorkspaceProject")
+        .getByText("Estimated online", { exact: true }),
+    ).toBeVisible();
     expect(
-      await hydro.evaluate((el) => el.scrollWidth - el.clientWidth),
+      await page
+        .locator(".tileWorkspaceProject:visible")
+        .first()
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
-    await hydro.scrollIntoViewIfNeeded();
-    await page.mouse.move(0, 0);
+    const cashBounds = (await cashButton().boundingBox())!;
+    expect(cashBounds.height).toBeGreaterThanOrEqual(minimumTarget);
     await page.screenshot({
-      path: testInfo.outputPath(`hydro-${theme}.png`),
+      path: testInfo.outputPath(`hydro-project-${theme}.png`),
       animations: "disabled",
     });
-    const dismiss = hydro.getByRole("button", { name: "Dismiss About Hydro" });
-    const dismissBounds = (await dismiss.boundingBox())!;
-    const minimumTarget = testInfo.project.use.hasTouch ? 44 : 40;
-    expect(dismissBounds.width).toBeGreaterThanOrEqual(minimumTarget);
-    expect(dismissBounds.height).toBeGreaterThanOrEqual(minimumTarget);
-    await dismiss.focus();
-    await page.keyboard.press("Enter");
-    await expect(hydro.locator("[tabindex='-1']")).toBeFocused();
-    await expect(page.getByRole("region", { name: "About Hydro" })).toHaveCount(
-      0,
+
+    await cashButton().click();
+    await waitForSavedGame(
+      page,
+      (game) =>
+        game.facilities.filter((facility) => facility.name === "Hydro")
+          .length ===
+        hydroBefore + 1,
+      "the hydro plant is under construction",
     );
-    const review = hydro.getByRole("button", {
-      name: "Review purchase of Hydro",
-    });
-    const count = Number(
-      (await hydro.innerText()).match(/(\d+) sites left/)![1],
-    );
-    await expect(review).toBeEnabled();
-    {
-      await review.click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toContainText("Uses the whole site");
-      await expect(dialog).toContainText(
-        "Only canceling before completion frees it",
-      );
-      expect(
-        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
-      ).toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path: testInfo.outputPath(`hydro-purchase-${theme}.png`),
-        animations: "disabled",
-      });
-      await dialog
-        .getByRole("button", { name: "Pay cash", exact: true })
-        .click();
-      await expect(dialog).toBeHidden();
-    }
-    await openBuild(page);
-    await page.locator(".button-buildGenerator").click();
-    await expect(hydro).toContainText(`${count - 1} sites left`);
-    await expect(page.getByRole("region", { name: "About Hydro" })).toHaveCount(
-      0,
-    );
+
     await openFleet(page);
     const plant = page
       .locator(".facilityRow")
       .filter({ has: page.locator(".facilityName", { hasText: /^Hydro$/ }) });
     await plant.locator(".facilityDisclosure").click();
-    await expect(plant).toContainText("Site:");
     await plant
       .getByRole("button", { name: "Cancel construction of Hydro" })
       .click();
-    await expect(page.getByRole("dialog")).toContainText(
-      "Canceling frees this site",
-    );
+    await expect(page.getByRole("dialog")).toContainText(/You will receive/);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Cancel construction", exact: true })
       .click();
     await expect(page.getByRole("dialog")).toBeHidden();
-    await openBuild(page);
-    await page.locator(".button-buildGenerator").click();
-    await expect(hydro).toContainText(`${count} sites left`);
+    await waitForSavedGame(
+      page,
+      (game) =>
+        game.facilities.filter((facility) => facility.name === "Hydro")
+          .length === hydroBefore,
+      "the canceled hydro plant is gone",
+    );
   });
 }

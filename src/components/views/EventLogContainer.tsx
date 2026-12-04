@@ -3,6 +3,8 @@ import { AppStateType, StoryActionTargetType } from "../../Types";
 import EventLog, { DispatchProps, StateProps } from "./EventLog";
 import type { AppDispatch } from "../../Store";
 import { markEventsRead } from "../../reducers/Game";
+import { selectPresentedTutorialStep } from "../../reducers/Tutorial";
+import { forecastingOpeningEvent } from "../../data/TutorialConstruction";
 import { focusEvidence, openEvidence } from "../../helpers/Evidence";
 import { TickThrottle } from "../../helpers/RenderThrottle";
 import { getDateFromMinute } from "../../helpers/DateTime";
@@ -106,6 +108,10 @@ export const makeMapStateToProps = () => {
     return {
       ...presented,
       evidenceRequest: state.ui.evidenceRequest,
+      tutorialOpening:
+        selectPresentedTutorialStep(state)?.phase === "FORECASTING_OPENING"
+          ? forecastingOpeningEvent(game)
+          : undefined,
       facilityDragActive: state.ui.facilityDragActive,
     };
   };

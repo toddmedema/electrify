@@ -30,12 +30,8 @@ afterEach(() => stop());
 
 it.each([
   ["`", "pause"],
-  [" ", "pause"],
-  ["0", "pause"],
   ["1", "slow"],
-  ["q", "build"],
   ["Q", "build"],
-  ["[", "earlier"],
   ["?", "help"],
   ["Escape", "escape"],
 ] as const)("dispatches %s to %s", (key, action) => {

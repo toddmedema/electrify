@@ -197,6 +197,9 @@ test("a saved match restores retired companies frozen and rejects a changed spec
 test("co-op preserves the wildfire mission's pivotal existing intertie and its outage", () => {
   loadSimData("LA");
   const world = start({ scenarioId: 111, difficulty: "Manager" }, 2);
+  world.seats.forEach((_seat, i) => {
+    expect(command(world, i, { kind: "rate", value: 0.06 })).toBeUndefined();
+  });
   for (const game of world.grids) {
     expect(
       game.transmission!.lines.find(
@@ -241,6 +244,43 @@ test("co-op preserves the wildfire mission's pivotal existing intertie and its o
       ),
     );
   expect(northernConnections(restored)).toEqual(northernConnections(world));
+});
+
+test("co-op lights the wildfire mission's map fire for every company and restores it", () => {
+  loadSimData("LA");
+  const world = start({ scenarioId: 111, difficulty: "Manager" }, 2);
+  world.seats.forEach((_seat, i) => {
+    expect(command(world, i, { kind: "rate", value: 0.06 })).toBeUndefined();
+  });
+  for (
+    let tick = 0;
+    tick < 36 * 96 && world.grids[0].date.monthsElapsed < 36;
+    tick++
+  ) {
+    if (world.paused)
+      world.seats.forEach((_seat, i) => command(world, i, { kind: "ready" }));
+    stepWorld(world);
+  }
+  const [mine, theirs] = world.grids.map((game) => game.territoryWeather!);
+  expect(mine.fires).toHaveLength(1);
+  expect(mine.fires[0].startsMinute).toBe(world.grids[0].date.minute);
+  expect(mine.fires[0].tiles.map(({ tileId }) => tileId)).toEqual([
+    "frontier:1:-4",
+    "frontier:0:-3",
+    "frontier:-1:-2",
+    "frontier:-2:-1",
+  ]);
+  // The footprint is a property of the map, so every company sees the same fire.
+  expect(theirs.fires).toEqual(mine.fires);
+  const saved = JSON.parse(JSON.stringify(checkpointWorld(world)));
+  expect(
+    restoreWorld(saved, "restored-fire").grids.map(
+      (game) => game.territoryWeather,
+    ),
+  ).toEqual(world.grids.map((game) => game.territoryWeather));
+  // A checkpoint cannot move the fire.
+  saved.grids[1].territoryWeather.fires[0].tiles[0].tileId = "frontier:2:-4";
+  expect(() => restoreWorld(saved, "forged-fire")).toThrow();
 });
 
 test("an existing outside intertie upgrades without charging a peer or requiring a co-signature", () => {

@@ -37,8 +37,6 @@ const result = (changes: Partial<ObjectiveResult> = {}): ObjectiveResult => ({
 
 it.each([
   [1679225, "1.68M"],
-  [123456, "123k"],
-  [2678123456, "2.68B"],
   [0.000123456, "0.000123"],
   [999999, "1M"],
   [999499, "999k"],

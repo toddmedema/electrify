@@ -35,9 +35,18 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const map = regionalMap(page);
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
+  // Every map prices connections, not only Across the Valley.
+  const rapid = map.getByRole("button", { name: "Rapid connection mode" });
+  await expect(rapid).toBeInViewport();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "true");
   await expect(
-    map.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveCount(0);
+    map
+      .getByRole("button", { name: /^(Connect|Inspect) .* · General site/ })
+      .first(),
+  ).toBeVisible();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "false");
   await expect(
     map.getByRole("button", { name: "Map layers" }),
   ).toBeInViewport();
@@ -50,13 +59,17 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     name: "San Francisco",
     exact: true,
   });
-  await expect(cityDetails).toContainText("Illustrative grid");
+  await expect(
+    cityDetails.getByRole("heading", { name: "Demand by use" }),
+  ).toBeVisible();
   await expect(
     cityDetails.getByText("Grid demand", { exact: true }),
   ).toBeVisible();
   const closeTile = cityDetails.getByRole("button", { name: "Close tile" });
   const closeBox = (await closeTile.boundingBox())!;
-  const titleBox = (await cityDetails.getByRole("heading").boundingBox())!;
+  const titleBox = (await cityDetails
+    .getByRole("heading", { level: 3 })
+    .boundingBox())!;
   expect(closeBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
   expect(closeBox.y).toBeLessThan(titleBox.y + titleBox.height);
   await closeTile.click();
@@ -66,12 +79,11 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await city.press("Enter");
   await expect(cityDetails).toBeVisible();
   const stacked = (await cityDetails.getAttribute("data-game-tool")) === "TILE";
-  await cityDetails.getByRole("heading").press("Escape");
+  await cityDetails.getByRole("heading", { level: 3 }).press("Escape");
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toHaveAttribute("aria-pressed", "false");
-  await expect(
-    stacked ? city : map.getByRole("button", { name: "Map layers" }),
-  ).toBeFocused();
+  // Escape returns to the map's entry control, the same one the Valley uses.
+  await expect(stacked ? city : rapid).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
     const plant = map.locator("[data-map-facility]").first();
@@ -109,7 +121,9 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const plots = vacantSites(map);
   await expect.poll(() => plots.count()).toBeGreaterThanOrEqual(2);
   await plots.first().press("Enter");
-  const site = page.getByRole("dialog").filter({ hasText: "Connected site" });
+  const site = page.getByRole("dialog").filter({
+    has: page.getByRole("button", { name: "Build here", exact: true }),
+  });
   await expect(site).toBeVisible();
   await reviewScreenshot(page, {
     path: info.outputPath("connected-opening-site.png"),

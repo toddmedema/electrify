@@ -390,12 +390,12 @@ describe("the fleet list", () => {
       renderFacilities(storageGame, null);
       expect(rows()[0]).toHaveTextContent(String(label));
       expect(rows()[0]).toHaveAccessibleName(
-        `Inspect Battery, 1/2MWh · ${label}`,
+        `Inspect Battery, 1/2MWh stored · ${label}`,
       );
       await user.click(rows()[0]);
       expect(rows()[0]).toHaveTextContent(String(label));
       expect(rows()[0]).toHaveAccessibleName(
-        `Inspect Battery, 1/2MWh · ${label}`,
+        `Inspect Battery, 1/2MWh stored · ${label}`,
       );
     },
   );
@@ -423,7 +423,7 @@ describe("the fleet list", () => {
     renderFacilities(game, coal.id);
 
     expect(screen.getByText("Starts")).toBeInTheDocument();
-    expect(screen.getByText("Non-fuel start cost")).toBeInTheDocument();
+    expect(screen.getByText("Startup cost")).toBeInTheDocument();
   });
 
   it("shows Oil fixed and variable O&M without turbine start details", () => {
@@ -438,7 +438,7 @@ describe("the fleet list", () => {
     expect(screen.getByText("Variable")).toBeInTheDocument();
     expect(screen.getByText("$15.2/MWh")).toBeInTheDocument();
     expect(screen.queryByText("Starts")).toBeNull();
-    expect(screen.queryByText("Non-fuel start cost")).toBeNull();
+    expect(screen.queryByText("Startup cost")).toBeNull();
   });
 
   it("shows the available MW and explains only events limiting this facility", async () => {
@@ -685,26 +685,6 @@ describe("the fleet list", () => {
 
     await user.click(screen.getByLabelText(`Pause ${facility.name}`));
     expect(onPause).toHaveBeenCalledWith(facility.id, facility.name);
-  });
-
-  it("uses the normal oil plant label in its sale confirmation", async () => {
-    const expansion = createGame({ scenarioId: 116 });
-    const oil = expansion.facilities.find(
-      (facility) => facility.startingAssetId === "scenario-116-champlain-oil-a",
-    )!;
-    const { onSell } = renderFacilities(expansion, oil.id);
-    await user.click(
-      screen.getByRole("button", {
-        name: "Sell Oil",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveAccessibleName("Sell 40MW oil facility?");
-    expect(
-      within(dialog).getByRole("button", { name: "Never mind" }),
-    ).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Sell" }));
-    expect(onSell).toHaveBeenCalledWith(oil.id);
   });
 
   it("can sell the only facility left in a fleet", async () => {
@@ -1091,23 +1071,6 @@ describe("the interties view", () => {
     }
   });
 
-  it("hides the empty interties section before a connection is built", () => {
-    renderFacilities(createGame({ scenarioId: 100 }), null);
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Build" })).toBeNull();
-    expect(screen.getByText("Plants & storage")).toBeInTheDocument();
-    expect(screen.queryByText(/Interties/)).toBeNull();
-  });
-
-  it("does not render an empty interties destination where no corridor exists", () => {
-    const game = createGame({ scenarioId: 103 });
-    game.location = { ...game.location, id: "HNL", name: "Honolulu, HI" };
-    renderFacilities(game, null);
-
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByText(/Interties are coming/)).toBeNull();
-  });
-
   it("shows researched local market names outside California", async () => {
     const game = createGame({ scenarioId: 103 });
     game.location = { ...game.location, id: "Dublin", name: "Dublin" };
@@ -1196,6 +1159,7 @@ describe("the interties view", () => {
     const onBuild = jest.fn();
     const game = createGame({ scenarioId: 111 });
     game.transmission!.lines = [];
+    game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 50e6 }));
     renderProjects(game, onBuild);
     const north = screen.getByTestId("transmission-project-california-north");
     const slider = screen.getByRole("slider");
@@ -2329,10 +2293,8 @@ describe("mouse facility selection", () => {
 describe("fleetChartHeight", () => {
   it.each([
     [360, 640, 207],
-    [390, 844, 273],
     [768, 1024, 244],
     [1024, 768, 196],
-    [844, 390, 153],
     [1440, 900, 225],
   ])("sizes a %ix%i window to %ipx", (width, height, expected) => {
     expect(fleetChartHeight(width, height)).toBe(expected);

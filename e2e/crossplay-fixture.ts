@@ -171,6 +171,12 @@ async function installSteamBridge(
   steamEdition: boolean,
   name = "Steam Engineer",
 ) {
+  await page.route("https://electrifygame.com/package.json", (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
   await page.addInitScript(
     ({ steamEdition, name }) => {
       const display = {
@@ -641,6 +647,7 @@ export function crossplayFixture() {
   const wireQueues = new Map<string, string[]>();
   const offline = new Set<Page>();
   const lostAuthority = new Set<Page>();
+  const dropSaveReply = new Set<Page>();
   const bucket = storageFixture();
   let nextPort = 24000;
   let allAuthorityLost = false;
@@ -1042,6 +1049,9 @@ export function crossplayFixture() {
         },
       });
     },
+    dropNextSaveReply(page: Page) {
+      dropSaveReply.add(page);
+    },
     failSaves(error?: string) {
       saveFailure = error;
     },
@@ -1225,6 +1235,14 @@ export function crossplayFixture() {
             incoming.headers().authorization,
             fakeOrigin,
           );
+          if (
+            operation === "save/publish" &&
+            reply.status === 200 &&
+            dropSaveReply.delete(page)
+          ) {
+            await route.abort();
+            return;
+          }
           await route.fulfill({ status: reply.status, json: reply.body });
         });
       }

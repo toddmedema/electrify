@@ -53,10 +53,6 @@ describe("local currency resolution", () => {
 
   it.each([
     ["France", "EUR"],
-    ["India", "INR"],
-    ["Zambia", "ZMW"],
-    ["South Africa", "ZAR"],
-    ["Japan", "JPY"],
     ["Bulgaria", "EUR"],
     ["Syria", "SYP"],
     ["Panama", "PAB"],

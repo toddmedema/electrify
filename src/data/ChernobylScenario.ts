@@ -39,7 +39,8 @@ export const CHERNOBYL_SCENARIO: ScenarioType = {
   intertiesEnabled: false,
   startingCustomers: 1500000,
   startingDemandScale: 6,
-  dollarsPerkWh: 0.065,
+  // The opening tariff leaves the company drawing down its cleanup reserve.
+  dollarsPerkWh: 0.036,
   // A recovery reserve makes the historical liability payable; pricing and construction
   // still determine how much of it survives. This opening fund is a gameplay calibration.
   cash: 12000000000,

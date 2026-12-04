@@ -39,12 +39,14 @@ import {
   IconButton,
   useMediaQuery,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
   estimatedAnnualOperatingCost,
   facilityLoanMonths,
+  generatorFuelCostPerMWh,
   purchaseTerms,
 } from "../../helpers/Financials";
 import {
@@ -127,10 +129,8 @@ import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   getBuildAvailability,
   getSiteInventory,
-  siteCountLabel,
 } from "../base/BuildAvailability";
 import HydroPrimer, { useHydroPrimer } from "../base/HydroPrimer";
-import RemainingSites from "../base/RemainingSites";
 import { getScenario, getTutorialStep } from "../../data/Scenarios";
 import BuildMetric from "../base/BuildMetric";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
@@ -356,7 +356,9 @@ export function GeneratorBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWatts(maxSizeW)}`
+      : sizeBuildable
+        ? `Maximum size per site: ${formatWatts(maxSizeW)}`
+        : `Reduce Power to ${formatWatts(maxSizeW)} or less to fit a site.`
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
@@ -506,7 +508,11 @@ export function GeneratorBuildItem(
     <Button
       size="small"
       variant="text"
-      startIcon={props.compared ? <CheckIcon fontSize="small" /> : undefined}
+      startIcon={
+        props.compared ? (
+          <AppIcon glyph={CheckIcon} weight="bold" fontSize="small" />
+        ) : undefined
+      }
       aria-pressed={props.compared}
       aria-label={`Compare ${generator.name}`}
       disabled={props.compareDisabled && !props.compared}
@@ -548,24 +554,15 @@ export function GeneratorBuildItem(
   const sizeAction = offerAffordableSize
     ? useMaxSizeAction
     : useSiteMaximumAction || useMaxSizeAction;
-  const context = props.territoryAvailability ? (
-    props.tileId ? (
-      props.lockedTile ? (
-        `${formatWatts(maxSizeW)} max`
-      ) : (
-        `One building slot · ${formatWatts(maxSizeW)} max per project`
-      )
-    ) : (
-      `${props.territoryAvailability.remaining} local sites left · ${formatWatts(maxSizeW)} max per project`
-    )
-  ) : sites && sites.remaining > 0 ? (
-    <>
-      {!props.preview && `${role} · `}
-      <span className="nowrap">{siteCountLabel(sites)}</span>
-    </>
-  ) : props.preview ? undefined : (
-    role
-  );
+  const context = props.territoryAvailability
+    ? props.tileId
+      ? props.lockedTile
+        ? `${formatWatts(maxSizeW)} max`
+        : `One building slot · ${formatWatts(maxSizeW)} max per project`
+      : `${formatWatts(maxSizeW)} max per project`
+    : props.preview
+      ? undefined
+      : role;
   const description = [roleHint, generator.description]
     .filter(Boolean)
     .join(" ");
@@ -725,12 +722,7 @@ export function GeneratorBuildItem(
           {props.hydroAvailability && (
             <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
               <Typography variant="body2">
-                <RemainingSites sites={props.hydroAvailability.remaining}>
-                  {props.hydroAvailability.remaining.length === 1
-                    ? "1 site left"
-                    : `${props.hydroAvailability.remaining.length} sites left`}
-                </RemainingSites>{" "}
-                · {props.hydroAvailability.eligible.length}{" "}
+                {props.hydroAvailability.eligible.length}{" "}
                 {props.hydroAvailability.eligible.length === 1 ? "fits" : "fit"}
                 {props.hydroAvailability.largest &&
                   ` · largest: ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
@@ -842,7 +834,7 @@ export function GeneratorBuildItem(
             )}
             {generator.costPerStart !== undefined && (
               <BuildDetailRow
-                label="Non-fuel start cost"
+                label="Startup cost"
                 value={formatMoneyConcise(generator.costPerStart) + "/start"}
                 entry={MANUAL_ENTRY.OPERATING_COSTS}
               />
@@ -862,7 +854,7 @@ export function GeneratorBuildItem(
                 label="Fuel costs"
                 value={
                   formatMoneyConcise(
-                    generator.btuPerWh * (fuelPrices[generator.fuel] ?? 0),
+                    generatorFuelCostPerMWh(generator, fuelPrices),
                   ) + "/MWh"
                 }
                 entry={MANUAL_ENTRY.FUEL_COSTS}
@@ -880,13 +872,6 @@ export function GeneratorBuildItem(
               value={generator.lifespanYears + " years"}
               entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
             />
-            {sites && (
-              <BuildDetailRow
-                label="Sites left"
-                value={`${sites.remaining} of ${sites.total}`}
-                entry={MANUAL_ENTRY.PROJECT_SITES}
-              />
-            )}
             {!props.preview && directEmissions}
             <BuildDetailRow
               label="Construction emissions"
@@ -1110,7 +1095,7 @@ function GeneratorComparison(props: {
                 aria-label={`Remove ${generator.name} from comparison`}
                 onClick={() => props.onRemove(generator.name)}
               >
-                <CloseIcon fontSize="small" />
+                <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
               </IconButton>
               {/* A separator stays with the figure before it, so a narrow chip never starts a
               line with "·" */}
@@ -1183,6 +1168,7 @@ export interface DispatchProps {
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
   onSizeChange?: () => void;
+  onSizeCommit?: (watts: number) => void;
 }
 
 export type Props = StateProps &
@@ -1542,6 +1528,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       <ConstructionBuildHeader
         capacity={valueLabelFormat(shownSliderTick)}
         capacityLabel={onPickSite ? "Generator capacity" : undefined}
+        capacityShortLabel={onPickSite ? "Power" : undefined}
         sliderValue={shownSliderTick}
         sliderValueText={valueLabelFormat}
         sliderMin={minTick}
@@ -1553,6 +1540,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
           setExactSizes({});
           if (value !== sliderTick) props.onSizeChange?.();
         }}
+        onSliderCommit={
+          getTutorialStep(game)?.phase === "GENERATOR_POWER"
+            ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+            : undefined
+        }
         onSortChange={(value) => setSort(value as GeneratorSortKey)}
       />
       {!forecast && (

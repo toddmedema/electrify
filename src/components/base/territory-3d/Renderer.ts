@@ -54,8 +54,10 @@ const MAX_PIXELS = 2500000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.15, 0.35, 0.6];
 const FOG_SATURATION = [1, 0.8, 0.45, 0.15];
+const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;
+const MAP_BORDER_GLOW_MATERIAL = 8;
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
 const vertex = (hasOcean: boolean) => `#version 300 es
 precision highp float;
@@ -97,7 +99,8 @@ ${
     world.y = 0.003;
   }
   gl_Position = uProjection * world;
-  if (aMaterial.z == 4.0 && !uShadow) {
+  if ((aMaterial.z == ${MAP_BORDER_MATERIAL}.0 ||
+    aMaterial.z == ${MAP_BORDER_GLOW_MATERIAL}.0) && !uShadow) {
     // Keep territory and selection outlines over coastal cliffs: take the depth
     // of a point raised above the tallest rim, without moving the outline.
     gl_Position.z += uProjection[1][2] * ${(COAST_TRIM_HEIGHT + 0.01).toFixed(4)};
@@ -150,8 +153,13 @@ void main() {
     color = vec4(0.08, 0.13, 0.17, uShadowAlpha * (1.0 - fog * 0.65));
     return;
   }
-  if (vMaterial.z == 4.0) {
+  if (vMaterial.z == ${MAP_BORDER_MATERIAL}.0) {
     color = vec4(vColor, 1.0);
+    return;
+  }
+  if (vMaterial.z == ${MAP_BORDER_GLOW_MATERIAL}.0) {
+    float opacity = 0.42 * (1.0 - smoothstep(0.0, 1.0, vColor.r));
+    color = vec4(1.0, 1.0, 1.0, opacity);
     return;
   }
   vec3 normal = normalize(vNormal);
@@ -933,7 +941,8 @@ export class MapRenderer {
             if (items) items.push(item);
             else pass.set(mesh!, [item]);
           };
-          if (part.motion === "steam") add(grouped.transparent);
+          if (part.motion === "steam" || part.material === "map-border-glow")
+            add(grouped.transparent);
           else if (part.receivesShadow) add(grouped.receivers);
           else add(grouped.opaque);
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
@@ -1089,14 +1098,16 @@ export class MapRenderer {
           : part.material === "mountain"
             ? 3
             : part.material === "map-border"
-              ? 4
-              : cityWindow
-                ? CITY_WINDOW_MATERIAL
-                : part.material === "river-water"
-                  ? RIVER_WATER_MATERIAL
-                  : part.material === "ocean-water"
-                    ? OCEAN_WATER_MATERIAL
-                    : 0;
+              ? MAP_BORDER_MATERIAL
+              : part.material === "map-border-glow"
+                ? MAP_BORDER_GLOW_MATERIAL
+                : cityWindow
+                  ? CITY_WINDOW_MATERIAL
+                  : part.material === "river-water"
+                    ? RIVER_WATER_MATERIAL
+                    : part.material === "ocean-water"
+                      ? OCEAN_WATER_MATERIAL
+                      : 0;
     // Ocean water reads its shore mask here; other water never takes frost.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL

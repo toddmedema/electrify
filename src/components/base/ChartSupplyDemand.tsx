@@ -89,6 +89,7 @@ export interface Props {
   location: LocationType;
   height?: number;
   legend?: boolean;
+  highlightSurplus?: boolean;
   /** Treat `height` as measured pixels. */
   exactHeight?: boolean;
   timeline: ChartData[];
@@ -119,6 +120,7 @@ interface State {
   loadStack: number[][];
   startingYear: number;
   units: UnitSystemType;
+  highlightSurplus: boolean;
 }
 
 // Fuel boundaries stay lighter than the demand the player has to meet. Solid records and
@@ -145,6 +147,7 @@ function sourcePattern(source: SupplySource): LegendItemType["pattern"] {
 function sourceColor(source: SupplySource): string {
   if (source === "Variable") return chartPalette().variable;
   if (source === "Dispatchable") return chartPalette().onDemand;
+  if (source === "Storage") return chartPalette().storage;
   return chartPalette().intertie;
 }
 
@@ -251,6 +254,7 @@ function sourceFill(
   return patternFill(
     sourcePattern(source) === "hatch" ? "hatch" : "vertical",
     allocation,
+    source === "Storage",
   );
 }
 
@@ -259,10 +263,14 @@ function buildOptions({
   scale,
   registerDataUpdate,
 }: BuildContext<State>): uPlot.Options {
-  const { sources } = getState();
+  const { sources, highlightSurplus } = getState();
   const motion = productionChartMotion(getState);
   const loadBaseStart = sources.length + 1;
-  const surplus = productionChartSurplus(sources.length, loadBaseStart + 2);
+  const surplus = productionChartSurplus(
+    sources.length,
+    loadBaseStart + 2,
+    highlightSurplus,
+  );
   const fuelLineStart = loadBaseStart + 3;
   const chargingLineStart = fuelLineStart + sources.length * 2;
   const loadLineStart = chargingLineStart + 2;
@@ -478,6 +486,7 @@ export function formatProductionTooltip(
     minute,
     watts,
   );
+  const unusedSurplus = state.supply[idx] - state.totalDemand[idx];
   return [
     time + shortfall,
     `Total supply: ${watts(state.supply[idx])}`,
@@ -491,6 +500,7 @@ export function formatProductionTooltip(
     ...loads
       .filter(([_label, value]) => value && value > 0)
       .map(([label, value]) => `${label}: ${watts(value!)}`),
+    ...(unusedSurplus > 0.5 ? [`Unused surplus: ${watts(unusedSurplus)}`] : []),
     ...(weather.length ? ["", `Weather: ${weather.join(" · ")}`] : []),
   ].join("\n");
 }
@@ -647,23 +657,34 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
     loadStack,
     startingYear,
     units,
+    highlightSurplus: !!props.highlightSurplus,
   };
 
   return (
     <div id="chartSupplyDemand" className="dailyProductionChart">
       {legend && (
         <ChartLegend
+          note={
+            props.highlightSurplus &&
+            supply.some((power, i) => power > totalDemand[i] + 0.5)
+              ? "Supply above total load is unused surplus"
+              : undefined
+          }
           items={[
             { name: "Demand", color: chartPalette().demand, dash: "8,4" },
             ...sources.map((source) => ({
               name: SOURCE_LEGEND[source],
-              color: sourcePattern(source)
-                ? chartPalette().powerFlowPattern
-                : sourceColor(source),
+              color:
+                source === "Interties"
+                  ? chartPalette().powerFlowPattern
+                  : sourceColor(source),
               pattern: sourcePattern(source),
-              fill: sourcePattern(source)
-                ? chartPalette().powerFlowFill
-                : undefined,
+              fill:
+                source === "Storage"
+                  ? chartPalette().storageFill
+                  : source === "Interties"
+                    ? chartPalette().powerFlowFill
+                    : undefined,
             })),
           ]}
         />
@@ -718,7 +739,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
           "Total load",
         ]}
         buildOptions={buildOptions}
-        structureKey={sources.join(",")}
+        structureKey={`${sources.join(",")}:${!!props.highlightSurplus}`}
         tooltip={formatProductionTooltip}
       />
     </div>

@@ -1,8 +1,9 @@
 import * as React from "react";
-import HistoryIcon from "@mui/icons-material/History";
-import InsertChartIcon from "@mui/icons-material/InsertChart";
-import FactoryIcon from "@mui/icons-material/Factory";
-import HandshakeIcon from "@mui/icons-material/Handshake";
+import AppIcon from "./AppIcon";
+import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
+import { FactoryIcon } from "@phosphor-icons/react/dist/csr/Factory";
+import { HandshakeIcon } from "@phosphor-icons/react/dist/csr/Handshake";
 import type { GameToolType, MapWorkspaceView } from "../../Types";
 import ConceptIcon from "./ConceptIcon";
 
@@ -19,21 +20,21 @@ export const GAME_TOOLS: {
     id: "FLEET",
     label: "Fleet",
     triggerId: "fleetNav",
-    icon: <FactoryIcon />,
+    icon: <AppIcon glyph={FactoryIcon} />,
     keys: ["Q", "F"],
   },
   {
     id: "AGREEMENTS",
     label: "Trade",
     triggerId: "agreementsNav",
-    icon: <HandshakeIcon />,
+    icon: <AppIcon glyph={HandshakeIcon} />,
     keys: ["W", "A"],
   },
   {
     id: "EVENTS",
     label: "Events",
     triggerId: "eventsNav",
-    icon: <HistoryIcon />,
+    icon: <AppIcon glyph={ClockCounterClockwiseIcon} />,
     keys: ["E"],
   },
   {
@@ -47,7 +48,7 @@ export const GAME_TOOLS: {
     id: "INSIGHTS",
     label: "Insights",
     triggerId: "insightsNav",
-    icon: <InsertChartIcon />,
+    icon: <AppIcon glyph={ChartBarIcon} />,
     keys: ["T", "I"],
   },
   {

@@ -11,9 +11,10 @@ import {
   ListSubheader,
   Typography,
 } from "@mui/material";
-import ClearIcon from "@mui/icons-material/Clear";
+import AppIcon from "../base/AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronDownGlyph } from "../base/Glyphs";
-import SearchIcon from "@mui/icons-material/Search";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import ScreenPage from "../base/ScreenPage";
 import {
   MANUAL_ENTRIES,
@@ -394,7 +395,11 @@ export default function Manual(props: Props): React.JSX.Element {
           inputProps={{ "aria-label": "Search the manual" }}
           startAdornment={
             <InputAdornment position="start">
-              <SearchIcon color="action" fontSize="small" />
+              <AppIcon
+                glyph={MagnifyingGlassIcon}
+                color="action"
+                fontSize="small"
+              />
             </InputAdornment>
           }
           endAdornment={
@@ -406,7 +411,7 @@ export default function Manual(props: Props): React.JSX.Element {
                   color="primary"
                   size="small"
                 >
-                  <ClearIcon fontSize="small" />
+                  <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
                 </IconButton>
               </InputAdornment>
             ) : null

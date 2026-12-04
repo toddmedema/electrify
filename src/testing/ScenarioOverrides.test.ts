@@ -7,6 +7,8 @@ const shale = SCENARIOS.find((scenario) => scenario.id === 103)!;
 const recent = {
   ...SCENARIOS.find((scenario) => scenario.id === 108)!,
   startingYear: 2024,
+  cash: 180_000_000,
+  dollarsPerkWh: 0.24,
 };
 
 function money(scenario: ScenarioType) {

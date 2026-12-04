@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Badge, Button, IconButton, Tooltip } from "@mui/material";
-import ErrorIcon from "@mui/icons-material/Error";
-import HistoryIcon from "@mui/icons-material/History";
+import AppIcon from "./AppIcon";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import { useAppSelector } from "../../Store";
 import { CardNameType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
@@ -89,7 +90,15 @@ export const MapEventStatus = React.memo(function MapEventStatus({
         onBlur={() => setFocused(false)}
       >
         <Badge color="primary" variant="dot" invisible={!unreadEvents}>
-          {emergency ? <ErrorIcon /> : <HistoryIcon />}
+          {emergency ? (
+            <AppIcon
+              glyph={WarningCircleIcon}
+              weight="fill"
+              data-testid="events-emergency-icon"
+            />
+          ) : (
+            <AppIcon glyph={ClockCounterClockwiseIcon} />
+          )}
         </Badge>
       </IconButton>
     </Tooltip>
@@ -191,7 +200,13 @@ export default function Navigation({
                 color="primary"
                 variant={tool.id === "EVENTS" && emergency ? "standard" : "dot"}
                 badgeContent={
-                  tool.id === "EVENTS" && emergency ? <ErrorIcon /> : undefined
+                  tool.id === "EVENTS" && emergency ? (
+                    <AppIcon
+                      glyph={WarningCircleIcon}
+                      weight="fill"
+                      data-testid="events-emergency-icon"
+                    />
+                  ) : undefined
                 }
                 invisible={
                   tool.id === "EVENTS"

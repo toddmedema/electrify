@@ -9,11 +9,19 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
-import SortIcon from "@mui/icons-material/Sort";
+import type { SvgIconProps } from "@mui/material/SvgIcon";
+import AppIcon from "./AppIcon";
+import { SortDescendingIcon } from "@phosphor-icons/react/dist/csr/SortDescending";
+
+function SortGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={SortDescendingIcon} {...props} />;
+}
 
 interface Props {
   capacity: string;
   capacityLabel?: string;
+  capacityHint?: string;
+  capacityShortLabel?: string;
   sliderDisabled?: boolean;
   sliderValueText?: (value: number) => string;
   sortLabel?: string;
@@ -23,6 +31,7 @@ interface Props {
   sort: string;
   sortOptions: ReadonlyArray<readonly [string, string]>;
   onSliderChange: (value: number) => void;
+  onSliderCommit?: (value: number) => void;
   onSortChange: (value: string) => void;
 }
 
@@ -38,6 +47,7 @@ export default function ConstructionBuildHeader(
   );
   // Keep the compact icon-only sort control on phones to preserve usable slider width.
   const showSortSelect = useMediaQuery("(min-width:600px)");
+  const hintId = React.useId();
   const currentSortLabel =
     props.sortOptions.find(([value]) => value === props.sort)?.[1] ||
     props.sort;
@@ -55,7 +65,11 @@ export default function ConstructionBuildHeader(
           className="constructionCapacity"
           variant="body2"
         >
-          <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
+          {props.capacityShortLabel ? (
+            <span>{props.capacityShortLabel} </span>
+          ) : (
+            <span className="srOnly">{props.capacityLabel || "Capacity"} </span>
+          )}
           <Typography component="strong">{props.capacity}</Typography>
         </Typography>
         <Slider
@@ -63,6 +77,11 @@ export default function ConstructionBuildHeader(
           value={props.sliderValue}
           disabled={props.sliderDisabled}
           getAriaValueText={props.sliderValueText}
+          slotProps={
+            props.capacityHint
+              ? { input: { "aria-describedby": hintId } }
+              : undefined
+          }
           aria-label={props.capacityLabel}
           aria-labelledby={
             props.capacityLabel ? undefined : "construction-capacity"
@@ -71,6 +90,11 @@ export default function ConstructionBuildHeader(
           min={props.sliderMin}
           step={1}
           max={props.sliderMax}
+          onChangeCommitted={
+            props.onSliderCommit &&
+            ((_event, value) =>
+              props.onSliderCommit?.(Array.isArray(value) ? value[0] : value))
+          }
           onChange={(_event: Event, newValue: number | number[]) =>
             props.onSliderChange(
               Array.isArray(newValue) ? newValue[0] : newValue,
@@ -83,7 +107,7 @@ export default function ConstructionBuildHeader(
               value={props.sort}
               onChange={(event) => updateSort(event.target.value)}
               renderValue={() => currentSortLabel}
-              IconComponent={SortIcon}
+              IconComponent={SortGlyph}
               inputProps={{
                 "aria-label": props.sortLabel || "Sort facilities",
               }}
@@ -104,7 +128,7 @@ export default function ConstructionBuildHeader(
               aria-label={`${props.sortLabel || "Sort facilities"}: ${currentSortLabel}`}
               size="large"
             >
-              <SortIcon />
+              <SortGlyph />
             </IconButton>
             <Menu
               id="sort-menu"
@@ -126,6 +150,17 @@ export default function ConstructionBuildHeader(
           </>
         )}
       </div>
+      {props.capacityHint && (
+        <Typography
+          id={hintId}
+          component="p"
+          variant="caption"
+          color="text.secondary"
+          sx={{ m: 0, mt: 0.5 }}
+        >
+          {props.capacityHint}
+        </Typography>
+      )}
     </header>
   );
 }

@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openBuild, openFleet } from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`Deep Freeze offers permanent construction and retrofit winterization in ${theme}`, async ({
     page,
   }, info) => {

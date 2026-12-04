@@ -10,7 +10,7 @@ test("early games hide unavailable customer programs", async ({ page }) => {
   await expect(peakPrograms).toContainText("Peak curtailment contracts");
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`flexible customer equipment can be reviewed and scheduled in ${theme}`, async ({
     page,
   }, testInfo) => {

@@ -58,7 +58,9 @@ it("draws storage/intertie dividers above the fills in both history and forecast
     ...series.flatMap((item, i) => (item.fill ? [i] : [])),
   );
   const dividers = series.flatMap((item, i) =>
-    item.stroke === chartPalette().intertie && (item.width || 0) > 0
+    (item.stroke === chartPalette().intertie ||
+      item.stroke === chartPalette().storage) &&
+    (item.width || 0) > 0
       ? [{ index: i, values: props.data[i], dash: item.dash || [] }]
       : [],
   );

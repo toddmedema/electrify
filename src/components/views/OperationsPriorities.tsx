@@ -1,7 +1,8 @@
 import * as React from "react";
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
 import { EvidenceTargetType, GameType } from "../../Types";
 import { getMissionStatus } from "../../helpers/MissionStatus";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
@@ -77,7 +78,7 @@ export default function OperationsPriorities({
             aria-haspopup="menu"
             aria-expanded={!!goalAnchor}
           >
-            <PushPinOutlinedIcon fontSize="small" />
+            <AppIcon glyph={PushPinIcon} fontSize="small" />
           </IconButton>
         </header>
         <Menu
@@ -113,7 +114,9 @@ export default function OperationsPriorities({
               }
             >
               <span className="operationsPinCheck">
-                {pinned.includes(goal.id) && <CheckIcon fontSize="small" />}
+                {pinned.includes(goal.id) && (
+                  <AppIcon glyph={CheckIcon} weight="bold" fontSize="small" />
+                )}
               </span>
               {goal.label}
               {goal.required === false ? " · Optional" : ""}

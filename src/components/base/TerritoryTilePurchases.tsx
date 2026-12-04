@@ -1,29 +1,16 @@
-import {
-  multiplayerClaimQuote,
-  multiplayerOwnedTileIds,
-} from "../../helpers/MultiplayerTerritory";
 import * as React from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../../Store";
 import type { GameType, TerritoryTileId } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { currentTick } from "../../helpers/GameSelectors";
-import { tilePurchaseQuote } from "../../helpers/Territories";
-import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
+import { mapConnectionQuote, ownsMapTile } from "../../helpers/MapConnections";
 import { acquireTile } from "../../reducers/GameActions";
 import { waitForPurchase } from "../../helpers/WaitForPurchase";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
 import { useMoney } from "./CurrencyContext";
 
-export const mapConnectionQuote = (game: GameType, tileId: TerritoryTileId) =>
-  game.multiplayer?.territorial
-    ? multiplayerClaimQuote(game, tileId)
-    : tilePurchaseQuote(game, tileId);
-
-const ownsMapTile = (game: GameType, tileId: TerritoryTileId) =>
-  game.multiplayer?.territorial
-    ? multiplayerOwnedTileIds(game).some((id) => id === tileId)
-    : ownsTerritoryTile(game, tileId);
+export { mapConnectionQuote };
 
 export type TilePurchaseResult =
   { status: "started" } | { status: "rejected" | "cancelled"; message: string };

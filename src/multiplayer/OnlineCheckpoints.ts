@@ -1,7 +1,7 @@
 import { downloadJson } from "../SaveFile";
 import { getScenario } from "../data/Scenarios";
 import { browserCheckpoints } from "./BrowserCheckpoints";
-import type { CrossplayApi } from "./CrossplayApi";
+import { CrossplayApiError, type CrossplayApi } from "./CrossplayApi";
 import type {
   CheckpointStore,
   SharedSaveLibrary,
@@ -114,6 +114,12 @@ export function onlineCheckpoints(
   api: CrossplayApi,
   scope: () => { roomId?: string; seatId?: string },
   saved: (timestamp: number) => void,
+  checkStartupHead: (checkpoint: {
+    roomId: string;
+    seatId: string;
+    epoch: string;
+    digest: string;
+  }) => Promise<"confirmed" | "missing" | undefined>,
 ): CheckpointStore {
   let localWrite:
     | (Pick<World, "matchId" | "revision" | "epoch"> & { seatId: string })
@@ -179,7 +185,7 @@ export function onlineCheckpoints(
       await api.request("room/withdraw", { roomId: id });
       return list(true);
     },
-    async write(world, source, explicit = false) {
+    async write(world, source, explicit = false, isStartupCurrent) {
       const { roomId, seatId } = scope();
       if (!roomId || !seatId)
         throw new Error("Multiplayer room is no longer active.");
@@ -218,12 +224,55 @@ export function onlineCheckpoints(
         world.spec.scenarioId,
         world.spec.customScenario,
       )?.name;
-      await api.request("save/publish", {
+      const body = {
         roomId,
         ...(await encodeSnapshot(world)),
         explicit,
         ...(name && { name: name.slice(0, 72) }),
-      });
+      };
+      const stillStarting = () => {
+        const current = scope();
+        return (
+          isStartupCurrent?.() &&
+          current.roomId === roomId &&
+          current.seatId === seatId
+        );
+      };
+      if (isStartupCurrent && !stillStarting())
+        throw new CrossplayApiError("authority_changed");
+
+      try {
+        await api.request("save/publish", body);
+      } catch (error) {
+        if (
+          !(error instanceof CrossplayApiError) ||
+          error.code !== "unavailable" ||
+          !stillStarting()
+        )
+          throw error;
+
+        const startupHead = async () => {
+          if (!stillStarting()) return;
+          const head = await checkStartupHead({
+            roomId,
+            seatId,
+            epoch: world.epoch,
+            digest: body.digest,
+          }).catch(() => undefined);
+          return stillStarting() ? head : undefined;
+        };
+
+        // The server may have committed before the response was lost. Retry
+        // the exact payload only if the current host has no head in this epoch.
+        const head = await startupHead();
+        if (head === "missing" && stillStarting()) {
+          try {
+            await api.request("save/publish", body);
+          } catch (retryError) {
+            if ((await startupHead()) !== "confirmed") throw retryError;
+          }
+        } else if (head !== "confirmed") throw error;
+      }
       published = {
         roomId,
         epoch: world.epoch,

@@ -100,8 +100,8 @@ export default function TerritoryScene3D({
     [builder, views, tiles, wires, minute, runKey, cityGrowth],
   );
   const ownershipBorder = React.useMemo(
-    () => buildOwnershipBorder(ownership, ownerPalette, peerColors, dark),
-    [ownership, ownerPalette, peerColors, dark],
+    () => buildOwnershipBorder(ownership, ownerPalette, peerColors),
+    [ownership, ownerPalette, peerColors],
   );
   const selectionBorder = React.useMemo(
     () => (selectedTile ? buildSelectionBorder(selectedTile) : undefined),

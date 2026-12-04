@@ -14,6 +14,7 @@ import { readShotRequest, ShotRequest } from "./shot-request";
 const request = readShotRequest();
 
 const TOOL_LABELS = {
+  trade: "Trade",
   programs: "Programs",
   insights: "Insights",
   events: "Events",

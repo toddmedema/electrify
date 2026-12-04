@@ -363,6 +363,7 @@ export class SceneBuilder {
             tile.terrain === "plains"
               ? farmLayout(tile.q, tile.r, this.farms)
               : tile.terrain === "mountain" ||
+                  tile.terrain === "forest" ||
                   tile.terrain === "river" ||
                   tile.terrain === "lake"
                 ? terrainArtHash(tile.q, tile.r) >>> 30
