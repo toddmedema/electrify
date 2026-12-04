@@ -1015,7 +1015,7 @@ test("clicking projected mountain relief follows the hex under the pointer", asy
   page,
 }) => {
   const { map, canvas } = await startPausedMap(page);
-  const tile = getTerritoryTile("frontier:0:-5")!;
+  const tile = getTerritoryTile("frontier:1:-5")!;
   const mountain = map.locator(`[data-map-target="${tile.id}"]`);
   const groundId = "frontier:1:-6";
   const ground = map.locator(`[data-map-target="${groundId}"]`);
