@@ -49,6 +49,7 @@ interface BuildOptionCardContent {
    * told whether the disclosure is open, so costly content can wait for it.
    */
   details?: React.ReactNode | ((expanded: boolean) => React.ReactNode);
+  detailsInHeader?: boolean;
   /** Read-only technology preview; purchase dialogs are not mounted. */
   preview?: boolean;
   previewSummary?: React.ReactNode;
@@ -82,6 +83,35 @@ export default function BuildOptionCard(
     typeof details === "function" ? details(expanded) : details;
   const warningId = React.useId();
   const detailsId = React.useId();
+  const detailsButton = details && (
+    <Button
+      color="primary"
+      className="expand-details"
+      size="small"
+      aria-label={
+        props.preview
+          ? undefined
+          : `${expanded ? "Hide" : "Show"} ${name} details`
+      }
+      aria-controls={expanded ? detailsId : undefined}
+      aria-expanded={expanded}
+      endIcon={expanded ? <ChevronUpGlyph /> : <ChevronDownGlyph />}
+      onClick={(event) => {
+        event.stopPropagation();
+        setExpanded(!expanded);
+      }}
+    >
+      {props.detailsInHeader
+        ? "Details"
+        : props.preview
+          ? "Advanced"
+          : expanded
+            ? "Hide details"
+            : "Show details"}
+    </Button>
+  );
+  const headerDetails = props.detailsInHeader ? detailsButton : undefined;
+  const footerDetails = props.detailsInHeader ? undefined : detailsButton;
   // A disabled Review says why through the visible shortfall rather than staying silent.
   const describedBy =
     props.review?.disabled && props.warning ? warningId : undefined;
@@ -107,11 +137,12 @@ export default function BuildOptionCard(
     </Button>
   );
   const action =
-    reviewButton || props.headerActions || sizeAction ? (
+    reviewButton || headerDetails || props.headerActions || sizeAction ? (
       <Box className="buildPurchaseActions">
         <Stack direction="row" spacing={0.5}>
           {props.headerActions}
           {reviewButton}
+          {headerDetails}
         </Stack>
         {sizeAction}
       </Box>
@@ -214,33 +245,9 @@ export default function BuildOptionCard(
           ) : (
             <Box className="buildOptionMetrics">{metrics}</Box>
           )}
-          {(details || props.footerActions) && (
+          {(footerDetails || props.footerActions) && (
             <Box className="buildOptionFooter">
-              {details && (
-                <Button
-                  color="primary"
-                  className="expand-details"
-                  size="small"
-                  aria-label={
-                    props.preview
-                      ? undefined
-                      : `${expanded ? "Hide" : "Show"} ${name} details`
-                  }
-                  aria-controls={expanded ? detailsId : undefined}
-                  aria-expanded={expanded}
-                  endIcon={expanded ? <ChevronUpGlyph /> : <ChevronDownGlyph />}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setExpanded(!expanded);
-                  }}
-                >
-                  {props.preview
-                    ? "Advanced"
-                    : expanded
-                      ? "Hide details"
-                      : "Show details"}
-                </Button>
-              )}
+              {footerDetails}
               {props.footerActions}
             </Box>
           )}

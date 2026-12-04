@@ -433,6 +433,7 @@ export default function PowerAgreements({
                 titleComponent="h4"
                 className="powerAgreement"
                 avatar={avatarFor(source.id)}
+                detailsInHeader
                 context={[
                   territoryContext(utility),
                   startsLater && `Starts ${agreementDate(source.startMinute)}`,

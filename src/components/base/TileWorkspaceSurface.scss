@@ -268,7 +268,7 @@
   .gameWorkspace:has(.territoryMap)
     .tileWorkspaceSurface.tileWorkspaceInspector {
     max-height: max(
-      96px,
+      var(--tile-inspector-min-height, 96px),
       calc(
         min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
             --territory-map-inset,
@@ -276,6 +276,11 @@
           )
       )
     );
+
+    &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
+      // Leave room for the header and a full touch target inside the scrollport.
+      --tile-inspector-min-height: calc(20px + 2 * var(--control-size));
+    }
 
     .tileWorkspaceBody:has(> .tilePurchaseSummary) {
       display: flex;
