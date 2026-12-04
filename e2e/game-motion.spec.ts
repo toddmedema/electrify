@@ -77,10 +77,20 @@ for (const theme of ["light"] as const) {
       path: info.outputPath("completion-pause.png"),
     });
     await completedSites.first().click();
+    const inspector = page.locator(".tileWorkspaceInspector:visible");
+    await expect(
+      inspector.getByRole("heading", { name: "Solar" }),
+    ).toBeVisible();
     await expect(completedSites).toHaveCount(2);
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    await reviewScreenshot(page, {
+      path: info.outputPath("completion-inspection.png"),
+    });
+    await inspector.getByRole("button", { name: "Close tile" }).click({
+      trial: true,
+    });
     await completion
       .getByRole("button", { name: "Resume", exact: true })
       .click();
@@ -92,13 +102,15 @@ for (const theme of ["light"] as const) {
       path: info.outputPath(`commissioned-${theme}.png`),
     });
     await page.getByRole("button", { name: "pause", exact: true }).click();
+    await openFleet(page);
     await expect(row.locator(".facilityStatus")).toContainText("paused");
     expect(
       await row.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
     await expect(row.locator(".facilityReadyLabel")).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await row.locator(".facilityDisclosure").click();
+    if (await row.locator(".facilityDetails").isVisible())
+      await row.locator(".facilityDisclosure").click();
     await row.locator(".facilityDisclosure").click();
     await expect(row.locator(".facilityDetails")).toHaveCSS(
       "animation-name",
