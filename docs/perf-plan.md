@@ -38,7 +38,7 @@ any changed hash against the intended behavior and the
 ## B3/B4 · React and DOM work
 
 The development-only [census](../src/testing/PerfCensus.tsx) exposes React commits, DOM mutations,
-and dispatch counts through `window.__perf`. [The census spec](../e2e/perf-census.spec.ts) advances
+and store notification counts through `window.__perf`. [The census spec](../e2e/perf-census.spec.ts) advances
 the clock a frame at a time and lets React settle between frames. It measures ordinary ticks, a
 month boundary, and build catalog opening. Counts are checked against the
 [census baselines](../scripts/perf/census-baselines.json).
@@ -59,11 +59,12 @@ and long-task timing where supported. Use `?perf=0` to clear the remembered choi
 
 ## Update baselines
 
-Run the checks against the existing baselines first. For an intentional change, run
-`npm run perf:rebaseline` last and explain each baseline movement in the PR. It regenerates golden
-snapshots and tick ceilings. It also updates the bundle baseline if a fresh web build is in
-`build/`. For the census, add `PERF_UPDATE=1` to the two-project census command. Review the generated
-diff and rerun the affected checks. Fix unintended regressions before updating ceilings.
+Run the checks against the existing baselines first. For an intentional change, generate the
+candidate's manifest with `npm run compatibility:generate`, then run `npm run perf:rebaseline`
+to update golden snapshots and tick ceilings. The command also uses any existing `build/asset-manifest.json`
+to update bundle sizes, so build the candidate first if you intend to update that baseline.
+For the census, add `PERF_UPDATE=1` to the two-project census command. Review the generated diff,
+explain each baseline change in the PR, and rerun the affected checks.
 
 [Historical performance measurements and decisions](https://github.com/toddmedema/electrify/blob/ba98179753c4c5ccc9a63534bc90fd4b9f82b595/docs/perf-plan.md)
 include the completed optimization roadmap and the before/after lab evidence.

@@ -25,8 +25,8 @@ asset-dependent gates.
 
 - For prose-only Markdown edits, review the text and run `git diff --check`.
 - For one Jest suite, use `npm run test:once -- <name>`. Plain `npm test` starts an interactive
-  watch process. Covered Jest runs skip the long `*.sim.test.tsx` suites, which run without
-  coverage under `npm run test:sim`.
+  watch process. Covered Jest runs skip `*.sim.test.ts` and `*.sim.test.tsx` suites. Run them
+  without coverage with `npm run test:sim`.
 - For simulation and reducer changes, run the owning regression test and `npm run sim -- --all`.
   Use the [simulator guide](../src/testing/README.md) to reproduce a single scenario or strategy.
 - For Firestore rules changes, run `npm run test:rules` with Java 21.
@@ -253,7 +253,8 @@ add 360 px when minimum-width behavior can change.
 ELECTRIFY_E2E_ALL_SPECS=1 npm run test:e2e -- <spec> --project=desktop-chromium --project=mobile-390px
 ```
 
-The all-specs flag removes the local project filters while preserving each test's runtime requirements.
+In PowerShell, set `$env:ELECTRIFY_E2E_ALL_SPECS = '1'` before running the npm command.
+The flag removes local project filters and preserves each test's runtime requirements.
 Use `--list` to confirm which tests a project selects. The [CI configuration](../e2e/ci.playwright.config.ts)
 still owns the production selection and reuses the [viewport profiles](../e2e/browser-projects.ts).
 `npm run check:ci -- --steps browser --resume` verifies the web-build prerequisite and runs the CI matrix.

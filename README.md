@@ -39,14 +39,14 @@ tutorial, fix a bug, or make the interface easier to use.
 
 ## Explore further
 
-- [Development workflow](docs/development-workflow.md): choose local checks, run browser tests, and diagnose CI.
-- [Headless simulation](src/testing/README.md): run scenarios, check invariants, and investigate game balance.
-- [Performance checks](docs/perf-plan.md): measure simulation, rendering, and bundle size before changing baselines.
-- [Weather and assets](docs/weather-and-assets.md): add cities, update weather, and work with artwork.
-- [Public pages](docs/site-pages.md): edit scenario pages, generate metadata, and run site checks.
-- [Releases](docs/releases.md): deploy the website and run production acceptance checks.
-- [Desktop and Steam](docs/desktop-steam.md): build the offline app or prepare a Steam release.
-- [Mods and Steam Workshop](docs/mods.md): create and share community scenarios.
+- Choose local checks, run browser tests, or diagnose CI in the [development workflow](docs/development-workflow.md).
+- Run scenarios and investigate game balance with the [headless simulator](src/testing/README.md).
+- Measure simulation, rendering, and bundle size with the [performance checks](docs/perf-plan.md).
+- Add cities, update weather, or work with artwork in the [weather and assets guide](docs/weather-and-assets.md).
+- Edit scenario pages and generate metadata with the [public pages guide](docs/site-pages.md).
+- Deploy the website and run production acceptance checks with the [release guide](docs/releases.md).
+- Build the offline app or prepare a release with the [desktop and Steam guide](docs/desktop-steam.md).
+- Create and share community scenarios with the [modding guide](docs/mods.md).
 
 ## License
 
