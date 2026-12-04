@@ -29,7 +29,7 @@ import EventCard from "../base/EventCard";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
 import { getTutorialStep } from "../../data/Scenarios";
-import { forecastingOpeningEvent } from "../../helpers/TutorialConstruction";
+import { forecastingOpeningEvent } from "../../data/TutorialConstruction";
 
 /**
  * What has happened to the company, in the order it happened.

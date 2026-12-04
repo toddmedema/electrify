@@ -30,7 +30,7 @@ import {
   FORECASTING_TUTORIAL_ID,
   forecastingOpeningEvent,
   isForecastingProject,
-} from "../helpers/TutorialConstruction";
+} from "./TutorialConstruction";
 import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 
 const MISSION_ONE_PAUSED: TutorialUiIdType[] = [

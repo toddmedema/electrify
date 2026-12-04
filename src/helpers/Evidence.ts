@@ -12,7 +12,7 @@ import {
   viewForecastingOpening,
   snackbarOpen,
 } from "../reducers/UI";
-import { forecastingOpeningEvent } from "./TutorialConstruction";
+import { forecastingOpeningEvent } from "../data/TutorialConstruction";
 
 export function evidenceCard(
   target: EvidenceTargetType,
