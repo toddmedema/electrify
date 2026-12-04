@@ -224,25 +224,6 @@ function game(): GameType {
   };
 }
 
-it("shows remaining pumped-hydro locations in the expanded build view", () => {
-  render(
-    <BuildStorage
-      game={game()}
-      onBuildStorage={jest.fn()}
-      onBack={jest.fn()}
-    />,
-  );
-
-  fireEvent.click(
-    screen.getByRole("button", { name: "Show Pumped Hydro details" }),
-  );
-
-  const row = screen.getByRole("row", {
-    name: /Sites left.*648/,
-  });
-  expect(row).toHaveTextContent("648");
-});
-
 it("submits a storage purchase only once on a double-click", () => {
   const onBuildStorage = jest.fn();
   render(

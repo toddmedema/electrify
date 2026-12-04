@@ -1620,7 +1620,6 @@ export default function TerritoryHexMap({
               growth &&
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,
-              view.buildSite ? "Connected site" : undefined,
               status?.kind === "unknown" ? undefined : status?.label,
               view.connection &&
                 tileConnectionLabel(view.connection, game.date.minute),
