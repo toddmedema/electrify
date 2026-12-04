@@ -1,7 +1,6 @@
-// Development-only frame budget readout (benchmark B6 in docs/perf-plan.md). Enable with
-// `?perf=1` (remembered in localStorage) and disable with `?perf=0`. src/index.tsx loads this
-// module only outside production builds. It is plain DOM, not React, so it adds no commits to
-// the B3/B4 census, and its element carries the census ignore attribute.
+// Development-only frame budget readout. Use `?perf=1` to enable it or `?perf=0` to clear
+// the saved preference. Plain DOM keeps the overlay out of React commit counts, and the
+// census ignore attribute excludes its DOM mutations.
 import { PERF_IGNORE_ATTRIBUTE } from "./PerfCensus";
 
 const STORAGE_KEY = "perfOverlay";
