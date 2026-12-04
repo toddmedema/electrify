@@ -85,7 +85,9 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startMission(page, 1);
   await goal(page, "Build a gas peaker");
-  await buildTutorialProject(page, "Natural Gas Peaker");
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+  });
   await goal(page, "Select 1× to watch construction advance");
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);
