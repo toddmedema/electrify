@@ -1,10 +1,13 @@
-# Local development coordination
+# Development workflow
 
-Start with Node 26, `npm ci`, and `npm run check:assets`. Before editing, run
-`npm run task -- claim`. Codex uses its chat ID automatically; other tools can set
-`ELECTRIFY_TASK_ID` or pass an ID to the claim command. A different task must use
-another worktree. `npm run task -- status` shows the owner; release your claim with
-`npm run task -- release` when work is finished.
+## Set up and reserve a checkout
+
+Follow the [README](../README.md#run-locally) for Node 26, Git LFS, and initial setup.
+Run `npm ci` in a fresh checkout and when the lockfile changes. Reuse that install while it
+matches. Before editing, reserve the checkout with `npm run task -- claim`. Codex uses its chat
+ID automatically. Other tools can set `ELECTRIFY_TASK_ID` or pass an ID to both the claim and
+release commands. Use another worktree if the checkout is already claimed. Run
+`npm run task -- status` to see the owner and `npm run task -- release` when finished.
 
 Claims persist across commands and interrupted chats. To recover an abandoned
 checkout, first confirm that its task has finished, then run
@@ -12,6 +15,31 @@ checkout, first confirm that its task has finished, then run
 it never resets, cleans, switches, or deletes source files. Claims are cooperative:
 arbitrary editors and Git commands can still change files. The check runner's
 before/after source fingerprint continues to reject validation of changing source.
+
+## Choose local checks
+
+Before tests, builds, or browser checks in a fresh worktree, run `npm run check:assets`.
+For Git LFS pointers, try `git lfs checkout` and then `git lfs pull`. Restore missing files or
+stage intentional deletions and renames. Integrated checks run the preflight for
+asset-dependent gates.
+
+- For prose-only Markdown edits, review the text and run `git diff --check`.
+- For one Jest suite, use `npm run test:once -- <name>`. Plain `npm test` starts an interactive
+  watch process. Covered Jest runs skip the long `*.sim.test.tsx` suites, which run without
+  coverage under `npm run test:sim`.
+- For simulation and reducer changes, run the owning regression test and `npm run sim -- --all`.
+  Use the [simulator guide](../src/testing/README.md) to reproduce a single scenario or strategy.
+- For Firestore rules changes, run `npm run test:rules` with Java 21.
+- For broader changes, run `npm run check` or `npm run check:ci`. The latter adds production
+  renderer builds, the browser matrix, multiplayer and controller journeys, and performance gates.
+  Use `npm run check -- --help` for current gate IDs and `npm run check -- --steps lint,tests`
+  for a partial retry. Use [verified resume](#resume-verified-validation) to reuse previous passes.
+- Run checks that exercise affected behavior when changing scripts, configuration, or executable
+  examples. Broaden coverage for shared simulation, save, co-op, build, or workflow changes.
+
+Format the files you edit. If your editor does not format on save, run
+`npx prettier --write <files>` before checking. `npm run fix` runs lint autofixes and formatting.
+Review the resulting diff. The npm scripts in [package.json](../package.json) are the command reference.
 
 ## Heavy work and ports
 
@@ -34,7 +62,15 @@ Browser/check commands print their reserved `E2E_PORT`. An explicit port must be
 A standalone `npm start` keeps its port and checkout while serving. Startup and each webpack
 rebuild acquire a validation slot, including asynchronous TypeScript checking. Completed
 compilations release it while the HTTP server continues listening. Stop a preview when
-finished with it. A preview inside a browser test shares the test command’s reservation. Leave other tasks’ listeners alone.
+finished with it. A preview inside a browser test shares the test command's reservation.
+
+Local Jest checks default to at most four workers. Set `ELECTRIFY_CHECK_WORKERS` only for a
+measured need. Let running tests finish. Verify which checkout a preview serves before reusing it.
+
+After verifying a PR is merged, obsolete work from that PR can be stopped once its checkout, head,
+process tree, and the absence of later unmerged work are confirmed. Prefer graceful shutdown and
+normal reservation cleanup. Remove stale reservations only after confirming that the owner and
+its process group are gone. Leave other tasks' listeners, work, and leases alone.
 
 Reservations track processes, not elapsed-time limits. A live long-running check
 is never evicted for being slow. Dead owners can be recovered, and nested command
@@ -44,12 +80,26 @@ lifetimes and cancellation are covered by child-process tests.
 
 Before pushing, run the local checks that exercise the affected paths and their callers.
 Record those results in the PR. Hosted CI supplies full-suite validation on each update.
+Compare the tested source and artifact when local and hosted outcomes differ. Follow the
+[CI evidence guide](ci-performance.md#reliability-evidence) to account for merge checkouts,
+first attempts, retries, and runner conditions.
 
 Run `npm run check:prepush` after committing and before pushing a PR. It compares
 `HEAD` with the merge base of `origin/master` and runs `npm run site:check` when
 site inputs or generated pages changed. Pass the PR's base ref after `--` for a
 different target. If the check finds stale metadata, use the actual authored
 date when regenerating the pages.
+
+### Test coverage decisions
+
+Prefer a test that exercises the real boundary to one that restates an implementation detail.
+Consolidate duplicate setup when the combined case still reaches each behavior being checked.
+Retain independent coverage for save and import safety, deterministic simulation and platform math,
+and native or transport boundaries. Prove new regression checks against the failing behavior.
+The [verification skill](../.agents/skills/verify-electrify/SKILL.md) describes how to pick that evidence.
+
+[Earlier test audits and pruning decisions](https://github.com/toddmedema/electrify/blob/ba98179753c4c5ccc9a63534bc90fd4b9f82b595/docs/test-suite-audit.md)
+record the original inventories and CI investigations.
 
 ### Merging to master
 
@@ -86,10 +136,9 @@ own push does not renew its attempt budget. The helper does not decide which
 feedback is actionable or run repairs.
 
 An installed monitor should load the helper from the current remote `master`,
-using a temporary file when its checkout is on another branch. Until this helper
-lands on `master`, keep the monitor's existing metadata query. Do not execute a
-feature branch's copy as the shared monitor. Treat an API or helper error as a
-failed survey, preserve the ledger, and report the error.
+using a temporary file when its checkout is on another branch. Use that copy for the
+shared monitor. Treat an API or helper error as a failed survey, preserve the ledger, and
+report the error.
 
 ### Checks before a repair push
 
@@ -115,7 +164,7 @@ formatting always run, followed by any `--gate` and the renderer builds the sele
 need. Selected Jest files, `--simulation`, and browser cases run after those gates. `--resume` can reuse verified gate evidence; every browser case still
 runs. Repeat `--suite`, `--gate`, or `--case` to cover affected callers. For a red covered Jest
 gate, include `--gate tests` to retain coverage and suite interactions. For prose-only changes,
-use the Markdown checks in [AGENTS.md](../AGENTS.md#start-here).
+use the [local Markdown checks](#choose-local-checks).
 
 - **Web UI, setup or fixtures.** Select the failed file, project and exact Playwright title with
   the `web` runner to use the PR matrix, including its reduced motion. Use `web-all` for a case
@@ -181,29 +230,10 @@ caches; cached transforms never replace test execution.
 
 Hosted browser, multiplayer and controller journeys retain the failing
 attempt's action trace and failure screenshot, including when a retry passes.
-The shared [CI performance guide](ci-performance.md#reliability-evidence)
-describes how to compare source trees and timings.
 
 Set `REVIEW_SCREENSHOT_DIR`
 to collect optional review captures as well; test/viewport subdirectories prevent
 collisions. The layout and interaction assertions run in either mode.
-
-The browser projects in `e2e/browser-projects.ts` have different jobs. Desktop covers
-the complete local browser suite. The 390px phone focuses on touch, phone navigation and
-representative gameplay. The 360px project exercises controls and content at the minimum
-width. The tablet, foldable and wide desktop run selected local layout and performance tests.
-PR CI runs the production selection at 1280px, 390px and 360px. Its desktop resize journey
-also exercises the tablet, foldable and wide desktop layout transitions.
-
-For a focused reproduction outside the default selection, set `ELECTRIFY_E2E_ALL_SPECS=1`
-and supply the spec and project explicitly. This restores local file and test discovery
-across projects while preserving each test's runtime requirements. The PR matrix uses its
-configured selection in either mode.
-
-```sh
-ELECTRIFY_E2E_ALL_SPECS=1 npm run test:e2e -- custom-location-picker.spec.ts --project=mobile-360px
-npm run test:e2e:ci -- --list
-```
 
 Multiplayer save advancement keeps one lazy CRA/Jest helper per Playwright worker.
 Every request reloads simulation data, restores its own UI-created save and runs
@@ -212,12 +242,42 @@ same save, run `node scripts/ci/benchmark-world-advance.js <native-world.json>
 <month>`. The benchmark reserves the local validation slot, alternates three rounds
 of nine requests per mode, and requires identical output checkpoint hashes.
 
+## Browser checks
+
+Run the affected specs for UI flows or layouts. Search `e2e/` for the old controls and reuse
+`e2e/layout.ts` helpers. Make sure the run reaches new assertions, including when an earlier
+assertion also fails on the base branch. Use desktop and 390 px for UI flows and layout, and
+add 360 px when minimum-width behavior can change.
+
+```sh
+ELECTRIFY_E2E_ALL_SPECS=1 npm run test:e2e -- <spec> --project=desktop-chromium --project=mobile-390px
+```
+
+The all-specs flag removes the local project filters while preserving each test's runtime requirements.
+Use `--list` to confirm which tests a project selects. The [CI configuration](../e2e/ci.playwright.config.ts)
+still owns the production selection and reuses the [viewport profiles](../e2e/browser-projects.ts).
+`npm run check:ci -- --steps browser --resume` verifies the web-build prerequisite and runs the CI matrix.
+For a supported web spec outside that matrix, build the web app and use the production
+reproduction command:
+
+```sh
+npm run build
+ELECTRIFY_E2E_ALL_SPECS=1 npm run test:e2e:production -- <spec> --project=desktop-chromium
+```
+
+To time tests against an already hosted web build, set `E2E_BASE_URL` with `npm run test:e2e`.
+The npm test commands reserve a port. Set an unused `E2E_PORT` for repeat runs if needed.
+
+Keep routine local validation windowless. Use headless Chromium and the windowless
+`test:desktop:native` unit suite. Use `npm run test:desktop -- --headed` locally only at the
+user's explicit request because packaged Electron opens native windows and takes keyboard focus.
+Avoid `--headed`, `--debug`, `--ui`, `PWDEBUG`, and `desktop:start` during routine checks.
+
 ## Resume verified validation
 
-After fixing a failed check, run `npm run check:ci -- --resume`. This still accounts
-for all fifteen gates. Failed or invalidated gates execute; unchanged passing
-gates can reuse retained evidence. Omit `--resume` to execute every selected gate
-fresh. Hosted CI always executes normally, even if `--resume` is supplied.
+After fixing a failed check, run `npm run check:ci -- --resume` to account for every integrated
+gate. Failed or invalidated gates execute. Unchanged passing gates can reuse retained evidence.
+Omit `--resume` to execute every selected gate fresh. Hosted CI always executes normally, even if `--resume` is supplied.
 
 The report marks each gate as `executed` or `reused`. Reused gates name their source
 report in `reusedFrom`; their logs and structured reports are copied and verified

@@ -33,40 +33,20 @@ tutorial, fix a bug, or make the interface easier to use.
 
 - [Browse issues](https://github.com/toddmedema/electrify/issues) to find work or
   share a bug report or idea.
-- Read the [contributor guide](CONTRIBUTING.md) for a map of the code and how to
-  check your changes. The app uses React 18, Redux Toolkit, and TypeScript.
+- Read the [contributor guide](CONTRIBUTING.md) for repository conventions and how to
+  submit a change. The app uses React 18, Redux Toolkit, and TypeScript.
 - Keep your pull request focused and explain what changed and how you checked it.
-
-For a quick feedback loop, run `npm run test:once -- <name>` for one test suite or
-`npm run sim -- --scenario 103` to try a scenario without a browser.
-Run local checks that cover the change and its affected callers before pushing. Hosted CI runs the
-full suite on the PR. Use `npm run check` or `npm run check:ci` for broader local verification. For prose-only Markdown changes, review the text and run `git diff --check`.
-
-Each check invocation prints a report path under `.tmp/check-runs/`. The report records
-its source commit and working-tree fingerprint, runtime, selected gates, pass/fail/skip
-results, and retained command logs. Production browser, multiplayer, and controller reports preserve
-individual attempts, including successful runs and retries. A changed source fingerprint
-at completion invalidates that run; partial runs remain separate evidence. Native packaged Electron and
-Firestore rules checks are reported as outside the local runner's scope.
-
-Use `npm run check -- --report <report.json>` to produce a review summary with the
-tested source, runtime, full or partial scope, and whether the current snapshot still
-matches. It reads existing evidence without rerunning checks. Use `npm run ci:history`
-to group the latest 100 PR runs by recurring test and branch, including passed retries;
-pass a smaller count with `npm run ci:history -- 20`. Gate counts overlap, and unreadable
-logs are reported explicitly. `npm run ci:failures -- <pr>` remains the detailed
-reproduction guide for an individual failure.
 
 ## Explore further
 
-- [Simulation guide](src/testing/README.md): run scenarios and check game economics.
-- [Mods and Steam Workshop](docs/mods.md): create and share community scenarios for
-  the desktop edition.
-- [Desktop and Steam](docs/desktop-steam.md): build an offline app or prepare a Steam release.
-- [Weather and assets](docs/weather-and-assets.md): add cities, update weather, and
-  work with icons and manual figures.
-- [SEO and discovery](docs/seo-audit.md): deployment checks and owner follow-up.
-- [Releases](docs/releases.md): web deployment, version metadata, and account storage.
+- [Development workflow](docs/development-workflow.md): choose local checks, run browser tests, and diagnose CI.
+- [Headless simulation](src/testing/README.md): run scenarios, check invariants, and investigate game balance.
+- [Performance checks](docs/perf-plan.md): measure simulation, rendering, and bundle size before changing baselines.
+- [Weather and assets](docs/weather-and-assets.md): add cities, update weather, and work with artwork.
+- [Public pages](docs/site-pages.md): edit scenario pages, generate metadata, and run site checks.
+- [Releases](docs/releases.md): deploy the website and run production acceptance checks.
+- [Desktop and Steam](docs/desktop-steam.md): build the offline app or prepare a Steam release.
+- [Mods and Steam Workshop](docs/mods.md): create and share community scenarios.
 
 ## License
 

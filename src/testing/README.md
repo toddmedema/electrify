@@ -305,3 +305,13 @@ Wildfire Emergency now uses ordinary construction and dispatch decisions rather 
 response or standing preparedness program. See [the intertie mission design](../../docs/wildfire-intertie.md).
 See [the scenario choice balance report](SCENARIO_CHOICE_BALANCE.md) for the reproducible
 Data Center and Deep Freeze win/loss matrix and price rationale.
+
+## Model references
+
+- [Demand](../../docs/demand-model.md) explains how customer types and weather shape load.
+- [Facility economics](../../docs/facilities-economics.md) and
+  [construction emissions](../../docs/construction-emissions.md) explain facility inputs and their sources.
+- [Hydro sites](../../docs/hydro-sites.md) covers site selection, input sources, and catalogue regeneration.
+- [Intertie trends](../../docs/intertie-trends.md) and [intertie balance](../../docs/intertie-balance.md)
+  explain trade inputs and the scenario assumptions that use them.
+- [Run compatibility](../../docs/run-compatibility.md) explains which edits affect saved-run identity.
