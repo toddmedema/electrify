@@ -28,12 +28,57 @@ function outsideEdges(model: MapModel) {
   return edges;
 }
 
-it("keeps forest crowns within exterior edges and crosses each shared edge only when another forest meets it", () => {
-  expect(outsideEdges(getTerrainModel("forest"))).toEqual(new Set());
-  for (let edge = 0; edge < 6; edge++)
-    expect(
-      outsideEdges(getTerrainModel("forest", { adjacentEdges: 1 << edge })),
-    ).toEqual(new Set([edge]));
+const layouts = [0, 1, 2, 3] as const;
+
+it.each(layouts)(
+  "keeps layout %i within exterior edges and spans shared forest seams",
+  (variant) => {
+    expect(outsideEdges(getTerrainModel("forest", { variant }))).toEqual(
+      new Set(),
+    );
+    for (let edge = 0; edge < 6; edge++)
+      expect(
+        outsideEdges(
+          getTerrainModel("forest", { variant, adjacentEdges: 1 << edge }),
+        ),
+      ).toEqual(new Set([edge]));
+  },
+);
+
+it("keeps neighboring seam crowns separate across every forest layout", () => {
+  const westTrees = layouts.map((variant) =>
+    getTerrainModel("forest", { variant, adjacentEdges: 1 << 1 }).parts.at(-1)!,
+  );
+  const eastTrees = layouts.map((variant) =>
+    getTerrainModel("forest", { variant, adjacentEdges: 1 << 4 }).parts.at(-1)!,
+  );
+  // These copies of the same mesh face each other across a seam one tile apart.
+  for (const west of westTrees) {
+    const [westX, , westZ] = west.position!;
+    const positions = west.mesh.positions;
+    let radius = 0;
+    for (let xyz = 0; xyz < positions.length; xyz += 3)
+      radius = Math.max(radius, Math.hypot(positions[xyz], positions[xyz + 2]));
+    for (const east of eastTrees) {
+      const [eastX, , eastZ] = east.position!;
+      expect(Math.hypot(1 + eastX - westX, eastZ - westZ)).toBeGreaterThan(
+        2 * radius,
+      );
+    }
+  }
+});
+
+it("shares seam meshes while reusing a stable, distinct interior for each layout", () => {
+  const forests = layouts.map((variant) =>
+    getTerrainModel("forest", { variant, adjacentEdges: 1 << 1 }),
+  );
+  expect(new Set(forests.map(({ parts }) => parts[1].mesh)).size).toBe(
+    layouts.length,
+  );
+  expect(new Set(forests.map(({ parts }) => parts[2].mesh)).size).toBe(1);
+  expect(getTerrainModel("forest", { variant: 3, adjacentEdges: 1 << 1 })).toBe(
+    forests[3],
+  );
 });
 
 it("keeps more trees on untouched forest than beside a pylon or a facility", () => {

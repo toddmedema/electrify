@@ -15,6 +15,15 @@ const EDGES = 6;
 const EDGE_MASK = (1 << EDGES) - 1;
 const EDGE_RADIUS = 0.079;
 const EDGE_HEIGHT = 0.238;
+// Use coordinate-selected rotations of the same stand to break up repeating
+// rows while keeping canopy count and a small set of shared meshes.
+const SIN_60 = GROUND_RADIUS * 1.5;
+const layouts = [
+  { cosine: 1, sine: 0, edgeOffset: 0.24 },
+  { cosine: 0.5, sine: SIN_60, edgeOffset: 0.3 },
+  { cosine: -0.5, sine: SIN_60, edgeOffset: 0.22 },
+  { cosine: -1, sine: 0, edgeOffset: 0.28 },
+] as const;
 const crowns = [
   [-0.398, -0.118, 0.065, 0.26],
   [0.404, 0.098, 0.07, 0.3],
@@ -71,10 +80,16 @@ function clearsPad(x: number, z: number, radius: number, halfWidth: number) {
 
 const charredWood = rgb("#4a413d");
 
-function canopy(halfWidth: number, charred = false) {
+function canopy(
+  halfWidth: number,
+  { cosine, sine }: (typeof layouts)[number],
+  charred = false,
+) {
   const builder = new MeshBuilder();
   let height = 0;
-  for (const [index, [x, z, radius, top]] of crowns.entries()) {
+  for (const [index, [baseX, baseZ, radius, top]] of crowns.entries()) {
+    const x = baseX * cosine - baseZ * sine;
+    const z = baseX * sine + baseZ * cosine;
     if (!clearsPad(x, z, radius, halfWidth)) continue;
     if (charred) {
       if (index % 3 === 1) continue;
@@ -95,31 +110,28 @@ function canopy(halfWidth: number, charred = false) {
   return { mesh: builder.build(), height };
 }
 
-const interiorCanopies = CLEAR_WIDTHS.map((width) => canopy(width / 2));
-const burnedCanopies = CLEAR_WIDTHS.map((width) => canopy(width / 2, true));
 const edgeTree = new MeshBuilder();
 conifer(edgeTree, 0, 0, EDGE_RADIUS, EDGE_HEIGHT, false);
 const edgeMesh = edgeTree.build();
-// Every seam crown uses the same mesh. Offsetting its position lets the renderer
-// batch all six edge directions across different tile and clearance variants.
-const edgeCanopies: readonly (ModelPart & { position: Vec3 })[] = corners.map(
-  (a, edge) => {
+const forestLayouts = layouts.map((layout) => ({
+  canopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout)),
+  burnedCanopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout, true)),
+  // Neighbors walk the shared edge in opposite directions. A placement
+  // before its midpoint keeps the two crowns apart across every layout.
+  border: corners.map((a, edge): ModelPart & { position: Vec3 } => {
     const b = corners[(edge + 1) % EDGES];
-    // Both neighboring trunks stay on their own tiles. Clockwise offsets stagger
-    // the two crowns along the seam so they don't meet at an identical point.
-    const position: Vec3 = [
-      (a[0] + (b[0] - a[0]) * 0.39) * 0.932,
-      0,
-      (a[2] + (b[2] - a[2]) * 0.39) * 0.932,
-    ];
     return {
       mesh: edgeMesh,
-      position,
+      position: [
+        (a[0] + (b[0] - a[0]) * layout.edgeOffset) * 0.94,
+        0,
+        (a[2] + (b[2] - a[2]) * layout.edgeOffset) * 0.94,
+      ],
       castsShadow: true,
       receivesShadow: false,
     };
-  },
-);
+  }),
+}));
 const models: Partial<
   Record<"healthy" | "dry" | "parched" | "scorched", (MapModel | undefined)[]>
 > = {};
@@ -136,19 +148,25 @@ export function getForestModel(
   );
   const bucket = match < 0 ? maxBucket : match;
   const edges = (options?.adjacentEdges ?? 0) & EDGE_MASK;
-  const index = bucket * (1 << EDGES) + edges;
+  const layout = (options?.variant ?? 0) & (layouts.length - 1);
+  const index = (layout * CLEAR_WIDTHS.length + bucket) * (1 << EDGES) + edges;
   const appearance =
     options?.weather === "burning"
       ? "scorched"
       : (options?.weather ?? "healthy");
-  const variant = (models[appearance] ??= []);
-  const cached = variant[index];
+  const appearanceModels = (models[appearance] ??= []);
+  const cached = appearanceModels[index];
   if (cached) return cached;
 
   const burned = appearance === "scorched";
   const tint =
     appearance === "dry" || appearance === "parched" ? appearance : undefined;
-  const interior = (burned ? burnedCanopies : interiorCanopies)[bucket];
+  const {
+    canopies,
+    burnedCanopies,
+    border: edgeCanopies,
+  } = forestLayouts[layout];
+  const interior = (burned ? burnedCanopies : canopies)[bucket];
   const groundMesh = (ground ??= buildGround());
   const halfWidth = CLEAR_WIDTHS[bucket] / 2;
   const border = (burned ? [] : edgeCanopies).filter(
@@ -156,8 +174,8 @@ export function getForestModel(
       !!(edges & (1 << edge)) &&
       clearsPad(position[0], position[2], EDGE_RADIUS, halfWidth),
   );
-  return (variant[index] = {
-    key: `terrain:forest:${bucket}:${edges}${appearance === "healthy" ? "" : `:${appearance}`}`,
+  return (appearanceModels[index] = {
+    key: `terrain:forest:${layout}:${bucket}:${edges}${appearance === "healthy" ? "" : `:${appearance}`}`,
     parts: [
       {
         mesh: burned ? tintTerrainMesh(groundMesh, "ash") : groundMesh,
