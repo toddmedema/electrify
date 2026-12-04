@@ -92,6 +92,10 @@ function dispatchState(request, anchor) {
       if (!shaPattern.test(tree)) throw new Error("Invalid repair state tree");
       const commit = await request("POST", "commits", {
         tree,
+        author: {
+          name: "github-actions[bot]",
+          email: "41898282+github-actions[bot]@users.noreply.github.com",
+        },
         parents: [before.tip ?? anchor],
         message:
           commitPrefix +

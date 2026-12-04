@@ -136,14 +136,35 @@ test("bundle guard rejects new LFS payloads even if a later commit removes the p
       [helper, "check-bundle", head, base, candidate],
       { cwd, encoding: "utf8" },
     );
+  const artifact = path.join(cwd, ".git", "candidate.bundle");
+  const save = (candidate) =>
+    spawnSync(
+      process.execPath,
+      [helper, "save-bundle", "27", head, base, candidate, artifact],
+      {
+        cwd,
+        encoding: "utf8",
+      },
+    );
   write("notes.txt", "repair without LFS changes");
   assert.equal(guard(commit("text only")).status, 0);
   git("mv", "known.bin", "moved.bin");
-  assert.equal(guard(commit("reuse an existing LFS payload")).status, 0);
+  const reused = commit("reuse an existing LFS payload");
+  assert.equal(guard(reused).status, 0);
+  const saved = save(reused);
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(
+    git("bundle", "list-heads", artifact),
+    `${reused} refs/electrify-repair/pr-27`,
+  );
+  fs.unlinkSync(artifact);
   write("new.bin", "candidate payload the Git bundle cannot carry");
-  const newPayload = guard(commit("new payload"));
+  const candidate = commit("new payload");
+  const newPayload = guard(candidate);
   assert.equal(newPayload.status, 1);
   assert.match(newPayload.stderr, /introduces Git LFS payloads/);
+  assert.equal(save(candidate).status, 1);
+  assert.equal(fs.existsSync(artifact), false);
   fs.unlinkSync(path.join(cwd, "new.bin"));
   assert.equal(
     guard(commit("remove pointer but retain it in pushed history")).status,

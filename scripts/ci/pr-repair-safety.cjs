@@ -1,5 +1,7 @@
 // Copied from the trusted wake checkout into each sandbox, outside the PR checkout.
 const { spawnSync } = require("node:child_process");
+const { mkdirSync, mkdtempSync, renameSync, rmSync } = require("node:fs");
+const path = require("node:path");
 
 function git(args, options = {}) {
   const result = spawnSync("git", args, {
@@ -103,14 +105,35 @@ function checkBundle(head, base, candidate) {
   }
 }
 
+function saveBundle(pr, head, base, candidate, output) {
+  if (!/^[1-9][0-9]*$/.test(pr)) throw new Error("A PR number is required");
+  // Gate bundle creation itself, before publishing any artifact a future session could use.
+  checkBundle(head, base, candidate);
+  const branch = `refs/electrify-repair/pr-${pr}`;
+  git(["update-ref", branch, candidate]);
+  const destination = path.resolve(output);
+  const directory = path.dirname(destination);
+  mkdirSync(directory, { recursive: true });
+  const workspace = mkdtempSync(path.join(directory, ".pr-bundle-"));
+  try {
+    const bundle = path.join(workspace, "candidate.bundle");
+    git(["bundle", "create", bundle, branch, `^${head}`, `^${base}`]);
+    git(["bundle", "verify", bundle]);
+    renameSync(bundle, destination);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
 function main([action, ...args]) {
   if (action === "push" && args.length === 1) return deliver(args[0], false);
   if (action === "push" && args.length === 2 && args[0] === "--dry-run")
     return deliver(args[1], true);
   if (action === "check-bundle" && args.length === 3)
     return checkBundle(...args);
+  if (action === "save-bundle" && args.length === 5) return saveBundle(...args);
   throw new Error(
-    "Usage: pr-repair-safety.cjs push [--dry-run] BRANCH | check-bundle HEAD BASE CANDIDATE",
+    "Usage: pr-repair-safety.cjs push [--dry-run] BRANCH | check-bundle HEAD BASE CANDIDATE | save-bundle PR HEAD BASE CANDIDATE OUTPUT",
   );
 }
 
