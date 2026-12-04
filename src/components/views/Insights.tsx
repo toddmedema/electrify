@@ -1759,9 +1759,10 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "supplyDemand": {
+          const resultTarget = getTutorialStep(game)?.resultReview?.storyTarget;
           const augustMargin =
-            getTutorialStep(game)?.resultReview?.storyTarget?.layer ===
-            "SUPPLY_DEMAND"
+            resultTarget?.card === "INSIGHTS" &&
+            resultTarget.layer === "SUPPLY_DEMAND"
               ? game.monthlyHistory.find(
                   (month) =>
                     month.year === game.startingYear && month.month === 8,

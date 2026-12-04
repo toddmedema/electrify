@@ -4667,7 +4667,7 @@ $pane_header_height: 48px;
   .tutorialHudHeader {
     grid-row: 2;
     grid-column: 2;
-    justify-self: end;
+    justify-content: flex-end;
   }
   .tutorialHudFooter > .tutorialHudNav {
     grid-column: 3;
@@ -4679,6 +4679,9 @@ $pane_header_height: 48px;
     color: $font_color_faded;
     font-size: var(--font-size-caption);
     font-weight: 400;
+    line-height: 1.2;
+    text-align: end;
+    white-space: normal;
   }
   // A named action (such as "Start final challenge") is too wide to share a row, so it takes
   // the full width. Exit and the step counter step aside instead of adding a row for

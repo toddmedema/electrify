@@ -683,6 +683,17 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(
     page.getByText(/^August recorded · .* minimum reserve$/),
   ).toBeInViewport({ ratio: 1 });
+  if (test.info().project.use.hasTouch) {
+    const [progress, practice, back] = await Promise.all([
+      hud(page)
+        .getByRole("heading", { name: /Chapter 6: Forecasting/ })
+        .boundingBox(),
+      nextButton(page, "Practice").boundingBox(),
+      nextButton(page, "Back").boundingBox(),
+    ]);
+    expect(progress!.x).toBeGreaterThanOrEqual(practice!.x + practice!.width);
+    expect(progress!.x + progress!.width).toBeLessThanOrEqual(back!.x);
+  }
   await expect(nextButton(page, "Continue")).toHaveClass(/MuiButton-contained/);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
