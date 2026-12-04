@@ -632,6 +632,50 @@ it("gives neighboring lake tiles a shared basin and retains the narrower river m
   expect(Math.abs(a - b)).toBeCloseTo(0.29, 6);
 });
 
+it("fills a shared corner where three lake tiles meet and keeps shoreline elsewhere", () => {
+  const key = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
+  for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+    const next = (edge + 1) % HEX_NEIGHBORS.length;
+    const [thirdQ, thirdR] = HEX_NEIGHBORS[next];
+    const center = { q: 0, r: 0 };
+    const neighbor = { q, r };
+    const lake = new Set([center, neighbor, { q: thirdQ, r: thirdR }].map(key));
+    const modelAt = (cell: typeof center) =>
+      getTerrainModel("lake", {
+        adjacentEdges: HEX_NEIGHBORS.reduce(
+          (mask, [dq, dr], side) =>
+            lake.has(key({ q: cell.q + dq, r: cell.r + dr }))
+              ? mask | (1 << side)
+              : mask,
+          0,
+        ),
+      });
+    const across = (edge + 3) % HEX_NEIGHBORS.length;
+    const offset = tilePosition3D(neighbor);
+    const worldPoints = (points: Vec3[], origin: Vec3) =>
+      points
+        .map((point) =>
+          point
+            .map((value, axis) => Math.round((value + origin[axis]) * 1e6))
+            .join(","),
+        )
+        .sort();
+    const shore = edgeWater(modelAt(center), edge);
+    const positions = worldPoints(shore, [0, 0, 0]);
+    expect(positions).toEqual(
+      worldPoints(edgeWater(modelAt(neighbor), across), offset),
+    );
+    expect(positions).toContain(worldPoints([CORNERS[next]], [0, 0, 0])[0]);
+    expect(positions).not.toContain(worldPoints([CORNERS[edge]], [0, 0, 0])[0]);
+  }
+  const openWater = waterTriangles(
+    getTerrainModel("lake", { adjacentEdges: 63 }),
+  );
+  expect(
+    openWater.reduce((sum, triangle) => sum + projectedArea(triangle), 0),
+  ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+});
+
 it("gives isolated lakes distinct shore shapes for each art variant", () => {
   const shapes = [0, 1, 2, 3].map((variant) =>
     waterTriangles(getTerrainModel("lake", { variant })),

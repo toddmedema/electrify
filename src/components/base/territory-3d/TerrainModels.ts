@@ -117,7 +117,7 @@ function substrate(
       b = HEX[(i + 1) % 6];
     const edge = [point(a)];
     if (ports & (1 << i)) {
-      const [left, right] = riverPort(a, b, !!(lakeEdges & (1 << i)));
+      const [left, right] = waterMouth(i, lakeEdges);
       const [bedLeft, bedRight] = riverBed(left, right);
       // The same shelf profile cuts the tile wall below the waterline.
       const [leftRim, leftShelf, leftBed] = riverShelfProfile(left, bedLeft);
@@ -329,6 +329,23 @@ function riverPort(
   return [lerp(a, b, 0.5 - half), lerp(a, b, 0.5 + half)];
 }
 
+/** Carry water all the way to corners enclosed by three lake tiles. Both tiles
+ * sharing an edge see the same third lake at its end. */
+function waterMouth(
+  edge: number,
+  lakeEdges: number,
+): [GroundPoint, GroundPoint] {
+  const a = HEX[edge];
+  const b = HEX[(edge + 1) % HEX.length];
+  const sharedLake = !!(lakeEdges & (1 << edge));
+  const [left, right] = riverPort(a, b, sharedLake);
+  if (!sharedLake) return [left, right];
+  return [
+    lakeEdges & (1 << ((edge + HEX.length - 1) % HEX.length)) ? a : left,
+    lakeEdges & (1 << ((edge + 1) % HEX.length)) ? b : right,
+  ];
+}
+
 function riverBed(a: GroundPoint, b: GroundPoint): [GroundPoint, GroundPoint] {
   return [lerp(a, b, RIVER_BANK_INSET), lerp(b, a, RIVER_BANK_INSET)];
 }
@@ -360,8 +377,8 @@ function riverStrip(
   if (a !== b || c !== d) {
     const [bedA, bedB] = riverBed(a, b);
     const [bedC, bedD] = toBed ?? riverBed(c, d);
-    riverShelf(floor, a, c, bedA, bedC);
-    riverShelf(floor, d, b, bedD, bedB);
+    if (a !== landA || c !== landC) riverShelf(floor, a, c, bedA, bedC);
+    if (b !== landB || d !== landD) riverShelf(floor, d, b, bedD, bedB);
   }
 }
 
@@ -761,15 +778,15 @@ function riverBasin(
     // A mouth whose whole outer edge is in front of the dam is dry shore.
     const frontMouth = damShore && a[1] > DAM_SHORE_Z && b[1] > DAM_SHORE_Z;
     if (ports & (1 << i) && !frontMouth) {
-      const [wa, wb] = riverPort(a, b, !!(lakeEdges & (1 << i)));
+      const [wa, wb] = waterMouth(i, lakeEdges);
       const hold = (p: GroundPoint): GroundPoint =>
         !damShore || p[1] <= DAM_SHORE_Z
           ? p
           : [p[0] * (DAM_SHORE_Z / p[1]), DAM_SHORE_Z];
-      const iwa = hold(lerp(ia, ib, 0.06));
-      const iwb = hold(lerp(ia, ib, 0.94));
       const shoreA = hold(ia);
       const shoreB = hold(ib);
+      const iwa = wa === a ? shoreA : hold(lerp(ia, ib, 0.06));
+      const iwb = wb === b ? shoreB : hold(lerp(ia, ib, 0.94));
       // Ease the arm into the bend while keeping the same approach at the seam.
       let previous: RiverSection = [a, wa, wb, b];
       for (const [distance, taper] of [
@@ -782,8 +799,12 @@ function riverBasin(
         const midWb = hold(lerp(wb, iwb, taper));
         const section: RiverSection = [
           landA,
-          lerp(landA, landB, edgeFraction(midWa, landA, landB)),
-          lerp(landA, landB, edgeFraction(midWb, landA, landB)),
+          wa === a
+            ? landA
+            : lerp(landA, landB, edgeFraction(midWa, landA, landB)),
+          wb === b
+            ? landB
+            : lerp(landA, landB, edgeFraction(midWb, landA, landB)),
           landB,
         ];
         riverStrip(floor, water, previous, section);
