@@ -911,7 +911,10 @@ export default class Compositor extends React.Component<Props, {}> {
           // Bottom left is the MUI default, which on a wide screen leaves the toast hanging
           // off the side of the centered app frame
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          open={ui.snackbar.open && !ui.facilityCompletionPause}
+          open={
+            ui.snackbar.open &&
+            (!ui.facilityCompletionPause || ui.snackbar.overModal)
+          }
           autoHideDuration={ui.snackbar.timeout}
           onClose={(_event, reason) => {
             // A page action can open a new toast during the same click. Its click-away

@@ -59,7 +59,10 @@ const liveClockMiddleware: Middleware = (api) => {
         settings.autoPauseOnFacilityCompletion === false ? action : tick(true),
       );
     const captured = isFastForward(game.speed)
-      ? captureFastForwardBlackouts(advance)
+      ? captureFastForwardBlackouts(
+          advance,
+          continuingGroup && before.ui.fastForwardBlackouts?.ongoing,
+        )
       : undefined;
     const result = captured ? captured.result : advance();
     const after = api.getState() as AppStateType;
@@ -72,16 +75,26 @@ const liveClockMiddleware: Middleware = (api) => {
     }
 
     const previous = after.ui.fastForwardBlackouts;
-    if (captured && after.game.date.minute !== game.date.minute) {
-      const summary = summarizeFastForwardBlackouts(
-        continuingGroup ? previous : undefined,
-        captured.batch,
-      );
+    const settledBatch =
+      captured && after.game.date.minute !== game.date.minute;
+    const summary = settledBatch
+      ? summarizeFastForwardBlackouts(
+          continuingGroup ? previous : undefined,
+          captured.batch,
+        )
+      : undefined;
+    if (settledBatch) {
       // A quiet tick can keep the burst alive, but doesn't open a new notice.
       groupingBlackouts = !!summary && isFastForward(after.game.speed);
-      if (summary && summary !== previous)
-        api.dispatch(showFastForwardBlackouts(summary));
-    } else if (previous?.ongoing && game.blackout && !after.game.blackout) {
+    }
+    if (summary && summary !== previous) {
+      api.dispatch(showFastForwardBlackouts(summary));
+    } else if (
+      !summary &&
+      previous?.ongoing &&
+      game.blackout &&
+      !after.game.blackout
+    ) {
       api.dispatch(showFastForwardBlackouts({ ...previous, ongoing: false }));
     }
 

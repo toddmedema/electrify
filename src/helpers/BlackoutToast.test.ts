@@ -75,3 +75,29 @@ it("reports an outage already underway when fast-forward starts and honors dismi
     ongoing: true,
   });
 });
+
+it("leaves a recovery-only first batch to the original blackout notification", () => {
+  const captureRecovery = (ongoing: boolean) =>
+    captureFastForwardBlackouts(
+      () => observeFastForwardBlackout(0, true),
+      ongoing,
+    );
+  const firstBatch = captureRecovery(false);
+  expect(firstBatch.result).toBe(false);
+  expect(
+    summarizeFastForwardBlackouts(undefined, firstBatch.batch),
+  ).toBeUndefined();
+
+  const previous = {
+    count: 1,
+    firstShortfallW: 31e6,
+    peakShortfallW: 45e6,
+    ongoing: true,
+  };
+  const laterBatch = captureRecovery(true);
+  expect(laterBatch.result).toBe(true);
+  expect(summarizeFastForwardBlackouts(previous, laterBatch.batch)).toEqual({
+    ...previous,
+    ongoing: false,
+  });
+});

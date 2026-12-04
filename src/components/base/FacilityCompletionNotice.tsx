@@ -31,18 +31,20 @@ export default function FacilityCompletionNotice() {
     !game.multiplayer &&
     game.speed === "PAUSED" &&
     game.date.minute === notice.minute;
+  const facilities =
+    active && game
+      ? notice.facilityIds.flatMap((id) => {
+          const facility = game.facilities.find((entry) => entry.id === id);
+          return facility ? [facility] : [];
+        })
+      : [];
+  const hasFacilities = facilities.length > 0;
 
   React.useEffect(() => {
-    if (notice && !active) dispatch(dismissFacilityCompletionPause());
-  }, [active, dispatch, notice]);
+    if (notice && !hasFacilities) dispatch(dismissFacilityCompletionPause());
+  }, [hasFacilities, dispatch, notice]);
 
-  if (!active || !game || covered) return null;
-
-  const facilities = notice.facilityIds.flatMap((id) => {
-    const facility = game.facilities.find((entry) => entry.id === id);
-    return facility ? [facility] : [];
-  });
-  if (!facilities.length) return null;
+  if (!active || !game || !hasFacilities || covered) return null;
 
   return (
     <Snackbar
@@ -67,6 +69,11 @@ export default function FacilityCompletionNotice() {
             Construction complete
           </Typography>
           <Typography variant="body2" color="text.secondary">
+            {facilities.length > 1 ? (
+              `${facilities.length} facilities · `
+            ) : (
+              <span className="srOnly">{facilities[0].name} · </span>
+            )}
             Clock paused
           </Typography>
         </Box>

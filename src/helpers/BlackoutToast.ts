@@ -32,9 +32,12 @@ interface BlackoutBatch {
 // The live store captures a batch before month rollover can replace its settled frames.
 let liveBatch: BlackoutBatch | undefined;
 
-export function captureFastForwardBlackouts<T>(advance: () => T) {
+export function captureFastForwardBlackouts<T>(
+  advance: () => T,
+  ongoing = false,
+) {
   const previous = liveBatch;
-  const batch: BlackoutBatch = { count: 0, peakShortfallW: 0, ongoing: false };
+  const batch: BlackoutBatch = { count: 0, peakShortfallW: 0, ongoing };
   liveBatch = batch;
   try {
     return { result: advance(), batch };
@@ -43,12 +46,13 @@ export function captureFastForwardBlackouts<T>(advance: () => T) {
   }
 }
 
-/** Returns whether this tick belongs to a live fast-forward batch. */
+/** Returns whether the grouped notice handles this tick's shortage or recovery. */
 export function observeFastForwardBlackout(
   shortfallW: number,
   wasInBlackout: boolean,
 ) {
   if (!liveBatch) return false;
+  const capturedOutage = liveBatch.ongoing;
   liveBatch.ongoing = shortfallW > 0;
   if (shortfallW > 0) {
     if (liveBatch.firstShortfallW === undefined) {
@@ -58,7 +62,7 @@ export function observeFastForwardBlackout(
     if (!wasInBlackout) liveBatch.count++;
     liveBatch.peakShortfallW = Math.max(liveBatch.peakShortfallW, shortfallW);
   }
-  return true;
+  return liveBatch.ongoing || capturedOutage;
 }
 
 export function summarizeFastForwardBlackouts(
