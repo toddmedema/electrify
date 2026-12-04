@@ -159,16 +159,16 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   ).toBeVisible();
   await page.getByRole("button", { name: "pause", exact: true }).click();
   await expect(summary).toBeVisible();
-  for (const name of ["Map layers", "Rapid connection mode"]) {
-    const control = page.getByRole("button", { name, exact: true });
-    await control.click({ trial: true });
-  }
   await reviewScreenshot(summary, {
     path: info.outputPath("fast-forward-blackouts.png"),
   });
   await reviewScreenshot(page, {
     path: info.outputPath("fast-forward-blackouts-map.png"),
   });
+  for (const name of ["Map layers", "Rapid connection mode"]) {
+    const control = page.getByRole("button", { name, exact: true });
+    await control.click({ trial: true });
+  }
 
   await summary
     .getByRole("button", { name: "View events", exact: true })
