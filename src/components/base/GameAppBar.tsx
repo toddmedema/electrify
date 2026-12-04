@@ -18,7 +18,12 @@ import {
   SIDE_LAYOUT_MEDIA,
   SIDE_LAYOUT_MIN_WIDTH,
 } from "../../Globals";
-import { getNextTutorial, getScenario, TUTORIALS } from "../../data/Scenarios";
+import {
+  getNextTutorial,
+  getScenario,
+  getTutorialStep,
+  TUTORIALS,
+} from "../../data/Scenarios";
 import {
   confirmTutorialChapterRestart,
   confirmTutorialChapterSkip,
@@ -289,7 +294,11 @@ export function GameAppBar(props: Props) {
     ? workspace.effectiveWidth >= SIDE_LAYOUT_MIN_WIDTH ||
       !!window.electrifyCouch
     : wideSpeedControls;
-  const speedDisabled = !!(multiplayer?.ending || props.tutorialReviewing);
+  const speedDisabled = !!(
+    multiplayer?.ending ||
+    props.tutorialReviewing ||
+    getTutorialStep(game)?.resultReview
+  );
   const speedOptions = React.useMemo(
     () =>
       buildSpeedOptions({

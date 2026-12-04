@@ -16,6 +16,7 @@ import TutorialPrompt, {
 } from "../components/base/TutorialPrompt";
 import StorageChargingPrompt from "../components/base/StorageChargingPrompt";
 import TutorialSolarDispatchPrompt from "../components/base/TutorialSolarDispatchPrompt";
+import TutorialResultPrompt from "../components/base/TutorialResultPrompt";
 import {
   AppStateType,
   GameType,
@@ -35,6 +36,8 @@ import {
   isForecastingProject,
 } from "./TutorialConstruction";
 import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
+
+export const FINANCES_TUTORIAL_ID = 4;
 
 const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
@@ -620,7 +623,7 @@ export const SCENARIOS: ScenarioType[] = [
     ],
   },
   {
-    id: 4,
+    id: FINANCES_TUTORIAL_ID,
     name: "Mission 4: Finances",
     icon: "tutorial-finances",
     summary: "Read the books",
@@ -709,10 +712,12 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "INSIGHTS",
         target: '[aria-label="Monthly profit comparison"]',
+        resultReview: {
+          name: "INSIGHTS",
+          storyTarget: { card: "INSIGHTS", layer: "FINANCES" },
+        },
         action: "Review the closed month",
-        content: (
-          <TutorialPrompt text="Your last closed month made a profit, so the clock is paused. The new forecast estimates the next month. Compare the two results, then select Next." />
-        ),
+        content: <TutorialResultPrompt lesson="finances" />,
       },
     ],
   },
@@ -911,6 +916,15 @@ export const SCENARIOS: ScenarioType[] = [
         content: (
           <TutorialPrompt text="Events records openings and blackouts. Select your construction entry to find your new plant on the map." />
         ),
+      },
+      {
+        target: "#chartForecastSupplyDemand",
+        resultReview: {
+          name: "INSIGHTS",
+          storyTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
+        },
+        action: "Review the August result",
+        content: <TutorialResultPrompt lesson="forecasting" />,
       },
     ],
   },

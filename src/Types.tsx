@@ -854,6 +854,8 @@ export interface TutorialStepType {
   // isn't repeated when stepping backwards, since nothing would undo it - navigation
   // belongs in `card`, which works in both directions
   onNext?: () => Action;
+  /** A final reading step that keeps the completed evidence on screen before continuing. */
+  resultReview?: NavigateActionType;
   /** Hold a completed live demonstration at its result for the next step. */
   pauseOnAdvance?: boolean;
   /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
@@ -979,6 +981,7 @@ export interface TutorialStepChangeType {
   tutorialSteps: TutorialStepType[] | undefined;
   scenarioId: number;
   currentCard: CardNameType;
+  practice?: boolean;
 }
 
 export type ScenarioThemeType =
@@ -1787,6 +1790,10 @@ export interface GameType {
   tutorialCampaign?: true;
   /** Earliest purchase ID earned in the current chapter of a carried grid. */
   tutorialChapterFirstFacilityId?: number;
+  /** The first month’s profit forecast at the starting rate in the Finances tutorial. */
+  tutorialFinanceOpeningProfit?: number;
+  /** First live delivery from a newly purchased generator in the Forecasting tutorial. */
+  tutorialForecastFirstSupply?: { facilityName: string; minute: number };
   tutorialIntertieStress?: {
     active: boolean;
     startsMinute: number;

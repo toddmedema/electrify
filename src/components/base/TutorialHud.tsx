@@ -15,6 +15,8 @@ export interface TutorialHudProps {
   onBack: () => void;
   onExit: () => void;
   onNext: () => void;
+  onPractice?: () => void;
+  onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
   step: TutorialStepType;
@@ -319,6 +321,8 @@ export default function TutorialHud({
   onBack,
   onExit,
   onNext,
+  onPractice,
+  onInspectResult,
   onAutoAdvance,
   step,
   stepIndex,
@@ -355,7 +359,9 @@ export default function TutorialHud({
     return () => window.clearTimeout(timer);
   }, [step, stepIndex, requiresNext, reviewing]);
   const showBarSweep = requiresNext && desktop && attentionReady;
-  const nextLabel = reviewNextLabel ?? step.nextLabel ?? "Next";
+  const nextLabel =
+    reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
+  const showActionIcons = desktop || !onPractice;
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
@@ -593,13 +599,25 @@ export default function TutorialHud({
               {cue && <AppIcon glyph={cue} fontSize="small" aria-hidden />}
               <span>{action}</span>
             </p>
+            {onInspectResult && (
+              <Button
+                size="small"
+                sx={{
+                  minHeight: 40,
+                  "@media (pointer: coarse)": { minHeight: 44 },
+                }}
+                onClick={onInspectResult}
+              >
+                Show results
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       <div className="tutorialHudFooter">
-        <Button color="primary" size="small" onClick={onExit}>
-          Exit
+        <Button color="primary" size="small" onClick={onPractice ?? onExit}>
+          {onPractice ? "Practice" : "Exit"}
         </Button>
         <span className="tutorialHudFooterSpacer" />
         {canGoBack && (
@@ -608,7 +626,9 @@ export default function TutorialHud({
             color="primary"
             size="small"
             variant="outlined"
-            startIcon={<AppIcon glyph={ArrowLeftIcon} />}
+            startIcon={
+              showActionIcons ? <AppIcon glyph={ArrowLeftIcon} /> : undefined
+            }
             onClick={onBack}
           >
             Back
@@ -622,7 +642,7 @@ export default function TutorialHud({
             size="small"
             variant={requiresNext ? "contained" : "text"}
             endIcon={
-              requiresNext ? (
+              requiresNext && showActionIcons ? (
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : undefined
             }

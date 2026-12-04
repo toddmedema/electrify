@@ -246,6 +246,7 @@ import {
   PayloadAction,
 } from "@reduxjs/toolkit";
 import {
+  deriveExpandedSummary,
   getDateFromMinute,
   getMonthYearFromMinute,
   getTimeFromTimeline,
@@ -423,7 +424,12 @@ import {
 } from "../helpers/Commitment";
 import { getViableLocationsRemaining } from "../data/FacilitySites";
 import {
+  FORECASTING_TUTORIAL_ID,
+  isForecastingProject,
+} from "../data/TutorialConstruction";
+import {
   CUSTOM_SCENARIO_ID,
+  FINANCES_TUTORIAL_ID,
   getNextTutorial,
   getScenario,
   getTutorialStep,
@@ -2244,6 +2250,11 @@ export const gameSlice = createSlice({
         );
       }
       state.timeline = reforecastSupply(state);
+      if (state.scenarioId === FINANCES_TUTORIAL_ID && !state.customScenario) {
+        state.tutorialFinanceOpeningProfit = deriveExpandedSummary(
+          summarizeTimeline(state.timeline, state.startingYear),
+        ).profit;
+      }
       resolveAutomaticScenarioChoices(state);
       if (pendingScenarioChoice(state)) setForegroundSpeed(state, "PAUSED");
       // Establish the comparison before time moves. A fleet that was already dearer on day one
@@ -2422,6 +2433,8 @@ export const gameSlice = createSlice({
       applyCancelRetrofit(state, action.payload);
     },
     setSpeed: (state, action: PayloadAction<SpeedType>) => {
+      if (action.payload !== "PAUSED" && getTutorialStep(state)?.resultReview)
+        return;
       if (
         state.tutorialIntertieStress?.active &&
         getTutorialStep(state)?.phase !== "INTERTIE_STRESS_SUPPLY" &&
@@ -7608,6 +7621,18 @@ function* supplyFacilitiesFinancesPhases(
         // down, and those watts are deliberately left out of the company's supply, so
         // crediting them here would book revenue nobody was paid for. Its potential keeps
         // accruing though -- being switched off is exactly what a capacity factor is for
+        if (
+          state.scenarioId === FORECASTING_TUTORIAL_ID &&
+          !state.customScenario &&
+          !state.tutorialForecastFirstSupply &&
+          generatedWh > 0 &&
+          isForecastingProject(g)
+        ) {
+          state.tutorialForecastFirstSupply = {
+            facilityName: g.name,
+            minute: now.minute,
+          };
+        }
         g.lifetimeWh += generatedWh;
         g.lifetimePotentialWh += (g.peakW / ticksPerHour) * GAME_TO_REAL_YEARS;
         g.lifetimeRevenue += deliveredW * revenuePerSuppliedW;

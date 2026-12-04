@@ -13,7 +13,12 @@ import gameReducer, {
   tickState,
   togglePauseFacility,
 } from "../reducers/Game";
-import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  deriveExpandedSummary,
+  getTimeFromTimeline,
+  MINUTES_PER_MONTH,
+} from "../helpers/DateTime";
+import { parseSave, serializeSave } from "../SaveGame";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
 import { nextFacilityId } from "../helpers/FacilityIds";
@@ -383,6 +388,41 @@ describe("authored tutorial capstones", () => {
     expect(tickUntil(sustainable, objective.success, 120)).toBe(true);
     expect(tickUntil(lossMaking, objective.failure!, 120)).toBe(true);
     expect(objective.success(appState(lossMaking))).toBe(false);
+  });
+
+  it("retains the Finances opening forecast alongside the profitable closed month", () => {
+    const game = createGame({ scenarioId: 4, dollarsPerkWh: 0.06 });
+    const opening = game.tutorialFinanceOpeningProfit;
+    expect(opening).toBeLessThan(0);
+    expect(tickUntil(game, capstone(4).success, 120)).toBe(true);
+    expect(
+      deriveExpandedSummary(game.monthlyHistory[0]).profit,
+    ).toBeGreaterThan(0);
+    expect(game.tutorialFinanceOpeningProfit).toBe(opening);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialFinanceOpeningProfit,
+    ).toBe(opening);
+  });
+
+  it("records only the first settled generation from a new Forecasting plant", () => {
+    const game = createGame({
+      scenarioId: 5,
+      initialBuild: { name: "Oil", peakW: 70000000, financed: false },
+    });
+    expect(game.tutorialForecastFirstSupply).toBeUndefined();
+    expect(
+      tickUntil(game, ({ game }) => !!game.tutorialForecastFirstSupply, 800),
+    ).toBe(true);
+    const oil = game.facilities.find(({ fuel }) => fuel === "Oil")!;
+    const firstSupply = game.tutorialForecastFirstSupply;
+    expect(firstSupply?.facilityName).toBe("Oil");
+    expect(firstSupply?.minute).toBeGreaterThanOrEqual(oil.minuteOperational!);
+    expect(oil.lifetimeWh).toBeGreaterThan(0);
+    expect(tickUntil(game, capstone(5).success, 800)).toBe(true);
+    expect(game.tutorialForecastFirstSupply).toEqual(firstSupply);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialForecastFirstSupply,
+    ).toEqual(firstSupply);
   });
 
   it("rewards profitable customer growth and explains why different rates fail", () => {

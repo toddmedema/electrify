@@ -415,16 +415,30 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Finish the month with a profit");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Review the closed month", 35000);
+  await expect(hud(page)).toContainText("The opening forecast for");
+  await expect(hud(page)).toContainText("closed with");
   await expect(
-    page.getByRole("button", { name: "pause", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("dialog", { name: /Mission complete!/ }),
+  ).toHaveCount(0);
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await expect(pause).toBeDisabled();
   await expect(
     comparison
       .getByRole("row", { name: /^Last closed/ })
       .getByRole("cell")
       .last(),
   ).toHaveText(/^\$[0-9]/);
-  await next(page);
+  await next(page, "Back");
+  await goal(page, "Finish the month with a profit");
+  await next(page, "Resume");
+  await goal(page, "Review the closed month");
+  await expect(comparison).toBeVisible();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(hud(page), {
+    path: test.info().outputPath("tutorial-closed-month.png"),
+  });
+  await next(page, "Continue");
   await complete(page);
 });
 
@@ -601,14 +615,31 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(opening).toHaveClass(/tutorialTarget/);
   await expect(nextButton(page)).toHaveCount(0);
   await opening.click();
-  await complete(page);
-  expect(
-    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
-  ).toBe('["BLACKOUTS"]');
-  await page.getByRole("button", { name: /^(Practice|Keep playing)$/ }).click();
+  await goal(page, "Review the August result");
+  await expect(hud(page)).toContainText("Oil first supplied power in");
   await expect(
     page.getByRole("dialog", { name: "Oil", exact: true }),
   ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
+  ).toBe('["BLACKOUTS"]');
+  await next(page, "Show results");
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(hud(page), {
+    path: test.info().outputPath("tutorial-august-result.png"),
+  });
+  await next(page, "Practice");
+  await expect(hud(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: /Mission complete!/ }),
+  ).toHaveCount(0);
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "slow speed", exact: true }),
+  ).toBeEnabled();
 });
 
 async function signValleyAgreement(page: Page) {

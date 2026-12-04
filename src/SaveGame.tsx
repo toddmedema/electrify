@@ -80,7 +80,8 @@ import {
   intertiesEnabledForScenario,
   corridorsForLocation,
 } from "./data/AdjacentMarkets";
-import { getScenario } from "./data/Scenarios";
+import { FINANCES_TUTORIAL_ID, getScenario } from "./data/Scenarios";
+import { FORECASTING_TUTORIAL_ID } from "./data/TutorialConstruction";
 import { pow } from "./helpers/Pow";
 import { log } from "./helpers/Libm";
 
@@ -823,6 +824,28 @@ export function parseSave(
     (game.tutorialCampaign !== true ||
       !Number.isSafeInteger(firstChapterFacility) ||
       firstChapterFacility < 1)
+  )
+    return null;
+  if (
+    game.tutorialFinanceOpeningProfit !== undefined &&
+    (game.scenarioId !== FINANCES_TUTORIAL_ID ||
+      game.customScenario ||
+      typeof game.tutorialFinanceOpeningProfit !== "number" ||
+      !Number.isFinite(game.tutorialFinanceOpeningProfit))
+  )
+    return null;
+  const firstSupply = game.tutorialForecastFirstSupply;
+  if (
+    firstSupply !== undefined &&
+    (game.scenarioId !== FORECASTING_TUTORIAL_ID ||
+      game.customScenario ||
+      typeof firstSupply !== "object" ||
+      firstSupply === null ||
+      typeof firstSupply.facilityName !== "string" ||
+      !firstSupply.facilityName.length ||
+      !Number.isSafeInteger(firstSupply.minute) ||
+      firstSupply.minute < 0 ||
+      firstSupply.minute > game.date.minute)
   )
     return null;
   if (!validSavedCustomScenario(game.customScenario)) return null;

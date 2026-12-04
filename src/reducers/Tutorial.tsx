@@ -101,12 +101,15 @@ export const reviewTutorialStep =
     if (!resuming) {
       dispatch(uiDelta({ tutorialReview: { step, returnCard, returnSpeed } }));
     }
+    const reviewDestination = steps[step]?.resultReview;
     const destination = resuming
-      ? returnCard
-      : (steps[step].card ?? "FACILITIES");
+      ? reviewDestination?.name === returnCard
+        ? reviewDestination
+        : returnCard
+      : (reviewDestination ?? steps[step].card ?? "FACILITIES");
     const target =
       typeof destination === "string" ? { name: destination } : destination;
-    if (target.name !== card.name) {
+    if (target.name !== card.name || target.storyTarget) {
       dispatch(
         navigate({
           ...target,
@@ -167,6 +170,7 @@ export function changeTutorialStep(
     tutorialSteps,
     scenarioId,
     currentCard,
+    practice,
   }: TutorialStepChangeType,
 ): void {
   const steps = tutorialSteps || [];
@@ -186,8 +190,8 @@ export function changeTutorialStep(
   if (destination) {
     const name =
       typeof destination === "string" ? destination : destination.name;
-    if (name !== currentCard) {
-      dispatch(navigate(destination));
+    if (name !== currentCard || entering?.resultReview) {
+      dispatch(navigate(entering?.resultReview ?? destination));
     }
   }
 
@@ -225,6 +229,7 @@ export function changeTutorialStep(
   recordScenarioPlayed(scenarioId);
   const scenario = getScenario(scenarioId);
   dispatch({ type: "game/completeTutorial" });
+  if (practice && leaving?.resultReview) return;
   const campaign = isActiveTutorialCampaign();
   const nextTutorial = getNextTutorial(scenarioId);
   const completion = tutorialCompleteDialog({

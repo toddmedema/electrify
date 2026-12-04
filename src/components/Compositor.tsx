@@ -477,13 +477,14 @@ export default class Compositor extends React.Component<Props, {}> {
     clearTimeout(this.snackbarDismissTimeout);
   }
 
-  public moveTutorial = (toStep: number) => {
+  public moveTutorial = (toStep: number, practice?: boolean) => {
     this.props.onTutorialStep({
       fromStep: this.props.tutorialStep,
       toStep,
       tutorialSteps: this.props.tutorialSteps,
       scenarioId: this.props.scenarioId,
       currentCard: this.props.card.name,
+      practice,
     });
   };
 
@@ -659,6 +660,9 @@ export default class Compositor extends React.Component<Props, {}> {
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
     const shownStepIndex = ui.tutorialReview?.step ?? tutorialStep;
     const shownTutorialStep = tutorialSteps?.[shownStepIndex];
+    const resultReview = ui.tutorialReview
+      ? undefined
+      : shownTutorialStep?.resultReview;
 
     // Keep shared panes mounted when their navigation changes, so the pinned fleet stays visible.
     // A quick retry may start before the previous loading view finishes exiting.
@@ -766,6 +770,16 @@ export default class Compositor extends React.Component<Props, {}> {
                 ui.tutorialReview
                   ? this.props.onTutorialReview(shownStepIndex + 1)
                   : this.moveTutorial(tutorialStep + 1)
+              }
+              onPractice={
+                resultReview
+                  ? () => this.moveTutorial(tutorialStep + 1, true)
+                  : undefined
+              }
+              onInspectResult={
+                resultReview && resultReview.name !== this.props.card.name
+                  ? () => store.dispatch(navigate(resultReview))
+                  : undefined
               }
               onExit={() => this.props.onTutorialEnd(tutorialSteps)}
             />
