@@ -166,17 +166,21 @@ async function installGoogleProof(page: Page, name: string, uid: string) {
   return token;
 }
 
-async function installSteamBridge(
-  page: Page,
-  steamEdition: boolean,
-  name = "Steam Engineer",
-) {
+async function stubSteamReleaseCheck(page: Page) {
   await page.route("https://electrifygame.com/package.json", (route) =>
     route.fulfill({
       status: 404,
       headers: { "Access-Control-Allow-Origin": "*" },
     }),
   );
+}
+
+async function installSteamBridge(
+  page: Page,
+  steamEdition: boolean,
+  name = "Steam Engineer",
+) {
+  await stubSteamReleaseCheck(page);
   await page.addInitScript(
     ({ steamEdition, name }) => {
       const display = {
@@ -1222,6 +1226,7 @@ export function crossplayFixture() {
         );
         if (options.installBridge !== false)
           await installSteamBridge(page, true, name);
+        else await stubSteamReleaseCheck(page);
       } else {
         const token = await installGoogleProof(page, name, externalId);
         acceptedGoogleProofs.set(token, externalId);
