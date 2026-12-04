@@ -54,7 +54,6 @@ import {
   UnitSystemType,
 } from "../../Types";
 import { MONTH_NAMES, PRICED_FUELS } from "../../Constants";
-import { getTutorialStep } from "../../data/Scenarios";
 import {
   deriveExpandedSummary,
   EMPTY_HISTORY,
@@ -339,6 +338,7 @@ export interface StateProps {
   selectedFacilityId: number | null;
   facilityDragActive: boolean;
   focusLayer?: InsightLayerId;
+  showRecordedAugust?: boolean;
   upcomingEvents?: UpcomingStoryEventType[];
 }
 
@@ -1759,15 +1759,12 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "supplyDemand": {
-          const resultTarget = getTutorialStep(game)?.resultReview?.storyTarget;
-          const augustMargin =
-            resultTarget?.card === "INSIGHTS" &&
-            resultTarget.layer === "SUPPLY_DEMAND"
-              ? game.monthlyHistory.find(
-                  (month) =>
-                    month.year === game.startingYear && month.month === 8,
-                )?.minimumSupplyMarginW
-              : undefined;
+          const augustMargin = this.props.showRecordedAugust
+            ? game.monthlyHistory.find(
+                (month) =>
+                  month.year === game.startingYear && month.month === 8,
+              )?.minimumSupplyMarginW
+            : undefined;
           // Beyond two years the chart aggregates to monthly ranges, whose shortfall markers
           // are derived from those ranges rather than from the hourly blackout spans. The
           // legend follows the markers that reach into the viewport, not the hourly shortfall

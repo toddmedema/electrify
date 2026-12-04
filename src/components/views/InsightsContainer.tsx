@@ -1,4 +1,5 @@
 import { delta as uiDelta } from "../../reducers/UI";
+import { selectPresentedTutorialStep } from "../../reducers/Tutorial";
 import { connectToStore } from "../base/ConnectToStore";
 import type { AppDispatch } from "../../Store";
 import { AppStateType } from "../../Types";
@@ -16,21 +17,27 @@ const STORY_INSIGHT_LAYERS: Record<string, InsightLayerId> = {
   FUEL_PRICES: "fuelPrices",
 };
 
-const mapStateToProps = (state: AppStateType): StateProps => ({
-  evidenceRequest: state.ui.evidenceRequest,
-  savedViewport: state.ui.insightsViewport,
-  evidenceRunId: state.ui.evidenceRunId,
-  activeCard: state.card.name,
-  game: state.game,
-  live: true,
-  selectedFacilityId: state.ui.selectedFacilityId,
-  facilityDragActive: state.ui.facilityDragActive,
-  upcomingEvents: selectUpcomingStoryEvents(state),
-  focusLayer:
-    state.card.storyTarget?.card === "INSIGHTS" && state.card.storyTarget.layer
-      ? STORY_INSIGHT_LAYERS[state.card.storyTarget.layer]
-      : undefined,
-});
+const mapStateToProps = (state: AppStateType): StateProps => {
+  const result = selectPresentedTutorialStep(state)?.resultReview?.storyTarget;
+  return {
+    evidenceRequest: state.ui.evidenceRequest,
+    savedViewport: state.ui.insightsViewport,
+    evidenceRunId: state.ui.evidenceRunId,
+    activeCard: state.card.name,
+    game: state.game,
+    live: true,
+    selectedFacilityId: state.ui.selectedFacilityId,
+    facilityDragActive: state.ui.facilityDragActive,
+    upcomingEvents: selectUpcomingStoryEvents(state),
+    showRecordedAugust:
+      result?.card === "INSIGHTS" && result.layer === "SUPPLY_DEMAND",
+    focusLayer:
+      state.card.storyTarget?.card === "INSIGHTS" &&
+      state.card.storyTarget.layer
+        ? STORY_INSIGHT_LAYERS[state.card.storyTarget.layer]
+        : undefined,
+  };
+};
 
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => ({
   onViewportChange: (saved) => dispatch(uiDelta({ insightsViewport: saved })),
