@@ -976,7 +976,10 @@ function validAgreementAccounts(game: GameType): boolean {
             (value) =>
               typeof value === "number" && Number.isFinite(value) && value >= 0,
           ) ||
-          row.usefulValue! > row.availableValue! + 1e-5
+          row.usefulValue! > row.availableValue! + 1e-5 ||
+          (source.direction === "sell" &&
+            (row.availableMWh !== row.usefulMWh ||
+              row.availableValue !== row.usefulValue))
         )
           return false;
         const closed =

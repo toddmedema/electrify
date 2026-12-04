@@ -1128,8 +1128,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <GameNavigationLabel destination="AGREEMENTS">
             Trade
           </GameNavigationLabel>{" "}
-          to see active trades and review offers to buy or sell power. In co-op
-          on the map, set buying and selling under <strong>Co-op trade</strong>.
+          to see <strong>Active</strong> trades and review{" "}
+          <strong>Offers</strong>. Across the Valley has offers to buy power or
+          sell surplus. In co-op on the map, set buying and selling under{" "}
+          <strong>Co-op trade</strong>.
         </p>
         <p>
           In <strong>Fleet</strong>, Trade shows current imports and exports and
@@ -1150,7 +1152,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           and dates for buying or selling through that connection. Contracted
           supply serves your customers before market purchases. Sales earn money
           on surplus power you deliver after serving customers and charging
-          storage.
+          storage. The sale price follows inflation after signing.
         </p>
         <p>
           Acquiring another utility can bring its supply trades with their
@@ -1173,8 +1175,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <EntryLink to={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}>storage</EntryLink>
           . <strong>All profitable</strong> can also raise output from running
           plants when the sale price covers the extra fuel, operating and carbon
-          costs. Choose <strong>None</strong> to stop exports. Exports you could
-          redirect count toward your{" "}
+          costs. Choose <strong>None</strong> to stop spot exports. Exports you
+          could redirect count toward your{" "}
           <EntryLink to={MANUAL_ENTRY.RESERVE_CAPACITY}>reserve</EntryLink>.
         </p>
         <p>
