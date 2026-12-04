@@ -229,10 +229,16 @@ test("Now responds to speed changes and stops at Pause after inspection", async 
   await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
   expect(interpolates((await sample(page)).samples)).toBe(true);
   await expect(chart.locator(".chartTooltip")).toBeHidden();
-  await appbar.getByRole("button", { name: "pause", exact: true }).click();
+  const pause = appbar.getByRole("button", { name: "pause", exact: true });
+  await pause.click();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  const clock = appbar.locator("[data-game-minute]");
+  const minute = await clock.getAttribute("data-game-minute");
+  expect(minute).toMatch(/^\d+$/);
   const paused = await sample(page);
   expect(paused.samples).toHaveLength(0);
   expect(paused.boundaryMoved).toBe(false);
+  await expect(clock).toHaveAttribute("data-game-minute", minute!);
 });
 
 test("reduced motion can change during 1x play without leaving interpolation active", async ({
