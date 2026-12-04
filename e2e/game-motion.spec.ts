@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 import { openPane, openBuild, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { buildTutorialProject } from "./tutorial-fixture";
 
 for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
@@ -20,15 +21,8 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
-    await openBuild(page);
-    await page
-      .getByRole("button", { name: /^Review purchase of / })
-      .first()
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Pay cash" })
-      .click();
+    await buildTutorialProject(page, "Solar");
+    await openFleet(page);
     await expect(page.locator("html")).toHaveAttribute(
       "data-motion-seen",
       /facilityArrival/,
