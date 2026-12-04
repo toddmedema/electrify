@@ -472,9 +472,9 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   );
   expect(screen.getByLabelText("Finance details evidence")).toBeInTheDocument();
   const table = within(screen.getByRole("table"));
-  expect(table.getByRole("cell", { name: "Revenue" })).toBeVisible();
-  expect(table.queryByRole("cell", { name: "Demand" })).toBeNull();
-  expect(table.queryByRole("cell", { name: "Customers" })).toBeNull();
+  expect(table.getByRole("rowheader", { name: "Revenue" })).toBeVisible();
+  expect(table.queryByRole("rowheader", { name: "Demand" })).toBeNull();
+  expect(table.queryByRole("rowheader", { name: "Customers" })).toBeNull();
   expect(props.onEvidenceReady).toHaveBeenCalledWith(
     request,
     screen.getByLabelText("Finance details evidence"),

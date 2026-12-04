@@ -218,7 +218,7 @@ export const INSIGHT_LAYERS: readonly InsightLayerDefinition[] = [
   { id: "water", label: "Water", group: "Environment", availability: "hydro" },
 ] as const;
 
-/** Layers that are a table of figures, not a plot: no expand control and no help button. */
+/** Ledger and other table-led layers own their controls inside the layer. */
 const TABLE_LAYERS = ["financeDetails"] as const;
 export type ChartLayerId = Exclude<
   InsightLayerId,
