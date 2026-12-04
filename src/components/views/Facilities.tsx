@@ -4,17 +4,10 @@ import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
 import {
-  INHERITED_CONNECTIONS,
-  inheritedConnection,
-  utilityOwnedAt,
-} from "../../helpers/PowerAgreements";
-import { UtilityId } from "../../Types";
-import {
   hasTerritoryNetwork,
   facilityTerritoryId,
 } from "../../helpers/Territories";
 import { territoryName } from "../base/TerritoryBuildDestination";
-import { getTerritoryDefinition } from "../../data/Territories";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -1482,22 +1475,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     />
                   </section>
                 )}
-                {territoryNetwork &&
-                  (Object.keys(INHERITED_CONNECTIONS) as UtilityId[])
-                    .filter((id) => utilityOwnedAt(game, id, game.date.minute))
-                    .map((id, index, portfolio) => (
-                      <section key={id} className="powerAgreementPortfolio">
-                        {portfolio.length > 1 && (
-                          <Typography component="h3" variant="subtitle2">
-                            {getTerritoryDefinition(id)?.name}
-                          </Typography>
-                        )}
-                        <PowerAgreements
-                          game={game}
-                          line={inheritedConnection(id, index + 1)}
-                        />
-                      </section>
-                    ))}
+                {territoryNetwork && <PowerAgreements game={game} />}
               </div>
             </div>
           )}

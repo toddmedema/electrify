@@ -691,6 +691,7 @@ export function agreementSupplyOffers(
     return agreementTermsAt(game, utilityId, agreementMinute)
       .filter(
         (source) =>
+          source.direction === "buy" &&
           source.id !== excludedAgreementId &&
           agreementMinute >= source.startMinute &&
           agreementMinute < source.endMinute &&

@@ -651,6 +651,7 @@ function checkTrade(
 ) {
   const importedW = now.importedW || 0;
   const exportedW = now.exportedW || 0;
+  const agreementExportedW = now.agreementExportedW ?? 0;
   const capacityW = now.transmissionCapacityW || 0;
   const entitlementW = now.entitlementImportedW ?? 0;
   const entitlementCapacityW = now.entitlementImportCapacityW ?? 0;
@@ -702,7 +703,7 @@ function checkTrade(
         Math.min(
           definition.sourceInterfaceW,
           connectionAgreements(state, definition.id, now.minute)
-            .filter((source) => source.active)
+            .filter((source) => source.active && source.direction === "buy")
             .reduce(
               (rights, source) =>
                 rights + source.nominalW * source.deliverability,
@@ -719,11 +720,14 @@ function checkTrade(
       );
   }
   // Agreements are bounded by supplier rights above; only additional exchange uses wire capacity.
-  if (externalImportW + exportedW > capacityW * (1 + RELATIVE_TOLERANCE) + 1) {
+  if (
+    externalImportW + exportedW - agreementExportedW >
+    capacityW * (1 + RELATIVE_TOLERANCE) + 1
+  ) {
     collector.add(
       "trade stays within transmission capacity",
       when,
-      `external imports ${Math.round(externalImportW)}W + exported ${Math.round(exportedW)}W vs ${Math.round(capacityW)}W`,
+      `spot imports ${Math.round(externalImportW)}W + exports ${Math.round(exportedW - agreementExportedW)}W vs ${Math.round(capacityW)}W`,
     );
   }
   // Bounded source rights can serve local load while native generation supplies a
