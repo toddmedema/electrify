@@ -268,6 +268,38 @@ test("two browsers can start, rejoin and resume a shared game with simulated rel
   }
 });
 
+test("a lost initial checkpoint reply still lets both players start", async ({
+  page,
+  newIsolatedContext,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "mobile-360px",
+    "Checkpoint recovery does not depend on the layout.",
+  );
+  const fixture = crossplayFixture();
+  await fixture.prepareCheckpoints();
+  const otherContext = await newIsolatedContext({ ...testInfo.project.use });
+  try {
+    const guest = await otherContext.newPage();
+    await Promise.all([
+      fixture.install(page, "web"),
+      fixture.install(guest, "web"),
+    ]);
+    fixture.dropNextSaveReply(page);
+    await Promise.all([enter(page), enter(guest)]);
+    await start(page, guest);
+    expect(fixture.checkpoint()?.matchId).toBeTruthy();
+    expect(
+      fixture.operations.some(({ operation }) => operation === "room/unlock"),
+    ).toBe(false);
+  } catch (error) {
+    await attachOperations(testInfo, fixture, page);
+    throw error;
+  } finally {
+    await otherContext.close();
+  }
+});
+
 test("the unified web lobby keeps the join and host controls visible", async ({
   page,
 }, testInfo) => {

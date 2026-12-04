@@ -1676,6 +1676,13 @@ export class MultiplayerSession {
                 data.world,
                 checkpointSource,
                 !!data.requestId,
+                first
+                  ? () =>
+                      current() &&
+                      !this.closing &&
+                      this.isHost() &&
+                      this.authorityIsCurrent(data.world.epoch)
+                  : undefined,
               );
               if (data.requestId && !current())
                 throw new Error(

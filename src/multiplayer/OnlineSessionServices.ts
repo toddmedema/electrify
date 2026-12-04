@@ -25,7 +25,12 @@ interface RoomAuthority {
   hostLeaseOpen?: boolean;
   requiredIds: string[];
   locked: boolean;
-  head: { savedAt: number; revision: number; epoch: string } | null;
+  head: {
+    savedAt: number;
+    revision: number;
+    epoch: string;
+    digest: string;
+  } | null;
 }
 
 interface RoomReply {
@@ -370,6 +375,26 @@ export function onlineSessionServices(
       api,
       () => ({ roomId, seatId: lobby.selfId }),
       (savedAt) => publish({ ...lobby, savedAt }),
+      async ({ roomId, seatId, epoch, digest }) => {
+        const started = performance.now();
+        const { lobby, authority } = await api.request<RoomReply>(
+          "room/state",
+          { roomId },
+        );
+        const elapsed = performance.now() - started;
+        return (
+          elapsed < MAX_AUTHORITY_MS &&
+          lobby.lobbyId === roomId &&
+          lobby.selfId === seatId &&
+          lobby.hostId === seatId &&
+          authority?.locked === true &&
+          authority.epoch === epoch &&
+          authority.binding === authority.hostBinding &&
+          authority.leaseRemainingMs > elapsed &&
+          authority.head?.epoch === epoch &&
+          authority.head.digest === digest
+        );
+      },
     ),
     transport: {
       subscribe(listener) {
