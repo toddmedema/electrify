@@ -165,7 +165,7 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
       {
         stroke: chartPalette().demand,
         width: getState().projectedNote ? 2.5 : 2,
-        points: { show: getState().selectedX !== undefined, size: 6 },
+        points: { show: getState().selectedX !== null, size: 6 },
         spanGaps: false,
       },
       {
@@ -175,7 +175,7 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
         width: 2,
         dash: getState().projectedNote ? [6, 4] : [4, 4],
         paths: anchoredForecastPaths(1),
-        points: { show: getState().selectedX !== undefined, size: 4 },
+        points: { show: getState().selectedX !== null, size: 4 },
         spanGaps: false,
       },
     ],
