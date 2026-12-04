@@ -4918,18 +4918,30 @@ export function* tickStatePhases(
       const message = inBlackout
         ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(shortfallW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
+      const {
+        scenarioId,
+        seed,
+        date: { minute },
+      } = state;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
         // UNDO" toast. There's only one snackbar slot, so stealing it would take the undo away
         // at the exact moment the player most wants it. The pulsing top bar and the red sky band
         // already carry the blackout, so this toast yields rather than competes. It still
         // replaces the previous blackout toast, which would otherwise be stale.
-        if (!blackoutToastCanShow(getStore().getState().ui.snackbar)) {
+        const store = getStore();
+        const { game, ui } = store.getState();
+        if (
+          !game.inGame ||
+          game.scenarioId !== scenarioId ||
+          game.seed !== seed ||
+          game.date.minute < minute ||
+          Boolean(game.blackout) !== inBlackout ||
+          !blackoutToastCanShow(ui.snackbar)
+        ) {
           return;
         }
-        getStore().dispatch(
-          snackbarOpen({ message, open: true, timeout: 4000 }),
-        );
+        store.dispatch(snackbarOpen({ message, open: true, timeout: 4000 }));
       }, 0);
     }
 

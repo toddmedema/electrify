@@ -6,7 +6,30 @@ import { formatFacilitySize } from "../../helpers/Format";
 import { getFacilityTile } from "../../helpers/TerritoryTiles";
 import { setSpeed } from "../../reducers/Game";
 import { dismissFacilityCompletionPause } from "../../reducers/UI";
+import type { AppStateType } from "../../Types";
 import { territoryTileLabel } from "./TerritoryMapLayout";
+
+export function facilityCompletionVisible({
+  game,
+  ui,
+  user,
+}: Pick<AppStateType, "game" | "ui" | "user">): boolean {
+  const notice = ui.facilityCompletionPause;
+  return Boolean(
+    notice &&
+    game.inGame &&
+    !game.multiplayer &&
+    game.speed === "PAUSED" &&
+    game.date.minute === notice.minute &&
+    !ui.dialog.open &&
+    !ui.victory &&
+    !ui.feedback &&
+    !ui.manualHelpEntry &&
+    !user.needsDisplayName &&
+    !(ui.snackbar.open && (ui.snackbar.action || ui.snackbar.overModal)) &&
+    game.facilities.some(({ id }) => notice.facilityIds.includes(id)),
+  );
+}
 
 export default function FacilityCompletionNotice() {
   const dispatch = useAppDispatch();
@@ -14,16 +37,7 @@ export default function FacilityCompletionNotice() {
   const game = useAppSelector((state) =>
     state.ui.facilityCompletionPause ? state.game : undefined,
   );
-  const covered = useAppSelector(
-    ({ ui, user }) =>
-      ui.dialog.open ||
-      Boolean(
-        ui.victory ||
-        ui.feedback ||
-        ui.manualHelpEntry ||
-        user.needsDisplayName,
-      ),
-  );
+  const visible = useAppSelector(facilityCompletionVisible);
   const titleId = React.useId();
   const active =
     notice &&
@@ -44,7 +58,7 @@ export default function FacilityCompletionNotice() {
     if (notice && !hasFacilities) dispatch(dismissFacilityCompletionPause());
   }, [hasFacilities, dispatch, notice]);
 
-  if (!active || !game || !hasFacilities || covered) return null;
+  if (!active || !game || !hasFacilities || !visible) return null;
 
   return (
     <Snackbar
