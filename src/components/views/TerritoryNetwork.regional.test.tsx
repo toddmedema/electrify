@@ -23,7 +23,7 @@ jest.mock("./TerritoryHexMap", () => ({
     onSelect,
   }: React.ComponentProps<typeof TerritoryHexMap>) {
     return views.map(({ tile, operatingFacility, buildSite, connectable }) =>
-      operatingFacility || buildSite || connectable ? (
+      operatingFacility || buildSite || connectable || tile.city ? (
         <button
           key={tile.id}
           data-map-target={tile.id}
@@ -31,6 +31,7 @@ jest.mock("./TerritoryHexMap", () => ({
         >
           Inspect{" "}
           {operatingFacility?.name ??
+            tile.city?.name ??
             (buildSite ? "connected site" : "unconnected land")}
         </button>
       ) : null,
@@ -64,10 +65,36 @@ it("opens the map project catalogue from a vacant connected site", async () => {
   expect(tiles.length).toBeGreaterThanOrEqual(2);
   fireEvent.click(tiles[0]);
   const site = screen.getByRole("dialog");
-  expect(within(site).getByText("Connected site")).toBeVisible();
+  expect(
+    within(site).getByRole("button", { name: "Build here" }),
+  ).toBeVisible();
   fireEvent.click(within(site).getByRole("button", { name: "Build here" }));
   expect(await screen.findByRole("region", { name: "Build" })).toBeVisible();
   expect(site).not.toBeInTheDocument();
+});
+
+it("shows the home city's demand by use in its inspector", () => {
+  const game = createGame({ scenarioId: 106, seed: 931 });
+  const store = configureStore({
+    reducer: { card: cardReducer, ui: uiReducer, game: () => game },
+  });
+  render(
+    <Provider store={store}>
+      <TerritoryNetwork
+        game={game}
+        facilityActions={{
+          onPause: jest.fn(),
+          onTogglePause: jest.fn(),
+          onSell: jest.fn(),
+        }}
+      />
+    </Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Inspect Manassas/ }));
+  const city = screen.getByRole("dialog", { name: "Manassas" });
+  expect(
+    within(city).getByRole("heading", { name: "Demand by use" }),
+  ).toBeVisible();
 });
 
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
