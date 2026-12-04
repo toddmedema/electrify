@@ -127,10 +127,8 @@ import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   getBuildAvailability,
   getSiteInventory,
-  siteCountLabel,
 } from "../base/BuildAvailability";
 import HydroPrimer, { useHydroPrimer } from "../base/HydroPrimer";
-import RemainingSites from "../base/RemainingSites";
 import { getScenario, getTutorialStep } from "../../data/Scenarios";
 import BuildMetric from "../base/BuildMetric";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
@@ -548,24 +546,15 @@ export function GeneratorBuildItem(
   const sizeAction = offerAffordableSize
     ? useMaxSizeAction
     : useSiteMaximumAction || useMaxSizeAction;
-  const context = props.territoryAvailability ? (
-    props.tileId ? (
-      props.lockedTile ? (
-        `${formatWatts(maxSizeW)} max`
-      ) : (
-        `One building slot · ${formatWatts(maxSizeW)} max per project`
-      )
-    ) : (
-      `${props.territoryAvailability.remaining} local sites left · ${formatWatts(maxSizeW)} max per project`
-    )
-  ) : sites && sites.remaining > 0 ? (
-    <>
-      {!props.preview && `${role} · `}
-      <span className="nowrap">{siteCountLabel(sites)}</span>
-    </>
-  ) : props.preview ? undefined : (
-    role
-  );
+  const context = props.territoryAvailability
+    ? props.tileId
+      ? props.lockedTile
+        ? `${formatWatts(maxSizeW)} max`
+        : `One building slot · ${formatWatts(maxSizeW)} max per project`
+      : `${formatWatts(maxSizeW)} max per project`
+    : props.preview
+      ? undefined
+      : role;
   const description = [roleHint, generator.description]
     .filter(Boolean)
     .join(" ");
@@ -725,12 +714,7 @@ export function GeneratorBuildItem(
           {props.hydroAvailability && (
             <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
               <Typography variant="body2">
-                <RemainingSites sites={props.hydroAvailability.remaining}>
-                  {props.hydroAvailability.remaining.length === 1
-                    ? "1 site left"
-                    : `${props.hydroAvailability.remaining.length} sites left`}
-                </RemainingSites>{" "}
-                · {props.hydroAvailability.eligible.length}{" "}
+                {props.hydroAvailability.eligible.length}{" "}
                 {props.hydroAvailability.eligible.length === 1 ? "fits" : "fit"}
                 {props.hydroAvailability.largest &&
                   ` · largest: ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
@@ -880,13 +864,6 @@ export function GeneratorBuildItem(
               value={generator.lifespanYears + " years"}
               entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
             />
-            {sites && (
-              <BuildDetailRow
-                label="Sites left"
-                value={`${sites.remaining} of ${sites.total}`}
-                entry={MANUAL_ENTRY.PROJECT_SITES}
-              />
-            )}
             {!props.preview && directEmissions}
             <BuildDetailRow
               label="Construction emissions"

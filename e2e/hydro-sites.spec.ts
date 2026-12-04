@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { openBuild, openFleet } from "./layout";
+import { readSavedGame, waitForSavedGame } from "./save-fixture";
 
 for (const theme of ["light", "dark"] as const) {
   test(`Hydro site maxima and purchase details reflow in ${theme}`, async ({
@@ -20,7 +21,6 @@ for (const theme of ["light", "dark"] as const) {
         exact: true,
       }),
     });
-    await expect(hydro).toContainText("sites left");
     await expect(hydro).toContainText("largest:");
     const slider = page.getByRole("slider");
     const before = await slider.getAttribute("aria-valuenow");
@@ -78,9 +78,8 @@ for (const theme of ["light", "dark"] as const) {
     const review = hydro.getByRole("button", {
       name: "Review purchase of Hydro",
     });
-    const count = Number(
-      (await hydro.innerText()).match(/(\d+) sites left/)![1],
-    );
+    const reservedBefore = (await readSavedGame(page))!.commissionedHydroSiteIds
+      .length;
     await expect(review).toBeEnabled();
     {
       await review.click();
@@ -101,9 +100,16 @@ for (const theme of ["light", "dark"] as const) {
         .click();
       await expect(dialog).toBeHidden();
     }
+    await waitForSavedGame(
+      page,
+      (game) => game.commissionedHydroSiteIds.length === reservedBefore + 1,
+      "the purchased hydro site is reserved",
+    );
     await openBuild(page);
     await page.locator(".button-buildGenerator").click();
-    await expect(hydro).toContainText(`${count - 1} sites left`);
+    expect((await readSavedGame(page))!.commissionedHydroSiteIds.length).toBe(
+      reservedBefore + 1,
+    );
     await expect(page.getByRole("region", { name: "About Hydro" })).toHaveCount(
       0,
     );
@@ -126,6 +132,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog")).toBeHidden();
     await openBuild(page);
     await page.locator(".button-buildGenerator").click();
-    await expect(hydro).toContainText(`${count} sites left`);
+    expect((await readSavedGame(page))!.commissionedHydroSiteIds.length).toBe(
+      reservedBefore,
+    );
   });
 }

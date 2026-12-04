@@ -174,7 +174,7 @@ for (const theme of ["light", "dark"] as const) {
           const output = details.locator(".projectOutput dd");
           await expect(output).toContainText(
             category === "Storage"
-              ? /Stores .*requires charging/
+              ? /Stores .*h at full power/
               : name === "Solar"
                 ? /average output/
                 : /on demand/,

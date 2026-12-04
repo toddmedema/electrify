@@ -773,11 +773,7 @@ function TileNetwork(props: Props) {
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
             regional
-              ? tile.city
-                ? `${view.ownerName} · Illustrative grid`
-                : view.buildSite
-                  ? "Connected site"
-                  : undefined
+              ? undefined
               : (view.ownerKey || territorial) && (
                   <CouchPlayerText
                     seatId={
@@ -919,6 +915,13 @@ function TileNetwork(props: Props) {
                     <strong>{formatWatts(tick.demandW)}</strong>
                   </div>
                 </div>
+              )}
+              {regional && tile.city && (
+                <CityDemand
+                  game={game}
+                  territoryId="champlain"
+                  owned={view.owned && view.developed}
+                />
               )}
               {building && buildAllowed && (
                 <Button variant="contained" onClick={() => startProject(view)}>
