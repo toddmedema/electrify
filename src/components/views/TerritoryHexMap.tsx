@@ -166,6 +166,7 @@ interface Props {
   projectPlanning?: boolean;
   projectPending?: boolean;
   previewConnections?: boolean;
+  canBuyConnection?: boolean;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
   guidedSite?: TerritoryMapTileKey;
   guidedSitePrompt?: HTMLParagraphElement | null;
@@ -189,6 +190,7 @@ export default function TerritoryHexMap({
   projectPlanning = false,
   projectPending = false,
   previewConnections = false,
+  canBuyConnection = true,
   projectSites,
   guidedSite,
   guidedSitePrompt,
@@ -225,11 +227,20 @@ export default function TerritoryHexMap({
   const [buying, setBuying] = React.useState(false);
   const [previewing, setPreviewing] = React.useState(false);
   const pricePreview = previewConnections && previewing;
-  const buyMode = previewConnections ? pricePreview : buying;
-  const setBuyMode = previewConnections ? setPreviewing : setBuying;
+  const buyMode = previewConnections
+    ? pricePreview
+    : canBuyConnection && buying;
+  const toggleBuyMode = previewConnections ? setPreviewing : setBuying;
+  const closeBuyMode = React.useCallback(() => {
+    setBuying(false);
+    setPreviewing(false);
+  }, []);
+  const connectionControlDisabled =
+    projectPending || (!previewConnections && !canBuyConnection);
   React.useEffect(() => {
     if (!previewConnections) setPreviewing(false);
-  }, [previewConnections]);
+    if (!canBuyConnection) setBuying(false);
+  }, [canBuyConnection, previewConnections]);
   const [showStatusLayer, setShowStatusLayer] = useToolState(
     "network.showStatusLayer",
     false,
@@ -291,8 +302,8 @@ export default function TerritoryHexMap({
     [buyMode, showingProjectSites, game, views],
   );
   React.useEffect(() => {
-    if (projectPlanning) setBuyMode(false);
-  }, [projectPlanning]);
+    if (projectPlanning) closeBuyMode();
+  }, [closeBuyMode, projectPlanning]);
   const activeSelected = selected && byKey.has(selected) ? selected : undefined;
   React.useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -342,7 +353,7 @@ export default function TerritoryHexMap({
       // Own one dismissal before the game's document-level navigation sees Escape.
       event.preventDefault();
       event.stopPropagation();
-      setBuyMode(false);
+      closeBuyMode();
       if (onCloseProject) {
         onCloseProject(event);
         return;
@@ -359,6 +370,7 @@ export default function TerritoryHexMap({
   }, [
     activeSelected,
     buyMode,
+    closeBuyMode,
     inspectionWindow,
     onCloseInspection,
     onCloseProject,
@@ -606,7 +618,7 @@ export default function TerritoryHexMap({
         ...hexCenter(TUTORIAL_MAP_FOCUS),
         zoom: Math.max(minZoom, 1),
       });
-      setBuyMode(false);
+      closeBuyMode();
       return;
     }
     const openingZoom = Math.max(minZoom, 1 - legacy * LEGACY_ZOOM_STEP);
@@ -654,11 +666,12 @@ export default function TerritoryHexMap({
       handover && motion.allowed,
       HANDOVER_CAMERA_SHIFT_MS,
     );
-    setBuyMode(false);
+    closeBuyMode();
   }, [
     runId,
     game.seed,
     game.territoryNetwork?.tutorialStarter,
+    closeBuyMode,
     sceneId,
     legacyGeneration,
     legacyTermStart,
@@ -743,7 +756,7 @@ export default function TerritoryHexMap({
 
     dispatch(setMapFocus(undefined));
     clearHover();
-    setBuyMode(false);
+    closeBuyMode();
     setCamera({
       x: (left + right) / 2,
       y: (top + bottom) / 2,
@@ -756,6 +769,7 @@ export default function TerritoryHexMap({
     baseScale,
     camera,
     clearHover,
+    closeBuyMode,
     dispatch,
     homeTile,
     inspected,
@@ -1116,7 +1130,11 @@ export default function TerritoryHexMap({
       expectedQuote =
         started?.tileKey === key ? started.quoteKey : quote?.quoteKey;
     onSelect(key);
-    if (pendingIds.has(tile.id) || (pricePreview && quote)) return;
+    if (
+      pendingIds.has(tile.id) ||
+      (quote && (!canBuyConnection || pricePreview))
+    )
+      return;
     if (
       expectedQuote &&
       quote &&
@@ -1280,15 +1298,15 @@ export default function TerritoryHexMap({
             ref={buyingControl}
             aria-label="Rapid connection mode"
             aria-pressed={buyMode}
-            aria-disabled={projectPending || undefined}
+            aria-disabled={connectionControlDisabled || undefined}
             aria-describedby={`${mapId}-buy-status`}
             onClick={() => {
-              if (projectPending) return;
+              if (connectionControlDisabled) return;
               if (projectPlanning) onDeselect?.();
               if (previewConnections && !buyMode) {
                 setCamera({ ...hexCenter(TUTORIAL_MAP_FOCUS), zoom: minZoom });
               }
-              setBuyMode((value) => !value);
+              toggleBuyMode((value) => !value);
             }}
             onKeyDown={(event) => {
               if (event.key !== "ArrowUp") return;

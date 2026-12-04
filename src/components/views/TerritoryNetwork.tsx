@@ -237,6 +237,16 @@ function TileNetwork(props: Props) {
           customScenario: game.customScenario,
           tutorialStep: reviewedStep,
         })?.phase;
+  const previewConnections =
+    tutorialStep?.phase === "CONNECTION_PRICES" ||
+    reviewedPhase === "CONNECTION_PRICES";
+  const canBuyConnection =
+    !previewConnections &&
+    reviewedStep === undefined &&
+    !tutorialStep?.hideUi?.includes("rapidConnection");
+  const canOperateFacility =
+    reviewedStep === undefined &&
+    !tutorialStep?.hideUi?.includes("facilityActions");
   const buildGuide =
     reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
       ? tutorialStep?.buildGuide
@@ -428,6 +438,8 @@ function TileNetwork(props: Props) {
       ? view.buildSite
       : view.developed && tileHasConstructionTechnology(tile))
   );
+  const canConnectHere =
+    canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
   const canPlanHere = !!(
     network &&
     buildAllowed &&
@@ -783,10 +795,8 @@ function TileNetwork(props: Props) {
           dismissInspectionOnBlank={!!view}
           projectPlanning={showingLiveProject}
           projectPending={projectPending}
-          previewConnections={
-            tutorialStep?.phase === "CONNECTION_PRICES" ||
-            reviewedPhase === "CONNECTION_PRICES"
-          }
+          previewConnections={previewConnections}
+          canBuyConnection={canBuyConnection}
           projectSites={projectSites}
           onProjectDrop={
             dragProject && !projectPending && pendingIds.size === 0
@@ -808,7 +818,13 @@ function TileNetwork(props: Props) {
           inspected={view ? inspected : undefined}
           onSelect={inspect}
           onTileMenu={(target) => {
-            if (!projectBusy.current) setMenu(target);
+            if (projectBusy.current) return;
+            const targetView = views.find(
+              ({ tile }) => territoryMapTileKey(tile) === target.key,
+            );
+            if (targetView?.operatingFacility && !canOperateFacility) return;
+            if (targetView?.connectable && !canBuyConnection) return;
+            setMenu(target);
           }}
         />
       )}
@@ -823,6 +839,8 @@ function TileNetwork(props: Props) {
         actions={{ ...props.facilityActions, onSell: sellMapFacility }}
         busy={projectPending}
         canAcquire={!!props.onAcquire}
+        canBuyConnection={canBuyConnection}
+        canOperateFacility={canOperateFacility}
         projectSite={!!menu && !!projectSites?.has(menu.key)}
         onClose={() => setMenu(null)}
         onChooseSite={() => menu && inspect(menu.key, true)}
@@ -931,7 +949,7 @@ function TileNetwork(props: Props) {
           {connectionBlocked && (
             <Typography variant="body2">{connectionBlocked}</Typography>
           )}
-          {!view.owned && !view.acquisitionId && quote && !companyEnded && (
+          {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
               <Button
                 variant="contained"

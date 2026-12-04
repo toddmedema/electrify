@@ -46,7 +46,7 @@ import {
 } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
 import TerritoryNetwork from "./TerritoryNetwork";
-import gameReducer, { buildFacility } from "../../reducers/Game";
+import gameReducer, { buildFacility, delta } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import { GENERATORS } from "../../data/Facilities";
@@ -287,6 +287,61 @@ it("keeps inspection on its activated tile while map focus moves", () => {
     within(surface()).getByRole("button", { name: "Build here" }),
   ).toBeEnabled();
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
+});
+
+it("exposes only the guided Fleet action during the solar decision even from the map menu", () => {
+  const game = createGame({ scenarioId: 0 });
+  const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+  const tutorialStep = steps.findIndex((step) => step.action === "Pause Solar");
+  expect(tutorialStep).toBeGreaterThanOrEqual(0);
+  const solar = game.facilities.find(({ name }) => name === "Solar")!;
+  const { store } = show({ ...game, inGame: true, tutorialStep });
+  const mapTile = screen.getByRole("button", {
+    name: `Inspect ${solar.tileId}`,
+  });
+
+  fireEvent.contextMenu(mapTile);
+  expect(
+    screen.queryByRole("menuitem", { name: "Pause" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: "Sell" }),
+  ).not.toBeInTheDocument();
+
+  act(() => store.dispatch(delta({ tutorialStep: steps.length })));
+  fireEvent.contextMenu(mapTile);
+  expect(screen.getByRole("menuitem", { name: "Sell" })).toBeVisible();
+});
+
+it("keeps connection purchases out of the tutorial's price preview menu and inspector", () => {
+  const game = createGame({ scenarioId: 1 });
+  const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+  const tutorialStep = steps.findIndex(
+    (step) => step.phase === "CONNECTION_PRICES",
+  );
+  expect(tutorialStep).toBeGreaterThanOrEqual(0);
+  const { store } = show({ ...game, inGame: true, tutorialStep });
+  const views = territoryMapState.territoryMapBoard(game, true).views;
+  const view = views.find(
+    ({ tile, connectable }) => connectable && !tile.city,
+  )!;
+  const tile = screen.getByRole("button", { name: `Inspect ${view.tile.id}` });
+
+  fireEvent.contextMenu(tile);
+  expect(
+    screen.queryByRole("menuitem", { name: /^Connect/ }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(tile);
+  expect(
+    within(surface()).queryByRole("button", { name: /^Connect/ }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.keyDown(surface(), { key: "Escape" });
+  act(() => store.dispatch(delta({ tutorialStep: steps.length })));
+  fireEvent.contextMenu(
+    screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
+  );
+  expect(screen.getByRole("menuitem", { name: /^Connect/ })).toBeVisible();
 });
 
 it.each(["Check connection prices", "Select 1× to watch construction advance"])(
