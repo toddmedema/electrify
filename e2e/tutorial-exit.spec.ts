@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+} from "./tutorial-fixture";
 import { expect, Page, test } from "./fixtures";
 
 async function reachStartTimeStep(page: Page) {
@@ -11,16 +14,14 @@ async function reachStartTimeStep(page: Page) {
   ).toBeVisible();
 }
 
-// Regression test. Entering Mission 1's capstone rebuilt the scenario, which reloaded the game
-// and paused the clock the player had just started with 1x
-test("tapping 1x carries a running clock into Mission 1's final step", async ({
+// Regression test. Advancing from the start-clock action should keep the clock running
+// until the authored demonstration pauses it at noon.
+test("starting the clock carries a running clock into Mission 1's noon observation", async ({
   page,
 }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed" }).click();
-  await expect(
-    page.getByText("Reach midnight without a blackout"),
-  ).toBeVisible();
+  await expect(page.getByText("Watch the grid until noon")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "normal speed" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -53,10 +54,7 @@ for (const explicitlyExit of [false, true]) {
     await page
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
-    await expect(
-      page.getByText("Reach midnight without a blackout"),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "pause", exact: true }).click();
+    await completeTutorialSolarDemonstration(page);
     if (explicitlyExit) {
       await page
         .locator(".tutorialHud")

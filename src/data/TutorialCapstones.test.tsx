@@ -7,7 +7,9 @@ import gameReducer, {
   initGame,
   reprioritizeFacility,
   sellFacility,
+  setSpeed,
   start,
+  tick,
   tickState,
   togglePauseFacility,
 } from "../reducers/Game";
@@ -50,6 +52,74 @@ describe("authored tutorial capstones", () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it("shows a safe, reversible change in live dispatch when Solar pauses at noon", () => {
+    const steps = tutorial(0).tutorialSteps!;
+    const noon = steps.find(
+      ({ action }) => action === "Watch the grid until noon",
+    )!;
+    const pause = steps.find(({ action }) => action === "Pause Solar")!;
+    const resume = steps.find(({ action }) => action === "Resume Solar")!;
+    const game = cloneDeep(createGame({ scenarioId: 0 }));
+    const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
+    const coal = game.facilities.find(({ fuel }) => fuel === "Coal")!;
+    const read = (state: GameType) =>
+      getTimeFromTimeline(state.date.minute, state.timeline)!;
+
+    expect(noon.pauseAtMinute).toBe(720);
+    expect(
+      game.timeline.some(({ supplyW, demandW }) => supplyW > demandW),
+    ).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 720)).toBe(true);
+    expect(game.date.minute).toBe(720);
+    const before = read(game);
+    expect(before.supplyByFuel.Sun).toBeGreaterThan(0);
+    expect(pause.advanceOn!(appState(game))).toBe(false);
+    expect(
+      pause.advanceOn!(
+        appState(gameReducer(game, togglePauseFacility(coal.id))),
+      ),
+    ).toBe(false);
+
+    const paused = gameReducer(game, togglePauseFacility(solar.id));
+    const during = read(paused);
+    expect(pause.advanceOn!(appState(paused))).toBe(true);
+    expect(resume.advanceOn!(appState(paused))).toBe(false);
+    expect(during.supplyByFuel.Sun ?? 0).toBe(0);
+    expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
+    expect(during.supplyW).toBeGreaterThanOrEqual(during.demandW);
+    expect(during.reserveW).toBeGreaterThan(0);
+    expect(paused.date.minute).toBe(game.date.minute);
+
+    const resumed = gameReducer(paused, togglePauseFacility(solar.id));
+    expect(resume.advanceOn!(appState(resumed))).toBe(true);
+    expect(read(resumed).supplyByFuel).toEqual(before.supplyByFuel);
+    expect(read(resumed).reserveW).toBe(before.reserveW);
+    expect(tickUntil(cloneDeep(resumed), capstone(0).success, 96)).toBe(true);
+  });
+
+  it("holds Mission 1 at noon when a running clock owes several ticks", () => {
+    const game = createGame({ scenarioId: 0 });
+    const observation = tutorial(0).tutorialSteps!.findIndex(
+      ({ pauseAtMinute }) => pauseAtMinute === 720,
+    );
+    expect(tickUntil(game, ({ game }) => game.date.minute === 705)).toBe(true);
+    const ready = gameReducer(
+      { ...game, inGame: true, speed: "PAUSED", tutorialStep: observation },
+      tick(),
+    );
+    const wallClock = jest.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const running = gameReducer(ready, setSpeed("FAST"));
+      expect(running.speed).toBe("FAST");
+      wallClock.mockReturnValue(90);
+      const atNoon = gameReducer(running, tick());
+      expect(atNoon.date.minute).toBe(720);
+      expect(atNoon.speed).toBe("PAUSED");
+    } finally {
+      wallClock.mockRestore();
+    }
   });
 
   it.each([

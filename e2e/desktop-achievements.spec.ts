@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+} from "./tutorial-fixture";
 import { expect, test } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -30,6 +33,10 @@ test("a real tutorial completion journals First Spark offline and survives relau
     const page = desktop.page;
     await page.getByRole("button", { name: "Tutorials", exact: true }).click();
     await readTutorialSupplyChart(page);
+    await page
+      .getByRole("button", { name: "normal speed", exact: true })
+      .click();
+    await completeTutorialSolarDemonstration(page);
     await page
       .getByRole("button", { name: "normal speed", exact: true })
       .click();

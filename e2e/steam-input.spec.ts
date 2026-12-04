@@ -1267,9 +1267,7 @@ test("controller advances the first tutorial through inspection, chart and clock
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText(
-    "Solar fades in the evening, so coal picks up the load.",
-  );
+  await expect(hud).toContainText("Watch the grid until noon");
   // Tutorial-hidden actions must stay unavailable through controller shortcuts too.
   await input(page, "build");
   await expect(

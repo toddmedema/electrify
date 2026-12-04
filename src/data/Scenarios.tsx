@@ -13,6 +13,7 @@ import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge"
 
 import TutorialPrompt from "../components/base/TutorialPrompt";
 import StorageChargingPrompt from "../components/base/StorageChargingPrompt";
+import TutorialSolarDispatchPrompt from "../components/base/TutorialSolarDispatchPrompt";
 import {
   AppStateType,
   GameType,
@@ -39,6 +40,22 @@ const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
   "facilityActions",
   "yearProgress",
 ];
+
+const MISSION_ONE_SOLAR = "scenario-0-sun";
+const MISSION_ONE_NOON = 12 * 60;
+const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
+  "menu",
+  "speed",
+  "facilityActions",
+];
+const CLOSED_FLEET = '#fleetNav[aria-expanded="false"]';
+const PAUSE_SOLAR = '[aria-label="Pause Solar"]';
+const RESUME_SOLAR = '[aria-label="Resume Solar"]';
+
+const missionOneSolar = (game: GameType) =>
+  game.facilities.find(
+    ({ startingAssetId }) => startingAssetId === MISSION_ONE_SOLAR,
+  );
 
 const STORAGE_DEMO_COAL = "scenario-2-coal";
 const STORAGE_DEMO_HYDRO = "scenario-2-pumped-hydro";
@@ -179,9 +196,8 @@ export const SCENARIOS: ScenarioType[] = [
     endMessage:
       "You learned how to keep electricity supply above demand as the day changes.",
     facilities: [
-      // Coal rather than gas: it cannot turn down below its minimum output, so the midday sun
-      // pushes supply visibly above demand instead of hiding the supply line under it. Sized so
-      // it still ramps fast enough to cover the evening without a shortfall.
+      // Coal's minimum output makes unused generation visible when demand is low.
+      // The smaller Solar array lets Coal safely replace its noon output in one tick.
       {
         assetId: "scenario-0-coal",
         fuel: "Coal",
@@ -189,9 +205,9 @@ export const SCENARIOS: ScenarioType[] = [
         initialAgeYears: 12,
       },
       {
-        assetId: "scenario-0-sun",
+        assetId: MISSION_ONE_SOLAR,
         fuel: "Sun",
-        peakW: 600000000,
+        peakW: 55_000_000,
         initialAgeYears: 5,
       },
     ],
@@ -265,16 +281,44 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FLEET",
+        target: "#chartSupplyDemand",
+        hideUi: ["menu", "facilityActions"],
+        pauseAtMinute: MISSION_ONE_NOON,
+        action: "Watch the grid until noon",
+        content: (
+          <TutorialPrompt text="Watch solar output rise after sunrise. The clock will pause at noon so you can see how the two plants share the load." />
+        ),
+      },
+      {
+        card: "FLEET",
+        target: `${PAUSE_SOLAR}, ${CLOSED_FLEET}`,
+        hideUi: MISSION_ONE_DEMO_FROZEN,
+        facilityPauseAssetId: MISSION_ONE_SOLAR,
+        advanceOn: ({ game }) => missionOneSolar(game)?.paused === true,
+        action: "Pause Solar",
+        content: <TutorialSolarDispatchPrompt />,
+      },
+      {
+        card: "FLEET",
+        target: `${RESUME_SOLAR}, ${CLOSED_FLEET}`,
+        hideUi: MISSION_ONE_DEMO_FROZEN,
+        facilityPauseAssetId: MISSION_ONE_SOLAR,
+        advanceOn: ({ game }) => missionOneSolar(game)?.paused === false,
+        action: "Resume Solar",
+        content: <TutorialSolarDispatchPrompt result />,
+      },
+      {
+        card: "FLEET",
         action: "Reach midnight without a blackout",
         content: (
-          <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. The grid status at the top warns you when spare power is low." />
+          <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. Start the clock again and watch how they carry your grid to midnight." />
         ),
         capstone: {
           preserveProgress: true,
           success: (s) => s.game.date.minute >= 1440 && !hasBlackout(s),
           failure: hasBlackout,
           successMessage:
-            "You kept the lights on through a full day. Next, build a plant of your own.",
+            "You saw how Coal responds when Solar stops and how both plants cover demand through the day. Next, build a plant of your own.",
           failureMessage:
             "Demand exceeded supply. Watch the supply and demand lines as you try again.",
         },

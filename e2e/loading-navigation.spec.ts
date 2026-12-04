@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+} from "./tutorial-fixture";
 import { expect, test } from "./fixtures";
 
 test.use({ serviceWorkers: "block" });
@@ -13,6 +16,8 @@ test("dismissing an achievement notification during loading leaves the next miss
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
   await readTutorialSupplyChart(page);
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /Mission complete!/ }),

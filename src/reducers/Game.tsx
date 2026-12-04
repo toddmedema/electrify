@@ -1775,6 +1775,10 @@ export const gameSlice = createSlice({
       );
       previousTickMs = nowMs;
       const simulationStepMs = TICK_MS[state.speed];
+      const lessonPauseMinute =
+        state.tutorialStep >= 0
+          ? getTutorialStep(state)?.pauseAtMinute
+          : undefined;
       // Catch-up ticks share one private state. Snapshotting the modified draft again for every
       // step recursively copied the whole forecast and fleet, magnifying a dropped frame into
       // a more expensive next frame.
@@ -1790,6 +1794,11 @@ export const gameSlice = createSlice({
         if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
         else tickState(working, currentRunSaveEffects());
         accumulatedTickMs -= simulationStepMs;
+        if (
+          lessonPauseMinute !== undefined &&
+          working.date.minute >= lessonPauseMinute
+        )
+          working.speed = "PAUSED";
         if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
           if (snapshot) adoptTickWorkingState(state, snapshot, working);
           tickLoopRunning = false;

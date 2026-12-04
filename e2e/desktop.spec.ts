@@ -387,9 +387,7 @@ test("the first offline walkthrough leads to a mission that saves, resumes after
     page.getByText("Start the clock", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
-  await expect(
-    page.getByText("Reach midnight without a blackout"),
-  ).toBeVisible();
+  await expect(page.getByText("Watch the grid until noon")).toBeVisible();
   await page.getByRole("button", { name: "pause", exact: true }).click();
   // Walkthroughs deliberately do not create resumable games. A normal mission
   // exercises persistence after the first-launch guidance has been checked.

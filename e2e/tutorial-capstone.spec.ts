@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+} from "./tutorial-fixture";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogActionsOnOneRow } from "./dialog-layout";
@@ -45,7 +48,9 @@ async function completeMission(
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 7" }),
+    page.getByRole("heading", {
+      name: `Step 1 of ${TUTORIALS[0].tutorialSteps!.length}`,
+    }),
   ).toBeVisible();
   await expect(page.locator(".tutorialHud")).toContainText(
     "Inspect the coal plant on the map",
@@ -88,11 +93,7 @@ async function completeMission(
   ).toBeVisible();
 
   await activate(page.getByRole("button", { name: "normal speed" }));
-  await expect(
-    page.getByText("Reach midnight without a blackout"),
-  ).toBeVisible();
-  // The clock keeps running into the capstone, so stop it while the setup below is arranged
-  await activate(page.getByRole("button", { name: "pause", exact: true }));
+  await completeTutorialSolarDemonstration(page, activate);
   await expect(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
   ).toBeVisible();

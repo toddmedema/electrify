@@ -69,6 +69,35 @@ export async function readTutorialSupplyChart(page: Page) {
   ).toBeVisible();
 }
 
+export async function completeTutorialSolarDemonstration(
+  page: Page,
+  activate: (button: Locator) => Promise<void> = (button) => button.click(),
+) {
+  const hud = page.locator(".tutorialHud");
+  const solar = page.locator('.facilityRow[data-facility="Solar"]');
+  const pause = solar.getByRole("button", { name: "Pause Solar", exact: true });
+  const resume = solar.getByRole("button", {
+    name: "Resume Solar",
+    exact: true,
+  });
+  await expect(pause).toBeVisible();
+  await expect(pause).toHaveClass(/tutorialTarget/);
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "720",
+  );
+  await activate(pause);
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveClass(/tutorialTarget/);
+  await expect(hud).toContainText("Coal picked up the load");
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "720",
+  );
+  await activate(resume);
+  await expect(hud).toContainText("Reach midnight without a blackout");
+}
+
 async function reachableTutorialSite(tiles: Locator) {
   const findReachable = () =>
     tiles.evaluateAll((elements) => {

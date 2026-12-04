@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+} from "./tutorial-fixture";
 import path from "node:path";
 import catalog from "../src/achievements/AchievementCatalog.json";
 import { expect, Page, test, TestInfo } from "./fixtures";
@@ -174,6 +177,8 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
   await readTutorialSupplyChart(page);
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /Mission complete!/ }),

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
 import {
   buildTutorialProject,
+  completeTutorialSolarDemonstration,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -118,7 +119,12 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await next(page);
   await goal(page, "Start the clock");
   await slow.click();
-  await goal(page, "Reach midnight without a blackout");
+  await goal(page, "Watch the grid until noon");
+  await expect(
+    page.getByRole("button", { name: "Pause Solar", exact: true }),
+  ).toHaveClass(/tutorialTarget/);
+  await reviewScreenshot(page, { path: info.outputPath("tutorial-noon.png") });
+  await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
   await page

@@ -182,7 +182,11 @@ export function changeTutorialStep(
   }
 
   // Hold a completed demonstration or capstone so the player can read its result.
-  if (leaving?.capstone || leaving?.pauseOnAdvance) {
+  if (
+    leaving?.capstone ||
+    leaving?.pauseOnAdvance ||
+    leaving?.pauseAtMinute !== undefined
+  ) {
     dispatch(setSpeed("PAUSED"));
   }
 
@@ -285,6 +289,8 @@ export const tutorialGateMiddleware: Middleware =
         try {
           byAction = freshAction && matchesActionGate(step, action, state);
           byState = !!(
+            (step.pauseAtMinute !== undefined &&
+              state.game.date.minute >= step.pauseAtMinute) ||
             (step.advanceOn && step.advanceOn(state)) ||
             (step.continueOn && step.continueOn(state)) ||
             (step.capstone && step.capstone.success(state))

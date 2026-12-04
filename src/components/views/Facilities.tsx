@@ -114,6 +114,7 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   in?: boolean;
   onExited?: React.ComponentProps<typeof RemovableDraggable>["onExited"];
   arriving: boolean;
+  tutorialPauseAvailable?: boolean;
   onArrivalShown?: (id: number) => void;
   facility: FacilityOperatingType;
   spotInList: number;
@@ -676,6 +677,22 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 <ChevronDownGlyph className="facilityChevron" aria-hidden />
               </ListItem>
             </button>
+            {props.tutorialPauseAvailable && (
+              <Button
+                type="button"
+                variant="outlined"
+                aria-label={`${facility.paused ? "Resume" : "Pause"} ${facility.name}`}
+                onClick={() => onTogglePause(facility.id)}
+                sx={{
+                  alignSelf: "center",
+                  flexShrink: 0,
+                  minHeight: 44,
+                  mr: 1,
+                }}
+              >
+                {facility.paused ? "Resume" : "Pause"}
+              </Button>
+            )}
             {repowering && (
               <span id={repowerProgressId} className="srOnly">
                 {activityLabel}
@@ -825,6 +842,7 @@ function useFleetChartHeight(anchor: React.RefObject<HTMLDivElement>): number {
 }
 
 export interface StateProps {
+  tutorialPauseFacilityAssetId?: string;
   arrivingFacilityId?: number;
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
@@ -1575,6 +1593,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                               arriving={this.props.arrivingFacilityId === g.id}
                               onArrivalShown={this.props.onArrivalShown}
                               facility={g}
+                              tutorialPauseAvailable={
+                                !!g.startingAssetId &&
+                                g.startingAssetId ===
+                                  this.props.tutorialPauseFacilityAssetId
+                              }
                               game={game}
                               key={g.id}
                               onSell={this.sellFacility}

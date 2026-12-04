@@ -856,6 +856,8 @@ export interface TutorialStepType {
   onNext?: () => Action;
   /** Hold a completed live demonstration at its result for the next step. */
   pauseOnAdvance?: boolean;
+  /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
+  pauseAtMinute?: number;
   // Name an explicit transition when continuing starts a fresh challenge.
   nextLabel?: string;
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
@@ -863,6 +865,8 @@ export interface TutorialStepType {
   target?: string;
   // Reopen the map inspection for this starting asset when reviewing the step.
   reviewFacilityAssetId?: string;
+  /** Isolate this starting facility's pause control while general Fleet actions are hidden. */
+  facilityPauseAssetId?: string;
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
@@ -949,7 +953,12 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
 };
 
 export function isGatedStep(step: TutorialStepType): boolean {
-  return !!(step.advanceOn || step.advanceOnAction || step.capstone);
+  return !!(
+    step.advanceOn ||
+    step.advanceOnAction ||
+    step.capstone ||
+    step.pauseAtMinute !== undefined
+  );
 }
 
 // A walkthrough moving between two steps. Both ends are named because Back and Next need

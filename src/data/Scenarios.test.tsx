@@ -248,7 +248,7 @@ describe("tutorial step actions", () => {
       ".tileWorkspaceInspector .tileFacilityOutput",
       "#yearProgressBar",
     ]);
-    expect(steps.length - readings.length).toBe(4);
+    expect(steps.length - readings.length).toBe(7);
   });
 
   it("opens the first mission without navigation, building or speed controls", () => {
