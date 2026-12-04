@@ -1,5 +1,7 @@
 import {
   VALLEY_BOARD,
+  isValleyWaterScenery,
+  territoryTileAt,
   type TerritoryTileDefinition,
 } from "../data/TerritoryTiles";
 import { getWeather } from "../data/Weather";
@@ -69,7 +71,14 @@ export function retainedWildfireFirebreaks(
 
 const fuelTiles = VALLEY_BOARD.filter(combustibleTile);
 const fuelAt = new Map(fuelTiles.map((tile) => [tileCoordinate(tile), tile]));
-const fuelById = new Map(fuelTiles.map((tile) => [tile.id, tile]));
+// A saved fire can still have a footprint where the old board showed dry land.
+const recordedFuel = VALLEY_BOARD.map((tile) =>
+  isValleyWaterScenery(tile) ? territoryTileAt(tile.q, tile.r)! : tile,
+).filter(combustibleTile);
+const recordedFuelAt = new Map(
+  recordedFuel.map((tile) => [tileCoordinate(tile), tile]),
+);
+const fuelById = new Map(recordedFuel.map((tile) => [tile.id, tile]));
 
 /** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
 export function regionalFireCoordinates(
@@ -337,7 +346,9 @@ export function validTerritoryWeather(
         index === 0
           ? minute !== start
           : !neighbors.some(([dq, dr]) => {
-              const source = fuelAt.get(`${tile.q + dq},${tile.r + dr}`);
+              const source = recordedFuelAt.get(
+                `${tile.q + dq},${tile.r + dr}`,
+              );
               return (
                 source &&
                 visited.get(source.id) === minute - FIRE_SPREAD_MINUTES

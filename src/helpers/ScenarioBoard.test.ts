@@ -1,9 +1,16 @@
 import cloneDeep from "lodash.clonedeep";
+import { waterPorts } from "../components/base/TerritoryHexGeometry";
+import { regionalHexes } from "../data/RegionalGeography";
+import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { tileConnectionDuration } from "./TerritoryConnections";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { ordinaryTileConnectionPrice } from "./Territories";
 import { runMonths } from "../testing/SimulationTestHelpers";
-import { VALLEY_BOARD, isValleyBoardTile } from "../data/TerritoryTiles";
+import {
+  VALLEY_BOARD,
+  isValleyBoardTile,
+  territoryTileAt,
+} from "../data/TerritoryTiles";
 import { municipalPlantAt } from "../data/MunicipalUtilities";
 import { getScenario } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
@@ -60,6 +67,115 @@ it("maps the entire board from the first tick and fades distant terrain", () => 
   expect(territoryMapBoard(game).authoredInland).toBe(true);
 });
 
+it("starts every Champlain tile at least five hexes from the map edge", () => {
+  const views = territoryTileViews(ready());
+  const board = new Set(views.map(({ tile }) => `${tile.q},${tile.r}`));
+  for (const { tile, owned } of views) {
+    if (!owned) continue;
+    for (const { q, r } of regionalHexes(5))
+      expect(board.has(`${tile.q + q},${tile.r + r}`)).toBe(true);
+  }
+});
+
+it("joins the inherited lakes, tributaries, and north outlet across shared water edges", () => {
+  const views = territoryTileViews(ready());
+  const key = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
+  const board = new Map(views.map((view) => [key(view.tile), view]));
+  const terrain = new Map(views.map(({ tile }) => [key(tile), tile.terrain]));
+  const lakeTerrain = (value: string | undefined) => value === "lake";
+  const trace = (start: TerritoryTileId, includeRiver: boolean) => {
+    const reached = new Set([views.find(({ tile }) => tile.id === start)!]);
+    for (const { tile } of reached) {
+      for (const [dq, dr] of HEX_NEIGHBORS) {
+        const neighbor = board.get(key({ q: tile.q + dq, r: tile.r + dr }));
+        if (
+          neighbor &&
+          (lakeTerrain(neighbor.tile.terrain) ||
+            (includeRiver && neighbor.tile.terrain === "river"))
+        )
+          reached.add(neighbor);
+      }
+    }
+    return [...reached];
+  };
+  const lake = trace("champlain:site-0", false);
+  expect(lake.some(({ tile }) => tile.id === "champlain:site-14")).toBe(true);
+  const basin = trace("champlain:site-0", true);
+  expect(basin.map(({ tile }) => tile.id)).toEqual(
+    expect.arrayContaining([
+      "valley-electric:city",
+      "valley-electric:site-0",
+      "parcel-15:site-0",
+    ]),
+  );
+  const northOutlet = basin.find(
+    ({ offMapRiverEdge }) => offMapRiverEdge === 5,
+  );
+  expect(northOutlet).toBeDefined();
+  for (const { tile } of views.filter(
+    ({ tile }) => tile.terrain === "lake" && tile.siteKind === "hydro",
+  )) {
+    expect(
+      trace(tile.id, true).some(
+        ({ tile: neighbor }) => neighbor.terrain === "river",
+      ),
+    ).toBe(true);
+  }
+  for (const { tile, offMapRiverEdge } of views.filter(
+    ({ tile }) => tile.terrain === "river",
+  )) {
+    const ports = waterPorts(tile, terrain, offMapRiverEdge);
+    expect(ports.length).toBeGreaterThanOrEqual(2);
+    const validPorts = ports.map((edge) => {
+      const [dq, dr] = HEX_NEIGHBORS[edge];
+      const neighbor = board.get(key({ q: tile.q + dq, r: tile.r + dr }));
+      if (edge === offMapRiverEdge) return neighbor === undefined;
+      return (
+        neighbor &&
+        waterPorts(neighbor.tile, terrain, neighbor.offMapRiverEdge).includes(
+          (edge + 3) % HEX_NEIGHBORS.length,
+        )
+      );
+    });
+    expect(validPorts).toEqual(ports.map(() => true));
+  }
+});
+
+it("resumes a paid shoreline plot with its published terrain and blocks new lake purchases", () => {
+  const game = ready();
+  const tileId = "frontier:-5:-2";
+  const water = getTerritoryTile(tileId)!;
+  const oldTerrain = territoryTileAt(water.q, water.r)!.terrain;
+  expect(water.terrain).toBe("lake");
+  expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
+
+  // Publish a receipt using the terrain that occupied this cell before the shore was mapped.
+  water.terrain = oldTerrain;
+  try {
+    const quote = tilePurchaseQuote(game, tileId)!;
+    expect(quote).toBeDefined();
+    expect(purchaseTile(game, { tileId, quoteKey: quote.quoteKey })).toBe(true);
+  } finally {
+    water.terrain = "lake";
+  }
+
+  game.territoryWeather = {
+    dryness: 0.8,
+    fires: [{ startsMinute: 0, tiles: [{ tileId, ignitesMinute: 0 }] }],
+  };
+  const restored = parseSave(serializeSave(game))?.game;
+  expect(restored?.territoryNetwork?.tilePurchases).toEqual(
+    game.territoryNetwork?.tilePurchases,
+  );
+  expect(
+    territoryTileViews(restored!).find(({ tile }) => tile.id === tileId),
+  ).toMatchObject({
+    owned: true,
+    tile: { terrain: oldTerrain },
+    disaster: { ground: "burning" },
+  });
+});
+
 it("requires an authored scenario even when it projects the same inland tiles", () => {
   const game = ready();
   const opening = territoryMapBoard(game);
@@ -97,7 +213,7 @@ it("uses the full shader when a retained inland footprint replaces an authored t
 
 it("keeps older off-board property visible and caps new connections at the scenario boundary", () => {
   const game = ready();
-  const retained = "frontier:-9:0";
+  const retained = "frontier:-10:0";
   expect(isValleyBoardTile(retained)).toBe(false);
   game.territoryNetwork!.tilePurchases = [
     { tileId: retained, minute: 0, price: tilePrice(game, 0, retained) },
@@ -107,8 +223,8 @@ it("keeps older off-board property visible and caps new connections at the scena
   ).toMatchObject({
     visibilityDistance: 0,
   });
-  expect(tilePurchaseQuote(game, "frontier:-10:0")).toBeUndefined();
-  expect(tilePurchaseQuote(game, "frontier:-8:0")).toBeDefined();
+  expect(tilePurchaseQuote(game, "frontier:-11:0")).toBeUndefined();
+  expect(tilePurchaseQuote(game, "frontier:-9:0")).toBeDefined();
 });
 
 it("prices ordinary building tiles by terrain and the nearest owned city", () => {
@@ -208,7 +324,9 @@ it("serves each city with a utility and sells both sites from the plant border",
   const game = ready();
   const views = territoryTileViews(game);
   const cities = views.filter(({ tile }) => tile.city);
-  expect(cities).toHaveLength(7);
+  expect(
+    cities.filter(({ tile }) => !tile.id.startsWith("frontier:")),
+  ).toHaveLength(7);
   for (const city of cities) expect(city.ownerKey).toBeDefined();
   for (const [id, utility] of municipalPlantAt) {
     const city = views.find(({ tile }) => tile.id === utility.city.id)!;

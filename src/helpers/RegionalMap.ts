@@ -27,7 +27,7 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import { HEX_NEIGHBORS } from "./HexNeighbors";
+import { HEX_NEIGHBORS, STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 import { cos } from "./Libm";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
@@ -39,7 +39,9 @@ const CORE_CELLS = regionalHexes(REGIONAL_MAP_RADIUS);
 const MIN_CONNECTED_BUILD_SITES = 2;
 /** Vacant reservoirs kept on the board while named dams remain to be built. */
 const MIN_RESERVOIR_OFFERS = 2;
-const MAX_REGIONAL_PLACEMENT_RADIUS = REGIONAL_MAP_RADIUS + 8;
+// Allow validated plots in the new outer rings as well as the original placement area.
+const MAX_REGIONAL_PLACEMENT_RADIUS =
+  REGIONAL_MAP_RADIUS + 8 + STARTING_TERRITORY_BUFFER;
 const KM_PER_DEGREE = 111.195;
 const distance = (a: HexCoordinate, b: HexCoordinate) =>
   hexRadius({ q: a.q - b.q, r: a.r - b.r });
@@ -385,6 +387,13 @@ function layoutFor(
     connectToCity(site);
   }
 
+  const buildSites = new Set(ordinary.filter(connectedVacant).map(tileId));
+  // Extend after siting and wiring the fleet so the extra land never moves an opening plot.
+  const openingExtent = Math.max(
+    ...Array.from(developed, (id) => hexRadius(cells.get(id)!)),
+  );
+  while (radius < openingExtent + STARTING_TERRITORY_BUFFER) addRing();
+
   // Keep paid sites on the board even after the fleet shrinks. Extend the layout
   // after siting plants and their connections so purchased rings cannot move them.
   for (const id of bought) {
@@ -429,7 +438,7 @@ function layoutFor(
     offMapRiverEdges,
     developed,
     reserved,
-    buildSites: new Set(ordinary.filter(connectedVacant).map(tileId)),
+    buildSites,
     facilityIds: new Map(
       [...placements].map(([id, facility]) => [id, facility.id]),
     ),
