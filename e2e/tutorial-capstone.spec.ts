@@ -1,4 +1,4 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import { readTutorialSupplyChart, tutorialCoal } from "./tutorial-fixture";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogActionsOnOneRow } from "./dialog-layout";
@@ -47,14 +47,13 @@ async function completeMission(
   await expect(
     page.getByRole("heading", { name: "Step 1 of 7" }),
   ).toBeVisible();
-  await expect(page.locator(".tutorialHud")).toContainText(
-    "Inspect the coal plant on the map",
-  );
+  const objective = page.locator(".tutorialHud");
+  await expect(objective).toContainText("Inspect the coal plant on the map");
   await expect(page.locator("#navfooter")).toBeHidden();
   await expect(page.locator(".gameMenuButton")).toBeHidden();
   await expect(page.locator("#speedChangeButtons")).toBeHidden();
-  const expectObjectiveDocked = async () => {
-    const objective = page.locator(".tutorialHud");
+  const expectObjectiveInHeader = async () => {
+    await expect(objective).not.toHaveAttribute("data-placement");
     const game = page.locator(".cardTransitions");
     const [objectiveBox, gameBox] = await Promise.all([
       objective.boundingBox(),
@@ -65,13 +64,27 @@ async function completeMission(
     expect(objectiveBox!.y + objectiveBox!.height).toBeLessThanOrEqual(
       gameBox!.y + 1,
     );
-    expect(
-      await objective.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth,
-      ),
-    ).toBe(true);
   };
-  await expectObjectiveDocked();
+  const expectObjectiveFits = async () => {
+    await expect
+      .poll(() =>
+        objective.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      )
+      .toBe(true);
+  };
+  if (testInfo.project.use.hasTouch) {
+    await expectObjectiveInHeader();
+  } else {
+    await expect(objective).toHaveAttribute(
+      "data-placement",
+      /^(top|bottom|left|right)$/,
+    );
+    await expect(objective).toBeInViewport();
+    await tutorialCoal(page).click({ trial: true });
+  }
+  await expectObjectiveFits();
 
   await readTutorialSupplyChart(page);
   if (testInfo.project.name.startsWith("mobile-")) {
@@ -97,12 +110,12 @@ async function completeMission(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
   ).toBeVisible();
   await expect(page.locator(".tutorialHudHint")).toHaveCount(0);
-  await expectObjectiveDocked();
+  await expectObjectiveInHeader();
+  await expectObjectiveFits();
   await reviewScreenshot(page, { path: testInfo.outputPath("capstone.png") });
 
-  // Remove firm capacity so the first attempt demonstrates consequence feedback and retry. The
-  // objective is docked outside the game surface, so the same control remains operable at every
-  // viewport without a small-screen workaround.
+  // Remove firm capacity to exercise the blackout feedback and retry with the capstone
+  // instructions visible.
   const coal = page
     .getByRole("region", { name: "Fleet", exact: true })
     .locator('.facilityRow[data-facility="Coal"]');

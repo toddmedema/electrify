@@ -2427,10 +2427,15 @@ it.each(["FLEET", "FACILITIES"] as const)(
       undefined,
       initialView,
     );
-    if (initialView === "FACILITIES")
+    if (initialView === "FACILITIES") {
       await user.click(
         screen.getByRole("button", { name: `Inspect ${plant.tileId!}` }),
       );
+      const inspector = screen.getByRole("dialog", { name: plant.name });
+      await user.click(
+        within(inspector).getByRole("button", { name: "Details", exact: true }),
+      );
+    }
     await user.click(screen.getByRole("button", { name: "Upgrade capacity" }));
     const review = screen.getByRole("dialog", {
       name: `Upgrade ${plant.name} capacity?`,
