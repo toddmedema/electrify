@@ -264,6 +264,7 @@ export default function InsightsFinances({
               hideTitle
               height={160}
               timeline={trend}
+              selectedMonth={monthKey(inspected.date)}
               startingYear={game.startingYear}
               format={formatMoneyConcise}
               formatProjected={formatForecastMoney}
