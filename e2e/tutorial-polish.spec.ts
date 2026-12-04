@@ -18,15 +18,17 @@ for (const theme of ["light"] as const) {
     await expect(prompt).toBeVisible();
     const hud = page.locator(".tutorialHud");
     const chart = page.locator("#chartSupplyDemand");
+    const fleet = page.locator("#tool-FLEET");
     await expect(hud).toHaveAttribute("data-placement", "left");
     await expect
       .poll(async () => {
-        const [box, target] = await Promise.all([
+        const [box, target, panel] = await Promise.all([
           hud.boundingBox(),
           chart.boundingBox(),
+          fleet.boundingBox(),
         ]);
-        if (!box || !target) return false;
-        const gap = target.x - box.x - box.width;
+        if (!box || !target || !panel) return false;
+        const gap = panel.x - box.x - box.width;
         return (
           gap > 0 &&
           gap <= 24 &&

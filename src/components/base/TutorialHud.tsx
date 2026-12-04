@@ -287,18 +287,26 @@ function isCoveredByToolWindow(element: Element, ring: RingBox) {
 }
 
 function singlePromptAnchor(
-  groups: { elements: Element[]; box: RingBox | null }[],
+  groups: {
+    elements: Element[];
+    box: RingBox | null;
+    visibleBox: RingBox | null;
+  }[],
   line: number,
 ) {
   let anchor: { element: Element; ring: RingBox } | undefined;
-  for (const { elements, box } of groups) {
+  for (const { elements, box, visibleBox } of groups) {
     if (!box) continue;
     for (const element of elements) {
       // Modal steps keep their target ring in the dialog and their prompt in the header.
       if (element.closest('[aria-modal="true"]')) continue;
       const ring =
-        elements.length === 1 ? box : measureTargetRing([element], line);
-      if (!ring || isCoveredByToolWindow(element, ring)) continue;
+        elements.length === 1 ? visibleBox : measureTargetRing([element], line);
+      if (
+        !ring ||
+        (elements.length > 1 && isCoveredByToolWindow(element, ring))
+      )
+        continue;
       if (anchor) return undefined;
       anchor = { element, ring };
     }
@@ -349,20 +357,18 @@ function placePrompt(
   )
     return;
 
-  // Leave the inspector’s neighbouring controls reachable when the target is a readout.
-  const inspector = element
-    .closest(".tileWorkspaceInspector")
-    ?.getBoundingClientRect();
+  // Leave the tool’s neighboring controls reachable when the target is a readout or chart.
+  const targetWindow = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
   const coveredWindows = workspace
     ? Array.from(workspace.querySelectorAll(TOOL_WINDOW))
         .filter((panel) => !panel.contains(element) && isActiveTarget(panel))
         .map((panel) => panel.getBoundingClientRect())
         .filter((rect) => rect.width > 0 && rect.height > 0)
     : [];
-  const targetLeft = inspector?.left ?? target.left;
-  const targetRight = inspector?.right ?? target.left + target.width;
-  const targetTop = inspector?.top ?? target.top;
-  const targetBottom = inspector?.bottom ?? target.top + target.height;
+  const targetLeft = targetWindow?.left ?? target.left;
+  const targetRight = targetWindow?.right ?? target.left + target.width;
+  const targetTop = targetWindow?.top ?? target.top;
+  const targetBottom = targetWindow?.bottom ?? target.top + target.height;
 
   const centerX = target.left + target.width / 2;
   const centerY = target.top + target.height / 2;
@@ -407,7 +413,7 @@ function placePrompt(
   // Charts and wide panels read better alongside their explanation. Small controls use
   // the space above (the dock) or below (the app bar) first.
   const candidates =
-    inspector ||
+    targetWindow ||
     centerX < bounds.left ||
     (target.width >= width * 0.8 && target.height >= 80)
       ? [left, right, above, below]
@@ -690,7 +696,12 @@ export default function TutorialHud({
           parseFloat(window.getComputedStyle(first.value).borderTopWidth)) ||
         3;
       const groups = groupTouchingTargets(Array.from(rings.keys())).map(
-        (elements) => ({ elements, box: measureTargetRing(elements, line) }),
+        (elements) => {
+          const box = measureTargetRing(elements, line);
+          const visibleBox =
+            box && !isCoveredByToolWindow(elements[0], box) ? box : null;
+          return { elements, box, visibleBox };
+        },
       );
       if (promptElement) {
         const anchor = singlePromptAnchor(groups, line);
@@ -708,14 +719,9 @@ export default function TutorialHud({
           placement = next;
         }
       }
-      groups.forEach(({ elements, box }) =>
+      groups.forEach(({ elements, visibleBox }) =>
         elements.forEach((element, index) =>
-          applyTargetRing(
-            rings.get(element)!,
-            index === 0 && box && !isCoveredByToolWindow(element, box)
-              ? box
-              : null,
-          ),
+          applyTargetRing(rings.get(element)!, index === 0 ? visibleBox : null),
         ),
       );
     };
