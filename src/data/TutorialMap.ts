@@ -30,7 +30,7 @@ export const TUTORIAL_BATTERY = {
 
 export const TUTORIAL_OIL = {
   name: "Oil",
-  site: "champlain:site-9",
+  site: "champlain:site-1",
   size: 70_000_000,
 } as const satisfies TutorialBuildGuide;
 

@@ -248,11 +248,13 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await complete(page);
   await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
   const practice = await openMapProjectCatalogue(page);
-  expect(
-    await practice
-      .getByRole("button", { name: /^(Choose sites|Select site) for / })
-      .count(),
-  ).toBeGreaterThan(1);
+  await expect
+    .poll(() =>
+      practice
+        .getByRole("button", { name: /^(Choose sites|Select site) for / })
+        .count(),
+    )
+    .toBeGreaterThan(1);
 });
 
 for (const theme of ["dark"] as const) {
@@ -615,7 +617,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Order a plant that can finish before August");
   await buildTutorialProject(page, "Oil", {
     checkProjectDetails: true,
-    guidedSite: "champlain:site-9",
+    guidedSite: "champlain:site-1",
   });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();

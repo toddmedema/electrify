@@ -1,5 +1,7 @@
+import cloneDeep from "lodash.clonedeep";
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { createGame } from "../testing/Simulator";
-import gameReducer, { buildFacility } from "../reducers/Game";
+import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import {
   projectCatalogue,
   projectSiteQuote,
@@ -101,7 +103,23 @@ describe("guided tutorial territory", () => {
     generators = buy(generators, TUTORIAL_PEAKER);
     buy(generators, TUTORIAL_SOLAR);
     buy(createGame({ scenarioId: 2 }), TUTORIAL_BATTERY);
-    buy(createGame({ scenarioId: 5 }), TUTORIAL_OIL);
+    const forecasting = cloneDeep(
+      buy(createGame({ scenarioId: 5 }), TUTORIAL_OIL),
+    );
+    for (
+      let ticks = 0;
+      forecasting.date.monthsElapsed < 8 && ticks < 800;
+      ticks++
+    )
+      tickState(forecasting);
+    expect(forecasting.date.monthsElapsed).toBe(8);
+    expect(
+      forecasting.facilities.find(({ name }) => name === TUTORIAL_OIL.name)
+        ?.minuteOperational,
+    ).toBeLessThan(7 * MINUTES_PER_MONTH);
+    expect(forecasting.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
+      false,
+    );
     const { views } = territoryMapBoard(createGame({ scenarioId: 112 }), true);
     expect(views).toHaveLength(VALLEY_BOARD.length);
     expect(
