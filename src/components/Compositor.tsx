@@ -37,9 +37,7 @@ import FeedbackDialog from "./base/FeedbackDialog";
 import TutorialHud, { type TutorialHudProps } from "./base/TutorialHud";
 import DataCenterGuide from "./base/DataCenterGuide";
 import LowCashWarning from "./base/LowCashWarning";
-import FacilityCompletionNotice, {
-  facilityCompletionVisible,
-} from "./base/FacilityCompletionNotice";
+import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
 import FastForwardBlackoutNotice from "./base/FastForwardBlackoutNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
@@ -327,6 +325,7 @@ export interface StateProps {
   card: CardType;
   settings: SettingsType;
   ui: UIType;
+  showFacilityCompletion?: boolean;
   transition: TransitionClassType;
   scenarioId: number;
   tutorialStep: number;
@@ -913,7 +912,10 @@ export default class Compositor extends React.Component<Props, {}> {
           // Bottom left is the MUI default, which on a wide screen leaves the toast hanging
           // off the side of the centered app frame
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          open={ui.snackbar.open && !facilityCompletionVisible(this.props)}
+          open={
+            ui.snackbar.open &&
+            (menuLayout || !this.props.showFacilityCompletion)
+          }
           autoHideDuration={ui.snackbar.timeout}
           onClose={(_event, reason) => {
             // A page action can open a new toast during the same click. Its click-away
