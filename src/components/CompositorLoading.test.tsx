@@ -197,7 +197,9 @@ it("starts a fresh loader when retry occurs before the previous loader exits", (
     onTutorialReview: jest.fn(),
     onTutorialEnd: jest.fn(),
   };
-  const view = render(<Compositor {...props} />);
+  const view = render(<Compositor {...props} />, {
+    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+  });
   try {
     expect(mounted).toHaveBeenCalledTimes(1);
     view.rerender(

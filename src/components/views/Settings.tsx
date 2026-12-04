@@ -271,41 +271,6 @@ export default function Settings(props: Props): React.JSX.Element {
                 </Select>
               </SettingRow>
 
-              <SettingRow label="Clock type">
-                <Select
-                  native
-                  value={props.settings.clockType ?? "analog"}
-                  inputProps={{ "aria-label": "Clock type" }}
-                  onChange={(event) =>
-                    props.onClockTypeChange(
-                      event.target.value === "digital" ? "digital" : "analog",
-                    )
-                  }
-                  sx={{ minWidth: "7rem" }}
-                >
-                  <option value="analog">Analog</option>
-                  <option value="digital">Digital</option>
-                </Select>
-              </SettingRow>
-
-              <SettingRow
-                label="Auto pause on facility completion"
-                description="Pause when a new facility comes online in solo play."
-              >
-                <Switch
-                  color="primary"
-                  slotProps={{
-                    input: {
-                      "aria-label": "Auto pause on facility completion",
-                    },
-                  }}
-                  checked={props.settings.autoPauseOnFacilityCompletion ?? true}
-                  onChange={(_, enabled) =>
-                    props.onCompletionPauseChange(enabled)
-                  }
-                />
-              </SettingRow>
-
               <SettingRow label="Sound" description="Music and effects">
                 <Switch
                   color="primary"
@@ -371,6 +336,41 @@ export default function Settings(props: Props): React.JSX.Element {
                     </ToggleButton>
                   ))}
                 </ToggleButtonGroup>
+              </SettingRow>
+
+              <SettingRow label="Clock type">
+                <Select
+                  native
+                  value={props.settings.clockType ?? "analog"}
+                  inputProps={{ "aria-label": "Clock type" }}
+                  onChange={(event) =>
+                    props.onClockTypeChange(
+                      event.target.value === "digital" ? "digital" : "analog",
+                    )
+                  }
+                  sx={{ minWidth: "7rem" }}
+                >
+                  <option value="analog">Analog</option>
+                  <option value="digital">Digital</option>
+                </Select>
+              </SettingRow>
+
+              <SettingRow
+                label="Auto pause on facility completion"
+                description="Pause when a new facility comes online in solo play."
+              >
+                <Switch
+                  color="primary"
+                  slotProps={{
+                    input: {
+                      "aria-label": "Auto pause on facility completion",
+                    },
+                  }}
+                  checked={props.settings.autoPauseOnFacilityCompletion ?? true}
+                  onChange={(_, enabled) =>
+                    props.onCompletionPauseChange(enabled)
+                  }
+                />
               </SettingRow>
             </Stack>
           </SettingsGroup>

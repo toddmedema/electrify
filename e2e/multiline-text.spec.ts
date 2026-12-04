@@ -10,17 +10,24 @@ async function expectTextToFit(elements: Locator) {
       const box = el.getBoundingClientRect();
       const css = getComputedStyle(el);
       const range = document.createRange();
-      range.selectNodeContents(el);
-      const outside = Array.from(range.getClientRects()).some(
-        (rect) =>
-          rect.width > 0 &&
-          rect.height > 0 &&
-          (rect.left < box.left + parseFloat(css.paddingLeft) - 1 ||
-            rect.right > box.right - parseFloat(css.paddingRight) + 1 ||
-            rect.top < box.top + parseFloat(css.paddingTop) - 1 ||
-            rect.bottom > box.bottom - parseFloat(css.paddingBottom) + 1),
-      );
-      return outside ? [el.textContent] : [];
+      // A range over the whole element includes decorative boxes, such as the rotated dial marks.
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (text.nextNode()) {
+        const node = text.currentNode;
+        if (node.parentElement?.closest(".srOnly")) continue;
+        range.selectNodeContents(node);
+        const outside = Array.from(range.getClientRects()).some(
+          (rect) =>
+            rect.width > 0 &&
+            rect.height > 0 &&
+            (rect.left < box.left + parseFloat(css.paddingLeft) - 1 ||
+              rect.right > box.right - parseFloat(css.paddingRight) + 1 ||
+              rect.top < box.top + parseFloat(css.paddingTop) - 1 ||
+              rect.bottom > box.bottom - parseFloat(css.paddingBottom) + 1),
+        );
+        if (outside) return [el.textContent];
+      }
+      return [];
     }),
   );
   expect(
