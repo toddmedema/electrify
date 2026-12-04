@@ -83,11 +83,11 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   });
   await inspectCoal(page);
   const coalCard = page.getByRole("dialog", { name: "Coal", exact: true });
-  await expect(
-    coalCard.getByText("Your utility", { exact: true }),
-  ).toBeVisible();
-  await goal(page, "Read Current output");
-  const currentOutput = coalCard.getByText(/Current output:/);
+  await expect(coalCard.getByText("Your utility", { exact: true })).toHaveCount(
+    0,
+  );
+  await goal(page, "Read the plant’s output");
+  const currentOutput = coalCard.getByText(/^\S+\/\S+MW · \d+%$/);
   await expect(currentOutput).toBeVisible();
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await expect(tutorialMap(page)).not.toHaveAttribute(
@@ -102,7 +102,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await back.click();
   await goal(page, "Open Fleet");
   await back.click();
-  await goal(page, "Read Current output");
+  await goal(page, "Read the plant’s output");
   await expect(currentOutput).toBeVisible();
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);

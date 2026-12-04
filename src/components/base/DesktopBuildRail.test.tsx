@@ -193,35 +193,75 @@ it("identifies a size-filtered technology and enables it after lowering Power", 
   );
 });
 
-it("commits the final generator Power after a wheel gesture", () => {
-  jest.useFakeTimers();
-  try {
-    const { onGeneratorPowerCommit } = show();
-    const power = screen.getByRole("button", { name: /^Power:/ });
-    fireEvent.click(power);
-    fireEvent.change(
-      screen.getByRole("slider", { name: "Generator capacity" }),
-      {
-        target: { value: String(wToSliderTick(60e6)) },
-      },
-    );
+it.each(["Power", "Wind"])(
+  "commits the final generator Power after wheeling over %s",
+  (target) => {
+    jest.useFakeTimers();
+    try {
+      const { onGeneratorPowerCommit } = show();
+      const power = screen.getByRole("button", { name: /^Power:/ });
+      fireEvent.click(power);
+      fireEvent.change(
+        screen.getByRole("slider", { name: "Generator capacity" }),
+        {
+          target: { value: String(wToSliderTick(60e6)) },
+        },
+      );
 
-    fireEvent.wheel(power, { deltaY: -100 });
-    expect(power).toHaveAccessibleName("Power: 70MW");
-    expect(onGeneratorPowerCommit).not.toHaveBeenCalled();
-    fireEvent.wheel(power, { deltaY: -100 });
-    expect(power).toHaveAccessibleName("Power: 80MW");
-    act(() => jest.runOnlyPendingTimers());
-    expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6]]);
+      const wheel = (deltaY: number) =>
+        fireEvent.wheel(target === "Power" ? power : wind(), {
+          deltaY,
+          shiftKey: target === "Wind",
+        });
+      wheel(-100);
+      expect(power).toHaveAccessibleName("Power: 70MW");
+      expect(onGeneratorPowerCommit).not.toHaveBeenCalled();
+      wheel(-100);
+      expect(power).toHaveAccessibleName("Power: 80MW");
+      act(() => jest.runOnlyPendingTimers());
+      expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6]]);
 
-    fireEvent.wheel(power, { deltaY: 100 });
-    expect(power).toHaveAccessibleName("Power: 70MW");
-    act(() => jest.runOnlyPendingTimers());
-    expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6], [70e6]]);
-  } finally {
-    jest.useRealTimers();
-  }
-});
+      wheel(100);
+      expect(power).toHaveAccessibleName("Power: 70MW");
+      act(() => jest.runOnlyPendingTimers());
+      expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6], [70e6]]);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
+
+it.each([
+  ["Wind", /^Power:/, "Power: 20MW", "Power: 30MW", /^Energy:/],
+  ["Battery", /^Energy:/, "Energy: 100MWh", "Energy: 200MWh", /^Power:/],
+] as const)(
+  "sizes the category on Shift-scroll over %s while keeping its preview open",
+  (name, label, initial, increased, otherLabel) => {
+    const { onProject } = show();
+    const size = screen.getByRole("button", { name: label });
+    const otherSize = screen.getByRole("button", { name: otherLabel });
+    const otherInitial = otherSize.textContent;
+    const button = screen.getByRole("button", {
+      name: `Choose sites for ${name}`,
+    });
+    const icon = within(button).getByRole("presentation");
+
+    expect(fireEvent.wheel(icon, { deltaY: -100 })).toBe(true);
+    expect(size).toHaveAccessibleName(initial);
+    fireEvent.mouseEnter(button);
+    expect(fireEvent.wheel(icon, { deltaY: -100, shiftKey: true })).toBe(false);
+    expect(size).toHaveAccessibleName(increased);
+    expect(screen.getByLabelText(`${name} technology preview`)).toBeVisible();
+    expect(otherSize).toHaveTextContent(otherInitial!);
+    expect(
+      fireEvent.wheel(icon, { deltaY: -100, shiftKey: true, ctrlKey: true }),
+    ).toBe(true);
+    expect(size).toHaveAccessibleName(increased);
+    expect(fireEvent.wheel(icon, { deltaY: 100, shiftKey: true })).toBe(false);
+    expect(size).toHaveAccessibleName(initial);
+    expect(onProject).not.toHaveBeenCalled();
+  },
+);
 
 it("opens just one compact card on hover without spending or stealing focus", () => {
   const { game, onProject } = show();

@@ -697,7 +697,12 @@ for (const theme of ["dark"] as const) {
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
       "Generating",
     );
-    await expect(surface.getByText(/^Current output:/)).toBeInViewport();
+    const output = surface.locator(".tileWorkspaceHeading .tileFacilityOutput");
+    await expect(output).toBeInViewport();
+    await expect(output).toHaveText(/\S+\/\S+W · \d+%$/);
+    await expect(
+      surface.locator(".tileWorkspaceHeading .outputProgressBar"),
+    ).toBeVisible();
     const details = surface.getByRole("button", {
       name: "Details",
       exact: true,
@@ -717,9 +722,7 @@ for (const theme of ["dark"] as const) {
     ).toBeVisible();
     await inspectTile(page, getTerritoryTile(oil.tileId, before)!);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText("Idle");
-    await expect(surface.getByText(/^Current output:/)).toHaveText(
-      /^Current output: 0\//,
-    );
+    await expect(output).toHaveText(/^0\/\S+W · 0%$/);
     await inspectTile(page, getTerritoryTile(biomass.tileId, before)!);
     await surface.getByRole("button", { name: /^Pause / }).click();
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(

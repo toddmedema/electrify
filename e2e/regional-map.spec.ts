@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
-import { openBuild, openCustomSetup, setMapProjectCapacity } from "./layout";
+import {
+  openBuild,
+  openCustomSetup,
+  openFacilityInspectorDetails,
+  setMapProjectCapacity,
+} from "./layout";
 import { readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -14,11 +19,11 @@ const vacantSites = (map: Locator) =>
     '[data-map-target][data-build-site="true"][data-owned="true"]:not([data-map-facility])',
   );
 
-async function startRegionalGame(page: Page) {
+async function startRegionalGame(page: Page, scenario = 100) {
   await page.addInitScript(() => {
     localStorage.setItem("audioEnabled", "false");
   });
-  await page.goto("/?scenario=100");
+  await page.goto(`/?scenario=${scenario}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -26,6 +31,109 @@ async function startRegionalGame(page: Page) {
     await pause.click();
   await expect(regionalMap(page)).toBeVisible();
 }
+
+test("the facility card balances its actions and aligns expanded sections", async ({
+  page,
+}) => {
+  await startRegionalGame(page, 108);
+  await regionalMap(page)
+    .getByRole("button", { name: "Inspect Natural Gas CC on map", exact: true })
+    .press("Enter");
+  const inspector = page.getByRole("dialog", {
+    name: "Natural Gas CC",
+    exact: true,
+  });
+  const body = inspector.locator(".tileWorkspaceBody");
+  const pause = inspector.getByRole("button", { name: "Pause Natural Gas CC" });
+  const details = inspector.getByRole("button", {
+    name: "Details",
+    exact: true,
+  });
+  await expect(pause).toBeInViewport({ ratio: 1 });
+  await expect(details).toBeInViewport({ ratio: 1 });
+  const bodyBox = (await body.boundingBox())!;
+  const pauseBox = (await pause.boundingBox())!;
+  const detailsBox = (await details.boundingBox())!;
+  const spaceAbove = pauseBox.y - bodyBox.y;
+  const spaceBelow = bodyBox.y + bodyBox.height - pauseBox.y - pauseBox.height;
+  expect(spaceAbove).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
+  expect(pauseBox.y).toBeCloseTo(detailsBox.y, 0);
+  expect(pauseBox.height).toBeCloseTo(detailsBox.height, 0);
+
+  await openFacilityInspectorDetails(inspector);
+  const operation = inspector.getByRole("region", { name: "Operation" });
+  const economics = inspector.getByRole("region", { name: "Economics" });
+  const actions = inspector.getByRole("group", { name: "Facility actions" });
+  await expect(operation).toBeVisible();
+  await expect(economics).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "Sell Natural Gas CC" }),
+  ).toBeVisible();
+  const operationBox = (await operation.boundingBox())!;
+  const economicsBox = (await economics.boundingBox())!;
+  const actionsBox = (await actions.boundingBox())!;
+  expect(operationBox.x).toBeCloseTo(pauseBox.x, 0);
+  expect(economicsBox.x).toBeCloseTo(operationBox.x, 0);
+  expect(actionsBox.x).toBeCloseTo(operationBox.x, 0);
+
+  const headingInset = async (section: Locator) =>
+    section.evaluate(
+      (element) =>
+        element.querySelector("h3")!.getBoundingClientRect().top -
+        element.getBoundingClientRect().top,
+    );
+  expect(await headingInset(operation)).toBeCloseTo(
+    await headingInset(economics),
+    0,
+  );
+});
+
+test("the selected storage card keeps its output and energy gauge together", async ({
+  page,
+}, info) => {
+  await startRegionalGame(page, 108);
+  const map = regionalMap(page);
+  const battery = map.getByRole("button", { name: "Inspect Battery on map" });
+  await battery.press("Enter");
+  const inspector = page.getByRole("dialog", { name: "Battery", exact: true });
+  const heading = inspector.getByRole("heading", { name: "Battery" });
+  const energy = inspector.getByRole("meter", { name: "Stored energy" });
+  await expect(heading).toBeInViewport();
+  await expect(energy).toBeInViewport();
+  await expect(energy).toHaveAttribute("aria-valuetext", /Wh$/);
+  await expect(inspector.getByText(/\S+\/\S+Wh stored$/)).toBeInViewport();
+  await expect(inspector.locator(".tileFacilityOutput")).toHaveText(
+    /\S+\/\S+W$/,
+  );
+  const energyBox = (await energy.boundingBox())!;
+  const headingBox = (await heading.boundingBox())!;
+  expect(energyBox.height).toBeGreaterThan(energyBox.width);
+  expect(energyBox.x + energyBox.width).toBeLessThan(headingBox.x);
+  const close = inspector.getByRole("button", { name: "Close tile" });
+  await expect(close).toBeInViewport();
+  await expect(
+    inspector.getByRole("button", { name: "Pause Battery" }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(
+    await inspector
+      .locator(".tileWorkspaceFacilityReadout")
+      .evaluate((readout) => {
+        const header = readout.parentElement!;
+        const close = header.querySelector("button")!.getBoundingClientRect();
+        return (
+          readout.scrollWidth <= readout.clientWidth &&
+          readout.getBoundingClientRect().top >= close.bottom
+        );
+      }),
+  ).toBe(true);
+  await reviewScreenshot(inspector, {
+    path: info.outputPath("map-storage-output.png"),
+    animations: "disabled",
+  });
+  await close.click();
+  await expect(inspector).toBeHidden();
+});
 
 test("regional map starts with two connected sites and keeps Fleet and intertie builds reachable", async ({
   page,

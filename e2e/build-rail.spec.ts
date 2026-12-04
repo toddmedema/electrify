@@ -31,6 +31,21 @@ async function startMap(page: Page, theme: "light" | "dark") {
   return network;
 }
 
+async function startMapWithStorage(page: Page, theme: "light" | "dark") {
+  await startMap(page, theme);
+  await editSavedGame(page, ({ game }) => {
+    // Compare lithium and iron-air batteries after both enter the catalogue.
+    const minute = (2031 - game.startingYear) * 12 * MINUTES_PER_MONTH;
+    const offset = minute - game.date.minute;
+    game.date = getDateFromMinute(minute, game.startingYear);
+    game.objectiveProgress = undefined;
+    for (const tick of game.timeline) tick.minute += offset;
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  return returnToTerritoryMap(page);
+}
+
 test("gameplay shortcuts leave the build surface quiet until keyboard navigation", async ({
   page,
 }, info) => {
@@ -151,6 +166,71 @@ test("wheeling over Power or Energy steps its size in both axes", async ({
   await reviewScreenshot(page, {
     path: info.outputPath("map-build-sizing.png"),
   });
+});
+
+test("plain wheel scrolls a short build rail and Shift-wheel sizes its icons", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Uses the desktop rail");
+  await page.setViewportSize({
+    width: page.viewportSize()!.width,
+    height: 560,
+  });
+  const network = await startMapWithStorage(page, "dark");
+  const rail = network.getByRole("complementary", { name: "Build facilities" });
+  const technologies = rail.getByRole("group", {
+    name: "Construction technology list",
+  });
+  const scrollTop = () => technologies.evaluate((list) => list.scrollTop);
+  const power = rail.getByRole("button", { name: /^Power:/ });
+  const energy = rail.getByRole("button", { name: /^Energy:/ });
+
+  for (const { name, control, initial, increased, scroll } of [
+    {
+      name: "Wind",
+      control: power,
+      initial: "Power: 20MW",
+      increased: "Power: 30MW",
+      scroll: 100,
+    },
+    {
+      name: "Battery",
+      control: energy,
+      initial: "Energy: 100MWh",
+      increased: "Energy: 200MWh",
+      scroll: -100,
+    },
+  ]) {
+    const icon = technologies.getByRole("button", {
+      name: `Choose sites for ${name}`,
+    });
+    await icon.hover();
+    const beforeScroll = await scrollTop();
+    await page.mouse.wheel(0, scroll);
+    await expect
+      .poll(
+        async () => ((await scrollTop()) - beforeScroll) * Math.sign(scroll),
+      )
+      .toBeGreaterThan(0);
+    await expect(control).toHaveAccessibleName(initial);
+
+    await icon.hover();
+    const beforeSize = await scrollTop();
+    await page.keyboard.down("Shift");
+    try {
+      await page.mouse.wheel(0, -100);
+      await expect(control).toHaveAccessibleName(increased);
+      await expect(
+        rail.getByRole("region", { name: `${name} technology preview` }),
+      ).toBeVisible();
+      expect(await scrollTop()).toBe(beforeSize);
+      await page.mouse.wheel(0, 100);
+      await expect(control).toHaveAccessibleName(initial);
+      expect(await scrollTop()).toBe(beforeSize);
+    } finally {
+      await page.keyboard.up("Shift");
+    }
+  }
 });
 
 test("Escape restores visible focus after pointer-opening Power or Energy sizing", async ({
@@ -595,18 +675,7 @@ for (const theme of ["light", "dark"] as const) {
       info.project.name !== "desktop-chromium",
       "Hover rail uses the desktop project",
     );
-    await startMap(page, theme);
-    await editSavedGame(page, ({ game }) => {
-      // Compare lithium and iron-air batteries after both enter the catalogue.
-      const minute = (2031 - game.startingYear) * 12 * MINUTES_PER_MONTH;
-      const offset = minute - game.date.minute;
-      game.date = getDateFromMinute(minute, game.startingYear);
-      game.objectiveProgress = undefined;
-      for (const tick of game.timeline) tick.minute += offset;
-    });
-    await page.goto("/");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-    const network = await returnToTerritoryMap(page);
+    const network = await startMapWithStorage(page, theme);
     const rail = network.getByRole("complementary", {
       name: "Build facilities",
       exact: true,
