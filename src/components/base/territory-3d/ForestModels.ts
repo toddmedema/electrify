@@ -113,25 +113,25 @@ function canopy(
 const edgeTree = new MeshBuilder();
 conifer(edgeTree, 0, 0, EDGE_RADIUS, EDGE_HEIGHT, false);
 const edgeMesh = edgeTree.build();
-const forestLayouts = layouts.map((layout) => ({
-  canopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout)),
-  burnedCanopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout, true)),
+const canopies: (ReturnType<typeof canopy> | undefined)[] = [];
+const burnedCanopies: (ReturnType<typeof canopy> | undefined)[] = [];
+const edgeCanopies = layouts.map(({ edgeOffset }) =>
   // Neighbors walk the shared edge in opposite directions. Keep crowns
   // clear of both stands and offset them on either side of the midpoint.
-  border: corners.map((a, edge): ModelPart & { position: Vec3 } => {
+  corners.map((a, edge): ModelPart & { position: Vec3 } => {
     const b = corners[(edge + 1) % EDGES];
     return {
       mesh: edgeMesh,
       position: [
-        (a[0] + (b[0] - a[0]) * layout.edgeOffset) * 0.94,
+        (a[0] + (b[0] - a[0]) * edgeOffset) * 0.94,
         0,
-        (a[2] + (b[2] - a[2]) * layout.edgeOffset) * 0.94,
+        (a[2] + (b[2] - a[2]) * edgeOffset) * 0.94,
       ],
       castsShadow: true,
       receivesShadow: false,
     };
   }),
-}));
+);
 const models: Partial<
   Record<"healthy" | "dry" | "parched" | "scorched", (MapModel | undefined)[]>
 > = {};
@@ -149,7 +149,8 @@ export function getForestModel(
   const bucket = match < 0 ? maxBucket : match;
   const edges = (options?.adjacentEdges ?? 0) & EDGE_MASK;
   const layout = (options?.variant ?? 0) & (layouts.length - 1);
-  const index = (layout * CLEAR_WIDTHS.length + bucket) * (1 << EDGES) + edges;
+  const canopyIndex = layout * CLEAR_WIDTHS.length + bucket;
+  const index = canopyIndex * (1 << EDGES) + edges;
   const appearance =
     options?.weather === "burning"
       ? "scorched"
@@ -161,15 +162,16 @@ export function getForestModel(
   const burned = appearance === "scorched";
   const tint =
     appearance === "dry" || appearance === "parched" ? appearance : undefined;
-  const {
-    canopies,
-    burnedCanopies,
-    border: edgeCanopies,
-  } = forestLayouts[layout];
-  const interior = (burned ? burnedCanopies : canopies)[bucket];
-  const groundMesh = (ground ??= buildGround());
   const halfWidth = CLEAR_WIDTHS[bucket] / 2;
-  const border = (burned ? [] : edgeCanopies).filter(
+  // Other seam masks and weather tints share this interior, including its geometry.
+  const interiors = burned ? burnedCanopies : canopies;
+  const interior = (interiors[canopyIndex] ??= canopy(
+    halfWidth,
+    layouts[layout],
+    burned,
+  ));
+  const groundMesh = (ground ??= buildGround());
+  const border = (burned ? [] : edgeCanopies[layout]).filter(
     ({ position }, edge) =>
       !!(edges & (1 << edge)) &&
       clearsPad(position[0], position[2], EDGE_RADIUS, halfWidth),
