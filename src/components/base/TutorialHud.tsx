@@ -7,6 +7,7 @@ import { Button, Typography } from "@mui/material";
 import * as React from "react";
 import { TutorialStepType, isGatedStep } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
+import { inputScope } from "../../desktop/InputNavigation";
 import { tutorialInputText } from "./TutorialPrompt";
 
 export interface TutorialHudProps {
@@ -346,6 +347,32 @@ export default function TutorialHud({
   const nextLabel = reviewNextLabel ?? step.nextLabel ?? "Next";
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
+  const nextControl = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (!controllerInput || !requiresNext || reviewing) return;
+    const focusNext = () => {
+      const button = nextControl.current;
+      if (!button || !inputScope().contains(button)) return false;
+      button.focus({ preventScroll: true });
+      return true;
+    };
+    const observer = new MutationObserver(() => {
+      if (focusNext()) observer.disconnect();
+    });
+    const frame = requestAnimationFrame(() => {
+      // Inspections and other popups own input until dismissed. D-pad navigation
+      // can stay inside the map after one closes, so hand the reading step back to Next.
+      if (focusNext()) return;
+      const app = nextControl.current?.closest(".appFrame");
+      if (app) observer.observe(app, { childList: true, subtree: true });
+      observer.observe(document.body, { childList: true, subtree: !app });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [controllerInput, requiresNext, reviewing, stepIndex]);
 
   React.useEffect(() => {
     if (!step.continueOnClick || gated || reviewing) {
@@ -573,6 +600,7 @@ export default function TutorialHud({
         )}
         {(reviewing || !gated) && (
           <Button
+            ref={nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"

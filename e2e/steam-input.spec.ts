@@ -1242,7 +1242,9 @@ test("controller advances the first tutorial through inspection, chart and clock
     "data-mock-input-context",
     "Gameplay",
   );
-  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
   await input(page, "confirm");
   await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
   await input(page, "nextPane");
@@ -1254,7 +1256,9 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(chart).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Read the Year elapsed bar");
-  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
   await select(page, page.getByRole("button", { name: "pause", exact: true }));
