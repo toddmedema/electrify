@@ -645,6 +645,13 @@ test("expanded finance and economic rates remain readable", async ({
       exact: true,
     }),
   ).toBeVisible();
+  const rowHeights = await comparison
+    .locator("tbody tr")
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().height),
+    );
+  expect(rowHeights).toEqual(rowHeights.map(() => rowHeights[0]));
+
   await insights.getByRole("button", { name: "Run totals" }).click();
   await expect(
     insights.getByText("Current interest rate", { exact: true }),

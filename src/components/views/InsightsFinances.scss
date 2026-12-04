@@ -45,6 +45,18 @@
     }
   }
 
+  thead + tbody {
+    tr {
+      // Fit the Expenses button and the shared divider in every monthly row.
+      height: calc(var(--control-size) + 1px);
+    }
+
+    th,
+    td {
+      padding-block: 0;
+    }
+  }
+
   th {
     text-align: left;
     font-weight: 550;
@@ -61,6 +73,7 @@
   }
 
   .insightsFinanceExpenseToggle.MuiButton-root {
+    display: flex;
     justify-content: space-between;
     width: 100%;
     min-width: 0;
@@ -83,7 +96,6 @@
 
     > * {
       font-weight: 700;
-      padding-block: 12px;
     }
   }
 
