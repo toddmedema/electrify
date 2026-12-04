@@ -179,7 +179,7 @@ test("finishing every tutorial leaves a compact heading and replayable lessons",
     .getByRole("button", { name: "Review Electricity", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 5" }),
+    page.getByRole("heading", { name: "Step 1 of 7" }),
   ).toBeVisible();
 });
 

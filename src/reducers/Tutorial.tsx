@@ -15,7 +15,7 @@ import {
 } from "../Types";
 import { navigate } from "./Card";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
-import { delta as uiDelta, dialogOpen } from "./UI";
+import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
 
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
@@ -91,6 +91,13 @@ export const reviewTutorialStep =
           replaceCurrentCard: true,
         }),
       );
+    }
+    const assetId = steps[step].reviewFacilityAssetId;
+    if (assetId) {
+      const facility = game.facilities.find(
+        ({ startingAssetId }) => startingAssetId === assetId,
+      );
+      if (facility) dispatch(setMapFocus({ inspectFacilityId: facility.id }));
     }
     // Restore the live panel before gates can see any navigation from review mode.
     if (resuming && review) {

@@ -209,6 +209,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         hideUi: MISSION_ONE_PAUSED,
         target: ".tileWorkspaceInspector .tileFacilityOutput",
+        reviewFacilityAssetId: "scenario-0-coal",
         action: "Read Current output",
         content: (
           <TutorialPrompt text="Current output tells you how much power this plant is supplying right now, in megawatts (MW)." />

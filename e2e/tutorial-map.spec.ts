@@ -96,6 +96,15 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  const back = hud(page).getByRole("button", { name: "Back", exact: true });
+  await back.click();
+  await goal(page, "Open Fleet");
+  await back.click();
+  await goal(page, "Read Current output");
+  await expect(currentOutput).toBeVisible();
+  await expect(currentOutput).toHaveClass(/tutorialTarget/);
+  await next(page);
+  await next(page, "Resume");
   await page.locator("#chartSupplyDemand").click();
   await goal(page, "Read the Year elapsed bar");
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });

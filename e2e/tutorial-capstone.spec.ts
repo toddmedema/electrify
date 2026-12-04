@@ -45,7 +45,7 @@ async function completeMission(
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 5" }),
+    page.getByRole("heading", { name: "Step 1 of 7" }),
   ).toBeVisible();
   await expect(page.locator(".tutorialHud")).toContainText(
     "Inspect the coal plant on the map",
