@@ -48,6 +48,10 @@ export async function openTutorialFleet(page: Page) {
   await expect(
     page.getByRole("dialog", { name: "Coal", exact: true }),
   ).toBeVisible();
+  await page
+    .locator(".tutorialHud")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
   const fleet = page.getByRole("button", { name: "Fleet", exact: true });
   await expect(fleet).toHaveAttribute("aria-expanded", "false");
   await fleet.click();
@@ -57,35 +61,44 @@ export async function openTutorialFleet(page: Page) {
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
   // The chart step is read-and-Next: the ring points at the chart, and Next advances.
-  await page
-    .locator(".tutorialHud")
-    .getByRole("button", { name: "Next", exact: true })
-    .click();
+  const hud = page.locator(".tutorialHud");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(hud).toContainText("Read the Year elapsed bar");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeVisible();
 }
 
-export async function reachableTutorialTile(page: Page, tiles: Locator) {
-  const reachableSite = () =>
+async function reachableTutorialSite(tiles: Locator) {
+  const findReachable = () =>
     tiles.evaluateAll((elements) => {
-      const reachable = elements.filter((node) => {
-        const box = node.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        );
-        return node.contains(hit);
+      const reachable = elements.flatMap((node) => {
+        const bounds = node.getBoundingClientRect();
+        const x = Math.round(bounds.left + bounds.width / 2);
+        const y = Math.round(bounds.top + bounds.height / 2);
+        const id = node.getAttribute("data-map-target");
+        return id && node.contains(document.elementFromPoint(x, y))
+          ? [{ id, x, y, terrain: node.getAttribute("data-terrain") }]
+          : [];
       });
-      const preferred = reachable.find(
-        (node) => node.getAttribute("data-terrain") === "plains",
+      return (
+        reachable.find(({ terrain }) => terrain === "plains") ?? reachable[0]
       );
-      return (preferred ?? reachable[0])?.getAttribute("data-map-target") ?? "";
     });
-  await expect.poll(reachableSite).not.toBe("");
-  return tutorialMap(page).locator(
-    `[data-map-target="${await reachableSite()}"]`,
-  );
+  let site: Awaited<ReturnType<typeof findReachable>>;
+  await expect
+    .poll(async () => {
+      site = await findReachable();
+      return site;
+    })
+    .toBeDefined();
+  return site!;
+}
+
+export async function reachableTutorialTile(page: Page, tiles: Locator) {
+  const { id } = await reachableTutorialSite(tiles);
+  return tutorialMap(page).locator(`[data-map-target="${id}"]`);
 }
 
 export async function buildTutorialProject(
@@ -96,11 +109,15 @@ export async function buildTutorialProject(
     size,
     openMap,
     paymentCue,
+    checkProjectDetails,
+    siteCue,
   }: {
     storage?: boolean;
     size?: string;
     openMap?: Locator;
     paymentCue?: "visible" | "absent";
+    checkProjectDetails?: boolean;
+    siteCue?: "visible" | "absent";
   } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
@@ -120,27 +137,42 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
-  if (storage) {
+  if (storage || siteCue === "absent") {
+    // These steps leave the map unringed: compatible sites stay visible, but no
+    // tutorial frame may sit on them.
     await expect(sites.first()).toBeVisible();
     await expect(
       map.locator('[data-project-site="owned"].tutorialTarget'),
     ).toHaveCount(0);
+  } else if (siteCue === "visible") {
+    await expect(
+      map.locator('[data-project-site="owned"].tutorialTarget').first(),
+    ).toBeVisible();
   }
   const touch = await page.evaluate(
     () => matchMedia("(pointer: coarse)").matches,
   );
+  const picker = map.locator(".tileWorkspaceProject");
+  if (checkProjectDetails) {
+    await expect(
+      picker.getByText(/^Estimated construction: \d/),
+    ).toBeInViewport({ ratio: 1 });
+  }
   if (paymentCue === "visible") {
-    const picker = map.locator(".tileWorkspaceProject");
     await expect(picker.getByRole("heading")).toBeInViewport({ ratio: 1 });
     await expect(
       picker.getByRole("button", { name: "Close project" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(
-      picker.getByText("Choose a highlighted site.", { exact: true }),
+      picker.getByText(/^Choose a highlighted site\./),
     ).toBeInViewport({ ratio: 1 });
   }
-  if (touch) await (await reachableTutorialTile(page, sites)).tap();
-  else {
+  if (touch) {
+    // The site may sit partly behind the quote. Tap the point that actually hit
+    // the hex so Playwright does not scroll its full bounding box under the quote.
+    const { x, y } = await reachableTutorialSite(sites);
+    await page.touchscreen.tap(x, y);
+  } else {
     // The project dialog takes focus when it opens. Let it finish before a
     // keyboard user moves focus to a site and presses Enter.
     await expect(
@@ -153,6 +185,34 @@ export async function buildTutorialProject(
     exact: true,
     disabled: false,
   });
+  if (checkProjectDetails) {
+    const timing = picker.locator(".projectQuoteTiming");
+    for (const [label, value] of [
+      ["Estimated online", /\w+ \d{4}/],
+      ["Connection", /^Connected$/],
+      ["Fuel cost", /.+\/MWh/],
+      ["Direct emissions", /.+\/MWh/],
+    ] as const) {
+      const fact = timing.locator("div").filter({
+        has: page.getByText(label, { exact: true }),
+      });
+      await expect(fact.getByText(label, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(fact.locator("dd")).toHaveText(value);
+      await expect(fact.locator("dd")).toBeInViewport({ ratio: 1 });
+    }
+    await expect(loan.getByText(/%\/yr · \d+ yr/)).toBeInViewport({ ratio: 1 });
+    await expect(loan.getByText(/.+ now \+ .+\/mo/)).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await picker.evaluate((panel) => ({
+        panel: panel.scrollTop,
+        details: panel.querySelector(".projectCandidateScroll")?.scrollTop,
+      })),
+    ).toEqual({ panel: 0, details: 0 });
+  }
   if (paymentCue === "visible") {
     await expect(loan).toHaveClass(/\btutorialTarget\b/);
     const payments = map.getByRole("button", {

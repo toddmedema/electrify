@@ -12,21 +12,20 @@ import {
 import { ChevronDownGlyph, ChevronUpGlyph } from "./Glyphs";
 import ConceptIcon from "./ConceptIcon";
 
-export interface BuildOptionCardProps {
+interface BuildOptionCardContent {
   name: string;
-  iconSrc: string;
-  /** The avatar's alt text; the name by default */
-  iconAlt?: string;
+  component?: "li" | "article";
   className?: string;
   compared?: boolean;
   /** Attributes for the card root, such as data-testid */
   cardProps?: Record<`data-${string}`, string>;
-  /** Heading semantics for the title (interties are navigable by heading) */
-  titleComponent?: "h6";
+  /** Heading semantics for cards within a section */
+  titleComponent?: "h4" | "h6";
   /** Omitted to leave the card without a Review button */
   review?: {
     ariaLabel: string;
     pickSite?: boolean;
+    hideBuyIcon?: boolean;
     disabled: boolean;
     id?: string;
     onClick: (event: React.MouseEvent<HTMLElement>) => void;
@@ -50,6 +49,7 @@ export interface BuildOptionCardProps {
    * told whether the disclosure is open, so costly content can wait for it.
    */
   details?: React.ReactNode | ((expanded: boolean) => React.ReactNode);
+  detailsInHeader?: boolean;
   /** Read-only technology preview; purchase dialogs are not mounted. */
   preview?: boolean;
   previewSummary?: React.ReactNode;
@@ -59,6 +59,12 @@ export interface BuildOptionCardProps {
   /** The review dialog */
   children?: React.ReactNode;
 }
+
+export type BuildOptionCardProps = BuildOptionCardContent &
+  (
+    | { iconSrc: string; iconAlt?: string; avatar?: never }
+    | { iconSrc?: never; iconAlt?: never; avatar: React.ReactNode }
+  );
 
 /**
  * The shared shell of a build catalog card: heading and Review, an optional resize shortcut, a
@@ -72,10 +78,48 @@ export default function BuildOptionCard(
   const expanded = disclosed;
   const { name, sizeAction, context, metrics, details } = props;
   const titleComponent = props.preview ? "h2" : props.titleComponent;
+  const titleId = React.useId();
   const detailContent =
     typeof details === "function" ? details(expanded) : details;
   const warningId = React.useId();
   const detailsId = React.useId();
+  const detailsButton = details && (
+    <Button
+      color="primary"
+      className={props.detailsInHeader ? undefined : "expand-details"}
+      size="small"
+      aria-label={
+        props.preview
+          ? undefined
+          : `${expanded ? "Hide" : "Show"} ${name} details`
+      }
+      aria-controls={expanded ? detailsId : undefined}
+      aria-expanded={expanded}
+      endIcon={
+        props.detailsInHeader ? undefined : expanded ? (
+          <ChevronUpGlyph />
+        ) : (
+          <ChevronDownGlyph />
+        )
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        setExpanded(!expanded);
+      }}
+    >
+      {props.detailsInHeader
+        ? expanded
+          ? "Hide"
+          : "Details"
+        : props.preview
+          ? "Advanced"
+          : expanded
+            ? "Hide details"
+            : "Show details"}
+    </Button>
+  );
+  const headerDetails = props.detailsInHeader ? detailsButton : undefined;
+  const footerDetails = props.detailsInHeader ? undefined : detailsButton;
   // A disabled Review says why through the visible shortfall rather than staying silent.
   const describedBy =
     props.review?.disabled && props.warning ? warningId : undefined;
@@ -89,7 +133,10 @@ export default function BuildOptionCard(
       onClick={props.review.onClick}
       disabled={props.review.disabled}
       startIcon={
-        !props.review.pickSite && <ConceptIcon concept="buy" fontSize="small" />
+        !props.review.pickSite &&
+        !props.review.hideBuyIcon && (
+          <ConceptIcon concept="buy" fontSize="small" />
+        )
       }
       aria-label={props.review.ariaLabel}
       aria-describedby={describedBy}
@@ -98,11 +145,12 @@ export default function BuildOptionCard(
     </Button>
   );
   const action =
-    reviewButton || props.headerActions || sizeAction ? (
+    reviewButton || headerDetails || props.headerActions || sizeAction ? (
       <Box className="buildPurchaseActions">
         <Stack direction="row" spacing={0.5}>
           {props.headerActions}
           {reviewButton}
+          {headerDetails}
         </Stack>
         {sizeAction}
       </Box>
@@ -114,8 +162,8 @@ export default function BuildOptionCard(
 
   return (
     <Card
-      // Every catalog renders these cards as the items of its list.
-      component="li"
+      component={props.component ?? "li"}
+      aria-labelledby={props.component === "article" ? titleId : undefined}
       className={[
         "build-list-item buildOption",
         props.className,
@@ -130,10 +178,17 @@ export default function BuildOptionCard(
         className={
           sizeAction && !props.preview ? "stackedActionsHeader" : undefined
         }
-        avatar={<Avatar alt={props.iconAlt ?? name} src={props.iconSrc} />}
+        avatar={
+          props.avatar ?? (
+            <Avatar alt={props.iconAlt ?? name} src={props.iconSrc} />
+          )
+        }
         action={action}
         slotProps={{
-          ...(titleComponent && { title: { component: titleComponent } }),
+          title: {
+            ...(titleComponent && { component: titleComponent }),
+            id: titleId,
+          },
           ...(warningInHeader && {
             subheader: {
               component: "div",
@@ -198,35 +253,9 @@ export default function BuildOptionCard(
           ) : (
             <Box className="buildOptionMetrics">{metrics}</Box>
           )}
-          {(details || props.footerActions) && (
+          {(footerDetails || props.footerActions) && (
             <Box className="buildOptionFooter">
-              {details && (
-                <Button
-                  color="primary"
-                  className="expand-details"
-                  size="small"
-                  aria-label={
-                    props.preview
-                      ? undefined
-                      : `${expanded ? "Hide" : "Show"} ${name} details`
-                  }
-                  aria-controls={
-                    expanded && props.preview ? detailsId : undefined
-                  }
-                  aria-expanded={expanded}
-                  endIcon={expanded ? <ChevronUpGlyph /> : <ChevronDownGlyph />}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setExpanded(!expanded);
-                  }}
-                >
-                  {props.preview
-                    ? "Advanced"
-                    : expanded
-                      ? "Hide details"
-                      : "Show details"}
-                </Button>
-              )}
+              {footerDetails}
               {props.footerActions}
             </Box>
           )}
@@ -234,7 +263,12 @@ export default function BuildOptionCard(
             (props.preview ? (
               expanded && <div id={detailsId}>{detailContent}</div>
             ) : (
-              <Collapse in={expanded} timeout="auto" unmountOnExit>
+              <Collapse
+                id={detailsId}
+                in={expanded}
+                timeout="auto"
+                unmountOnExit
+              >
                 {detailContent}
               </Collapse>
             ))}

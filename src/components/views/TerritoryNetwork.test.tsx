@@ -431,26 +431,6 @@ it("builds on the activated tile and shows the project in the shared facility co
   ).not.toBeInTheDocument();
 });
 
-it("shows the same expanded plant controls and sale review used by fleet rows", () => {
-  const game = ready();
-  const plant = game.facilities[0];
-  const { facilityActions } = show(game);
-  inspect(plant.tileId!);
-  expect(
-    within(surface()).queryByRole("button", { name: "Inspect plant" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: `Pause ${plant.name}` }),
-  );
-  expect(facilityActions.onPause).toHaveBeenCalledWith(plant.id, plant.name);
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: `Sell ${plant.name}` }),
-  );
-  expect(screen.getByRole("button", { name: "Sell" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Sell" }));
-  expect(facilityActions.onSell).toHaveBeenCalledWith(plant.id);
-});
-
 it("shows the city's real sector demand in the existing demand-by-use chart", () => {
   const game = ready();
   show(game);

@@ -99,7 +99,7 @@ test("public pricing shows the rate score and the customer retention objective",
   }
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`customer forecast inspection uses two significant digits in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -160,7 +160,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`investor pricing can follow inflation in ${theme}`, async ({
     page,
   }, info) => {

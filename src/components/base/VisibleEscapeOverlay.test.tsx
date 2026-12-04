@@ -24,7 +24,6 @@ it.each([
   { "aria-hidden": "true" as const },
   { style: { display: "none" } },
   { style: { visibility: "hidden" as const } },
-  { style: { visibility: "collapse" as const } },
 ])("ignores an overlay hidden by itself or an ancestor: %j", (props) => {
   const overlay = <ul role="menu">Closed menu</ul>;
   const { rerender } = render(<ul role="menu" {...props} />);

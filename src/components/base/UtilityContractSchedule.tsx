@@ -60,7 +60,9 @@ export default function UtilityContractSchedule({
           connectionAgreements(game, id)
             .filter(
               (source) =>
-                !source.inherited && source.endMinute > game.date.minute,
+                source.direction === "buy" &&
+                !source.inherited &&
+                source.endMinute > game.date.minute,
             )
             .map((source) => (
               <Typography key={source.id} variant="body2" sx={{ mb: 1 }}>

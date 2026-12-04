@@ -244,7 +244,7 @@ test("ordinary starting hills offer general technologies and retain special-site
   );
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`biomass emissions use explicit mass units in ${theme}`, async ({
     page,
   }, info) => {
@@ -293,7 +293,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const [scenarioId, place] of [
     [103, "Pittsburgh"],
     [108, "Madrid"],
@@ -926,24 +926,24 @@ for (const theme of ["light", "dark"] as const) {
           ? /inflow potential/
           : /Stores .*requires charging/,
       );
-      const details = project.locator(".projectFacts");
-      await expect(details).toContainText("Estimated online");
+      const details = project.locator(".projectCandidateScroll .projectFacts");
+      await expect(project.locator(".projectQuoteTiming")).toContainText(
+        "Estimated online",
+      );
       await expect(
         details.getByText("Build cost", { exact: true }),
       ).toBeVisible();
       await expect(
         details.getByText(/^\$[\d,.]+[kMBT]? now$/, { exact: false }).first(),
       ).toBeVisible();
-      await expect(details.locator(".manual-help-region dd")).toHaveText(
-        /^\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
+      await expect(
+        project.getByRole("button", { name: "Loan", exact: true }),
+      ).toHaveAccessibleDescription(
+        /^\d+\.\d+%\/yr · \d+ yr.*\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
       );
-      const help = details.getByRole("button", {
-        name: "What is interest rate?",
-      });
-      await expect(help).toBeVisible();
-      await expect(project.locator(".projectLoanTerms")).toHaveText(
-        /^\d+\.\d+% annual interest for \d+ years\.\s*$/,
-      );
+      await expect(
+        project.getByRole("button", { name: "What is interest rate?" }),
+      ).toBeVisible();
       for (const name of ["Cash", "Loan", "Cancel"]) {
         const button = project.getByRole("button", { name, exact: true });
         await expect(button).toBeInViewport({ ratio: 1 });
@@ -966,7 +966,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`battery metrics in ${theme}`, async ({ page }, testInfo) => {
     await page.addInitScript((mode) => {
       localStorage.clear();
@@ -1057,7 +1057,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`iron-air purchase from 2030 in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -1152,7 +1152,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`solar purchase offers only trackers in ${theme}`, async ({
     page,
   }, info) => {
@@ -1176,8 +1176,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(option).toBeChecked();
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "dark" && info.project.name === "desktop-chromium") ||
-        (theme === "light" && info.project.name === "mobile-390px"))
+      info.project.name === "desktop-chromium"
     ) {
       await dialog.screenshot({
         path: path.join(

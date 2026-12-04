@@ -127,6 +127,14 @@ it("serves cached assets offline and handles the background refresh failure", as
   await expect(Promise.all(event.work)).resolves.toEqual([undefined]);
 });
 
+it("leaves the published multiplayer version to the network", () => {
+  const sw = worker();
+  const event = sw.request("cors", "/package.json");
+  expect(event.result).toBeUndefined();
+  expect(event.work).toHaveLength(0);
+  expect(sw.match).not.toHaveBeenCalled();
+});
+
 it("keeps cache writes alive without delaying the response", async () => {
   const sw = worker();
   const fresh = response();

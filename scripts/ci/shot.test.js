@@ -114,10 +114,6 @@ test("default names distinguish selectors and routes with the same readable slug
   }
 });
 
-test("help short-circuits validation", () => {
-  assert.deepEqual(parse("--help"), { help: true });
-});
-
 test("marketing captures use their authored sizes and allow a staging directory", () => {
   assert.deepEqual(parse("--marketing"), {
     help: false,

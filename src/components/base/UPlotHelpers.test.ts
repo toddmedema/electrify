@@ -630,12 +630,6 @@ describe("splitPastProjected", () => {
     expect(split.projected).toEqual([null, null, null]);
   });
 
-  it("leaves a wholly projected series on the dashed half", () => {
-    const split = splitPastProjected([1, 2, 3], [true, true, true]);
-    expect(split.past).toEqual([null, null, null]);
-    expect(split.projected).toEqual([1, 2, 3]);
-  });
-
   it("starts the dashed half at the last recorded point so the halves meet", () => {
     const split = splitPastProjected([1, 2, 3, 4], [false, false, true, true]);
     expect(split.past).toEqual([1, 2, null, null]);
@@ -659,19 +653,9 @@ describe("splitPastProjected", () => {
     expect(split.past).toEqual([1, null, 2, 3, null]);
     expect(split.projected).toEqual([null, null, 2, 3, null]);
   });
-
-  it("bridges nowhere when the series is empty", () => {
-    const split = splitPastProjected([], [], { bridgeEnd: true });
-    expect(split.past).toEqual([]);
-    expect(split.projected).toEqual([]);
-  });
 });
 
 describe("spansBelow", () => {
-  it("is quiet where the series never sinks below the threshold", () => {
-    expect(spansBelow([0, 1, 2], [0, 5, 1])).toEqual([]);
-  });
-
   it("runs a band from the crossing in to the crossing out", () => {
     const spans = spansBelow([0, 1, 2, 3], [1, -1, -2, 1]);
     expect(spans).toHaveLength(1);

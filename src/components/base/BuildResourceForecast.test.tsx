@@ -260,9 +260,11 @@ it("preserves exact inflow multipliers and expiry within a month, including zero
   expectUnchangedForecast({ ...game, storyEffectsDisabled: true });
 });
 
-it("keeps the existing cache and missing-current-frame behavior", () => {
+it("reuses an unchanged build forecast and declines a game without a current frame", () => {
   const game = createGame({ scenarioId: 103, seed: 3 });
-  expect(computeOutlook("build", game)).toBe(computeOutlook("build", game));
+  const forecast = computeOutlook("build", game);
+  expect(forecast).toBeDefined();
+  expect(computeOutlook("build", game)).toBe(forecast);
   expect(computeOutlook("build", { ...game, timeline: [] })).toBeUndefined();
 });
 

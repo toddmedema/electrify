@@ -28,10 +28,11 @@ import {
 import useBuildRowReveal from "../base/useBuildRowReveal";
 import { useToolState } from "../base/GameToolMemory";
 import { DragDropContext, Droppable, DropResult } from "@hello-pangea/dnd";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
-import RemoveIcon from "@mui/icons-material/Remove";
+import AppIcon from "../base/AppIcon";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   Box,
@@ -121,7 +122,7 @@ import BuildDetails, { BuildDetailRow } from "../base/BuildDetails";
 import FlowBar from "../base/FlowBar";
 import FacilityRowText from "../base/FacilityRowText";
 import { constructionStatus } from "../base/ConstructionProgress";
-import CancelIcon from "@mui/icons-material/Cancel";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConfirmDialog from "../base/ConfirmDialog";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import AcquisitionReviewDialog from "../base/AcquisitionReviewDialog";
@@ -1063,11 +1064,11 @@ export default function TransmissionPanel({
                           ) : line.paused ? (
                             <ConceptIcon concept="pause" />
                           ) : direction === "IMPORTING" ? (
-                            <ArrowBackIcon />
+                            <AppIcon glyph={ArrowLeftIcon} weight="bold" />
                           ) : direction === "EXPORTING" ? (
-                            <ArrowForwardIcon />
+                            <AppIcon glyph={ArrowRightIcon} weight="bold" />
                           ) : (
-                            <RemoveIcon />
+                            <AppIcon glyph={MinusIcon} weight="bold" />
                           )}
                         </span>
                       </span>
@@ -1102,7 +1103,11 @@ export default function TransmissionPanel({
                                   aria-label={`Reorder ${line.name}`}
                                   title="Drag to reorder"
                                 >
-                                  <DragIndicatorIcon aria-hidden />
+                                  <AppIcon
+                                    glyph={DotsSixVerticalIcon}
+                                    weight="fill"
+                                    aria-hidden
+                                  />
                                   {icon}
                                 </button>
                               )}
@@ -1452,7 +1457,12 @@ export default function TransmissionPanel({
                                       <Button
                                         className="facilityCancelConstruction"
                                         variant="outlined"
-                                        startIcon={<CancelIcon />}
+                                        startIcon={
+                                          <AppIcon
+                                            glyph={XCircleIcon}
+                                            weight="fill"
+                                          />
+                                        }
                                         aria-label={`Cancel construction of ${line.name}`}
                                         onClick={() => setCancelLineId(line.id)}
                                       >

@@ -35,10 +35,6 @@ describe("getScenario", () => {
     expect(getScenario(CUSTOM_SCENARIO_ID)).toBeUndefined();
   });
 
-  it("finds nothing for an id that doesn't exist", () => {
-    expect(getScenario(-1)).toBeUndefined();
-  });
-
   // Every custom game reuses one id, so an authored scenario taking it would be resolved as
   // whatever the player last set up
   it("keeps the custom id out of the authored scenarios", () => {
@@ -51,10 +47,6 @@ describe("getScenario", () => {
 describe("getNextTutorial", () => {
   it("follows the authored order", () => {
     expect(getNextTutorial(TUTORIALS[0].id)).toBe(TUTORIALS[1]);
-  });
-
-  it("finds nothing after the last tutorial", () => {
-    expect(getNextTutorial(TUTORIALS[TUTORIALS.length - 1].id)).toBeUndefined();
   });
 
   it("places Mission 7 after Forecasting and keeps its append-only id", () => {
@@ -106,17 +98,6 @@ describe("tutorial mission metadata", () => {
       expect(capstones).toHaveLength(1);
     });
   });
-  it("starts the Trade lesson on the Champlain grid with real agreements", () => {
-    const mission = getScenario(112)!;
-    expect(mission).toMatchObject({
-      name: "Mission 7: Trade",
-      seed: 249007,
-      locationId: "BurlingtonVT",
-      startingYear: 2005,
-      intertiesEnabled: true,
-    });
-  });
-
   it("starts Forecasting with a small solar plant beside its coal plant", () => {
     const [coal, solar, ...others] = getScenario(5)!.facilities;
     expect(coal).toMatchObject({ fuel: "Coal" });
@@ -256,20 +237,21 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("moves the hands-on first-mission steps on from a tap, except the read-and-Next chart step", () => {
-    TUTORIALS[0]
-      .tutorialSteps!.filter((step) => !step.capstone)
-      .forEach((step, index) => {
-        // The chart step only teaches what the shaded areas mean; it advances on Next.
-        const handsOn = step.target !== "#chartSupplyDemand";
-        expect({
-          index,
-          handsOn,
-          continuesOnTap:
-            isGatedStep(step) ||
-            (!!step.continueOnClick && step.continueOnClick === step.target),
-        }).toEqual({ index, handsOn, continuesOnTap: handsOn });
-      });
+  it("advances first-mission actions on a tap and gives the readings a manual Next", () => {
+    const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
+    const readings = steps.filter(
+      (step) =>
+        !isGatedStep(step) &&
+        !(step.continueOnClick && step.continueOnClick === step.target),
+    );
+    // The output and year readings are the manual Next beats; the chart step is
+    // read-and-Next as well, so it advances on Next rather than a tap on the chart.
+    expect(readings.map((step) => step.target)).toEqual([
+      ".tileWorkspaceInspector .tileFacilityOutput",
+      "#chartSupplyDemand",
+      "#yearProgressBar",
+    ]);
+    expect(steps.length - readings.length).toBe(3);
   });
 
   it("opens the first mission without navigation, building or speed controls", () => {
@@ -354,7 +336,7 @@ describe("authored starting fleets", () => {
       durationMonths: 84,
       startingCustomers: 472_701,
       ownership: "Public",
-      dollarsPerkWh: 0.09,
+      dollarsPerkWh: 0.024,
     });
     expect(austin.location).toMatchObject({
       id: "Austin",

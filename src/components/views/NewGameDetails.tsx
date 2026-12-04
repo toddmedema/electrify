@@ -1,11 +1,12 @@
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import AppIcon from "../base/AppIcon";
+import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { difficultyLockReason } from "../../achievements/DifficultyUnlocks";
 import { activeScenario } from "../../helpers/GameSelectors";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 import ScreenPage from "../base/ScreenPage";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import PlayCircleIcon from "@mui/icons-material/PlayCircleOutlined";
+import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
+import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import ConceptIcon from "../base/ConceptIcon";
 import { DIFFICULTY_LABELS, MONTHS } from "../../Constants";
@@ -147,7 +148,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
               )}
               <div className="scenarioBriefing">
                 <Button
-                  startIcon={<InfoOutlinedIcon />}
+                  startIcon={<AppIcon glyph={InfoIcon} />}
                   onClick={toggleVictoryDialog}
                 >
                   Goals and scoring
@@ -195,7 +196,8 @@ export default class NewGameDetails extends React.Component<Props, State> {
                     variant="body2"
                     color="text.secondary"
                   >
-                    <LockOutlinedIcon
+                    <AppIcon
+                      glyph={LockIcon}
                       fontSize="small"
                       sx={{ verticalAlign: "middle", mr: 0.5 }}
                     />
@@ -230,7 +232,11 @@ export default class NewGameDetails extends React.Component<Props, State> {
                     onClick={() => onStart(scenario.id, utilityLogo)}
                     disabled={!!challengeLock}
                     startIcon={
-                      challengeLock ? <LockOutlinedIcon /> : <PlayCircleIcon />
+                      challengeLock ? (
+                        <AppIcon glyph={LockIcon} />
+                      ) : (
+                        <AppIcon glyph={PlayCircleIcon} />
+                      )
                     }
                   >
                     {challenge ? "Start challenge" : "Start game"}

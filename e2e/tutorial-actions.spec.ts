@@ -18,7 +18,7 @@ const missions = [
   {
     name: "Forecasting",
     id: 5,
-    actions: ["Fleet", "Build", "Programs", "Insights"],
+    actions: ["Fleet", "Programs", "Insights"],
   },
   {
     name: "Trade",
@@ -52,7 +52,9 @@ for (const mission of missions) {
       tutorialMap(page).getByRole("complementary", {
         name: "Build facilities",
       }),
-    ).toHaveCount(Number(desktop && mission.actions.includes("Build")));
+    ).toHaveCount(
+      Number(desktop && mission.id !== 1 && mission.actions.includes("Build")),
+    );
 
     for (const [name, key] of [
       ["Fleet", "q"],

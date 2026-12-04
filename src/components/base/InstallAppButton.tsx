@@ -4,7 +4,8 @@ import {
 } from "../../InstallPromptEvent";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
-import InstallMobileIcon from "@mui/icons-material/InstallMobile";
+import AppIcon from "./AppIcon";
+import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import InfoDialog from "./InfoDialog";
 import MenuIconButton from "./MenuIconButton";
 import { isInstalledWebApp } from "../../InstalledApp";
@@ -178,14 +179,16 @@ export default function InstallAppButton(props: {
           label={props["aria-label"] || props.label || "Install app"}
           onClick={onInstall}
         >
-          <InstallMobileIcon />
+          <AppIcon glyph={DownloadSimpleIcon} />
         </MenuIconButton>
       ) : (
         <Button
           variant="text"
           color="primary"
           aria-label={props["aria-label"]}
-          startIcon={props.showIcon !== false && <InstallMobileIcon />}
+          startIcon={
+            props.showIcon !== false && <AppIcon glyph={DownloadSimpleIcon} />
+          }
           onClick={onInstall}
         >
           {props.label || "Install app"}

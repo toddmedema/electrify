@@ -9,6 +9,7 @@ import {
 import {
   DateType,
   FacilityOperatingType,
+  FuelPricesType,
   GeneratorShoppingType,
   LocationType,
   MonthlyHistoryType,
@@ -288,6 +289,14 @@ export function capitalRecoveryFactor(rate: number, years: number): number {
   return rate > 0 ? rate / (1 - exp(-years * log1p(rate))) : 1 / years;
 }
 
+export function generatorFuelCostPerMWh(
+  generator: Pick<GeneratorShoppingType, "fuel" | "btuPerWh">,
+  prices: FuelPricesType,
+): number {
+  // The million Btu and million Wh conversion factors cancel.
+  return (prices[generator.fuel] || 0) * generator.btuPerWh;
+}
+
 /**
  * Levelized cost per Wh. Capital is annualized with a capital recovery factor at
  * `discountRate` (the company's borrowing rate in play), as NREL ATB, Lazard and EIA levelize:
@@ -305,7 +314,7 @@ export function LCWH(
 ) {
   const kgCO2ePerBtu = feeableKgCO2ePerBtu(g.fuel);
   const fuelCostPerWh =
-    ((getFuelPricesPerMBTU(date, seed, location)[g.fuel] || 0) * g.btuPerWh) /
+    generatorFuelCostPerMWh(g, getFuelPricesPerMBTU(date, seed, location)) /
     1000000;
   let lifetimeFee = feePerKgCO2e;
   if (feePerKgCO2eAtYear) {

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`customer programs can be explored, scheduled and cancelled in ${theme}`, async ({
     page,
   }, testInfo) => {

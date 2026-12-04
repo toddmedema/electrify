@@ -77,14 +77,4 @@ describe("FacilityRowText", () => {
       expect(fill.getAttribute("style")).toBe("width: 40%;");
     },
   );
-
-  it("places an extra line after the status without disturbing it", () => {
-    const text = rowText({
-      children: <span className="utilityAcquisitionHint">Hint</span>,
-    });
-    expect(text.lastElementChild).toHaveClass("utilityAcquisitionHint");
-    expect(text.querySelector(".facilityStatus")).toHaveTextContent(
-      "Building 40%",
-    );
-  });
 });

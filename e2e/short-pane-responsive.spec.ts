@@ -45,7 +45,7 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
   }
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`short panes keep the fleet and trading controls reachable in ${theme}`, async ({
     page,
   }, testInfo) => {

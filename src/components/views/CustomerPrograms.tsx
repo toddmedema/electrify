@@ -17,12 +17,14 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import EnergySavingsLeafIcon from "@mui/icons-material/EnergySavingsLeaf";
-import SolarPowerIcon from "@mui/icons-material/SolarPower";
-import ScheduleIcon from "@mui/icons-material/Schedule";
-import PrecisionManufacturingIcon from "@mui/icons-material/PrecisionManufacturing";
-import ElectricCarIcon from "@mui/icons-material/ElectricCar";
-import BatteryChargingFullIcon from "@mui/icons-material/BatteryChargingFull";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import AppIcon from "../base/AppIcon";
+import { LeafIcon } from "@phosphor-icons/react/dist/csr/Leaf";
+import { SolarPanelIcon } from "@phosphor-icons/react/dist/csr/SolarPanel";
+import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
+import { RobotIcon } from "@phosphor-icons/react/dist/csr/Robot";
+import { ChargingStationIcon } from "@phosphor-icons/react/dist/csr/ChargingStation";
+import { BatteryChargingVerticalIcon } from "@phosphor-icons/react/dist/csr/BatteryChargingVertical";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import NavigableCardRow from "../base/NavigableCardRow";
 import ConceptIcon from "../base/ConceptIcon";
@@ -98,14 +100,14 @@ import {
   policyWindowLabel,
   suggestedPolicyStartHour,
 } from "../../helpers/PolicyWindow";
-const PROGRAM_ICONS: Record<PolicyId, typeof ScheduleIcon> = {
-  efficiency: EnergySavingsLeafIcon,
-  solar: SolarPowerIcon,
-  timeOfUse: ScheduleIcon,
+const PROGRAM_ICONS: Record<PolicyId, Icon> = {
+  efficiency: LeafIcon,
+  solar: SolarPanelIcon,
+  timeOfUse: ClockIcon,
   // Not the factory glyph: that one means "generator" throughout the game
-  curtailment: PrecisionManufacturingIcon,
-  evCharging: ElectricCarIcon,
-  battery: BatteryChargingFullIcon,
+  curtailment: RobotIcon,
+  evCharging: ChargingStationIcon,
+  battery: BatteryChargingVerticalIcon,
 };
 
 const BUILDOUT_IDS: BuildoutPolicyId[] = ["efficiency", "solar"];
@@ -469,7 +471,7 @@ function ProgramList({
     id,
     name,
     status,
-    Icon,
+    glyph,
     done,
     active,
     onOpen: open,
@@ -477,7 +479,7 @@ function ProgramList({
     id: string;
     name: string;
     status: string;
-    Icon: typeof ScheduleIcon;
+    glyph: Icon;
     done?: boolean;
     active?: boolean;
     onOpen: () => void;
@@ -491,7 +493,7 @@ function ProgramList({
       onOpen={open}
       avatar={
         <Avatar className="customerProgramIcon">
-          <Icon aria-hidden />
+          <AppIcon glyph={glyph} />
         </Avatar>
       }
       title={
@@ -508,7 +510,7 @@ function ProgramList({
       id,
       name: POLICIES[id].name,
       status: choiceStatus(game, id, programs[id]),
-      Icon: PROGRAM_ICONS[id],
+      glyph: PROGRAM_ICONS[id],
       done,
       active: !done && (programs[id].tier === "On" || !!programs[id].pending),
       onOpen: () => onOpen(id),

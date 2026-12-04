@@ -1,5 +1,6 @@
 import { makeMapStateToProps, selectOngoing } from "./EventLogContainer";
 import { createNextState as produce } from "@reduxjs/toolkit";
+import { getScenario } from "../../data/Scenarios";
 import { initialUI } from "../../reducers/UI";
 import { TICK_MINUTES } from "../../Constants";
 import { createGame } from "../../testing/Simulator";
@@ -32,6 +33,37 @@ test("FAST presents a bounded rail snapshot while evidence and incidents update 
     });
   });
   expect(select(incident).events).toHaveLength(first.events.length + 1);
+});
+
+test("keeps the construction event available while reviewing its earlier lesson", () => {
+  const game = createGame({ scenarioId: 5 });
+  const openingStep = getScenario(5)!.tutorialSteps!.findIndex(
+    ({ phase }) => phase === "FORECASTING_OPENING",
+  );
+  game.tutorialStep = openingStep + 1;
+  const project = game.facilities.find(
+    (facility) => !("currentWh" in facility),
+  )!;
+  delete project.startingAssetId;
+  const opening = {
+    id: 400,
+    kind: "CONSTRUCTION",
+    label: "Aug 2020",
+    message: "Generator online",
+    actionTarget: { card: "FACILITIES", facilityId: project.id },
+  } satisfies (typeof game.eventLog)[number];
+  game.eventLog = [opening];
+  const state = { game, ui: initialUI } as AppStateType;
+  const select = makeMapStateToProps();
+  expect(select(state).tutorialOpening).toBeUndefined();
+  const reviewing = produce(state, (draft) => {
+    draft.ui.tutorialReview = {
+      step: openingStep,
+      returnCard: "FACILITIES",
+      returnSpeed: "PAUSED",
+    };
+  });
+  expect(select(reviewing).tutorialOpening).toBe(opening);
 });
 
 describe("ongoing story events", () => {

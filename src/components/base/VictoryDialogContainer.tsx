@@ -23,20 +23,27 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch(victoryClose());
     },
     onQuit: () => {
+      const continueMusic = !store.getState().game.multiplayer;
       void runSaveTransition(() => {
         dispatch(victoryClose());
-        dispatch(quit({ toScenarioList: true }));
+        dispatch(quit({ toScenarioList: true, continueMusic }));
       });
     },
     onRetry: (victory: VictoryType) => {
-      const { utilityLogo } = store.getState().game;
+      const { utilityLogo, multiplayer } = store.getState().game;
+      const continueMusic = !multiplayer;
       void runSaveTransition(() => {
         dispatch(victoryClose());
         if (isLegacyCampaignScenario(victory.scenarioId)) {
-          startLegacyCampaign(dispatch, victory.difficulty, utilityLogo);
+          startLegacyCampaign(
+            dispatch,
+            victory.difficulty,
+            utilityLogo,
+            continueMusic,
+          );
           return;
         }
-        dispatch(quit());
+        dispatch(quit(continueMusic ? { continueMusic } : undefined));
         dispatch(
           delta({
             difficulty: victory.difficulty,

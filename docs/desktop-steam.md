@@ -137,6 +137,11 @@ Set Windows to `Electrify.exe`, Linux to `Electrify`, and
 macOS to `Electrify.app`. Publish the Steamworks changes and assign the build to a private
 testing branch. This repository does not publish a Steam depot or configure your partner account.
 
+For online multiplayer, publish a Steam depot built from the same co-op rules as the web
+release. The website announces its new rules once the web build is live. When those rules change,
+publish the matching Steam build alongside the web release so Steam players can install the update
+as soon as they see the prompt. Changes that keep the co-op rules identity can ship independently.
+
 ### macOS compatibility metadata
 
 The macOS desktop build supports Apple Silicon on macOS 13 Ventura or later. Publish that
@@ -670,7 +675,9 @@ Linux and macOS peers; disconnect/reconnect; a sleeping host; clean host exit; a
 guest's saved copy in a new lobby. No live Steam account acceptance is claimed by the mocked
 headless tests. No Firebase relay or developer-operated game server is required for this mode.
 
-Design background: [V2 proposal](multiplayer-realtime-proposal.md). Native API references:
-[NetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets),
+The [original Steam co-op proposal](https://github.com/toddmedema/electrify/blob/ba98179753c4c5ccc9a63534bc90fd4b9f82b595/docs/multiplayer-realtime-proposal.md)
+records the earlier design.
+
+Native API references include [NetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets),
 [lobbies](https://partner.steamgames.com/doc/features/multiplayer/matchmaking), and
 [lobby join requests](https://partner.steamgames.com/doc/api/ISteamFriends#GameLobbyJoinRequested_t).

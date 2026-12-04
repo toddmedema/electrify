@@ -1,7 +1,7 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
-import { changeTutorialStep } from "../reducers/Tutorial";
+import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
 import { dialogClose, snackbarClose } from "../reducers/UI";
 import {
   AppStateType,
@@ -52,6 +52,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       // Shared with the gate middleware, so a tooltip button and a satisfied gate fire
       // identical side effects
       changeTutorialStep(dispatch, change);
+    },
+    onTutorialReview(step: number): void {
+      dispatch(reviewTutorialStep(step));
     },
   };
 };

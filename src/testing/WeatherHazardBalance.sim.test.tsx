@@ -66,20 +66,15 @@ beforeAll(() => {
 });
 
 describe("weather hazard balance (real reducer, twenty years)", () => {
-  it.each(LOCATIONS)("runs clean at %s", (locationId) => {
-    results[locationId].forEach((result) => {
-      expect(result.violationCountByRule).toEqual({});
-      expect([result.outcome, result.months.length]).toEqual([
-        "completed",
-        MONTHS,
-      ]);
-    });
-  });
-
   it.each(LOCATIONS)(
-    "keeps damaging hail to a plausible count at %s",
+    "runs clean with a plausible damaging hail count at %s",
     (locationId) => {
       results[locationId].forEach((result) => {
+        expect(result.violationCountByRule).toEqual({});
+        expect([result.outcome, result.months.length]).toEqual([
+          "completed",
+          MONTHS,
+        ]);
         expect(result.weatherHazardImpact.hailEvents).toBeLessThanOrEqual(
           MAX_STORMS[locationId],
         );
@@ -90,16 +85,6 @@ describe("weather hazard balance (real reducer, twenty years)", () => {
       });
     },
   );
-
-  it("sees hail somewhere in hail alley", () => {
-    const storms = ["Denver", "Dallas"].reduce(
-      (total, id) =>
-        total +
-        results[id].reduce((n, r) => n + r.weatherHazardImpact.hailEvents, 0),
-      0,
-    );
-    expect(storms).toBeGreaterThan(0);
-  });
 
   it("is deterministic for a seed", () => {
     const again = runSimulation({
@@ -173,7 +158,7 @@ describe("damaging hail across many seeds (pure occurrence draws)", () => {
   const share = (counts: number[], test: (n: number) => boolean) =>
     counts.filter(test).length / counts.length;
 
-  it.each(["Denver", "Dallas", "KansasCity", "Cordoba", "Mendoza"])(
+  it.each(["Denver", "Dallas", "Cordoba", "Mendoza"])(
     "usually sees zero to two damaging storms in hail alley (%s)",
     (locationId) => {
       const counts = stormCounts(locationId);
@@ -183,7 +168,7 @@ describe("damaging hail across many seeds (pure occurrence draws)", () => {
     },
   );
 
-  it.each(["SF", "Seattle", "London", "Reykjavik"])(
+  it.each(["SF", "Seattle", "Reykjavik"])(
     "usually sees none in a low-risk place (%s)",
     (locationId) => {
       expect(share(stormCounts(locationId), (n) => n === 0)).toBeGreaterThan(

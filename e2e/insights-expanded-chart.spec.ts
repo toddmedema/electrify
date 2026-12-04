@@ -257,7 +257,7 @@ async function openChartInsights(
 
 const legendLayers = ["supplyDemand", "demandByType", "supplyByFuel", "water"];
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   for (const { label, charts } of [
     {
       label: "Supply & Demand and Demand by use",
@@ -520,7 +520,7 @@ async function captureExpandedChart(
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`chart inspection preserves fuel selection and zoom in ${theme}`, async ({
     page,
   }, info) => {

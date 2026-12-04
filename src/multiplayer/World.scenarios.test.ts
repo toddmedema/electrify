@@ -197,6 +197,9 @@ test("a saved match restores retired companies frozen and rejects a changed spec
 test("co-op preserves the wildfire mission's pivotal existing intertie and its outage", () => {
   loadSimData("LA");
   const world = start({ scenarioId: 111, difficulty: "Manager" }, 2);
+  world.seats.forEach((_seat, i) => {
+    expect(command(world, i, { kind: "rate", value: 0.06 })).toBeUndefined();
+  });
   for (const game of world.grids) {
     expect(
       game.transmission!.lines.find(
@@ -246,6 +249,9 @@ test("co-op preserves the wildfire mission's pivotal existing intertie and its o
 test("co-op lights the wildfire mission's map fire for every company and restores it", () => {
   loadSimData("LA");
   const world = start({ scenarioId: 111, difficulty: "Manager" }, 2);
+  world.seats.forEach((_seat, i) => {
+    expect(command(world, i, { kind: "rate", value: 0.06 })).toBeUndefined();
+  });
   for (
     let tick = 0;
     tick < 36 * 96 && world.grids[0].date.monthsElapsed < 36;

@@ -16,10 +16,7 @@ import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import {
-  acceptPowerAgreement,
-  prepareStorageReorder,
-} from "../reducers/GameActions";
+import { acceptPowerAgreement } from "../reducers/GameActions";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -68,7 +65,9 @@ describe("authored tutorial capstones", () => {
           financed: true,
         },
       });
-    const gate = tutorial(id).tutorialSteps![0].advanceOn!;
+    const gate = tutorial(id).tutorialSteps!.find(
+      ({ advanceOn }) => advanceOn,
+    )!.advanceOn!;
     expect(gate(appState(build(wrong)))).toBe(false);
     expect(gate(appState(build(correct)))).toBe(true);
   });
@@ -140,15 +139,13 @@ describe("authored tutorial capstones", () => {
   it("requires Coal to move above Pumped Hydro, and rejects unrelated actions and the wrong order", () => {
     const steps = tutorial(2).tutorialSteps!;
     const preparation = steps.findIndex(
-      (step) => step.phase === "STORAGE_ORDER_PREPARE",
+      (step) => step.action === "Read the dispatch order",
     );
     const step = steps[preparation + 1];
     let game = createGame({ scenarioId: 2 });
     const originalOrder = game.facilities.map((f) => f.id);
-    game = gameReducer(game, prepareStorageReorder());
-    expect(game.facilities.map((f) => f.id)).toEqual(originalOrder);
     game = gameReducer(game, delta({ tutorialStep: preparation }));
-    game = gameReducer(game, prepareStorageReorder());
+    expect(game.facilities.map((f) => f.id)).toEqual(originalOrder);
     expect(game.facilities.map((f) => f.name)).toEqual([
       "Pumped Hydro",
       "Coal",
@@ -359,6 +356,45 @@ describe("authored tutorial capstones", () => {
       // The summer shortage the final challenge teaches: a fleet that rode out every earlier
       // month, then came up a few megawatts short on the hottest afternoon.
       expect(game.date.monthsElapsed).toBe(7);
+    });
+
+    it("credits only an acknowledgment of the completed new generator, including one made before the Events step", () => {
+      const steps = tutorial(5).tutorialSteps!;
+      const openingIndex = steps.findIndex(
+        ({ phase }) => phase === "FORECASTING_OPENING",
+      );
+      const gate = steps[openingIndex].advanceOn!;
+      const game = createGame({
+        scenarioId: 5,
+        initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+      });
+      const oil = game.facilities.find(({ name }) => name === "Oil")!;
+      const coal = game.facilities.find(({ name }) => name === "Coal")!;
+      game.eventLog = [
+        {
+          id: 2,
+          kind: "CONSTRUCTION",
+          label: "Jul 2020",
+          message: "Coal complete",
+          actionTarget: { card: "FACILITIES", facilityId: coal.id },
+        },
+        {
+          id: 1,
+          kind: "CONSTRUCTION",
+          label: "Jun 2020",
+          message: "Oil complete",
+          actionTarget: { card: "FACILITIES", facilityId: oil.id },
+        },
+      ];
+      game.tutorialStep = openingIndex;
+      const state = appState(game);
+      expect(gate(state)).toBe(false);
+      expect(
+        gate({ ...state, ui: { ...state.ui, forecastingOpeningViewed: 2 } }),
+      ).toBe(false);
+      expect(
+        gate({ ...state, ui: { ...state.ui, forecastingOpeningViewed: 1 } }),
+      ).toBe(true);
     });
 
     it("makes a player who builds nothing fail after August, not succeed on the starting fleet", () => {

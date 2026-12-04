@@ -86,6 +86,7 @@ export interface StateProps {
   tutorialActions?: TutorialActionType[];
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
+  tutorialReviewing?: boolean;
   activeSave?: { id: string; name: string };
   saveState?: "idle" | "saving" | "saved" | "failed";
   savedAt?: string;
@@ -245,7 +246,7 @@ export function GameAppBar(props: Props) {
     ? workspace.effectiveWidth >= SIDE_LAYOUT_MIN_WIDTH ||
       !!window.electrifyCouch
     : wideSpeedControls;
-  const speedDisabled = !!multiplayer?.ending;
+  const speedDisabled = !!(multiplayer?.ending || props.tutorialReviewing);
   const speedOptions = React.useMemo(
     () =>
       buildSpeedOptions({
@@ -510,6 +511,7 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   tutorialActions: selectTutorialActions(state),
   evidenceRequest: state.ui.evidenceRequest,
   facilityDragActive: state.ui.facilityDragActive,
+  tutorialReviewing: !!state.ui.tutorialReview,
   activeSave: selectActiveSave(state),
   saveState: state.saves?.saveState,
   savedAt: state.saves?.savedAt,

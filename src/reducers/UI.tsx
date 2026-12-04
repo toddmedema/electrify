@@ -79,6 +79,9 @@ export const uiSlice = createSlice({
         delete state.evidenceRequest;
       }
     },
+    viewForecastingOpening: (state, action: PayloadAction<number>) => {
+      state.forecastingOpeningViewed = action.payload;
+    },
     setMapFocus: (state, action: PayloadAction<MapFocusTarget | undefined>) => {
       if (action.payload) state.mapFocus = action.payload;
       else delete state.mapFocus;
@@ -147,7 +150,15 @@ export const uiSlice = createSlice({
     builder.addCase(victoryClose, (state) => {
       state.victory = null;
     });
-    builder.addCase(quit, (state) => {
+    builder.addCase(quit, (state, action) => {
+      if (action.payload?.continueMusic) {
+        state.musicContinuation = {
+          runId: state.musicContinuation?.runId ?? state.evidenceRunId ?? 0,
+          pending: true,
+        };
+      } else {
+        delete state.musicContinuation;
+      }
       delete state.feedback;
       delete state.dataCenterGuideRequested;
       delete state.arrivingFacilityId;
@@ -155,6 +166,8 @@ export const uiSlice = createSlice({
       state.dialog = { ...initialUI.dialog };
       state.victory = null;
       delete state.manualHelpEntry;
+      delete state.tutorialReview;
+      delete state.forecastingOpeningViewed;
       state.selectedFacilityId = null;
       state.facilityDragActive = false;
       delete state.evidenceRequest;
@@ -162,11 +175,15 @@ export const uiSlice = createSlice({
       delete state.insightsViewport;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
+    builder.addCase(loaded, (state) => {
+      if (state.musicContinuation) state.musicContinuation.pending = false;
+    });
     builder.addMatcher(
       (action) =>
         [start.type, resume.type, launchRun.type].includes(action.type),
-      (state) => {
+      (state, action) => {
         delete state.dataCenterGuideRequested;
+        if (!start.match(action)) delete state.musicContinuation;
       },
     );
     builder.addMatcher(
@@ -180,6 +197,8 @@ export const uiSlice = createSlice({
         ].includes(action.type),
       (state) => {
         delete state.arrivingFacilityId;
+        delete state.tutorialReview;
+        delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
         delete state.mapFocus;
         delete state.insightsViewport;
@@ -187,11 +206,22 @@ export const uiSlice = createSlice({
       },
     );
     builder.addMatcher(
-      (action) =>
-        action.type === navigate.type || action.type === navigateBack.type,
-      (state) => {
+      (action) => navigate.match(action) || navigateBack.match(action),
+      (state, action) => {
         delete state.evidenceRequest;
         delete state.mapFocus;
+        if (state.musicContinuation?.pending) {
+          const destination =
+            typeof action.payload === "string"
+              ? action.payload
+              : action.payload?.name;
+          if (
+            destination !== "NEW_GAME" &&
+            destination !== "NEW_GAME_DETAILS" &&
+            destination !== "LOADING"
+          )
+            delete state.musicContinuation;
+        }
       },
     );
   },
@@ -214,6 +244,7 @@ export const {
   requestEvidence,
   acknowledgeEvidence,
   setMapFocus,
+  viewForecastingOpening,
   delta,
   snackbarClose,
   selectFacility,

@@ -333,12 +333,12 @@ function createRooms({ store, inviteKey, extensions = {}, campaignRules }) {
       (room, self, now, projected) => {
         invalidInvite(
           !room.locked &&
-            room.rules === body.rules &&
             isLive(projected, now) &&
             room.invite?.expiresAt > now &&
             [room.invite.codeHash, room.invite.linkHash].includes(digest) &&
             !room.removedAccounts?.includes(actor.account),
         );
+        requireValue(room.rules === body.rules, 409, "version_mismatch");
         if (self)
           return { value: self.binding !== actor.binding || !self.active };
         requireValue(room.members.length < MEMBERS, 409, "room_full");

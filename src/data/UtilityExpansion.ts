@@ -330,7 +330,7 @@ export function utilityNetworkAnnualOM(
   return base * Math.max(1, customers / accounts);
 }
 
-/** Fixed replacement blocks and delivered-energy prices, authored in 2005 dollars. */
+/** Trade blocks, with legacy purchase prices authored in 2005 dollars. */
 export const POWER_AGREEMENT_BLOCKS = [
   {
     id: "valley-purchase",
@@ -398,5 +398,14 @@ export const POWER_AGREEMENT_BLOCKS = [
     nominalW: 20e6,
     years: 5,
     pricePerMWh: 70,
+  },
+  {
+    id: "champlain-sale",
+    utilityId: "champlain",
+    direction: "sell",
+    name: "Regional surplus",
+    lossYear: 2005,
+    nominalW: 40e6,
+    years: 3,
   },
 ] as const;

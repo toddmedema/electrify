@@ -1,7 +1,8 @@
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { Button, IconButton, Popover } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import type {
   CardNameType,
   EvidenceTargetType,
@@ -236,7 +237,7 @@ export default function GridStatus({
         <div className="gridStatusHeading">
           <h2 id={`${id}-title`}>Grid status</h2>
           <IconButton aria-label="Close grid status" onClick={close}>
-            <CloseIcon />
+            <AppIcon glyph={XIcon} weight="bold" />
           </IconButton>
         </div>
         <section aria-labelledby={`${id}-now`} className="gridStatusDiagnosis">

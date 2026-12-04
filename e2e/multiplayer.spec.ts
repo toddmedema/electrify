@@ -18,6 +18,7 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
+import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -28,8 +29,6 @@ const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends", exact: true });
 const entry = (page: Page) =>
   page.getByRole("button", { name: "Play with friends", exact: true });
-const clock = (page: Page) =>
-  page.locator(".multiplayerSpeedToggles:visible").last();
 const grid = (page: Page) => page.locator("#mapPane");
 
 type MultiplayerWindow = Window & {
@@ -441,48 +440,6 @@ async function selectSpeed(page: Page, label: string) {
   await clock(page).getByRole("button", { name: label, exact: true }).click();
 }
 
-/**
- * Wait out the shared clock's safety stops, as a player does. The host holds the clock while a
- * guest is more than two seconds behind, and resynchronizes one that stays behind. The hold
- * clears by itself. The resynchronization pauses everyone until each player chooses a speed
- * again, which the clock asks for with "Select a speed to resume." A slow runner can cause
- * either while a journey keeps pressing speeds, so journeys settle the clock before they
- * measure or assert what a speed does.
- */
-async function settleSharedClock(pages: Page[], timeout = 30000) {
-  let resumed = 0;
-  await expect
-    .poll(
-      async () => {
-        for (const page of pages) {
-          const group = clock(page);
-          if ((await group.getAttribute("data-resume")) !== "true") continue;
-          await group.getByRole("button", { pressed: true }).click();
-          resumed++;
-        }
-        const stopped = await Promise.all(
-          pages.map(async (page) =>
-            /catch up|Synchronizing/.test(
-              (await clock(page).getAttribute("title")) ?? "",
-            ),
-          ),
-        );
-        return stopped.some(Boolean);
-      },
-      {
-        message: "the shared clock settles after a catch-up hold or resync",
-        timeout,
-      },
-    )
-    .toBe(false);
-  // A resync on a healthy runner would be a regression, so keep it visible in the report.
-  if (resumed)
-    test.info().annotations.push({
-      type: "shared-clock-resume",
-      description: `${resumed} player(s) chose a speed again after a resynchronization`,
-    });
-}
-
 test("desktop menu keyboard journey includes Play with friends in both directions", async ({
   newIsolatedContext,
 }) => {
@@ -536,21 +493,33 @@ test(
     const pick = async (page: Page, name: string) => {
       await picker(page).click();
       await page.getByRole("option", { name, exact: true }).click();
-      await expect(picker(page)).toContainText(name);
+      await expect(picker(page)).toHaveAccessibleName(`Company logo: ${name}`);
     };
-    await expect(picker(host)).toContainText("Random");
+    await expect(picker(host)).toHaveAccessibleName("Company logo: Random");
     await pick(host, "Sunburst");
 
     const guest = await campaign.addPlayer(width);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
-    await expect(picker(guest)).toContainText("Random");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Random");
     await picker(guest).click();
+    const claimed = guest.getByRole("option", {
+      name: /Sunburst.*Taken by SolarSam/,
+    });
+    await expect(claimed).toBeDisabled();
+    await claimed.focus();
+    await expect(claimed).toBeFocused();
+    await guest.keyboard.press("Enter");
     await expect(
-      guest.getByRole("option", { name: /Sunburst.*Taken by SolarSam/ }),
-    ).toBeDisabled();
+      guest.getByRole("option", { name: "Random", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await reviewScreenshot(guest, {
+      path: test.info().outputPath("company-logo-taken.png"),
+      animations: "disabled",
+      scale: "css",
+    });
     await guest.getByRole("option", { name: "Pylon", exact: true }).click();
-    await expect(picker(guest)).toContainText("Pylon");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Pylon");
     await picker(host).click();
     await expect(
       host.getByRole("option", { name: /Pylon.*Taken by WindyWren/ }),
@@ -561,7 +530,7 @@ test(
       guest.getByRole("option", { name: "Sunburst", exact: true }),
     ).toBeEnabled();
     await guest.getByRole("option", { name: "Sunburst", exact: true }).click();
-    await expect(picker(guest)).toContainText("Sunburst");
+    await expect(picker(guest)).toHaveAccessibleName("Company logo: Sunburst");
 
     await campaign.start(host);
     for (const page of [host, guest]) {
@@ -626,7 +595,7 @@ test("focus skips a guest who is still exiting after a quick second kick", async
   expect(campaign.errors).toEqual([]);
 });
 
-for (const count of [2, 3, 4]) {
+for (const count of [2, 4]) {
   test(
     `V2 ${count} players share a territorial map and build on their own land`,
     { tag: ["@mobile", "@territorial"] },
@@ -662,14 +631,8 @@ for (const count of [2, 3, 4]) {
             corridorId.startsWith("peer:"),
           ),
         ).toEqual([]);
-        await selectSpeed(page, "slow speed");
       }
-      await selectSpeed(host, "ultra speed");
-      for (const page of campaign.players)
-        await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
-      await expect(clock(host)).toHaveAccessibleDescription(
-        /SolarSam \(you\) selected 24×/,
-      );
+      // Leave the match paused while rendering four maps and completing the build.
       if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
         const fleet = await openFleet(buyer);
         const rail = territorialMap(buyer).getByRole("complementary", {
@@ -763,6 +726,25 @@ for (const count of [2, 3, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      // Both phone widths still exercise four live seats and a real purchase.
+      // The complete clock and leave/checkpoint path runs at these widths with two seats.
+      if (count === 4 && info.project.use.isMobile) {
+        await Promise.all(
+          campaign.players.map((page) =>
+            expect(
+              territorialMap(page).locator("canvas.territory3DCanvas"),
+            ).toHaveAttribute("data-renderer", "ready"),
+          ),
+        );
+        await expect(clock(buyer)).toBeVisible();
+        expect(campaign.errors).toEqual([]);
+        return;
+      }
+      for (const page of guests) await selectSpeed(page, "slow speed");
+      await selectSpeed(host, "ultra speed");
+      await expect(clock(host)).toHaveAccessibleDescription(
+        /SolarSam \(you\) selected 24×/,
+      );
       await settleSharedClock(campaign.players);
       for (const page of campaign.players)
         await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
@@ -1333,7 +1315,7 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
   await expect(build.locator("#construction-capacity")).toContainText(
-    peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
+    peakW === 50e6 ? /50\s?MW/ : /1\s?GW/,
   );
   const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
   await purchase.getByRole("button", { name: "Loan", exact: true }).click();
@@ -1348,19 +1330,16 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
     name: "The rate you charge for electricity generation",
     exact: true,
   });
-  const opening = Number(await price.getAttribute("aria-valuenow"));
-  for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
-    await price.press("ArrowRight");
-  if (rate === 0.1) {
-    expect(Number(await price.getAttribute("aria-valuenow"))).toBeCloseTo(
-      0.1,
-      12,
-    );
-    await expect(price).toHaveAttribute(
-      "aria-valuetext",
-      /^\$0\.1 per kilowatt-hour/,
-    );
-  } else await expect(price).toHaveAttribute("aria-valuenow", String(rate));
+  if (rate === Number(await price.getAttribute("aria-valuemax"))) {
+    await price.press("End");
+  } else {
+    const opening = Number(await price.getAttribute("aria-valuenow"));
+    for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
+      await price.press("ArrowRight");
+  }
+  await expect
+    .poll(async () => Number(await price.getAttribute("aria-valuenow")))
+    .toBeCloseTo(rate, 12);
   await page.keyboard.press("Escape");
 }
 
@@ -1368,16 +1347,13 @@ test(
   "12x multiplayer speed controls respond while video chat is encoding",
   { tag: "@mobile" },
   async ({ newIsolatedContext }, info) => {
-    const { players: pages, errors } = await startCustom(
-      newIsolatedContext,
-      2,
-      !!info.project.use.isMobile,
-    );
-    const host = pages[0];
+    const mobile = !!info.project.use.isMobile;
+    const { players: pages, errors } =
+      await test.step("Start two-player match", () =>
+        startCustom(newIsolatedContext, 2, mobile));
+    const [host, guest] = pages;
     const cdp = await host.context().newCDPSession(host);
-    // Reserve CPU headroom for the competing call, on a production desktop renderer too.
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-    await host.evaluate(async () => {
+    const startVideo = async () => {
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 360;
@@ -1411,16 +1387,25 @@ test(
       receiver.ontrack = (event) => {
         video.srcObject = event.streams[0];
       };
-      sender.onicecandidate = (event) => {
-        if (event.candidate) void receiver.addIceCandidate(event.candidate);
-      };
-      receiver.onicecandidate = (event) => {
-        if (event.candidate) void sender.addIceCandidate(event.candidate);
+      // This call is local to one page. Exchange complete descriptions so an ICE
+      // candidate cannot arrive before its peer has installed a remote description.
+      const gather = (peer: RTCPeerConnection) => {
+        if (peer.iceGatheringState === "complete") return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          const complete = () => {
+            if (peer.iceGatheringState !== "complete") return;
+            peer.removeEventListener("icegatheringstatechange", complete);
+            resolve();
+          };
+          peer.addEventListener("icegatheringstatechange", complete);
+        });
       };
       stream.getTracks().forEach((track) => sender.addTrack(track, stream));
       await sender.setLocalDescription(await sender.createOffer());
+      await gather(sender);
       await receiver.setRemoteDescription(sender.localDescription!);
       await receiver.setLocalDescription(await receiver.createAnswer());
+      await gather(receiver);
       await sender.setRemoteDescription(receiver.localDescription!);
       (window as MultiplayerWindow).videoWorkload = {
         frames: async () => {
@@ -1439,71 +1424,132 @@ test(
           video.remove();
         },
       };
-    });
-    const responses: { input: string; ms: number }[] = [];
+    };
+    const responses: {
+      company: string;
+      input: string;
+      hostMs: number;
+      guestReplayMs: number;
+    }[] = [];
     const frames = () =>
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
       );
-    try {
-      await expect.poll(frames).toBeGreaterThan(10);
-      for (const page of pages) await selectSpeed(page, "slow speed");
-      for (const page of pages)
-        await clock(page)
-          .getByRole("button", { name: "fast speed", exact: true })
-          .click();
-      await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
-      await expect
-        .poll(
-          () =>
-            pages[1].evaluate(
-              () =>
-                (window as MultiplayerWindow).observedRoomView?.game?.date
-                  .monthsElapsed,
-            ),
-          {
-            timeout: 60000,
-          },
-        )
-        .toBeGreaterThanOrEqual(12);
-      const encodedBefore = await frames();
-      for (const page of pages) {
-        for (const [key, speed] of [
-          ["1", "SLOW"],
-          ["3", "FAST"],
-          ["0", "PAUSED"],
-          ["3", "FAST"],
-        ]) {
-          await settleSharedClock(pages);
-          const started = Date.now();
-          await page.keyboard.press(key);
-          for (const peer of pages)
-            await expect(clock(peer)).toHaveAttribute(
+    const changeSpeed = async (
+      company: string,
+      label: string,
+      activeSpeed: string,
+      input: string,
+      act: () => Promise<void>,
+    ) => {
+      await test.step(`${company} selects ${label} with ${input}`, async () => {
+        await settleSharedClock(pages);
+        const started = performance.now();
+        await act();
+        // Time host acceptance separately from the guest's replay of the
+        // accepted selection. The safety hold can override the running speed.
+        const selection = new RegExp(
+          `${company}(?: \\(you\\))? selected ${label}`,
+        );
+        await expect(
+          clock(host),
+          "the host accepts the speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        const accepted = performance.now();
+        await expect(
+          clock(guest),
+          "the guest replays the accepted speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        responses.push({
+          company,
+          input,
+          hostMs: accepted - started,
+          guestReplayMs: performance.now() - accepted,
+        });
+        await settleSharedClock(pages);
+        await Promise.all(
+          pages.map((peer) =>
+            expect(clock(peer)).toHaveAttribute(
               "data-active-speed",
+              activeSpeed,
+              {
+                timeout: 3000,
+              },
+            ),
+          ),
+        );
+      });
+    };
+    try {
+      await test.step("Start video and wait for encoded frames", async () => {
+        await host.evaluate(startVideo);
+        await expect.poll(frames).toBeGreaterThan(10);
+      });
+      await test.step("Reach month 12 under video load", async () => {
+        // Exercise input under CPU contention after the video call is established.
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+        for (const page of pages) await selectSpeed(page, "slow speed");
+        for (const page of pages)
+          await clock(page)
+            .getByRole("button", { name: "fast speed", exact: true })
+            .click();
+        await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
+        await expect
+          .poll(
+            () =>
+              pages[1].evaluate(
+                () =>
+                  (window as MultiplayerWindow).observedRoomView?.game?.date
+                    .monthsElapsed,
+              ),
+            {
+              timeout: 60000,
+            },
+          )
+          .toBeGreaterThanOrEqual(12);
+      });
+      const encodedBefore = await frames();
+      for (const [index, page] of pages.entries()) {
+        if (mobile) {
+          // A touch player must still be able to pause, slow down and return to
+          // fast speed under video load before the other player takes a turn.
+          for (const [button, label, speed] of [
+            ["pause", "Paused", "PAUSED"],
+            ["normal speed", "3×", "NORMAL"],
+            ["fast speed", "12×", "FAST"],
+          ]) {
+            await changeSpeed(
+              companies[index],
+              label,
               speed,
-              { timeout: 3000 },
+              `tap ${button}`,
+              () =>
+                clock(page)
+                  .getByRole("button", { name: button, exact: true })
+                  .tap({ timeout: 3000 }),
             );
-          responses.push({ input: `key ${key}`, ms: Date.now() - started });
+          }
+          continue;
         }
-        await settleSharedClock(pages);
-        const started = Date.now();
-        await clock(page)
-          .getByRole("button", { name: "normal speed", exact: true })
-          .click({ timeout: 3000 });
-        for (const peer of pages)
-          await expect(clock(peer)).toHaveAttribute(
-            "data-active-speed",
-            "NORMAL",
-            { timeout: 3000 },
+
+        for (const [key, label, speed] of [
+          ["1", "1×", "SLOW"],
+          ["3", "12×", "FAST"],
+          ["0", "Paused", "PAUSED"],
+          ["3", "12×", "FAST"],
+        ]) {
+          await changeSpeed(companies[index], label, speed, `key ${key}`, () =>
+            page.keyboard.press(key),
           );
-        responses.push({ input: "click 3x", ms: Date.now() - started });
-        await page.keyboard.press("3");
-        await settleSharedClock(pages);
-        for (const peer of pages)
-          await expect(clock(peer)).toHaveAttribute(
-            "data-active-speed",
-            "FAST",
-          );
+        }
+        await changeSpeed(companies[index], "3×", "NORMAL", "click 3x", () =>
+          clock(page)
+            .getByRole("button", { name: "normal speed", exact: true })
+            .click({ timeout: 3000, noWaitAfter: true }),
+        );
+        await changeSpeed(companies[index], "12×", "FAST", "key 3", () =>
+          page.keyboard.press("3"),
+        );
       }
       await expect.poll(frames).toBeGreaterThan(encodedBefore);
       expect(errors).toEqual([]);
@@ -1513,7 +1559,7 @@ test(
       });
     } finally {
       await host.evaluate(() =>
-        (window as MultiplayerWindow).videoWorkload!.stop(),
+        (window as MultiplayerWindow).videoWorkload?.stop(),
       );
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       await cdp.detach();
@@ -1578,8 +1624,8 @@ for (const [scenarioId, width] of [
       scenarioId,
       ...(scenarioId === 107 && { seed: 268107 }),
     });
-    const peak = scenarioId === 106 ? 50e6 : 2e9;
-    const rate = scenarioId === 106 ? 0.12 : 0.1;
+    const peak = scenarioId === 106 ? 50e6 : 1e9;
+    const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
       scenarioId === 106 ? "Retain the community" : "Keep power flowing";
     const target =

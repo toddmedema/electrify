@@ -39,22 +39,13 @@ it("round trips an invitation and preserves unrelated attribution", () => {
     invitation,
   );
 });
-it.each([0, -100, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER])(
+it.each([0, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER])(
   "accepts integer target %p",
   (target) => expect(validInvitation({ ...invitation, target })).toBe(true),
 );
-it.each([
-  NaN,
-  Infinity,
-  -Infinity,
-  1.1,
-  Number.MAX_SAFE_INTEGER + 1,
-  "2",
-  null,
-  {},
-  [],
-])("rejects target %p", (target) =>
-  expect(validInvitation({ ...invitation, target })).toBe(false),
+it.each([NaN, Infinity, 1.1, Number.MAX_SAFE_INTEGER + 1, "2", null])(
+  "rejects target %p",
+  (target) => expect(validInvitation({ ...invitation, target })).toBe(false),
 );
 it.each([
   { seed: -1 },

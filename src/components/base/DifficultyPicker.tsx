@@ -8,7 +8,8 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import AppIcon from "./AppIcon";
+import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { difficultyLockReason } from "../../achievements/DifficultyUnlocks";
 import { DIFFICULTY_IDS, DIFFICULTY_LABELS } from "../../Constants";
 import { DifficultyType, ScenarioType } from "../../Types";
@@ -86,7 +87,8 @@ export default function DifficultyPicker({
         textAlign: "left",
       }}
     >
-      <LockOutlinedIcon
+      <AppIcon
+        glyph={LockIcon}
         aria-hidden="true"
         sx={{ fontSize: 16, mt: "2px", flexShrink: 0 }}
       />
@@ -128,7 +130,7 @@ export default function DifficultyPicker({
               {lockReason(d) ? (
                 <span style={{ display: "flex", flexDirection: "column" }}>
                   <span>
-                    <LockOutlinedIcon sx={{ fontSize: 14, mr: 0.5 }} />
+                    <AppIcon glyph={LockIcon} sx={{ fontSize: 14, mr: 0.5 }} />
                     {DIFFICULTY_LABELS[d]} · Locked
                   </span>
                   <Typography
@@ -195,7 +197,11 @@ export default function DifficultyPicker({
             }}
           >
             {lockReason(d) && (
-              <LockOutlinedIcon aria-hidden="true" sx={{ fontSize: 14 }} />
+              <AppIcon
+                glyph={LockIcon}
+                aria-hidden="true"
+                sx={{ fontSize: 14 }}
+              />
             )}
             {DIFFICULTY_LABELS[d]}
           </ToggleButton>
