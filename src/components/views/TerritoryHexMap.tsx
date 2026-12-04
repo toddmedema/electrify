@@ -1503,6 +1503,7 @@ export default function TerritoryHexMap({
                   cityService,
                   visible: !covered && size.width > 0 && size.height > 0,
                   motionAllowed: motion.allowed,
+                  prefersReducedMotion: motion.prefersReducedMotion,
                   playbackRate: motion.rate,
                   weather,
                 }}

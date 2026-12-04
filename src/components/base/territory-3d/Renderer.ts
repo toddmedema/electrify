@@ -454,6 +454,7 @@ export class MapRenderer {
       frame.cityService !== previous.cityService ||
       frame.visible !== previous.visible ||
       frame.motionAllowed !== previous.motionAllowed ||
+      frame.prefersReducedMotion !== previous.prefersReducedMotion ||
       frame.playbackRate !== previous.playbackRate ||
       frame.lightingTransitionMs !== previous.lightingTransitionMs ||
       !sameVector(frame.background, previous.background);
@@ -483,11 +484,11 @@ export class MapRenderer {
           : undefined;
     } else if (!duration && this.atmosphereTransition) {
       // Freeze the painted sky on pause. Reduced motion instead uses the current static sky.
-      this.heldAtmosphere = frame.motionAllowed
-        ? this.paintedAtmosphere
-        : undefined;
+      this.heldAtmosphere = frame.prefersReducedMotion
+        ? undefined
+        : this.paintedAtmosphere;
       this.atmosphereTransition = undefined;
-    } else if (!frame.motionAllowed) {
+    } else if (frame.prefersReducedMotion) {
       this.heldAtmosphere = undefined;
     }
     if (!frame.motionAllowed || frame.playbackRate <= 0) {

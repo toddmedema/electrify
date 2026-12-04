@@ -676,10 +676,16 @@ it.each([false, true])(
       hidden = true;
       document.dispatchEvent(new Event("visibilitychange"));
     }
-    renderer.update(instances, { ...after, lightingTransitionMs: undefined });
+    const paused = { ...after, lightingTransitionMs: undefined };
+    renderer.update(instances, {
+      ...paused,
+      visible: !hide,
+      motionAllowed: !hide,
+    });
     if (hide) {
       hidden = false;
       document.dispatchEvent(new Event("visibilitychange"));
+      renderer.update(instances, paused);
     }
     flush(1200);
     expect(renderer.diagnostics().light).toEqual(light);
@@ -733,7 +739,11 @@ it("blends a changing weather reading on the same forest mesh and holds it when 
   flush(1200);
   expect(dryness()).toBeCloseTo(0.5);
 
-  renderer.update(instances, { ...rainy, motionAllowed: false });
+  renderer.update(instances, {
+    ...rainy,
+    motionAllowed: false,
+    prefersReducedMotion: true,
+  });
   flush(1300);
   expect(dryness()).toBe(0.7);
   expect(cloud()).toBe(0.8);

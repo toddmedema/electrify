@@ -136,6 +136,7 @@ export interface MapFrame {
   lightingTransitionMs?: number;
   visible: boolean;
   motionAllowed: boolean;
+  prefersReducedMotion?: boolean;
   playbackRate: number;
 }
 export interface RendererDiagnostics {
