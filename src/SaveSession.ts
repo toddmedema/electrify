@@ -317,7 +317,13 @@ async function releaseReservedSave(target: ReservedSave): Promise<void> {
   await repository.release(target.lease).catch(() => undefined);
   await target.writerLock.release();
 }
+interface TutorialTransitionCheckpoint {
+  flush: () => Promise<void>;
+  abandon: () => void;
+}
+
 let active: ActiveSaveSession | undefined;
+let tutorialTransitionCheckpoint: TutorialTransitionCheckpoint | undefined;
 let prepared: (ReservedSave & { generation: number }) | undefined;
 let preparing: (ReservedSave & { request: number }) | undefined;
 let generation = 0;
@@ -332,6 +338,17 @@ let teardownTimer: ReturnType<typeof setTimeout> | undefined;
 let liveReference: GameType | undefined;
 let attemptedYear = -1;
 let libraryRequest = 0;
+
+/** Tutorial progress has its own writer but shares the normal live-game handoff. */
+export function registerTutorialTransitionCheckpoint(
+  checkpoint: TutorialTransitionCheckpoint,
+): () => void {
+  tutorialTransitionCheckpoint = checkpoint;
+  return () => {
+    if (tutorialTransitionCheckpoint === checkpoint)
+      tutorialTransitionCheckpoint = undefined;
+  };
+}
 
 export function getLoadingGeneration(): number {
   return generation;
@@ -687,7 +704,8 @@ export async function runSaveTransition(
       }
     }
     const outgoing = active;
-    if (outgoing) {
+    const tutorial = tutorialTransitionCheckpoint;
+    if (outgoing || tutorial) {
       replacing = true;
       try {
         getStore().dispatch({
@@ -697,6 +715,33 @@ export async function runSaveTransition(
       } finally {
         replacing = false;
       }
+    }
+    if (tutorial) {
+      try {
+        await tutorial.flush();
+      } catch (error) {
+        if (request === transitionRequest) {
+          const retryTransition =
+            retry ?? (() => void runSaveTransition(proceed));
+          showSaveFailureDialog({
+            message:
+              error instanceof Error
+                ? error.message
+                : "Could not save tutorial progress.",
+            retry: retryTransition,
+            lossMessage:
+              "Changes since your last tutorial checkpoint will be lost.",
+            leaveWithoutSaving: () => {
+              tutorial.abandon();
+              retryTransition();
+            },
+          });
+        }
+        return false;
+      }
+      if (request !== transitionRequest) return false;
+    }
+    if (outgoing) {
       outgoing.capture(getStore().getState().game);
       try {
         await outgoing.flush();

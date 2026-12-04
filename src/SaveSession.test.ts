@@ -37,7 +37,8 @@ import type {
   SaveLease,
   SaveGameType,
 } from "./Types";
-import { serializeSave } from "./SaveGame";
+import { parseSave, serializeSave } from "./SaveGame";
+import { openTutorialCampaign } from "./TutorialCampaign";
 import {
   currentRunSaveEffects,
   subscribeCloudSaveRequests,
@@ -57,6 +58,8 @@ jest.mock("./SaveRepository", () => {
     markOpened: jest.fn(),
     renew: jest.fn(),
     writeSnapshot: jest.fn(),
+    readTutorialCampaign: jest.fn(),
+    writeTutorialCampaign: jest.fn(),
     list: jest.fn().mockResolvedValue([]),
     initialize: jest.fn().mockResolvedValue(undefined),
     subscribe: jest.fn().mockReturnValue(() => undefined),
@@ -603,6 +606,59 @@ async function eventually(predicate: () => boolean) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   expect(predicate()).toBe(true);
 }
+
+test("opening a regular save waits for the latest tutorial checkpoint and reports write failure", async () => {
+  const repository = require("./SaveRepository").mockRepository;
+  const tutorial = createGame({ scenarioId: 0 });
+  await quitSavedGame();
+  repository.readTutorialCampaign.mockResolvedValueOnce(undefined);
+  await openTutorialCampaign(store.dispatch, tutorial.scenarioId);
+  store.dispatch(
+    delta({
+      ...tutorial,
+      inGame: true,
+      tutorialCampaign: true,
+      tutorialStep: 0,
+    }),
+  );
+  store.dispatch(delta({ tutorialStep: 1 }));
+  repository.prepareResume.mockResolvedValue({
+    record: record(),
+    lease: { saveId: "A", writerToken: "after-tutorial", revision: 1 },
+  });
+  const checkpoint = deferred<number>();
+  repository.writeTutorialCampaign
+    .mockReturnValueOnce(checkpoint.promise)
+    .mockResolvedValueOnce(1);
+
+  try {
+    const switching = resumeSavedGame("A");
+    await eventually(
+      () => repository.writeTutorialCampaign.mock.calls.length > 0,
+    );
+    const [, payload] = repository.writeTutorialCampaign.mock.calls[0];
+    expect(parseSave(payload.current)?.game.tutorialStep).toBe(1);
+    expect(store.getState().game.tutorialCampaign).toBe(true);
+    checkpoint.reject(new Error("Test database write failed"));
+
+    expect(await switching).toBe(false);
+    expect(store.getState().game.tutorialStep).toBe(1);
+    expect(store.getState().ui.dialog.title).toBe(
+      "Your game could not be saved",
+    );
+    expect(store.getState().ui.dialog.actionLabel).toBe("Retry");
+    store.getState().ui.dialog.action?.();
+    await eventually(
+      () => store.getState().game.scenarioId === game.scenarioId,
+    );
+    expect(repository.writeTutorialCampaign).toHaveBeenCalledTimes(2);
+  } finally {
+    checkpoint.resolve(1);
+    store.dispatch(quit());
+    localStorage.removeItem("electrify-tutorial-campaign");
+    await quitSavedGame();
+  }
+});
 
 test("handoff fences decisions and checkpoints while release waits, and only the newest accepted intent proceeds", async () => {
   const repository = await openActive();

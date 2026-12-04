@@ -9,6 +9,7 @@ import {
 import {
   getSaveErrorMessage,
   quitSavedGame,
+  registerTutorialTransitionCheckpoint,
   runSaveTransition,
   SAVE_CHECKPOINT_MS,
   saveRepository,
@@ -35,6 +36,7 @@ interface CampaignSession {
   savedGame?: GameType;
   write?: Promise<void>;
   unsubscribe?: () => void;
+  unregisterTransitionCheckpoint?: () => void;
   interval?: ReturnType<typeof setInterval>;
   debounce?: ReturnType<typeof setTimeout>;
   leaving?: boolean;
@@ -154,6 +156,7 @@ function flushCheckpoint(session: CampaignSession): Promise<void> {
 
 function stopSaving(session: CampaignSession): void {
   session.unsubscribe?.();
+  session.unregisterTransitionCheckpoint?.();
   clearInterval(session.interval);
   clearTimeout(session.debounce);
   document.removeEventListener("visibilitychange", saveWhenHidden);
@@ -181,6 +184,12 @@ export function checkpointTutorialCampaignForExit(): Promise<void> {
 function monitorCampaign(session: CampaignSession): void {
   if (active) stopSaving(active);
   active = session;
+  session.unregisterTransitionCheckpoint = registerTutorialTransitionCheckpoint(
+    {
+      flush: () => flushCheckpoint(session),
+      abandon: () => stopSaving(session),
+    },
+  );
   let previous = getStore().getState().game;
   session.unsubscribe = getStore().subscribe(() => {
     if (session.leaving) return;
