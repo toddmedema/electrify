@@ -86,9 +86,11 @@ const pr = (
 ) => ({
   number,
   headRefOid: String(number).padEnd(40, "a"),
+  baseRefOid: "b".repeat(40),
   mergeable,
   reviewThreads: {
-    nodes: Array.from({ length: threads }, () => ({
+    nodes: Array.from({ length: threads }, (_, index) => ({
+      id: `PRRT_${index}`,
       isResolved: false,
       comments: { nodes: [{ author: { login: "coderabbitai" } }] },
     })),
@@ -103,6 +105,28 @@ const only = (list) => {
   assert.equal(list.length, 1);
   return list[0];
 };
+
+test(
+  "scoped repairs get full SHAs and feedback IDs after CI settles",
+  { skip: skipJq },
+  () => {
+    const snapshot = { mergeable: "CONFLICTING", threads: 1 };
+    const entries = records([
+      pr(1, { ...snapshot, contexts: [queued(ago(30))] }),
+      pr(2, { ...snapshot, contexts: [passed()] }),
+      pr(3, {
+        ...snapshot,
+        contexts: [check("CodeRabbit", "IN_PROGRESS", null, ago(30))],
+      }),
+      pr(4, { ...snapshot, mergeable: "UNKNOWN" }),
+    ]);
+    const entry = only(jqJson(program("SCOPED_ACTIONABLE"), entries));
+    assert.equal(entry.pr, 2);
+    assert.equal(entry.head, "2".padEnd(40, "a"));
+    assert.equal(entry.base, "b".repeat(40));
+    assert.deepEqual(entry.threadIds, ["PRRT_0"]);
+  },
+);
 
 test(
   "a queued check holds the wake while it is recent and stops once it is stuck",
