@@ -146,13 +146,7 @@ test("two real official companies reach every Load Shedding step and term end wi
     expect(
       game.worldEvents.active.some((event) => declared.includes(event.key)),
     ).toBe(false);
-    expect(gameObjectiveResults(game)).toMatchObject([
-      {
-        id: "emergency-reliability",
-        status: "completed",
-        observedMonths: 12,
-      },
-    ]);
+    expect(gameObjectiveResults(game)).toEqual([]);
     expect(world.outcomes[seat.id].outcome).toBe("completed");
     const violations = new InvariantCollector();
     for (const month of game.monthlyHistory)
@@ -175,6 +169,10 @@ test("two real official companies reach every Load Shedding step and term end wi
 const PEAKER = { name: "Natural Gas Peaker", peakW: 100e6 };
 /** Per-scenario builds by seat; the reactor shutdown needs a large first seat and a small second. */
 const BUILDS: Record<number, { name: string; peakW: number }[]> = {
+  111: [
+    { name: "Solar", peakW: 8e6 },
+    { name: "Oil", peakW: 6e6 },
+  ],
   110: [
     { name: "Natural Gas Peaker", peakW: 700e6 },
     { name: "Oil", peakW: 300e6 },
@@ -193,6 +191,8 @@ function playWorld(scenarioId: number) {
   const initial = cloneDeep(world);
   for (const [index, seat] of world.seats.entries()) {
     const game = world.grids[index];
+    if (scenarioId === 111)
+      command(world, seat.id, { kind: "rate", value: 0.06 });
     const build = (BUILDS[scenarioId] ?? [PEAKER, PEAKER])[index];
     const facility = GENERATORS(
       game,

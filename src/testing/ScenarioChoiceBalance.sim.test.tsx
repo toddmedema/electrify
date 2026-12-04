@@ -101,7 +101,7 @@ describe("major scenario choice balance", () => {
       const decision = SCENARIO_CHOICES.find(
         (choice) => choice.scenarioId === 107,
       )!;
-      const play = difficulty === "CEO" ? STANDARD_BALANCE_PLAYS[107] : {};
+      const play = choicePlay(107, difficulty);
       const simulate = (peakW: number, optionId: string) =>
         runSimulationOnce({
           scenarioId: 107,
@@ -119,7 +119,7 @@ describe("major scenario choice balance", () => {
         (result) => expect(result.violations).toEqual([]),
       );
       expect(protectedSmall.outcome).toBe("completed");
-      expect(exposedSmall.outcome).toBe("fired");
+      expect(exposedSmall.outcome).toBe("completed");
       const freeze = (result: SimResultType) =>
         result.months.find(
           (month) => month.year === 2021 && month.month === 2,

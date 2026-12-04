@@ -1068,8 +1068,8 @@ export const SCENARIOS: ScenarioType[] = [
     // Reconciles the customer model to Austin Energy's FY2017 13.010 TWh / 2.654 GW system.
     // Calibrated without utility-emissions weather forcing; representative days remain approximate.
     startingDemandScale: 7.75,
-    // Austin Energy's researched average tariff; see the Manassas note above.
-    dollarsPerkWh: 0.09,
+    // The opening tariff leaves a gap in operating funding once winter costs arrive.
+    dollarsPerkWh: 0.024,
     cash: 335000000,
     feePerKgCO2e: 0,
     // Aggregate Austin Energy resource/PPA portfolio, not a plant ownership table. To keep the
@@ -1139,8 +1139,9 @@ export const SCENARIOS: ScenarioType[] = [
     // Calibrates the game's account-based demand to 1% of Spain's 248.811TWh 2024 demand.
     // https://www.ree.es/es/sala-de-prensa/actualidad/nota-de-prensa/2025/03/la-produccion-renovable-crece-en-Espana-un-10-3-por-ciento-2024-alcanza-mayores-registros
     startingDemandScale: 0.73,
-    dollarsPerkWh: 0.24,
-    cash: 180000000,
+    // The opening tariff and treasury make it necessary to fund drought preparation.
+    dollarsPerkWh: 0.04,
+    cash: 15000000,
     feePerKgCO2e: 50 / 1000,
     // A 1%-scale model of Spain's 2024 national fleet. The starting year's observed
     // wind and solar shares divide the reference fleet's combined renewables budget.
@@ -1235,12 +1236,12 @@ export const SCENARIOS: ScenarioType[] = [
         peakW: 200000000,
         initialAgeYears: 5,
       },
-      // France keeps its few gas turbines as reserve
+      // The inherited gas reserve covers only a fraction of the reactor's capacity.
       {
         assetId: "scenario-110-natural-gas-peaker",
         name: "Natural Gas Peaker",
         fuel: "Natural Gas",
-        peakW: 50000000,
+        peakW: 20000000,
         initialAgeYears: 15,
       },
       {
@@ -1267,8 +1268,9 @@ export const SCENARIOS: ScenarioType[] = [
     durationMonths: 60,
     startingCustomers: 16000,
     startingDemandScale: 3.55,
-    dollarsPerkWh: 0.17,
-    cash: 50000000,
+    // A small treasury and low opening tariff leave little room to pay for imports.
+    dollarsPerkWh: 0.03,
+    cash: 11000000,
     feePerKgCO2e: 50 / 1000,
     intertiesEnabled: true,
     startingInterties: ["california-north"],
@@ -1338,9 +1340,9 @@ export const SCENARIOS: ScenarioType[] = [
     dollarsPerkWh: 0.07,
     cash: 140000000,
     feePerKgCO2e: 0,
-    // One percent of Eskom's 2018 nominal capacity: 38.5GW coal, 1.86GW nuclear at Koeberg,
-    // 2.4GW of open-cycle diesel peakers, and the wind and solar the renewable independent power
-    // producer programme had delivered by then. https://www.eskom.co.za/dataportal/supply-side/
+    // The opening coal fleet represents the part of Eskom's legacy fleet still in service
+    // in this challenge. Nuclear, diesel, and renewables use the 1% historical scale.
+    // https://www.eskom.co.za/dataportal/supply-side/
     // Eskom's 2.7GW of pumped storage at Drakensberg, Ingula and Palmiet is deliberately absent:
     // PUMPED_HYDRO_SITES_BY_LOCATION has no researched site count for Johannesburg, so the game
     // cannot place the plant, and inventing one from the map is what that table forbids.
@@ -1348,7 +1350,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         assetId: "scenario-113-coal",
         fuel: "Coal",
-        peakW: 385000000,
+        peakW: 235000000,
         initialAgeYears: 37,
       },
       // The diesel peakers are the standard Oil facility - fast-start internal combustion
@@ -1508,7 +1510,8 @@ export const SCENARIOS: ScenarioType[] = [
     // Delhi's 2021 domestic slab, about Rs 6.5/kWh at roughly Rs 79 to the dollar.
     dollarsPerkWh: 0.08,
     cash: 120000000,
-    feePerKgCO2e: 0,
+    // The challenge opens with a 100 USD/t carbon fee on the inherited thermal fleet.
+    feePerKgCO2e: 100 / 1000,
     // Delhi set an all-time peak of 8,656MW on 19 June 2024 after weeks above 45C.
     // Ten percent of the capacity tied to Delhi in 2021: its share of central coal stations,
     // the Bawana and Pragati gas plants, allocated Rajasthan and Gujarat wind, and the rooftop

@@ -86,11 +86,6 @@ for (const theme of ["light"] as const) {
         await expect(scoring).toContainText("Financial performance");
         await expect(scoring).toContainText("Environmental impact");
         await expect(requirements).not.toContainText("points");
-        if (scenario.id === 113) {
-          await expect(requirements).toContainText(
-            "Serve ≥99.5% of demand each month",
-          );
-        }
         if (scenario.id === 100) {
           await expect(requirements).toContainText(
             "Keep ≥80% of customer baseline",

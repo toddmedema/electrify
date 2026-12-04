@@ -2,8 +2,8 @@
 
 exports[`two real official companies keep their exact World state in scenario 110 1`] = `
 Object {
-  "final": "3e27d4b22016bbc2f31822ae9a003082d8720b64389650fd4ce0e1bae3a383b5",
-  "initial": "c0878abb65390436681746228a37686e12426bf27c389665980aef0b940c896a",
+  "final": "b3b1817e5d4bb7b9b000cb96f319f29cf42859694829f15ef76e1afcb4bc8618",
+  "initial": "b0936f30e789f60e9667b9c6906ea09e347de6aae55e925b979e6db17c8ae311",
   "outcomes": Object {
     "0": Object {
       "month": 60,
@@ -21,8 +21,8 @@ Object {
 
 exports[`two real official companies keep their exact World state in scenario 111 1`] = `
 Object {
-  "final": "2591ee7de852ac7cf03bb2dc380ed94bc379379f956403f22911e316ff56debc",
-  "initial": "8fd95b2baf9aa9cffd71c0b8ae6af6471a24a804ebbfaa7cac45d67b735776c3",
+  "final": "adb037250a07599138fd0abeb6ed8b04c78b7ef7adbe6aa1483f42d74392eeeb",
+  "initial": "3d3936a083591494dcaf62d9c50e8eeb526fe2c97da5b85e022a20862c87fc01",
   "outcomes": Object {
     "0": Object {
       "month": 60,
@@ -30,9 +30,9 @@ Object {
       "title": "After the wildfire outage",
     },
     "1": Object {
-      "month": 60,
-      "outcome": "completed",
-      "title": "After the wildfire outage",
+      "month": 35,
+      "outcome": "bankrupt",
+      "title": "Bankrupt!",
     },
   },
 }
@@ -40,8 +40,8 @@ Object {
 
 exports[`two real official companies keep their exact World state in scenario 113 1`] = `
 Object {
-  "final": "dede4d912411cb3d441416c7909813097d06bb00595cfde3e26234684a08f9bf",
-  "initial": "f815cb667abb274e14e4252765dcbc65ed1b8a1caed63060927f49344f86773d",
+  "final": "0b5915fbba0453bde3faf5c53b62dd7c4d46d32522a485c4eae0012d400375ae",
+  "initial": "15f2b664d617efb0da81658736fec77dc5653e54bf88739cdba34e5115c3fb8b",
   "outcomes": Object {
     "0": Object {
       "month": 84,

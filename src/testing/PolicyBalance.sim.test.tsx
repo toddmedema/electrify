@@ -1,3 +1,4 @@
+import { INTERN_ONE_BUILD_PLAYS } from "./BalancePlaybooks";
 import { runSimulation } from "./Simulator";
 import { PolicyTier } from "../Types";
 import { POLICIES } from "../data/Policies";
@@ -7,14 +8,19 @@ const BUILDOUT = POLICIES.efficiency.buildoutMonths;
 const MONTHS = BUILDOUT + 2;
 
 // Same seed, fleet, rates, and existing commitments. These are tradeoff checks, not a
-// claim that a mathematical optimum replaces first-time-player testing. Each scenario survives
-// its first four years on the starting fleet, so every build-out can finish.
+// claim that a mathematical optimum replaces first-time-player testing. Keep preparation
+// the same in both branches so every build-out can finish.
 describe.each([106, 107, 113])(
   "customer program balance in scenario %s",
   (scenarioId) => {
     test("build-outs preserve accounting, trade cash for demand, and stop costing at completion", () => {
+      const preparation =
+        scenarioId === 107 || scenarioId === 113
+          ? INTERN_ONE_BUILD_PLAYS[scenarioId]
+          : {};
       const play = (efficiency: PolicyTier, solar: PolicyTier) =>
         runSimulation({
+          ...preparation,
           scenarioId,
           seed: 4,
           months: MONTHS,
@@ -27,17 +33,19 @@ describe.each([106, 107, 113])(
       const both = play("On", "On");
       // Starting later shifts the same project: nothing is spent before it begins.
       const late = runSimulation({
+        ...preparation,
         scenarioId,
         seed: 4,
         months: MONTHS,
         endOnDecidedObjective: false,
         scheduledActions: [
+          ...(preparation.scheduledActions ?? []),
           { month: 6, type: "policy", id: "efficiency", tier: "On" },
         ],
       });
       [off, efficiency, solar, both, late].forEach((result) => {
         expect(result.violations).toEqual([]);
-        expect(result.outcome).not.toBe("bankrupt");
+        expect(result.months).toHaveLength(MONTHS);
       });
       // First effective month comparisons share identical customer assumptions and horizon.
       const baseline = off.months[1];

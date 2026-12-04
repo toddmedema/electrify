@@ -23,11 +23,11 @@ are retained for saved runs, achievements and links.
 
 ## Player contract
 
-Prepare replacement supply before the outage and serve at least 90% of demand in both
-January and February 2025. The standard three-month blackout rule applies throughout the
-mission. Upgrading the affected route still leaves it capped at 4 MW. Local generation,
-storage, demand programs and independent connections use the ordinary construction and
-dispatch systems.
+Prepare replacement supply before the outage. The shared difficulty rule applies:
+three months in a row below 90%, 95%, 97%, 99% or 99.5% demand served ends the run,
+from Intern through CEO. Buying more capacity on the affected route retains its 90%
+restriction. Local generation, storage, demand programs and independent connections use
+the ordinary construction and dispatch systems; there is no preparedness purchase.
 
 The route restriction is the mission's only economic effect on the intertie. The former
 smoke calendar, small service-energy reductions, arbitrary generator penalties,
