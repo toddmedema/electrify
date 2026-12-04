@@ -80,3 +80,29 @@ test("Forecasting can review the previous dock action and resume on its chart", 
   await expect(hud).toContainText("Find the summer shortage");
   await expect(chart).toHaveClass(/tutorialTarget/);
 });
+
+test("Forecasting Back shows the closed Build lesson and Resume restores sizing", async ({
+  page,
+}, info) => {
+  await startTutorialMission(page, 5);
+  const hud = page.locator(".tutorialHud");
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(hud).toContainText("Find the summer shortage");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(hud).toContainText("Open Build");
+  const build = page.locator("#buildNav");
+  const rail = page.locator(".desktopBuildRail");
+  const catalogue = page.getByRole("region", { name: "Build", exact: true });
+  const sizing = info.project.use.hasTouch ? catalogue : rail;
+  await build.click();
+  await expect(hud).toContainText("Set Power to 70 MW");
+  await expect(sizing).toBeVisible();
+  await hud.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hud).toContainText("Open Build");
+  await expect(sizing).toBeHidden();
+  await expect(build).toHaveAttribute("aria-expanded", "false");
+  await expect(build).toHaveClass(/tutorialTarget/);
+  await hud.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(hud).toContainText("Set Power to 70 MW");
+  await expect(sizing).toBeVisible();
+});

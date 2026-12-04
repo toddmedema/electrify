@@ -225,10 +225,24 @@ function TileNetwork(props: Props) {
     (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const reviewedStep = useAppSelector(
+    (state) => state.ui?.tutorialReview?.step,
+  );
+  const reviewedPhase =
+    reviewedStep === undefined
+      ? undefined
+      : getTutorialStep({
+          scenarioId: game.scenarioId,
+          customScenario: game.customScenario,
+          tutorialStep: reviewedStep,
+        })?.phase;
+  const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
+  const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
   const showBuildRail =
     desktopRail &&
     buildAllowed &&
     !openingTutorialBuild &&
+    !reviewingBuildOpening &&
     !tutorialStep?.hideUi?.includes("build");
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
@@ -239,6 +253,12 @@ function TileNetwork(props: Props) {
   );
   const [planning, setPlanning] = React.useState(false);
   const [catalogue, setCatalogue] = React.useState(true);
+  // Review swaps only the visible controls. Resume brings back the live project and quote.
+  const showingLiveProject =
+    planning &&
+    (projectPending || (!reviewingBuildOpening && !reviewingBuildPower));
+  const showingCatalogue =
+    (reviewingBuildPower && !projectPending) || catalogue;
   const projectLoadFailed = React.useRef(false);
   const [projectLoadAttempt, setProjectLoadAttempt] = React.useState(0);
   const retryFailedProjectLoad = React.useCallback(() => {
@@ -257,7 +277,7 @@ function TileNetwork(props: Props) {
   }, [desktopRail]);
   const dragProject = desktopRail ? draggedProject : undefined;
   const mapProject =
-    dragProject ?? (planning && !catalogue ? project : undefined);
+    dragProject ?? (showingLiveProject && !catalogue ? project : undefined);
   const windSpeeds = useBuildForecast(
     game,
     !regional && mapProject?.fuel === "Wind",
@@ -494,7 +514,9 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
-  const projectVisible = planning && (!panel?.open || projectPending);
+  const projectVisible =
+    (showingLiveProject || (reviewingBuildPower && !desktopRail)) &&
+    (!panel?.open || projectPending);
   const closeProject = React.useCallback(
     (dismissedBy?: KeyboardEvent) => {
       if (projectBusy.current) return;
@@ -670,7 +692,7 @@ function TileNetwork(props: Props) {
       {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
           game={game}
-          project={planning && !catalogue ? project : undefined}
+          project={showingLiveProject && !catalogue ? project : undefined}
           siteId={preferredSite}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
@@ -687,7 +709,9 @@ function TileNetwork(props: Props) {
         <TerritoryHexMap
           regional={!network}
           onCloseInspection={view ? closeTileWindow : undefined}
-          onCloseProject={planning && !view ? closeProject : undefined}
+          onCloseProject={
+            showingLiveProject && !view ? closeProject : undefined
+          }
           inspectionWindow={
             view && tileWindow
               ? tileWindow.front
@@ -696,7 +720,7 @@ function TileNetwork(props: Props) {
               : undefined
           }
           dismissInspectionOnBlank={!!view}
-          projectPlanning={planning}
+          projectPlanning={showingLiveProject}
           projectPending={projectPending}
           projectSites={projectSites}
           onProjectDrop={
@@ -768,7 +792,7 @@ function TileNetwork(props: Props) {
                   candidate={candidate}
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
-                  catalogue={catalogue}
+                  catalogue={showingCatalogue}
                   buildCategory={panel?.buildCategory}
                   onCategoryChange={panel?.setBuildCategory}
                   onProject={(selection) =>
