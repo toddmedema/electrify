@@ -11,6 +11,7 @@ import { expect, test } from "./fixtures";
 import { expectDialogToFit } from "./dialog-layout";
 import {
   closeTileSurface,
+  openFacilityInspectorDetails,
   returnToTerritoryMap,
   selectTerritoryMapTile,
 } from "./layout";
@@ -92,7 +93,9 @@ test(
       ({ name }) => name === "Natural Gas CC",
     )!;
     await selectTerritoryMapTile(page, getTerritoryTile(facility.tileId!)!);
-    const upgradeButton = capacityAction(page.locator(".tileWorkspaceSurface"));
+    const inspector = page.locator(".tileWorkspaceSurface");
+    await openFacilityInspectorDetails(inspector);
+    const upgradeButton = capacityAction(inspector);
     await upgradeButton.click();
     const dialog = capacityDialog(page);
     await expectDialogToFit(dialog);
@@ -165,7 +168,7 @@ test("an inherited gas steam plant submits exhaust only while generating", async
   });
 });
 
-test("the Hydro inspector groups its facility actions and keeps reservoir help", async ({
+test("the Hydro inspector keeps operation in view and reservoir help in Details", async ({
   page,
   isMobile,
 }, info) => {
@@ -179,6 +182,13 @@ test("the Hydro inspector groups its facility actions and keeps reservoir help",
     "src",
     "/images/hydro.svg",
   );
+  await expect(
+    inspector.getByRole("button", { name: "Pause Hydro" }),
+  ).toBeVisible();
+  await expect(
+    inspector.getByRole("heading", { name: "Water", exact: true }),
+  ).toHaveCount(0);
+  await openFacilityInspectorDetails(inspector);
   await expect(
     inspector.getByRole("heading", { name: "Water", exact: true }),
   ).toBeVisible();
@@ -194,9 +204,6 @@ test("the Hydro inspector groups its facility actions and keeps reservoir help",
   const actions = inspector.getByRole("group", { name: "Facility actions" });
   const upgrade = actions.getByRole("button", { name: "Upgrade capacity" });
   await expect(upgrade).toBeDisabled();
-  await expect(
-    actions.getByRole("button", { name: "Pause Hydro" }),
-  ).toBeVisible();
   await expect(
     actions.getByRole("button", { name: "Sell Hydro" }),
   ).toBeVisible();
@@ -395,6 +402,7 @@ for (const theme of ["light", "dark"] as const) {
     const tile = getTerritoryTile(facility.tileId!)!;
     await selectTerritoryMapTile(page, tile);
     const inspector = page.locator(".tileWorkspaceSurface");
+    await openFacilityInspectorDetails(inspector);
     const upgrade = inspector.getByRole("region", {
       name: "Capacity upgrade",
       exact: true,
@@ -496,6 +504,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await continueGame(page);
     await selectTerritoryMapTile(page, tile);
+    await openFacilityInspectorDetails(inspector);
     await expect(
       upgrade.getByRole("progressbar", {
         name: "Capacity upgrade construction",

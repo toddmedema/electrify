@@ -39,6 +39,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import {
   closeTileSurface,
+  openFacilityInspectorDetails,
   openPane,
   readTerritoryMapCamera,
   returnToTerritoryMap,
@@ -1054,10 +1055,14 @@ for (const theme of ["dark"] as const) {
         view.operatingFacility.yearsToBuildLeft === 0,
     )!;
     const surface = await inspectTile(page, occupied.tile);
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^(Pause|Resume) / }),
     ).toBeEnabled();
+    await expect(surface.getByRole("button", { name: /^Sell / })).toHaveCount(
+      0,
+    );
+    await openFacilityInspectorDetails(surface);
+    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(surface.getByRole("button", { name: /^Sell / })).toBeEnabled();
     await expect(
       surface.getByRole("button", { name: "Inspect plant", exact: true }),
@@ -1531,8 +1536,10 @@ for (const theme of ["dark"] as const) {
       currentTick(commissioned)!.cash - buildQuote.buildCost,
       1,
     );
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(surface.locator(".tileWorkspaceHeading h3")).toBeFocused();
+    await expect(
+      surface.getByText("Expected online", { exact: true }),
+    ).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^Cancel construction of / }),
     ).toBeEnabled();
@@ -1618,7 +1625,9 @@ for (const theme of ["dark"] as const) {
       currentTick(before)!.cash - quote.buildCost,
       1,
     );
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
+    await expect(
+      surface.getByText("Expected online", { exact: true }),
+    ).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^Cancel construction of / }),
     ).toBeEnabled();
@@ -1629,6 +1638,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       resumed.getByRole("heading", { name: "Battery", exact: true }),
     ).toBeVisible();
+    await openFacilityInspectorDetails(resumed);
     await expect(
       resumed.getByRole("region", { name: "Construction", exact: true }),
     ).toContainText(formatWattHours(capacityWh));

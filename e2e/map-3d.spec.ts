@@ -5,6 +5,7 @@ import type { MapCanvas } from "../src/components/base/territory-3d/Types";
 import type { TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
+  openFacilityInspectorDetails,
   readTerritoryMapCamera,
   openMapProjectCatalogue,
   openPane,
@@ -1754,6 +1755,7 @@ test("shows extreme cold on the 3D map and explains the plant derate", async ({
   await expect(
     inspector.getByText("Extreme cold", { exact: true }).first(),
   ).toBeVisible();
+  await openFacilityInspectorDetails(inspector);
   await expect(inspector.getByText("70% available")).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   if (desktop) {

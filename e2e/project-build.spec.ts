@@ -230,9 +230,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(inspector.getByRole("status")).toContainText(
       "Constructing transmission lines",
     );
-    await expect(inspector).toContainText(/Under construction · .* left/);
     await expect(
-      inspector.locator(".constructionProgress").first(),
+      inspector.getByText("Under construction", { exact: true }),
+    ).toBeVisible();
+    const online = inspector.locator(".tileFacilityReading").filter({
+      has: inspector.getByText("Expected online", { exact: true }),
+    });
+    await expect(online).toBeVisible();
+    await expect(online).toContainText(
+      `${review.online.month} ${review.online.year}`,
+    );
+    await expect(
+      inspector.getByRole("progressbar", {
+        name: "Facility construction",
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(badge).toBeVisible();
     await expect(badge.locator("circle[pathLength]")).toHaveAttribute(
@@ -279,7 +291,9 @@ for (const theme of ["light", "dark"] as const) {
     await waitForTileConnection(page, "green-uplands:site-1");
     await expect(badge).toHaveCount(0);
     await expect.poll(wireCount).toBeGreaterThan(0);
-    await expect(inspector).toContainText(/Under construction · .* left/);
+    await expect(
+      inspector.getByText("Under construction", { exact: true }),
+    ).toBeVisible();
   });
 }
 

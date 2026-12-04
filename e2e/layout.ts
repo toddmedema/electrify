@@ -197,6 +197,18 @@ export async function closeTileSurface(surface: Locator): Promise<void> {
   else await surface.locator(".tileWorkspaceHeading h3").press("Escape");
 }
 
+export async function openFacilityInspectorDetails(
+  inspector: Locator,
+): Promise<void> {
+  const details = inspector.getByRole("button", {
+    name: "Details",
+    exact: true,
+  });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await details.click();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+}
+
 /** Return to the persistent territory map by closing its open surfaces front to back. */
 export async function returnToTerritoryMap(page: Page): Promise<Locator> {
   const workspace = page.locator('.gameWorkspace[data-persistent-map="true"]');
