@@ -114,7 +114,10 @@
       --project-map-clearance: 96px;
     }
     &:has(.projectQuoteTradeoff) {
+      // The Forecasting lesson reserves its own space above the map. Keep its
+      // selected Oil quote readable while the site picker stays compact.
       --project-panel-min: 280px;
+      --project-map-clearance: 8px;
     }
     max-height: clamp(
       min(
