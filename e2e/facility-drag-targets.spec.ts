@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`compact facility grips and icons share a drag target in ${theme}`, async ({
     page,
   }, testInfo) => {

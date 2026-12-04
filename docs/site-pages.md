@@ -62,3 +62,6 @@ The Node tooling tests check escaping, metadata, the link graph, sitemap entries
 determinism, stale outputs, and retired-page cleanup. Browser checks cover
 navigation without JavaScript and layout at desktop and phone widths in both
 themes.
+
+See [web releases](releases.md#web-releases) for production deployment, hosting acceptance,
+and Search Console follow-up.

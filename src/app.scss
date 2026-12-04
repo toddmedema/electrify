@@ -1846,14 +1846,6 @@ $pane_header_height: 48px;
   .MuiDialogContentText-root + .MuiTextField-root {
     margin-top: 16px;
   }
-
-  .MuiDialogActions-root {
-    padding: 8px 24px 16px;
-  }
-
-  .MuiButton-root {
-    min-height: 40px;
-  }
 }
 
 .insightsPresetSaveMenuItem,
@@ -2168,17 +2160,6 @@ $pane_header_height: 48px;
       height: var(--insights-control-size);
     }
   }
-
-  .insightsPresetDialog {
-    .MuiDialogActions-root {
-      padding-right: 16px;
-      padding-left: 16px;
-    }
-
-    .MuiButton-root {
-      min-height: 44px;
-    }
-  }
 }
 
 .MuiAvatar-root {
@@ -2251,12 +2232,6 @@ $pane_header_height: 48px;
   padding: 0 !important;
 }
 
-.decisionImpact {
-  & > .MuiTypography-overline {
-    font-weight: 600;
-  }
-}
-
 // Optional weather hardening in the build dialog: one checkbox, its price in the label, and a
 // line or two of what it buys, set under the label text rather than the box. The impact
 // summary's first fact rule is the one neutral divider below it.
@@ -2264,7 +2239,12 @@ $pane_header_height: 48px;
   padding: 4px 16px 0;
 
   & + .decisionImpact {
-    padding-top: 12px;
+    padding-top: var(--space-2);
+
+    .decisionImpactFact:first-child {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: var(--space-2);
+    }
   }
 
   .MuiFormControlLabel-root {
@@ -4536,7 +4516,7 @@ $pane_header_height: 48px;
   overflow-wrap: anywhere;
 }
 
-// The instruction is static copy; weight and size separate it from the hint below.
+// The context leads into the action, with a different cue for a reading step.
 .tutorialHudAction {
   display: flex;
   align-items: flex-start;
@@ -4545,7 +4525,7 @@ $pane_header_height: 48px;
   color: $font_color_primary;
   font-size: var(--font-size-subtitle);
   font-weight: 600;
-  line-height: 20px;
+  line-height: 1.3;
 
   svg {
     flex: none;
@@ -4555,16 +4535,17 @@ $pane_header_height: 48px;
   }
 }
 
-// Keep native tutorial paragraphs on the HUD's existing body scale.
 .tutorialHud .tutorialPrompt {
-  margin: 4px 0 0;
-  // Hang the explanation off the action's text (20px icon + 8px gap).
-  padding-left: 28px;
+  margin: 0 0 4px;
   color: $font_color_primary;
   font-family: var(--font-family);
   font-size: var(--font-size-body1);
   font-weight: 400;
-  line-height: 20px;
+  line-height: 1.4;
+}
+
+.tutorialHudStep:has(.tutorialHudAction svg) .tutorialPrompt {
+  padding-inline-start: 28px;
 }
 
 // A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.
@@ -4758,12 +4739,19 @@ $pane_header_height: 48px;
     grid-area: step;
   }
 
-  // Centers the 20px action line in the header's and footer's 40px line
   .tutorialHudContent {
     grid-area: content;
-    padding-top: 12px;
-    margin-left: $space-4;
-    margin-right: $space-4;
+    max-width: 62ch;
+    padding-top: 8px;
+    margin-inline: $space-2;
+  }
+
+  .tutorialHudAction {
+    font-size: 1.125rem;
+  }
+
+  .tutorialHud .tutorialPrompt {
+    font-size: 1.0625rem;
   }
 
   .tutorialHudFooter {
@@ -4822,8 +4810,8 @@ $pane_header_height: 48px;
 // the .tutorialTarget/.tutorialTargetReminder classes stay on the control as hooks.
 //
 // So the cue reads as live without flashing, a soft glint travels clockwise around the line,
-// one lap every six seconds. ::before brightens the 2px line along a ~60deg comet; ::after
-// bleeds the tint inward into the 4px gap, fading toward the control. Nothing draws outside
+// one lap every six seconds. ::before brightens the line along a ~60deg comet; ::after
+// bleeds the tint inward, fading toward the control. Nothing draws outside
 // the ring's box. Both sweep the same registered angle; where @property is unsupported the
 // angle cannot animate, so --tutorial-glint-on stays unset and the plain ring shows alone.
 @property --tutorial-glint-angle {
@@ -4839,11 +4827,13 @@ $pane_header_height: 48px;
 }
 
 .tutorialTargetRing {
+  --tutorial-ring-line: 3px;
+  --tutorial-ring-halo: 7px;
   position: fixed;
   z-index: 1240; // above the game, below the objective HUD (1250) and any dialog
   box-sizing: border-box;
   pointer-events: none;
-  border: 2px solid var(--interactive-blue);
+  border: var(--tutorial-ring-line) solid var(--interactive-blue);
 
   // Absolutely positioned children of a bordered box start at its padding edge, so pulling
   // them out by the line width puts their outer edge exactly on the ring's outer edge.
@@ -4851,16 +4841,16 @@ $pane_header_height: 48px;
   &::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: calc(-1 * var(--tutorial-ring-line));
     border-radius: inherit;
     pointer-events: none;
     opacity: var(--tutorial-glint-on, 0);
     animation: tutorialGlint 6s linear infinite;
   }
 
-  // The line: an edge-only mask keeps just the 2px border.
+  // The line: an edge-only mask keeps just the border.
   &::before {
-    padding: 2px;
+    padding: var(--tutorial-ring-line);
     background: conic-gradient(
       from var(--tutorial-glint-angle),
       transparent 0deg,
@@ -4879,9 +4869,20 @@ $pane_header_height: 48px;
       linear-gradient(#000 0 0);
   }
 
-  // The halo: four edge strips that skip the 2px line (so they do not dull its bright head)
-  // and fade across the 4px gap, cut off before the interior so the control is never tinted.
+  // The halo: four edge strips that skip the line and fade before the control's interior.
   &::after {
+    --ring-edge:
+      transparent var(--tutorial-ring-line), #000 var(--tutorial-ring-line),
+      transparent var(--tutorial-ring-halo);
+    --ring-mask:
+      linear-gradient(to bottom, var(--ring-edge)) top / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to top, var(--ring-edge)) bottom / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to right, var(--ring-edge)) left /
+        var(--tutorial-ring-halo) 100% no-repeat,
+      linear-gradient(to left, var(--ring-edge)) right /
+        var(--tutorial-ring-halo) 100% no-repeat;
     background: conic-gradient(
       from var(--tutorial-glint-angle),
       transparent 0deg,
@@ -4889,24 +4890,8 @@ $pane_header_height: 48px;
       var(--tutorial-glow) 42deg,
       transparent 60deg
     );
-    -webkit-mask:
-      linear-gradient(to bottom, transparent 2px, #000 2px, transparent 6px)
-        top / 100% 6px no-repeat,
-      linear-gradient(to top, transparent 2px, #000 2px, transparent 6px)
-        bottom / 100% 6px no-repeat,
-      linear-gradient(to right, transparent 2px, #000 2px, transparent 6px)
-        left / 6px 100% no-repeat,
-      linear-gradient(to left, transparent 2px, #000 2px, transparent 6px)
-        right / 6px 100% no-repeat;
-    mask:
-      linear-gradient(to bottom, transparent 2px, #000 2px, transparent 6px)
-        top / 100% 6px no-repeat,
-      linear-gradient(to top, transparent 2px, #000 2px, transparent 6px)
-        bottom / 100% 6px no-repeat,
-      linear-gradient(to right, transparent 2px, #000 2px, transparent 6px)
-        left / 6px 100% no-repeat,
-      linear-gradient(to left, transparent 2px, #000 2px, transparent 6px)
-        right / 6px 100% no-repeat;
+    -webkit-mask: var(--ring-mask);
+    mask: var(--ring-mask);
   }
 }
 
@@ -4918,6 +4903,8 @@ $pane_header_height: 48px;
 
 // Reading targets stay still while the HUD or Next button points out how to continue.
 .tutorialTargetRing-static {
+  border-style: dashed;
+
   &::before,
   &::after {
     display: none;
@@ -4980,10 +4967,7 @@ $pane_header_height: 48px;
     animation: none;
   }
 
-  // Without the pulse or glint, a slightly heavier line keeps the cue obvious.
   .tutorialTargetRing {
-    border-width: 3px;
-
     &::before,
     &::after {
       display: none;
@@ -6306,6 +6290,20 @@ $homeSmokeCycle: 5.6s;
 .base_main #menuCard .mainMenuFooter {
   margin-top: auto;
 }
+
+html[data-theme="dark"] .base_main #menuCard {
+  background-color: var(--bg-sunken);
+
+  .mainMenuFooter {
+    border-top: 1px solid var(--border-strong);
+    inline-size: min(100%, 24rem);
+    margin-inline: auto;
+  }
+
+  .homeExplore a:not(:focus) {
+    color: var(--font-color-primary);
+  }
+}
 .screenCatalog > .cardList,
 .screenCatalog > .constructionHeader,
 .screenCatalog > .MuiToolbar-root,
@@ -6377,33 +6375,31 @@ $homeSmokeCycle: 5.6s;
   flex: 1 1 120px;
 }
 .decisionImpact {
-  padding: 16px;
-  // Purchase and upgrade facts share the dialog surface in both themes.
-  background: transparent;
-  border-bottom: 1px solid var(--border-subtle);
+  padding-inline: var(--space-4);
 }
-.decisionImpactFacts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
+.decisionImpact + .buildImpact {
+  border-top: 1px solid var(--border-subtle);
 }
 .decisionImpactFact {
   display: grid;
   align-items: start;
   min-width: 0;
-  padding: 12px 0;
-  border: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: transparent;
-  gap: 12px;
+  padding-block: var(--space-2);
+  gap: var(--space-3);
   grid-template-columns: 20px minmax(0, 1fr);
+
+  &:first-child {
+    padding-top: 0;
+  }
+  & + & {
+    border-top: 1px solid var(--border-subtle);
+  }
 }
 .decisionImpactFactContent {
   display: grid;
   grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr);
   align-items: baseline;
-  gap: 4px 12px;
+  column-gap: var(--space-3);
 }
 // Neutral: green is kept for favorable deltas, and the help target adds no row height.
 .decisionImpactFact > .conceptIcon {
@@ -6463,12 +6459,11 @@ $homeSmokeCycle: 5.6s;
     min-height: 44px;
   }
 }
-@media (max-height: 720px) {
-  .decisionImpactFact {
-    padding-block: 8px;
-  }
-}
 @media (max-width: 399px) {
+  .screenCatalog .buildOption .MuiCardHeader-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .buildOptionMetrics {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
@@ -6505,12 +6500,6 @@ $homeSmokeCycle: 5.6s;
 }
 .decisionImpactFactDetail {
   grid-column: 2;
-}
-.MuiDialog-paper .noPadding > .decisionImpact {
-  margin: 0;
-}
-.purchaseReviewContent > .decisionImpact {
-  padding-bottom: 0;
 }
 .buildOption .MuiCardHeader-title {
   font-size: var(--font-size-subtitle);
@@ -8811,20 +8800,21 @@ option {
 .acquisitionReviewIntro {
   display: grid;
   gap: 8px;
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
 }
 .acquisitionReviewDetails {
-  padding: 16px;
+  padding: 0 var(--space-4) var(--space-2);
 }
 .acquisitionDisclosure {
   border-top: 1px solid var(--border-subtle);
   > summary {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 44px;
-    padding-block: 8px;
+    min-height: var(--control-size);
+    padding-block: var(--space-1);
     list-style: none;
     cursor: pointer;
     font-size: var(--font-size-body2);
@@ -8836,6 +8826,7 @@ option {
       content: "›";
       color: var(--font-color-faded);
       font-size: 1.5rem;
+      line-height: 1;
     }
     &:focus-visible {
       outline: 2px solid var(--interactive-blue);
@@ -8847,12 +8838,16 @@ option {
     transform: rotate(90deg);
   }
   > div {
-    padding-block: 8px 16px;
+    display: grid;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
   }
-}
-.acquisitionDisclosure .decisionImpact {
-  padding-inline: 0;
-  border-bottom: 0;
+  .decisionImpact {
+    padding-inline: 0;
+  }
+  .decisionImpactFact:last-child {
+    padding-bottom: 0;
+  }
 }
 .transmissionDecisionActions {
   display: flex;
@@ -8950,122 +8945,86 @@ option {
 }
 
 .powerAgreements {
-  overflow-wrap: anywhere;
+  display: grid;
+  gap: var(--space-3);
+
   .buildDetails .MuiTableCell-root {
     height: auto;
   }
+
+  .powerAgreementSection > h3 {
+    margin: 0 0 8px;
+  }
+
+  .powerAgreementCards {
+    display: grid;
+    gap: 8px;
+  }
+
   .powerAgreement {
-    padding: 16px 0;
-    border-bottom: 1px solid var(--border-subtle);
-    &:last-child {
-      border-bottom: 0;
+    margin: 0;
+    .MuiCardHeader-root {
+      padding-block: var(--space-1);
     }
-    button,
-    summary {
-      min-height: 40px;
+    .buildOptionMetrics {
+      row-gap: var(--space-2);
     }
   }
-  .powerAgreementHeader {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
-    margin-bottom: 8px;
-    h4 {
-      margin: 0;
-      font-size: var(--font-size-body1);
-      font-weight: var(--font-weight-emphasis);
-      line-height: 1.5;
+
+  .powerAgreement .MuiCardHeader-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .powerAgreementAvatar.MuiAvatar-root {
+    background: transparent;
+
+    .utilityLogoIcon {
+      width: 36px;
+      height: 36px;
     }
   }
-  .powerAgreementStatus {
-    padding: 2px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--font-color-faded);
-    font-size: var(--font-size-caption);
-    line-height: 1.5;
+
+  .powerAgreementReduction {
+    padding: 0 12px 8px;
   }
-  .powerAgreement.powerAgreementOffer {
-    margin-top: 8px;
-    padding: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    > .MuiButton-root {
-      min-width: 0;
-      margin-top: 8px;
-    }
-  }
+
   .powerAgreementUsage meter {
     display: block;
     width: 100%;
     height: 12px;
   }
-  .powerAgreementActions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 4px 8px;
-    margin-top: 8px;
-    > button {
-      flex: 0 1 auto;
-    }
+
+  .powerAgreementHistory summary {
+    align-content: center;
+    min-height: 40px;
+    cursor: pointer;
+    font-size: var(--font-size-body2);
+    font-weight: var(--font-weight-emphasis);
   }
-  .powerAgreementDetails {
-    flex: 1 1 auto;
-    min-width: 0;
-    summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: fit-content;
-      padding: 0 8px;
-      color: var(--font-color-primary);
-      font-size: var(--font-size-body2);
-      font-weight: var(--font-weight-emphasis);
-      cursor: pointer;
-      border-radius: var(--radius-md);
-      list-style: none;
-      &::-webkit-details-marker {
-        display: none;
-      }
-      &::after {
-        color: var(--interactive-blue);
-        content: "+";
-      }
-      &:hover {
-        background: var(--interactive-tint);
-      }
-      &:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: 2px;
-      }
-    }
-    &[open] {
-      flex-basis: 100%;
-      summary::after {
-        content: "−";
-      }
-    }
-  }
+
   @media (pointer: coarse) {
-    .powerAgreement button,
-    .powerAgreement summary {
+    .powerAgreementHistory summary {
       min-height: 44px;
     }
   }
-}
-.powerAgreementPortfolio {
-  & + & {
-    padding-top: 16px;
-    margin-top: 8px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  > h3 {
-    color: var(--font-color-faded);
-  }
-  &:first-child > .powerAgreements > .powerAgreement:first-child {
-    padding-top: 0;
+
+  @media (min-width: 1024px) {
+    @container game-tool (max-width: 479px) {
+      // Trade cards have four short measures, best read in a pair of equal rows.
+      .powerAgreement .buildOptionMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+      .powerAgreement .buildOptionMetric:nth-child(n) {
+        grid-column: auto;
+      }
+    }
+    @container game-tool (min-width: 700px) {
+      .powerAgreementCards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+    }
   }
 }
 
@@ -9284,11 +9243,72 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   max-width: 320px;
 }
 
+.utilityLogoGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+}
+
+.utilityLogoOption.MuiMenuItem-root {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+
+  &:focus-visible,
+  &.Mui-focusVisible {
+    outline: 2px solid var(--font-color-primary);
+    outline-offset: -4px;
+  }
+
+  &.Mui-disabled {
+    opacity: 1;
+
+    .utilityLogoIcon {
+      opacity: 0.38;
+    }
+  }
+}
+
+.utilityLogoRandomOption.MuiMenuItem-root {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
 .utilityLogoChoice {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.utilityLogoOption .utilityLogoChoice {
+  width: 40px;
+  height: 40px;
+}
+
+.utilityLogoState {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  border-radius: 50%;
+  color: var(--font-color-secondary);
+  background: var(--bg-raised);
+  pointer-events: none;
+}
+
+.utilityLogoSelected {
+  color: var(--interactive-blue);
 }
 
 .utilityLogoIcon {
@@ -9303,17 +9323,14 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   height: 40px;
 }
 
-.utilityLogoPicker .utilityLogoIcon,
+.utilityLogoPicker .utilityLogoIcon {
+  width: 28px;
+  height: 28px;
+}
+
 .utilityLogoOption .utilityLogoIcon {
   width: 40px;
   height: 40px;
-}
-
-.utilityLogoTaken {
-  min-width: 0;
-  margin-inline-start: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tradeUtilityName {
@@ -9323,7 +9340,20 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 }
 
 @media (pointer: coarse) {
-  .utilityLogoPicker .utilityLogoIcon,
+  .utilityLogoGrid {
+    grid-template-columns: repeat(4, 52px);
+  }
+
+  .utilityLogoOption.MuiMenuItem-root {
+    width: 52px;
+    min-height: 52px;
+  }
+
+  .utilityLogoRandomOption.MuiMenuItem-root {
+    width: 100%;
+  }
+
+  .utilityLogoOption .utilityLogoChoice,
   .utilityLogoOption .utilityLogoIcon {
     width: 44px;
     height: 44px;

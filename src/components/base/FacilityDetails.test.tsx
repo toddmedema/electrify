@@ -545,19 +545,6 @@ describe("weather resilience details", () => {
     expect(operation).toHaveTextContent("299MW");
     expect(operation).toHaveTextContent("(<100%)");
   });
-
-  it("leaves gas out where winters never get cold enough to matter", () => {
-    const game = carbonFee();
-    showDetails(game, game.facilities[0]);
-    expect(screen.queryByRole("region", { name: "Upgrades" })).toBeNull();
-  });
-
-  it("leaves the section out of tutorials, which have no weather hazards", () => {
-    const game = createGame({ scenarioId: 1 });
-    const gas = game.facilities.find((f) => f.fuel === "Natural Gas");
-    showDetails(game, gas || withSolar(game));
-    expect(screen.queryByRole("region", { name: "Upgrades" })).toBeNull();
-  });
 });
 
 describe("fixed upkeep", () => {

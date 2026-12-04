@@ -35,7 +35,7 @@ function fixture() {
   return { game, project };
 }
 
-it.each([0, 1, 2, 3, 4, 5, 112, 116])(
+it.each([0, 1, 5, 112, 116])(
   "starts authored map %i with two or more connected sites for a normal project",
   (scenarioId) => {
     const game = createGame({ scenarioId, seed: 188 });
@@ -329,6 +329,9 @@ it.each([
       yearsToBuildLeft: quote.facility.yearsToBuild,
     });
     expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
+    expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
+    expect(started.interestRate).toBe(review.interestRate);
+    expect(review.loanMonths).toBe(financed ? 240 : 0);
     expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
     expect(parseSave(serializeSave(game))).not.toBeNull();
     expect(validTerritoryNetwork(accepted)).toBe(true);

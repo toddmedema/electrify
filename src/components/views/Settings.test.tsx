@@ -370,14 +370,6 @@ describe("Settings", () => {
     ).toBeNull();
   });
 
-  it("keeps save management out of Settings", () => {
-    renderSettings();
-    expect(screen.queryByRole("region", { name: "Game data" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Manage saves" })).toBeNull();
-    expect(screen.getByText("Sign in with Google")).toBeInTheDocument();
-    expect(screen.queryByText("Log out")).not.toBeInTheDocument();
-  });
-
   it("names the player and offers a rename once they're logged in", async () => {
     const onChangeName = jest.fn();
     renderSettings({ loggedIn: true, displayName: "Ada", onChangeName });

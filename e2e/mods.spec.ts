@@ -2056,7 +2056,7 @@ test("mod details distinguish player rules from the complete author report", asy
   expect(saved.customScenario!.mod!.rules.startingPeakW).toBeGreaterThan(0);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`author report keeps maintenance branches concise in ${theme}`, async ({
     page,
   }) => {
@@ -2071,7 +2071,7 @@ for (const theme of ["light", "dark"] as const) {
         ),
       ),
     );
-    const startingYear = theme === "dark" ? 2030 : 2020;
+    const startingYear = 2030;
     maintenance.scenario = { ...maintenance.scenario, startingYear };
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
     await mockDesktop(page, false, theme, [

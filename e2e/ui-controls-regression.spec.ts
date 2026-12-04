@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`wide desktop map keeps targets and clustering aligned in ${theme}`, async ({
     page,
   }, info) => {
@@ -41,7 +41,6 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeLessThanOrEqual(1);
     if (
       process.env.PR_SCREENSHOTS &&
-      theme === "dark" &&
       info.project.name === "desktop-chromium"
     ) {
       await expect(

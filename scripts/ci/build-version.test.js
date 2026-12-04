@@ -22,12 +22,13 @@ test("the published package endpoint preserves the exact artifact version", () =
   );
   try {
     const version = buildVersion(new Date("2026-09-26T23:07:00Z"));
-    writeBuildVersion(version, directory);
-    assert.equal(
-      JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"))
-        .version,
-      version,
+    const rules = "coop-2-" + "a".repeat(64);
+    writeBuildVersion(version, directory, rules);
+    const metadata = JSON.parse(
+      fs.readFileSync(path.join(directory, "package.json"), "utf8"),
     );
+    assert.equal(metadata.version, version);
+    assert.equal(metadata.multiplayerCompatibilityId, rules);
     assert.equal(require("../../package.json").version, sourceVersion);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });

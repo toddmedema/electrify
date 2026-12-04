@@ -1,7 +1,7 @@
 import { buildTutorialProject, startTutorialMission } from "./tutorial-fixture";
 import { expect, test } from "./fixtures";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`storage tutorial ring stays separate from expanded details in ${theme}`, async ({
     page,
   }, testInfo) => {

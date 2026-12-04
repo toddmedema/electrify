@@ -69,6 +69,9 @@ function deploy() {
   );
   if (!fs.existsSync(path.join(build, "404.html")))
     throw new Error("Missing built 404 page");
+  const release = "package.json";
+  if (!fs.existsSync(path.join(build, release)))
+    throw new Error("Missing built version metadata");
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), "electrify-hosting-"),
   );
@@ -83,7 +86,8 @@ function deploy() {
     // Content first: a new edge mapping must never reference an absent page.
     const groups = new Map();
     for (const file of files(build)) {
-      const cache = file === "package.json" ? "no-cache" : cacheControl(file);
+      if (file === release) continue;
+      const cache = cacheControl(file);
       const type = file.endsWith(".webp") ? "image/webp" : "";
       const key = JSON.stringify([file.endsWith(".html"), cache, type]);
       if (!groups.has(key)) groups.set(key, []);
@@ -173,6 +177,21 @@ function deploy() {
       targets.distribution,
       "--id",
       invalidation.Invalidation.Id,
+    ]);
+    // Tell stale clients to refresh only after the new entry page is available at the edge.
+    aws([
+      "s3",
+      "cp",
+      build,
+      `s3://${targets.bucket}`,
+      "--recursive",
+      "--exclude",
+      "*",
+      "--include",
+      release,
+      "--cache-control",
+      "no-store",
+      "--only-show-errors",
     ]);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });

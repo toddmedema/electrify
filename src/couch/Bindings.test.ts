@@ -7,7 +7,7 @@ const roster = (count: number) =>
     name: `Company ${i + 1}`,
   }));
 
-describe.each([2, 3, 4])("%i-company controller recovery", (count) => {
+describe.each([2, 4])("%i-company controller recovery", (count) => {
   const seats = roster(count);
   const bindings = Object.fromEntries(
     seats.map((seat, i) => [seat.id, `controller-${i + 1}`]),

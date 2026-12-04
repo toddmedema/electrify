@@ -1,6 +1,6 @@
 import * as React from "react";
 import { IconButton, Toolbar, Typography } from "@mui/material";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import { ChevronLeftGlyph } from "./Glyphs";
 
 interface Props {
   title: React.ReactNode;
@@ -37,7 +37,7 @@ export default function ScreenHeader({
             color="primary"
             size="large"
           >
-            <ChevronLeftIcon />
+            <ChevronLeftGlyph />
           </IconButton>
         )}
         <Typography

@@ -1,5 +1,6 @@
 import { Button, Typography } from "@mui/material";
-import ContentCopyIcon from "@mui/icons-material/ContentCopyOutlined";
+import AppIcon from "./AppIcon";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import "./CoopInviteCode.css";
 
 export default function CoopInviteCode({
@@ -31,7 +32,7 @@ export default function CoopInviteCode({
         variant={prominent && !onCopyLink ? "contained" : "outlined"}
         onClick={onCopy}
         disabled={disabled}
-        startIcon={onCopyLink ? undefined : <ContentCopyIcon />}
+        startIcon={onCopyLink ? undefined : <AppIcon glyph={CopyIcon} />}
       >
         Copy code
       </Button>

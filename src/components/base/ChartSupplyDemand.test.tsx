@@ -161,6 +161,7 @@ it("breaks supply into the four legend groups and keeps the full demand breakdow
   expect(formatProductionTooltip(0, state)).toContain("Trade: 30W");
   expect(formatProductionTooltip(0, state)).toContain("Storage: 0W");
   expect(formatProductionTooltip(0, state)).toContain("Storage charging: 10W");
+  expect(formatProductionTooltip(0, state)).toContain("Unused surplus: 20W");
   expect(formatProductionTooltip(1, state).split("\n").slice(1, 6)).toEqual([
     "Total supply: 130W",
     "Variable: 40W",
@@ -232,6 +233,31 @@ it.each([
     );
   },
 );
+
+it("explains unused surplus in the tutorial when it appears only at the chart edge", () => {
+  render(
+    <ChartSupplyDemand
+      timeline={[
+        { minute: 0, demandW: 100, supplyW: 100, supplyByFuel: { Coal: 100 } },
+        { minute: 60, demandW: 100, supplyW: 100, supplyByFuel: { Coal: 100 } },
+        {
+          minute: 120,
+          demandW: 100,
+          supplyW: 140,
+          supplyByFuel: { Coal: 140 },
+        },
+      ]}
+      currentMinute={60}
+      location={LOCATIONS.SF}
+      startingYear={2020}
+      legend
+      highlightSurplus
+    />,
+  );
+  expect(
+    screen.getByText("Supply above total load is unused surplus"),
+  ).toBeVisible();
+});
 
 it("shows imported supply when no generators are producing", () => {
   render(

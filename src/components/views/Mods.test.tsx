@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { TextEncoder } from "util";
-import Mods, { modifierSummary } from "./Mods";
+import Mods from "./Mods";
 import {
   MOD_API_VERSION,
   ModPackage,
@@ -247,19 +247,6 @@ describe("returning from Mods", () => {
   });
 });
 
-test("modifiers read as player-facing changes with program names", () => {
-  expect(
-    modifierSummary(
-      pack({
-        facilities: { Solar: { buildCost: 0.8, yearsToBuild: 1.5 } },
-        programs: { efficiency: 0.5 },
-      }),
-    ),
-  ).toBe(
-    "Solar build cost −20% · Solar build time +50% · Efficiency rebates cost −50%",
-  );
-});
-
 test("an empty library keeps installation actions together with Workshop first", async () => {
   setup([], undefined, true);
   const installed = await screen.findByRole("region", {
@@ -278,21 +265,6 @@ test("an empty library keeps installation actions together with Workshop first",
   expect(buttons[0]).toHaveClass("MuiButton-contained");
   expect(buttons[1]).toHaveClass("MuiButton-outlined");
   expect(screen.queryByText("Add by Workshop item ID")).toBeNull();
-});
-
-test("saving a template uses the shared toast without inserting a body message", async () => {
-  const message = "Template saved. Edit it, then choose Import mod.";
-  const { store } = setup([], (input, entries) => ({
-    entries,
-    ...(input.kind === "template" ? { message } : {}),
-  }));
-  await userEvent.click(
-    screen.getByRole("button", { name: "Save authoring template" }),
-  );
-  await waitFor(() =>
-    expect(store.getState().ui.snackbar).toMatchObject({ open: true, message }),
-  );
-  expect(screen.queryByText(message)).toBeNull();
 });
 
 test("entries show creator, version and source, and incompatible mods explain why", async () => {

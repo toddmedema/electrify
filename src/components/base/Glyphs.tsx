@@ -1,10 +1,23 @@
-// The app's only disclosure and navigation glyphs: one chevron family, pointing where the
-// control goes. Filled carets, arrows and "back iOS" arrows each read as a different kind of
-// control, so screens import from here rather than picking an icon by name.
-//
-// Row chevrons take the .rowChevron class, which draws them in --font-color-faded: the blue
-// stays reserved for real actions, as iOS keeps its list chevrons tertiary grey.
-export { default as ChevronLeftGlyph } from "@mui/icons-material/ChevronLeft";
-export { default as ChevronRightGlyph } from "@mui/icons-material/ChevronRight";
-export { default as ChevronDownGlyph } from "@mui/icons-material/ExpandMore";
-export { default as ChevronUpGlyph } from "@mui/icons-material/ExpandLess";
+import type { SvgIconProps } from "@mui/material/SvgIcon";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
+import AppIcon from "./AppIcon";
+
+// Use one chevron family for disclosure and navigation throughout the app.
+export function ChevronLeftGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={CaretLeftIcon} weight="bold" {...props} />;
+}
+
+export function ChevronRightGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={CaretRightIcon} weight="bold" {...props} />;
+}
+
+export function ChevronDownGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={CaretDownIcon} weight="bold" {...props} />;
+}
+
+export function ChevronUpGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={CaretUpIcon} weight="bold" {...props} />;
+}

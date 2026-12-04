@@ -1,6 +1,5 @@
-// Development-only React commit, DOM mutation and dispatch census (benchmark B3/B4 in
-// docs/perf-plan.md). src/index.tsx loads this module only outside production builds, so none of
-// it ships. e2e/perf-census.spec.ts reads the counters through `window.__perf`.
+// Development-only counters for React commits, DOM mutations, and store notifications.
+// e2e/perf-census.spec.ts reads them through `window.__perf`.
 import React, { Profiler, ProfilerOnRenderCallback, ReactNode } from "react";
 
 /** Minimal store surface the census needs; the real Redux store satisfies it. */

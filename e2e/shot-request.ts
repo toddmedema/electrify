@@ -15,6 +15,7 @@ export interface ShotRequest {
     | "facilities"
     | "map"
     | "build"
+    | "trade"
     | "programs"
     | "insights"
     | "events"

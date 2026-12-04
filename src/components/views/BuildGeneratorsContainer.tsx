@@ -1,6 +1,9 @@
 import type { AppDispatch } from "../../Store";
 import { connectToStore } from "../base/ConnectToStore";
-import { generatorSizeChanged } from "../../reducers/GameActions";
+import {
+  generatorSizeChanged,
+  tutorialGeneratorPowerChanged,
+} from "../../reducers/GameActions";
 import { navigate } from "../../reducers/Card";
 import {
   purchaseFacility,
@@ -30,6 +33,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onSizeChange: () => dispatch(generatorSizeChanged()),
+    onSizeCommit: (watts) => dispatch(tutorialGeneratorPowerChanged(watts)),
     onEvidenceReady: (request, element) => {
       dispatch(focusEvidence(request, element));
     },

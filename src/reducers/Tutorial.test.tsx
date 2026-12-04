@@ -14,18 +14,23 @@ import {
   getScenario,
   TUTORIALS,
 } from "../data/Scenarios";
-import cardReducer from "./Card";
+import cardReducer, {
+  navigate,
+  navigateBack,
+  navigationDestinationMiddleware,
+} from "./Card";
 import gameReducer from "./Game";
 import settingsReducer from "./Settings";
 import {
   changeTutorialStep,
   restartTutorialAtStep,
+  reviewTutorialStep,
   selectTutorialHiddenUi,
   selectTutorialActions,
   tutorialGateMiddleware,
 } from "./Tutorial";
 import uiReducer from "./UI";
-import { tutorialInspectedMapFacility } from "./GameActions";
+import { quit, tutorialInspectedMapFacility } from "./GameActions";
 import { createGame } from "../testing/Simulator";
 import userReducer from "./User";
 
@@ -119,7 +124,7 @@ function reducer(
       },
     };
   }
-  if (action.type === "ui/dialogOpen") {
+  if (action.type === "ui/dialogOpen" || action.type === "ui/delta") {
     return {
       ...state,
       ui: uiReducer(state.ui, action),
@@ -147,6 +152,128 @@ function tutorialStore(
 }
 
 describe("tutorialGateMiddleware", () => {
+  it("reviews completed instructions with their panel and returns to the same challenge", () => {
+    const onNext = jest.fn(() => ({ type: "test/challenge-side-effect" }));
+    const store = tutorialStore(
+      [
+        { ...informational("INSIGHTS"), advanceOn: () => true, onNext },
+        {
+          ...informational(),
+          capstone: {
+            preserveProgress: false,
+            success: (state) => state.card.name === "INSIGHTS",
+            successMessage: "Complete.",
+            failureMessage: "Try again.",
+          },
+        },
+      ],
+      { tutorialStep: 1, rate: 0.06, speed: "FAST" },
+    );
+    store.dispatch({ type: "game/delta", payload: { inGame: true } });
+    const activeRun = store.getState().game;
+
+    store.dispatch(reviewTutorialStep(0));
+    expect(store.getState().ui.tutorialReview?.step).toBe(0);
+    expect(store.getState().card.name).toBe("INSIGHTS");
+    expect(store.getState().game).toEqual({ ...activeRun, speed: "PAUSED" });
+    store.dispatch({ type: "game/setSpeed", payload: "ULTRA" });
+    expect(store.getState().game.speed).toBe("PAUSED");
+
+    store.dispatch(reviewTutorialStep(1));
+    expect(store.getState().ui.tutorialReview).toBeUndefined();
+    expect(store.getState().card.name).toBe("FACILITIES");
+    expect(store.getState().game).toEqual(activeRun);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "the review controls",
+      action: reviewTutorialStep(1),
+      destination: "FACILITIES",
+    },
+    {
+      name: "the settings menu",
+      action: navigate("SETTINGS"),
+      destination: "SETTINGS",
+    },
+    {
+      name: "navigation Back",
+      action: navigateBack(),
+      destination: "FACILITIES",
+    },
+  ])(
+    "keeps review paused when leaving Build through $name",
+    ({ action, destination }) => {
+      gameReducer(undefined, quit());
+      const state = initialState(
+        [
+          { ...informational(), card: "BUILD_GENERATORS" },
+          informational(),
+          informational(),
+        ],
+        { tutorialStep: 2, speed: "FAST" },
+      );
+      state.game.inGame = true;
+      state.card.history = ["FACILITIES", "MAIN_MENU"];
+      const store = configureStore({
+        reducer: (current = state, action: UnknownAction) => ({
+          ...current,
+          game: gameReducer(current.game, action),
+          card: cardReducer(current.card, action),
+          ui: uiReducer(current.ui, action),
+        }),
+        middleware: (defaults) =>
+          defaults({ serializableCheck: false }).concat(
+            tutorialGateMiddleware,
+            navigationDestinationMiddleware,
+          ),
+      });
+      const frame = jest
+        .spyOn(window, "requestAnimationFrame")
+        .mockReturnValue(1);
+      try {
+        store.dispatch(navigate("BUILD_GENERATORS"));
+        expect(store.getState().game.speed).toBe("PAUSED");
+        store.dispatch(reviewTutorialStep(0));
+        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+        store.dispatch(action);
+        expect(store.getState().card.name).toBe(destination);
+        expect(store.getState().game.speed).toBe("PAUSED");
+        store.dispatch(reviewTutorialStep(2));
+        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+        expect(store.getState().game.speed).toBe("PAUSED");
+      } finally {
+        store.dispatch(quit());
+        frame.mockRestore();
+      }
+    },
+  );
+
+  it("returns from review to the live action gate and its panel", () => {
+    const store = tutorialStore(
+      [
+        informational("INSIGHTS"),
+        {
+          ...informational(),
+          card: "PROGRAMS",
+          advanceOnAction: "test/submit-rate",
+        },
+        informational("INSIGHTS"),
+      ],
+      { tutorialStep: 1 },
+    );
+    store.dispatch({ type: "card/navigate", payload: "PROGRAMS" });
+    store.dispatch(reviewTutorialStep(0));
+    expect(store.getState().card.name).toBe("INSIGHTS");
+    store.dispatch({ type: "test/submit-rate" });
+    expect(store.getState().game.tutorialStep).toBe(1);
+    store.dispatch(reviewTutorialStep(1));
+    expect(store.getState().card.name).toBe("PROGRAMS");
+    store.dispatch({ type: "test/submit-rate" });
+    expect(store.getState().game.tutorialStep).toBe(2);
+  });
+
   it("waits for the owned Coal inspection even if the player opens Solar first", () => {
     const mission = getScenario(0)!;
     const store = tutorialStore(mission.tutorialSteps!);

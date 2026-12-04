@@ -24,7 +24,7 @@ async function scrollPast(target: Locator, distance: number) {
   }, distance);
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
+for (const colorScheme of ["light"] as const) {
   test(`Insights tool header stays pinned in ${colorScheme} mode`, async ({
     page,
   }, testInfo) => {

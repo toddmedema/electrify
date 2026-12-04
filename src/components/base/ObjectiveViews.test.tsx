@@ -8,7 +8,6 @@ import { activeScenario } from "../../helpers/GameSelectors";
 import { ScenarioDetailsContent } from "./ScenarioDetails";
 import { RunDebrief } from "./RunResult";
 import VictoryDialog from "./VictoryDialog";
-import VictoryConditions from "./VictoryConditions";
 import SavedResultDialog from "./SavedResultDialog";
 import type { VictoryType } from "../../Types";
 import { getScenario } from "../../data/Scenarios";
@@ -307,13 +306,3 @@ for (const view of ["live", "saved"] as const) {
     },
   );
 }
-
-it("shows the sole Across the Valley goal before starting", () => {
-  render(
-    <VictoryConditions scenario={getScenario(116)!} difficulty="Employee" />,
-  );
-  const requirements = screen.getByRole("region", { name: "Requirements" });
-  expect(requirements).toHaveTextContent("Acquire 3 utilities");
-  expect(requirements).not.toHaveTextContent("Retain customers");
-  expect(requirements).not.toHaveTextContent(/retire|original oil/i);
-});

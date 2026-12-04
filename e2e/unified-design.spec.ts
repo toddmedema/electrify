@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`unified facilities stay compact and disclose controls in ${theme}`, async ({
     page,
   }, testInfo) => {

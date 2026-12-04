@@ -1,7 +1,8 @@
 import * as React from "react";
 import { IconButton } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { useToolScroll, useToolState } from "./GameToolMemory";
 import { MapWindowFrontContext } from "./GameWorkspaceContext";
@@ -349,7 +350,7 @@ export default function MapPanelWindow({
             aria-label="Back to programs"
             onClick={onBack}
           >
-            <ChevronLeftIcon />
+            <ChevronLeftGlyph />
           </IconButton>
         )}
         <h2
@@ -375,7 +376,7 @@ export default function MapPanelWindow({
           onClick={() => onClose()}
           ref={closeButton}
         >
-          <CloseIcon />
+          <AppIcon glyph={XIcon} weight="bold" />
         </IconButton>
       </header>
       <div

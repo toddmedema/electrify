@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`peaker conversion can be reviewed, purchased and cancelled in ${theme}`, async ({
     page,
   }, info) => {

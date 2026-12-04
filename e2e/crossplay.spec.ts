@@ -4,13 +4,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { crossplayFixture, installSteamBridge } from "./crossplay-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
 const lobby = (page: Page) =>
   page.getByRole("dialog", { name: "Play with friends" });
 const mainEntry = (page: Page) =>
   page.getByRole("button", { name: "Play with friends", exact: true });
-const clock = (page: Page) =>
-  page.locator(".multiplayerSpeedToggles:visible").last();
 
 async function enter(page: Page) {
   // Both 3D maps stay live while the test drives the clocks, saves and relay.
@@ -43,12 +42,15 @@ async function start(host: Page, guest: Page) {
   await host
     .getByRole("button", { name: "Start for everyone", exact: true })
     .click();
+  await Promise.all(
+    [host, guest].map((player) => expect(clock(player)).toBeVisible()),
+  );
   for (const player of [host, guest]) {
-    await expect(clock(player)).toBeVisible();
     await clock(player)
       .getByRole("button", { name: "slow speed", exact: true })
       .click({ timeout: 20_000 });
   }
+  await settleSharedClock([host, guest], 20_000);
   for (const player of [host, guest])
     await expect(clock(player)).toHaveAttribute("data-active-speed", "SLOW");
 }
@@ -266,6 +268,38 @@ test("two browsers can start, rejoin and resume a shared game with simulated rel
   }
 });
 
+test("a lost initial checkpoint reply still lets both players start", async ({
+  page,
+  newIsolatedContext,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "mobile-360px",
+    "Checkpoint recovery does not depend on the layout.",
+  );
+  const fixture = crossplayFixture();
+  await fixture.prepareCheckpoints();
+  const otherContext = await newIsolatedContext({ ...testInfo.project.use });
+  try {
+    const guest = await otherContext.newPage();
+    await Promise.all([
+      fixture.install(page, "web"),
+      fixture.install(guest, "web"),
+    ]);
+    fixture.dropNextSaveReply(page);
+    await Promise.all([enter(page), enter(guest)]);
+    await start(page, guest);
+    expect(fixture.checkpoint()?.matchId).toBeTruthy();
+    expect(
+      fixture.operations.some(({ operation }) => operation === "room/unlock"),
+    ).toBe(false);
+  } catch (error) {
+    await attachOperations(testInfo, fixture, page);
+    throw error;
+  } finally {
+    await otherContext.close();
+  }
+});
+
 test("the unified web lobby keeps the join and host controls visible", async ({
   page,
 }, testInfo) => {
@@ -379,6 +413,39 @@ test("offline desktop cannot start online play", async ({ page }, testInfo) => {
   await expect(
     lobby(page).getByRole("button", { name: "Local Co-op" }),
   ).toHaveCount(0);
+});
+
+test("Steam players with older rules can quit to update or play locally", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop-chromium" ||
+      process.env.CROSSPLAY_WEB_ONLY === "1",
+    "The update action uses the desktop bridge.",
+  );
+  await installSteamBridge(page, true);
+  await page.route("https://electrifygame.com/package.json", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { multiplayerCompatibilityId: "coop-2-" + "b".repeat(64) },
+    }),
+  );
+  await page.goto("/");
+  await page.evaluate(() => {
+    window.electrifyDesktop!.quit = async () => {
+      document.body.dataset.steamQuitRequested = "true";
+    };
+  });
+  await mainEntry(page).click();
+  const update = page.getByRole("dialog", { name: "Update required" });
+  await expect(
+    update.getByRole("button", { name: "Local Co-op" }),
+  ).toBeEnabled();
+  await update.getByRole("button", { name: "Quit to update" }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-steam-quit-requested",
+    "true",
+  );
 });
 
 /** Reports the tab hidden or visible the way the browser does when the player changes desktop. */

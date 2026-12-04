@@ -194,6 +194,71 @@ it("opens with inherited finite power commitments and no owned wire", () => {
   expect(intertieBuildQuote("vt-champlain-regional", 2005)).toBeUndefined();
 });
 
+it("sells surplus through a signed regional trade, meters earnings, and resumes that trade", () => {
+  const opening = at(0);
+  const blockId = "champlain-sale";
+  const id = `${blockId}:0`;
+  const quote = powerAgreementQuote(opening, blockId)!;
+  expect(quote.direction).toBe("sell");
+  expect(quote.minimumMWhPerMonth).toBe(0);
+  expect(powerAgreementQuote(opening, blockId, 2)).toBeUndefined();
+
+  const signed = sign(opening, blockId);
+  expect(
+    dispatchOrderedAgreements(signed).some((trade) => trade.id === id),
+  ).toBe(false);
+  const unsigned = copyOfficialGame(opening);
+  const prepareSurplus = (game: GameType) => {
+    const next = game.timeline.find((tick) => tick.minute > game.date.minute)!;
+    next.demandW = 0;
+    for (const kind of DEMAND_TYPES) next.demandByType[kind] = 0;
+    next.windKph = 45;
+    tickState(game);
+    return currentTick(game)!;
+  };
+  const without = prepareSurplus(unsigned);
+  const delivered = prepareSurplus(signed);
+  expect(delivered.agreementExportedW).toBeGreaterThan(0);
+  expect(delivered.exportedW).toBeLessThanOrEqual(quote.deliverableW);
+  expect(delivered.exportedW).toBe(delivered.agreementExportedW);
+  expect(delivered.importedW).toBe(0);
+  expect(delivered.supplyW + delivered.exportedW!).toBeCloseTo(
+    without.supplyW,
+    5,
+  );
+  expect(without.revenueExports).toBe(0);
+  expect(delivered.revenueExports).toBeCloseTo(
+    delivered.agreementUsefulMWh![id] * quote.priceToday,
+    6,
+  );
+  const proceeds = signed.transmission!.agreementAccounts!.find(
+    (account) => account.agreementId === id,
+  )!.months[0];
+  expect(proceeds.payment).toBeCloseTo(delivered.revenueExports!, 6);
+
+  const raw = JSON.parse(JSON.stringify(serializeSave(signed)));
+  const parsed = parseSave(raw);
+  expect(parsed).not.toBeNull();
+  const resumed = copyOfficialGame(parsed!.game);
+  raw.game.timeline.find(
+    (tick: GameType["timeline"][number]) => tick.minute === signed.date.minute,
+  ).agreementExportedW = delivered.exportedW! + 1;
+  expect(parseSave(raw)).toBeNull();
+
+  for (const game of [signed, resumed]) {
+    const next = game.timeline.find((tick) => tick.minute > game.date.minute)!;
+    next.demandW = 600e6;
+    next.demandByType.Residential = next.demandW;
+    tickState(game);
+    const frame = currentTick(game)!;
+    expect(frame.importedW).toBeGreaterThan(0);
+    expect(frame.exportedW).toBe(0);
+    expect(frame.agreementPayments![id]).toBe(0);
+  }
+  expect(currentTick(resumed)).toEqual(currentTick(signed));
+  expect(resumed.transmission).toEqual(signed.transmission);
+});
+
 it("reassigns live and forecast imports in the new order without resettling prior deliveries", () => {
   const game = at(0);
   request(game, 30e6);

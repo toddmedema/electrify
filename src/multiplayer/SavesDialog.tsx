@@ -24,7 +24,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
+import AppIcon from "../components/base/AppIcon";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { crossplayFailure } from "./CrossplayApi";
 import type { MultiplayerSession } from "./Session";
@@ -214,7 +215,10 @@ export default function SavesDialog({
                               })
                             }
                           >
-                            <MoreVertIcon />
+                            <AppIcon
+                              glyph={DotsThreeVerticalIcon}
+                              weight="fill"
+                            />
                           </IconButton>
                         </Box>
                         <Typography

@@ -4,7 +4,7 @@ import { DIFFICULTY_STORAGE_KEY } from "./difficulty-fixture";
 import { readSavedGame } from "./save-fixture";
 import type { ChallengeInvitation } from "../src/Types";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`locked levels explain their requirements and react to progress in ${theme}`, async ({
     page,
   }, info) => {

@@ -1,21 +1,25 @@
-# Wakes the electrify repair agent (one durable OpenAI Agents session) when a PR needs work.
+# Wakes the Electrify repair agent when a PR needs work.
 #
 # Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
 # repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions). Optional repository
 # variable AGENT_SESSION_ID overrides the session id below if you ever replace the session.
 #
-# How it works: some GitHub event fires -> gh builds a digest of open PRs that need work (merge conflicts,
+# Legacy mode: a GitHub event fires -> gh builds a digest of open PRs that need work (merge conflicts,
 # plus failing checks and unresolved CodeRabbit threads once nothing is still running) -> if the digest is empty or
 # every entry in it was already sent, nothing happens and nothing is billed -> otherwise the whole digest,
-# with new entries marked, is posted as a message to the existing session. It never creates sessions, so
-# there are no duplicate agents.
+# with new entries marked, is posted as a message to the existing session.
+# PR-scoped mode uses the same GitHub checks and starts a fresh session per eligible repair.
+#
+# A "Test Code" run that fails on a pull request first gets its failed jobs rerun once, without involving
+# the agent: a test that passes on retry still fails the run, and the agent's token cannot rerun jobs.
+# The agent is woken only if the PR still needs work after that rerun.
 #
 # Test the connection once after installing: Actions > Wake repair agent > Run workflow > tick "ping".
 #
 # Safety: every automatic trigger below runs the workflow as defined on the default branch. A manual run
 # could pick another branch's copy, so the job skips any manual run not started from the default branch.
-# The job never checks out or executes PR code. The digest holds numbers, short SHAs, booleans and check names reduced to a
-# safe character set; no PR titles, branch names or comment text.
+# The job never checks out or executes PR code. The optional PR-scoped dispatcher is loaded from the
+# default branch. See docs/pr-repair-agent.md for setup and the checkpoint format.
 #
 # There is deliberately no pull_request_target trigger: GitHub blocks it on public repositories by default.
 # "Test Code" runs on pull requests, so workflow_run reports on new and updated PRs once CI finishes.
@@ -47,13 +51,11 @@ permissions:
   checks: read
   statuses: read
 
-# One run at a time, at most one waiting: a burst of events collapses into a single digest.
-concurrency:
-  group: wake-repair-agent
-  cancel-in-progress: false
-
 env:
   SESSION_ID: ${{ vars.AGENT_SESSION_ID || 'sess_0d94d3db77b00bf3806b0f67d2ede0819a8d48b3e4746f6f42' }}
+  PR_REPAIR_AGENT_ID: ${{ vars.PR_REPAIR_AGENT_ID }}
+  PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: ${{ vars.PR_REPAIR_ENVIRONMENT_TEMPLATE_ID }}
+  PR_REPAIR_VAULT_IDS: ${{ vars.PR_REPAIR_VAULT_IDS }}
   INCLUDE_DRAFTS: "false"
   BOT_LOGIN: '^coderabbitai(\[bot\])?$' # author of the review threads to count
   BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
@@ -62,24 +64,88 @@ env:
   SELF_CHECK: "^wake-repair-agent$" # this job's own check run, which may sit on a PR head while it runs
 
 jobs:
+  # Outside the wake job's concurrency group, so a burst of events cannot drop a rerun.
+  rerun:
+    name: rerun-failed-once
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.run_attempt == 1
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # Waits for the result: a rerun started with this token may not raise another workflow_run event.
+      - name: Rerun the failed jobs and wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          current=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f head="${GITHUB_REPOSITORY%/*}:$HEAD_BRANCH" --jq '.[].head.sha')
+          # Rerunning a superseded run would cancel the newer commit's run through "Test Code" concurrency.
+          if ! grep -qxF "$HEAD_SHA" <<< "$current"; then
+            echo "No open PR is still on $HEAD_SHA. Not rerun." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          echo "Reran the failed jobs of run $RUN_ID once." | tee -a "$GITHUB_STEP_SUMMARY"
+          for _ in $(seq 170); do
+            sleep 60
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.run_attempt) \(.status)"') || continue
+            read -r attempt status <<< "$state"
+            if [[ "$status" == completed && "$attempt" -gt 1 ]]; then exit 0; fi
+          done
+          echo "::warning::The rerun is still going. A later event or the schedule will report it."
+
   wake:
     # Must match SELF_CHECK above.
     name: wake-repair-agent
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # After the rerun, so a PR being rerun already shows as running. A failed or skipped rerun still wakes.
+    needs: rerun
+    # One at a time, at most one waiting: a burst of events collapses into a single digest.
+    concurrency:
+      group: wake-repair-agent
+      cancel-in-progress: false
     # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
     # the digest, so their events skip the job instead of spending eight minutes settling. Manual runs must
     # use the default branch's copy of this file.
     if: >-
-      (github.event_name != 'workflow_run'
+      !cancelled()
+      && (github.event_name != 'workflow_run'
         || (github.event.workflow_run.conclusion != 'cancelled'
           && github.event.workflow_run.head_repository.full_name == github.repository))
       && (github.event_name != 'workflow_dispatch'
         || github.ref_name == github.event.repository.default_branch)
     steps:
-      - name: Check the session id
+      - name: Select the repair agent
+        id: mode
         run: |
-          [[ "$SESSION_ID" =~ ^sess_[A-Za-z0-9]+$ ]] || { echo "::error::SESSION_ID looks wrong."; exit 1; }
+          if [[ -n "$PR_REPAIR_AGENT_ID" || -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" || -n "$PR_REPAIR_VAULT_IDS" ]]; then
+            [[ "$PR_REPAIR_AGENT_ID" =~ ^agent_[A-Za-z0-9]+$ && -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" && -n "$PR_REPAIR_VAULT_IDS" ]] \
+              || { echo "::error::Set PR_REPAIR_AGENT_ID, PR_REPAIR_ENVIRONMENT_TEMPLATE_ID and PR_REPAIR_VAULT_IDS."; exit 1; }
+            echo 'scoped=true' >> "$GITHUB_OUTPUT"
+          else
+            [[ "$SESSION_ID" =~ ^sess_[A-Za-z0-9]+$ ]] || { echo "::error::SESSION_ID looks wrong."; exit 1; }
+            echo 'scoped=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Load the default-branch dispatcher
+        if: steps.mode.outputs.scoped == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: false
 
       - name: Debounce
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -89,7 +155,7 @@ jobs:
       # wakes the agent twice, even when other PRs come and go from the digest. A replacement session
       # starts with an empty record.
       - name: Restore the sent record
-        if: github.event.inputs.ping != 'true'
+        if: steps.mode.outputs.scoped != 'true' && github.event.inputs.ping != 'true'
         uses: actions/cache/restore@v6
         with:
           path: .agent-wake
@@ -102,10 +168,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PING: ${{ github.event.inputs.ping }}
           FORCE: ${{ github.event.inputs.force }}
+          SCOPED: ${{ steps.mode.outputs.scoped }}
         run: |
           set -euo pipefail
 
           if [ "${PING:-}" = "true" ]; then
+            if [ "$SCOPED" = "true" ]; then exit 0; fi
             jq -n '{events: [{type: "agent.session.input.message", input: [{role: "user", content: [{type: "input_text",
               text: "PREFLIGHT - connection test from the GitHub wake workflow. Do not check anything and change nothing. Reply with the single word: pong"}]}]}]}' \
               > "$RUNNER_TEMP/payload.json"
@@ -126,7 +194,7 @@ jobs:
           }
           GQL
           read -r -d '' THREAD_FRAGMENT <<'GQL' || true
-          fragment Thread on PullRequestReviewThread { isResolved comments(first: 1) { nodes { author { login } } } }
+          fragment Thread on PullRequestReviewThread { id isResolved comments(first: 1) { nodes { author { login } } } }
           GQL
 
           # Every open PR, with the first page of its checks and review threads. Ordered by creation so
@@ -137,7 +205,7 @@ jobs:
               pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  number isDraft isCrossRepository headRefOid mergeable
+                  number isDraft isCrossRepository headRefOid baseRefOid mergeable
                   commits(last: 1) { nodes { commit { statusCheckRollup {
                     contexts(first: 100) { pageInfo { hasNextPage } nodes { ...Ctx } }
                   } } } }
@@ -230,19 +298,21 @@ jobs:
           map(
               (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $ctx
               | ($ctx | map(select((is_bot or is_self) | not))) as $ci
+              | (.reviewThreads.nodes | map(select((.isResolved | not)
+                  and ((.comments.nodes[0].author.login // "") | test($bot_login))))) as $threads
               | {
                   pr: .number,
                   sha: .headRefOid[0:7],
+                  head: .headRefOid,
+                  base: .baseRefOid,
                   running: ($ci | map(running | select(started_within($ci_stuck))) | length),
                   reviewing: ($ctx | map(select(is_bot) | running | select(started_within($bot_wait))) | length),
                   failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]
                                      | if length == 0 then "(unnamed check)" else . end) | unique),
                   conflict: (.mergeable == "CONFLICTING"),
                   unknown: (.mergeable == "UNKNOWN"),
-                  threads: (.reviewThreads.nodes
-                            | map(select((.isResolved | not)
-                                         and ((.comments.nodes[0].author.login // "") | test($bot_login))))
-                            | length)
+                  threadIds: ($threads | map(.id) | unique),
+                  threads: ($threads | length)
                 })
           JQ
 
@@ -258,6 +328,12 @@ jobs:
           read -r -d '' ACTIONABLE <<'JQ' || true
           [.[] | if .running > 0 then . + {failed: [], threads: 0} else . end
                | select(.conflict or (.failed | length) > 0 or .threads > 0)] | sort_by(.pr)
+          JQ
+
+          # A PR-scoped worker skips pending checks. Wait here so a conflict becomes eligible when CI settles.
+          read -r -d '' SCOPED_ACTIONABLE <<'JQ' || true
+          [.[] | select(.running == 0 and .reviewing == 0 and (.unknown | not))
+               | select(.conflict or (.failed | length) > 0 or (.threadIds | length) > 0)] | sort_by(.pr)
           JQ
 
           # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
@@ -293,6 +369,11 @@ jobs:
             echo "Waiting for GitHub/CodeRabbit to settle (try $i)"
             sleep 30
           done
+
+          if [ "$SCOPED" = "true" ]; then
+            jq -c "$SCOPED_ACTIONABLE" "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
+            exit 0
+          fi
 
           jq -c "$ACTIONABLE" "$RUNNER_TEMP/records.json" > "$RUNNER_TEMP/actionable.json"
 
@@ -336,6 +417,14 @@ jobs:
           { echo "### Digest ($hash)"; echo '```'; cat "$RUNNER_TEMP/message.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "send=true" >> "$GITHUB_OUTPUT"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Start PR-scoped repair sessions
+        if: steps.mode.outputs.scoped == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PING: ${{ github.event.inputs.ping }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/actionable.json"
 
       - name: Wake the agent
         id: wake

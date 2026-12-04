@@ -76,6 +76,8 @@ function responseCode() {
   return `function handler(event) {
   var response = event.response;
   response.headers['strict-transport-security'] = { value: 'max-age=31536000' };
+  if (event.request.uri === '/package.json')
+    response.headers['access-control-allow-origin'] = { value: '*' };
   if (event.request.uri === '/invite/' || event.request.uri === '/invite/index.html')
     response.headers['referrer-policy'] = { value: 'no-referrer' };
   if (event.request.uri.indexOf('/data/') === 0)

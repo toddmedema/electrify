@@ -9,8 +9,9 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import FilterListIcon from "@mui/icons-material/FilterList";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
 import GameCard from "../base/GameCard";
 import {
   ConceptNameType,
@@ -96,6 +97,7 @@ export interface StateProps {
   evidenceRequest?: import("../../Types").EvidenceRequestType;
   facilityDragActive?: boolean;
   events: GameEventType[];
+  tutorialOpening?: GameEventType;
   upcoming?: UpcomingStoryEventType[];
   ongoing?: UpcomingStoryEventType[];
 }
@@ -116,8 +118,10 @@ export interface Props extends StateProps, DispatchProps {}
 const EventHistoryList = React.memo(function EventHistoryList({
   events,
   onSelect,
+  tutorialOpeningId,
 }: {
   events: GameEventType[];
+  tutorialOpeningId?: number;
   onSelect: (target?: StoryActionTargetType) => void;
 }): React.JSX.Element {
   return (
@@ -126,6 +130,9 @@ const EventHistoryList = React.memo(function EventHistoryList({
         <EventCard
           className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}`}
           key={event.id}
+          data-tutorial-construction-opening={
+            event.id === tutorialOpeningId || undefined
+          }
           icon={
             <ConceptIcon
               concept={event.concept || KIND_CONCEPTS[event.kind]}
@@ -139,6 +146,13 @@ const EventHistoryList = React.memo(function EventHistoryList({
           }
         >
           {event.message}
+          {event.actionTarget?.card === "FACILITIES" &&
+            event.actionTarget.facilityId !== undefined && (
+              <>
+                {" "}
+                · <strong>Show on map</strong>
+              </>
+            )}
         </EventCard>
       ))}
     </ul>
@@ -198,17 +212,19 @@ export default function EventLog(props: Props): React.JSX.Element {
     : activeFilters.length
       ? activeFilters.map((filter) => filter.label).join(", ")
       : "No event types selected";
-  const visibleEvents = React.useMemo(
-    () =>
-      events.filter((event) =>
+  const { tutorialOpening } = props;
+  const visibleEvents = React.useMemo(() => {
+    const filtered = events.filter(
+      (event) =>
+        event.id !== tutorialOpening?.id &&
         EVENT_HISTORY_FILTERS.some(
           (filter) =>
             historyFilters.includes(filter.value) &&
             filter.kinds.includes(event.kind),
         ),
-      ),
-    [events, historyFilters],
-  );
+    );
+    return tutorialOpening ? [tutorialOpening, ...filtered] : filtered;
+  }, [events, historyFilters, tutorialOpening]);
   // An effect may only return a cleanup function. Redux dispatch returns the dispatched action,
   // so the expression-bodied form returned an object here; React later tried to call that object
   // while unmounting this phone-only pane and crashed the app to a blank screen.
@@ -352,7 +368,9 @@ export default function EventLog(props: Props): React.JSX.Element {
                   size="small"
                   onClick={(event) => setFilterAnchor(event.currentTarget)}
                   aria-label={`Filter event history, ${filterLabel}`}
-                  startIcon={<FilterListIcon fontSize="small" />}
+                  startIcon={
+                    <AppIcon glyph={FunnelSimpleIcon} fontSize="small" />
+                  }
                   aria-controls={
                     filterAnchor ? "eventHistoryFilterMenu" : undefined
                   }
@@ -410,7 +428,11 @@ export default function EventLog(props: Props): React.JSX.Element {
                   >
                     <ListItemIcon className="eventHistoryFilterCheck">
                       {historyFilters.includes(filter.value) && (
-                        <CheckIcon fontSize="small" />
+                        <AppIcon
+                          glyph={CheckIcon}
+                          weight="bold"
+                          fontSize="small"
+                        />
                       )}
                     </ListItemIcon>
                     <ListItemIcon>
@@ -468,7 +490,11 @@ export default function EventLog(props: Props): React.JSX.Element {
                 .
               </Typography>
             )}
-            <EventHistoryList events={visibleEvents} onSelect={onSelect} />
+            <EventHistoryList
+              events={visibleEvents}
+              onSelect={onSelect}
+              tutorialOpeningId={tutorialOpening?.id}
+            />
           </section>
         </div>
       </div>

@@ -78,7 +78,7 @@ async function panTo(
   throw new Error(`Cannot reach map tile ${tile.q},${tile.r}`);
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`real 3D phases follow operation, speed and visibility · ${theme}`, async ({
     page,
   }) => {

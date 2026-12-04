@@ -1,6 +1,6 @@
 # Releases and web services
 
-See the [contributor guide](../CONTRIBUTING.md) for development checks and the
+See the [development workflow](development-workflow.md) for local checks and the
 [desktop and Steam guide](desktop-steam.md) for desktop distribution.
 
 ## Web releases
@@ -14,6 +14,11 @@ follow the [one-time setup and deployment recovery guide](authentication.md#one-
 To preview a change first, run `npm run deploy beta` and check that:
 
 - basic functionality works (app loads, game starts, music plays)
+
+Use the [public pages guide](site-pages.md) for site content and generated metadata.
+For production hosting setup, see [hosting preflight and provisioning](seo-audit.md#hosting-changes).
+The SEO record also holds [live acceptance checks](seo-audit.md#verification) and
+[Search Console follow-up](seo-audit.md#owner-actions).
 
 Web and desktop builds use their build-start timestamp as the version, for example
 `v26sept26-1507` in Settings and `26sept26-1507` in metadata. The timestamp uses fixed PST

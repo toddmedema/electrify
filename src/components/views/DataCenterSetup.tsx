@@ -8,7 +8,8 @@ import {
   Typography,
 } from "@mui/material";
 import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import AppIcon from "../base/AppIcon";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { CityType, getCities, initCities } from "../../data/Cities";
 import {
   DataCenterCustomerSources,
@@ -564,7 +565,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                 variant="contained"
                 color="primary"
                 size="large"
-                endIcon={<ArrowForwardIcon />}
+                endIcon={<AppIcon glyph={ArrowRightIcon} weight="bold" />}
                 onClick={() => onStart(scenario)}
               >
                 Start exploring

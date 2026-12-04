@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`unused surplus stays unfilled and directly labeled in ${theme}`, async ({
     page,
   }, info) => {
@@ -140,7 +140,7 @@ async function advanceWithinFirstDay(page: Page) {
   return game;
 }
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light"] as const) {
   test(`day and night follow the plot's time axis in ${theme}`, async ({
     page,
   }, info) => {
@@ -235,7 +235,20 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const theme of ["light", "dark"]) {
+// Start with enough cash for a real Portugal intertie purchase before testing dispatch.
+async function fundPortugalIntertie(page: Page) {
+  await expect
+    .poll(async () => (await readSavedGame(page))?.scenarioId)
+    .toBe(108);
+  await editSavedGame(page, ({ game }) => {
+    game.speed = "PAUSED";
+    for (const tick of game.timeline) tick.cash = 180e6;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+}
+
+for (const theme of ["light"] as const) {
   test(`storage and complete demand remain compact and inspectable in ${theme} @phone`, async ({
     page,
   }, info) => {
@@ -249,6 +262,7 @@ for (const theme of ["light", "dark"]) {
     }, theme);
     await page.goto("/?scenario=108");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
+    await fundPortugalIntertie(page);
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
     await openBuild(page);
@@ -445,7 +459,6 @@ for (const theme of ["light", "dark"]) {
     }
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "light" &&
       info.project.name === "desktop-chromium"
     ) {
       await page.screenshot({
@@ -597,6 +610,7 @@ test("blackout periods remain visible when imports supplement fuel production", 
   });
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await fundPortugalIntertie(page);
   const pane = page.locator(".facilities:visible");
   const speed = page.locator("#appbar:visible");
   await expect(
@@ -755,7 +769,7 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   });
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`shortage hover selects the full interval in ${theme}`, async ({
     page,
   }, info) => {

@@ -14,9 +14,10 @@ describe("afterPaint", () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
-  it("can be cancelled before it runs", () => {
+  it("can cancel after the frame has queued the callback", () => {
     const callback = jest.fn();
     const cancel = afterPaint(callback);
+    jest.advanceTimersToNextTimer();
     cancel();
     jest.runAllTimers();
     expect(callback).not.toHaveBeenCalled();

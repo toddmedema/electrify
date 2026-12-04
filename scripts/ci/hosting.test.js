@@ -151,7 +151,12 @@ test("the fixed invite route renders directly and drops referrers", () => {
 
 test("edge headers cover data without changing bodies, statuses, or existing headers", () => {
   const response = handler(responseCode());
-  for (const uri of ["/", "/about.html", "/data/FuelPricesRaw.csv"]) {
+  for (const uri of [
+    "/",
+    "/about.html",
+    "/data/FuelPricesRaw.csv",
+    "/package.json",
+  ]) {
     const original = {
       statusCode: 200,
       body: "contents",
@@ -166,6 +171,10 @@ test("edge headers cover data without changing bodies, statuses, or existing hea
     assert.equal(
       original.headers["x-robots-tag"]?.value,
       uri.startsWith("/data/") ? "noindex" : undefined,
+    );
+    assert.equal(
+      original.headers["access-control-allow-origin"]?.value,
+      uri === "/package.json" ? "*" : undefined,
     );
     assert.equal(original.body, "contents");
   }
@@ -672,7 +681,7 @@ test("repeat deployment completes when publishing attached functions changes the
   );
   assert.ok(calls.every((args) => args[1] !== "update-distribution"));
   assert.deepEqual(
-    calls.slice(-3).map((args) => args.slice(1, 3)),
+    calls.slice(-4, -1).map((args) => args.slice(1, 3)),
     [
       ["wait", "distribution-deployed"],
       ["create-invalidation", "--distribution-id"],
@@ -1001,13 +1010,15 @@ test("deployment uploads cache groups, preserves website rules, and waits before
   const update = calls.find(({ args }) => args[1] === "update-distribution");
   assert.ok(update.args.includes("distribution-etag"));
   assert.deepEqual(
-    calls.slice(-3).map(({ args }) => args.slice(1, 3)),
+    calls.slice(-4, -1).map(({ args }) => args.slice(1, 3)),
     [
       ["wait", "distribution-deployed"],
       ["create-invalidation", "--distribution-id"],
       ["wait", "invalidation-completed"],
     ],
   );
+  assert.ok(calls.at(-1).args.includes("package.json"));
+  assert.ok(calls.at(-1).args.includes("no-store"));
 });
 
 test("a failed asset upload leaves entry documents and edge configuration unpublished", (t) => {

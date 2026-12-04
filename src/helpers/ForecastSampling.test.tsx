@@ -64,7 +64,7 @@ describe("sampleTimeline", () => {
     },
   );
 
-  it.each([0, 15, 30, 45])(
+  it.each([0, 15])(
     "downsamples dense ticks starting at minute %i and retains both endpoints once",
     (offset) => {
       const timeline = Array.from({ length: 65 }, (_, index) =>

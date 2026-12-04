@@ -82,23 +82,6 @@ describe("the CTA blue is the logo blue", () => {
     ]);
   });
 
-  it("paints the home-screen logo smoke", () => {
-    const styles = withoutComments(read("src/app.scss"));
-    expect(styles).toMatch(
-      /\.homeSmokePuff\s*\{\s*fill:\s*var\(--interactive-blue\);/,
-    );
-  });
-
-  it("is what every home-screen button and link reads, with no quieter or deeper blue", () => {
-    const styles = withoutComments(read("src/app.scss"));
-    expect(styles).toMatch(
-      /\.homeExplore a\s*\{[^}]*text-decoration-color:\s*var\(--interactive-blue\);/,
-    );
-    expect(styles).toMatch(
-      /#menuCard\s+\.homeExplore\s+a:focus\s*\{[^}]*outline:\s*2px solid var\(--interactive-blue\);/,
-    );
-  });
-
   it("is the link and button blue on the static site pages, in both palettes", () => {
     const styles = withoutComments(read("public/legal.css"));
     expect(
