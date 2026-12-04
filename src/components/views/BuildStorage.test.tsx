@@ -264,7 +264,7 @@ it("submits a storage purchase only once on a double-click", () => {
   expect(onBuildStorage).toHaveBeenCalledTimes(1);
 });
 
-it("deduplicates storage purchase impact and shows loan terms below the payment", async () => {
+it("shows a single cash and loan comparison for storage purchases", async () => {
   render(
     <BuildStorage
       game={game()}
@@ -278,17 +278,21 @@ it("deduplicates storage purchase impact and shows loan terms below the payment"
   );
 
   const impact = screen.getByRole("region", { name: "Expected impact" });
-  expect(impact).toHaveTextContent("Cash purchase");
-  expect(impact).toHaveTextContent(/Loan option.* \+ .*\/mo/);
+  const comparison = within(
+    screen.getByRole("table", { name: "Cash and loan comparison" }),
+  );
+  expect(comparison.getByRole("row", { name: /^Due now/ })).toBeVisible();
+  expect(
+    comparison.getByRole("row", { name: /^Monthly payment/ }),
+  ).toBeVisible();
   expect(impact).toHaveTextContent("Estimated upkeep");
   expect(impact).toHaveTextContent("Online in");
-  expect(impact).toHaveTextContent(/New loan: \d+\.\d+% for 30 years\./);
+  expect(
+    comparison.getByRole("row", { name: /^Loan terms/ }),
+  ).toHaveTextContent(/\d+\.\d+%\/yr · 30 yr/);
   expect(impact).not.toHaveTextContent("Loan:");
   expect(screen.queryByText("Cash cost")).not.toBeInTheDocument();
   expect(screen.queryByText("Time to build")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("table", { name: "Financing terms" }),
-  ).not.toBeInTheDocument();
 
   const dialog = screen.getByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "close" }));

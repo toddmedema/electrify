@@ -419,7 +419,10 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   const quote = await reviewBuildProject(catalogue, "Oil");
   const loan = quote.getByRole("button", { name: "Loan", exact: true });
   await expect(loan).toBeEnabled();
-  const terms = await loan.innerText();
+  const comparison = quote.getByRole("table", {
+    name: "Cash and loan comparison",
+  });
+  const terms = await comparison.innerText();
   const selectedSite = tutorialMap(page).locator(
     '[data-map-target][aria-pressed="true"]',
   );
@@ -444,7 +447,7 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
   await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
   await expect(loan).toBeEnabled();
-  await expect(loan).toHaveText(terms, { useInnerText: true });
+  await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
 
 test("Mission 6 · reviewing Power preserves the desktop project and site", async ({

@@ -129,8 +129,24 @@ for (const theme of ["light", "dark"] as const) {
       exact: true,
     });
     await expect(loanButton).toHaveAccessibleDescription(
-      /\d+\.\d+%\/yr · \d+ yr.*now \+ .*\/mo/,
+      /\d+\.\d+%\/yr · \d+ yr/,
     );
+    const comparison = surface.getByRole("table", {
+      name: "Cash and loan comparison",
+    });
+    const cashColumn = comparison.getByRole("columnheader", { name: "Cash" });
+    const loanColumn = comparison.getByRole("columnheader", { name: "Loan" });
+    await expect(cashColumn).toBeInViewport();
+    await expect(loanColumn).toBeInViewport();
+    const cashHead = (await cashColumn.boundingBox())!;
+    const loanHead = (await loanColumn.boundingBox())!;
+    expect(Math.abs(cashHead.y - loanHead.y)).toBeLessThanOrEqual(1);
+    expect(cashHead.x + cashHead.width).toBeLessThanOrEqual(loanHead.x + 1);
+    await reviewScreenshot(surface, {
+      path: testInfo.outputPath(`project-payments-${theme}.png`),
+      animations: "disabled",
+    });
+
     const target = await selectTerritoryMapTile(
       page,
       getTerritoryTile("green-uplands:site-1")!,
@@ -223,6 +239,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(confirm).toHaveAccessibleName(
       `Connect & build · ${formatPurchasePrice(review.required)}`,
     );
+    await expect(
+      comparison
+        .getByRole("row", { name: /^Due now/ })
+        .getByRole("cell")
+        .last(),
+    ).toHaveText(formatPurchasePrice(review.required));
     await confirm.click();
     const inspector = page.locator(".tileWorkspaceInspector").filter({
       has: page.getByRole("heading", { name: /^Wind/ }),

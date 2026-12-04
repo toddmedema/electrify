@@ -201,10 +201,20 @@ export async function buildTutorialProject(
       await expect(fact.locator("dd")).toHaveText(value);
       await expect(fact.locator("dd")).toBeInViewport({ ratio: 1 });
     }
-    await expect(loan.getByText(/%\/yr · \d+ yr/)).toBeInViewport({ ratio: 1 });
-    await expect(loan.getByText(/.+ now \+ .+\/mo/)).toBeInViewport({
+    const comparison = picker.getByRole("table", {
+      name: "Cash and loan comparison",
+    });
+    await expect(
+      comparison.getByRole("rowheader", { name: "Due now" }),
+    ).toBeInViewport({
       ratio: 1,
     });
+    await expect(
+      comparison.getByRole("row", { name: /^Loan terms/ }),
+    ).toContainText(/%\/yr · \d+ yr/);
+    await expect(
+      comparison.getByRole("rowheader", { name: "Monthly payment" }),
+    ).toBeVisible();
     expect(
       await picker.evaluate((panel) => ({
         panel: panel.scrollTop,

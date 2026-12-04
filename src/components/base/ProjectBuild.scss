@@ -53,26 +53,6 @@
   }
 }
 
-.projectLoanLabel {
-  display: grid;
-  line-height: 1.2;
-
-  > span {
-    font-size: 11px;
-    font-weight: 400;
-    > span {
-      display: block;
-    }
-  }
-}
-
-.projectLoanHelp {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-block: 0;
-}
-
 .projectSiteEstimate {
   margin: 4px 0;
   color: var(--font-color-secondary);
@@ -160,18 +140,6 @@
   }
   .projectCandidateActions button {
     flex: 1;
-  }
-  .projectCandidateActions button.projectLoanPayment {
-    flex: 1 0 auto;
-    padding-block: 2px;
-
-    .MuiButton-startIcon {
-      display: none;
-    }
-
-    .projectLoanLabel {
-      white-space: nowrap;
-    }
   }
   .projectConnectActions button {
     flex: 1 0 auto;

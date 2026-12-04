@@ -662,9 +662,14 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   );
   const impact = screen.getByRole("region", { name: "Expected impact" });
   expect(impact).not.toHaveTextContent("What changes");
-  expect(impact).toHaveTextContent("Cash option");
-  expect(impact).not.toHaveTextContent("Cash purchase");
-  expect(impact).toHaveTextContent(/Loan option.* \+ .*\/mo/);
+  const comparison = within(
+    screen.getByRole("table", { name: "Cash and loan comparison" }),
+  );
+  expect(comparison.getByRole("columnheader", { name: "Cash" })).toBeVisible();
+  expect(comparison.getByRole("columnheader", { name: "Loan" })).toBeVisible();
+  expect(
+    comparison.getByRole("row", { name: /^Monthly payment/ }),
+  ).toBeVisible();
   expect(impact).toHaveTextContent("Maintenance");
   expect(impact).not.toHaveTextContent("Estimated upkeep");
   expect(impact).not.toHaveTextContent("loan payments");
@@ -673,7 +678,9 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   expect(impact).not.toHaveTextContent("Typical output");
   expect(impact).not.toHaveTextContent("weather may limit it");
   expect(impact).not.toHaveTextContent("largest forecast shortage");
-  expect(impact).toHaveTextContent(/New loan: \d+\.\d+% for 30 years\./);
+  expect(
+    comparison.getByRole("row", { name: /^Loan terms/ }),
+  ).toHaveTextContent(/\d+\.\d+%\/yr · 30 yr/);
   expect(impact).not.toHaveTextContent("Loan:");
   expect(
     screen.queryByRole("table", { name: "Financing terms" }),
