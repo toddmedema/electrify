@@ -43,12 +43,9 @@ async function speedGlyphPaint(button: Locator): Promise<"fill" | "stroke"> {
 
 /** The speed control marks its selection with a thumb under the pressed segment, not a border. */
 async function expectThumbUnder(button: Locator, blue: string) {
-  await expect(button).toHaveAttribute("aria-pressed", "true");
-  await button.scrollIntoViewIfNeeded();
-  const paint = await speedGlyphPaint(button);
   // The thumb glides and the label's colour eases in behind it, so read until both settle.
   await expect(async () => {
-    const thumb = await button.evaluate((element, property) => {
+    const thumb = await button.evaluate((element) => {
       const group = element.closest(".speedToggles")!;
       const style = getComputedStyle(group, "::before");
       const box = element.getBoundingClientRect();
@@ -58,10 +55,13 @@ async function expectThumbUnder(button: Locator, blue: string) {
         new DOMMatrix(style.transform).m41 +
         parseFloat(style.width) / 2;
       const glyph = element.querySelector(".speedLabel svg path");
+      const paint =
+        element.getAttribute("aria-label") === "pause" ? "fill" : "stroke";
       return {
+        pressed: element.getAttribute("aria-pressed"),
         background: style.backgroundColor,
         label: glyph
-          ? getComputedStyle(glyph)[property]
+          ? getComputedStyle(glyph)[paint]
           : getComputedStyle(element).color,
         offCentre: Math.abs(centre - (box.left + box.width / 2)),
         // The thumb sits beneath the segment, so the label is what a tap lands on.
@@ -69,7 +69,8 @@ async function expectThumbUnder(button: Locator, blue: string) {
           document.elementFromPoint(box.left + box.width / 2, box.top + 8),
         ),
       };
-    }, paint);
+    });
+    expect(thumb.pressed, "the clicked speed is pressed").toBe("true");
     expect(thumb.background, "the thumb uses the logo blue").toBe(blue);
     expect(
       thumb.offCentre,
@@ -89,30 +90,31 @@ async function expectHeldSpeedContrast(button: Locator) {
   await button.hover();
   await page.mouse.down();
   try {
-    const paint = await button.evaluate(
-      (element, property) => {
-        const group = element.parentElement!;
-        const glyph = element.querySelector(".speedLabel svg path");
-        const style = getComputedStyle(element);
-        return {
-          active: element.matches(":active"),
-          ink: glyph ? getComputedStyle(glyph)[property] : style.color,
-          floor: glyph ? 3 : 4.5,
-          surface: style.backgroundColor,
-          underlay: getComputedStyle(
-            group,
-            element.getAttribute("data-thumb") === "true" ? "::before" : null,
-          ).backgroundColor,
-          opacity: Number(style.opacity),
-        };
-      },
-      await speedGlyphPaint(button),
-    );
+    const paint = await button.evaluate((element) => {
+      const group = element.parentElement!;
+      const glyph = element.querySelector(".speedLabel svg path");
+      const style = getComputedStyle(element);
+      const label = element.getAttribute("aria-label");
+      // Pause is filled, while the speed chevrons are drawn with a stroke.
+      const property = label === "pause" ? "fill" : "stroke";
+      return {
+        label,
+        active: element.matches(":active"),
+        ink: glyph ? getComputedStyle(glyph)[property] : style.color,
+        floor: glyph ? 3 : 4.5,
+        surface: style.backgroundColor,
+        underlay: getComputedStyle(
+          group,
+          element.getAttribute("data-thumb") === "true" ? "::before" : null,
+        ).backgroundColor,
+        opacity: Number(style.opacity),
+      };
+    });
     expect(paint.active).toBe(true);
     expect
       .soft(
         contrastRatio(paint.ink, paint.surface, paint.underlay, paint.opacity),
-        `held ${await button.getAttribute("aria-label")}`,
+        `held ${paint.label}`,
       )
       .toBeGreaterThanOrEqual(paint.floor);
   } finally {

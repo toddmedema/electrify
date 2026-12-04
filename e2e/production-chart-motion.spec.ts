@@ -8,6 +8,11 @@ declare global {
     __productionMotion?: {
       boundary: number;
       canvasDraws: number;
+      stopSampling?: () => {
+        samples: MotionSample[];
+        canvasDraws: number;
+        boundaryMoved: boolean;
+      };
     };
     __reducedMotionChange?: Promise<void>;
   }
@@ -101,48 +106,44 @@ async function setReducedMotion(
   await page.evaluate(() => window.__reducedMotionChange);
 }
 async function sample(page: Page) {
-  const initialBoundary = await page.evaluate(() => {
+  // Collect in the page while Playwright advances the clock. Each rendered
+  // frame is observed without a separate browser call for each sample.
+  await page.evaluate(() => {
     const probe = window.__productionMotion!;
+    const initialBoundary = probe.boundary;
+    const samples: MotionSample[] = [];
+    let boundaryMoved = false;
+    let frame: number;
     probe.canvasDraws = 0;
-    return probe.boundary;
-  });
-  const samples: MotionSample[] = [];
-  let boundaryMoved = false;
-  // runFor drains every due game and WebGL callback. Read the chart after each
-  // virtual frame without scheduling another animation callback and browser task.
-  const duration = 600;
-  const frameMs = 16;
-  for (let elapsed = 0; elapsed < duration; elapsed += frameMs) {
-    await page.clock.runFor(Math.min(frameMs, duration - elapsed));
-    const frame = await page.evaluate(() => {
+    const record = () => {
       const marker = document.querySelector<HTMLElement>(
         "#chartSupplyDemand [data-production-now]",
       );
-      const x =
-        marker && getComputedStyle(marker).display !== "none"
-          ? marker.getBoundingClientRect().x -
-            marker.parentElement!.getBoundingClientRect().x
-          : null;
-      return {
-        x,
-        at: performance.now(),
-        boundary: window.__productionMotion!.boundary,
-      };
-    });
-    if (frame.boundary !== initialBoundary) boundaryMoved = true;
-    const previous = samples.at(-1);
-    if (
-      frame.x !== null &&
-      (!previous ||
-        frame.x !== previous.x ||
-        frame.boundary !== previous.boundary)
-    )
-      samples.push({ ...frame, x: frame.x });
-  }
-  const canvasDraws = await page.evaluate(
-    () => window.__productionMotion!.canvasDraws,
-  );
-  return { samples, canvasDraws, boundaryMoved };
+      const boundary = probe.boundary;
+      boundaryMoved ||= boundary !== initialBoundary;
+      if (marker && getComputedStyle(marker).display !== "none") {
+        const x =
+          marker.getBoundingClientRect().x -
+          marker.parentElement!.getBoundingClientRect().x;
+        const previous = samples.at(-1);
+        if (!previous || x !== previous.x || boundary !== previous.boundary)
+          samples.push({ x, at: performance.now(), boundary });
+      }
+    };
+    const recordFrame = () => {
+      record();
+      frame = requestAnimationFrame(recordFrame);
+    };
+    frame = requestAnimationFrame(recordFrame);
+    probe.stopSampling = () => {
+      cancelAnimationFrame(frame);
+      record();
+      probe.stopSampling = undefined;
+      return { samples, canvasDraws: probe.canvasDraws, boundaryMoved };
+    };
+  });
+  await page.clock.runFor(600);
+  return page.evaluate(() => window.__productionMotion!.stopSampling!());
 }
 
 test("1x smoothly advances Now with stationary curves, then snaps for inspection and pause", async ({

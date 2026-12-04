@@ -1806,9 +1806,11 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   await target.focus();
   await expect(target).toHaveAccessibleDescription(/Under construction/);
   await expect(target).toBeInViewport({ ratio: 0.75 });
-  const readPlant = async () =>
-    (await readyDiagnostics(canvas, true)).scene!.find(
-      ({ id }) => id === `structure:${site}`,
+  const readPlant = () =>
+    canvas.evaluate(
+      (element: MapCanvas, id) =>
+        element.map3DDiagnostics?.(true).scene?.find((item) => item.id === id),
+      `structure:${site}`,
     );
   const rails = await readPlant();
   expect(rails).toMatchObject({
@@ -1832,11 +1834,14 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   });
 
   await page.getByRole("button", { name: "slow speed", exact: true }).click();
+  let panels: Awaited<ReturnType<typeof readPlant>>;
   await expect
-    .poll(async () => (await readPlant())?.modelKey)
+    .poll(async () => {
+      panels = await readPlant();
+      return panels?.modelKey;
+    })
     .toBe("structure:solar:small:construction:2");
   await page.getByRole("button", { name: "pause", exact: true }).click();
-  const panels = await readPlant();
   expect(panels).toMatchObject({ active: false, producing: false });
   expect(panels!.triangles).toBeGreaterThan(rails!.triangles);
   await expect(target).toHaveAccessibleDescription(/Under construction/);

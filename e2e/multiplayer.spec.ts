@@ -1443,7 +1443,6 @@ test(
       act: () => Promise<void>,
     ) => {
       await test.step(`${company} selects ${label} with ${input}`, async () => {
-        await settleSharedClock(pages);
         const started = performance.now();
         await act();
         // Time host acceptance separately from the guest's replay of the
@@ -1466,7 +1465,9 @@ test(
           hostMs: accepted - started,
           guestReplayMs: performance.now() - accepted,
         });
-        await settleSharedClock(pages);
+        // A player who deliberately paused cannot acknowledge readiness until
+        // their next running selection. Verify the pause before that selection.
+        if (activeSpeed !== "PAUSED") await settleSharedClock(pages);
         await Promise.all(
           pages.map((peer) =>
             expect(clock(peer)).toHaveAttribute(
@@ -1508,6 +1509,7 @@ test(
           )
           .toBeGreaterThanOrEqual(12);
       });
+      await settleSharedClock(pages);
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
         if (mobile) {
