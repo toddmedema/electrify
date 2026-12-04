@@ -234,7 +234,7 @@ for (const theme of ["light", "dark"] as const) {
       inspector.getByText("Under construction", { exact: true }),
     ).toBeVisible();
     const online = inspector.locator(".tileFacilityReading").filter({
-      has: inspector.getByText("Expected online", { exact: true }),
+      has: page.getByText("Expected online", { exact: true }),
     });
     await expect(online).toBeVisible();
     await expect(online).toContainText(
