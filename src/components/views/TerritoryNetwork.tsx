@@ -881,16 +881,10 @@ function TileNetwork(props: Props) {
                   : view.owned
                     ? undefined
                     : "Unconnected"
-              : (view.facility || view.ownerKey || territorial) && (
-                  <CouchPlayerText
-                    seatId={
-                      peerId ??
-                      (view.owned ? game.multiplayer?.seat : undefined)
-                    }
-                  >
-                    {view.owned && (regional || view.ownerName === "You")
-                      ? "Your utility"
-                      : view.ownerName}
+              : !view.owned &&
+                (view.facility || view.ownerKey || territorial) && (
+                  <CouchPlayerText seatId={peerId}>
+                    {view.ownerName}
                   </CouchPlayerText>
                 )
           }

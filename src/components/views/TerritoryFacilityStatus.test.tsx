@@ -115,6 +115,9 @@ it.each([
     const inspector = within(screen.getByRole("dialog"));
     expect(inspector.getByText(label, { exact: true })).toBeVisible();
     expect(
+      inspector.queryByText(/^(Your utility|You)$/),
+    ).not.toBeInTheDocument();
+    expect(
       inspector.getByText(years ? "Expected online" : /^20\/.*MW · \d+%$/),
     ).toBeVisible();
     expect(

@@ -83,9 +83,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   });
   await inspectCoal(page);
   const coalCard = page.getByRole("dialog", { name: "Coal", exact: true });
-  await expect(
-    coalCard.getByText("Your utility", { exact: true }),
-  ).toBeVisible();
+  await expect(coalCard.getByText("Your utility", { exact: true })).toHaveCount(
+    0,
+  );
   await goal(page, "Read the plant’s output");
   const currentOutput = coalCard.getByText(/^\S+\/\S+MW · \d+%$/);
   await expect(currentOutput).toBeVisible();
