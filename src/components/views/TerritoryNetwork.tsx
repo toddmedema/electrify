@@ -15,7 +15,10 @@ import RemovalCollapse from "../base/RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
-import { tutorialActionsForGame } from "../../reducers/Tutorial";
+import {
+  reviewTutorialStep,
+  tutorialActionsForGame,
+} from "../../reducers/Tutorial";
 import { getTutorialStep } from "../../data/Scenarios";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
@@ -488,6 +491,10 @@ function TileNetwork(props: Props) {
       }
       // A connection or purchase already in flight should not dismiss Build.
       if (projectBusy.current || pendingIds.size > 0) return;
+      if (reviewingBuildOpening && reviewedStep !== undefined) {
+        dispatch(reviewTutorialStep(reviewedStep + 1));
+        return;
+      }
       returnToMap?.();
       if (reviewingPowerCatalogue) {
         setReviewCatalogueDismissed(false);
@@ -512,6 +519,8 @@ function TileNetwork(props: Props) {
       dispatch,
       openingTutorialBuild,
       returnToMap,
+      reviewedStep,
+      reviewingBuildOpening,
       reviewingPowerCatalogue,
       retryFailedProjectLoad,
       setSelected,

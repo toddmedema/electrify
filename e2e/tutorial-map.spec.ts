@@ -395,7 +395,7 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await complete(page);
 });
 
-test("Mission 6 · closing the reviewed Power catalogue preserves the active Oil quote", async ({
+test("Mission 6 · reviewing Build and Power preserves the active Oil quote", async ({
   page,
 }, info) => {
   test.skip(!info.project.use.hasTouch, "Uses the narrow Build catalogue");
@@ -415,6 +415,11 @@ test("Mission 6 · closing the reviewed Power catalogue preserves the active Oil
   const loan = quote.getByRole("button", { name: "Loan", exact: true });
   await expect(loan).toBeEnabled();
   const terms = await loan.innerText();
+  const selectedSite = tutorialMap(page).locator(
+    '[data-map-target][aria-pressed="true"]',
+  );
+  await expect(selectedSite).toHaveCount(1);
+  const site = (await selectedSite.getAttribute("data-map-target"))!;
   await next(page, "Back");
   await goal(page, "Set Power to 70 MW");
   const closeCatalogue = catalogue.getByRole("button", { name: "Close Build" });
@@ -424,8 +429,14 @@ test("Mission 6 · closing the reviewed Power catalogue preserves the active Oil
   await expect(catalogue).toBeVisible();
   await closeCatalogue.click();
   await expect(catalogue).toBeHidden();
+  await next(page, "Back");
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  await expect(catalogue).toBeVisible();
   await next(page, "Resume");
   await goal(page, "Order a plant that can finish before August");
+  await expect(selectedSite).toHaveAttribute("data-map-target", site);
   await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
   await expect(loan).toBeEnabled();
   await expect(loan).toHaveText(terms, { useInnerText: true });
