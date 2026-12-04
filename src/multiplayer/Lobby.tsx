@@ -14,10 +14,17 @@ import {
   Typography,
 } from "@mui/material";
 import { ChevronLeftGlyph } from "../components/base/Glyphs";
+import { APP_VERSION } from "../AppVersion";
+import { getDesktop } from "../Desktop";
+import { refreshToUpdate } from "../helpers/Cache";
 import type { MultiplayerSession } from "./Session";
 import { seatAssignments } from "./Slots";
 import { crossplayFailure } from "./CrossplayApi";
-import { parseCrossplayInvite } from "./CrossplayInvite";
+import {
+  parseCrossplayInvite,
+  rememberCrossplayInvite,
+} from "./CrossplayInvite";
+import { multiplayerUpdateRequired } from "./PublishedVersion";
 import CoopInviteCode from "../components/base/CoopInviteCode";
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import "./Lobby.css";
@@ -64,6 +71,25 @@ export default function Lobby({
   const [entryAttempt, setEntryAttempt] = useState<"host" | "join">();
   const entryVersion = useRef(0);
   const [authorizing, setAuthorizing] = useState(false);
+  const desktop = getDesktop();
+  const steam = desktop?.steamEdition === true;
+  const checkRelease =
+    APP_VERSION !== "dev" && session.onlineCampaigns && (!desktop || steam);
+  const [checkingRelease, setCheckingRelease] = useState(checkRelease);
+  const [needsUpdate, setNeedsUpdate] = useState(false);
+  const entering = !lobby.lobbyId && !entryOperation;
+  useEffect(() => {
+    if (!checkRelease || !entering) return;
+    let live = true;
+    void multiplayerUpdateRequired(steam).then((required) => {
+      if (!live) return;
+      setCheckingRelease(false);
+      setNeedsUpdate(required);
+    });
+    return () => {
+      live = false;
+    };
+  }, [checkRelease, entering, steam]);
   useEffect(
     () => () => {
       entryVersion.current++;
@@ -79,6 +105,11 @@ export default function Lobby({
     setAuthorizing(true);
     try {
       await onAuthorize?.();
+      if (attempt !== entryVersion.current) return;
+      if (checkRelease && (await multiplayerUpdateRequired(steam))) {
+        if (attempt === entryVersion.current) setNeedsUpdate(true);
+        return;
+      }
       if (attempt === entryVersion.current) await action();
     } finally {
       if (attempt === entryVersion.current) setAuthorizing(false);
@@ -130,9 +161,54 @@ export default function Lobby({
     : /^[0-9]{6}$/.test(code)
       ? code
       : undefined;
-  const canJoin =
-    canAuthenticate && lobby.available && !busy && !authorizing && invite;
+  const canConnect =
+    canAuthenticate &&
+    lobby.available &&
+    !busy &&
+    !authorizing &&
+    !checkingRelease;
+  const canJoin = canConnect && invite;
   const joinFailed = entryAttempt === "join" && !!failure;
+  if (mode === "entry" && needsUpdate)
+    return (
+      <Dialog
+        open
+        fullWidth
+        maxWidth="xs"
+        onClose={dismissEntry}
+        aria-labelledby="multiplayer-update-title"
+        aria-describedby="multiplayer-update-message"
+      >
+        <DialogTitle id="multiplayer-update-title">Update required</DialogTitle>
+        <DialogContent>
+          <Typography id="multiplayer-update-message">
+            {steam
+              ? "To play online, quit and let Steam update Electrify. Then open the game again."
+              : "Refresh Electrify to get the latest version and play online."}
+          </Typography>
+        </DialogContent>
+        <DialogActions disableSpacing sx={{ flexWrap: "wrap", gap: 1 }}>
+          <Button onClick={dismissEntry}>Back</Button>
+          {onLocalPlay && !initialInviteCode && (
+            <Button onClick={onLocalPlay}>Local Co-op</Button>
+          )}
+          <Button
+            variant="contained"
+            autoFocus
+            onClick={() => {
+              if (steam) {
+                void desktop.quit();
+              } else {
+                if (invite) rememberCrossplayInvite(invite);
+                refreshToUpdate();
+              }
+            }}
+          >
+            {steam ? "Quit to update" : "Refresh to update"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
   return (
     <Dialog
       className="coopLobby"
@@ -211,12 +287,7 @@ export default function Lobby({
                   <Button
                     variant="contained"
                     size="large"
-                    disabled={
-                      !canAuthenticate ||
-                      !lobby.available ||
-                      busy ||
-                      authorizing
-                    }
+                    disabled={!canConnect}
                     onClick={() =>
                       run(
                         () =>

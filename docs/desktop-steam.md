@@ -137,6 +137,11 @@ Set Windows to `Electrify.exe`, Linux to `Electrify`, and
 macOS to `Electrify.app`. Publish the Steamworks changes and assign the build to a private
 testing branch. This repository does not publish a Steam depot or configure your partner account.
 
+For online multiplayer, publish a Steam depot built from the same co-op rules as the web
+release. The website announces its new rules once the web build is live. When those rules change,
+publish the matching Steam build alongside the web release so Steam players can install the update
+as soon as they see the prompt. Changes that keep the co-op rules identity can ship independently.
+
 ### macOS compatibility metadata
 
 The macOS desktop build supports Apple Silicon on macOS 13 Ventura or later. Publish that
