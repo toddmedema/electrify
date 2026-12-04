@@ -149,7 +149,9 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   await expect(summary).toBeVisible();
   const warning = summary.getByText(/^First shortage/);
   const firstShortage = await warning.innerText();
-  await expect(summary).toContainText(/\b([2-9]|[1-9]\d+) blackouts/);
+  await expect(
+    summary.getByText(/^(?:[2-9]|[1-9]\d+) blackouts ·/),
+  ).toBeVisible();
   await expect(warning).toHaveText(firstShortage);
   await expect(summary.getByText(/peak shortage/)).toBeVisible();
   await expect(
