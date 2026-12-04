@@ -40,6 +40,12 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+.projectLoanOption .projectLoanTerms {
+  display: block;
+  color: var(--font-color-secondary);
+  font-weight: 400;
+}
 .projectCandidateActions {
   display: flex;
   gap: 8px;

@@ -10,6 +10,7 @@ import {
   dragCoalAbovePumpedHydro,
   dragFleetRowAbove,
   openFleet,
+  openMapProjectCatalogue,
 } from "./layout";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
@@ -63,7 +64,31 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
+  await tutorialMap(page).evaluate((map) => {
+    new MutationObserver((records) => {
+      if (
+        records.some(({ addedNodes }) =>
+          [...addedNodes].some(
+            (node) =>
+              node instanceof HTMLElement &&
+              (node.matches(".tileWorkspaceProject") ||
+                node.querySelector(".tileWorkspaceProject")),
+          ),
+        )
+      )
+        (map as HTMLElement).dataset.buildInspectorFlashed = "true";
+    }).observe(map, { childList: true, subtree: true });
+  });
   await inspectCoal(page);
+  const coalCard = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(
+    coalCard.getByText("Your utility", { exact: true }),
+  ).toBeVisible();
+  await expect(coalCard.getByText(/Current output:/)).toBeVisible();
+  await expect(tutorialMap(page)).not.toHaveAttribute(
+    "data-build-inspector-flashed",
+    "true",
+  );
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
@@ -76,7 +101,10 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await page
     .getByRole("button", { name: "Next tutorial", exact: true })
     .click();
-  await goal(page, "Build a gas peaker");
+  await goal(page, "Open Build");
+  await expect(
+    tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
+  ).toHaveCount(0);
 });
 
 test("Mission 2 · buy two generators on the map and find construction", async ({
@@ -84,6 +112,13 @@ test("Mission 2 · buy two generators on the map and find construction", async (
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startMission(page, 1);
+  await goal(page, "Open Build");
+  const build = gameAction(page, "Build");
+  await expect(build).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
+  ).toHaveCount(0);
+  await build.click();
   await goal(page, "Build a gas peaker");
   await buildTutorialProject(page, "Natural Gas Peaker");
   await goal(page, "Select 1× to watch construction advance");
@@ -248,8 +283,25 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Find the summer shortage");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
   await next(page);
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const catalogue = await openMapProjectCatalogue(page);
+  const sizing = catalogue.getByRole("button", { name: /^Power:/ });
+  const desktop = await sizing.isVisible();
+  if (desktop) {
+    await expect(sizing).toHaveClass(/tutorialTarget/);
+    await sizing.click();
+  }
+  const size = catalogue.getByRole("slider", { name: "Generator capacity" });
+  await expect(
+    desktop ? size : catalogue.locator(".constructionCapacitySlider"),
+  ).toHaveClass(/tutorialTarget/);
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await expect(size).toHaveAttribute("aria-valuetext", "70MW");
   await goal(page, "Order a plant that can finish before August");
-  await buildTutorialProject(page, "Oil", { size: "15" });
+  await buildTutorialProject(page, "Oil");
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Find your plant’s opening in Events", 35000);
@@ -258,8 +310,12 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
     .filter({ hasText: "Construction complete: Oil" });
   await expect(opening).toBeVisible();
   await expect(opening).toHaveClass(/tutorialTarget/);
-  await next(page);
+  await opening.click();
   await complete(page);
+  await page.getByRole("button", { name: "Keep playing", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Oil", exact: true }),
+  ).toBeVisible();
 });
 
 async function signValleyAgreement(page: Page) {

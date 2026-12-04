@@ -357,7 +357,9 @@ export function GeneratorBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWatts(maxSizeW)}`
+      : sizeBuildable
+        ? `Maximum size per site: ${formatWatts(maxSizeW)}`
+        : `Reduce Power to ${formatWatts(maxSizeW)} or less to fit a site.`
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
@@ -1188,6 +1190,7 @@ export interface DispatchProps {
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
   onSizeChange?: () => void;
+  onSizeCommit?: (watts: number) => void;
 }
 
 export type Props = StateProps &
@@ -1547,6 +1550,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       <ConstructionBuildHeader
         capacity={valueLabelFormat(shownSliderTick)}
         capacityLabel={onPickSite ? "Generator capacity" : undefined}
+        capacityShortLabel={onPickSite ? "Power" : undefined}
         sliderValue={shownSliderTick}
         sliderValueText={valueLabelFormat}
         sliderMin={minTick}
@@ -1558,6 +1562,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
           setExactSizes({});
           if (value !== sliderTick) props.onSizeChange?.();
         }}
+        onSliderCommit={
+          getTutorialStep(game)?.phase === "GENERATOR_POWER"
+            ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+            : undefined
+        }
         onSortChange={(value) => setSort(value as GeneratorSortKey)}
       />
       {!forecast && (

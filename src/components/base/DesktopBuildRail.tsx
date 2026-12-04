@@ -101,21 +101,22 @@ function catalogueSites(
             ? multiplayerHydroAvailability(game, facility.peakW, siteId)
             : getHydroAvailability(game, facility.peakW)
           : undefined;
+      const sizeBuildable = storage
+        ? facility.peakWh <= facility.maxPeakWh
+        : facility.peakW <= facility.maxPeakW;
+      const availabilityDetails = getBuildAvailability({
+        name: facility.name,
+        description: facility.description,
+        available: facility.available,
+        sizeBuildable,
+        maxSizeLabel: undefined,
+        location: game.location,
+        viableLocationsRemaining: facility.viableLocationsRemaining,
+        siteInventory: availability,
+        hydroAvailability,
+      });
       const buildable =
-        getBuildAvailability({
-          name: facility.name,
-          description: facility.description,
-          available: facility.available,
-          sizeBuildable: storage
-            ? facility.peakWh <= facility.maxPeakWh
-            : facility.peakW <= facility.maxPeakW,
-          maxSizeLabel: undefined,
-          location: game.location,
-          viableLocationsRemaining: facility.viableLocationsRemaining,
-          siteInventory: availability,
-          hydroAvailability,
-        }).buildable &&
-        (availability?.buildable ?? true);
+        availabilityDetails.buildable && (availability?.buildable ?? true);
       const cost = storage
         ? facility.buildCost
         : withResilienceOptions(facility, game, {}).buildCost;
@@ -125,6 +126,16 @@ function catalogueSites(
           minimumDue: buildable
             ? purchaseTerms(cost, true, game.interestRate).downpayment
             : Infinity,
+          reason: buildable
+            ? undefined
+            : !facility.available
+              ? "Not available here yet."
+              : !sizeBuildable || hydroAvailability?.status === "too-large"
+                ? `Reduce ${storage ? "Energy" : "Power"} to find a size that fits.`
+                : (availability?.reason ??
+                  (typeof availabilityDetails.secondaryText === "string"
+                    ? availabilityDetails.secondaryText
+                    : "No suitable sites are available.")),
         },
       ] as const;
     }),
@@ -153,17 +164,30 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
         let minimumDue = Infinity;
         // Within one terrain, the cheapest legal connection also has the cheapest project.
         const pricedSites = new Set<string>();
+        let hasSuitableTerrain = false;
+        let fitsTerrain = false;
         for (const tile of candidates) {
+          if (!tileSupportsFacilityTechnology(tile, selection)) continue;
+          hasSuitableTerrain = true;
           const siteType = `${tile.terrain}:${connections.has(tile.id)}`;
           if (pricedSites.has(siteType) || !tileFitsFacility(tile, selection))
             continue;
+          fitsTerrain = true;
           const quote = projectSiteQuote(game, selection, tile.id, connections);
           if (!quote.facility) continue;
           pricedSites.add(siteType);
           const downpayment = quote.facility.buildCost * DOWNPAYMENT_PERCENT;
           minimumDue = Math.min(minimumDue, quote.connectionCost + downpayment);
         }
-        return [facility.name, { minimumDue }] as const;
+        const reason =
+          minimumDue < Infinity
+            ? undefined
+            : !facility.available
+              ? "Not available here yet."
+              : hasSuitableTerrain && !fitsTerrain
+                ? `Reduce ${isStorage(facility) ? "Energy" : "Power"} to fit an available site.`
+                : "No suitable connected or adjacent sites are available.";
+        return [facility.name, { minimumDue, reason }] as const;
       }),
   );
 }
@@ -175,6 +199,7 @@ export default function DesktopBuildRail({
   siteId,
   busy,
   focusRequest,
+  onGeneratorPowerCommit,
   onProject,
   onProjectDrag,
 }: {
@@ -183,6 +208,7 @@ export default function DesktopBuildRail({
   siteId?: TerritoryTileId;
   busy: boolean;
   focusRequest: number;
+  onGeneratorPowerCommit?: (watts: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
 }) {
@@ -260,6 +286,11 @@ export default function DesktopBuildRail({
     !busy &&
     (project?.name === facility.name ||
       (sites.get(facility.name)?.minimumDue ?? Infinity) <= cash);
+  const disabledReason = (facility: FacilityShoppingType) =>
+    canChoose(facility) || busy
+      ? undefined
+      : (sites.get(facility.name)?.reason ??
+        "Insufficient cash to start construction.");
   const clearTimer = React.useCallback(() => {
     if (dismissTimer.current !== undefined) clearTimeout(dismissTimer.current);
   }, []);
@@ -456,7 +487,9 @@ export default function DesktopBuildRail({
     siteAvailability?.remaining === 0 ? siteAvailability.reason : undefined;
   const previewSiteIssue = quote?.facility
     ? undefined
-    : (unavailableSiteReason ?? quote?.reason);
+    : (unavailableSiteReason ??
+      quote?.reason ??
+      (option && disabledReason(option)));
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
       return undefined;
@@ -648,11 +681,9 @@ export default function DesktopBuildRail({
                     }}
                     onDragEnd={() => onProjectDrag?.(undefined)}
                     title={
-                      busy || canChoose(item)
-                        ? item.name
-                        : sites.get(item.name)?.minimumDue === Infinity
-                          ? `${item.name} · No available sites at this size`
-                          : `${item.name} · Insufficient cash to start construction`
+                      disabledReason(item)
+                        ? `${item.name} · ${disabledReason(item)}`
+                        : item.name
                     }
                     aria-label={`Choose sites for ${item.name}`}
                     aria-pressed={project?.name === item.name}
@@ -722,10 +753,22 @@ export default function DesktopBuildRail({
             value={sizing.category === "storage" ? storageSize : generatorSize}
             disabled={busy}
             onChange={(event) => {
-              if (!busy)
-                (sizing.category === "storage"
-                  ? setStorageSize
-                  : setGeneratorSize)(Number(event.target.value));
+              if (busy) return;
+              const tick = Number(event.target.value);
+              if (sizing.category === "storage") setStorageSize(tick);
+              else setGeneratorSize(tick);
+            }}
+            onPointerUp={(event) => {
+              if (sizing.category === "generator")
+                onGeneratorPowerCommit?.(
+                  sliderTickToW(Number(event.currentTarget.value)),
+                );
+            }}
+            onKeyUp={(event) => {
+              if (sizing.category === "generator")
+                onGeneratorPowerCommit?.(
+                  sliderTickToW(Number(event.currentTarget.value)),
+                );
             }}
           />
         </section>

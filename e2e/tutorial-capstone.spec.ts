@@ -240,11 +240,9 @@ async function completeMission(
   await expect(shareFeedback).toBeFocused();
   await primary.click();
   await expect(
-    page.getByRole("region", { name: "Step 1 of 3", exact: true }),
+    page.getByRole("region", { name: "Step 1 of 4", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".tutorialHudAction")).toHaveText(
-    "Build a gas peaker",
-  );
+  await expect(page.locator(".tutorialHudAction")).toHaveText("Open Build");
 }
 
 test("guided objective reaches a retryable capstone and succeeds", async ({

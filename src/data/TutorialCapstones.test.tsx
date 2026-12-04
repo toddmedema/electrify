@@ -68,7 +68,9 @@ describe("authored tutorial capstones", () => {
           financed: true,
         },
       });
-    const gate = tutorial(id).tutorialSteps![0].advanceOn!;
+    const gate = tutorial(id).tutorialSteps!.find(
+      ({ advanceOn }) => advanceOn,
+    )!.advanceOn!;
     expect(gate(appState(build(wrong)))).toBe(false);
     expect(gate(appState(build(correct)))).toBe(true);
   });

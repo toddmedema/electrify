@@ -4,6 +4,7 @@ import { LEGACY_CAMPAIGN_ID, LEGACY_SCENARIOS } from "./LegacyCampaign";
 import { officialRetentionMetadata } from "./OfficialScenarioRules";
 import {
   prepareStorageReorder,
+  tutorialGeneratorPowerChanged,
   tutorialInspectedMapFacility,
   tutorialViewedMapTool,
   tutorialRateCommitted,
@@ -36,6 +37,20 @@ const BUILD_DOCK = '.button-buildFacility:not([aria-expanded="true"])';
 const PROJECT_PAYMENT =
   ".projectCandidateActions button:is(.MuiButton-contained, .MuiButton-outlined):enabled";
 const OWNED_PROJECT_SITE = '[data-project-site="owned"]';
+const OPEN_BUILD_STEP: TutorialStepType = {
+  phase: "OPEN_BUILD",
+  card: "FACILITIES",
+  revealActions: ["BUILD_GENERATORS"],
+  target: BUILD_DOCK,
+  action: "Open Build",
+  content: (
+    <TutorialPrompt text="Build is where you pick and size new power plants. Open Build." />
+  ),
+  advanceOnAction: (action) =>
+    tutorialViewedMapTool.match(action) &&
+    action.payload === "BUILD_GENERATORS",
+};
+const FORECASTING_PROJECT_POWER_W = 70_000_000;
 
 function projectTarget(technology: string) {
   return [
@@ -267,23 +282,24 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
+        ...OPEN_BUILD_STEP,
         skipBeacon: true,
-        card: "FACILITIES",
-        revealActions: ["BUILD_GENERATORS"],
+      },
+      {
         target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Natural Gas Peaker"]')}`,
         desktop: {
           target: projectTarget(
             ':is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"])',
           ),
           content: (
-            <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a highlighted connected site, then choose Cash or Loan." />
+            <TutorialPrompt text="The build rail shows the technologies and sizes you can build. Choose Natural Gas Peaker, pick a connected site, then choose Cash or Loan." />
           ),
         },
         advanceOn: (s) =>
           s.game.facilities.some(({ name }) => name === "Natural Gas Peaker"),
         action: "Build a gas peaker",
         content: (
-          <TutorialPrompt text="Open Build. Pick a site for Natural Gas Peaker, select a highlighted connected tile, then choose Cash or Loan." />
+          <TutorialPrompt text="Build lists the technologies and sizes you can build. Select a site for Natural Gas Peaker, pick a connected tile, then choose Cash or Loan." />
         ),
       },
       {
@@ -630,35 +646,55 @@ export const SCENARIOS: ScenarioType[] = [
         skipBeacon: true,
         card: "FACILITIES",
         target: "#insightsNav",
+        hideUi: ["build"],
         advanceOn: (s) => s.card.name === "INSIGHTS",
         action: "Open Insights",
         content: (
-          <TutorialPrompt text="A heat wave is coming. Look ahead so you can build before demand rises." />
+          <TutorialPrompt text="A heat wave is coming. Open Insights to see when demand rises." />
         ),
       },
       {
         card: "INSIGHTS",
         target: "#chartForecastSupplyDemand",
+        hideUi: ["build"],
         action: "Find the summer shortage",
         content: (
           <TutorialPrompt text="Inspect the August points where demand rises above supply. Leave room for forecast error." />
         ),
       },
       {
-        card: "FACILITIES",
+        ...OPEN_BUILD_STEP,
+      },
+      {
+        phase: "GENERATOR_POWER",
+        target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
+        desktop: {
+          target:
+            '.desktopBuildSize[aria-label^="Power:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
+        },
+        action: "Set Power to 70 MW",
+        content: (
+          <TutorialPrompt text="Power is the most a plant can supply at once, measured in megawatts (MW). Set Power until it reads 70 MW." />
+        ),
+        advanceOnAction: (action) =>
+          tutorialGeneratorPowerChanged.match(action) &&
+          action.payload === FORECASTING_PROJECT_POWER_W,
+      },
+      {
+        phase: "FORECASTING_BUILD",
         target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Oil"]')}`,
         desktop: {
           target: projectTarget(
             ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
           ),
           content: (
-            <TutorialPrompt text="Set Power to 70 MW and try Oil. Pick a connected site and check the online date before buying." />
+            <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Choose Oil and a connected site. Check that it comes online before August, then pay." />
           ),
         },
         advanceOn: (s) => s.game.facilities.some(isForecastingProject),
         action: "Order a plant that can finish before August",
         content: (
-          <TutorialPrompt text="In Build, set capacity to 70 MW and try Oil. Pick a connected site and check the online date before buying." />
+          <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Select a site for Oil, pick a connected tile, and check the online date before paying." />
         ),
       },
       {
@@ -685,9 +721,10 @@ export const SCENARIOS: ScenarioType[] = [
         card: "EVENTS",
         revealActions: ["EVENTS"],
         target: ".eventLogItem.kind-CONSTRUCTION",
+        continueOnClick: ".eventLogItem.kind-CONSTRUCTION.actionable",
         action: "Find your plant’s opening in Events",
         content: (
-          <TutorialPrompt text="Events records changes to your grid, including construction finishing and any blackouts." />
+          <TutorialPrompt text="Events records openings and blackouts. Select your construction entry to find your new plant on the map." />
         ),
       },
     ],

@@ -16,6 +16,7 @@ import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
 import { tutorialActionsForGame } from "../../reducers/Tutorial";
+import { getTutorialStep } from "../../data/Scenarios";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import {
@@ -75,6 +76,7 @@ import { useAppDispatch, useAppSelector } from "../../Store";
 import {
   tutorialViewedMapTool,
   tutorialInspectedMapFacility,
+  tutorialGeneratorPowerChanged,
 } from "../../reducers/GameActions";
 import {
   findTileControl,
@@ -148,8 +150,12 @@ function DeferredProjectBuild({
     <React.Suspense
       fallback={
         <MapProjectPanel
-          catalogue
-          title="Build"
+          catalogue={props.catalogue}
+          title={
+            !props.catalogue && props.project
+              ? `${props.project.name} · ${formatWatts(props.project.peakW)}`
+              : "Build"
+          }
           focusKey="project-loading"
           onClose={props.onClose}
         >
@@ -217,7 +223,13 @@ function TileNetwork(props: Props) {
   const buildAllowed =
     !companyEnded &&
     (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
-  const showBuildRail = desktopRail && buildAllowed;
+  const tutorialStep = tutorialActions && getTutorialStep(game);
+  const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const showBuildRail =
+    desktopRail &&
+    buildAllowed &&
+    !openingTutorialBuild &&
+    !tutorialStep?.hideUi?.includes("build");
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
@@ -454,12 +466,17 @@ function TileNetwork(props: Props) {
       setCandidate(site?.tile.id);
       setCatalogue(true);
       setRailSite(undefined);
-      setPlanning(true);
+      // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
+      const introduceRail = desktopRail && openingTutorialBuild;
+      setPlanning(!introduceRail);
+      if (introduceRail) setRailFocusRequest((value) => value + 1);
       if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
     },
     [
       buildAllowed,
+      desktopRail,
       dispatch,
+      openingTutorialBuild,
       returnToMap,
       retryFailedProjectLoad,
       setSelected,
@@ -545,7 +562,7 @@ function TileNetwork(props: Props) {
     if (tileWindow) tileWindow.raise();
     else panel?.returnToMap();
     lastTile.current = key;
-    if (mode && planning) {
+    if (planning) {
       setPlanning(false);
       setCandidate(undefined);
     }
@@ -646,6 +663,11 @@ function TileNetwork(props: Props) {
           siteId={preferredSite}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
+          onGeneratorPowerCommit={
+            tutorialStep?.phase === "GENERATOR_POWER"
+              ? (watts) => dispatch(tutorialGeneratorPowerChanged(watts))
+              : undefined
+          }
           onProject={openRailProject}
           onProjectDrag={setDraggedProject}
         />
@@ -770,7 +792,7 @@ function TileNetwork(props: Props) {
           titleIconSrc={operatingFacility && facilityIconSrc(operatingFacility)}
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
-            regional
+            regional && !view.facility
               ? tile.city
                 ? `${view.ownerName} · Illustrative grid`
                 : view.buildSite
@@ -778,14 +800,16 @@ function TileNetwork(props: Props) {
                   : view.owned
                     ? undefined
                     : "Unconnected"
-              : (view.ownerKey || territorial) && (
+              : (view.facility || view.ownerKey || territorial) && (
                   <CouchPlayerText
                     seatId={
                       peerId ??
                       (view.owned ? game.multiplayer?.seat : undefined)
                     }
                   >
-                    {view.ownerName}
+                    {view.owned && (regional || view.ownerName === "You")
+                      ? "Your utility"
+                      : view.ownerName}
                   </CouchPlayerText>
                 )
           }

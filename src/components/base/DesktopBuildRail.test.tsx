@@ -164,6 +164,32 @@ it("keeps a fixed icon order and fades technologies the company cannot afford", 
   expect(wind()).toHaveAttribute("aria-disabled", "false");
 });
 
+it("identifies a size-filtered technology and enables it after lowering Power", () => {
+  const { onProject } = show();
+  const power = screen.getByRole("button", { name: /^Power:/ });
+  fireEvent.click(power);
+  const slider = screen.getByRole("slider", { name: "Generator capacity" });
+  fireEvent.change(slider, { target: { value: slider.getAttribute("max") } });
+  fireEvent.keyDown(slider, { key: "Escape" });
+  expect(wind()).toHaveAttribute("aria-disabled", "true");
+  fireEvent.focus(wind());
+  expect(screen.getByLabelText("Wind technology preview")).toHaveTextContent(
+    /Reduce Power/,
+  );
+  fireEvent.click(wind());
+  expect(onProject).not.toHaveBeenCalled();
+
+  fireEvent.click(power);
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: "10" },
+  });
+  fireEvent.click(wind());
+  expect(wind()).toHaveAttribute("aria-disabled", "false");
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Wind", peakW: 20e6 }),
+  );
+});
+
 it("opens just one compact card on hover without spending or stealing focus", () => {
   const { game, onProject } = show();
   const before = JSON.stringify(game);

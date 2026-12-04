@@ -6091,7 +6091,9 @@ function* supplyFacilitiesFinancesPhases(
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
         if (!simulated && !state.multiplayer) {
           const message = `Construction complete: ${f.name}, ${f.peakWh ? formatWattHours(f.peakWh) : formatWatts(f.peakW)}`; // defining for functions running inside of setTimeout
-          logGameEvent(state, "CONSTRUCTION", message);
+          logGameEvent(state, "CONSTRUCTION", message, {
+            actionTarget: { card: "FACILITIES", facilityId: f.id },
+          });
           setTimeout(() => {
             getStore().dispatch(snackbarOpen(message));
           }, 0);

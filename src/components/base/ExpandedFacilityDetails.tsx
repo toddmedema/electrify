@@ -189,7 +189,7 @@ export default function ExpandedFacilityDetails({
               : ` · ${formatBuildMonths(facility.yearsToBuildLeft, "long")} left`
             : isStorage(facility)
               ? ` · ${formatWattsOfPeak(facility.currentW, facility.peakW)} · ${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}`
-              : ` · ${formatWattsOfPeak(facility.currentW, facility.peakW)}`}
+              : ` · Current output: ${formatWattsOfPeak(facility.currentW, facility.peakW)}`}
         </Typography>
       )}
       {open && (

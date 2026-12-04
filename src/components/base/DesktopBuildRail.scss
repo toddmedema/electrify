@@ -115,10 +115,13 @@
   }
   &[aria-disabled="true"] {
     cursor: default;
-    color: var(--font-color-faded);
+    &::before {
+      border-style: dashed;
+      background: var(--bg-sunken);
+    }
     img {
-      filter: saturate(20%);
-      opacity: 0.5;
+      filter: grayscale(1);
+      opacity: 0.36;
     }
   }
 }

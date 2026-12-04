@@ -92,6 +92,9 @@ export const tutorialViewedMapTool = createAction<TutorialActionType>(
   "tutorial/viewedMapTool",
 );
 export const tutorialRateCommitted = createAction("tutorial/rateCommitted");
+export const tutorialGeneratorPowerChanged = createAction<number>(
+  "tutorial/generatorPowerChanged",
+);
 export const tutorialInspectedMapFacility = createAction<number>(
   "tutorial/inspectedMapFacility",
 );

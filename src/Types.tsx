@@ -327,7 +327,9 @@ export type StoryActionTargetType =
       card: "FACILITIES";
       view?: "FLEET" | "BUILD_GENERATORS";
       fuel?: FuelNameType;
+      facilityId?: never;
     }
+  | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
       eventKey?: string;
@@ -865,6 +867,9 @@ export interface TutorialStepType {
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
+    | "OPEN_BUILD"
+    | "GENERATOR_POWER"
+    | "FORECASTING_BUILD"
     | "STORAGE_ORDER_PREPARE"
     | "INTERTIE_STRESS_PREPARE"
     | "INTERTIE_STRESS_INSPECT"
@@ -2033,6 +2038,7 @@ export interface CoopSelectionType {
 export interface MapFocusTarget {
   tileId?: TerritoryTileId;
   facilityIds?: number[];
+  inspectFacilityId?: number;
 }
 
 export interface UIType {

@@ -140,6 +140,13 @@ const EventHistoryList = React.memo(function EventHistoryList({
           }
         >
           {event.message}
+          {event.actionTarget?.card === "FACILITIES" &&
+            event.actionTarget.facilityId !== undefined && (
+              <>
+                {" "}
+                · <strong>Show on map</strong>
+              </>
+            )}
         </EventCard>
       ))}
     </ul>
