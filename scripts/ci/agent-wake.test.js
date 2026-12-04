@@ -493,3 +493,53 @@ test("only a first failure on a pull request is rerun", () => {
   assert.equal(workflow.jobs.wake.needs, "rerun");
   assert.match(workflow.jobs.wake.if, /^!cancelled\(\)/);
 });
+
+test(
+  "scoped dispatch requires rollout readiness and never silently switches to legacy",
+  { skip: needs(hasBash, "bash") },
+  () => {
+    const step = workflow.jobs.wake.steps.find(({ id }) => id === "mode");
+    const output = path.join(tmp, "mode-output");
+    const run = (extra = {}) => {
+      fs.writeFileSync(output, "");
+      const result = spawnSync("bash", ["-c", step.run], {
+        env: {
+          ...process.env,
+          DEFAULT_BRANCH: "master",
+          GITHUB_EVENT_NAME: "workflow_dispatch",
+          GITHUB_REF: "refs/heads/master",
+          GITHUB_OUTPUT: output,
+          SESSION_ID: "sess_fixture",
+          PR_REPAIR_AGENT_ID: "agent_fixture",
+          PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: "template_fixture",
+          PR_REPAIR_VAULT_IDS: "vault_fixture",
+          PR_REPAIR_SCOPED_READY: "",
+          PING: "false",
+          ...extra,
+        },
+        encoding: "utf8",
+      });
+      return { ...result, mode: fs.readFileSync(output, "utf8").trim() };
+    };
+    assert.equal(run().status, 1);
+    assert.equal(run().mode, "");
+    assert.equal(run({ PING: "true" }).mode, "scoped=true");
+    assert.equal(run({ PR_REPAIR_SCOPED_READY: "true" }).mode, "scoped=true");
+    for (const ref of ["refs/tags/master", "refs/heads/Master"]) {
+      const rejected = run({ GITHUB_REF: ref, PING: "true" });
+      assert.equal(rejected.status, 1, ref);
+      assert.equal(rejected.mode, "", ref);
+    }
+    assert.equal(
+      run({
+        PR_REPAIR_AGENT_ID: "",
+        PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: "",
+        PR_REPAIR_VAULT_IDS: "",
+      }).mode,
+      "scoped=false",
+    );
+    assert.equal(workflow.jobs.wake.permissions.contents, "write");
+    assert.equal(workflow.jobs.rerun.permissions.contents, undefined);
+    assert.equal(workflow.permissions.contents, "read");
+  },
+);
