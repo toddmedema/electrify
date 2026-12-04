@@ -29,8 +29,10 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     selectedFacilityId: state.ui.selectedFacilityId,
     facilityDragActive: state.ui.facilityDragActive,
     upcomingEvents: selectUpcomingStoryEvents(state),
-    showRecordedAugust:
-      result?.card === "INSIGHTS" && result.layer === "SUPPLY_DEMAND",
+    tutorialResultLayer:
+      result?.card === "INSIGHTS" && result.layer
+        ? STORY_INSIGHT_LAYERS[result.layer]
+        : undefined,
     focusLayer:
       state.card.storyTarget?.card === "INSIGHTS" &&
       state.card.storyTarget.layer
