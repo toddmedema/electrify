@@ -30,7 +30,13 @@ test("tapping 1x carries a running clock into Mission 1's final step", async ({
 test("the game menu returns directly to the main menu and leaves the unfinished tutorial available", async ({
   page,
 }) => {
-  await reachStartTimeStep(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  const hud = page.locator(".tutorialHud");
+  await expect(hud).toContainText("Inspect the coal plant on the map");
+  await expect(
+    hud.getByRole("button", { name: "Exit", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Main menu", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toBeHidden();

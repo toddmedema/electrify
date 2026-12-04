@@ -237,15 +237,13 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("advances first-mission actions on a tap and gives the readings a manual Next", () => {
+  it("advances first-mission actions on a tap and gives the three readings a manual Next", () => {
     const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
     const readings = steps.filter(
       (step) =>
         !isGatedStep(step) &&
         !(step.continueOnClick && step.continueOnClick === step.target),
     );
-    // The output and year readings are the manual Next beats; the chart step is
-    // read-and-Next as well, so it advances on Next rather than a tap on the chart.
     expect(readings.map((step) => step.target)).toEqual([
       ".tileWorkspaceInspector .tileFacilityOutput",
       "#chartSupplyDemand",

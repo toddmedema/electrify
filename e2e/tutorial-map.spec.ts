@@ -98,6 +98,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  await expect(coalCard).toHaveCount(0);
   const back = hud(page).getByRole("button", { name: "Back", exact: true });
   await back.click();
   await goal(page, "Open Fleet");
@@ -107,7 +108,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);
   await next(page, "Resume");
-  // The chart step is read-and-Next: the ring points at the chart, Next advances.
+  await goal(page, "Find the supply and demand chart");
+  await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Find the supply and demand chart");
   await next(page);
   await goal(page, "Read the Year elapsed bar");
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });

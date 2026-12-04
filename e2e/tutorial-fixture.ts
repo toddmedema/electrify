@@ -60,7 +60,6 @@ export async function openTutorialFleet(page: Page) {
 
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
-  // The chart step is read-and-Next: the ring points at the chart, and Next advances.
   const hud = page.locator(".tutorialHud");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(hud).toContainText("Read the Year elapsed bar");

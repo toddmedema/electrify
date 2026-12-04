@@ -197,6 +197,12 @@ export default function DataCenterGuide() {
   const goTo = React.useCallback(
     (index: number) => {
       const destination = steps[index].card;
+      if (destination === "FACILITIES") {
+        // Map Build owns a local project window; card navigation alone leaves it open.
+        document
+          .querySelector<HTMLButtonElement>('#buildNav[aria-expanded="true"]')
+          ?.click();
+      }
       dispatch(
         navigate({
           name: destination,
@@ -268,6 +274,7 @@ export default function DataCenterGuide() {
         canGoBack={step > 0}
         onBack={() => goTo(step - 1)}
         onNext={next}
+        onExitTour={close}
         onAutoAdvance={autoAdvance}
       />
     </div>

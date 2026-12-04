@@ -4488,20 +4488,12 @@ export function tutorialCompleteDialog({
   message?: string;
   nextTutorial?: ScenarioType;
 }) {
-  // The end-of-tutorial moment says "tutorial", not the scenario's "mission" branding.
-  const asTutorial = (text: string) => text.replace("Mission", "Tutorial");
-  // The sequence position already lives in the tutorial name ("Tutorial 2: Generators"); fold
-  // the total into it so the handoff says where the player is without a separate progress line.
-  const nextName = nextTutorial
-    ? asTutorial(
-        nextTutorial.name.replace(
-          /^(Mission \d+):/,
-          `$1 of ${TUTORIALS.length}:`,
-        ),
-      )
-    : undefined;
+  const nextName = nextTutorial?.name.replace(
+    /^Mission (\d+):/,
+    `Tutorial $1 of ${TUTORIALS.length}:`,
+  );
   return dialogOpen({
-    title: `🎉 ${asTutorial(title)}`,
+    title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
     message: (
       <div className="tutorialCompleteContent">
         {message && <p>{message}</p>}

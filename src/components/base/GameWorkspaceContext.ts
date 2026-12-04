@@ -34,8 +34,8 @@ export const MapWorkspacePanelContext = createContext<
       showTile?: (close: () => void) => void;
       hideTile?: () => void;
       tileWindow?: MapTileWindow;
-      /** The dock tools currently open, so the map can react to a page being opened. */
-      openPanels?: GameToolType[];
+      /** Retained dock tools, including windows hidden by the compact layout. */
+      openPanels?: readonly GameToolType[];
       projectRequested?: boolean;
       buildCategory?: CardNameType;
       setBuildCategory?: (category: CardNameType) => void;

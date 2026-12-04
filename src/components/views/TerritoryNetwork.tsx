@@ -194,6 +194,7 @@ function TileNetwork(props: Props) {
     showTile,
     hideTile,
     tileWindow,
+    openPanels,
     showProject,
     hideProject,
     returnToMap,
@@ -487,25 +488,17 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (blocksInspection && !retainingProject) close();
   }, [blocksInspection, close, retainingProject]);
-  // Opening a page from the nav bar moves attention off the map, so it deselects the current
-  // tile. Edge-triggered on the open set: a page that was already open when the tile was
-  // selected doesn't clear it, and closing one page (or revealing another open page) doesn't.
-  const openPagesKey = (panel?.openPanels ?? []).join(",");
-  const seenOpenPages = React.useRef<Set<string>>(
-    new Set(panel?.openPanels ?? []),
-  );
+  const previousPanels = React.useRef(openPanels);
   React.useEffect(() => {
-    const current = new Set(openPagesKey ? openPagesKey.split(",") : []);
-    let openedPage = false;
-    current.forEach((tool) => {
-      if (!seenOpenPages.current.has(tool)) openedPage = true;
-    });
-    seenOpenPages.current = current;
-    if (openedPage) {
-      setSelected(undefined);
-      setInspected(undefined);
-    }
-  }, [openPagesKey, setSelected, setInspected]);
+    const previous = previousPanels.current;
+    previousPanels.current = openPanels;
+    // Closing or raising an existing dock window leaves the inspection in place.
+    if (
+      !retainingProject &&
+      openPanels?.some((tool) => !previous?.includes(tool))
+    )
+      close();
+  }, [close, openPanels, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {

@@ -86,8 +86,15 @@ export default function MapWorkspace({
     raisedToClose?: boolean;
   }>(() => ({ card, destination, windows: destination ? [destination] : [] }));
   const windows = floating ? stack.windows : stack.windows.slice(-1);
-  const openPanels = windows.filter(isDockTool);
   const active = windows.at(-1);
+  const dockTools = React.useMemo(
+    () => stack.windows.filter(isDockTool),
+    [stack.windows],
+  );
+  const openPanels = React.useMemo(
+    () => (floating ? dockTools : active && isDockTool(active) ? [active] : []),
+    [active, dockTools, floating],
+  );
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
   const viewed = stack.raisedToClose ? undefined : active;
@@ -269,9 +276,6 @@ export default function MapWorkspace({
     return () => document.removeEventListener("keydown", escape);
   }, [active, close, floating, programBack]);
   const panelOpen = openPanels.length > 0;
-  // A stable key so the memo below only recomputes when the open set actually changes,
-  // not on every render's fresh filter array.
-  const openPanelsKey = openPanels.join(",");
   const inspectionIndex = windows.indexOf("TILE");
   const inspectionFront = active === "TILE";
   const panel = React.useMemo(
@@ -280,7 +284,7 @@ export default function MapWorkspace({
       returnToMap,
       showTile,
       hideTile,
-      openPanels,
+      openPanels: dockTools,
       tileWindow: floating
         ? {
             tray,
@@ -296,15 +300,13 @@ export default function MapWorkspace({
       hideProject,
       onProjectBusyChange: setProjectBusy,
     }),
-    // openPanels is keyed by openPanelsKey so the memo stays stable across renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       buildCategory,
+      dockTools,
       floating,
       hideTile,
       inspectionFront,
       inspectionIndex,
-      openPanelsKey,
       panelOpen,
       projectBusy,
       raise,

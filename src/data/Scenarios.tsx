@@ -230,7 +230,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet",
         content: (
-          <TutorialPrompt text="You’ve seen one plant’s output. Now check how the whole grid is doing." />
+          <TutorialPrompt text="The map shows where your power plants are. Fleet puts their output and the grid’s demand in one place." />
         ),
       },
       {
