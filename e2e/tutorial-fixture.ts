@@ -165,6 +165,7 @@ export async function buildTutorialProject(
     paymentCue,
     checkProjectDetails,
     siteCue,
+    guidedSite,
   }: {
     storage?: boolean;
     size?: string;
@@ -172,6 +173,7 @@ export async function buildTutorialProject(
     paymentCue?: "visible" | "absent";
     checkProjectDetails?: boolean;
     siteCue?: "visible" | "absent";
+    guidedSite?: string;
   } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
@@ -180,6 +182,14 @@ export async function buildTutorialProject(
     .isVisible();
   if (!desktop && storage) {
     await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
+  }
+  if (guidedSite) {
+    await expect(
+      catalogue.getByRole("button", {
+        name: /^(Choose sites|Select site) for /,
+      }),
+    ).toHaveCount(1);
+    await expect(catalogue.getByRole("slider")).toHaveCount(0);
   }
   if (size) await setMapProjectCapacity(catalogue, storage, size);
   const choose = catalogue.getByRole("button", {
@@ -191,6 +201,10 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
+  if (guidedSite) {
+    await expect(sites).toHaveCount(1);
+    await expect(sites.first()).toHaveAttribute("data-map-target", guidedSite);
+  }
   if (storage || siteCue === "absent") {
     // These steps leave the map unringed: compatible sites stay visible, but no
     // tutorial frame may sit on them.

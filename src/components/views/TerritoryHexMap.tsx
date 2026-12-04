@@ -22,6 +22,7 @@ import {
 import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import { projectSiteCapitalCost } from "../../helpers/ProjectBuild";
+import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -165,6 +166,8 @@ interface Props {
   projectPlanning?: boolean;
   projectPending?: boolean;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
+  guidedSite?: TerritoryMapTileKey;
+  guidedSitePrompt?: HTMLParagraphElement | null;
   onProjectDrop?: (key: TerritoryMapTileKey) => void;
   projectWindOutput?: Partial<Record<TerrainType, number>>;
 }
@@ -185,6 +188,8 @@ export default function TerritoryHexMap({
   projectPlanning = false,
   projectPending = false,
   projectSites,
+  guidedSite,
+  guidedSitePrompt,
   onProjectDrop,
   projectWindOutput,
 }: Props) {
@@ -587,6 +592,14 @@ export default function TerritoryHexMap({
         ? homeTile
         : byKey.get(activeSelected ?? activeRoving!)?.tile) ?? { q: 0, r: 0 },
     );
+    if (game.territoryNetwork?.tutorialStarter) {
+      setCamera({
+        ...hexCenter(TUTORIAL_MAP_FOCUS),
+        zoom: Math.max(minZoom, 1),
+      });
+      setBuyMode(false);
+      return;
+    }
     const openingZoom = Math.max(minZoom, 1 - legacy * LEGACY_ZOOM_STEP);
     const bounds = views.reduce(
       (bounds, { tile, owned, operatingFacility }) => {
@@ -636,6 +649,7 @@ export default function TerritoryHexMap({
   }, [
     runId,
     game.seed,
+    game.territoryNetwork?.tutorialStarter,
     sceneId,
     legacyGeneration,
     legacyTermStart,
@@ -651,6 +665,31 @@ export default function TerritoryHexMap({
     views,
     setCamera,
   ]);
+  const narrowMap = (workspace?.effectiveWidth ?? size.width) <= 740;
+  const guidedProjectTile = guidedSite && projectSites?.get(guidedSite)?.tile;
+  React.useLayoutEffect(() => {
+    const map = viewport.current;
+    const quote = guidedSitePrompt?.closest(".tileWorkspaceProject");
+    if (!narrowMap || !map || !quote || !guidedProjectTile) return;
+
+    const point = hexCenter(guidedProjectTile);
+    const reveal = () => {
+      const bounds = map.getBoundingClientRect();
+      const freeHeight =
+        Math.min(bounds.bottom, quote.getBoundingClientRect().top) - bounds.top;
+      if (freeHeight <= 0) return;
+      // Center this single taught site in the map above the project sheet.
+      setCamera({
+        x: point.x,
+        y: point.y + (bounds.height - freeHeight) / (2 * scale),
+      });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(map);
+    observer.observe(quote);
+    return () => observer.disconnect();
+  }, [guidedProjectTile, guidedSitePrompt, narrowMap, scale, setCamera]);
   React.useLayoutEffect(() => {
     if (!mapFocus || !size.width || !size.height || !homeTile) return;
     // Let an old inspector restore its focus before moving the camera to the news.

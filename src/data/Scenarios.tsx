@@ -1,3 +1,9 @@
+import {
+  TUTORIAL_BATTERY,
+  TUTORIAL_OIL,
+  TUTORIAL_PEAKER,
+  TUTORIAL_SOLAR,
+} from "./TutorialMap";
 import { UTILITY_AREAS } from "./UtilityExpansion";
 import { CHERNOBYL_SCENARIO } from "./ChernobylScenario";
 import { LEGACY_CAMPAIGN_ID, LEGACY_SCENARIOS } from "./LegacyCampaign";
@@ -402,12 +408,13 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         hideUi: ["balance", "rapidConnection"],
-        // Compatible sites already have a map highlight.
+        buildGuide: TUTORIAL_PEAKER,
+        // The worked site already has a map highlight.
         target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
           target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a site, then choose Cash or Loan." />
+            <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker, select the marked site, then choose Cash or Loan." />
           ),
         },
         advanceOn: ({ game }) =>
@@ -418,7 +425,7 @@ export const SCENARIOS: ScenarioType[] = [
           ),
         action: "Build a gas peaker",
         content: (
-          <TutorialPrompt text="Choose Natural Gas Peaker in Build. Pick a connected site, then choose Cash or Loan." />
+          <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan." />
         ),
       },
       {
@@ -451,8 +458,9 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         hideUi: ["balance"],
         action: "Build a second type of generator",
+        buildGuide: TUTORIAL_SOLAR,
         content: (
-          <TutorialPrompt text="Solar can complement your peaker by generating in daylight without using fuel. Compare cost and output, then choose a site for Solar." />
+          <TutorialPrompt text="Solar generates in daylight without buying fuel. Order 50 MW of Solar on the marked site. In practice you can choose any technology, size, or available site." />
         ),
         capstone: {
           preserveProgress: true,
@@ -502,18 +510,19 @@ export const SCENARIOS: ScenarioType[] = [
         skipBeacon: true,
         card: "FACILITIES",
         hideUi: STORAGE_BEFORE_DEMO,
+        buildGuide: TUTORIAL_BATTERY,
         target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose Battery in the build rail, then pick a connected site." />
+            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery, then pick the marked site." />
           ),
         },
         advanceOn: (s) =>
           s.game.facilities.some(({ name }) => name === "Battery"),
         action: "Build a battery",
         content: (
-          <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose Storage, then pick a connected site for Lithium Battery." />
+          <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 100 MWh Lithium Battery, then pick the marked site." />
         ),
       },
       {
@@ -868,19 +877,20 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         phase: "FORECASTING_BUILD",
+        buildGuide: TUTORIAL_OIL,
         target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Oil"]')}`,
         desktop: {
           target: projectTarget(
             ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
           ),
           content: (
-            <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Choose Oil and a connected site. Check that it comes online before August, then pay." />
+            <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Choose Oil and the marked site. Check that it comes online before August, then pay." />
           ),
         },
         advanceOn: (s) => s.game.facilities.some(isForecastingProject),
         action: "Order a plant that can finish before August",
         content: (
-          <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Select a site for Oil, pick a connected tile, and check the online date before paying." />
+          <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Choose Oil and the marked site. Check the online date before paying." />
         ),
       },
       {

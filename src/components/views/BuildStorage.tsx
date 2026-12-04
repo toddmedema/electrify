@@ -1,3 +1,4 @@
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
   useTerritoryBuildDestination,
   useTerritoryBuildTile,
@@ -475,6 +476,7 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
+    buildGuide?: TutorialBuildGuide;
     onPickSite?: (facility: StorageShoppingType) => void;
   };
 
@@ -491,7 +493,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     (props.lockedTileId
       ? getTerritoryTile(props.lockedTileId, game)?.territoryId
       : undefined) ?? rememberedTerritoryId;
-  const { onPickSite } = props;
+  const { onPickSite, buildGuide } = props;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
@@ -529,14 +531,17 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       territoryNetwork ? territoryId : undefined,
     );
   const minimumStorage = quoteStorage(sliderTickToW(4));
-  const sizedStorage = quoteStorage(sliderTickToW(sliderTick)).map(
-    (candidate) =>
-      exactSizes[candidate.name] !== undefined
+  const sizedStorage = quoteStorage(
+    buildGuide?.size ?? sliderTickToW(sliderTick),
+  )
+    .filter(({ name }) => !buildGuide || name === buildGuide.name)
+    .map((candidate) =>
+      !buildGuide && exactSizes[candidate.name] !== undefined
         ? quoteStorage(exactSizes[candidate.name]).find(
             (resized) => resized.name === candidate.name,
           ) || candidate
         : candidate,
-  );
+    );
   const storage = onPickSite
     ? withTerritoryCatalogueLimits(game, sizedStorage)
     : sizedStorage;
@@ -595,22 +600,24 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           onTileChange={setTileId}
         />
       )}
-      <ConstructionBuildHeader
-        capacity={valueLabelFormat(sliderTick)}
-        capacityLabel={onPickSite ? "Storage capacity" : undefined}
-        capacityHint="Set energy capacity in MWh. Compare the resulting Discharge power (MW) and duration on each project."
-        sliderValue={sliderTick}
-        sliderValueText={valueLabelFormat}
-        sliderMin={4}
-        sliderMax={37}
-        sort={sort}
-        sortOptions={sortOptions}
-        onSliderChange={(value) => {
-          setSliderTick(value);
-          setExactSizes({});
-        }}
-        onSortChange={(value) => setSort(value as StorageSortKey)}
-      />
+      {!buildGuide && (
+        <ConstructionBuildHeader
+          capacity={valueLabelFormat(sliderTick)}
+          capacityLabel={onPickSite ? "Storage capacity" : undefined}
+          capacityHint="Set energy capacity in MWh. Compare the resulting Discharge power (MW) and duration on each project."
+          sliderValue={sliderTick}
+          sliderValueText={valueLabelFormat}
+          sliderMin={4}
+          sliderMax={37}
+          sort={sort}
+          sortOptions={sortOptions}
+          onSliderChange={(value) => {
+            setSliderTick(value);
+            setExactSizes({});
+          }}
+          onSortChange={(value) => setSort(value as StorageSortKey)}
+        />
+      )}
       {storage.length === 0 && (
         <Typography role="status" sx={{ px: 2, py: 2 }}>
           No storage projects available in {game.date.year} in{" "}

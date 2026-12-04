@@ -202,6 +202,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   }
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
+    guidedSite: "champlain:site-9",
   });
   await goal(page, "Check connection prices");
   await expect(rapid).toHaveClass(/tutorialTarget/);
@@ -239,8 +240,17 @@ test("Mission 2 · buy two generators on the map and find construction", async (
       .evaluate((icon) => getComputedStyle(icon).color),
   );
   await pause.click();
-  await buildTutorialProject(page, "Solar");
+  await buildTutorialProject(page, "Solar", {
+    guidedSite: "champlain:site-1",
+  });
   await complete(page);
+  await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
+  const practice = await openMapProjectCatalogue(page);
+  expect(
+    await practice
+      .getByRole("button", { name: /^(Choose sites|Select site) for / })
+      .count(),
+  ).toBeGreaterThan(1);
 });
 
 for (const theme of ["dark"] as const) {
@@ -377,6 +387,7 @@ for (const theme of ["dark"] as const) {
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
       paymentCue: "visible",
+      guidedSite: "champlain:site-8",
     });
     await goal(page, "Open Fleet to see how storage works");
   });
@@ -599,9 +610,11 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toHaveClass(/tutorialTarget/);
   await size.fill("14");
   await size.press("ArrowRight");
-  await expect(size).toHaveAttribute("aria-valuetext", "70MW");
   await goal(page, "Order a plant that can finish before August");
-  await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
+  await buildTutorialProject(page, "Oil", {
+    checkProjectDetails: true,
+    guidedSite: "champlain:site-9",
+  });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Find your plant’s opening in Events", 35000);

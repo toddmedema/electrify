@@ -487,7 +487,7 @@ const migrations: readonly Migration[] = [
   // 31 -> 32: regional maps record connections the player buys. Older runs derive their wired
   // land from the fleet and need no receipts, so the optional list starts absent.
   (save) => save,
-  // 32 -> 33: tutorial campaign metadata and lesson evidence start absent in older saves.
+  // 32 -> 33: tutorial metadata starts absent, so older saves keep their territory.
   (save) => save,
 ];
 

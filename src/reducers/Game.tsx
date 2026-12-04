@@ -1,3 +1,7 @@
+import {
+  hasCompactTutorialMap,
+  tutorialStartingTile,
+} from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
@@ -2186,8 +2190,11 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       if (utilityExpansion || isTutorialMapGame(state)) {
+        const tutorialStarter =
+          isTutorialMapGame(state) && hasCompactTutorialMap(scenario.id);
         state.territoryNetwork = {
           version: 3,
+          ...(tutorialStarter ? { tutorialStarter: true } : {}),
           landPurchases: [],
           tilePurchases: [],
           legacyTiles: [],
@@ -2195,6 +2202,7 @@ export const gameSlice = createSlice({
         };
         state.facilities.forEach((facility) => {
           facility.territoryId = "champlain";
+          if (tutorialStarter) facility.tileId = tutorialStartingTile(facility);
         });
         if (!assignTerritoryTiles(state))
           throw new Error("Invalid starting tile placement");

@@ -869,6 +869,8 @@ export interface TutorialStepType {
   reviewFacilityAssetId?: string;
   /** Isolate this starting facility's pause control while general Fleet actions are hidden. */
   facilityPauseAssetId?: string;
+  /** A worked project for a step that teaches building rather than siting or sizing. */
+  buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
@@ -1615,6 +1617,8 @@ export interface GameType {
   territoryWeather?: import("./helpers/TerritoryWildfire").TerritoryWeatherState;
   territoryNetwork?: {
     version: 3;
+    /** Fresh tutorial runs start with a smaller set of connected home lots. */
+    tutorialStarter?: true;
     landPurchases: {
       territoryId: LandTerritoryId;
       minute: number;

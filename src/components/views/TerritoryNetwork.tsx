@@ -228,6 +228,7 @@ function TileNetwork(props: Props) {
     (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const guidedMap = !!tutorialStep;
   const reviewedStep = useAppSelector(
     (state) => state.ui?.tutorialReview?.step,
   );
@@ -239,6 +240,10 @@ function TileNetwork(props: Props) {
           customScenario: game.customScenario,
           tutorialStep: reviewedStep,
         })?.phase;
+  const buildGuide =
+    reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
+      ? tutorialStep?.buildGuide
+      : undefined;
   const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
   const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
   const showBuildRail =
@@ -301,6 +306,8 @@ function TileNetwork(props: Props) {
     [regional, windSpeeds],
   );
   const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+  const [guidedSitePrompt, setGuidedSitePrompt] =
+    React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
   const projectOpenedFromRail = React.useRef(false);
   const [inspected, setInspected] = React.useState<TerritoryMapTileKey>();
@@ -332,8 +339,8 @@ function TileNetwork(props: Props) {
         views: regionalMapViews(game, sources),
         authoredInland: undefined,
       };
-    return territoryMapBoard(game);
-  }, [game, network, sources, territorial]);
+    return territoryMapBoard(game, guidedMap);
+  }, [game, guidedMap, network, sources, territorial]);
   const view =
     inspected && (!panel?.open || tileWindow) && !planning
       ? views.find(
@@ -573,10 +580,18 @@ function TileNetwork(props: Props) {
     ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
   const projectSites = React.useMemo(
-    () => mapProject && projectMapSites(game, mapProject, views),
+    () =>
+      mapProject &&
+      projectMapSites(
+        game,
+        mapProject,
+        buildGuide
+          ? views.filter(({ tile }) => tile.id === buildGuide.site)
+          : views,
+      ),
     // The planning signature tracks changes that affect site pricing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mapProject, projectPricingKey],
+    [buildGuide, mapProject, projectPricingKey],
   );
   const siteConstructionMonths = React.useMemo(() => {
     if (!projectSites?.size) return undefined;
@@ -602,7 +617,11 @@ function TileNetwork(props: Props) {
       const offered = views.find(
         ({ tile }) => territoryMapTileKey(tile) === key,
       );
-      if (!offered || !(projectSites?.has(key) || offered.connection)) return;
+      if (
+        !offered ||
+        !(projectSites?.has(key) || (!buildGuide && offered.connection))
+      )
+        return;
     }
     setSelected(key);
     if (!activate) return;
@@ -698,7 +717,7 @@ function TileNetwork(props: Props) {
     if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
     const preferred =
       dropSite ??
-      (preferredSite
+      (!buildGuide && preferredSite
         ? projectSiteQuote(game, selection, preferredSite)
         : undefined);
     const pendingTile =
@@ -730,7 +749,8 @@ function TileNetwork(props: Props) {
         <DesktopBuildRail
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
-          siteId={preferredSite}
+          siteId={buildGuide ? undefined : preferredSite}
+          buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
           onGeneratorPowerCommit={
@@ -771,6 +791,8 @@ function TileNetwork(props: Props) {
                 }
               : undefined
           }
+          guidedSite={buildGuide?.site}
+          guidedSitePrompt={guidedSitePrompt}
           projectWindOutput={projectWindOutput}
           onDeselect={retainingProject ? undefined : close}
           game={game}
@@ -832,6 +854,8 @@ function TileNetwork(props: Props) {
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
                   catalogue={showingCatalogue}
+                  buildGuide={buildGuide}
+                  sitePromptRef={buildGuide ? setGuidedSitePrompt : undefined}
                   buildCategory={panel?.buildCategory}
                   onCategoryChange={panel?.setBuildCategory}
                   onProject={(selection) =>

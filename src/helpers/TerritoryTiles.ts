@@ -27,6 +27,7 @@ import {
   UTILITY_AREAS,
 } from "../data/UtilityExpansion";
 import { isTutorialMapGame, isUtilityExpansionGame } from "./ExpansionContext";
+import { TUTORIAL_BOARD, TUTORIAL_STARTER_TILES } from "../data/TutorialMap";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
 import { terrainSuitsTechnology } from "./TechnologySiting";
@@ -288,6 +289,10 @@ export function createTerritoryTileOwnership(game: OwnershipGame) {
   const cells = new Set(
     game.territoryNetwork?.tilePurchases?.map(({ tileId }) => tileId) ?? [],
   );
+  if (game.territoryNetwork?.tutorialStarter) {
+    for (const id of TUTORIAL_STARTER_TILES) cells.add(id);
+    regions.delete("champlain");
+  }
   const retained = new Set(
     legacyTerritoryTiles({ ...game, facilities: game.facilities ?? [] }).map(
       (tile) => `${tile.id}:${tile.q}:${tile.r}`,
@@ -516,10 +521,17 @@ export function visibleTerritoryTiles(game: TileGame): VisibleTerritoryTile[] {
   return [...result.values()];
 }
 /** The scenario board is visible immediately. Retained sites outside it keep their footprints. */
-export function scenarioMapTiles(game: TileGame): VisibleTerritoryTile[] {
+export function scenarioMapTiles(
+  game: TileGame,
+  guidedTutorial = false,
+): VisibleTerritoryTile[] {
   const key = ({ q, r }: TerritoryTileDefinition) => `${q},${r}`;
   const owned = ownedTerritoryTiles(game);
-  const mapped = new Map(VALLEY_BOARD.map((tile) => [key(tile), tile]));
+  const board =
+    game.territoryNetwork?.tutorialStarter && guidedTutorial
+      ? TUTORIAL_BOARD
+      : VALLEY_BOARD;
+  const mapped = new Map(board.map((tile) => [key(tile), tile]));
   for (const tile of retainedTerritoryTiles(game)) mapped.set(key(tile), tile);
   for (const tile of connectedPeerTerritoryTiles(game))
     mapped.set(key(tile), tile);
@@ -661,6 +673,9 @@ export function territoryFacilityInventory(
 export function assignTerritoryTiles(game: GameType): boolean {
   if (!hasTerritoryNetwork(game)) return true;
   const occupied = new Set<TerritoryTileId>();
+  const owns = game.territoryNetwork?.tutorialStarter
+    ? createTerritoryTileOwnership(game)
+    : undefined;
   const ordered = [...game.facilities].sort(
     (a, b) =>
       (!!b.startingAssetId ? 1 : 0) - (!!a.startingAssetId ? 1 : 0) ||
@@ -675,6 +690,7 @@ export function assignTerritoryTiles(game: GameType): boolean {
       );
     // Retain paid ordinary-land plants when spatial allowances change, including frontier cells.
     const fitsRetained = (tile: TerritoryTileDefinition) =>
+      (!owns || owns(tile)) &&
       tileFitsFacility(
         tile,
         facility,
