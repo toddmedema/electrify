@@ -2848,8 +2848,9 @@ export function startLegacyCampaign(
   dispatch: (action: { type: string; payload?: unknown }) => unknown,
   difficulty: DifficultyType,
   utilityLogo?: GameType["utilityLogo"],
+  continueMusic?: boolean,
 ): void {
-  dispatch(quit(undefined));
+  dispatch(quit(continueMusic ? { continueMusic } : undefined));
   dispatch(
     delta({
       difficulty,
@@ -4443,8 +4444,12 @@ function capRateForScenario(
  * quit() first because start() only swaps the scenario id: on its own the new run would inherit
  * the finished one's facilities, cash and walkthrough position.
  */
-export function startTutorial(dispatch: AppDispatch, scenarioId: number) {
-  dispatch(quit());
+export function startTutorial(
+  dispatch: AppDispatch,
+  scenarioId: number,
+  continueMusic?: boolean,
+) {
+  dispatch(quit(continueMusic ? { continueMusic } : undefined));
   dispatch(start(scenarioId));
 }
 
@@ -4516,7 +4521,7 @@ export function tutorialCompleteDialog({
     secondaryAction: () => getStore().dispatch(quit()),
     actionLabel: nextTutorial ? "Next tutorial" : undefined,
     action: nextTutorial
-      ? () => startTutorial(getStore().dispatch, nextTutorial.id)
+      ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
       : undefined,
   });
 }

@@ -2050,6 +2050,8 @@ export interface UIType {
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;
   evidenceRunId?: number;
+  // Keep the same soundtrack session while a completed game hands off to the next one.
+  musicContinuation?: { runId: number; pending: boolean };
   manualHelpEntry?: string;
   dialog: DialogType;
   snackbar: SnackbarType;
