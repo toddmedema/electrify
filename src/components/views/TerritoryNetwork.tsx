@@ -346,6 +346,10 @@ function TileNetwork(props: Props) {
   // Let the purchase dialog finish before moving focus to the updated inspector.
   const inspectorOwner = review ? tile?.territoryId : view?.ownerKey;
   const operatingFacility = view?.operatingFacility;
+  const buildingFacility =
+    operatingFacility && operatingFacility.yearsToBuildLeft > 0
+      ? operatingFacility
+      : undefined;
   const peerId = view?.ownerKey?.startsWith("peer:")
     ? view.ownerKey.slice(5)
     : undefined;
@@ -861,7 +865,12 @@ function TileNetwork(props: Props) {
           map={map}
           showClose
           title={title}
-          titleIconSrc={operatingFacility && facilityIconSrc(operatingFacility)}
+          titleIconSrc={buildingFacility && facilityIconSrc(buildingFacility)}
+          operatingFacility={
+            operatingFacility && !buildingFacility
+              ? { facility: operatingFacility, minute: game.date.minute }
+              : undefined
+          }
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
             regional && !view.facility

@@ -115,7 +115,7 @@ it.each([
     const inspector = within(screen.getByRole("dialog"));
     expect(inspector.getByText(label, { exact: true })).toBeVisible();
     expect(
-      inspector.getByText(years ? "Expected online" : /^Current output:/),
+      inspector.getByText(years ? "Expected online" : /^20\/.*MW · \d+%$/),
     ).toBeVisible();
     expect(
       inspector.getByRole("button", {
@@ -134,7 +134,7 @@ it("keeps economics and sale in the secondary facility layer", () => {
   const { target } = show(game, facility.tileId!);
   fireEvent.click(target);
   const inspector = within(screen.getByRole("dialog"));
-  expect(inspector.getByText(/^Current output:/)).toHaveTextContent("20/");
+  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
   expect(
     inspector.queryByRole("region", { name: "Economics" }),
   ).not.toBeInTheDocument();
@@ -185,8 +185,11 @@ it("separates stored energy from charging power in the storage inspector", () =>
 
   const inspector = within(screen.getByRole("dialog", { name: storage.name }));
   expect(inspector.getByText("Charging", { exact: true })).toBeVisible();
-  expect(inspector.getByText("Stored energy")).toBeVisible();
-  expect(inspector.getByText("Charging power")).toBeVisible();
+  const energy = inspector.getByRole("meter", { name: "Stored energy" });
+  expect(energy).toBeVisible();
+  expect(energy).toHaveAttribute("aria-valuenow", "50");
+  expect(energy).toHaveAttribute("aria-valuetext", "250/500MWh");
+  expect(inspector.getByText("250/500MWh stored")).toBeVisible();
   expect(inspector.getByText(/^10\/.*MW$/)).toBeVisible();
   expect(
     inspector.getByRole("button", { name: `Pause ${storage.name}` }),
@@ -212,7 +215,7 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
   fireEvent.click(target);
   const inspector = within(screen.getByRole("dialog"));
   expect(inspector.getByText("Generating; retrofit in progress")).toBeVisible();
-  expect(inspector.getByText(/^Current output:/)).toHaveTextContent("20/");
+  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
 });
 
 it("shows the foreign facility without an unavailable status", () => {

@@ -14,7 +14,6 @@ import {
   FacilityOperatingType,
   GameType,
   RetrofitFacilityAction,
-  isStorage,
 } from "../../Types";
 import {
   facilityCashBack,
@@ -23,12 +22,7 @@ import {
 } from "../../helpers/Financials";
 import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import { isUpgradingAt, upgradeInProgress } from "../../helpers/Hazards";
-import {
-  formatFacilitySize,
-  formatPercent,
-  formatWattsOfPeak,
-  formatWattHoursOfPeak,
-} from "../../helpers/Format";
+import { formatFacilitySize, formatPercent } from "../../helpers/Format";
 import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";
@@ -175,7 +169,7 @@ const MemoizedFacilityActions = React.memo(
   },
 );
 
-function FacilityInspectorSummary({
+function FacilityConstructionSummary({
   facility,
   game,
   connectionMinute,
@@ -185,68 +179,37 @@ function FacilityInspectorSummary({
   connectionMinute?: number;
 }) {
   const status = facilityOperatingStatus(facility, game.date.minute);
-  const underConstruction = facility.yearsToBuildLeft > 0;
   const awaitingConnection =
     facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
   const connects =
     connectionMinute ?? facilityBuildConnectionMinute(game, facility);
   const online =
-    underConstruction && (!awaitingConnection || connects !== undefined)
+    !awaitingConnection || connects !== undefined
       ? estimatedFacilityOnlineDate(game, facility.yearsToBuildLeft, connects)
       : undefined;
-  const progress = underConstruction
-    ? constructionFraction(facility)
-    : undefined;
+  const progress = constructionFraction(facility);
 
   return (
     <div className="tileFacilitySummary">
       <Typography variant="body2" className="tileFacilityStatus">
         {status.label}
       </Typography>
-      {underConstruction ? (
-        <>
-          {online && (
-            <div className="tileFacilityReading">
-              <span>Expected online</span>
-              <strong>
-                {online.month} {online.year}
-              </strong>
-            </div>
-          )}
-          {progress !== undefined && !awaitingConnection && (
-            <div className="tileFacilityProgress">
-              <LinearProgress
-                variant="determinate"
-                value={progress * 100}
-                aria-label="Facility construction"
-              />
-              <span>{formatPercent(progress)} built</span>
-            </div>
-          )}
-        </>
-      ) : isStorage(facility) ? (
-        <>
-          <div className="tileFacilityReading">
-            <span>Stored energy</span>
-            <strong>
-              {formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}
-            </strong>
-          </div>
-          <div className="tileFacilityReading">
-            <span>
-              {facility.currentW < 0 ? "Charging power" : "Discharge power"}
-            </span>
-            <strong>
-              {formatWattsOfPeak(facility.currentW, facility.peakW)}
-            </strong>
-          </div>
-        </>
-      ) : (
-        <div className="tileFacilityReading tileFacilityOutput">
-          {"Current output: "}
+      {online && (
+        <div className="tileFacilityReading">
+          <span>Expected online</span>
           <strong>
-            {formatWattsOfPeak(facility.currentW, facility.peakW)}
+            {online.month} {online.year}
           </strong>
+        </div>
+      )}
+      {progress !== undefined && !awaitingConnection && (
+        <div className="tileFacilityProgress">
+          <LinearProgress
+            variant="determinate"
+            value={progress * 100}
+            aria-label="Facility construction"
+          />
+          <span>{formatPercent(progress)} built</span>
         </div>
       )}
     </div>
@@ -353,11 +316,13 @@ export default function ExpandedFacilityDetails({
     <>
       {mapInspector && (
         <>
-          <FacilityInspectorSummary
-            facility={facility}
-            game={game}
-            connectionMinute={connectionMinute}
-          />
+          {underConstruction && (
+            <FacilityConstructionSummary
+              facility={facility}
+              game={game}
+              connectionMinute={connectionMinute}
+            />
+          )}
           <div className="tileFacilityTools">
             <div className="facilityActions tileFacilityActions">
               <MemoizedFacilityActions {...actionProps} layer="summary" />

@@ -30,7 +30,7 @@
     padding: 12px 12px 12px 16px;
     border-bottom: 1px solid var(--border-subtle);
 
-    > div {
+    > .tileWorkspaceHeadingText {
       min-width: 0;
     }
     h3 {
@@ -249,11 +249,64 @@
     }
   }
 
-  .tileWorkspaceHeading > div {
+  .tileWorkspaceHeadingText {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
+  }
+
+  .tileWorkspaceFacilityHeading {
+    position: relative;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+    gap: 0 8px;
+    padding: 8px 12px;
+    align-items: center;
+    border-bottom: 1px solid var(--border-subtle);
+
+    > :not(.outputProgressBar) {
+      z-index: 1;
+    }
+    > .facilityRowIcon {
+      grid-column: 1;
+      grid-row: 1 / 3;
+    }
+    > .tileWorkspaceHeadingText {
+      grid-column: 2;
+      grid-row: 1;
+      flex-wrap: nowrap;
+
+      h3 {
+        flex: 0 0 auto;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+    }
+    > .MuiIconButton-root {
+      grid-column: 3;
+      grid-row: 1;
+      margin-block-start: -4px;
+    }
+    .facilityRowIcon:has(.capacityProgressBar) {
+      min-width: 56px;
+    }
+    .tileWorkspaceSubtitle {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: var(--font-size-caption);
+    }
+    .tileWorkspaceFacilityReadout {
+      grid-column: 2 / -1;
+      grid-row: 2;
+      font-size: var(--font-size-caption);
+      line-height: 1.4;
+      color: var(--font-color-secondary);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
   }
 
   .tileWorkspaceHeading h3 {
@@ -340,6 +393,9 @@
     &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
       // Keep the purchase control and enough of the demand chart in the scrollport.
       --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
+    }
+    &:has(.tileWorkspaceFacilityHeading) {
+      --tile-inspector-min-height: calc(5.5rem + var(--control-size));
     }
     &:has(.tileFacilitySummary) {
       // Fit a construction summary and its action on short phones before scrolling details.

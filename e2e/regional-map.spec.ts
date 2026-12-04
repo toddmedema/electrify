@@ -14,11 +14,11 @@ const vacantSites = (map: Locator) =>
     '[data-map-target][data-build-site="true"][data-owned="true"]:not([data-map-facility])',
   );
 
-async function startRegionalGame(page: Page) {
+async function startRegionalGame(page: Page, scenario = 100) {
   await page.addInitScript(() => {
     localStorage.setItem("audioEnabled", "false");
   });
-  await page.goto("/?scenario=100");
+  await page.goto(`/?scenario=${scenario}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -26,6 +26,49 @@ async function startRegionalGame(page: Page) {
     await pause.click();
   await expect(regionalMap(page)).toBeVisible();
 }
+
+test("the selected storage card keeps its output and energy gauge together", async ({
+  page,
+}, info) => {
+  await startRegionalGame(page, 108);
+  const map = regionalMap(page);
+  const battery = map.getByRole("button", { name: "Inspect Battery on map" });
+  await battery.press("Enter");
+  const inspector = page.getByRole("dialog", { name: "Battery", exact: true });
+  const heading = inspector.getByRole("heading", { name: "Battery" });
+  const energy = inspector.getByRole("meter", { name: "Stored energy" });
+  await expect(heading).toBeInViewport();
+  await expect(energy).toBeInViewport();
+  await expect(energy).toHaveAttribute("aria-valuetext", /Wh$/);
+  await expect(inspector.getByText(/\S+\/\S+Wh stored$/)).toBeInViewport();
+  await expect(inspector.locator(".tileFacilityOutput")).toHaveText(
+    /\S+\/\S+W$/,
+  );
+  const energyBox = (await energy.boundingBox())!;
+  const headingBox = (await heading.boundingBox())!;
+  expect(energyBox.height).toBeGreaterThan(energyBox.width);
+  expect(energyBox.x + energyBox.width).toBeLessThan(headingBox.x);
+  const close = inspector.getByRole("button", { name: "Close tile" });
+  await expect(close).toBeInViewport();
+  expect(
+    await inspector
+      .locator(".tileWorkspaceFacilityReadout")
+      .evaluate((readout) => {
+        const header = readout.parentElement!;
+        const close = header.querySelector("button")!.getBoundingClientRect();
+        return (
+          readout.scrollWidth <= readout.clientWidth &&
+          readout.getBoundingClientRect().top >= close.bottom
+        );
+      }),
+  ).toBe(true);
+  await reviewScreenshot(inspector, {
+    path: info.outputPath("map-storage-output.png"),
+    animations: "disabled",
+  });
+  await close.click();
+  await expect(inspector).toBeHidden();
+});
 
 test("regional map starts with two connected sites and keeps Fleet and intertie builds reachable", async ({
   page,

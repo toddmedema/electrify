@@ -1230,7 +1230,7 @@ test("controller advances the first tutorial through inspection, chart and clock
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
-    "Read Current output",
+    "Read the plant’s output",
   );
   await expect(page.locator("html")).toHaveAttribute(
     "data-mock-input-context",

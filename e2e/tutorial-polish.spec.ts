@@ -61,7 +61,7 @@ test("the Coal readout prompt leaves the facility inspector clear", async ({
   await coal.click();
   const hud = page.locator(".tutorialHud");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
-  await expect(hud).toContainText("Read Current output");
+  await expect(hud).toContainText("Read the plant’s output");
   await expect(hud).toHaveAttribute("data-placement", "left");
   await expect
     .poll(async () => {
