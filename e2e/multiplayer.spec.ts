@@ -1315,7 +1315,7 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
   await expect(build.locator("#construction-capacity")).toContainText(
-    peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
+    peakW === 50e6 ? /50\s?MW/ : /1\s?GW/,
   );
   const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
   await purchase.getByRole("button", { name: "Loan", exact: true }).click();
@@ -1330,19 +1330,16 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
     name: "The rate you charge for electricity generation",
     exact: true,
   });
-  const opening = Number(await price.getAttribute("aria-valuenow"));
-  for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
-    await price.press("ArrowRight");
-  if (rate === 0.1) {
-    expect(Number(await price.getAttribute("aria-valuenow"))).toBeCloseTo(
-      0.1,
-      12,
-    );
-    await expect(price).toHaveAttribute(
-      "aria-valuetext",
-      /^\$0\.1 per kilowatt-hour/,
-    );
-  } else await expect(price).toHaveAttribute("aria-valuenow", String(rate));
+  if (rate === Number(await price.getAttribute("aria-valuemax"))) {
+    await price.press("End");
+  } else {
+    const opening = Number(await price.getAttribute("aria-valuenow"));
+    for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
+      await price.press("ArrowRight");
+  }
+  await expect
+    .poll(async () => Number(await price.getAttribute("aria-valuenow")))
+    .toBeCloseTo(rate, 12);
   await page.keyboard.press("Escape");
 }
 
@@ -1354,7 +1351,7 @@ test(
     const { players: pages, errors } =
       await test.step("Start two-player match", () =>
         startCustom(newIsolatedContext, 2, mobile));
-    const host = pages[0];
+    const [host, guest] = pages;
     const cdp = await host.context().newCDPSession(host);
     const startVideo = async () => {
       const canvas = document.createElement("canvas");
@@ -1428,7 +1425,12 @@ test(
         },
       };
     };
-    const responses: { input: string; ms: number }[] = [];
+    const responses: {
+      company: string;
+      input: string;
+      hostMs: number;
+      guestReplayMs: number;
+    }[] = [];
     const frames = () =>
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
@@ -1444,19 +1446,26 @@ test(
         await settleSharedClock(pages);
         const started = performance.now();
         await act();
-        // Both players must see the selection promptly, even if the clock's
-        // safety hold briefly overrides the effective speed.
+        // Time host acceptance separately from the guest's replay of the
+        // accepted selection. The safety hold can override the running speed.
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        await Promise.all(
-          pages.map((peer) =>
-            expect(clock(peer)).toHaveAccessibleDescription(selection, {
-              timeout: 3000,
-            }),
-          ),
-        );
-        responses.push({ input, ms: performance.now() - started });
+        await expect(
+          clock(host),
+          "the host accepts the speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        const accepted = performance.now();
+        await expect(
+          clock(guest),
+          "the guest replays the accepted speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        responses.push({
+          company,
+          input,
+          hostMs: accepted - started,
+          guestReplayMs: performance.now() - accepted,
+        });
         await settleSharedClock(pages);
         await Promise.all(
           pages.map((peer) =>
@@ -1615,8 +1624,8 @@ for (const [scenarioId, width] of [
       scenarioId,
       ...(scenarioId === 107 && { seed: 268107 }),
     });
-    const peak = scenarioId === 106 ? 50e6 : 2e9;
-    const rate = scenarioId === 106 ? 0.12 : 0.1;
+    const peak = scenarioId === 106 ? 50e6 : 1e9;
+    const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
       scenarioId === 106 ? "Retain the community" : "Keep power flowing";
     const target =

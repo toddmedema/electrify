@@ -23,16 +23,20 @@ describe("simulation economics", () => {
       // The internal action benchmark must not change a player outcome.
       expect(passive.meaningfulDecisionCount).toBeLessThanOrEqual(1);
 
+      const plan = INTERN_ONE_BUILD_PLAYS[scenario.id];
       const active = runSimulation({
         scenarioId: scenario.id,
         difficulty: "Intern",
-        ...INTERN_ONE_BUILD_PLAYS[scenario.id],
+        ...plan,
       });
       expectNoViolations(active);
       expect(active.meaningfulDecisionCount).toBe(
         scenario.id === 116
           ? 10
-          : 1 + baselineMeaningfulChoices(scenario.id, active),
+          : 1 +
+              (plan.scheduledActions?.filter(({ type }) => type === "rate")
+                .length ?? 0) +
+              baselineMeaningfulChoices(scenario.id, active),
       );
       expect(active.builds).toHaveLength(scenario.id === 116 ? 6 : 1);
       expect(

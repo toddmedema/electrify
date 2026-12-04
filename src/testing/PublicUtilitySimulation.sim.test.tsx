@@ -291,9 +291,13 @@ describe("researched public-utility scenarios", () => {
   });
 
   it.each(difficulties)(
-    "records the unattended Texas freeze shortage without a one-month loss on %s",
+    "records the freeze shortage when the company funds operations on %s",
     (difficulty) => {
-      const result = runSimulation({ scenarioId: 107, difficulty });
+      const result = runSimulation({
+        scenarioId: 107,
+        difficulty,
+        dollarsPerkWh: 0.048,
+      });
       expectNoViolations(result);
       expect(result.outcome).toBe("completed");
       const uri = result.months.find(
@@ -309,6 +313,7 @@ describe("researched public-utility scenarios", () => {
       const result = runSimulation({
         scenarioId: 107,
         difficulty,
+        dollarsPerkWh: 0.048,
         initialBuild: {
           name: "Natural Gas Peaker",
           peakW: 1_200_000_000,
@@ -355,6 +360,7 @@ describe("researched public-utility scenarios", () => {
     const gasPlan = runSimulation({
       scenarioId: 107,
       difficulty: "Manager",
+      dollarsPerkWh: 0.048,
       initialBuild: {
         name: "Natural Gas Peaker",
         peakW: 1_100_000_000,
@@ -362,18 +368,18 @@ describe("researched public-utility scenarios", () => {
       },
       waiveDecisionGate: true,
     });
-    // Distillate costs $15-20/MMBtu, so the oil plan only works as a peaker: the player moves the
-    // existing fleet back above it rather than letting the new plant burn oil for baseload.
+    // Keeping the engine as a reserve limits fuel costs at the funded rate.
     const oilPlan = runSimulation({
       scenarioId: 107,
       difficulty: "Manager",
-      initialBuild: { name: "Oil", peakW: 700_000_000, financed: true },
+      dollarsPerkWh: 0.048,
+      initialBuild: {
+        name: "Oil",
+        peakW: 150_000_000,
+        financed: true,
+        priority: "reserve",
+      },
       waiveDecisionGate: true,
-      scheduledActions: [1, 2, 3, 4, 5].map((facilityId, index) => ({
-        month: 2 + index,
-        type: "reprioritize" as const,
-        facilityId,
-      })),
     });
     expect(gasPlan.outcome).toBe("completed");
     expect(oilPlan.outcome).toBe("completed");

@@ -7,9 +7,11 @@ import {
 } from "./layout";
 import { expect, Page, test } from "./fixtures";
 import path from "node:path";
-import { editSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame } from "./save-fixture";
 
 test.setTimeout(90_000);
+
+const monthlyProfitText = /^[+−-]?\$[\d.,]+[kMBT]?\/mo$/;
 
 async function startGame(
   page: Page,
@@ -190,6 +192,16 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, testInfo) => {
     await startGame(page, theme, 111);
+    // Keep the scheduled event at the top of a solvent scenario's risk list.
+    await expect
+      .poll(async () => (await readSavedGame(page))?.scenarioId)
+      .toBe(111);
+    await editSavedGame(page, ({ game }) => {
+      game.dollarsPerkWh = 0.17;
+      game.rateFollowsInflation = false;
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     const event = page.locator(".missionRiskEvent");
     await expect(event).toBeVisible();
     await expect(event.locator(".missionRiskText")).toHaveCSS(
@@ -1198,7 +1210,7 @@ for (const theme of ["dark"] as const) {
       const desktop = width >= 1300;
       const profit = appbar.getByLabel(/^Monthly profit forecast/);
       await expect(profit).toBeVisible();
-      await expect(profit).toHaveText(/^[+−-]?\$[\d.,]+[KMBT]?\/mo$/);
+      await expect(profit).toHaveText(monthlyProfitText);
       expect(await profit.evaluate((el) => el.getClientRects().length)).toBe(1);
       const [cashBox, profitBox, dateBox] = await Promise.all([
         appbar.locator(".gameStatusValue").first().boundingBox(),
@@ -1361,7 +1373,7 @@ for (const theme of ["light"] as const) {
     const cash = appbar.locator(".gameStatusValue").first();
     const profit = appbar.getByLabel(/^Monthly profit forecast/);
     await expect(profit).toBeVisible();
-    await expect(profit).toHaveText(/^[+−-]?\$[\d.,]+[KMBT]?\/mo$/);
+    await expect(profit).toHaveText(monthlyProfitText);
     const [cashBox, profitBox, dateBox, speedsBox] = await Promise.all([
       cash.boundingBox(),
       profit.boundingBox(),

@@ -44,17 +44,22 @@ export function currentInviteFragment(): string | undefined {
   return undefined;
 }
 
+/** Keep an invite in this tab through sign-in or a multiplayer update. */
+export function rememberCrossplayInvite(token: string) {
+  const invite = { token, expiresAt: Date.now() + HANDOFF_MS };
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(invite));
+    unsavedInvite = undefined;
+  } catch {
+    unsavedInvite = invite;
+  }
+}
+
 /** Capture a browser handoff in this tab, including links opened in a new tab. */
 export function captureCrossplayInvite(onlyNew = false): string | undefined {
   const token = currentInviteFragment();
   if (token) {
-    const invite = { token, expiresAt: Date.now() + HANDOFF_MS };
-    try {
-      sessionStorage.setItem(KEY, JSON.stringify(invite));
-      unsavedInvite = undefined;
-    } catch {
-      unsavedInvite = invite;
-    }
+    rememberCrossplayInvite(token);
     window.history.replaceState(window.history.state, "", "/");
     return token;
   }
@@ -69,7 +74,7 @@ export function captureCrossplayInvite(onlyNew = false): string | undefined {
     const now = Date.now();
     if (
       typeof token === "string" &&
-      LINK_TOKEN.test(token) &&
+      parseCrossplayInvite(token) === token &&
       Number.isSafeInteger(expiresAt) &&
       expiresAt > now &&
       expiresAt - now <= HANDOFF_MS
