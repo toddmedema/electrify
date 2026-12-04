@@ -191,14 +191,11 @@ test.each([
         false,
         () => true,
       );
-      if (retry) {
-        await start;
-        expect(publish).toHaveBeenCalledTimes(2);
-        expect(publish.mock.calls[1][0]).toBe(publish.mock.calls[0][0]);
-      } else {
-        await expect(start).rejects.toBe(failed);
-        expect(publish).toHaveBeenCalledTimes(1);
-      }
+      const result = await start.catch((error: unknown) => error);
+      expect(result).toBe(retry ? undefined : failed);
+      expect(publish).toHaveBeenCalledTimes(retry ? 2 : 1);
+      const payloads = new Set(publish.mock.calls.map(([payload]) => payload));
+      expect(payloads.size).toBe(1);
     } finally {
       unsubscribe();
     }
