@@ -1,6 +1,12 @@
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
+const {
+  dispatchState,
+  githubRequest,
+  maxAttemptsPerPr,
+  sessionIdPattern,
+} = require("./pr-repair-state");
 
 const sessionsPath = "/agents/sessions";
 const version = "electrify-pr-repair-v1";
@@ -8,7 +14,6 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxBundleBytes = 1024 * 1024;
 const maxAttemptsPerHead = 2;
-const maxAttemptsPerPr = 5;
 const githubTools = ["pull_request_read", "add_issue_comment"];
 
 function hash(value) {
@@ -161,8 +166,32 @@ function restrictedTools(savedTools) {
     .filter((tool) => tool.allowed_tools.length);
 }
 
+async function knownSessions(request, scope, history, listed) {
+  const sessions = new Map(listed.map((session) => [session.id, session]));
+  // The index is useful for older attempts, but it is not authoritative. Refresh
+  // the last receipt directly; fill in every older recorded attempt it omitted.
+  for (const [i, id] of history.sessions.entries()) {
+    if (i === 0 || !sessions.has(id)) {
+      const session = await request(`${sessionsPath}/${id}`);
+      if (
+        session.id !== id ||
+        Object.entries(scope).some(([k, v]) => session.metadata?.[k] !== v)
+      )
+        throw new Error(`Repair session receipt does not match #${scope.pr}`);
+      sessions.set(id, session);
+    }
+  }
+  // API order is newest first. Entries from the state ref are ordered by
+  // successful reservations and can be newer than the indexed result.
+  return [...new Set([...history.sessions, ...sessions.keys()])].map((id) =>
+    sessions.get(id),
+  );
+}
+
 async function dispatchRepair({
   request,
+  state,
+  safetyHelper,
   repository,
   agentId,
   templateId,
@@ -203,9 +232,31 @@ async function dispatchRepair({
     const { pr, head, base, conflict, failed, threadIds } = repair;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([head, conflict ? base : null, failed, threadIds]);
-    const { data: previous, has_more: hasMore } = await request(
+    let history = await state.read(pr);
+    const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
     );
+    if (history.pending) {
+      // A runner might have lost the POST response or died before recording it.
+      // An absent result is never evidence that no session was created.
+      const matches = listed.filter(
+        (session) =>
+          session.metadata?.dispatch === history.pending &&
+          Object.entries(scope).every(([k, v]) => session.metadata?.[k] === v),
+      );
+      if (matches.length !== 1 || !sessionIdPattern.test(matches[0].id)) {
+        log(
+          `#${pr}: an earlier dispatch is unconfirmed; no new session started.`,
+        );
+        continue;
+      }
+      history = await state.write(pr, history, {
+        pending: null,
+        sessions: [matches[0].id, ...history.sessions],
+      });
+    }
+
+    const previous = await knownSessions(request, scope, history, listed);
     if (hasMore || previous.length >= maxAttemptsPerPr) {
       log(`#${pr}: repair attempt limit reached.`);
       continue;
@@ -281,8 +332,13 @@ async function dispatchRepair({
           summary: checkpoint?.summary ?? "",
         }
       : null;
+    const dispatch = randomUUID();
+    history = await state.write(pr, history, {
+      pending: dispatch,
+      sessions: previous.map(({ id }) => id),
+    });
     const session = await request(sessionsPath, {
-      key: hash([scope, key, headAttempts.length + 1]),
+      key: hash([scope, dispatch]),
       body: {
         agent_id: agentId,
         agent: {
@@ -297,9 +353,9 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          ...(bundle ? { files: [bundle] } : {}),
+          files: [safetyHelper, ...(bundle ? [bundle] : [])],
         },
-        metadata: { ...scope, head, base, key },
+        metadata: { ...scope, head, base, key, dispatch },
         vault_ids: vaultIds,
         input: JSON.stringify({
           repository,
@@ -310,6 +366,12 @@ async function dispatchRepair({
           resumeCommit: bundle ? checkpoint.commit : null,
         }),
       },
+    });
+    if (!sessionIdPattern.test(session.id))
+      throw new Error(`Invalid session receipt for #${pr}; reservation kept`);
+    await state.write(pr, history, {
+      pending: null,
+      sessions: [session.id, ...history.sessions],
     });
     log(
       `#${pr}: started ${session.id}${bundle ? " to deliver the validated commit" : ""}.`,
@@ -342,6 +404,17 @@ async function main(filename, env) {
     throw new Error("Set OPENAI_API_KEY");
   await dispatchRepair({
     request: openaiRequest(apiKey),
+    state: dispatchState(
+      githubRequest(env.GH_TOKEN, repository),
+      env.GITHUB_SHA,
+    ),
+    safetyHelper: {
+      type: "inline",
+      path: "/workspace/pr-repair-safety.cjs",
+      data: readFileSync(path.join(__dirname, "pr-repair-safety.cjs")).toString(
+        "base64",
+      ),
+    },
     repository,
     agentId,
     templateId,

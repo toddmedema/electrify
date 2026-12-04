@@ -1,6 +1,52 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { dispatchRepair, openaiRequest } = require("./dispatch-pr-repair");
+const { dispatchState } = require("./pr-repair-state");
+
+const safetyHelper = {
+  type: "inline",
+  path: "/workspace/pr-repair-safety.cjs",
+  data: "dGVzdA==",
+};
+
+function mockGitState() {
+  const commits = new Map();
+  const refs = new Map();
+  const tree = "f".repeat(40);
+  const anchor = "e".repeat(40);
+  commits.set(anchor, { tree: { sha: tree } });
+  const state = dispatchState(async (method, path, body) => {
+    if (method === "GET" && path.startsWith("ref/"))
+      return refs.get(`refs/${path.slice(4)}`) ?? null;
+    if (method === "GET" && path.startsWith("commits/"))
+      return commits.get(path.slice(8));
+    if (method === "POST" && path === "commits") {
+      const sha = (commits.size + 256).toString(16).padStart(40, "0");
+      commits.set(sha, {
+        ...body,
+        tree: { sha: body.tree },
+      });
+      return { sha };
+    }
+    if (method === "POST" && path === "refs") {
+      if (refs.has(body.ref)) throw new Error("Ref already exists");
+      const ref = { ref: body.ref, object: { sha: body.sha } };
+      refs.set(ref.ref, ref);
+      return ref;
+    }
+    if (method === "PATCH" && path.startsWith("refs/")) {
+      const previous = refs.get(path);
+      assert.equal(body.force, false);
+      if (commits.get(body.sha).parents[0] !== previous.object.sha)
+        throw new Error("Not a fast-forward");
+      const ref = { ref: path, object: { sha: body.sha } };
+      refs.set(path, ref);
+      return ref;
+    }
+    assert.fail(`Unexpected state request: ${method} ${path}`);
+  }, anchor);
+  return state;
+}
 
 const record = {
   pr: 27,
@@ -24,9 +70,12 @@ function fixture({
   status = "completed",
   bundle,
   sessions = [],
+  loseFirstResponse = false,
 } = {}) {
   const posts = [];
   const logs = [];
+  const state = mockGitState();
+  const created = new Map();
   const request = async (route, options) => {
     const url = new URL(route, "https://api.openai.com");
     switch (url.pathname) {
@@ -35,7 +84,15 @@ function fixture({
       case "/agents/sessions":
         if (options?.body) {
           posts.push(options);
-          return { id: `sess_test${posts.length}` };
+          const id = `sess_test${posts.length}`;
+          created.set(id, {
+            id,
+            status: "in_progress",
+            metadata: options.body.metadata,
+          });
+          if (loseFirstResponse && posts.length === 1)
+            throw new Error("Response lost after success");
+          return { id };
         }
         return {
           data: sessions.filter(
@@ -77,13 +134,23 @@ function fixture({
       case "/agents/sessions/sess_test1/artifacts/artifact_test/content":
         assert.equal(options.binary, true);
         return bundle;
-      default:
+      default: {
+        const id = /^\/agents\/sessions\/(sess_test\d+)$/.exec(
+          url.pathname,
+        )?.[1];
+        if (id)
+          return (
+            sessions.find((session) => session.id === id) ?? created.get(id)
+          );
         assert.fail(`Unexpected API request: ${route}`);
+      }
     }
   };
   const dispatch = (options) =>
     dispatchRepair({
       request,
+      state,
+      safetyHelper,
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
@@ -93,7 +160,7 @@ function fixture({
       log: (line) => logs.push(line),
       ...options,
     });
-  return { dispatch, posts, logs, sessions };
+  return { dispatch, posts, logs, sessions, state, created };
 }
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
@@ -116,6 +183,7 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
+    files: [safetyHelper],
   });
   assert.deepEqual(routine.vault_ids, ["vault_test"]);
   assert.deepEqual(JSON.parse(routine.input).failed, [
@@ -126,7 +194,7 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.notEqual(posts[0].key, posts[1].key);
 });
 
-test("dispatch keeps a stable request key and reads the compact checkpoint when the head changes", async () => {
+test("dispatch skips unchanged snapshots and reads the compact checkpoint when the head changes", async () => {
   const checkpoint = {
     status: "blocked",
     commit: null,
@@ -136,9 +204,9 @@ test("dispatch keeps a stable request key and reads the compact checkpoint when 
   await dispatch({ runId: "10" });
   await dispatch({ runId: "11" });
   assert.equal(
-    posts[0].key,
-    posts[1].key,
-    "same POST key when a new session is not indexed yet",
+    posts.length,
+    1,
+    "no POST while the first session is not indexed",
   );
   sessions.push({
     id: "sess_test1",
@@ -148,12 +216,12 @@ test("dispatch keeps a stable request key and reads the compact checkpoint when 
   await dispatch({ records: [{ ...record, base: "c".repeat(40) }] });
   assert.equal(
     posts.length,
-    2,
+    1,
     "moving the base alone need not requeue a failed CI check",
   );
   await dispatch({ records: [{ ...record, head: "d".repeat(40) }] });
-  assert.equal(posts.length, 3);
-  const input = JSON.parse(posts[2].body.input);
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
   assert.equal(input.headAttempt, 1);
   assert.equal(input.prAttempt, 2);
   assert.deepEqual(input.prior, {
@@ -178,6 +246,96 @@ test("keeps a PR locked during provisioning, even when the head changes", async 
   assert.equal(posts.length, 1);
 });
 
+test("a changed snapshot and force cannot outrun an empty filtered list", async () => {
+  const { dispatch, posts, created } = fixture();
+  await dispatch();
+  await dispatch({
+    force: true,
+    records: [
+      {
+        ...record,
+        head: "d".repeat(40),
+        failed: ["Build"],
+        threadIds: ["PRRT_new"],
+      },
+    ],
+  });
+  assert.equal(posts.length, 1);
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [
+      {
+        ...record,
+        head: "d".repeat(40),
+        failed: ["Build"],
+        threadIds: ["PRRT_new"],
+      },
+    ],
+  });
+  assert.equal(
+    posts.length,
+    2,
+    "directly verified completion permits the next attempt",
+  );
+  assert.equal(JSON.parse(posts[1].body.input).prAttempt, 2);
+});
+
+test("a lost session creation response keeps the reservation until a matching receipt appears", async () => {
+  const { dispatch, posts, logs, sessions, created } = fixture({
+    loseFirstResponse: true,
+  });
+  await assert.rejects(dispatch(), /Response lost/);
+  const changed = [{ ...record, failed: ["Build"], threadIds: ["PRRT_new"] }];
+  await dispatch({ force: true, records: changed });
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /unconfirmed/);
+
+  // Reconcile a matching ID once it is visible; visibility alone doesn't mean it finished.
+  const entry = created.get("sess_test1");
+  sessions.push(entry);
+  await dispatch({ records: changed });
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /still active/);
+
+  sessions.length = 0;
+  entry.status = "idle";
+  await dispatch({ records: changed });
+  assert.equal(posts.length, 2);
+});
+
+test("an abandoned pre-POST claim never expires or starts a new session automatically", async () => {
+  const { dispatch, posts, state, logs } = fixture();
+  await state.write(27, await state.read(27), {
+    pending: "705acd17-3ec0-4c61-80d3-4a7dc01dbccc",
+    sessions: [],
+  });
+  await dispatch({ force: true, records: [{ ...record, conflict: true }] });
+  assert.equal(posts.length, 0);
+  assert.match(logs.at(-1), /unconfirmed/);
+});
+
+test("only one racing wake can reserve a PR, both initially and after completion", async () => {
+  const { dispatch, posts, created } = fixture();
+  const race = async (a, b) => {
+    const outcomes = await Promise.allSettled([
+      dispatch({ records: [a] }),
+      dispatch({ records: [b] }),
+    ]);
+    assert.equal(
+      outcomes.filter(({ status }) => status === "fulfilled").length,
+      1,
+    );
+  };
+  await race(record, { ...record, failed: ["Build"] });
+  assert.equal(posts.length, 1);
+  created.get("sess_test1").status = "idle";
+  await race(
+    { ...record, head: "c".repeat(40) },
+    { ...record, head: "d".repeat(40) },
+  );
+  assert.equal(posts.length, 2);
+});
+
 test("retry delivers a verified candidate from an artifact without adding it to model input", async () => {
   const commit = "c".repeat(40);
   const bundle = Buffer.from("bundle bytes");
@@ -196,6 +354,7 @@ test("retry delivers a verified candidate from an artifact without adding it to 
   assert.equal(JSON.parse(retry.input).resumeCommit, commit);
   assert.equal(JSON.parse(retry.input).headAttempt, 2);
   assert.deepEqual(retry.environment.files, [
+    safetyHelper,
     {
       type: "inline",
       path: "/workspace/pr-repair.bundle",

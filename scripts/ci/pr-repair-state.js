@@ -1,0 +1,125 @@
+const maxAttemptsPerPr = 5;
+const refPrefix = "heads/agent-repair-state/pr-";
+const commitPrefix = "Electrify repair dispatch v1\n\n";
+const shaPattern = /^[a-f0-9]{40}$/;
+const sessionIdPattern = /^sess_[A-Za-z0-9_-]{1,144}$/;
+const claimPattern = /^[a-f0-9-]{36}$/;
+
+function githubRequest(token, repository, fetchImpl = fetch) {
+  return async (method, route, body, { missing = false } = {}) => {
+    if (!token) throw new Error("Missing GitHub dispatch state token");
+    const response = await fetchImpl(
+      `https://api.github.com/repos/${repository}/git/${route}`,
+      {
+        method,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+    if (missing && response.status === 404) return null;
+    if (!response.ok)
+      throw new Error(
+        `GitHub repair state ${method} failed (HTTP ${response.status})`,
+      );
+    return response.json();
+  };
+}
+
+function validState(state) {
+  return (
+    state &&
+    Array.isArray(state.sessions) &&
+    state.sessions.length <= maxAttemptsPerPr &&
+    state.sessions.every((id) => sessionIdPattern.test(id)) &&
+    new Set(state.sessions).size === state.sessions.length &&
+    (state.pending === null ||
+      (typeof state.pending === "string" && claimPattern.test(state.pending)))
+  );
+}
+
+function dispatchState(request, anchor) {
+  let anchorTree;
+  function refFor(pr) {
+    if (!Number.isSafeInteger(pr) || pr < 1)
+      throw new Error("Invalid repair state PR number");
+    return refPrefix + pr;
+  }
+
+  return {
+    async read(pr) {
+      const ref = refFor(pr);
+      const current = await request("GET", `ref/${ref}`, null, {
+        missing: true,
+      });
+      if (!current)
+        return { tip: null, tree: null, sessions: [], pending: null };
+      const tip = current.object?.sha;
+      if (current.ref !== `refs/${ref}` || !shaPattern.test(tip))
+        throw new Error(`Invalid repair state ref for #${pr}`);
+      const commit = await request("GET", `commits/${tip}`);
+      if (
+        !commit.message?.startsWith(commitPrefix) ||
+        !shaPattern.test(commit.tree?.sha)
+      )
+        throw new Error(`Invalid repair state commit for #${pr}`);
+      let state;
+      try {
+        state = JSON.parse(commit.message.slice(commitPrefix.length));
+      } catch {
+        throw new Error(`Invalid repair state for #${pr}`);
+      }
+      if (!validState(state))
+        throw new Error(`Invalid repair state for #${pr}`);
+      return { ...state, tip, tree: commit.tree.sha };
+    },
+
+    async write(pr, before, state) {
+      const ref = refFor(pr);
+      if (!validState(state))
+        throw new Error(`Invalid repair state for #${pr}`);
+      if (!before.tip && !shaPattern.test(anchor))
+        throw new Error("Invalid default-branch anchor for repair state");
+      const tree =
+        before.tree ??
+        (anchorTree ??= (await request("GET", `commits/${anchor}`)).tree?.sha);
+      if (!shaPattern.test(tree)) throw new Error("Invalid repair state tree");
+      const commit = await request("POST", "commits", {
+        tree,
+        parents: [before.tip ?? anchor],
+        message:
+          commitPrefix +
+          JSON.stringify({ sessions: state.sessions, pending: state.pending }),
+      });
+      if (!shaPattern.test(commit.sha))
+        throw new Error(`Invalid new repair state commit for #${pr}`);
+      // A create requires an unused ref; a non-forced update requires ancestry.
+      // Two distinct claim commits sharing a parent cannot both win.
+      const written = before.tip
+        ? await request("PATCH", `refs/${ref}`, {
+            sha: commit.sha,
+            force: false,
+          })
+        : await request("POST", "refs", {
+            ref: `refs/${ref}`,
+            sha: commit.sha,
+          });
+      if (written.ref !== `refs/${ref}` || written.object?.sha !== commit.sha)
+        throw new Error(`Repair state ref was not confirmed for #${pr}`);
+      return { ...state, tip: commit.sha, tree };
+    },
+  };
+}
+
+module.exports = {
+  dispatchState,
+  githubRequest,
+  maxAttemptsPerPr,
+  sessionIdPattern,
+};
