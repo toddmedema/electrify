@@ -234,6 +234,17 @@ for (const theme of ["dark"] as const) {
     await activate(nextButton(page));
     await goal(page, "Move Coal above Pumped Hydro");
     expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
+    const coal = page.locator('.facilityRow[data-facility="Coal"]:visible');
+    const coalDetails = coal.locator(".facilityDisclosure");
+    if (!touch) {
+      // Pausing is allowed while arranging the rows. The charge step must still
+      // offer a way to restore the generator on the same live grid.
+      await activate(coalDetails);
+      await activate(
+        coal.getByRole("button", { name: "Pause Coal", exact: true }),
+      );
+      await activate(coalDetails);
+    }
     if (touch) {
       await dragCoalAbovePumpedHydro(page);
     } else {
@@ -248,6 +259,16 @@ for (const theme of ["dark"] as const) {
     await goal(page, "Watch storage charge from surplus power");
     await expect(stored).toHaveClass(/tutorialTarget/);
     expect(await dispatchOrder()).toEqual(["Coal", "Pumped Hydro"]);
+    await expect(reorder).toBeVisible();
+    if (!touch) {
+      await expect(hud(page)).toContainText("Resume Coal");
+      await activate(coalDetails);
+      await activate(
+        coal.getByRole("button", { name: "Resume Coal", exact: true }),
+      );
+      await activate(coalDetails);
+      await expect(hud(page)).toContainText("Select 1×");
+    }
     const initialCharge = Number(await stored.getAttribute("aria-valuenow"));
     expect(initialCharge).toBe(0);
     await expect(nextButton(page)).toHaveCount(0);

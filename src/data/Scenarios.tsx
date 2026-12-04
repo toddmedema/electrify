@@ -12,6 +12,7 @@ import * as React from "react";
 import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge";
 
 import TutorialPrompt from "../components/base/TutorialPrompt";
+import StorageChargingPrompt from "../components/base/StorageChargingPrompt";
 import {
   AppStateType,
   GameType,
@@ -34,6 +35,8 @@ const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
   "yearProgress",
 ];
 
+const STORAGE_DEMO_COAL = "scenario-2-coal";
+const STORAGE_DEMO_HYDRO = "scenario-2-pumped-hydro";
 const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = ["speed", "facilityActions"];
 
 const SLOW_CLOCK = '#speedChangeButtons [aria-label="slow speed"]';
@@ -371,14 +374,14 @@ export const SCENARIOS: ScenarioType[] = [
       "You learned how to store spare electricity and use it to cover peak demand.",
     facilities: [
       {
-        assetId: "scenario-2-pumped-hydro",
+        assetId: STORAGE_DEMO_HYDRO,
         name: "Pumped Hydro",
         peakWh: 500000000,
         initialAgeYears: 35,
         saleRestricted: true,
       },
       {
-        assetId: "scenario-2-coal",
+        assetId: STORAGE_DEMO_COAL,
         fuel: "Coal",
         peakW: 480000000,
         initialAgeYears: 25,
@@ -442,10 +445,10 @@ export const SCENARIOS: ScenarioType[] = [
         },
         advanceOn: (s) => {
           const coal = s.game.facilities.findIndex(
-            (f) => f.startingAssetId === "scenario-2-coal",
+            (f) => f.startingAssetId === STORAGE_DEMO_COAL,
           );
           const hydro = s.game.facilities.findIndex(
-            (f) => f.startingAssetId === "scenario-2-pumped-hydro",
+            (f) => f.startingAssetId === STORAGE_DEMO_HYDRO,
           );
           return coal >= 0 && hydro >= 0 && coal < hydro;
         },
@@ -457,11 +460,9 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: `${SLOW_CLOCK}, ${PUMPED_HYDRO_CHARGE}`,
-        hideUi: ["facilityActions"],
         advanceOn: ({ game }) => {
           const hydro = game.facilities.find(
-            (facility) =>
-              facility.startingAssetId === "scenario-2-pumped-hydro",
+            (facility) => facility.startingAssetId === STORAGE_DEMO_HYDRO,
           );
           return (
             !!hydro && isStorage(hydro) && hydro.currentWh >= hydro.peakWh / 10
@@ -470,7 +471,10 @@ export const SCENARIOS: ScenarioType[] = [
         pauseOnAdvance: true,
         action: "Watch storage charge from surplus power",
         content: (
-          <TutorialPrompt text="Coal serves customers first. Extra power charges Pumped Hydro while it has room. Select 1× to watch the blue bar rise." />
+          <StorageChargingPrompt
+            coalAssetId={STORAGE_DEMO_COAL}
+            hydroAssetId={STORAGE_DEMO_HYDRO}
+          />
         ),
       },
       {
