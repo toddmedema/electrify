@@ -1,5 +1,5 @@
 import cloneDeep from "lodash.clonedeep";
-import { TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
+import { TICK_MINUTES, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
 import {
   deriveExpandedSummary,
   getTimeFromTimeline,
@@ -10,6 +10,7 @@ import gameReducer, {
   generateNewTimeline,
   tickState,
   setBuyingRule,
+  togglePauseFacility,
 } from "./Game";
 import { GameType, GeneratorShoppingType } from "../Types";
 import { GENERATORS, constructionKgco2eCurve } from "../data/Facilities";
@@ -17,6 +18,8 @@ import { corridorConstructionKgco2e } from "../helpers/Transmission";
 import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
+import { getStore } from "../StoreRegistry";
+import { snackbarClose } from "./UI";
 
 function richGame(scenarioId = 100): GameType {
   const game = createGame({ scenarioId, seed: 61 });
@@ -114,6 +117,81 @@ describe("construction emissions", () => {
     expect(built.constructionKgco2eEmitted).toBeCloseTo(expected, 5);
     expect(recordedConstructionKgco2e(state)).toBeCloseTo(expected, 5);
   });
+
+  it.each(["single-player", "co-op"])(
+    "keeps construction announcements on live single-player ticks (%s run)",
+    (mode) => {
+      jest.useFakeTimers();
+      const store = getStore();
+      store.dispatch(snackbarClose());
+      try {
+        const game = richGame();
+        if (mode === "co-op") game.multiplayer = { seat: "host" };
+        const quote = quoteFor(game, "Wind", 100000000);
+        quote.yearsToBuild = 1 / TICKS_PER_YEAR;
+        const state = gameReducer(
+          game,
+          buildFacility({ facility: quote, financed: false }),
+        );
+        const built = state.facilities.find(
+          (facility) => facility.name === "Wind",
+        )!;
+        const nextMinute = state.date.minute + TICK_MINUTES;
+        const message = "Construction complete: Wind, 100MW";
+        const constructionEvents = (snapshot: GameType) =>
+          snapshot.eventLog.filter(({ kind }) => kind === "CONSTRUCTION");
+        const announced = () => {
+          const snackbar = store.getState().ui.snackbar;
+          return snackbar.open && snackbar.message === message;
+        };
+
+        // Toggling a facility uses the normal reforecast without a simulated argument.
+        const forecast = gameReducer(state, togglePauseFacility(built.id));
+        jest.runOnlyPendingTimers();
+        expect(
+          getTimeFromTimeline(nextMinute, forecast.timeline)
+            ?.constructionKgco2e,
+        ).toBeGreaterThan(0);
+        expect(
+          forecast.facilities.find(({ id }) => id === built.id),
+        ).toMatchObject({
+          paused: true,
+          yearsToBuildLeft: quote.yearsToBuild,
+        });
+        expect({
+          events: constructionEvents(forecast),
+          announced: announced(),
+        }).toEqual({ events: [], announced: false });
+        expect(constructionEvents(state)).toEqual([]);
+
+        const live = cloneDeep(forecast);
+        tickState(live);
+        jest.runOnlyPendingTimers();
+        expect(live.facilities.find(({ id }) => id === built.id)).toMatchObject(
+          {
+            yearsToBuildLeft: 0,
+            minuteOperational: nextMinute,
+          },
+        );
+        const publishes = mode === "single-player";
+        expect(constructionEvents(live)).toMatchObject(
+          publishes
+            ? [
+                {
+                  actionTarget: { card: "FACILITIES", facilityId: built.id },
+                  message,
+                },
+              ]
+            : [],
+        );
+        expect(announced()).toBe(publishes);
+      } finally {
+        store.dispatch(snackbarClose());
+        jest.clearAllTimers();
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it("does not rewrite already-booked construction emissions when reforecasting", () => {
     let state = richGame();

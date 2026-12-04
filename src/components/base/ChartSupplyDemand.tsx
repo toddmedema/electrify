@@ -667,7 +667,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
           note={
             props.highlightSurplus &&
             supply.some((power, i) => power > totalDemand[i] + 0.5)
-              ? "The blue bracket marks unused surplus above total load"
+              ? "Supply above total load is unused surplus"
               : undefined
           }
           items={[
