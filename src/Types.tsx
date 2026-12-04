@@ -874,6 +874,8 @@ export interface TutorialStepType {
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
+  /** Recap for earlier chapters when the live prompt depends on the chapter's grid. */
+  reviewText?: string;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"

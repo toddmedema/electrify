@@ -310,6 +310,8 @@ export const SCENARIOS: ScenarioType[] = [
         hideUi: MISSION_ONE_CLOCK_HIDDEN,
         action: "Explore Map layers",
         content: <TutorialMapOrientationPrompt />,
+        reviewText:
+          "Drag the map to pan and zoom in to inspect plants. On touchscreens, pinch to zoom.",
       },
       {
         card: "FLEET",
@@ -339,6 +341,8 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: ({ game }) => missionOneSolar(game)?.paused === true,
         action: "Pause Solar",
         content: <TutorialSolarDispatchPrompt />,
+        reviewText:
+          "Pause Solar at midday and see how Coal responds when the grid loses a source of power.",
       },
       {
         card: "FLEET",
@@ -348,6 +352,8 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: ({ game }) => missionOneSolar(game)?.paused === false,
         action: "Resume Solar",
         content: <TutorialSolarDispatchPrompt result />,
+        reviewText:
+          "With Solar paused, Coal picked up the load and the grid had less reserve. Restart Solar to bring that reserve back.",
       },
       {
         card: "FLEET",
@@ -597,6 +603,8 @@ export const SCENARIOS: ScenarioType[] = [
             hydroAssetId={STORAGE_DEMO_HYDRO}
           />
         ),
+        reviewText:
+          "Move Coal above Pumped Hydro and run the clock so spare power can charge the reservoir.",
       },
       {
         card: "FLEET",
@@ -729,6 +737,8 @@ export const SCENARIOS: ScenarioType[] = [
         },
         action: "Review the closed month",
         content: <TutorialResultPrompt lesson="finances" />,
+        reviewText:
+          "Compare the opening forecast with the closed month's result to see what changing the electricity rate did to profit.",
       },
     ],
   },
@@ -795,6 +805,8 @@ export const SCENARIOS: ScenarioType[] = [
         card: "INSIGHTS",
         action: "Grow customers 5% while staying profitable",
         content: <CustomerGrowthChallenge />,
+        reviewText:
+          "Keep rates competitive as more customers join, and make sure the grid can supply the extra demand.",
         capstone: {
           preserveProgress: true,
           success: pricingCapstoneSucceeded,
@@ -937,6 +949,8 @@ export const SCENARIOS: ScenarioType[] = [
         },
         action: "Review the August result",
         content: <TutorialResultPrompt lesson="forecasting" />,
+        reviewText:
+          "Compare the forecast shortage with actual demand through August to see whether the new plant covered the peak.",
       },
     ],
   },

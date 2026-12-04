@@ -274,6 +274,21 @@ describe("tutorialGateMiddleware", () => {
     expect(store.getState().game.tutorialStep).toBe(2);
   });
 
+  it("returns from review after the chapter is complete", () => {
+    const store = tutorialStore([informational("INSIGHTS")], {
+      tutorialStep: 1,
+    });
+    store.dispatch(navigate("FACILITIES"));
+    store.dispatch(reviewTutorialStep(0));
+    expect(store.getState().ui.tutorialReview?.step).toBe(0);
+    expect(store.getState().card.name).toBe("INSIGHTS");
+
+    store.dispatch(reviewTutorialStep(1));
+    expect(store.getState().ui.tutorialReview).toBeUndefined();
+    expect(store.getState().card.name).toBe("FACILITIES");
+    expect(store.getState().game.tutorialStep).toBe(1);
+  });
+
   it("waits for the owned Coal inspection even if the player opens Solar first", () => {
     const mission = getScenario(0)!;
     const store = tutorialStore(mission.tutorialSteps!);

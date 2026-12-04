@@ -118,7 +118,7 @@ export const reviewTutorialStep =
         }),
       );
     }
-    const assetId = steps[step].reviewFacilityAssetId;
+    const assetId = steps[step]?.reviewFacilityAssetId;
     if (assetId) {
       const facility = game.facilities.find(
         ({ startingAssetId }) => startingAssetId === assetId,

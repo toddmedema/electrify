@@ -80,6 +80,14 @@ import {
 import TutorialPrompt from "./TutorialPrompt";
 import "./GameAppBar.scss";
 
+function staticTutorialPrompts(content: React.JSX.Element): React.ReactNode {
+  if (content.type === TutorialPrompt) return content;
+  if (content.type !== React.Fragment) return null;
+  return React.Children.map(content.props.children, (child) =>
+    React.isValidElement(child) && child.type === TutorialPrompt ? child : null,
+  );
+}
+
 export {
   getGridHealth,
   reserveCapacityW,
@@ -671,9 +679,11 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
                         {tutorialSteps?.map((step) => (
                           <li key={step.action}>
                             <strong>{step.action}</strong>
-                            {React.isValidElement(step.content) &&
-                              step.content.type === TutorialPrompt &&
-                              step.content}
+                            {step.reviewText ? (
+                              <TutorialPrompt text={step.reviewText} />
+                            ) : (
+                              staticTutorialPrompts(step.content)
+                            )}
                           </li>
                         ))}
                       </ol>
