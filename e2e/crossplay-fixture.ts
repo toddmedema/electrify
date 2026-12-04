@@ -1,3 +1,4 @@
+import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -164,15 +165,6 @@ async function installGoogleProof(page: Page, name: string, uid: string) {
     }),
   );
   return token;
-}
-
-async function stubSteamReleaseMarker(page: Page) {
-  await page.route("https://electrifygame.com/package.json", (route) =>
-    route.fulfill({
-      status: 404,
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
 }
 
 async function installSteamBridge(
