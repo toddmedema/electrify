@@ -6098,7 +6098,7 @@ function* supplyFacilitiesFinancesPhases(
           !state.commissionedHydroSiteIds.includes(f.hydroSiteId)
         )
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
-        if (!simulated && !state.multiplayer)
+        if (realSettlement && !state.multiplayer)
           announceConstructionCompletion(state, f);
       }
     }

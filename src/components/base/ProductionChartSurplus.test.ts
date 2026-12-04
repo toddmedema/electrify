@@ -215,6 +215,13 @@ describe("source fill clipping", () => {
     expect(plot.ctx.stroke).toHaveBeenCalledTimes(1);
   });
 
+  it("omits the introductory bracket when only the final sample has surplus", () => {
+    plot.data[2] = [500, 600, 800];
+    helper = productionChartSurplus(2, 5, true);
+    draw();
+    expect(plot.ctx.stroke).not.toHaveBeenCalled();
+  });
+
   it("leaves a gap in the bracket where the only interior sample meets the label", () => {
     plot.data[1] = [800, 800, 800];
     plot.data[5] = [600, 600, 600];
