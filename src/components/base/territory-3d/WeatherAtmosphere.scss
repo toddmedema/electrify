@@ -1,3 +1,9 @@
+@property --map-weather-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .territoryMapWeather {
   --map-weather-cloud: #536e84;
   --map-weather-rain: #376589c7;
@@ -52,12 +58,16 @@
       calc(50% + var(--map-weather-local-y));
     rotate: var(--map-weather-angle, 0deg);
     animation-play-state: var(--map-weather-motion);
-    transition: opacity 320ms ease-out;
+    // Interpolate one angle for both rotation and the inverse camera offset.
+    transition:
+      opacity 320ms ease-out,
+      --map-weather-angle 320ms ease-out;
 
     &[data-weather-visible="false"] {
       visibility: hidden;
       transition:
         opacity 320ms ease-out,
+        --map-weather-angle 320ms ease-out,
         visibility 0s linear 320ms;
     }
   }
