@@ -86,6 +86,8 @@ export default function ShareSaveDialog({
       if (generation === request.current) setBusy(false);
     }
   };
+  const needsSignIn = !url && !firebaseAppAuth?.currentUser;
+  const closeButton = <Button onClick={onClose}>Close</Button>;
   return (
     <Dialog
       open={!!id}
@@ -120,7 +122,7 @@ export default function ShareSaveDialog({
               onFocus={() => input.current?.select()}
             />
           )}
-          {!url && !busy && !firebaseAppAuth?.currentUser && (
+          {needsSignIn && !busy && (
             <Typography variant="body2">
               Sign in with Google or Apple to create a share link. No account is
               needed to open it.
@@ -133,8 +135,14 @@ export default function ShareSaveDialog({
           )}
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+      <DialogActions
+        sx={
+          needsSignIn
+            ? { flexDirection: "column", alignItems: "center" }
+            : undefined
+        }
+      >
+        {!needsSignIn && closeButton}
         {url ? (
           <Button
             variant="contained"
@@ -151,7 +159,13 @@ export default function ShareSaveDialog({
           >
             Copy link
           </Button>
-        ) : firebaseAppAuth?.currentUser ? (
+        ) : needsSignIn ? (
+          <SignInButtons
+            key={id}
+            disabled={busy || !file}
+            onSignIn={signInAndShare}
+          />
+        ) : (
           <Button
             variant="contained"
             disabled={busy || !file}
@@ -159,13 +173,8 @@ export default function ShareSaveDialog({
           >
             Create share link
           </Button>
-        ) : (
-          <SignInButtons
-            key={id}
-            disabled={busy || !file}
-            onSignIn={signInAndShare}
-          />
         )}
+        {needsSignIn && closeButton}
       </DialogActions>
     </Dialog>
   );
