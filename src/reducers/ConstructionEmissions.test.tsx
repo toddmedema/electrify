@@ -494,12 +494,15 @@ describe("facility commissioning pauses", () => {
       expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
       store.dispatch(tick());
       expect(store.getState().game.date.minute).toBe(openingMinute);
+      const openingCard = store.getState().card.name;
       if (fromBuild) {
         store.dispatch(setSpeed("FAST"));
         store.dispatch(navigate("BUILD_GENERATORS"));
-        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
-        expect(store.getState().game.speed).toBe("PAUSED");
       }
+      expect(store.getState().card.name).toBe(
+        fromBuild ? "BUILD_GENERATORS" : openingCard,
+      );
+      expect(store.getState().game.speed).toBe("PAUSED");
       store.dispatch(setSpeed("ULTRA"));
 
       // One display frame owes twelve steps, but commissioning must stop at the first step.
@@ -531,11 +534,9 @@ describe("facility commissioning pauses", () => {
         after.game.facilities.find(({ id }) => id === ids[2])
           ?.yearsToBuildLeft === 0,
       ).toBe(!autoPauseOnFacilityCompletion);
-      if (fromBuild) {
-        store.dispatch(navigate("FACILITIES"));
-        expect(store.getState().game.speed).toBe("PAUSED");
-        expect(store.getState().ui.facilityCompletionPause).toEqual(notice);
-      }
+      if (fromBuild) store.dispatch(navigate("FACILITIES"));
+      expect(store.getState().game.speed).toBe(after.game.speed);
+      expect(store.getState().ui.facilityCompletionPause).toEqual(notice);
     },
   );
 });
