@@ -27,7 +27,7 @@ import {
 import {
   confirmTutorialChapterRestart,
   confirmTutorialChapterSkip,
-  continueTutorialCampaign,
+  confirmTutorialChapterAdvance,
   hasTutorialPracticeGrid,
   isActiveTutorialCampaign,
   leaveTutorialCampaign,
@@ -690,7 +690,7 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           const steps = getScenario(game.scenarioId)?.tutorialSteps;
           if (!next || !steps) break;
           if (game.tutorialStep >= steps.length)
-            continueTutorialCampaign(dispatch, next.id);
+            confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
           else confirmTutorialChapterSkip(dispatch, game.scenarioId, next.id);
           break;
         }

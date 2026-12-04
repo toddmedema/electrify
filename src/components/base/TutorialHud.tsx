@@ -345,6 +345,8 @@ export default function TutorialHud({
   // thing on screen asking to be tapped
   const requiresNext =
     reviewing || (!gated && !step.continueOn && !step.continueOnClick);
+  const inspectFirst = Boolean(onInspectResult);
+  const emphasizeNext = requiresNext && !inspectFirst;
   const cue = requiresNext
     ? EyeIcon
     : controllerInput
@@ -354,11 +356,11 @@ export default function TutorialHud({
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!requiresNext || reviewing) return;
+    if (!emphasizeNext || reviewing) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, requiresNext, reviewing]);
-  const showBarSweep = requiresNext && desktop && attentionReady;
+  }, [step, stepIndex, emphasizeNext, reviewing]);
+  const showBarSweep = emphasizeNext && desktop && attentionReady;
   const nextLabel =
     reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
   const showActionIcons = desktop || !onPractice;
@@ -389,7 +391,7 @@ export default function TutorialHud({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [controllerInput, requiresNext, reviewing, stepIndex]);
+  }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
 
   React.useEffect(() => {
     if (!step.continueOnClick || gated || reviewing) {
@@ -601,7 +603,9 @@ export default function TutorialHud({
             </p>
             {onInspectResult && (
               <Button
+                ref={nextControl}
                 size="small"
+                variant="contained"
                 sx={{
                   minHeight: 40,
                   "@media (pointer: coarse)": { minHeight: 44 },
@@ -636,11 +640,11 @@ export default function TutorialHud({
         )}
         {(reviewing || !gated) && (
           <Button
-            ref={nextControl}
+            ref={inspectFirst ? undefined : nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"
-            variant={requiresNext ? "contained" : "text"}
+            variant={emphasizeNext ? "contained" : "text"}
             endIcon={
               requiresNext && showActionIcons ? (
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
@@ -649,7 +653,7 @@ export default function TutorialHud({
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}
-            {requiresNext && !desktop && attentionReady && (
+            {emphasizeNext && !desktop && attentionReady && (
               <span
                 key={stepIndex}
                 className="tutorialHudNextPulse"

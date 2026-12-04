@@ -77,7 +77,14 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     .click();
   await expect(hud(page).locator(".tutorialHudAction")).toHaveText(openingGoal);
 
-  await skipChapter(page);
+  await chapterMenu(page, "Skip chapter");
+  const handoff = page.getByRole("dialog", { name: "Skip this chapter?" });
+  await expect(handoff).toContainText("The next chapter uses its own grid.");
+  await expect(handoff).toContainText("Practice on your grid");
+  await reviewScreenshot(handoff, {
+    path: testInfo.outputPath("campaign-practice-handoff.png"),
+  });
+  await handoff.getByRole("button", { name: "Skip chapter" }).click();
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);
   await chapterMenu(page, "Practice on your grid");

@@ -879,6 +879,7 @@ export interface TutorialStepType {
     | "GENERATOR_CHOICES"
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
+    | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
@@ -942,6 +943,7 @@ export type TutorialUiIdType =
   | "build" // Build button, and its hotkeys
   | "menu" // the ⋮ game menu
   | "speed" // speed buttons, and their hotkeys
+  | "inspector" // selected site or facility details
   | "facilityActions" // row actions (Pause, Sell, Move) and drag handles
   | "date" // the game date and time
   | "yearProgress" // the thin year progress bar
@@ -956,6 +958,7 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
   build: [".button-buildFacility"],
   menu: [".gameMenuButton"],
   speed: ["#speedChangeButtons"],
+  inspector: [".tileWorkspaceInspector"],
   facilityActions: [".facilityActions", ".facilityDragHandle"],
   date: [".gameStatus [data-game-minute]"],
   yearProgress: ["#yearProgressBar"],

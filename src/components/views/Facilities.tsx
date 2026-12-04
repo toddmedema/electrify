@@ -1516,7 +1516,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           )}
           {showFleet && (
             <div className="scrollable facilitiesBody" ref={this.setScrollBody}>
-              <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              {!this.props.tutorialPauseFacilityAssetId && (
+                <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              )}
               {/* Each dispatch list has its own drop targets inside the Fleet scroller. */}
               <List
                 dense
@@ -1705,6 +1707,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     )}
                 </TransitionGroup>
               </List>
+              {this.props.tutorialPauseFacilityAssetId && (
+                <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              )}
             </div>
           )}
           <FacilityContextMenu

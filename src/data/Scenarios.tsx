@@ -71,6 +71,7 @@ const MISSION_ONE_WATCH: TutorialUiIdType[] = [
 ];
 const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
   ...MISSION_ONE_DEMO_CONTROLS_HIDDEN,
+  "inspector",
   "yearProgress",
 ];
 const MISSION_ONE_SOLAR = "scenario-0-sun";
@@ -431,10 +432,11 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FACILITIES",
         target: RAPID_CONNECTION,
+        phase: "CONNECTION_PRICES",
         hideUi: ["balance", "speed", "build"],
         action: "Check connection prices",
         content: (
-          <TutorialPrompt text="Rapid connection mode shows the price of connecting each available site. Select it again to turn the prices off." />
+          <TutorialPrompt text="Use Rapid connection mode to compare site prices. You can buy connections in practice. Select Rapid connection again to turn the prices off." />
         ),
       },
       {

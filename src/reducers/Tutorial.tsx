@@ -18,7 +18,7 @@ import { tutorialCampaignRestart } from "./GameActions";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
 import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
 import {
-  carriesTutorialGrid,
+  tutorialChapterHandoff,
   continueTutorialCampaign,
   isActiveTutorialCampaign,
   leaveTutorialCampaign,
@@ -246,9 +246,7 @@ export function changeTutorialStep(
     campaign: campaign
       ? {
           handoff: nextTutorial
-            ? carriesTutorialGrid(scenarioId, nextTutorial.id)
-              ? "Continue with the same grid, fleet, and balance."
-              : "The next chapter uses its own practice grid. This chapter is saved."
+            ? tutorialChapterHandoff(scenarioId, nextTutorial.id)
             : undefined,
           exit: () => leaveTutorialCampaign(dispatch),
           next: nextTutorial

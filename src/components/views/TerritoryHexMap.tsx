@@ -165,6 +165,7 @@ interface Props {
   dismissInspectionOnBlank?: boolean;
   projectPlanning?: boolean;
   projectPending?: boolean;
+  previewConnections?: boolean;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
   guidedSite?: TerritoryMapTileKey;
   guidedSitePrompt?: HTMLParagraphElement | null;
@@ -187,6 +188,7 @@ export default function TerritoryHexMap({
   dismissInspectionOnBlank,
   projectPlanning = false,
   projectPending = false,
+  previewConnections = false,
   projectSites,
   guidedSite,
   guidedSitePrompt,
@@ -220,7 +222,14 @@ export default function TerritoryHexMap({
   const { formatPurchasePrice: money } = useMoney();
   const { pendingIds, availableCash, message, purchase } =
     useTerritoryTilePurchases(!regional);
-  const [buyMode, setBuyMode] = React.useState(false);
+  const [buying, setBuying] = React.useState(false);
+  const [previewing, setPreviewing] = React.useState(false);
+  const pricePreview = previewConnections && previewing;
+  const buyMode = previewConnections ? pricePreview : buying;
+  const setBuyMode = previewConnections ? setPreviewing : setBuying;
+  React.useEffect(() => {
+    if (!previewConnections) setPreviewing(false);
+  }, [previewConnections]);
   const [showStatusLayer, setShowStatusLayer] = useToolState(
     "network.showStatusLayer",
     false,
@@ -1107,7 +1116,7 @@ export default function TerritoryHexMap({
       expectedQuote =
         started?.tileKey === key ? started.quoteKey : quote?.quoteKey;
     onSelect(key);
-    if (pendingIds.has(tile.id)) return;
+    if (pendingIds.has(tile.id) || (pricePreview && quote)) return;
     if (
       expectedQuote &&
       quote &&
@@ -1276,6 +1285,9 @@ export default function TerritoryHexMap({
             onClick={() => {
               if (projectPending) return;
               if (projectPlanning) onDeselect?.();
+              if (previewConnections && !buyMode) {
+                setCamera({ ...hexCenter(TUTORIAL_MAP_FOCUS), zoom: minZoom });
+              }
               setBuyMode((value) => !value);
             }}
             onKeyDown={(event) => {
@@ -1299,9 +1311,11 @@ export default function TerritoryHexMap({
           aria-live="polite"
           aria-atomic="true"
         >
-          {buyMode
-            ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
-            : ""}
+          {pricePreview
+            ? "Previewing connection prices. Pan the map to compare sites."
+            : buyMode
+              ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
+              : ""}
         </span>
         <span
           className="srOnly"
@@ -1628,7 +1642,7 @@ export default function TerritoryHexMap({
             const utility = !!tile.city && !!view.ownerKey;
             const cityLabel =
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
-            const showName = showNames && !!cityLabel;
+            const showName = showNames && !pricePreview && !!cityLabel;
             const cityLogo = showName
               ? branding.forOwner(view.ownerKey)
               : undefined;
@@ -1753,9 +1767,11 @@ export default function TerritoryHexMap({
                       : facility || tile.city
                         ? label
                         : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
-                    : quote
-                      ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
-                      : label
+                    : quote && pricePreview
+                      ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
+                      : quote
+                        ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
+                        : label
                 }
                 aria-pressed={key === activeSelected}
                 aria-describedby={descriptionId}

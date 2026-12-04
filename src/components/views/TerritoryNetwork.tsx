@@ -783,6 +783,10 @@ function TileNetwork(props: Props) {
           dismissInspectionOnBlank={!!view}
           projectPlanning={showingLiveProject}
           projectPending={projectPending}
+          previewConnections={
+            tutorialStep?.phase === "CONNECTION_PRICES" ||
+            reviewedPhase === "CONNECTION_PRICES"
+          }
           projectSites={projectSites}
           onProjectDrop={
             dragProject && !projectPending && pendingIds.size === 0

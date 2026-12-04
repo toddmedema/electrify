@@ -3,6 +3,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import {
   buildTutorialProject,
   completeTutorialSolarDemonstration,
+  reachableTutorialTile,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -148,9 +149,15 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   if (info.project.use.hasTouch) await slow.click();
   else await page.keyboard.press("1");
   await goal(page, "Watch the grid until noon");
+  const pauseSolar = page.getByRole("button", {
+    name: "Pause Solar",
+    exact: true,
+  });
+  await expect(pauseSolar).toHaveClass(/tutorialTarget/);
+  await expect(pauseSolar).toBeInViewport({ ratio: 1 });
   await expect(
-    page.getByRole("button", { name: "Pause Solar", exact: true }),
-  ).toHaveClass(/tutorialTarget/);
+    page.locator('.facilityRow[data-facility="Coal"]'),
+  ).toBeInViewport();
   await expect(gridStatus).toBeVisible();
   await expect(calendar).toBeHidden();
   await reviewScreenshot(page, { path: info.outputPath("tutorial-noon.png") });
@@ -209,6 +216,13 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await expect(rapid).toHaveClass(/tutorialTarget/);
   await rapid.click();
   await expect(rapid).toHaveAttribute("aria-pressed", "true");
+  const pricedSite = await reachableTutorialTile(
+    page,
+    page.getByRole("button", { name: /^Connection price for / }),
+  );
+  await expect(pricedSite).toHaveAttribute("data-owned", "false");
+  await pricedSite.click();
+  await expect(pricedSite).toHaveAttribute("data-owned", "false");
   await reviewScreenshot(page, {
     path: test.info().outputPath("tutorial-connection-prices.png"),
   });
@@ -450,7 +464,7 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Review the closed month");
   await expect(comparison).toBeVisible();
   await expect(pause).toHaveAttribute("aria-pressed", "true");
-  await reviewScreenshot(hud(page), {
+  await reviewScreenshot(page, {
     path: test.info().outputPath("tutorial-closed-month.png"),
   });
   await next(page, "Continue");
@@ -640,12 +654,22 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   expect(
     await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
   ).toBe('["BLACKOUTS"]');
+  await expect(nextButton(page, "Show results")).toHaveClass(
+    /MuiButton-contained/,
+  );
+  await expect(nextButton(page, "Continue")).not.toHaveClass(
+    /MuiButton-contained/,
+  );
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-august-inspection.png"),
+  });
   await next(page, "Show results");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(nextButton(page, "Continue")).toHaveClass(/MuiButton-contained/);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await reviewScreenshot(hud(page), {
+  await reviewScreenshot(page, {
     path: test.info().outputPath("tutorial-august-result.png"),
   });
   await next(page, "Practice");
