@@ -295,11 +295,36 @@ export default function ProjectBuild({
                     </>
                   )}
                   {!connection && (
+                    <div>
+                      <dt>Cash purchase</dt>
+                      <dd>{price(payment.cash.required)} now</dd>
+                    </div>
+                  )}
+                  <div className="manual-help-region projectLoanOption">
+                    <dt>
+                      <ManualLink
+                        entry={MANUAL_ENTRY.INTEREST_RATES}
+                        label="interest rate"
+                        region
+                      >
+                        Loan option
+                      </ManualLink>
+                    </dt>
+                    <dd>
+                      {price(payment.loan.required)} now +{" "}
+                      <span className="projectMonthlyPayment">
+                        {money(payment.loan.terms.monthlyPayment)}/mo
+                      </span>
+                      <span className="projectLoanTerms">
+                        {(game.interestRate * 100).toFixed(2)}% annual interest
+                        for{" "}
+                        {facilityLoanMonths(ready.facility.lifespanYears) / 12}{" "}
+                        years
+                      </span>
+                    </dd>
+                  </div>
+                  {!connection && (
                     <>
-                      <div>
-                        <dt>Cash purchase</dt>
-                        <dd>{price(payment.cash.required)} now</dd>
-                      </div>
                       {(network || game.multiplayer?.territorial) && (
                         <div>
                           <dt>Connection</dt>
@@ -336,29 +361,6 @@ export default function ProjectBuild({
                       </div>
                     </>
                   )}
-                  <div className="manual-help-region projectLoanOption">
-                    <dt>
-                      <ManualLink
-                        entry={MANUAL_ENTRY.INTEREST_RATES}
-                        label="interest rate"
-                        region
-                      >
-                        Loan option
-                      </ManualLink>
-                    </dt>
-                    <dd>
-                      {price(payment.loan.required)} now +{" "}
-                      <span className="projectMonthlyPayment">
-                        {money(payment.loan.terms.monthlyPayment)}/mo
-                      </span>
-                      <span className="projectLoanTerms">
-                        {(game.interestRate * 100).toFixed(2)}% annual interest
-                        for{" "}
-                        {facilityLoanMonths(ready.facility.lifespanYears) / 12}{" "}
-                        years
-                      </span>
-                    </dd>
-                  </div>
                   <div className="projectOutput">
                     <dt>Expected output</dt>
                     <dd>{output}</dd>

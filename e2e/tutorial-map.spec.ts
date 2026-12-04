@@ -312,7 +312,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(opening).toHaveClass(/tutorialTarget/);
   await opening.click();
   await complete(page);
-  await page.getByRole("button", { name: "Keep playing", exact: true }).click();
+  await page.getByRole("button", { name: /^(Practice|Keep playing)$/ }).click();
   await expect(
     page.getByRole("dialog", { name: "Oil", exact: true }),
   ).toBeVisible();
