@@ -147,6 +147,9 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     expect(
       within(agreement).getByRole("table", { name: "Trade details" }),
     ).toBeVisible();
+    expect(
+      within(agreement).queryByText("First month"),
+    ).not.toBeInTheDocument();
   },
 );
 
@@ -215,6 +218,7 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
   });
   expect(within(offer).getByText("Sell up to")).toBeVisible();
   expect(within(offer).getByText("38MW")).toBeVisible();
+  expect(within(offer).getByText("Feb 2018 – Jan 2021")).toBeVisible();
   fireEvent.click(
     within(offer).getByRole("button", { name: "Review Regional surplus sale" }),
   );
@@ -227,7 +231,15 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
     "You earn only for power delivered after serving customers and charging storage.",
   );
   expect(
-    within(dialog).queryByRole("row", { name: /Discount|Min payment/ }),
+    within(dialog).getByRole("row", { name: /^Sale price/ }),
+  ).toHaveTextContent("Set at the market price when you sign");
+  expect(
+    within(dialog).getByRole("row", { name: /^First month/ }),
+  ).toHaveTextContent("Feb 2018");
+  expect(
+    within(dialog).queryByRole("row", {
+      name: /Discount|Min payment|Reference price/,
+    }),
   ).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Accept sale" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -327,6 +339,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "Min payment",
     "Maximum supply",
     "Duration",
+    "First month",
     "Final month",
     "Forecasted cash impact",
     "Forecasted grid impact",
@@ -601,6 +614,33 @@ it("keeps a rejected co-op quote recoverable and submits the refreshed host term
     },
   });
   expect(store.getState().ui.snackbar.message).toMatch(/Trade accepted/);
+});
+
+it("disables a review when someone else signs the offer in co-op", async () => {
+  const { game, store, dialog, accept } = sharedReview();
+  const quote = powerAgreementQuote(game, "champlain-quebec")!;
+  act(() => {
+    store.dispatch(
+      multiplayerSnapshot(
+        gameReducer(
+          game,
+          acceptPowerAgreement({
+            blockId: quote.id,
+            quoteKey: quote.quoteKey,
+            durationYears: quote.durationYears,
+          }),
+        ),
+      ),
+    );
+  });
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(
+    "This offer is no longer available.",
+  );
+  expect(accept).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+  await waitFor(() =>
+    expect(screen.getByRole("region", { name: "Power trades" })).toHaveFocus(),
+  );
 });
 
 it("displays exact converted agreement prices without changing the quoted terms", () => {

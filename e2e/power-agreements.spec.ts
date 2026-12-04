@@ -151,6 +151,7 @@ for (const theme of ["light"] as const) {
       "Min payment",
       "Maximum supply",
       "Duration",
+      "First month",
       "Final month",
       "Forecasted cash impact",
       "Forecasted grid impact",
@@ -427,6 +428,7 @@ test("a surplus sale moves to Active and stays signed after continuing", async (
   const sale = offers.getByRole("article", { name: "Regional surplus" });
   await expect(sale.getByText("Sell up to")).toBeVisible();
   await expect(sale.getByText("38MW")).toBeVisible();
+  await expect(sale.getByText("Jan 2005 – Dec 2007")).toBeVisible();
   await sale
     .getByRole("button", { name: "Review Regional surplus sale" })
     .click();
@@ -437,8 +439,11 @@ test("a surplus sale moves to Active and stays signed after continuing", async (
   await expect(
     dialog.getByRole("row", { name: /^What you sell/ }),
   ).toContainText("You earn only for power delivered");
+  await expect(dialog.getByRole("row", { name: /^First month/ })).toContainText(
+    "Jan 2005",
+  );
   await expect(
-    dialog.getByRole("row", { name: /Discount|Min payment/ }),
+    dialog.getByRole("row", { name: /Discount|Min payment|Reference price/ }),
   ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Accept sale", exact: true })

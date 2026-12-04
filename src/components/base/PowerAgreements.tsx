@@ -99,6 +99,7 @@ function marketComparison(price: number, marketPrice?: number) {
 function AgreementMetrics({
   capacityW,
   price,
+  startMinute,
   endMinute,
   termsVersion,
   minimumMWh,
@@ -106,6 +107,7 @@ function AgreementMetrics({
 }: {
   capacityW: number;
   price: string;
+  startMinute?: number;
   endMinute: number;
   termsVersion: number;
   minimumMWh: number;
@@ -118,7 +120,14 @@ function AgreementMetrics({
         value={formatWatts(capacityW)}
       />
       <BuildMetric label="Price" value={price} />
-      <BuildMetric label="Final month" value={finalMonth(endMinute)} />
+      <BuildMetric
+        label={startMinute === undefined ? "Final month" : "Delivery months"}
+        value={
+          startMinute === undefined
+            ? finalMonth(endMinute)
+            : `${firstMonth(startMinute)} – ${finalMonth(endMinute)}`
+        }
+      />
       {selling ? (
         <BuildMetric label="Delivery" value="Surplus only" />
       ) : (
@@ -130,6 +139,10 @@ function AgreementMetrics({
       )}
     </>
   );
+}
+
+function firstMonth(startMinute: number) {
+  return agreementDate(startMinute).replace(/^\d+ /, "");
 }
 
 function finalMonth(endMinute: number) {
@@ -170,11 +183,13 @@ function ActiveTradeDetails({
   source,
   marketPrice,
   rate,
+  money,
   account,
 }: {
   source: AgreementSource;
   marketPrice?: number;
   rate: (value: number) => string;
+  money: (value: number) => string;
   account?: PowerAgreementAccount;
 }) {
   const selling = source.direction === "sell";
@@ -182,15 +197,18 @@ function ActiveTradeDetails({
     (sum, row) => ({
       available: sum.available + row.availableMWh,
       useful: sum.useful + row.usefulMWh,
+      payment: sum.payment + row.payment,
     }),
-    { available: 0, useful: 0 },
+    { available: 0, useful: 0, payment: 0 },
   );
   return (
     <BuildDetails label="Trade details">
-      <BuildDetailRow
-        label="First month"
-        value={agreementDate(source.startMinute).replace(/^\d+ /, "")}
-      />
+      {!source.inherited && (
+        <BuildDetailRow
+          label="First month"
+          value={firstMonth(source.startMinute)}
+        />
+      )}
       <BuildDetailRow
         label={selling ? "Max monthly delivery" : "Max monthly supply"}
         value={monthlyEnergy(source.maximumMWhPerMonth)}
@@ -214,7 +232,7 @@ function ActiveTradeDetails({
               <DetailValue
                 value={
                   selling
-                    ? `${formatNumber(totals.useful, { maximumFractionDigits: 0 })} MWh sold`
+                    ? `${formatNumber(totals.useful, { maximumFractionDigits: 0 })} MWh sold · ${money(totals.payment)} earned`
                     : totals.available > 0
                       ? `${formatPercent(totals.useful / totals.available, 1)} used`
                       : "No available minimum"
@@ -278,18 +296,41 @@ export default function PowerAgreements({
   });
   const branding = gameUtilityBranding(game);
   const selling = review?.direction === "sell";
+  const offerUnavailable =
+    !!review && !offers.some(({ id }) => id === review.id);
+  const acceptanceMessage = offerUnavailable
+    ? "This offer is no longer available."
+    : acceptanceError;
   const replacement = review && !selling && isReplacement(review);
-  const reviewTitle = (quote: AgreementQuote) =>
-    `Review ${quote.name} ${quote.direction === "sell" ? "sale" : isReplacement(quote) ? "replacement" : "trade"}`;
+  const territoryContext = (utility: UtilityId) =>
+    utilities.length > 1 ? getTerritoryDefinition(utility)?.name : undefined;
+  const reviewTitle = (quote: AgreementQuote) => {
+    const territory = territoryContext(quote.utilityId);
+    const action =
+      quote.direction === "sell"
+        ? "sale"
+        : isReplacement(quote)
+          ? "replacement"
+          : "trade";
+    return `Review ${quote.name} ${action}${territory ? ` for ${territory}` : ""}`;
+  };
   function isReplacement(quote: AgreementQuote) {
     return sources.some(
       ({ source }) =>
         source.id === quote.id || source.id.startsWith(`${quote.id}:`),
     );
   }
-  const recordedAgreement = expired.find(
-    ({ source }) => source.id === historyId,
-  )?.source;
+  const history = expired.find(({ source }) => source.id === historyId);
+  const historyTitle = (source: AgreementSource, utility: UtilityId) => {
+    const territory = territoryContext(utility);
+    const repeated = expired.some(
+      (entry) =>
+        entry.utility === utility &&
+        entry.source.id !== source.id &&
+        entry.source.name === source.name,
+    );
+    return `${source.name} recorded history${territory ? ` for ${territory}` : ""}${repeated ? `, expired ${agreementDate(source.endMinute)}` : ""}`;
+  };
   const forecast = useAgreementForecast(
     game,
     review?.receipt,
@@ -341,8 +382,6 @@ export default function PowerAgreements({
     setHistoryId(undefined);
     setAcceptanceError(undefined);
   };
-  const territoryContext = (utility: UtilityId) =>
-    utilities.length > 1 ? getTerritoryDefinition(utility)?.name : undefined;
   const avatarFor = (id: string) => (
     <Avatar className="powerAgreementAvatar">
       <UtilityLogoIcon logo={branding.forTrade(id)} />
@@ -428,6 +467,7 @@ export default function PowerAgreements({
                     source={source}
                     marketPrice={marketPrice}
                     rate={rate}
+                    money={formatMoneyFull}
                     account={account}
                   />
                 }
@@ -466,6 +506,7 @@ export default function PowerAgreements({
                 <AgreementMetrics
                   capacityW={quote.deliverableW}
                   price={rate(quote.priceToday)}
+                  startMinute={quote.receipt.startMinute}
                   endMinute={quote.receipt.endMinute}
                   termsVersion={quote.receipt.termsVersion}
                   minimumMWh={quote.minimumMWhPerMonth}
@@ -518,7 +559,7 @@ export default function PowerAgreements({
                         restore.current = event.currentTarget;
                         setHistoryId(source.id);
                       }}
-                      aria-label={`${source.name} recorded history`}
+                      aria-label={historyTitle(source, utility)}
                     >
                       View history
                     </Button>
@@ -530,7 +571,7 @@ export default function PowerAgreements({
         </details>
       )}
       <DecisionDialog
-        open={!!review || !!recordedAgreement}
+        open={!!review || !!history}
         fullWidth
         maxWidth="sm"
         closable
@@ -538,11 +579,18 @@ export default function PowerAgreements({
         title={
           review
             ? reviewTitle(review)
-            : `${recordedAgreement?.name ?? "Trade"} recorded history`
+            : history
+              ? historyTitle(history.source, history.utility)
+              : "Trade recorded history"
         }
         onClose={close}
         disableRestoreFocus
-        onExited={() => restore.current?.focus()}
+        onExited={() => {
+          const target = restore.current?.isConnected
+            ? restore.current
+            : portfolio.current;
+          target?.focus();
+        }}
         actions={
           <>
             <Button onClick={close} disabled={accepting}>
@@ -551,7 +599,7 @@ export default function PowerAgreements({
             {review && (
               <Button
                 variant="contained"
-                disabled={accepting}
+                disabled={accepting || offerUnavailable}
                 onClick={async () => {
                   if (!review || accepting) return;
                   const fresh = powerAgreementQuote(
@@ -563,7 +611,9 @@ export default function PowerAgreements({
                   if (fresh?.quoteKey !== review.quoteKey) {
                     if (fresh) setReview(fresh);
                     setAcceptanceError(
-                      "Trade terms changed. Review the updated offer.",
+                      fresh
+                        ? "Trade terms changed. Review the updated offer."
+                        : "This offer is no longer available.",
                     );
                     return;
                   }
@@ -636,17 +686,17 @@ export default function PowerAgreements({
           </>
         }
       >
-        {acceptanceError && (
+        {acceptanceMessage && (
           <Typography role="alert" color="error">
-            {acceptanceError}
+            {acceptanceMessage}
           </Typography>
         )}
-        {recordedAgreement ? (
+        {history ? (
           <RecordedAgreementHistory
             currency={currency}
-            startMinute={recordedAgreement.startMinute}
-            account={accountFor(recordedAgreement.id)}
-            selling={recordedAgreement.direction === "sell"}
+            startMinute={history.source.startMinute}
+            account={accountFor(history.source.id)}
+            selling={history.source.direction === "sell"}
           />
         ) : (
           review && (
@@ -656,7 +706,7 @@ export default function PowerAgreements({
                   <strong>{years(review.durationYears)}</strong>
                 </Typography>
                 <Slider
-                  disabled={accepting}
+                  disabled={accepting || offerUnavailable}
                   className="constructionCapacitySlider"
                   aria-label="Duration"
                   value={review.durationYears}
@@ -676,27 +726,33 @@ export default function PowerAgreements({
                   }
                 >
                   <BuildDetailRow
-                    label="Trade price"
+                    label={selling ? "Sale price" : "Trade price"}
                     value={
                       <DetailValue
                         value={rate(review.priceToday)}
-                        caption="Follows inflation"
+                        caption={
+                          selling
+                            ? "Set at the market price when you sign. Adjusts for inflation."
+                            : "Follows inflation"
+                        }
                       />
                     }
                   />
-                  <BuildDetailRow
-                    label="Reference price"
-                    value={
-                      referencePrice === undefined
-                        ? "Unavailable"
-                        : rate(referencePrice)
-                    }
-                  />
                   {!selling && (
-                    <BuildDetailRow
-                      label="Discount"
-                      value={discountRate(review.priceToday, referencePrice)}
-                    />
+                    <>
+                      <BuildDetailRow
+                        label="Reference price"
+                        value={
+                          referencePrice === undefined
+                            ? "Unavailable"
+                            : rate(referencePrice)
+                        }
+                      />
+                      <BuildDetailRow
+                        label="Discount"
+                        value={discountRate(review.priceToday, referencePrice)}
+                      />
+                    </>
                   )}
                   {selling ? (
                     <BuildDetailRow
@@ -739,6 +795,10 @@ export default function PowerAgreements({
                   <BuildDetailRow
                     label="Duration"
                     value={years(review.durationYears)}
+                  />
+                  <BuildDetailRow
+                    label="First month"
+                    value={firstMonth(review.receipt.startMinute)}
                   />
                   <BuildDetailRow
                     label="Final month"
