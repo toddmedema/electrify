@@ -856,6 +856,8 @@ export interface TutorialStepType {
   // isn't repeated when stepping backwards, since nothing would undo it - navigation
   // belongs in `card`, which works in both directions
   onNext?: () => Action;
+  /** Hold a completed live demonstration at its result for the next step. */
+  pauseOnAdvance?: boolean;
   // Name an explicit transition when continuing starts a fresh challenge.
   nextLabel?: string;
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained

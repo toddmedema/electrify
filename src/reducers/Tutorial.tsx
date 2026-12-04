@@ -176,9 +176,8 @@ export function changeTutorialStep(
     return;
   }
 
-  // A capstone is the mission's proof point. Freeze the authored consequence at success so the
-  // player can read it instead of letting the scenario clock race on to its separate end dialog.
-  if (toStep > fromStep && leaving?.capstone) {
+  // Hold a completed demonstration or capstone so the player can read its result.
+  if (leaving?.capstone || leaving?.pauseOnAdvance) {
     dispatch(setSpeed("PAUSED"));
   }
 

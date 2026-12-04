@@ -777,8 +777,8 @@ export default function DesktopBuildRail({
           />
           {sizing.category === "storage" && (
             <p id={`${sizingId}-hint`}>
-              MWh measures how much energy storage holds. MW measures how fast
-              it can charge or deliver power.
+              Set energy capacity in MWh. Compare the resulting Discharge power
+              (MW) and duration in the preview.
             </p>
           )}
         </section>

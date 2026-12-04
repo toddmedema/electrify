@@ -248,9 +248,21 @@ for (const theme of ["dark"] as const) {
     await goal(page, "Watch storage charge from surplus power");
     await expect(stored).toHaveClass(/tutorialTarget/);
     expect(await dispatchOrder()).toEqual(["Coal", "Pumped Hydro"]);
-    await activate(nextButton(page));
+    const initialCharge = Number(await stored.getAttribute("aria-valuenow"));
+    expect(initialCharge).toBe(0);
+    await expect(nextButton(page)).toHaveCount(0);
+    await activate(
+      page.getByRole("button", { name: "slow speed", exact: true }),
+    );
+    await goal(page, "Try a grid with only coal");
+    await expect
+      .poll(async () => Number(await stored.getAttribute("aria-valuenow")))
+      .toBeGreaterThan(initialCharge);
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(hud(page)).toContainText(
-      /resets your grid to a single coal plant/i,
+      /resets your grid to one coal plant/i,
     );
     await reviewScreenshot(hud(page), {
       path: test.info().outputPath("tutorial-storage-reset.png"),
@@ -259,6 +271,9 @@ for (const theme of ["dark"] as const) {
     });
     await activate(nextButton(page, "Start final challenge"));
     await goal(page, "Cover peak demand with storage");
+    await expect(
+      openMap.locator('[data-map-facility="Pumped Hydro"][data-owned="true"]'),
+    ).toHaveCount(0);
     await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,

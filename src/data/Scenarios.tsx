@@ -15,6 +15,7 @@ import TutorialPrompt from "../components/base/TutorialPrompt";
 import {
   AppStateType,
   GameType,
+  isStorage,
   ScenarioType,
   TutorialStepType,
   TutorialUiIdType,
@@ -32,6 +33,8 @@ const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
   "facilityActions",
   "yearProgress",
 ];
+
+const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = ["speed", "facilityActions"];
 
 const SLOW_CLOCK = '#speedChangeButtons [aria-label="slow speed"]';
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
@@ -233,7 +236,7 @@ export const SCENARIOS: ScenarioType[] = [
         continueOnClick: "#chartSupplyDemand",
         action: "Select the supply and demand chart",
         content: (
-          <TutorialPrompt text="Solar and coal can generate more power than customers use. The blue bracket marks power that goes unused. A red band means demand exceeds supply. Select the chart to inspect it." />
+          <TutorialPrompt text="The blue bracket marks unused power the plants already generated. Spare capacity is extra power they could still generate. Red shading marks demand the grid couldn’t meet." />
         ),
       },
       {
@@ -386,7 +389,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         skipBeacon: true,
         card: "FACILITIES",
-        hideUi: ["facilityActions"],
+        hideUi: STORAGE_BEFORE_DEMO,
         target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
@@ -403,7 +406,7 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         target: "#fleetNav",
-        hideUi: ["facilityActions"],
+        hideUi: STORAGE_BEFORE_DEMO,
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet to see how storage works",
         content: (
@@ -413,7 +416,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: PUMPED_HYDRO_CHARGE,
-        hideUi: ["facilityActions"],
+        hideUi: STORAGE_BEFORE_DEMO,
         action: "Find Pumped Hydro’s charge level",
         content: (
           <TutorialPrompt text="Pumped Hydro stores energy for later. Its blue vertical bar shows how much energy it holds now, in MWh. Select Next to see how the list order affects it." />
@@ -422,15 +425,21 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FLEET",
         target: '.facilityRow[data-facility="Coal"] .facilityDisclosure',
-        hideUi: ["facilityActions"],
+        hideUi: STORAGE_BEFORE_DEMO,
         action: "Read the dispatch order",
         content: (
-          <TutorialPrompt text="Fleet uses facilities from the top down. Pumped Hydro is ahead of Coal, so it can discharge first. Select Next to change which goes first." />
+          <TutorialPrompt text="Fleet uses facilities from the top down. Move a facility higher in the list to give its output priority." />
         ),
       },
       {
         card: "FLEET",
         target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
+        hideUi: ["speed"],
+        desktop: {
+          content: (
+            <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+          ),
+        },
         advanceOn: (s) => {
           const coal = s.game.facilities.findIndex(
             (f) => f.startingAssetId === "scenario-2-coal",
@@ -442,23 +451,38 @@ export const SCENARIOS: ScenarioType[] = [
         },
         action: "Move Coal above Pumped Hydro",
         content: (
-          <TutorialPrompt text="Coal can serve customers first if it sits higher in Fleet. Use the dots on the left to drag Coal above Pumped Hydro." />
+          <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+        ),
+      },
+      {
+        card: "FLEET",
+        target: `${SLOW_CLOCK}, ${PUMPED_HYDRO_CHARGE}`,
+        hideUi: ["facilityActions"],
+        advanceOn: ({ game }) => {
+          const hydro = game.facilities.find(
+            (facility) =>
+              facility.startingAssetId === "scenario-2-pumped-hydro",
+          );
+          return (
+            !!hydro && isStorage(hydro) && hydro.currentWh >= hydro.peakWh / 10
+          );
+        },
+        pauseOnAdvance: true,
+        action: "Watch storage charge from surplus power",
+        content: (
+          <TutorialPrompt text="Coal serves customers first. Extra power charges Pumped Hydro while it has room. Select 1× to watch the blue bar rise." />
         ),
       },
       {
         card: "FLEET",
         target: PUMPED_HYDRO_CHARGE,
-        action: "Watch storage charge from surplus power",
-        content: (
-          <TutorialPrompt text="Coal serves customers first. Extra power charges Pumped Hydro and the blue bar rises. Storage can discharge when demand rises above generation. Select 1× to watch the charge level." />
-        ),
-      },
-      {
-        card: "FLEET",
         nextLabel: "Start final challenge",
         action: "Try a grid with only coal",
         content: (
-          <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
+          <>
+            <TutorialPrompt text="The bar rose as Pumped Hydro charged. It can release that energy when demand rises above generation." />
+            <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
+          </>
         ),
       },
       {
@@ -635,7 +659,7 @@ export const SCENARIOS: ScenarioType[] = [
         target: "#chartInsightsCustomers",
         action: "Find customer growth in Insights",
         content: (
-          <TutorialPrompt text="Your customer base can grow as the population rises, even at the market rate. More customers buy more power, which can raise fuel costs and emissions. Check growth here and spare power in Fleet." />
+          <TutorialPrompt text="Your customer base can grow as the population rises, even at the market rate. More customers buy more power, raising sales revenue. Serving that demand can also raise fuel costs and emissions. Check growth here and spare power in Fleet." />
         ),
       },
       {
