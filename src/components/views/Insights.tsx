@@ -1365,6 +1365,12 @@ export default class Insights extends React.Component<Props, State> {
       (facility) => facility.id === selectedFacilityId,
     );
     const lifetime = selected && facilityLifetime(selected);
+    const forecastMonth = projection.financeProjected[0];
+    const currentForecast =
+      forecastMonth?.year === game.date.year &&
+      forecastMonth.month === game.date.monthNumber
+        ? forecastMonth
+        : undefined;
     return (
       <>
         {game.scenarioId === 4 && !game.customScenario && (
@@ -1391,7 +1397,7 @@ export default class Insights extends React.Component<Props, State> {
               {[
                 {
                   label: "Current forecast",
-                  month: projection.financeProjected[0],
+                  month: currentForecast,
                   format: formatForecastMoney,
                 },
                 {

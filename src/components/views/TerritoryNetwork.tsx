@@ -282,9 +282,11 @@ function TileNetwork(props: Props) {
   const [draggedProject, setDraggedProject] =
     React.useState<ProjectSelection>();
   React.useEffect(() => {
-    if (!desktopRail) setDraggedProject(undefined);
-  }, [desktopRail]);
-  const dragProject = desktopRail ? draggedProject : undefined;
+    if (!desktopRail || reviewedStep !== undefined)
+      setDraggedProject(undefined);
+  }, [desktopRail, reviewedStep]);
+  const dragProject =
+    desktopRail && reviewedStep === undefined ? draggedProject : undefined;
   const mapProject =
     dragProject ?? (showingLiveProject && !catalogue ? project : undefined);
   const windSpeeds = useBuildForecast(
@@ -672,7 +674,12 @@ function TileNetwork(props: Props) {
     dropSite?: ReadyProjectSite,
     fromRail = true,
   ) => {
-    if (projectBusy.current || pendingIds.size > 0) return;
+    if (
+      reviewedStep !== undefined ||
+      projectBusy.current ||
+      pendingIds.size > 0
+    )
+      return;
     panel?.returnToMap();
     setProject(selection);
     if (!selection) {
@@ -728,7 +735,9 @@ function TileNetwork(props: Props) {
               : undefined
           }
           onProject={openRailProject}
-          onProjectDrag={setDraggedProject}
+          onProjectDrag={
+            reviewedStep === undefined ? setDraggedProject : undefined
+          }
         />
       )}
       {views.length > 0 && (

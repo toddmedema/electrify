@@ -215,6 +215,18 @@ describe("source fill clipping", () => {
     expect(plot.ctx.stroke).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a gap in the bracket where the only interior sample meets the label", () => {
+    plot.data[1] = [800, 800, 800];
+    plot.data[5] = [600, 600, 600];
+    helper = productionChartSurplus(1, 5, true);
+    draw();
+    const pad = 2 * uPlot.pxRatio;
+    expect(plot.ctx.fillText).toHaveBeenCalledWith("Unused surplus", 100, 300);
+    expect(plot.ctx.lineTo).toHaveBeenCalledWith(100, 293 - pad);
+    expect(plot.ctx.moveTo).toHaveBeenCalledWith(100, 307 + pad);
+    expect(plot.ctx.lineTo).toHaveBeenCalledWith(100, 400);
+  });
+
   it("omits labels when supply meets or falls below total load", () => {
     plot.data[2] = [500, 500, 500];
     draw();

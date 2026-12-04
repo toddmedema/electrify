@@ -150,6 +150,10 @@ it("keeps music through victory's New Game chooser and stops carrying it when le
     onQuit();
     expect(store.getState().card.name).toBe("NEW_GAME");
     store.dispatch(navigate("NEW_GAME_DETAILS"));
+    store.dispatch(navigateBack());
+    expect(store.getState().card.name).toBe("NEW_GAME");
+    expect(audioProps(store.getState()).musicRunId).toBe(playing);
+    store.dispatch(navigate("NEW_GAME_DETAILS"));
     newGameDetails(store.dispatch).onStart(102);
     expect(store.getState().game.scenarioId).toBe(102);
     expect(store.getState().card.name).toBe("LOADING");

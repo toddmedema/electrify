@@ -12,6 +12,7 @@ import {
   openFleet,
   openMapProjectCatalogue,
   reviewBuildProject,
+  selectOwnedProjectSite,
 } from "./layout";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
@@ -442,6 +443,50 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
   await expect(loan).toBeEnabled();
   await expect(loan).toHaveText(terms, { useInnerText: true });
+});
+
+test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
+  page,
+}, info) => {
+  test.skip(!!info.project.use.hasTouch, "Uses the desktop Build rail");
+  await startMission(page, 5);
+  await action(page, "Insights");
+  await goal(page, "Find the summer shortage");
+  await next(page);
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const rail = await openMapProjectCatalogue(page);
+  await rail.getByRole("button", { name: /^Power:/ }).click();
+  const size = rail.getByRole("slider", { name: "Generator capacity" });
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await goal(page, "Order a plant that can finish before August");
+  await page.keyboard.press("Escape");
+  await rail
+    .getByRole("button", { name: "Choose sites for Oil", exact: true })
+    .press("Enter");
+  const quote = await selectOwnedProjectSite(page);
+  const selectedSite = tutorialMap(page).locator(
+    '[data-map-target][aria-pressed="true"]',
+  );
+  await expect(selectedSite).toHaveCount(1);
+  const site = (await selectedSite.getAttribute("data-map-target"))!;
+
+  await next(page, "Back");
+  await goal(page, "Set Power to 70 MW");
+  await rail
+    .getByRole("button", {
+      name: "Choose sites for Natural Gas Peaker",
+      exact: true,
+    })
+    .press("Enter");
+  await next(page, "Resume");
+  await goal(page, "Order a plant that can finish before August");
+  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
+  await expect(
+    quote.getByRole("button", { name: "Loan", exact: true }),
+  ).toBeEnabled();
+  await expect(selectedSite).toHaveAttribute("data-map-target", site);
 });
 
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({

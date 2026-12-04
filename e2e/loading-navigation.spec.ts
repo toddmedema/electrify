@@ -42,7 +42,11 @@ test("dismissing an achievement notification during loading leaves the next miss
     await page.clock.resume();
     // This objective appears only after loaded() and its delayed restoration both finish.
     await expect(
-      page.getByRole("region", { name: "Step 1 of 3", exact: true }),
+      page
+        .getByRole("region", { name: /^Step 1 of \d+$/ })
+        .getByText("Open Build", {
+          exact: true,
+        }),
     ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Territory map workspace" }),

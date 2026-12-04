@@ -33,6 +33,7 @@ import {
   ProjectionView,
   selectProjection,
 } from "../../helpers/Projection";
+import * as DeferredProjection from "../base/DeferredProjection";
 import { GameType, TickPresentFutureType } from "../../Types";
 import Insights, {
   INSIGHT_PRESETS,
@@ -1063,6 +1064,73 @@ describe("Insights layers", () => {
       );
     } finally {
       document.removeEventListener("keydown", outer);
+    }
+  });
+
+  it("leaves the current month blank until a fresh projection arrives after rollover", () => {
+    const [closed, fresh] = tutorialProjection.financeProjected;
+    const game = {
+      ...tutorialGame,
+      date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
+      monthlyHistory: [closed],
+    };
+    let publish: (() => void) | undefined;
+    const subscription = jest
+      .spyOn(DeferredProjection, "subscribeProjection")
+      .mockImplementation((listener) => {
+        publish = listener;
+        return jest.fn();
+      });
+    const ready = jest
+      .spyOn(DeferredProjection, "projectionReady")
+      .mockReturnValue(true);
+    const request = jest
+      .spyOn(DeferredProjection, "requestProjection")
+      .mockImplementation(() => {});
+    const projection = jest
+      .spyOn(DeferredProjection, "readProjection")
+      .mockReturnValue(tutorialProjection);
+    try {
+      loadSimData(tutorialGame.location);
+      const view = renderInsights(4, tutorialGame);
+      ready.mockReturnValue(false);
+      view.rerender(
+        <Insights
+          game={game}
+          selectedFacilityId={null}
+          facilityDragActive={false}
+        />,
+      );
+      const table = screen.getByRole("table", {
+        name: "Monthly profit comparison",
+      });
+      const current = within(table).getByRole("row", {
+        name: /^Current forecast/,
+      });
+      const past = within(table).getByRole("row", { name: /^Last closed/ });
+      expect(
+        within(current)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent),
+      ).toEqual(["—", "—", "—"]);
+      expect(within(past).getAllByRole("cell")[0]).not.toHaveTextContent("—");
+
+      projection.mockReturnValue({
+        ...tutorialProjection,
+        financeProjected: [
+          { ...fresh, year: game.date.year, month: game.date.monthNumber },
+        ],
+      });
+      ready.mockReturnValue(true);
+      act(() => publish?.());
+      expect(within(current).getAllByRole("cell")[0]).not.toHaveTextContent(
+        "—",
+      );
+    } finally {
+      projection.mockRestore();
+      ready.mockRestore();
+      request.mockRestore();
+      subscription.mockRestore();
     }
   });
 

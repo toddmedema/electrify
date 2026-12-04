@@ -47,16 +47,22 @@ export const tutorialActionsForGame = createSelector(
 export const selectTutorialActions = (state: AppStateType) =>
   tutorialActionsForGame(state.game);
 
+/** The step displayed in the tutorial HUD, including when reviewing an earlier step. */
+export function selectPresentedTutorialStep(state: AppStateType) {
+  const { game, ui } = state;
+  const stepIndex = ui.tutorialReview?.step ?? game.tutorialStep;
+  return getScenario(game.scenarioId, game.customScenario)?.tutorialSteps?.[
+    stepIndex
+  ];
+}
+
 /** The game chrome the current tutorial step keeps out of the way; empty outside a walkthrough. */
 export function selectTutorialHiddenUi(
   state: AppStateType,
 ): TutorialUiIdType[] {
-  const steps = getScenario(
-    state.game.scenarioId,
-    state.game.customScenario,
-  )?.tutorialSteps;
-  const stepIndex = state.ui.tutorialReview?.step ?? state.game.tutorialStep;
-  return (state.game.inGame && steps?.[stepIndex]?.hideUi) || NOTHING_HIDDEN;
+  return state.game.inGame
+    ? (selectPresentedTutorialStep(state)?.hideUi ?? NOTHING_HIDDEN)
+    : NOTHING_HIDDEN;
 }
 
 export const reviewTutorialStep =
@@ -76,7 +82,6 @@ export const reviewTutorialStep =
     const resuming = step === liveStep;
     if (!resuming) {
       dispatch(uiDelta({ tutorialReview: { step, returnCard, returnSpeed } }));
-      if (game.speed !== "PAUSED") dispatch(setSpeed("PAUSED"));
     }
     const destination = resuming
       ? returnCard
@@ -91,6 +96,10 @@ export const reviewTutorialStep =
           replaceCurrentCard: true,
         }),
       );
+    }
+    // Leaving a blocking card may restore the clock as part of navigation.
+    if (!resuming && getState().game.speed !== "PAUSED") {
+      dispatch(setSpeed("PAUSED"));
     }
     const assetId = steps[step].reviewFacilityAssetId;
     if (assetId) {

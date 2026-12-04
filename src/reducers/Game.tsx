@@ -1,3 +1,4 @@
+import { nextFacilityId } from "../helpers/FacilityIds";
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
@@ -8574,11 +8575,7 @@ function buildFacilityHelper(
       lifetimeRevenue: 0,
       lifetimeExpenses: 0,
       lifetimeStarts: newGame ? startingFacilityStarts(g, initialAgeYears) : 0,
-      id:
-        state.facilities.reduce(
-          (max: number, f: FacilityOperatingType) => (max > f.id ? max : f.id),
-          0,
-        ) + 1,
+      id: nextFacilityId(state),
       currentW: newGame && g.peakWh === undefined ? g.peakW : 0,
       committed:
         g.minimumStableOutput !== undefined && g.peakWh === undefined

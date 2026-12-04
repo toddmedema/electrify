@@ -4,7 +4,7 @@
     "name": "First Spark",
     "description": "Complete Mission 1: Electricity, including its final challenge.",
     "source": "public/images/solar.svg",
-    "sourceSha256": "dfae975a623f1ae15e987f2d29879bd0613b72f6732174ebbb0b7714db110605",
+    "sourceSha256": "5769184b76280740b4601f77de9388c168ab52cd81ae58f317d46ac124e131aa",
     "achieved": "uploads/FIRST_SPARK_ACHIEVED.png",
     "unachieved": "uploads/FIRST_SPARK_UNACHIEVED.png"
   },
@@ -94,7 +94,7 @@
     "name": "Here Comes the Sun",
     "description": "Successfully finish with solar supplying at least half of customer energy in the final reliable year.",
     "source": "public/images/solar.svg",
-    "sourceSha256": "dfae975a623f1ae15e987f2d29879bd0613b72f6732174ebbb0b7714db110605",
+    "sourceSha256": "5769184b76280740b4601f77de9388c168ab52cd81ae58f317d46ac124e131aa",
     "achieved": "uploads/HERE_COMES_THE_SUN_ACHIEVED.png",
     "unachieved": "uploads/HERE_COMES_THE_SUN_UNACHIEVED.png"
   },

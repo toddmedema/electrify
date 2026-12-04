@@ -28,8 +28,6 @@ import OperationsPriorities from "./OperationsPriorities";
 import EventCard from "../base/EventCard";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
-import { getTutorialStep } from "../../data/Scenarios";
-import { forecastingOpeningEvent } from "../../data/TutorialConstruction";
 
 /**
  * What has happened to the company, in the order it happened.
@@ -99,6 +97,7 @@ export interface StateProps {
   evidenceRequest?: import("../../Types").EvidenceRequestType;
   facilityDragActive?: boolean;
   events: GameEventType[];
+  tutorialOpening?: GameEventType;
   upcoming?: UpcomingStoryEventType[];
   ongoing?: UpcomingStoryEventType[];
 }
@@ -213,10 +212,7 @@ export default function EventLog(props: Props): React.JSX.Element {
     : activeFilters.length
       ? activeFilters.map((filter) => filter.label).join(", ")
       : "No event types selected";
-  const tutorialOpening =
-    props.game && getTutorialStep(props.game)?.phase === "FORECASTING_OPENING"
-      ? forecastingOpeningEvent(props.game)
-      : undefined;
+  const { tutorialOpening } = props;
   const visibleEvents = React.useMemo(() => {
     const filtered = events.filter(
       (event) =>

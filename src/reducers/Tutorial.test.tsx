@@ -14,7 +14,7 @@ import {
   getScenario,
   TUTORIALS,
 } from "../data/Scenarios";
-import cardReducer from "./Card";
+import cardReducer, { navigate } from "./Card";
 import gameReducer from "./Game";
 import settingsReducer from "./Settings";
 import {
@@ -26,7 +26,7 @@ import {
   tutorialGateMiddleware,
 } from "./Tutorial";
 import uiReducer from "./UI";
-import { tutorialInspectedMapFacility } from "./GameActions";
+import { quit, tutorialInspectedMapFacility } from "./GameActions";
 import { createGame } from "../testing/Simulator";
 import userReducer from "./User";
 
@@ -180,6 +180,41 @@ describe("tutorialGateMiddleware", () => {
     expect(store.getState().card.name).toBe("FACILITIES");
     expect(store.getState().game).toEqual(activeRun);
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("keeps review paused when leaving a Build card restores the running clock", () => {
+    gameReducer(undefined, quit());
+    const state = initialState(
+      [informational(), { ...informational(), card: "BUILD_GENERATORS" }],
+      { tutorialStep: 1, speed: "FAST" },
+    );
+    state.game.inGame = true;
+    const store = configureStore({
+      reducer: (current = state, action: UnknownAction) => ({
+        ...current,
+        game: gameReducer(current.game, action),
+        card: cardReducer(current.card, action),
+        ui: uiReducer(current.ui, action),
+      }),
+      middleware: (defaults) =>
+        defaults({ serializableCheck: false }).concat(tutorialGateMiddleware),
+    });
+    const frame = jest
+      .spyOn(window, "requestAnimationFrame")
+      .mockReturnValue(1);
+    try {
+      store.dispatch(navigate("BUILD_GENERATORS"));
+      expect(store.getState().game.speed).toBe("PAUSED");
+      store.dispatch(reviewTutorialStep(0));
+      expect(store.getState().card.name).toBe("FACILITIES");
+      expect(store.getState().game.speed).toBe("PAUSED");
+      store.dispatch(reviewTutorialStep(1));
+      expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+      expect(store.getState().game.speed).toBe("PAUSED");
+    } finally {
+      store.dispatch(quit());
+      frame.mockRestore();
+    }
   });
 
   it("returns from review to the live action gate and its panel", () => {

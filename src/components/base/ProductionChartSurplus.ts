@@ -122,6 +122,7 @@ export function productionChartSurplus(
   let clip: Path2D;
   let labels: SurplusLabel[] = [];
   let marker: SurplusPoint | undefined;
+  let markerGap: [top: number, bottom: number] | undefined;
   const prepare = (u: uPlot) => {
     const { left, top, width, height } = u.bbox;
     const geometry = `${left},${top},${width},${height}:${u.scales.x.min},${u.scales.x.max},${u.scales.y.min},${u.scales.y.max}:${uPlot.pxRatio}`;
@@ -170,6 +171,7 @@ export function productionChartSurplus(
         x + metrics.width / 2 <= left + width - 4 * ratio,
     );
     marker = undefined;
+    markerGap = undefined;
     if (highlight) {
       for (const point of visible) {
         if (
@@ -180,6 +182,18 @@ export function productionChartSurplus(
         ) {
           marker = point;
         }
+      }
+    }
+    if (marker) {
+      const markerX = marker.x;
+      const label = labels.find(
+        ({ x }) => Math.abs(x - markerX) <= metrics.width / 2 + 2 * ratio,
+      );
+      if (label) {
+        const half = textHeight / 2 + 2 * ratio;
+        const top = Math.max(marker.supplyY, label.y - half);
+        const bottom = Math.min(marker.loadY, label.y + half);
+        if (bottom > top) markerGap = [top, bottom];
       }
     }
     u.ctx.restore();
@@ -209,6 +223,11 @@ export function productionChartSurplus(
             u.ctx.beginPath();
             u.ctx.moveTo(x + cap, supplyY);
             u.ctx.lineTo(x, supplyY);
+            // Leave room for the text even when this is the only interior sample.
+            if (markerGap) {
+              u.ctx.lineTo(x, markerGap[0]);
+              u.ctx.moveTo(x, markerGap[1]);
+            }
             u.ctx.lineTo(x, loadY);
             u.ctx.lineTo(x + cap, loadY);
             u.ctx.stroke();
