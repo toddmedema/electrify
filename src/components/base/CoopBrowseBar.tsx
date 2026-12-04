@@ -2,13 +2,7 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
-import {
-  Button,
-  IconButton,
-  Tooltip,
-  Typography,
-  useMediaQuery,
-} from "@mui/material";
+import { Button, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import AppIcon from "./AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
@@ -318,27 +312,19 @@ export function CoopSavesButton({
   const narrow = useMediaQuery("(max-width: 599px)");
   if (!coop || coop.role !== "host" || !coop.hasSaves || coop.starting)
     return null;
-  if (narrow)
-    return (
-      <Tooltip title="Load multiplayer save" placement="bottom">
-        <IconButton
-          className="coopSavesTrailing"
-          aria-label="Load multiplayer save"
-          color="primary"
-          onClick={() => coopControls()?.openSaves()}
-        >
-          <AppIcon glyph={FolderOpenIcon} />
-        </IconButton>
-      </Tooltip>
-    );
+  const label = "Load multiplayer save";
   return (
-    <Button
-      className="coopSavesTrailing"
-      startIcon={<AppIcon glyph={FolderOpenIcon} />}
-      onClick={() => coopControls()?.openSaves()}
-    >
-      Load multiplayer save
-    </Button>
+    <Tooltip title={narrow ? label : ""} placement="bottom">
+      <Button
+        className="coopSavesTrailing"
+        data-compact={narrow || undefined}
+        aria-label={label}
+        startIcon={<AppIcon glyph={FolderOpenIcon} />}
+        onClick={() => coopControls()?.openSaves()}
+      >
+        {narrow ? null : label}
+      </Button>
+    </Tooltip>
   );
 }
 

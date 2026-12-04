@@ -11,6 +11,8 @@ import useDockLabels from "./useDockLabels";
 import { useControllerInput } from "../../desktop/InputPresentation";
 import { selectTutorialActions } from "../../reducers/Tutorial";
 
+const pendingConnectionLabel = "A connection to review";
+
 export function gameToolForCard(card: CardNameType): GameTool | undefined {
   return card.startsWith("BUILD_")
     ? "BUILD_GENERATORS"
@@ -122,6 +124,7 @@ export default function Navigation({
   const controllerInput = useControllerInput();
   const { unreadEvents, emergency } = useEventStatus(showEventStatus);
   const pendingConnection = usePendingConnection();
+  const pendingConnectionId = React.useId();
   // Tutorials have no term goal or score to show; their own HUD carries the objective
   const hasScenarioDetails = useAppSelector(
     (state) =>
@@ -146,17 +149,24 @@ export default function Navigation({
       aria-label="Game actions"
       {...dockLabels}
     >
+      <span id={pendingConnectionId} className="srOnly" role="status">
+        {pendingConnection ? pendingConnectionLabel : null}
+      </span>
       {tools.map((tool) => {
         const open = openTools.includes(tool.id);
+        const label =
+          fromTouch || controllerInput
+            ? tool.label
+            : `${tool.label} (${tool.keys.join(", ")})`;
         const connectionToReview =
           tool.id === "AGREEMENTS" && pendingConnection;
         return (
           <Tooltip
             key={tool.id}
             title={
-              fromTouch || controllerInput
-                ? tool.label
-                : `${tool.label} (${tool.keys.join(", ")})`
+              connectionToReview
+                ? `${label} · ${pendingConnectionLabel}`
+                : label
             }
             placement="top"
             open={labelId === tool.triggerId}
@@ -181,7 +191,7 @@ export default function Navigation({
                       .filter(Boolean)
                       .join(" ") || undefined
                   : connectionToReview
-                    ? "agreementsPending"
+                    ? pendingConnectionId
                     : undefined
               }
               aria-controls={open ? `tool-${tool.id}` : undefined}
@@ -195,7 +205,9 @@ export default function Navigation({
                 className={
                   tool.id === "EVENTS" && emergency
                     ? "gameDockEmergency"
-                    : undefined
+                    : connectionToReview
+                      ? "gameDockConnection"
+                      : undefined
                 }
                 color="primary"
                 variant={tool.id === "EVENTS" && emergency ? "standard" : "dot"}
@@ -229,11 +241,6 @@ export default function Navigation({
               {tool.id === "EVENTS" && unreadEvents && (
                 <span className="srOnly" id="eventsUnread">
                   Unread events
-                </span>
-              )}
-              {connectionToReview && (
-                <span className="srOnly" id="agreementsPending">
-                  A connection to review
                 </span>
               )}
             </Button>

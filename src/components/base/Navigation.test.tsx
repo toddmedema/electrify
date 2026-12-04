@@ -278,6 +278,8 @@ describe("Navigation", () => {
     store.dispatch(delta({ multiplayer: { seat: "0", peers: [peer()] } }));
     renderNavigation();
     const trade = screen.getByRole("button", { name: "Trade" });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     expect(trade).not.toHaveAccessibleDescription();
     // eslint-disable-next-line testing-library/no-node-access -- the MUI dot badge has no role, text, or testid.
     const badge = () => trade.querySelector(".MuiBadge-badge");
@@ -293,6 +295,7 @@ describe("Navigation", () => {
         }),
       );
     });
+    expect(status).toHaveTextContent("A connection to review");
     expect(trade).toHaveAccessibleDescription("A connection to review");
     expect(badge()).not.toHaveClass("MuiBadge-invisible");
 
@@ -312,6 +315,7 @@ describe("Navigation", () => {
         }),
       );
     });
+    expect(status).toBeEmptyDOMElement();
     expect(trade).not.toHaveAccessibleDescription();
     expect(badge()).toHaveClass("MuiBadge-invisible");
   });
