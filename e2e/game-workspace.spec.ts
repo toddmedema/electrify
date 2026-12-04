@@ -152,13 +152,11 @@ for (const floating of [false, true]) {
       ["Storage", "Pumped Hydro"],
       ["Interties", "Pacific Northwest intertie"],
     ]) {
-      const before = await (
-        await openFleet(page)
-      )
-        .locator(".facilityRow, .transmissionLine")
-        .count();
-      await page.getByRole("button", { name: "Close Fleet" }).click();
+      const fleet = await openFleet(page);
+      const rows = fleet.locator(".facilityRow, .transmissionLine");
+      const before = await rows.count();
       const build = await openBuild(page);
+      if (floating) await expect(fleet).toBeVisible();
       await build.getByRole("tab", { name: category, exact: true }).click();
       const intertie = category === "Interties";
       await build
@@ -180,10 +178,8 @@ for (const floating of [false, true]) {
         .click();
       await expect(project).toHaveCount(0);
       await expect(build).toHaveCount(0);
-      const fleet = await openFleet(page);
-      await expect(
-        fleet.locator(".facilityRow, .transmissionLine"),
-      ).toHaveCount(before + 1);
+      await expect(fleet).toBeVisible();
+      await expect(rows).toHaveCount(before + 1);
       await page.getByRole("button", { name: "Close Fleet" }).click();
     }
   });
@@ -409,7 +405,7 @@ test("opening Fleet focuses its heading and inspecting a facility keeps keyboard
   await expect(inspect).toBeFocused();
 });
 
-test("Build and Programs restore selections and scrolling without reopening hidden tools", async ({
+test("Build and Programs restore selections and scrolling across compact tools", async ({
   page,
 }) => {
   // One tool at a time: switching tools hides the other instead of opening beside it.
@@ -452,7 +448,7 @@ test("Build and Programs restore selections and scrolling without reopening hidd
   await size.press("ArrowRight");
   const tier = await size.inputValue();
   await page.locator("#buildNav").click();
-  await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Insights" })).toBeVisible();
   const closedColor = await page
     .locator("#buildNav")
     .evaluate((element) => getComputedStyle(element).color);
@@ -1119,7 +1115,11 @@ test("Programs owns pricing and Build keeps purchase dialogs above its sheet", a
   await page.locator(".button-buildFacility").click();
   const build = page.getByRole("region", { name: "Build", exact: true });
   await expect(build).toBeVisible();
-  await expect(programs).toHaveCount(0);
+  if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
+    await expect(programs).toBeVisible();
+  } else {
+    await expect(programs).toBeHidden();
+  }
   const storageTab = page.getByRole("tab", { name: "Storage", exact: true });
   await storageTab.click();
   await expect(storageTab).toBeFocused();
@@ -1131,6 +1131,7 @@ test("Programs owns pricing and Build keeps purchase dialogs above its sheet", a
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(build).toHaveCount(0);
+  await expect(programs).toBeVisible();
   await openBuild(page);
   await page.getByRole("button", { name: "Close Build", exact: true }).click();
   await expect(build).toHaveCount(0);

@@ -286,6 +286,35 @@ it.each([360, SIDE_TOOL_MIN_WIDTH - 1])(
   },
 );
 
+it.each([390, 1280])(
+  "keeps the open tools through Build at %ipx",
+  async (width) => {
+    const app = setup(width, {}, true);
+    await app.user.click(app.action("Fleet"));
+    const fleet = screen.getByRole("region", { name: "Fleet" });
+    const notes = within(fleet).getByRole("textbox", {
+      name: "Facility notes",
+    });
+    fireEvent.change(notes, { target: { value: "Inspect this plant" } });
+    if (width === 1280) await app.user.click(app.action("Insights"));
+    const visibleTools = () =>
+      screen.queryAllByRole("region", { name: /^(Fleet|Insights)$/ });
+    const openTools = visibleTools();
+
+    await app.user.click(app.action("Build"));
+    const build = await screen.findByRole("region", { name: "Build" });
+    expect(fleet).toBeInTheDocument();
+    expect(visibleTools()).toEqual(width === 1280 ? openTools : []);
+
+    await app.user.click(
+      within(build).getByRole("button", { name: "Finish purchase" }),
+    );
+    expect(build).not.toBeInTheDocument();
+    expect(visibleTools()).toEqual(openTools);
+    expect(notes).toHaveValue("Inspect this plant");
+  },
+);
+
 it("keeps desktop map tools open and only closes the selected window", async () => {
   const app = setup(1280, {}, true);
   const map = screen.getByTestId("base-view");

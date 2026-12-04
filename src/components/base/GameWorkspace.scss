@@ -401,6 +401,10 @@ html:has(
     height: auto;
     display: flex;
     z-index: 5;
+
+    &[hidden] {
+      display: none;
+    }
   }
   // Floating windows need the tray dimensions on their first render.
   &:not([data-map-windows="true"])
