@@ -5,7 +5,11 @@ import {
   projectReview,
   withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
-import { expandFacility, cancelFacilityExpansion } from "./GameActions";
+import {
+  expandFacility,
+  cancelFacilityExpansion,
+  tutorialCampaignRestart,
+} from "./GameActions";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -4492,17 +4496,22 @@ export function tutorialCompleteDialog({
   title,
   message,
   nextTutorial,
+  campaign,
 }: {
   title: string;
   message?: string;
   nextTutorial?: ScenarioType;
+  campaign?: {
+    handoff?: string;
+    exit: () => void;
+    next?: () => void;
+  };
 }) {
   // The sequence position already lives in the mission name ("Mission 2: Generators"); fold the
   // total into it so the handoff says where the player is without a separate progress line.
-  const nextName = nextTutorial?.name.replace(
-    /^(Mission \d+):/,
-    `$1 of ${TUTORIALS.length}:`,
-  );
+  const nextName = nextTutorial?.name
+    .replace(/^(Mission \d+):/, `$1 of ${TUTORIALS.length}:`)
+    .replace(/^Mission /, campaign ? "Chapter " : "Mission ");
   return dialogOpen({
     title: `🎉 ${title}`,
     message: (
@@ -4512,6 +4521,7 @@ export function tutorialCompleteDialog({
           <div className="tutorialNextPreview">
             <strong>Up next: {nextName}</strong>
             <span>{nextTutorial.summary}</span>
+            {campaign?.handoff && <span>{campaign.handoff}</span>}
           </div>
         )}
       </div>
@@ -4523,11 +4533,17 @@ export function tutorialCompleteDialog({
     tertiaryLabel: "Keep playing",
     tertiaryAction: () => getStore().dispatch(dialogClose()),
     secondaryLabel: "Main menu",
-    secondaryAction: () => getStore().dispatch(quit()),
-    actionLabel: nextTutorial ? "Next tutorial" : undefined,
-    action: nextTutorial
-      ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+    secondaryAction: campaign?.exit ?? (() => getStore().dispatch(quit())),
+    actionLabel: nextTutorial
+      ? campaign
+        ? "Next chapter"
+        : "Next tutorial"
       : undefined,
+    action: campaign
+      ? campaign.next
+      : nextTutorial
+        ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+        : undefined,
   });
 }
 
@@ -5234,6 +5250,7 @@ export function* tickStatePhases(
         // Tutorials are intentionally unscored even when completed, so retain their guided
         // failure dialog rather than putting one tutorial attempt on the global leaderboard.
         if (isTutorial) {
+          const campaign = state.tutorialCampaign;
           getGameEffects().logEvent("scenario_end", {
             id: scenarioId,
             type: failure.outcome === "fired" ? "blackouts" : "bankrupt",
@@ -5248,7 +5265,11 @@ export function* tickStatePhases(
                 notCancellable: true,
                 actionLabel: "Try again",
                 action: () =>
-                  getStore().dispatch(quit({ toScenarioList: true })),
+                  getStore().dispatch(
+                    campaign
+                      ? tutorialCampaignRestart()
+                      : quit({ toScenarioList: true }),
+                  ),
               }),
             );
           }, 1);

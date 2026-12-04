@@ -555,12 +555,14 @@ export default function TerritoryHexMap({
     : undefined;
   const legacyTermStart =
     (game.campaign?.termStartMonth ?? 0) * MINUTES_PER_MONTH;
-  // One company and scene across terms. Keep the renderer mounted during the handover.
-  const sceneRunKey = `${runId}:${game.seed}:${legacyGeneration === undefined ? game.scenarioId : game.startingYear}`;
+  // A compatible tutorial chapter keeps the same run and camera. Isolated exercises load a
+  // new run, so their authored opening still gets its own framing.
+  const sceneId = game.tutorialCampaign ? "tutorial-campaign" : game.scenarioId;
+  const sceneRunKey = `${runId}:${game.seed}:${legacyGeneration === undefined ? sceneId : game.startingYear}`;
   const framedRun = React.useRef<{
     runId?: number;
     seed: number;
-    scenarioId: number;
+    sceneId: number | string;
     legacyGeneration?: number;
   }>();
   React.useLayoutEffect(() => {
@@ -569,13 +571,13 @@ export default function TerritoryHexMap({
     if (
       !size.width ||
       !size.height ||
-      (sameRun && previous?.scenarioId === game.scenarioId)
+      (sameRun && previous?.sceneId === sceneId)
     )
       return;
     framedRun.current = {
       runId,
       seed: game.seed,
-      scenarioId: game.scenarioId,
+      sceneId,
       legacyGeneration,
     };
     const legacy = legacyGeneration ?? 0;
@@ -634,7 +636,7 @@ export default function TerritoryHexMap({
   }, [
     runId,
     game.seed,
-    game.scenarioId,
+    sceneId,
     legacyGeneration,
     legacyTermStart,
     homeTile,

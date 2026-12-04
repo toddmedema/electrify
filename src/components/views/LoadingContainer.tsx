@@ -179,11 +179,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         if (!(await completeSaveLoading(request))) return;
         dispatch(loaded());
 
-        // Tutorials are never autosaved, so a resumed game shouldn't restart a walkthrough
-        if (scenario.tutorialSteps && !resumed) {
-          // A capstone retry comes through the same clean scenario-start path with its authored
-          // step already selected. Preserve it; a normal tutorial still arrives with -1 and
-          // starts at the first objective after the card transition has mounted its controls.
+        if (scenario.tutorialSteps && (!resumed || game.tutorialCampaign)) {
+          // Restore a saved chapter or capstone retry after the destination mounts.
+          // A fresh walkthrough arrives with -1 and starts at the first objective.
           setTimeout(() => {
             if (isCurrentLoadingGeneration(request))
               dispatch(restoreLoadedTutorial(game, scenario.tutorialSteps!));

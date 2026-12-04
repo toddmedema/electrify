@@ -1773,6 +1773,8 @@ export interface GameType {
   interestRate: number;
   creditPremium: number;
   tutorialStep: number;
+  /** This walkthrough belongs to the resumable tutorial campaign. */
+  tutorialCampaign?: true;
   tutorialIntertieStress?: {
     active: boolean;
     startsMinute: number;

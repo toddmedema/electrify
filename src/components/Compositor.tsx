@@ -326,6 +326,7 @@ export interface StateProps {
   transition: TransitionClassType;
   scenarioId: number;
   tutorialStep: number;
+  tutorialChapter?: string;
   tutorialSteps?: TutorialStepType[];
 }
 
@@ -623,6 +624,7 @@ export default class Compositor extends React.Component<Props, {}> {
   public shouldComponentUpdate(nextProps: Props) {
     if (
       this.props.tutorialStep !== nextProps.tutorialStep ||
+      this.props.tutorialChapter !== nextProps.tutorialChapter ||
       this.props.settings !== nextProps.settings
     ) {
       return true;
@@ -670,7 +672,9 @@ export default class Compositor extends React.Component<Props, {}> {
     const transitionNodeRef = this.nodeRefFor(transitionKey);
     // Chrome the step hides is dropped by app.scss rules on this attribute, so no pane or bar
     // needs to know about tutorials to step aside
-    const hiddenUi = shownTutorialStep?.hideUi;
+    const hiddenUi = this.props.tutorialChapter
+      ? shownTutorialStep?.hideUi?.filter((part) => part !== "menu")
+      : shownTutorialStep?.hideUi;
     const menuLayout = !isGameCard(this.props.card.name);
     const singlePanel = menuLayout;
 
@@ -747,6 +751,7 @@ export default class Compositor extends React.Component<Props, {}> {
               settings={this.props.settings}
               step={shownTutorialStep}
               stepIndex={shownStepIndex}
+              chapter={this.props.tutorialChapter}
               totalSteps={tutorialSteps.length}
               canGoBack={shownStepIndex > 0}
               reviewNextLabel={

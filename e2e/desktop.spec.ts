@@ -1,4 +1,7 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  readTutorialSupplyChart,
+  selectTutorialLesson,
+} from "./tutorial-fixture";
 import { expect, test, ElectronApplication, Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -381,7 +384,7 @@ test("a fresh offline install launches fullscreen with every bundled file and a 
 
 test("the first offline walkthrough leads to a mission that saves, resumes after relaunch, and quits from the game", async () => {
   let page = desktop.page;
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await expect(
     page.getByText("Start the clock", { exact: true }),

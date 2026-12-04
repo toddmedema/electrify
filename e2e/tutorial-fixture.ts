@@ -15,6 +15,25 @@ export function tutorialJournal(tutorials: number[]) {
   };
 }
 
+export async function selectTutorialLesson(page: Page, id: number) {
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Choose a game" }),
+  ).toBeVisible();
+  const spotlight = page.getByTestId(`tutorial-spotlight-${id}`);
+  if (await spotlight.isVisible()) {
+    await spotlight.getByRole("button").click();
+  } else {
+    await page
+      .getByRole("button", {
+        name: `View all ${TUTORIALS.length}`,
+        exact: true,
+      })
+      .click();
+    await page.getByTestId(`mission-row-${id}`).getByRole("button").click();
+  }
+}
+
 export async function startTutorialMission(
   page: Page,
   id: number,
@@ -30,7 +49,7 @@ export async function startTutorialMission(
     { journal: tutorialJournal(ids.slice(0, ids.indexOf(id))), theme },
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, id);
   await expect(page.locator(".tutorialHud")).toBeVisible();
 }
 

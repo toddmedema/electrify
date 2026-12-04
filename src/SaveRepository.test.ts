@@ -79,6 +79,20 @@ describe("SaveRepository", () => {
     });
   }
 
+  it("holds a tutorial checkpoint separately from regular saves and refuses a stale tab", async () => {
+    const state = { current: { step: 2 }, opening: { step: 0 } };
+    await expect(repository.readTutorialCampaign()).resolves.toBeUndefined();
+    await expect(repository.writeTutorialCampaign(0, state)).resolves.toBe(1);
+    await expect(
+      other.writeTutorialCampaign(0, { ...state, current: { step: 1 } }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(other.readTutorialCampaign()).resolves.toEqual({
+      ...state,
+      revision: 1,
+    });
+    await expect(repository.list()).resolves.toEqual([]);
+  });
+
   it("continues one campaign save across a native generation ID without accepting another company's evidence", async () => {
     const closed = closingCompany();
     await repository.create({

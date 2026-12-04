@@ -14,8 +14,18 @@ import {
   isGatedStep,
 } from "../Types";
 import { navigate } from "./Card";
+import { tutorialCampaignRestart } from "./GameActions";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
 import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
+import {
+  carriesTutorialGrid,
+  continueTutorialCampaign,
+  isActiveTutorialCampaign,
+  leaveTutorialCampaign,
+  resetTutorialCampaignExercise,
+  restartTutorialChapter,
+  TUTORIAL_PRACTICE_STEP,
+} from "../TutorialCampaign";
 
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
@@ -26,7 +36,8 @@ export const tutorialActionsForGame = createSelector(
     (game: GameType) => game.tutorialStep,
   ],
   (scenario, stepIndex): TutorialActionType[] | undefined => {
-    if (!scenario?.tutorialSteps) return undefined;
+    if (!scenario?.tutorialSteps || stepIndex === TUTORIAL_PRACTICE_STEP)
+      return undefined;
     const previous = TUTORIALS.slice(
       0,
       Math.max(
@@ -74,7 +85,14 @@ export const reviewTutorialStep =
       game.scenarioId,
       game.customScenario,
     )?.tutorialSteps;
-    if (!steps?.[liveStep] || step < 0 || step > liveStep) return;
+    if (
+      !steps ||
+      liveStep < 0 ||
+      liveStep > steps.length ||
+      step < 0 ||
+      step > liveStep
+    )
+      return;
 
     const review = ui.tutorialReview;
     const returnCard = review?.returnCard ?? card.name;
@@ -133,6 +151,7 @@ export function restartTutorialAtStep(
   scenarioId: number,
   tutorialStep: number,
 ): void {
+  if (resetTutorialCampaignExercise(dispatch, scenarioId, tutorialStep)) return;
   dispatch(quit());
   dispatch(start(scenarioId));
   dispatch(delta({ tutorialStep }));
@@ -206,13 +225,32 @@ export function changeTutorialStep(
   recordScenarioPlayed(scenarioId);
   const scenario = getScenario(scenarioId);
   dispatch({ type: "game/completeTutorial" });
+  const campaign = isActiveTutorialCampaign();
+  const nextTutorial = getNextTutorial(scenarioId);
   const completion = tutorialCompleteDialog({
-    title: scenario?.endTitle || "Tutorial complete!",
+    title: campaign
+      ? nextTutorial
+        ? "Chapter complete!"
+        : "Tutorial campaign complete!"
+      : scenario?.endTitle || "Tutorial complete!",
     message:
       leaving?.capstone?.successMessage ||
       scenario?.endMessage ||
       "Walkthrough complete.",
-    nextTutorial: getNextTutorial(scenarioId),
+    nextTutorial,
+    campaign: campaign
+      ? {
+          handoff: nextTutorial
+            ? carriesTutorialGrid(scenarioId, nextTutorial.id)
+              ? "Continue with the same grid, fleet, and balance."
+              : "The next chapter uses its own practice grid. This chapter is saved."
+            : undefined,
+          exit: () => leaveTutorialCampaign(dispatch),
+          next: nextTutorial
+            ? () => continueTutorialCampaign(dispatch, nextTutorial.id)
+            : undefined,
+        }
+      : undefined,
   });
   dispatch(dialogOpen({ ...completion.payload, allTutorialsCompleted }));
 }
@@ -246,6 +284,10 @@ let advancing = false;
 // never see action types, which advanceOnAction needs.
 export const tutorialGateMiddleware: Middleware =
   (api) => (next) => (action) => {
+    if (tutorialCampaignRestart.match(action)) {
+      restartTutorialChapter(api.dispatch as AppDispatch);
+      return action;
+    }
     if (
       setSpeed.match(action) &&
       action.payload !== "PAUSED" &&
@@ -319,7 +361,11 @@ export const tutorialGateMiddleware: Middleware =
               open: true,
               notCancellable: true,
               secondaryLabel: "Exit tutorial",
-              secondaryAction: () => (api.dispatch as AppDispatch)(quit()),
+              secondaryAction: () => {
+                const dispatch = api.dispatch as AppDispatch;
+                if (isActiveTutorialCampaign()) leaveTutorialCampaign(dispatch);
+                else dispatch(quit());
+              },
               actionLabel: "Retry final challenge",
               action: () =>
                 restartTutorialAtStep(

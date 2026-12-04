@@ -24,6 +24,19 @@ export { SaveRepositoryError } from "./SaveModel";
 export const SAVE_DATABASE_NAME = "electrify-saves";
 export const SAVE_DATABASE_VERSION = 2;
 export const SAVE_LEASE_MS = 30_000;
+const TUTORIAL_CAMPAIGN_KEY = "tutorial-campaign";
+
+export interface StoredTutorialCampaign {
+  revision: number;
+  current: unknown;
+  opening: unknown;
+  teachingGrid?: unknown;
+}
+
+type TutorialCampaignEntry = {
+  key: typeof TUTORIAL_CAMPAIGN_KEY;
+  value: StoredTutorialCampaign;
+};
 
 interface SessionRecord {
   saveId: string;
@@ -507,6 +520,43 @@ export class SaveRepository {
       tx.objectStore("sessions").clear();
       done(undefined);
     });
+  }
+
+  readTutorialCampaign(): Promise<StoredTutorialCampaign | undefined> {
+    return this.transaction(["sync"], "readonly", (tx, done, request) =>
+      request(
+        tx.objectStore("sync").get(TUTORIAL_CAMPAIGN_KEY),
+        (entry: TutorialCampaignEntry | undefined) => done(entry?.value),
+      ),
+    );
+  }
+
+  async writeTutorialCampaign(
+    revision: number,
+    checkpoint: Omit<StoredTutorialCampaign, "revision">,
+  ): Promise<number> {
+    const next = await this.transaction<number>(
+      ["sync"],
+      "readwrite",
+      (tx, done, request) => {
+        const sync = tx.objectStore("sync");
+        request(
+          sync.get(TUTORIAL_CAMPAIGN_KEY),
+          (entry: TutorialCampaignEntry | undefined) => {
+            if ((entry?.value?.revision ?? 0) !== revision)
+              throw new SaveRepositoryError(
+                "conflict",
+                "Tutorial progress changed in another window. Reopen Tutorials to load it.",
+              );
+            const value = { ...checkpoint, revision: revision + 1 };
+            sync.put({ key: TUTORIAL_CAMPAIGN_KEY, value });
+            done(value.revision);
+          },
+        );
+      },
+    );
+    this.changed();
+    return next;
   }
 
   private summary(

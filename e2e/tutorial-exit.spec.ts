@@ -1,13 +1,14 @@
 import {
   completeTutorialSolarDemonstration,
   readTutorialSupplyChart,
+  selectTutorialLesson,
 } from "./tutorial-fixture";
 import { expect, Page, test } from "./fixtures";
 
 async function reachStartTimeStep(page: Page) {
   await page.addInitScript(() => window.localStorage.clear());
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await expect(
     page.getByText("Start the clock", { exact: true }),
@@ -40,7 +41,7 @@ test("Exit returns directly to the main menu and leaves the unfinished tutorial 
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".snackbarContent")).toBeHidden();
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await expect(
     page.getByText("Inspect the coal plant on the map", { exact: true }),
   ).toBeVisible();
@@ -68,7 +69,7 @@ for (const explicitlyExit of [false, true]) {
         .getByRole("menuitem", { name: "Main menu", exact: true })
         .click();
     }
-    await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+    await selectTutorialLesson(page, 0);
     await expect(
       page.getByText("Inspect the coal plant on the map", { exact: true }),
     ).toBeVisible();

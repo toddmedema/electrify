@@ -25,6 +25,7 @@ export interface StateProps {
   hasSavedGame: boolean;
   hasSavedGames: boolean;
   hasUnfinishedTutorials: boolean;
+  resumeTutorials?: boolean;
 }
 
 export interface DispatchProps {
@@ -200,7 +201,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
           )}
           {props.hasUnfinishedTutorials && (
             <Button size="large" color="primary" onClick={props.onTutorials}>
-              Tutorials
+              {props.resumeTutorials ? "Resume tutorials" : "Tutorials"}
             </Button>
           )}
           <Button

@@ -1,6 +1,7 @@
 import {
   completeTutorialSolarDemonstration,
   readTutorialSupplyChart,
+  selectTutorialLesson,
 } from "./tutorial-fixture";
 import { expect, test } from "./fixtures";
 
@@ -14,7 +15,7 @@ test("dismissing an achievement notification during loading leaves the next miss
   });
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await completeTutorialSolarDemonstration(page);

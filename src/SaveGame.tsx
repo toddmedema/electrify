@@ -807,6 +807,16 @@ export function parseSave(
     return null;
   const transmission = game.transmission;
   const scenario = getScenario(game.scenarioId, game.customScenario);
+  if (
+    game.tutorialCampaign !== undefined &&
+    (game.tutorialCampaign !== true ||
+      game.customScenario ||
+      !scenario?.tutorialSteps ||
+      !Number.isSafeInteger(game.tutorialStep) ||
+      game.tutorialStep! < 0 ||
+      game.tutorialStep! > scenario.tutorialSteps.length)
+  )
+    return null;
   if (!validSavedCustomScenario(game.customScenario)) return null;
   // The opening month is part of the scenario contract, not an editable extension of its term.
   if (

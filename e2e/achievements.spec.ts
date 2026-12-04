@@ -1,6 +1,7 @@
 import {
   completeTutorialSolarDemonstration,
   readTutorialSupplyChart,
+  selectTutorialLesson,
 } from "./tutorial-fixture";
 import path from "node:path";
 import catalog from "../src/achievements/AchievementCatalog.json";
@@ -175,7 +176,7 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   }, STORAGE_KEY);
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await completeTutorialSolarDemonstration(page);

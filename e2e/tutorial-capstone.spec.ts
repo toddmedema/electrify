@@ -1,6 +1,7 @@
 import {
   completeTutorialSolarDemonstration,
   readTutorialSupplyChart,
+  selectTutorialLesson,
 } from "./tutorial-fixture";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { reviewScreenshot } from "./review-screenshot";
@@ -45,7 +46,7 @@ async function completeMission(
     },
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
 
   await expect(
     page.getByRole("heading", {

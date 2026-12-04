@@ -7,12 +7,15 @@ import { TUTORIALS } from "../../data/Scenarios";
 import { achievementJournal } from "../../achievements/Journal";
 import { useAchievements } from "../../achievements/useAchievements";
 import { navigate } from "../../reducers/Card";
-import { startTutorial } from "../../reducers/Game";
+import {
+  hasTutorialCampaign,
+  openTutorialCampaign,
+} from "../../TutorialCampaign";
 import { change as changeSettings } from "../../reducers/Settings";
 import { feedbackOpen } from "../../reducers/UI";
 import { selectContinueSave } from "../../SaveModel";
 import { showMultiplayerLobby } from "../../multiplayer/Registry";
-import { resumeSavedGame, runSaveTransition } from "../../SaveSession";
+import { resumeSavedGame } from "../../SaveSession";
 import MainMenu, { DispatchProps, Props, StateProps } from "./MainMenu";
 import { loadSavedGames } from "./SavedGamesLoader";
 
@@ -74,8 +77,7 @@ export const mapDispatchToProps = (
       const tutorial = getNextTutorial(
         achievementJournal.getSnapshot().progress.tutorials,
       );
-      if (tutorial)
-        void runSaveTransition(() => startTutorial(dispatch, tutorial.id));
+      void openTutorialCampaign(dispatch, tutorial?.id ?? TUTORIALS[0].id);
     },
   };
 };
@@ -84,10 +86,12 @@ const MainMenuContainer = connect(mapStateToProps, (dispatch: AppDispatch) =>
   mapDispatchToProps(dispatch),
 )(function MainMenuWithTutorials(props: Omit<Props, "hasUnfinishedTutorials">) {
   const { tutorials } = useAchievements().progress;
+  const hasCampaign = hasTutorialCampaign();
   return (
     <MainMenu
       {...props}
-      hasUnfinishedTutorials={!!getNextTutorial(tutorials)}
+      hasUnfinishedTutorials={hasCampaign || !!getNextTutorial(tutorials)}
+      resumeTutorials={hasCampaign}
     />
   );
 });

@@ -2,6 +2,11 @@ import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
 import { quit } from "../reducers/Game";
+import {
+  leaveTutorialCampaign,
+  tutorialChapterName,
+} from "../TutorialCampaign";
+import { getStore } from "../StoreRegistry";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
 import { dialogClose, snackbarClose } from "../reducers/UI";
 import {
@@ -37,6 +42,9 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     transition,
     scenarioId: state.game.scenarioId,
     tutorialStep: state.game.tutorialStep,
+    tutorialChapter: state.game.tutorialCampaign
+      ? tutorialChapterName(state.game.scenarioId)
+      : undefined,
     tutorialSteps: (activeScenario(state.game) || ({} as Partial<ScenarioType>))
       .tutorialSteps,
   };
@@ -59,7 +67,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch(reviewTutorialStep(step));
     },
     onTutorialEnd(_tutorialSteps: TutorialStepType[] | undefined): void {
-      dispatch(quit());
+      if (getStore().getState().game.tutorialCampaign)
+        leaveTutorialCampaign(dispatch);
+      else dispatch(quit());
     },
   };
 };

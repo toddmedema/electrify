@@ -19,6 +19,7 @@ export interface TutorialHudProps {
   onAutoAdvance?: () => void;
   step: TutorialStepType;
   stepIndex: number;
+  chapter?: string;
   totalSteps: number;
   canGoBack: boolean;
   reviewNextLabel?: string;
@@ -321,6 +322,7 @@ export default function TutorialHud({
   onAutoAdvance,
   step,
   stepIndex,
+  chapter,
   totalSteps,
   canGoBack,
   reviewNextLabel,
@@ -566,7 +568,12 @@ export default function TutorialHud({
       )}
       <div className="tutorialHudHeader">
         <Typography id="tutorial-step-title" component="h2" variant="subtitle2">
-          {reviewing ? "Reviewing" : step.capstone ? "Your turn" : "Step"}{" "}
+          {chapter ||
+            (reviewing
+              ? "Reviewing"
+              : step.capstone
+                ? "Your turn"
+                : "Step")}{" "}
           {/* aria-label is ignored on a plain span, so the spoken form is real hidden text */}
           <span className="tutorialHudStepCount">
             <span aria-hidden="true">
