@@ -18,7 +18,7 @@ export function tutorialInputText(
 }
 
 export interface TutorialPromptProps {
-  // The whole step, in at most one short sentence
+  // Why the step matters and any details the player needs to act.
   text: string;
 }
 

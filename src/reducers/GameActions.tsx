@@ -56,11 +56,11 @@ export const multiplayerSnapshot = createAction<GameType>(
 /**
  * Ends the scenario. Pass { toScenarioList: true } to land on the scenario list rather than the
  * title screen - what you want after finishing (or failing) a scenario, since the next thing a
- * player wants is another scenario.
+ * player wants is another scenario. Request music continuity for a direct end-screen handoff.
  */
-export const quit = createAction<{ toScenarioList?: boolean } | undefined>(
-  "game/quit",
-);
+export const quit = createAction<
+  { toScenarioList?: boolean; continueMusic?: boolean } | undefined
+>("game/quit");
 /**
  * Restores a saved game slice, then routes to the loading screen the same way start does so that
  * the weather and fuel price CSVs are back in memory before the first tick.
@@ -86,12 +86,14 @@ export const cloudSavePromptVisible = createAction<boolean>(
 
 /** Player-acknowledged, tutorial-only stress exercise. */
 export const generatorSizeChanged = createAction("game/generatorSizeChanged");
-export const prepareStorageReorder = createAction("game/prepareStorageReorder");
 
 export const tutorialViewedMapTool = createAction<TutorialActionType>(
   "tutorial/viewedMapTool",
 );
 export const tutorialRateCommitted = createAction("tutorial/rateCommitted");
+export const tutorialGeneratorPowerChanged = createAction<number>(
+  "tutorial/generatorPowerChanged",
+);
 export const tutorialInspectedMapFacility = createAction<number>(
   "tutorial/inspectedMapFacility",
 );

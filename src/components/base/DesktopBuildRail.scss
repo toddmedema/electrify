@@ -115,10 +115,13 @@
   }
   &[aria-disabled="true"] {
     cursor: default;
-    color: var(--font-color-faded);
+    &::before {
+      border-style: dashed;
+      background: var(--bg-sunken);
+    }
     img {
-      filter: saturate(20%);
-      opacity: 0.5;
+      filter: grayscale(1);
+      opacity: 0.36;
     }
   }
 }
@@ -249,6 +252,15 @@
   display: flex;
   width: 208px;
   padding: 1px 12px;
+  &[data-category="storage"] {
+    flex-direction: column;
+    width: 240px;
+    p {
+      margin: 0 0 8px;
+      font-size: var(--font-size-caption);
+      color: var(--font-color-faded);
+    }
+  }
   input {
     width: 100%;
     min-height: 44px;

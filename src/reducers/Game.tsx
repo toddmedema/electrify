@@ -1,3 +1,4 @@
+import { nextFacilityId } from "../helpers/FacilityIds";
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
@@ -158,11 +159,7 @@ import {
   scheduledCoalRepower,
 } from "../helpers/CoalRepower";
 import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
-import {
-  beginIntertieStress,
-  cloudSavePromptVisible,
-  prepareStorageReorder,
-} from "./GameActions";
+import { beginIntertieStress, cloudSavePromptVisible } from "./GameActions";
 import {
   getHydroAvailability,
   getHydroInventoryKey,
@@ -640,6 +637,22 @@ function logGameEvent(
     state.speed = "PAUSED";
   }
   return true;
+}
+
+function announceConstructionCompletion(
+  state: GameType,
+  facility: FacilityOperatingType,
+) {
+  const capacity = isStorage(facility)
+    ? formatWattHours(facility.peakWh)
+    : formatWatts(facility.peakW);
+  const message = `Construction complete: ${facility.name}, ${capacity}`;
+  logGameEvent(state, "CONSTRUCTION", message, {
+    actionTarget: { card: "FACILITIES", facilityId: facility.id },
+  });
+  setTimeout(() => {
+    getStore().dispatch(snackbarOpen(message));
+  }, 0);
 }
 
 // How far a fuel has to move in a month to be worth a line in the log. Prices wander a percent
@@ -2109,6 +2122,11 @@ export const gameSlice = createSlice({
         state.facilities = [...generators.reverse(), ...storage];
       }
 
+      if (scenario.authoredStartingDispatch) {
+        // Facilities receive ascending IDs as the starting list is built.
+        state.facilities.sort((left, right) => left.id - right.id);
+      }
+
       // Variable generation must be counted before dispatchable plants cover the
       // remaining demand. Apply to every starting fleet, including tutorials and custom games,
       // while preserving the relative order within both groups and leaving storage at the end.
@@ -2467,26 +2485,6 @@ export const gameSlice = createSlice({
         policyPause: sameGrid ? state.policyPause : undefined,
         inGame: true,
       };
-    });
-    builder.addCase(prepareStorageReorder, (state) => {
-      if (
-        state.scenarioId !== 2 ||
-        state.customScenario ||
-        getTutorialStep(state)?.phase !== "STORAGE_ORDER_PREPARE"
-      )
-        return;
-      state.speed = "PAUSED";
-      const coal = state.facilities.findIndex(
-        (f) => f.startingAssetId === "scenario-2-coal",
-      );
-      const hydro = state.facilities.findIndex(
-        (f) => f.startingAssetId === "scenario-2-pumped-hydro",
-      );
-      if (coal >= 0 && hydro >= 0 && coal < hydro)
-        applyReprioritizeFacility(state, {
-          spotInList: coal,
-          delta: hydro - coal,
-        });
     });
     builder.addCase(beginIntertieStress, (state) => {
       if (
@@ -2849,8 +2847,9 @@ export function startLegacyCampaign(
   dispatch: (action: { type: string; payload?: unknown }) => unknown,
   difficulty: DifficultyType,
   utilityLogo?: GameType["utilityLogo"],
+  continueMusic?: boolean,
 ): void {
-  dispatch(quit(undefined));
+  dispatch(quit(continueMusic ? { continueMusic } : undefined));
   dispatch(
     delta({
       difficulty,
@@ -4444,8 +4443,12 @@ function capRateForScenario(
  * quit() first because start() only swaps the scenario id: on its own the new run would inherit
  * the finished one's facilities, cash and walkthrough position.
  */
-export function startTutorial(dispatch: AppDispatch, scenarioId: number) {
-  dispatch(quit());
+export function startTutorial(
+  dispatch: AppDispatch,
+  scenarioId: number,
+  continueMusic?: boolean,
+) {
+  dispatch(quit(continueMusic ? { continueMusic } : undefined));
   dispatch(start(scenarioId));
 }
 
@@ -4517,7 +4520,7 @@ export function tutorialCompleteDialog({
     secondaryAction: () => getStore().dispatch(quit()),
     actionLabel: nextTutorial ? "Next tutorial" : undefined,
     action: nextTutorial
-      ? () => startTutorial(getStore().dispatch, nextTutorial.id)
+      ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
       : undefined,
   });
 }
@@ -4969,7 +4972,13 @@ export function* tickStatePhases(
           }),
       );
 
-      // Pre-roll a few frames to compensate for temperature / demand jumps across months
+      // Pre-roll compensates for temperature and demand jumps at the start of the month.
+      // It moves the real construction clock but leaves announcements to this live tick.
+      const pendingFacilities = state.multiplayer
+        ? undefined
+        : state.facilities.filter(
+            ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
+          );
       for (let i = 0; i < 4; i++) {
         if (sharedImportRounds) {
           yield* supplyFacilitiesFinancesPhases(
@@ -4993,6 +5002,10 @@ export function* tickStatePhases(
           );
         }
       }
+      pendingFacilities?.forEach((facility) => {
+        if (facility.yearsToBuildLeft === 0)
+          announceConstructionCompletion(state, facility);
+      });
 
       if (state.multiplayer) {
         // The host judges each company by the single-player rules, then leaves every effect
@@ -6085,13 +6098,8 @@ function* supplyFacilitiesFinancesPhases(
           !state.commissionedHydroSiteIds.includes(f.hydroSiteId)
         )
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
-        if (!simulated && !state.multiplayer) {
-          const message = `Construction complete: ${f.name}, ${f.peakWh ? formatWattHours(f.peakWh) : formatWatts(f.peakW)}`; // defining for functions running inside of setTimeout
-          logGameEvent(state, "CONSTRUCTION", message);
-          setTimeout(() => {
-            getStore().dispatch(snackbarOpen(message));
-          }, 0);
-        }
+        if (!simulated && !state.multiplayer)
+          announceConstructionCompletion(state, f);
       }
     }
   });
@@ -8567,11 +8575,7 @@ function buildFacilityHelper(
       lifetimeRevenue: 0,
       lifetimeExpenses: 0,
       lifetimeStarts: newGame ? startingFacilityStarts(g, initialAgeYears) : 0,
-      id:
-        state.facilities.reduce(
-          (max: number, f: FacilityOperatingType) => (max > f.id ? max : f.id),
-          0,
-        ) + 1,
+      id: nextFacilityId(state),
       currentW: newGame && g.peakWh === undefined ? g.peakW : 0,
       committed:
         g.minimumStableOutput !== undefined && g.peakWh === undefined

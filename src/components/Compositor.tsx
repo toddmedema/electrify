@@ -22,7 +22,6 @@ import {
   TutorialStepType,
   TutorialUiIdType,
   UIType,
-  isGatedStep,
 } from "../Types";
 import AudioContainer from "./base/AudioContainer";
 import { rememberToolInput } from "./base/GameToolMemory";
@@ -338,6 +337,7 @@ export interface DispatchProps {
   closeDialog: () => void;
   closeSnackbar: () => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
+  onTutorialReview: (step: number) => void;
   onTutorialEnd: (tutorialSteps: TutorialStepType[] | undefined) => void;
 }
 
@@ -632,7 +632,8 @@ export default class Compositor extends React.Component<Props, {}> {
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
-      this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry
+      this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry ||
+      this.props.ui.tutorialReview !== nextProps.ui.tutorialReview
     ) {
       return true;
     }
@@ -654,16 +655,8 @@ export default class Compositor extends React.Component<Props, {}> {
     const compactTutorialActions =
       ui.dialog.tutorialComplete &&
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
-    const currentTutorialStep =
-      tutorialSteps && tutorialStep >= 0 && tutorialStep < tutorialSteps.length
-        ? tutorialSteps[tutorialStep]
-        : undefined;
-    const canGoBack = !!(
-      currentTutorialStep &&
-      tutorialStep > 0 &&
-      !isGatedStep(currentTutorialStep) &&
-      !isGatedStep(tutorialSteps![tutorialStep - 1])
-    );
+    const shownStepIndex = ui.tutorialReview?.step ?? tutorialStep;
+    const shownTutorialStep = tutorialSteps?.[shownStepIndex];
 
     // Keep shared panes mounted when their navigation changes, so the pinned fleet stays visible.
     // A quick retry may start before the previous loading view finishes exiting.
@@ -677,7 +670,7 @@ export default class Compositor extends React.Component<Props, {}> {
     const transitionNodeRef = this.nodeRefFor(transitionKey);
     // Chrome the step hides is dropped by app.scss rules on this attribute, so no pane or bar
     // needs to know about tutorials to step aside
-    const hiddenUi = currentTutorialStep?.hideUi;
+    const hiddenUi = shownTutorialStep?.hideUi;
     const menuLayout = !isGameCard(this.props.card.name);
     const singlePanel = menuLayout;
 
@@ -745,19 +738,30 @@ export default class Compositor extends React.Component<Props, {}> {
           </CSSTransition>
         </TransitionGroup>
         {tutorialSteps &&
-          currentTutorialStep &&
+          shownTutorialStep &&
           this.props.card.name !== "LOADING" &&
           this.props.card.name !== "MANUAL" &&
           !ui.manualHelpEntry && (
             <WorkspaceTutorialHud
               workspace={transitionNodeRef}
               settings={this.props.settings}
-              step={currentTutorialStep}
-              stepIndex={tutorialStep}
+              step={shownTutorialStep}
+              stepIndex={shownStepIndex}
               totalSteps={tutorialSteps.length}
-              canGoBack={canGoBack}
-              onBack={() => this.moveTutorial(tutorialStep - 1)}
-              onNext={() => this.moveTutorial(tutorialStep + 1)}
+              canGoBack={shownStepIndex > 0}
+              reviewNextLabel={
+                ui.tutorialReview
+                  ? shownStepIndex + 1 === tutorialStep
+                    ? "Resume"
+                    : "Next"
+                  : undefined
+              }
+              onBack={() => this.props.onTutorialReview(shownStepIndex - 1)}
+              onNext={() =>
+                ui.tutorialReview
+                  ? this.props.onTutorialReview(shownStepIndex + 1)
+                  : this.moveTutorial(tutorialStep + 1)
+              }
               onExit={() => this.props.onTutorialEnd(tutorialSteps)}
             />
           )}

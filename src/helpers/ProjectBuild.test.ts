@@ -329,6 +329,9 @@ it.each([
       yearsToBuildLeft: quote.facility.yearsToBuild,
     });
     expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
+    expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
+    expect(started.interestRate).toBe(review.interestRate);
+    expect(review.loanMonths).toBe(financed ? 240 : 0);
     expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
     expect(parseSave(serializeSave(game))).not.toBeNull();
     expect(validTerritoryNetwork(accepted)).toBe(true);

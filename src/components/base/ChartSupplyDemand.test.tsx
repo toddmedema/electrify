@@ -161,6 +161,7 @@ it("breaks supply into the four legend groups and keeps the full demand breakdow
   expect(formatProductionTooltip(0, state)).toContain("Trade: 30W");
   expect(formatProductionTooltip(0, state)).toContain("Storage: 0W");
   expect(formatProductionTooltip(0, state)).toContain("Storage charging: 10W");
+  expect(formatProductionTooltip(0, state)).toContain("Unused surplus: 20W");
   expect(formatProductionTooltip(1, state).split("\n").slice(1, 6)).toEqual([
     "Total supply: 130W",
     "Variable: 40W",

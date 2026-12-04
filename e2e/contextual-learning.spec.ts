@@ -287,13 +287,17 @@ for (const theme of ["dark"] as const) {
     await expect(manual).toBeVisible();
     await page.mouse.click(4, viewport.height - 4);
     await expect(manual).not.toBeVisible();
-    await expect(purchase).toContainText("Loan option");
+    await expect(
+      purchase.getByRole("button", { name: "Loan", exact: true }),
+    ).toBeVisible();
     // A second lookup must close to the same draft without creating a history loop.
     await help.click();
     await expect(manual).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(manual).not.toBeVisible();
-    await expect(purchase).toContainText("Loan option");
+    await expect(
+      purchase.getByRole("button", { name: "Loan", exact: true }),
+    ).toBeVisible();
     await expect(help).toBeFocused();
     await purchase
       .getByRole("button", { name: "Close project", exact: true })

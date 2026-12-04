@@ -91,6 +91,9 @@ for (const theme of ["light", "dark"] as const) {
       "false",
     );
     await expect(
+      surface.getByRole("heading", { name: projectTitle, exact: true }),
+    ).toBeVisible();
+    await expect(
       surface.getByText("Choose a highlighted site.", { exact: true }),
     ).toBeVisible();
     await expect(
@@ -121,6 +124,13 @@ for (const theme of ["light", "dark"] as const) {
       surface.getByRole("heading", { name: projectTitle, exact: true }),
     ).toBeVisible();
     await expect(surface.getByText("Connected", { exact: true })).toBeVisible();
+    const loanButton = surface.getByRole("button", {
+      name: "Loan",
+      exact: true,
+    });
+    await expect(loanButton).toHaveAccessibleDescription(
+      /\d+\.\d+%\/yr · \d+ yr.*now \+ .*\/mo/,
+    );
     const target = await selectTerritoryMapTile(
       page,
       getTerritoryTile("green-uplands:site-1")!,

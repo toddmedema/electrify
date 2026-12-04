@@ -5,7 +5,14 @@ import type {
   EvidenceTargetType,
 } from "../Types";
 import { navigate } from "../reducers/Card";
-import { acknowledgeEvidence, requestEvidence } from "../reducers/UI";
+import {
+  acknowledgeEvidence,
+  requestEvidence,
+  setMapFocus,
+  viewForecastingOpening,
+  snackbarOpen,
+} from "../reducers/UI";
+import { forecastingOpeningEvent } from "../data/TutorialConstruction";
 
 export function evidenceCard(
   target: EvidenceTargetType,
@@ -13,8 +20,10 @@ export function evidenceCard(
   if (target === "mission-details") return "SCENARIO";
   if (target === "supply-demand" || target === "interties") return "FLEET";
   if (target === "finances") return "INSIGHTS";
-  if (target.card === "FACILITIES")
+  if (target.card === "FACILITIES") {
+    if (target.facilityId !== undefined) return "FACILITIES";
     return target.view === "BUILD_GENERATORS" ? "BUILD_GENERATORS" : "FLEET";
+  }
   return target.card;
 }
 
@@ -22,7 +31,28 @@ export function evidenceCard(
 export const openEvidence =
   (target: EvidenceTargetType): AppThunk =>
   (dispatch, getState) => {
-    const { card } = getState();
+    const { card, game } = getState();
+    if (
+      typeof target === "object" &&
+      target.card === "FACILITIES" &&
+      target.facilityId !== undefined
+    ) {
+      const { facilityId } = target;
+      if (!game.facilities.some(({ id }) => id === facilityId)) {
+        dispatch(snackbarOpen("This facility is no longer on your map."));
+        return;
+      }
+      if (card.name !== "FACILITIES") dispatch(navigate("FACILITIES"));
+      dispatch(setMapFocus({ inspectFacilityId: facilityId }));
+      const opening = forecastingOpeningEvent(game);
+      if (
+        opening?.actionTarget?.card === "FACILITIES" &&
+        opening.actionTarget.facilityId === facilityId
+      ) {
+        dispatch(viewForecastingOpening(opening.id));
+      }
+      return;
+    }
     const name = evidenceCard(target);
     if (name && (name !== card.name || typeof target === "object")) {
       dispatch(

@@ -17,7 +17,7 @@ import {
   type GameType,
   type TerritoryTileId,
 } from "../../Types";
-import { facilityLoanMonths } from "../../helpers/Financials";
+import { generatorFuelCostPerMWh } from "../../helpers/Financials";
 import {
   formatBuildMonths,
   formatWatts,
@@ -42,6 +42,11 @@ import { territoryMapLabel, territoryTileLabel } from "./TerritoryMapLayout";
 import { signature } from "./DeferredProjection";
 import { useBuildForecast } from "./BuildForecast";
 import { useMoney } from "./CurrencyContext";
+import { useUnits } from "./UnitsContext";
+import { formatMass } from "../../helpers/Units";
+import { getTutorialStep } from "../../data/Scenarios";
+import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
+import { directEmissionsPerMWh } from "./BuildPreviewComparison";
 import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
@@ -56,6 +61,7 @@ export default function ProjectBuild({
   project,
   candidate,
   compatibleSites,
+  siteConstructionMonths,
   catalogue,
   buildCategory,
   onCategoryChange,
@@ -69,6 +75,7 @@ export default function ProjectBuild({
   project?: ProjectSelection;
   candidate?: TerritoryTileId;
   compatibleSites: number;
+  siteConstructionMonths?: string;
   catalogue: boolean;
   buildCategory?: CardNameType;
   onCategoryChange?: (category: CardNameType) => void;
@@ -85,9 +92,11 @@ export default function ProjectBuild({
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
   const forecast = useBuildForecast(game);
+  const units = useUnits();
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
   const [paymentMethod, setPaymentMethod] = React.useState<"cash" | "loan">();
+  const loanTermsId = React.useId();
   const lock = React.useRef(false);
   const alive = React.useRef(true);
   React.useEffect(() => {
@@ -116,11 +125,10 @@ export default function ProjectBuild({
     cash: projectReview(game, ready, false, availableCash),
     loan: projectReview(game, ready, true, availableCash),
   };
-  const title = ready
-    ? `${ready.facility.name} · ${formatWatts(ready.facility.peakW)}`
-    : project
-      ? `${project.name} · ${formatWatts(project.peakW)}`
-      : "Build";
+  const proposedFacility = ready?.facility ?? project;
+  const title = proposedFacility
+    ? `${proposedFacility.name} · ${formatWatts(proposedFacility.peakW)}`
+    : "Build";
   const confirm = async (financed: boolean) => {
     if (lock.current || !project || !candidate) return;
     const shown = payment && (financed ? payment.loan : payment.cash);
@@ -195,10 +203,30 @@ export default function ProjectBuild({
           : forecast
             ? "Estimate unavailable"
             : "Estimating…";
+  const oil =
+    facility?.fuel === "Oil" &&
+    getTutorialStep(game)?.phase === "FORECASTING_BUILD"
+      ? facility
+      : undefined;
   const loanLeads =
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
+  const loanLabel = payment && (
+    <span className="projectLoanLabel">
+      Loan
+      <span id={loanTermsId}>
+        <span>
+          {(payment.loan.interestRate * 100).toFixed(2)}%/yr ·{" "}
+          {payment.loan.loanMonths / 12} yr
+        </span>
+        <span>
+          {!connection && <>{price(payment.loan.required)} now + </>}
+          {money(payment.loan.terms.monthlyPayment)}/mo
+        </span>
+      </span>
+    </span>
+  );
   return (
     <MapProjectPanel
       catalogue={catalogue}
@@ -216,6 +244,46 @@ export default function ProjectBuild({
         />
       ) : (
         <div className="projectCandidateContent">
+          {payment && (
+            <dl className="projectFacts projectQuoteTiming">
+              <div>
+                <dt>Estimated online</dt>
+                <dd>
+                  {payment.cash.online.month} {payment.cash.online.year}
+                </dd>
+              </div>
+              {(connection || network || game.multiplayer?.territorial) && (
+                <div>
+                  <dt>Connection</dt>
+                  <dd>{connection ? "Included" : "Connected"}</dd>
+                </div>
+              )}
+              {oil && (
+                <>
+                  <div className="projectQuoteTradeoff">
+                    <dt>Fuel cost</dt>
+                    <dd>
+                      {money(
+                        generatorFuelCostPerMWh(
+                          oil,
+                          getFuelPricesPerMBTU(
+                            game.date,
+                            game.seed,
+                            game.location,
+                          ),
+                        ),
+                      )}
+                      /MWh
+                    </dd>
+                  </div>
+                  <div className="projectQuoteTradeoff">
+                    <dt>Direct emissions</dt>
+                    <dd>{formatMass(directEmissionsPerMWh(oil), units)}/MWh</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          )}
           <div className="projectCandidateScroll">
             {ready && (
               <p className="projectLocation">
@@ -224,7 +292,20 @@ export default function ProjectBuild({
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
-              <p className="projectSitePrompt">Choose a highlighted site.</p>
+              <p
+                className="projectSitePrompt"
+                data-storage={project?.peakWh !== undefined || undefined}
+              >
+                Choose a highlighted site.
+                {project?.peakWh !== undefined && (
+                  <> Stores {formatWattHours(project.peakWh)}.</>
+                )}
+              </p>
+            )}
+            {!candidate && compatibleSites > 0 && siteConstructionMonths && (
+              <p className="projectSiteEstimate">
+                Estimated construction: {siteConstructionMonths} mo
+              </p>
             )}
             {!candidate && compatibleSites === 0 && (
               <Alert severity="info">
@@ -250,12 +331,6 @@ export default function ProjectBuild({
                   {connection && (
                     <>
                       <div>
-                        <dt>Estimated online</dt>
-                        <dd>
-                          {payment.cash.online.month} {payment.cash.online.year}
-                        </dd>
-                      </div>
-                      <div>
                         <dt>Total project cost</dt>
                         <dd>{price(projectSiteCapitalCost(ready))}</dd>
                       </div>
@@ -280,52 +355,21 @@ export default function ProjectBuild({
                     </>
                   )}
                   {!connection && (
-                    <>
-                      <div>
-                        <dt>Cash purchase</dt>
-                        <dd>{price(payment.cash.required)} now</dd>
-                      </div>
-                      <div className="manual-help-region">
-                        <dt>
-                          <ManualLink
-                            entry={MANUAL_ENTRY.INTEREST_RATES}
-                            label="interest rate"
-                            region
-                          >
-                            Loan option
-                          </ManualLink>
-                        </dt>
-                        <dd>
-                          {price(payment.loan.required)} now +{" "}
-                          <span className="projectMonthlyPayment">
-                            {money(payment.loan.terms.monthlyPayment)}/mo
-                          </span>
-                        </dd>
-                      </div>
-                      {(network || game.multiplayer?.territorial) && (
-                        <div>
-                          <dt>Connection</dt>
-                          <dd>Connected</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt>Build cost</dt>
-                        <dd>{price(ready.facility.buildCost)}</dd>
-                      </div>
-                    </>
+                    <div>
+                      <dt>Cash purchase</dt>
+                      <dd>{price(payment.cash.required)} now</dd>
+                    </div>
+                  )}
+                  {!connection && (
+                    <div>
+                      <dt>Build cost</dt>
+                      <dd>{price(ready.facility.buildCost)}</dd>
+                    </div>
                   )}
                   <div className="projectOutput">
                     <dt>Expected output</dt>
                     <dd>{output}</dd>
                   </div>
-                  {!connection && (
-                    <div>
-                      <dt>Estimated online</dt>
-                      <dd>
-                        {payment.cash.online.month} {payment.cash.online.year}
-                      </dd>
-                    </div>
-                  )}
                 </dl>
                 {connection && (
                   <p className="projectLoanTerms">
@@ -333,6 +377,15 @@ export default function ProjectBuild({
                     ready.
                   </p>
                 )}
+                <p className="manual-help-region projectLoanTerms projectLoanHelp">
+                  <ManualLink
+                    entry={MANUAL_ENTRY.INTEREST_RATES}
+                    label="interest rate"
+                    region
+                  >
+                    How loan interest works
+                  </ManualLink>
+                </p>
                 {!isStorage(ready.facility) && onUpdateProject && (
                   <div
                     className="projectBuildOptions"
@@ -373,13 +426,6 @@ export default function ProjectBuild({
                     )}
                   </div>
                 )}
-                <p className="projectLoanTerms">
-                  {connection &&
-                    `Loan: ${price(payment.loan.required)} now + ${money(payment.loan.terms.monthlyPayment)}/mo. `}
-                  {(game.interestRate * 100).toFixed(2)}% annual interest for{" "}
-                  {facilityLoanMonths(ready.facility.lifespanYears) / 12}{" "}
-                  years.{" "}
-                </p>
                 {!connection && payment.cash.remaining < 0 && (
                   <p role="status">
                     {payment.loan.remaining < 0
@@ -413,8 +459,18 @@ export default function ProjectBuild({
                 />
                 <FormControlLabel
                   value="loan"
-                  control={<Radio size="small" />}
-                  label="Loan"
+                  control={
+                    <Radio
+                      size="small"
+                      slotProps={{
+                        input: {
+                          "aria-label": "Loan",
+                          "aria-describedby": loanTermsId,
+                        },
+                      }}
+                    />
+                  }
+                  label={loanLabel}
                   disabled={!!progress}
                 />
               </RadioGroup>
@@ -456,9 +512,12 @@ export default function ProjectBuild({
                 variant={loanLeads ? "contained" : "outlined"}
                 disabled={!!progress || payment.loan.remaining < 0}
                 onClick={() => void confirm(true)}
+                className="projectLoanPayment"
+                aria-label="Loan"
+                aria-describedby={loanTermsId}
                 startIcon={<ConceptIcon concept="finances" fontSize="small" />}
               >
-                Loan
+                {loanLabel}
               </Button>
             </div>
           )}

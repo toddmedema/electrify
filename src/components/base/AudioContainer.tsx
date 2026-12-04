@@ -13,15 +13,18 @@ import { useSyncExternalStore } from "react";
 
 const NO_EVENTS: NonNullable<AppStateType["game"]["eventLog"]> = [];
 
-const mapStateToProps = (state: AppStateType): StateProps => {
+export const mapStateToProps = (state: AppStateType): StateProps => {
+  const continuation = state.ui.musicContinuation;
+  const runId = continuation?.runId ?? state.ui.evidenceRunId ?? 0;
   return {
     enabled: state.settings.audioEnabled,
     musicVolume: state.settings.musicVolume,
     soundEffectsVolume: state.settings.soundEffectsVolume,
     musicIntensity: musicIntensityForGame(state.game),
-    musicRunId: state.game.inGame
-      ? `${state.game.multiplayer ? "online" : "solo"}:${state.ui.evidenceRunId ?? 0}`
-      : undefined,
+    musicRunId:
+      state.game.inGame || continuation?.pending
+        ? `${state.game.multiplayer ? "online" : "solo"}:${runId}`
+        : undefined,
     inGame: state.game.inGame,
     events: state.game.eventLog || NO_EVENTS,
     victoryOpen: Boolean(state.ui.victory),
