@@ -172,7 +172,7 @@ async function dispatchRepair({
   ping = false,
   force = false,
   runId,
-  log = console.log,
+  log = (line) => process.stdout.write(`${line}\n`),
 }) {
   if (ping) {
     const session = await request(sessionsPath, {
