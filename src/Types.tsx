@@ -2059,6 +2059,12 @@ export interface UIType {
   // Keep the same soundtrack session while a completed game hands off to the next one.
   musicContinuation?: { runId: number; pending: boolean };
   manualHelpEntry?: string;
+  // Revisiting an instruction never rewinds the live tutorial or the simulation.
+  tutorialReview?: {
+    step: number;
+    returnCard: CardNameType;
+    returnSpeed: SpeedType;
+  };
   dialog: DialogType;
   snackbar: SnackbarType;
   // True only while the player is physically reordering the fleet. Expensive sibling panes can

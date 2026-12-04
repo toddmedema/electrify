@@ -4536,7 +4536,7 @@ $pane_header_height: 48px;
   overflow-wrap: anywhere;
 }
 
-// The instruction is static copy; weight and size separate it from the hint below.
+// The context leads into the action, with a different cue for a reading step.
 .tutorialHudAction {
   display: flex;
   align-items: flex-start;
@@ -4545,7 +4545,7 @@ $pane_header_height: 48px;
   color: $font_color_primary;
   font-size: var(--font-size-subtitle);
   font-weight: 600;
-  line-height: 20px;
+  line-height: 1.3;
 
   svg {
     flex: none;
@@ -4555,16 +4555,17 @@ $pane_header_height: 48px;
   }
 }
 
-// Keep native tutorial paragraphs on the HUD's existing body scale.
 .tutorialHud .tutorialPrompt {
-  margin: 4px 0 0;
-  // Hang the explanation off the action's text (20px icon + 8px gap).
-  padding-left: 28px;
+  margin: 0 0 4px;
   color: $font_color_primary;
   font-family: var(--font-family);
   font-size: var(--font-size-body1);
   font-weight: 400;
-  line-height: 20px;
+  line-height: 1.4;
+}
+
+.tutorialHudStep:has(.tutorialHudAction svg) .tutorialPrompt {
+  padding-inline-start: 28px;
 }
 
 // A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.
@@ -4758,12 +4759,19 @@ $pane_header_height: 48px;
     grid-area: step;
   }
 
-  // Centers the 20px action line in the header's and footer's 40px line
   .tutorialHudContent {
     grid-area: content;
-    padding-top: 12px;
-    margin-left: $space-4;
-    margin-right: $space-4;
+    max-width: 62ch;
+    padding-top: 8px;
+    margin-inline: $space-2;
+  }
+
+  .tutorialHudAction {
+    font-size: 1.125rem;
+  }
+
+  .tutorialHud .tutorialPrompt {
+    font-size: 1.0625rem;
   }
 
   .tutorialHudFooter {
@@ -4822,8 +4830,8 @@ $pane_header_height: 48px;
 // the .tutorialTarget/.tutorialTargetReminder classes stay on the control as hooks.
 //
 // So the cue reads as live without flashing, a soft glint travels clockwise around the line,
-// one lap every six seconds. ::before brightens the 2px line along a ~60deg comet; ::after
-// bleeds the tint inward into the 4px gap, fading toward the control. Nothing draws outside
+// one lap every six seconds. ::before brightens the line along a ~60deg comet; ::after
+// bleeds the tint inward, fading toward the control. Nothing draws outside
 // the ring's box. Both sweep the same registered angle; where @property is unsupported the
 // angle cannot animate, so --tutorial-glint-on stays unset and the plain ring shows alone.
 @property --tutorial-glint-angle {
@@ -4839,11 +4847,13 @@ $pane_header_height: 48px;
 }
 
 .tutorialTargetRing {
+  --tutorial-ring-line: 3px;
+  --tutorial-ring-halo: 7px;
   position: fixed;
   z-index: 1240; // above the game, below the objective HUD (1250) and any dialog
   box-sizing: border-box;
   pointer-events: none;
-  border: 2px solid var(--interactive-blue);
+  border: var(--tutorial-ring-line) solid var(--interactive-blue);
 
   // Absolutely positioned children of a bordered box start at its padding edge, so pulling
   // them out by the line width puts their outer edge exactly on the ring's outer edge.
@@ -4851,16 +4861,16 @@ $pane_header_height: 48px;
   &::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: calc(-1 * var(--tutorial-ring-line));
     border-radius: inherit;
     pointer-events: none;
     opacity: var(--tutorial-glint-on, 0);
     animation: tutorialGlint 6s linear infinite;
   }
 
-  // The line: an edge-only mask keeps just the 2px border.
+  // The line: an edge-only mask keeps just the border.
   &::before {
-    padding: 2px;
+    padding: var(--tutorial-ring-line);
     background: conic-gradient(
       from var(--tutorial-glint-angle),
       transparent 0deg,
@@ -4879,9 +4889,20 @@ $pane_header_height: 48px;
       linear-gradient(#000 0 0);
   }
 
-  // The halo: four edge strips that skip the 2px line (so they do not dull its bright head)
-  // and fade across the 4px gap, cut off before the interior so the control is never tinted.
+  // The halo: four edge strips that skip the line and fade before the control's interior.
   &::after {
+    --ring-edge:
+      transparent var(--tutorial-ring-line), #000 var(--tutorial-ring-line),
+      transparent var(--tutorial-ring-halo);
+    --ring-mask:
+      linear-gradient(to bottom, var(--ring-edge)) top / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to top, var(--ring-edge)) bottom / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to right, var(--ring-edge)) left /
+        var(--tutorial-ring-halo) 100% no-repeat,
+      linear-gradient(to left, var(--ring-edge)) right /
+        var(--tutorial-ring-halo) 100% no-repeat;
     background: conic-gradient(
       from var(--tutorial-glint-angle),
       transparent 0deg,
@@ -4889,24 +4910,8 @@ $pane_header_height: 48px;
       var(--tutorial-glow) 42deg,
       transparent 60deg
     );
-    -webkit-mask:
-      linear-gradient(to bottom, transparent 2px, #000 2px, transparent 6px)
-        top / 100% 6px no-repeat,
-      linear-gradient(to top, transparent 2px, #000 2px, transparent 6px)
-        bottom / 100% 6px no-repeat,
-      linear-gradient(to right, transparent 2px, #000 2px, transparent 6px)
-        left / 6px 100% no-repeat,
-      linear-gradient(to left, transparent 2px, #000 2px, transparent 6px)
-        right / 6px 100% no-repeat;
-    mask:
-      linear-gradient(to bottom, transparent 2px, #000 2px, transparent 6px)
-        top / 100% 6px no-repeat,
-      linear-gradient(to top, transparent 2px, #000 2px, transparent 6px)
-        bottom / 100% 6px no-repeat,
-      linear-gradient(to right, transparent 2px, #000 2px, transparent 6px)
-        left / 6px 100% no-repeat,
-      linear-gradient(to left, transparent 2px, #000 2px, transparent 6px)
-        right / 6px 100% no-repeat;
+    -webkit-mask: var(--ring-mask);
+    mask: var(--ring-mask);
   }
 }
 
@@ -4918,6 +4923,8 @@ $pane_header_height: 48px;
 
 // Reading targets stay still while the HUD or Next button points out how to continue.
 .tutorialTargetRing-static {
+  border-style: dashed;
+
   &::before,
   &::after {
     display: none;
@@ -4980,10 +4987,7 @@ $pane_header_height: 48px;
     animation: none;
   }
 
-  // Without the pulse or glint, a slightly heavier line keeps the cue obvious.
   .tutorialTargetRing {
-    border-width: 3px;
-
     &::before,
     &::after {
       display: none;
@@ -6305,6 +6309,20 @@ $homeSmokeCycle: 5.6s;
 }
 .base_main #menuCard .mainMenuFooter {
   margin-top: auto;
+}
+
+html[data-theme="dark"] .base_main #menuCard {
+  background-color: var(--bg-sunken);
+
+  .mainMenuFooter {
+    border-top: 1px solid var(--border-strong);
+    inline-size: min(100%, 24rem);
+    margin-inline: auto;
+  }
+
+  .homeExplore a:not(:focus) {
+    color: var(--font-color-primary);
+  }
 }
 .screenCatalog > .cardList,
 .screenCatalog > .constructionHeader,

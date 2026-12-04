@@ -1,4 +1,4 @@
-import type { Middleware } from "@reduxjs/toolkit";
+import type { Dispatch, Middleware } from "@reduxjs/toolkit";
 import { createSelector } from "@reduxjs/toolkit";
 import { recordScenarioPlayed } from "../LocalStorage";
 import { achievementJournal } from "../achievements/Journal";
@@ -15,7 +15,7 @@ import {
 } from "../Types";
 import { navigate } from "./Card";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
-import { dialogOpen } from "./UI";
+import { delta as uiDelta, dialogOpen } from "./UI";
 
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
@@ -55,11 +55,57 @@ export function selectTutorialHiddenUi(
     state.game.scenarioId,
     state.game.customScenario,
   )?.tutorialSteps;
-  return (
-    (state.game.inGame && steps?.[state.game.tutorialStep]?.hideUi) ||
-    NOTHING_HIDDEN
-  );
+  const stepIndex = state.ui.tutorialReview?.step ?? state.game.tutorialStep;
+  return (state.game.inGame && steps?.[stepIndex]?.hideUi) || NOTHING_HIDDEN;
 }
+
+export const reviewTutorialStep =
+  (step: number) =>
+  (dispatch: Dispatch, getState: () => AppStateType): void => {
+    const { game, card, ui } = getState();
+    const liveStep = game.tutorialStep;
+    const steps = getScenario(
+      game.scenarioId,
+      game.customScenario,
+    )?.tutorialSteps;
+    if (!steps?.[liveStep] || step < 0 || step > liveStep) return;
+
+    const review = ui.tutorialReview;
+    const returnCard = review?.returnCard ?? card.name;
+    const returnSpeed = review?.returnSpeed ?? game.speed;
+    const resuming = step === liveStep;
+    if (!resuming) {
+      dispatch(uiDelta({ tutorialReview: { step, returnCard, returnSpeed } }));
+      if (game.speed !== "PAUSED") dispatch(setSpeed("PAUSED"));
+    }
+    const destination = resuming
+      ? returnCard
+      : (steps[step].card ?? "FACILITIES");
+    const target =
+      typeof destination === "string" ? { name: destination } : destination;
+    if (target.name !== card.name) {
+      dispatch(
+        navigate({
+          ...target,
+          skipBrowserHistory: true,
+          replaceCurrentCard: true,
+        }),
+      );
+    }
+    // Restore the live panel before gates can see any navigation from review mode.
+    if (resuming && review) {
+      dispatch(uiDelta({ tutorialReview: undefined }));
+      const state = getState();
+      if (
+        returnSpeed !== "PAUSED" &&
+        state.game.inGame &&
+        state.game.tutorialStep === liveStep &&
+        !state.ui.dialog.open
+      ) {
+        dispatch(setSpeed(returnSpeed));
+      }
+    }
+  };
 
 /**
  * Restores a capstone's authored state while keeping the player on the capstone objective.
@@ -185,6 +231,13 @@ let advancing = false;
 // never see action types, which advanceOnAction needs.
 export const tutorialGateMiddleware: Middleware =
   (api) => (next) => (action) => {
+    if (
+      setSpeed.match(action) &&
+      action.payload !== "PAUSED" &&
+      (api.getState() as AppStateType).ui.tutorialReview
+    ) {
+      return action;
+    }
     const result = next(action);
     if (advancing) {
       return result;
@@ -197,6 +250,7 @@ export const tutorialGateMiddleware: Middleware =
       let freshAction = true;
       for (;;) {
         const state = api.getState() as AppStateType;
+        if (state.ui.tutorialReview) break;
         const stepIndex = state.game.tutorialStep;
         if (stepIndex < 0) {
           break;

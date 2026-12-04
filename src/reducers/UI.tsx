@@ -163,6 +163,7 @@ export const uiSlice = createSlice({
       state.dialog = { ...initialUI.dialog };
       state.victory = null;
       delete state.manualHelpEntry;
+      delete state.tutorialReview;
       state.selectedFacilityId = null;
       state.facilityDragActive = false;
       delete state.evidenceRequest;
@@ -192,6 +193,7 @@ export const uiSlice = createSlice({
         ].includes(action.type),
       (state) => {
         delete state.arrivingFacilityId;
+        delete state.tutorialReview;
         delete state.evidenceRequest;
         delete state.mapFocus;
         delete state.insightsViewport;
