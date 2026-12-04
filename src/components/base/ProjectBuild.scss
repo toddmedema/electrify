@@ -185,6 +185,15 @@
       padding-block: 0;
     }
 
+    .projectQuoteTiming {
+      padding-block: 2px;
+    }
+
+    // Scroll area padding cannot shrink, even when its content is fully clipped.
+    .projectCandidateScroll {
+      padding-block-end: 0;
+    }
+
     .projectCandidateActions {
       padding-block: 4px;
     }
