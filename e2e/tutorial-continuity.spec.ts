@@ -36,6 +36,16 @@ test("Pricing preserves the chosen rate while switching to Insights and starting
   const hud = page.locator(".tutorialHud");
   const next = hud.getByRole("button", { name: "Next", exact: true });
   await expect(hud).toContainText("Find customer growth in Insights");
+  const clock = page.locator("#appbar [data-game-minute]");
+  const minute = (await clock.getAttribute("data-game-minute"))!;
+  await hud.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hud).toContainText("Set a rate below the market price");
+  await expect(rate).toBeVisible();
+  await expect(rate).toHaveValue(chosenRate);
+  await expect(page.locator("#rateSlider")).toHaveClass(/tutorialTarget/);
+  await hud.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(hud).toContainText("Find customer growth in Insights");
+  await expect(clock).toHaveAttribute("data-game-minute", minute);
   for (const width of [390, 768, 884, 1280]) {
     await page.setViewportSize({ width, height: 1024 });
     await expect(page.locator("#chartInsightsCustomers")).toHaveClass(
@@ -50,4 +60,23 @@ test("Pricing preserves the chosen rate while switching to Insights and starting
   if ((await programs.getAttribute("aria-expanded")) !== "true")
     await programs.click();
   await expect(rate).toHaveValue(chosenRate);
+});
+
+test("Forecasting can review the previous dock action and resume on its chart", async ({
+  page,
+}) => {
+  await startTutorialMission(page, 5);
+  const hud = page.locator(".tutorialHud");
+  const insights = page.getByRole("button", { name: "Insights", exact: true });
+  const chart = page.locator("#chartForecastSupplyDemand");
+  await insights.click();
+  await expect(hud).toContainText("Find the summer shortage");
+  await expect(chart).toBeVisible();
+  await hud.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hud).toContainText("Open Insights");
+  await expect(insights).toHaveClass(/tutorialTarget/);
+  await expect(insights).toHaveAttribute("aria-expanded", "false");
+  await hud.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(hud).toContainText("Find the summer shortage");
+  await expect(chart).toHaveClass(/tutorialTarget/);
 });

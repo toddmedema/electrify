@@ -48,7 +48,7 @@ const OPEN_BUILD_STEP: TutorialStepType = {
   target: BUILD_DOCK,
   action: "Open Build",
   content: (
-    <TutorialPrompt text="Build is where you pick and size new power plants. Open Build." />
+    <TutorialPrompt text="When your grid needs more power, you can order a new plant." />
   ),
   advanceOnAction: (action) =>
     tutorialViewedMapTool.match(action) &&
@@ -202,17 +202,27 @@ export const SCENARIOS: ScenarioType[] = [
           ),
         action: "Inspect the coal plant on the map",
         content: (
-          <TutorialPrompt text="You run a power company. Keep the lights on and pay your bills. Select the highlighted coal plant to see its output." />
+          <TutorialPrompt text="You run a power company. Your coal and solar plants supply electricity to the grid." />
         ),
       },
       {
+        card: "FACILITIES",
+        hideUi: MISSION_ONE_PAUSED,
+        target: ".tileWorkspaceInspector .tileFacilityOutput",
+        action: "Read Current output",
+        content: (
+          <TutorialPrompt text="Current output tells you how much power this plant is supplying right now, in megawatts (MW)." />
+        ),
+      },
+      {
+        card: "FACILITIES",
         target: "#fleetNav",
         revealActions: ["FLEET"],
         hideUi: MISSION_ONE_PAUSED,
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet",
         content: (
-          <TutorialPrompt text="The map shows where your plants are. Fleet puts their output and the grid’s demand in one place." />
+          <TutorialPrompt text="You’ve seen one plant’s output. Now check how the whole grid is doing." />
         ),
       },
       {
@@ -227,12 +237,21 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "FLEET",
+        target: "#yearProgressBar",
+        hideUi: ["menu", "speed", "facilityActions"],
+        action: "Read the Year elapsed bar",
+        content: (
+          <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
+        ),
+      },
+      {
+        card: "FLEET",
         target: SLOW_CLOCK,
-        hideUi: ["menu", "facilityActions", "yearProgress"],
+        hideUi: ["menu", "facilityActions"],
         advanceOn: (s) => s.game.speed !== "PAUSED",
         action: "Start the clock",
         content: (
-          <TutorialPrompt text="Choose slow speed. Watch how the grid changes as the city wakes up." />
+          <TutorialPrompt text="The city uses more power as it wakes up. Select 1× to watch demand rise." />
         ),
       },
       {
@@ -310,14 +329,14 @@ export const SCENARIOS: ScenarioType[] = [
           ),
         action: "Select 1× to watch construction advance",
         content: (
-          <TutorialPrompt text="Watch your peaker’s progress on the map. It will supply power once construction finishes." />
+          <TutorialPrompt text="The peaker can supply power once construction finishes. Watch its progress on the map." />
         ),
       },
       {
         card: "FACILITIES",
         action: "Build a second type of generator",
         content: (
-          <TutorialPrompt text="Try Solar to complement your peaker. It produces power in daylight without buying fuel. Compare cost and output before you pick a site." />
+          <TutorialPrompt text="Solar can complement your peaker by generating in daylight without using fuel. Compare cost and output, then choose a site for Solar." />
         ),
         capstone: {
           preserveProgress: true,
@@ -371,14 +390,14 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Choose Battery in the build rail, then pick a highlighted connected site. Storage saves spare electricity for busier hours." />
+            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose Battery in the build rail, then pick a connected site." />
           ),
         },
         advanceOn: (s) =>
           s.game.facilities.some(({ name }) => name === "Battery"),
         action: "Build a battery",
         content: (
-          <TutorialPrompt text="Open Build and choose Storage, then pick a connected site for Lithium Battery. Storage saves spare electricity for busier hours." />
+          <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose Storage, then pick a connected site for Lithium Battery." />
         ),
       },
       {
@@ -387,7 +406,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet to see how storage works",
         content: (
-          <TutorialPrompt text="Open Fleet to see how much energy is stored." />
+          <TutorialPrompt text="Your battery is on order. There’s already a storage plant on the grid to learn from." />
         ),
       },
       {
@@ -438,7 +457,7 @@ export const SCENARIOS: ScenarioType[] = [
         nextLabel: "Start final challenge",
         action: "Try a grid with only coal",
         content: (
-          <TutorialPrompt text="Starting the challenge resets your grid to a single coal plant. Use storage to cover the daily peak." />
+          <TutorialPrompt text="The challenge starts with one coal plant on a fresh grid. You’ll use storage to cover the daily peak." />
         ),
       },
       {
@@ -501,7 +520,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "INSIGHTS",
         action: "Open Insights",
         content: (
-          <TutorialPrompt text="Insights shows where your money comes from and where it goes." />
+          <TutorialPrompt text="Start by finding out whether the grid earns enough to pay its bills." />
         ),
       },
       {
@@ -518,7 +537,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "PROGRAMS",
         action: "Open Programs",
         content: (
-          <TutorialPrompt text="Programs has the electricity rate and, in some scenarios, ways to manage demand." />
+          <TutorialPrompt text="The grid is spending more than it earns. You can raise the electricity rate to help cover those costs." />
         ),
       },
       {
@@ -674,7 +693,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "INSIGHTS",
         action: "Open Insights",
         content: (
-          <TutorialPrompt text="A heat wave is coming. Open Insights to see when demand rises." />
+          <TutorialPrompt text="A heat wave is coming. Check how much power customers will need before deciding what to build." />
         ),
       },
       {
@@ -683,7 +702,7 @@ export const SCENARIOS: ScenarioType[] = [
         hideUi: ["build"],
         action: "Find the summer shortage",
         content: (
-          <TutorialPrompt text="Inspect the August points where demand rises above supply. Leave room for forecast error." />
+          <TutorialPrompt text="A little extra capacity helps if demand runs higher than forecast. Find the August points where demand rises above supply." />
         ),
       },
       {
@@ -725,7 +744,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         action: "Keep the lights on through August",
         content: (
-          <TutorialPrompt text="Run the clock through August. Watch whether the new plant can cover the shortage." />
+          <TutorialPrompt text="Your new plant can cover the shortage if it comes online in time. Run the clock through August to see the result." />
         ),
         capstone: {
           preserveProgress: true,
@@ -784,7 +803,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "AGREEMENTS",
         action: "Open Trade",
         content: (
-          <TutorialPrompt text="To trade with a neighboring utility, your territories need to share a border. Valley Electric and Ridge Electric both border your grid." />
+          <TutorialPrompt text="It’s 2005 in the Champlain Valley. Your grid can buy backup power from utilities across its borders." />
         ),
       },
       {
@@ -796,7 +815,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: acceptedAgreement,
         action: "Review and accept a supply trade",
         content: (
-          <TutorialPrompt text="Try Valley Electric. Check the price and minimum payment. You can have one supply trade at a time with each neighbor." />
+          <TutorialPrompt text="Valley Electric and Ridge Electric are neighboring utilities. Each can supply power under one agreement at a time. Compare Valley Electric’s price and minimum payment before accepting its offer." />
         ),
       },
       {
@@ -806,7 +825,7 @@ export const SCENARIOS: ScenarioType[] = [
           tutorialViewedMapTool.match(action) && action.payload === "FLEET",
         action: "Open Fleet to see power flows",
         content: (
-          <TutorialPrompt text="Fleet shows your trades below the chart. Open Trade to check when delivery starts." />
+          <TutorialPrompt text="You’ve signed an agreement. Next you’ll see the power it sends to your grid." />
         ),
       },
       {
@@ -814,7 +833,7 @@ export const SCENARIOS: ScenarioType[] = [
         target: "#speedChangeButtons",
         action: "Run the clock until your grid imports power",
         content: (
-          <TutorialPrompt text="Once delivery starts, the trade can cover demand your plants can’t meet." />
+          <TutorialPrompt text="The trade below the chart can cover demand once delivery starts. Run the clock until Fleet shows imported power." />
         ),
         capstone: {
           preserveProgress: true,

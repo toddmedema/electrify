@@ -84,17 +84,29 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(
     coalCard.getByText("Your utility", { exact: true }),
   ).toBeVisible();
-  await expect(coalCard.getByText(/Current output:/)).toBeVisible();
+  await goal(page, "Read Current output");
+  const currentOutput = coalCard.getByText(/Current output:/);
+  await expect(currentOutput).toBeVisible();
+  await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await expect(tutorialMap(page)).not.toHaveAttribute(
     "data-build-inspector-flashed",
     "true",
   );
+  await next(page);
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
   await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Read the Year elapsed bar");
+  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
+  await expect(calendar).toBeVisible();
+  await expect(calendar).toHaveText("Year elapsed");
+  await expect(calendar).toHaveClass(/tutorialTarget/);
+  const slow = page.getByRole("button", { name: "slow speed", exact: true });
+  await expect(slow).toBeHidden();
+  await next(page);
   await goal(page, "Start the clock");
-  await page.getByRole("button", { name: "slow speed", exact: true }).click();
+  await slow.click();
   await goal(page, "Reach midnight without a blackout");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);

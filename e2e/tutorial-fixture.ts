@@ -48,6 +48,10 @@ export async function openTutorialFleet(page: Page) {
   await expect(
     page.getByRole("dialog", { name: "Coal", exact: true }),
   ).toBeVisible();
+  await page
+    .locator(".tutorialHud")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
   const fleet = page.getByRole("button", { name: "Fleet", exact: true });
   await expect(fleet).toHaveAttribute("aria-expanded", "false");
   await fleet.click();
@@ -57,6 +61,10 @@ export async function openTutorialFleet(page: Page) {
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
   await page.locator("#chartSupplyDemand").click();
+  await page
+    .locator(".tutorialHud")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeVisible();

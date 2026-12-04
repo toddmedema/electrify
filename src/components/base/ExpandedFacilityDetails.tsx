@@ -183,13 +183,23 @@ export default function ExpandedFacilityDetails({
       {showStatus && (
         <Typography variant="body2" className="tileFacilityStatus">
           {status.label}
-          {underConstruction
-            ? facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION
-              ? ""
-              : ` · ${formatBuildMonths(facility.yearsToBuildLeft, "long")} left`
-            : isStorage(facility)
-              ? ` · ${formatWattsOfPeak(facility.currentW, facility.peakW)} · ${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}`
-              : ` · Current output: ${formatWattsOfPeak(facility.currentW, facility.peakW)}`}
+          {underConstruction ? (
+            facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION ? (
+              ""
+            ) : (
+              ` · ${formatBuildMonths(facility.yearsToBuildLeft, "long")} left`
+            )
+          ) : isStorage(facility) ? (
+            ` · ${formatWattsOfPeak(facility.currentW, facility.peakW)} · ${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}`
+          ) : (
+            <>
+              {" · "}
+              <span className="tileFacilityOutput">
+                Current output:{" "}
+                {formatWattsOfPeak(facility.currentW, facility.peakW)}
+              </span>
+            </>
+          )}
         </Typography>
       )}
       {open && (
