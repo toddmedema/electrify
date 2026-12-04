@@ -6,6 +6,8 @@ import {
   hailstoneRise,
 } from "./Hailstones";
 import { interpolateMapLighting } from "./Lighting";
+import { PALETTE } from "./Palette";
+import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import { createMapProgram } from "./MapProgram";
 import { COAST_TRIM_HEIGHT } from "./CoastModels";
 import {
@@ -58,6 +60,7 @@ const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
+const FOREST_CANOPY_MATERIAL = 9;
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
 const vertex = (hasOcean: boolean) => `#version 300 es
 precision highp float;
@@ -72,6 +75,7 @@ uniform vec3 uLight;
 uniform bool uShadow;
 uniform vec4 uWeather;
 uniform float uCityService;
+uniform float uGroundDryness;
 out vec3 vNormal;
 out vec3 vColor;
 out vec4 vStyle;
@@ -107,6 +111,15 @@ ${
   }
   vNormal = normalize(mat3(aTransform) * aNormal);
   vColor = aColor;
+  if (aMaterial.z == ${FOREST_CANOPY_MATERIAL}.0 && uGroundDryness > 0.25 &&
+      (distance(aColor, vec3(${PALETTE.forest.join(", ")})) < 0.00001 ||
+       distance(aColor, vec3(${PALETTE.forestLight.join(", ")})) < 0.00001)) {
+    float dry = smoothstep(0.25, 0.55, uGroundDryness);
+    float parched = smoothstep(0.48, 0.84, uGroundDryness);
+    vec3 tint = mix(vec3(${DRY_CANOPY.join(", ")}),
+      vec3(${PARCHED_CANOPY.join(", ")}), parched);
+    vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
+  }
   vStyle = aStyle;
   vMaterial = aMaterial;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
@@ -164,7 +177,9 @@ void main() {
   }
   vec3 normal = normalize(vNormal);
   float incidence = max(0.0, dot(normal, uLight));
-  float band = incidence < 0.25 ? 0.48 : (incidence < 0.7 ? 0.76 : 1.0);
+  // Keep the faceted lighting without flipping whole polygons as the sun moves.
+  float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
+    + 0.24 * smoothstep(0.58, 0.82, incidence);
   bool cityWindow = vMaterial.z == ${CITY_WINDOW_MATERIAL}.0;
 ${ocean ? `  bool ocean = vMaterial.z == ${OCEAN_WATER_MATERIAL}.0;\n` : ""}  vec3 base = cityWindow
     ? mix(vec3(0.22, 0.33, 0.37), vec3(0.39, 0.69, 0.66), vMaterial.x)
@@ -276,6 +291,7 @@ type Uniforms = Record<
   | "light"
   | "lightColor"
   | "weather"
+  | "dryness"
   | "waterHalfVector"
   | "background"
   | "ambient"
@@ -303,6 +319,7 @@ function linkMapShader(
       light: gl.getUniformLocation(program, "uLight"),
       lightColor: gl.getUniformLocation(program, "uLightColor"),
       weather: gl.getUniformLocation(program, "uWeather"),
+      dryness: gl.getUniformLocation(program, "uGroundDryness"),
       waterHalfVector: gl.getUniformLocation(program, "uWaterHalfVector"),
       background: gl.getUniformLocation(program, "uBackground"),
       ambient: gl.getUniformLocation(program, "uAmbient"),
@@ -347,8 +364,18 @@ function sameShaderWeather(
     a?.cloud === b?.cloud &&
     a?.wind === b?.wind &&
     a?.waterLevel === b?.waterLevel &&
-    a?.snowpack === b?.snowpack
+    a?.snowpack === b?.snowpack &&
+    a?.dryness === b?.dryness
   );
+}
+
+interface PaintedAtmosphere {
+  lighting: MapLighting;
+  cloud: number;
+  wind: number;
+  waterLevel: number;
+  snowpack: number;
+  dryness: number;
 }
 
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
@@ -381,11 +408,11 @@ export class MapRenderer {
   private sceneInstanceCount = 0;
   private instanceCount = 0;
   private poseRevision = 0;
-  private paintedLighting: MapLighting | undefined;
+  private paintedAtmosphere: PaintedAtmosphere | undefined;
   private paintedFrame: MapFrame | undefined;
-  private heldLighting: MapLighting | undefined;
-  private lightingTransition:
-    { from: MapLighting; started: number; duration: number } | undefined;
+  private heldAtmosphere: PaintedAtmosphere | undefined;
+  private atmosphereTransition:
+    { from: PaintedAtmosphere; started: number; duration: number } | undefined;
   // CPU time for scene preparation and draw submission.
   private frameMs = 0;
   private sampleDiagnostics = (includeScene = false) =>
@@ -413,21 +440,22 @@ export class MapRenderer {
   update(instances: readonly MapInstance[], frame: MapFrame): void {
     if (this.disposed) return;
     const previous = this.frame;
-    const lightingChanged =
-      !previous || !sameLighting(frame.lighting, previous.lighting);
+    const atmosphereChanged =
+      !previous ||
+      !sameLighting(frame.lighting, previous.lighting) ||
+      !sameShaderWeather(frame.weather, previous.weather);
     const changed =
       !previous ||
       instances !== this.instances ||
       !sameProjection(frame, previous) ||
-      lightingChanged ||
+      atmosphereChanged ||
       frame.dpr !== previous.dpr ||
       frame.cityService !== previous.cityService ||
       frame.visible !== previous.visible ||
       frame.motionAllowed !== previous.motionAllowed ||
       frame.playbackRate !== previous.playbackRate ||
       frame.lightingTransitionMs !== previous.lightingTransitionMs ||
-      !sameVector(frame.background, previous.background) ||
-      !sameShaderWeather(frame.weather, previous.weather);
+      !sameVector(frame.background, previous.background);
     if (!changed) return;
 
     this.instances = instances;
@@ -435,16 +463,27 @@ export class MapRenderer {
     const duration = frame.motionAllowed
       ? frame.lightingTransitionMs
       : undefined;
-    if (lightingChanged) {
-      this.heldLighting = undefined;
-      this.lightingTransition =
-        duration && this.paintedLighting && this.isVisible()
-          ? { from: this.paintedLighting, started: performance.now(), duration }
+    if (atmosphereChanged) {
+      this.heldAtmosphere = undefined;
+      this.atmosphereTransition =
+        duration &&
+        this.paintedAtmosphere &&
+        previous?.visible &&
+        this.isVisible()
+          ? {
+              from: this.paintedAtmosphere,
+              started: performance.now(),
+              duration,
+            }
           : undefined;
-    } else if (!duration && this.lightingTransition) {
-      // Pausing between ticks keeps the last painted sky until the clock advances.
-      this.heldLighting = this.paintedLighting;
-      this.lightingTransition = undefined;
+    } else if (!duration && this.atmosphereTransition) {
+      // Freeze the painted sky on pause. Reduced motion instead uses the current static sky.
+      this.heldAtmosphere = frame.motionAllowed
+        ? this.paintedAtmosphere
+        : undefined;
+      this.atmosphereTransition = undefined;
+    } else if (!frame.motionAllowed) {
+      this.heldAtmosphere = undefined;
     }
     if (!frame.motionAllowed || frame.playbackRate <= 0) {
       this.clock.resetTimestamp();
@@ -490,11 +529,11 @@ export class MapRenderer {
       frameMs: this.frameMs,
       cpuFrameMs: this.frameMs,
       phases: this.clock.snapshot(),
-      light: this.paintedLighting
-        ? [...this.paintedLighting.direction]
+      light: this.paintedAtmosphere
+        ? [...this.paintedAtmosphere.lighting.direction]
         : [0, 1, 0],
-      lightColor: this.paintedLighting
-        ? [...this.paintedLighting.color]
+      lightColor: this.paintedAtmosphere
+        ? [...this.paintedAtmosphere.lighting.color]
         : [0, 0, 0],
       state: this.state,
       playbackRate: this.frame?.playbackRate ?? 0,
@@ -530,7 +569,7 @@ export class MapRenderer {
         triangles += vertices.length / 9;
         const river = part.material === "river-water";
         const watershed = river || part.material === "watershed-water";
-        const waterLevel = this.paintedFrame?.weather?.waterLevel;
+        const waterLevel = this.paintedAtmosphere?.waterLevel;
         const riverRiseFade = river ? waterLevelOffset([0, 1], waterLevel) : 0;
         const surfaceOffset = watershed
           ? waterLevelOffset(WATERSHED_LEVEL_OFFSETS, waterLevel)
@@ -747,7 +786,7 @@ export class MapRenderer {
       const moving = allowed && this.motionItems.length > 0;
       this.clock.tick(timestamp, moving, this.frame!.playbackRate);
       this.wildfire.tick(timestamp, allowed, this.frame!.playbackRate);
-      this.draw(moving, this.lightAt(timestamp));
+      this.draw(moving, this.atmosphereAt(timestamp));
       this.frameMs = performance.now() - started;
       if (this.readyPending) {
         this.readyPending = false;
@@ -756,7 +795,7 @@ export class MapRenderer {
       if (
         moving ||
         (allowed && this.wildfire.count) ||
-        this.lightingTransition
+        this.atmosphereTransition
       ) {
         this.animationFence =
           gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
@@ -768,16 +807,35 @@ export class MapRenderer {
     }
   };
 
-  private lightAt(timestamp: number): MapLighting {
-    const target = this.frame!.lighting;
-    const transition = this.lightingTransition;
-    if (!transition) return this.heldLighting ?? target;
+  private atmosphereAt(timestamp: number): PaintedAtmosphere {
+    const { lighting, weather } = this.frame!;
+    const target = {
+      lighting,
+      cloud: weather?.cloud ?? 0,
+      wind: weather?.wind ?? 0,
+      waterLevel: weather?.waterLevel ?? 0.5,
+      snowpack: weather?.snowpack ?? 0,
+      dryness: weather?.dryness ?? 0,
+    };
+    const transition = this.atmosphereTransition;
+    if (!transition) return this.heldAtmosphere ?? target;
     const fraction =
       Math.max(0, timestamp - transition.started) / transition.duration;
-    if (fraction < 1)
-      return interpolateMapLighting(transition.from, target, fraction);
-    this.lightingTransition = undefined;
-    return target;
+    if (fraction >= 1) {
+      this.atmosphereTransition = undefined;
+      return target;
+    }
+    const from = transition.from;
+    const blend = (start: number, end: number) =>
+      start + (end - start) * fraction;
+    return {
+      lighting: interpolateMapLighting(from.lighting, lighting, fraction),
+      cloud: blend(from.cloud, target.cloud),
+      wind: blend(from.wind, target.wind),
+      waterLevel: blend(from.waterLevel, target.waterLevel),
+      snowpack: blend(from.snowpack, target.snowpack),
+      dryness: blend(from.dryness, target.dryness),
+    };
   }
 
   private createMesh(mesh: MapMesh): GpuMesh {
@@ -1107,7 +1165,9 @@ export class MapRenderer {
                     ? RIVER_WATER_MATERIAL
                     : part.material === "ocean-water"
                       ? OCEAN_WATER_MATERIAL
-                      : 0;
+                      : part.material === "forest-canopy"
+                        ? FOREST_CANOPY_MATERIAL
+                        : 0;
     // Ocean water reads its shore mask here; other water never takes frost.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
@@ -1120,7 +1180,8 @@ export class MapRenderer {
           : 0;
   }
 
-  private draw(moving: boolean, lighting: MapLighting): void {
+  private draw(moving: boolean, atmosphere: PaintedAtmosphere): void {
+    const { lighting } = atmosphere;
     const gl = this.gl,
       frame = this.frame,
       primary = this.program;
@@ -1169,11 +1230,12 @@ export class MapRenderer {
       gl.uniform3f(uniforms.lightColor, ...lighting.color);
       gl.uniform4f(
         uniforms.weather,
-        frame.weather?.cloud ?? 0,
-        frame.weather?.wind ?? 0,
-        frame.weather?.waterLevel ?? 0.5,
-        frame.weather?.snowpack ?? 0,
+        atmosphere.cloud,
+        atmosphere.wind,
+        atmosphere.waterLevel,
+        atmosphere.snowpack,
       );
+      gl.uniform1f(uniforms.dryness, atmosphere.dryness);
       const [lx, ly, lz] = lighting.direction;
       const halfY = ly + CAMERA_SIN,
         halfZ = lz + CAMERA_COS;
@@ -1247,7 +1309,7 @@ export class MapRenderer {
     )
       throw new Error("Map GPU buffer upload or draw failed");
     this.frames++;
-    this.paintedLighting = lighting;
+    this.paintedAtmosphere = atmosphere;
     if (frame.width !== this.paintedFrame?.width)
       this.canvas.style.width = `${frame.width}px`;
     if (frame.height !== this.paintedFrame?.height)

@@ -125,8 +125,9 @@ export default function TerritoryScene3D({
       }),
     [minuteOfDay, daylight, dark, viewport.weather?.cloud],
   );
+  // Give fast sim ticks enough time to become a visible transition.
   const lightingTransitionMs =
-    speed === "SLOW" || speed === "NORMAL" ? TICK_MS[speed] : undefined;
+    speed === "PAUSED" ? undefined : Math.max(48, TICK_MS[speed]);
   return (
     <TerritoryCanvas3D
       instances={instances}

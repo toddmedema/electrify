@@ -1511,7 +1511,12 @@ export default function TerritoryHexMap({
             </React.Suspense>
           </MapSceneBoundary>
         )}
-        <WeatherAtmosphere weather={weather} motion={motion} dark={dark} />
+        <WeatherAtmosphere
+          weather={weather}
+          motion={motion}
+          dark={dark}
+          tutorialFocus={game.tutorialStep >= 0}
+        />
         <div className="territoryMapStage" ref={stage}>
           {!threeDReady && activeInterties.length > 0 && (
             <svg className="territoryFacilityStatusLayer" aria-hidden="true">

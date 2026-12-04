@@ -616,7 +616,7 @@ it("uploads only the latest visible scene when several updates arrive before pai
   renderer.dispose();
 });
 
-it.each([TICK_MS.SLOW, TICK_MS.NORMAL])(
+it.each([TICK_MS.SLOW, TICK_MS.NORMAL, 48])(
   "moves light and shadows between updates at a %i ms tick interval",
   (lightingTransitionMs) => {
     const { renderer, gl } = setup();
@@ -687,6 +687,59 @@ it.each([false, true])(
     renderer.dispose();
   },
 );
+it("blends a changing weather reading on the same forest mesh and holds it when paused", () => {
+  const { renderer, gl } = setup();
+  const forest = getTerrainModel("forest", { adjacentEdges: 1 });
+  const instances = scene(false).map((tile) => ({ ...tile, model: forest }));
+  const initial = {
+    ...frame,
+    lightingTransitionMs: 48,
+    weather: {
+      rain: 0,
+      snowfall: 0,
+      cloud: 0.2,
+      wind: 0,
+      waterLevel: 0.5,
+      snowpack: 0,
+      dryness: 0.3,
+    },
+  };
+  const rainy = {
+    ...initial,
+    weather: { ...initial.weather, cloud: 0.8, dryness: 0.7 },
+  };
+  const dryness = () =>
+    gl.uniform1f.mock.calls
+      .filter(([uniform]) => uniform.name === "uGroundDryness")
+      .at(-1)![1];
+  const cloud = () =>
+    gl.uniform4f.mock.calls
+      .filter(([uniform]) => uniform.name === "uWeather")
+      .at(-1)![1];
+
+  renderer.update(instances, initial);
+  flush(0);
+  expect(dryness()).toBe(0.3);
+  expect(cloud()).toBe(0.2);
+  gl.bufferSubData.mockClear();
+
+  jest.spyOn(performance, "now").mockReturnValue(1000);
+  renderer.update(instances, rainy);
+  flush(1024);
+  expect(dryness()).toBeCloseTo(0.5);
+  expect(cloud()).toBeCloseTo(0.5);
+  expect(gl.bufferSubData).not.toHaveBeenCalled();
+  renderer.update(instances, { ...rainy, lightingTransitionMs: undefined });
+  flush(1200);
+  expect(dryness()).toBeCloseTo(0.5);
+
+  renderer.update(instances, { ...rainy, motionAllowed: false });
+  flush(1300);
+  expect(dryness()).toBe(0.7);
+  expect(cloud()).toBe(0.8);
+  expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
 it("rebuilds lost GPU resources and notifies readiness only after restored drawing", () => {
   const { renderer, canvas, gl, state } = setup();
   renderer.update(scene(), frame);

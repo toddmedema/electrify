@@ -53,6 +53,13 @@
     rotate: var(--map-weather-angle, 0deg);
     animation-play-state: var(--map-weather-motion);
     transition: opacity 320ms ease-out;
+
+    &[data-weather-visible="false"] {
+      visibility: hidden;
+      transition:
+        opacity 320ms ease-out,
+        visibility 0s linear 320ms;
+    }
   }
 
   // Cover the viewport through the full rotation and travel, including tall phones.
@@ -195,6 +202,10 @@
 @media (prefers-reduced-motion: reduce) {
   .mapWeatherWorld > div {
     animation-play-state: paused;
-    transition: none;
+
+    &,
+    &[data-weather-visible="false"] {
+      transition: none;
+    }
   }
 }
