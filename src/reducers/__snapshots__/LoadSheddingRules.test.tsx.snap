@@ -2,35 +2,35 @@
 
 exports[`CEO phase and forecast facts are pinned 1`] = `
 Object {
-  "grid": "869a9c2c52726fce6773a3ec062bb6a03b4b9870230892e13c8ebe3cab302fd2",
+  "grid": "2a27b174d685e32037aa89a6b0904ce64b827a586ab298377e2ea912503ab35d",
   "phases": "81941eddddac3754c0d814dec198a37e17b55a7bf7948236ed8cabd6d5105d95",
 }
 `;
 
 exports[`Employee phase and forecast facts are pinned 1`] = `
 Object {
-  "grid": "fe41f166e4cac19daafea23d65ee5b1f11e9b6428962216916a8396a54ce2e4e",
+  "grid": "1fce8ae2bf7f1d3980eef814a67b4f9ca1347b9204a803d9fa024f0874eb6c45",
   "phases": "89c14b4b7babd4b82b7f8208c3f99fae1ade9933765b91ebe063ea13ba822c4e",
 }
 `;
 
 exports[`Intern phase and forecast facts are pinned 1`] = `
 Object {
-  "grid": "764bf6586e4311422ae00fe1e1c56c617cc475f8f23387773b81cf334bc3f917",
+  "grid": "ebcc5a9ca070810c919dd588d296805ca4e78a74ab335f1ae91aee3b8da3c8f6",
   "phases": "3b11ea3f5fa81a4a0c0d389f0f394d58befcfcb588b4675b3337e33cb2e354b7",
 }
 `;
 
 exports[`Manager phase and forecast facts are pinned 1`] = `
 Object {
-  "grid": "a8e74ca56165e0139ac7c0055ea50ab2b65ae5ed16b9fa3cd4403fbd26a1497d",
+  "grid": "6555402909908cffac68e726264a2ca04432211510c0c2ee5dce713086d1d389",
   "phases": "f55912bdae4a999afe82ee30d5d5721e74de391ca1f81a4da88f2533d355e5a9",
 }
 `;
 
 exports[`VP phase and forecast facts are pinned 1`] = `
 Object {
-  "grid": "e2e3fbb644dad6d421247d7710d807eb57769aa90028e14180a203a805365b29",
+  "grid": "6a29369289bbd057c8d44e62eee6efa491ff05bfcd4110037d0156216ebf0205",
   "phases": "0028d906cddb15dfcd6c1124d726236f1f6f29d22713936b91f5482fb77476d8",
 }
 `;

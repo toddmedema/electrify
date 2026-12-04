@@ -1315,7 +1315,7 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, String(wToSliderTick(peakW)));
   await expect(build.locator("#construction-capacity")).toContainText(
-    peakW === 50e6 ? /50\s?MW/ : /2\s?GW/,
+    peakW === 50e6 ? /50\s?MW/ : /1\s?GW/,
   );
   const purchase = await reviewBuildProject(build, "Natural Gas Peaker");
   await purchase.getByRole("button", { name: "Loan", exact: true }).click();
@@ -1330,19 +1330,16 @@ async function buyNativeBackup(page: Page, peakW: number, rate: number) {
     name: "The rate you charge for electricity generation",
     exact: true,
   });
-  const opening = Number(await price.getAttribute("aria-valuenow"));
-  for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
-    await price.press("ArrowRight");
-  if (rate === 0.1) {
-    expect(Number(await price.getAttribute("aria-valuenow"))).toBeCloseTo(
-      0.1,
-      12,
-    );
-    await expect(price).toHaveAttribute(
-      "aria-valuetext",
-      /^\$0\.1 per kilowatt-hour/,
-    );
-  } else await expect(price).toHaveAttribute("aria-valuenow", String(rate));
+  if (rate === Number(await price.getAttribute("aria-valuemax"))) {
+    await price.press("End");
+  } else {
+    const opening = Number(await price.getAttribute("aria-valuenow"));
+    for (let tick = 0; tick < Math.round((rate - opening) / 0.01); tick++)
+      await price.press("ArrowRight");
+  }
+  await expect
+    .poll(async () => Number(await price.getAttribute("aria-valuenow")))
+    .toBeCloseTo(rate, 12);
   await page.keyboard.press("Escape");
 }
 
@@ -1627,8 +1624,8 @@ for (const [scenarioId, width] of [
       scenarioId,
       ...(scenarioId === 107 && { seed: 268107 }),
     });
-    const peak = scenarioId === 106 ? 50e6 : 2e9;
-    const rate = scenarioId === 106 ? 0.12 : 0.1;
+    const peak = scenarioId === 106 ? 50e6 : 1e9;
+    const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
       scenarioId === 106 ? "Retain the community" : "Keep power flowing";
     const target =

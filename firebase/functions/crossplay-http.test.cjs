@@ -331,6 +331,17 @@ test("authenticated invitations admit directly and keep lobby identity and secre
   });
   assert.equal(rejected.status, 401);
   assert.equal((await ctx.join(room, guest, "nope")).status, 404);
+  const mismatch = await ctx.call(
+    "room/join",
+    {
+      name: "Guest",
+      rules: "coop-2-" + "b".repeat(64),
+      invite: room.lobby.inviteCode,
+    },
+    { token: guest },
+  );
+  assert.equal(mismatch.status, 409);
+  assert.deepEqual(mismatch.body, { error: "version_mismatch" });
   const joined = await ctx.joinPlayer(
     room,
     guest,

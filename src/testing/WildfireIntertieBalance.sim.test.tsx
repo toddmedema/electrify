@@ -10,16 +10,7 @@ it.each(["Intern", "CEO"] as const)(
   "wildfire shortages improve with distinct local supply plans on %s",
   (difficulty) => {
     for (const seed of [12345, 1, 7]) {
-      const play = (name?: string, peakW?: number) =>
-        runSimulation({
-          scenarioId: 111,
-          difficulty,
-          seed,
-          ...(name
-            ? { initialBuild: { name, peakW: peakW!, financed: true } }
-            : {}),
-        });
-      const neglected = play();
+      const neglected = play(difficulty, seed);
       expectNoViolations(neglected);
       expect(neglected.outcome).toBe("completed");
       const shortage = (result: typeof neglected) =>
@@ -32,10 +23,11 @@ it.each(["Intern", "CEO"] as const)(
           );
       expect(shortage(neglected)).toBeGreaterThan(0);
       for (const [name, peakW] of [
-        ["Natural Gas Peaker", 20e6],
-        ["Natural Gas CC", 30e6],
+        ["Solar", 8e6],
+        ["Wind", 8e6],
       ] as const) {
-        const prepared = play(name, peakW);
+        const prepared = play(difficulty, seed, name, peakW);
+        expect(prepared.builds).toHaveLength(1);
         expectNoViolations(prepared);
         expect(prepared.outcome).toBe("completed");
         expect(shortage(prepared)).toBeLessThan(shortage(neglected));
@@ -44,6 +36,7 @@ it.each(["Intern", "CEO"] as const)(
         scenarioId: 111,
         difficulty,
         seed,
+        dollarsPerkWh: 0.06,
         scheduledActions: [0, 12, 24].map((month) => ({
           month,
           type: "intertie-upgrade",
@@ -67,6 +60,7 @@ const play = (
     scenarioId: 111,
     difficulty,
     seed,
+    dollarsPerkWh: 0.06,
     ...(name ? { initialBuild: { name, peakW: peakW!, financed: true } } : {}),
   });
 const outageShortage = (result: ReturnType<typeof play>) =>
@@ -113,10 +107,11 @@ it.each(["Intern", "CEO"] as const)(
   (difficulty) => {
     for (const seed of [6, 11, 20]) {
       const neglected = play(difficulty, seed);
-      const prepared = play(difficulty, seed, "Solar", 20e6);
+      const prepared = play(difficulty, seed, "Solar", 8e6);
       const undamaged = withoutFireDamage(() =>
-        play(difficulty, seed, "Solar", 20e6),
+        play(difficulty, seed, "Solar", 8e6),
       );
+      expect(prepared.builds).toHaveLength(1);
       for (const result of [neglected, prepared]) {
         expectNoViolations(result);
         expect(result.outcome).toBe("completed");
@@ -132,7 +127,8 @@ it("preserves the outage and its restoration across save continuation", () => {
     scenarioId: 111,
     difficulty: "CEO",
     seed: 7,
-    initialBuild: { name: "Natural Gas CC", peakW: 30e6, financed: true },
+    dollarsPerkWh: 0.06,
+    initialBuild: { name: "Wind", peakW: 8e6, financed: true },
   });
   runMonths(game, 37);
   const resumed = cloneDeep(parseSave(serializeSave(game))!.game);
