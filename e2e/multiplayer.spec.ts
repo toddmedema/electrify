@@ -431,12 +431,22 @@ async function leaveMatch(page: Page) {
 }
 
 /** Saves are reached from the custom setup of a lobby that this player hosts. */
-async function openCampaignSaves(page: Page) {
+async function openCampaignSaves(page: Page, resizeToPhone = false) {
   await entry(page).click();
   await lobby(page).getByRole("button", { name: "Host a game" }).click();
-  await page
-    .getByRole("button", { name: "Load multiplayer save", exact: true })
-    .click();
+  const saves = page.getByRole("button", {
+    name: "Load multiplayer save",
+    exact: true,
+  });
+  if (resizeToPhone) {
+    await saves.focus();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await expect(saves).toHaveText("");
+    await expect(saves).toBeFocused();
+    await page.keyboard.press("Enter");
+  } else {
+    await saves.click();
+  }
   return page.getByRole("dialog", { name: "Multiplayer saves", exact: true });
 }
 
@@ -865,6 +875,27 @@ test(
             .connectionRequestedBy,
       )
       .toBeTruthy();
+    const guestTrade = guest.getByRole("button", {
+      name: "Trade",
+      exact: true,
+    });
+    await expect(guestTrade).toHaveAccessibleDescription(
+      "A connection to review",
+    );
+    const dot = guestTrade.locator(".MuiBadge-dot");
+    await expect(dot).not.toHaveClass(/MuiBadge-invisible/);
+    await expect
+      .poll(() =>
+        dot.evaluate(
+          (node) =>
+            getComputedStyle(node).backgroundColor !==
+            getComputedStyle(node.closest("button")!).backgroundColor,
+        ),
+      )
+      .toBe(true);
+    await expect(
+      host.getByRole("button", { name: "Trade", exact: true }),
+    ).not.toHaveAccessibleDescription("A connection to review");
     expect((await hostGame()).transmission!.lines).toEqual([]);
     await guest
       .getByRole("button", {
@@ -875,6 +906,10 @@ test(
     await guest
       .getByRole("button", { name: "Accept connection", exact: true })
       .click();
+    await expect(guestTrade).not.toHaveAccessibleDescription(
+      "A connection to review",
+    );
+    await expect(dot).toHaveClass(/MuiBadge-invisible/);
     for (const page of [host, guest]) {
       await expect
         .poll(
@@ -939,8 +974,7 @@ test("V2 saves are named for their players and Delete removes one at once", asyn
   await leaveMatch(guest);
   await leaveMatch(host);
   const confirmed = await campaign.fixture.checkpoint();
-  await guest.setViewportSize({ width: 360, height: 640 });
-  const library = await openCampaignSaves(guest);
+  const library = await openCampaignSaves(guest, true);
   // Every multiplayer save is the same scenario, so a save is named for who played it.
   // (The dialog's own title is also a level-2 heading, so match the save's name.)
   await expect(
@@ -1581,16 +1615,24 @@ for (const width of [1280, 360]) {
   test(`online co-op opens custom setup without a catalog at ${width}px`, async ({
     newIsolatedContext,
   }) => {
-    const names = ["W".repeat(18), "M".repeat(18)];
+    const names = ["W".repeat(20), "M".repeat(20)];
     const campaign = new V2Campaign(
       newIsolatedContext,
       [[cooperativeMod(width === 1280)], []],
       names,
     );
-    const [host, guest] = await campaign.addPlayers([width, width]);
+    const [host, guest] = await campaign.addPlayers([width, width], {
+      beforeLoad: async (page) => {
+        await page.addInitScript(() =>
+          localStorage.setItem("interfaceScale", "1.25"),
+        );
+      },
+    });
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
+    await host.getByRole("combobox", { name: "Company logo: Random" }).click();
+    await host.getByRole("option", { name: "Sunburst", exact: true }).click();
 
     for (const page of campaign.players) {
       const setup = page.getByRole("heading", { name: "Custom setup" });
@@ -1600,8 +1642,19 @@ for (const width of [1280, 360]) {
       const roster = page.getByRole("list", { name: "Players", exact: true });
       await expect(roster).toContainText(names[0]);
       await expect(roster).toContainText(names[1]);
+      const hostChip = roster
+        .getByRole("listitem")
+        .filter({ hasText: names[0] });
+      await expect(
+        hostChip.locator('[data-utility-logo="sunburst"]'),
+      ).toBeVisible();
       expect(
         await roster.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await roster.evaluate(
+          (node) => node.getBoundingClientRect().right - window.innerWidth,
+        ),
       ).toBeLessThanOrEqual(1);
     }
     await campaign.start();
