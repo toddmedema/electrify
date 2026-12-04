@@ -3,79 +3,21 @@
 This is a React 18 / Redux Toolkit / TypeScript electricity-market game built with Create React
 App. Keep changes focused: the simulation is deliberately centralized and many authored data
 files are large, so broad rewrites create expensive review diffs. This file is the only agent
-guide; do not add a `CLAUDE.md`. If your tooling does not format on save, run
-`npx prettier --write <files>` over the files you changed before `check`.
+guide. Do not add a `CLAUDE.md`.
 
 ## Start here
 
-- Use Node 26 (`node --version`; put it on `PATH` if needed). Install exactly the lockfile with
-  `npm ci` in a new checkout or when the lockfile changes; reuse that install while it still
-  matches.
-- Reserve the checkout before editing with `npm run task -- claim`. If no task ID is supplied by
-  your environment, set `ELECTRIFY_TASK_ID` or pass the same ID to both claim and release. Use an
-  isolated worktree if another task owns the checkout. Release it with `npm run task -- release`
-  when finished. See [development coordination](docs/development-workflow.md) for recovery.
-- In a fresh worktree, run `npm run check:assets` before tests, builds or browser QA; if it finds
-  Git LFS pointers, try `git lfs checkout`, then `git lfs pull`. For missing files, stage
-  intentional deletions or renames; otherwise restore them.
-- `npm run check` runs eight gates: types (including `e2e/`), lint, formatting, native unit tests,
-  CI tooling, covered Jest tests, long simulations of every scenario (`npm run test:sim`), and a
-  simulation CLI smoke run. It checks assets first, prints results as each gate finishes, and
-  continues after failures. CI also runs the Firestore rules tests (`npm run test:rules`, which
-  needs Java 21). Run them yourself when you change `firebase/firestore.rules`.
-- Before pushing, run the local checks that cover the changed behavior and its callers (broaden
-  for shared simulation, save, co-op, build or workflow changes); record the commands and results
-  in the PR. Run `npm run check:prepush` on the commit you will push to catch stale site pages and
-  metadata. Hosted CI runs the complete suite on the pushed revision; `npm run check:ci` (fifteen
-  gates) is available for broad local verification or reproducing CI failures.
-- After fixing a failed gate, use its printed retry command, such as
-  `npm run check -- --steps lint,tests`. Keep earlier passes only while their inputs are unchanged.
-  `npm run check:ci -- --resume` accounts for all fifteen gates, reruns failed or invalidated gates,
-  and verifies reused evidence. A partial check is never evidence that all gates ran. See the
-  [resume rules](docs/development-workflow.md#resume-verified-validation).
-- For prose-only Markdown changes, review the text and run `git diff --check`; app tests, builds
-  and simulations are unnecessary. Changes to scripts, configuration or executable examples need
-  the relevant checks.
-- Local checks default to at most four Jest workers. Override with `ELECTRIFY_CHECK_WORKERS`
-  only for a measured need. Heavy suites run serially, and the simulation CLI runs in process.
-  Heavy work queues across worktrees. Let running tests finish.
-- `npm run fix` applies every mechanical fix (`lint:fix`, `format`); review its diff. It does not
-  fix types or tests.
-- Iterate on one Jest suite with `npm run test:once -- <name>`. Plain `npm test` runs in
-  interactive watch mode and never exits in a non-interactive shell. Name long simulations
-  `*.sim.test.tsx` when they are outside the coverage requirement. `test:ci` skips them, and
-  `test:sim` runs them without instrumentation.
-- Iterate on game economics with `npm run sim -- --scenario <id>`; see `src/testing/README.md` for
-  simulation flags and traps.
-- Start performance work from [the performance plan](docs/perf-plan.md). `npm run perf:bench`
-  reports tick and rollover times and gates same-process ratios. `npm run perf:bundle` gates gzip
-  bytes after a build. `src/testing/GoldenOutputs.sim.test.tsx` pins every scenario's output.
-  Rebaseline with `npm run perf:rebaseline` last and explain the move in the PR. Append `?perf=1`
-  to a dev URL for the frame-budget overlay.
-- Build with `npm run build`. For UI flow or layout changes, search affected `e2e/` specs for the
-  old controls and reuse the helpers in `e2e/layout.ts`. Run changed specs with
-  `ELECTRIFY_E2E_ALL_SPECS=1 npm run test:e2e -- <spec> --project=desktop-chromium --project=mobile-390px`.
-  Add `--project=mobile-360px` for minimum-width layout changes. New assertions must be reached,
-  even when an earlier failure also occurs on the base branch.
-- `check:ci` uses `e2e/ci.playwright.config.ts` and `e2e/browser-projects.ts`.
-  `npm run check:ci -- --steps browser --resume` also verifies the web-build prerequisite.
-  `npm run test:e2e:ci -- <spec>` selects only cases in the CI matrix. For other specs against
-  production, run `test:e2e` with `ELECTRIFY_E2E_ALL_SPECS=1` and `E2E_BASE_URL` pointing at
-  your hosted web build. Local `check:ci` writes to `.tmp/check-builds/web` and
-  `.tmp/check-builds/desktop`. Standalone `build` and `desktop:build` default to `build/`.
-- Local npm browser/check commands reserve and print an unused `E2E_PORT`. Set it explicitly for
-  a stable port across runs. An occupied or reserved port fails before tests. Verify which
-  checkout an existing server is serving before using it.
-- After freshly verifying a PR is merged, agents may stop its preview servers or obsolete
-  validation and free their validation or port reservations. Verify the matching checkout and
-  head, the exact process tree, and the absence of later unmerged work. Prefer graceful shutdown
-  and normal reservation cleanup. Remove stale reservations only after proving the owner and
-  process group are gone. Leave other tasks' servers, work, and leases alone.
-- Keep local validation windowless with `npm run check` and headless Chromium through
-  `npm run test:e2e`. The Electron UI suite opens native windows and takes keyboard focus. Run
-  `npm run test:desktop -- --headed` locally only if the user explicitly requests a native-window
-  test. During routine local validation, avoid `--headed`, `--debug`, `--ui`, `PWDEBUG`, and
-  `desktop:start`. `test:desktop:native` is a windowless Node unit suite and remains part of `check`.
+- Use Node 26 and reserve the checkout with `npm run task -- claim` before editing. Use a
+  separate worktree if another task has claimed this one. When finished, release the claim with
+  `npm run task -- release`. See the [development workflow](docs/development-workflow.md) for
+  setup, task IDs, and recovery.
+- Choose local checks for the changed behavior and its callers. Follow the
+  [development workflow](docs/development-workflow.md#choose-local-checks) for asset preflight,
+  formatting, targeted checks, and prepush verification. It covers headless
+  [browser checks](docs/development-workflow.md#browser-checks) and
+  [verified resume](docs/development-workflow.md#resume-verified-validation).
+- Start performance work from [the performance checks](docs/perf-plan.md). When changing game
+  economics, use the [simulation commands](src/testing/README.md).
 
 ## Verification design
 
@@ -180,10 +122,8 @@ Examples:
   idempotent current-format round trips and deterministic resumed simulation (`docs/saves.md`).
 - `src/testing/Simulator.tsx` drives the real reducer, not a second model. Add economic invariants
   to `src/testing/Invariants.tsx`; do not duplicate game formulas in the simulator.
-- Background reading, loaded only when relevant: `docs/demand-model.md`,
-  `docs/facilities-economics.md`, `docs/construction-emissions.md`, `docs/hydro-sites.md`,
-  `docs/intertie-trends.md`, `docs/intertie-balance.md`, `docs/run-compatibility.md`, and
-  `src/testing/SCENARIO_CHOICE_BALANCE.md`.
+- See the [simulation reference links](src/testing/README.md#model-references) for domain
+  assumptions and data provenance.
 - Several files are large: `app.scss`, `reducers/Game.tsx`, `views/Insights.tsx`,
   `data/WorldEvents.tsx`, `data/TransmissionProfiles.ts`, `data/Scenarios.tsx`, and `Types.tsx`.
   Search them for the symbol you need and read that range instead of loading the whole file.
@@ -194,8 +134,9 @@ Examples:
   `public/images/`, and focused facility/simulation tests.
 - A new scenario or story belongs in `data/Scenarios.tsx` or `data/WorldEvents.tsx` and should add
   deterministic tests. Keep scenario IDs unique and update their references when changing them.
-- Weather binaries and `public/data/weather/index.json` are generated by the scripts documented in
-  `README.md`. Their encoder must stay aligned with `src/data/WeatherBinary.tsx`.
+- Generate weather binaries and `public/data/weather/index.json` using the
+  [weather and assets guide](docs/weather-and-assets.md#add-a-city-to-play-in). Keep the encoder
+  aligned with `src/data/WeatherBinary.tsx`.
 - Static images and audio are tracked with Git LFS. Do not replace them with pointer text or assume
   a successful JS build proves those assets were fetched.
 - Reducer changes should have a reducer/helper test and should run `npm run sim -- --all`. UI flow,
