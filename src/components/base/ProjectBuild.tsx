@@ -234,7 +234,10 @@ export default function ProjectBuild({
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
-              <p className="projectSitePrompt">
+              <p
+                className="projectSitePrompt"
+                data-storage={project?.peakWh !== undefined || undefined}
+              >
                 Choose a highlighted site.
                 {project?.peakWh !== undefined && (
                   <> Stores {formatWattHours(project.peakWh)}.</>

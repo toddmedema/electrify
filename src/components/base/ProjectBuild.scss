@@ -91,6 +91,9 @@
     // Keep a map target within reach while choosing a site. Once payments appear,
     // reserve space for both the actions and a scrollable quote.
     --project-panel-min: 88px;
+    &:has(.projectSitePrompt[data-storage]) {
+      --project-panel-min: 112px;
+    }
     &:has(.projectCandidateActions) {
       --project-panel-min: 176px;
     }
