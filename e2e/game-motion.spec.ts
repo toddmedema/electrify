@@ -17,7 +17,7 @@ for (const theme of ["light"] as const) {
         document.documentElement.dataset.motionSeen = `${document.documentElement.dataset.motionSeen || ""} ${name}`;
       });
     }, theme);
-    await page.goto("/?scenario=100");
+    await page.goto("/?scenario=116");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
