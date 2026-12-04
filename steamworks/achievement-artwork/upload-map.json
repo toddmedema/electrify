@@ -49,7 +49,7 @@
     "name": "Four Nines",
     "description": "Successfully finish with at least 99.99% of lifetime demand served.",
     "source": "public/images/nuclear.svg",
-    "sourceSha256": "411225092f91e831dcb9f7b4c6b27a0135693f77fe6c74a8fc7e4ffe132749c5",
+    "sourceSha256": "bf0452ec55c7d3849ff566a96683ac9cfb62c65b71b4a040162f79b766337fac",
     "achieved": "uploads/FOUR_NINES_ACHIEVED.png",
     "unachieved": "uploads/FOUR_NINES_UNACHIEVED.png"
   },
@@ -103,7 +103,7 @@
     "name": "Winds of Change",
     "description": "Successfully finish with wind supplying at least half of customer energy in the final reliable year.",
     "source": "public/images/wind.svg",
-    "sourceSha256": "79f4a38bdb95230ec4bf4093a686af9d86b6548219d83e6cf6b71d143ad685f8",
+    "sourceSha256": "cfdd60532b404b8a4b18666ee06b1f4328c698418c65f5d7de4e340319022b26",
     "achieved": "uploads/WINDS_OF_CHANGE_ACHIEVED.png",
     "unachieved": "uploads/WINDS_OF_CHANGE_UNACHIEVED.png"
   },
