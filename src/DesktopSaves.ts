@@ -17,6 +17,7 @@ import {
 import { sessionChanged } from "./SaveLibrary";
 import { subscribeCloudSaveRequests } from "./SaveEffects";
 import { pageHidden } from "./reducers/GameActions";
+import { checkpointTutorialCampaignForExit } from "./TutorialCampaign";
 
 // Saves already live in IndexedDB; this mirror guards against losing that database. Each write
 // carries every save, so batch the 15-second play checkpoints rather than mirroring each one.
@@ -200,7 +201,10 @@ export function startDesktopSaves(store: AppStore): () => void {
         );
         try {
           if (resume) await renewDesktopSaveWriter();
-          await checkpointForDesktopExit();
+          await Promise.all([
+            checkpointForDesktopExit(),
+            checkpointTutorialCampaignForExit(),
+          ]);
           cancelBackup();
           await persist();
           if (await sharedResult) reportDiskFailure();
@@ -236,7 +240,10 @@ export function startDesktopSaves(store: AppStore): () => void {
         (error: unknown) => error ?? new Error("Co-op save failed"),
       );
       try {
-        await checkpointForDesktopExit();
+        await Promise.all([
+          checkpointForDesktopExit(),
+          checkpointTutorialCampaignForExit(),
+        ]);
         cancelBackup();
         await persist().catch((error) => {
           reportDiskFailure();

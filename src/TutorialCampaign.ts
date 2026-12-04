@@ -146,6 +146,7 @@ function stopSaving(session: CampaignSession): void {
   clearInterval(session.interval);
   clearTimeout(session.debounce);
   document.removeEventListener("visibilitychange", saveWhenHidden);
+  window.removeEventListener("pagehide", saveBeforePageCloses);
   if (active === session) active = undefined;
 }
 
@@ -153,8 +154,17 @@ function backgroundCheckpoint(session: CampaignSession): void {
   if (!session.leaving) void flushCheckpoint(session).catch(() => undefined);
 }
 
+function saveBeforePageCloses(): void {
+  if (active) backgroundCheckpoint(active);
+}
+
 function saveWhenHidden(): void {
-  if (document.hidden && active) backgroundCheckpoint(active);
+  if (document.hidden) saveBeforePageCloses();
+}
+
+/** Wait for the latest chapter before the native app mirrors the save database. */
+export function checkpointTutorialCampaignForExit(): Promise<void> {
+  return active ? flushCheckpoint(active) : Promise.resolve();
 }
 
 function monitorCampaign(session: CampaignSession): void {
@@ -180,6 +190,7 @@ function monitorCampaign(session: CampaignSession): void {
     SAVE_CHECKPOINT_MS,
   );
   document.addEventListener("visibilitychange", saveWhenHidden);
+  window.addEventListener("pagehide", saveBeforePageCloses);
 }
 
 function restoreCheckpoint(dispatch: AppDispatch, save: SaveGameType): void {
