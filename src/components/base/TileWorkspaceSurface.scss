@@ -395,7 +395,17 @@
       --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
     }
     &:has(.tileWorkspaceFacilityHeading) {
-      --tile-inspector-min-height: calc(5.5rem + var(--control-size));
+      // Keep the controls reachable when a long readout wraps.
+      --tile-inspector-min-height: min(
+        calc(7rem + var(--control-size)),
+        calc(
+          100% - var(--game-dock-clearance, 0px) - var(
+              --territory-map-inset,
+              0px
+            ) -
+            16px
+        )
+      );
     }
     &:has(.tileFacilitySummary) {
       // Fit a construction summary and its action on short phones before scrolling details.
@@ -422,6 +432,13 @@
         order: -1;
         margin: 0 0 8px;
       }
+    }
+  }
+  .tileWorkspaceSurface.tileWorkspaceInspector .tileWorkspaceFacilityHeading {
+    padding-inline: 8px;
+
+    > .MuiIconButton-root {
+      margin-inline-end: -4px;
     }
   }
   .tileWorkspaceSurface.tileWorkspaceInspector .tileWorkspaceBody {

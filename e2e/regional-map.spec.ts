@@ -50,6 +50,9 @@ test("the selected storage card keeps its output and energy gauge together", asy
   expect(energyBox.x + energyBox.width).toBeLessThan(headingBox.x);
   const close = inspector.getByRole("button", { name: "Close tile" });
   await expect(close).toBeInViewport();
+  await expect(
+    inspector.getByRole("button", { name: "Pause Battery" }),
+  ).toBeInViewport({ ratio: 1 });
   expect(
     await inspector
       .locator(".tileWorkspaceFacilityReadout")
