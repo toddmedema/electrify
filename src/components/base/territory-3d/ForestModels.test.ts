@@ -1,6 +1,7 @@
-import { GROUND_RADIUS } from "./Projection";
+import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
+import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { getTerrainModel } from "./TerrainModels";
-import type { MapModel, Vec3 } from "./Types";
+import type { MapModel, ModelPart, Vec3 } from "./Types";
 
 const corners: readonly Vec3[] = [
   [0, 0, -GROUND_RADIUS],
@@ -45,28 +46,61 @@ it.each(layouts)(
   },
 );
 
-it("keeps neighboring seam crowns separate across every forest layout", () => {
-  const westTrees = layouts.map((variant) =>
-    getTerrainModel("forest", { variant, adjacentEdges: 1 << 1 }).parts.at(-1)!,
-  );
-  const eastTrees = layouts.map((variant) =>
-    getTerrainModel("forest", { variant, adjacentEdges: 1 << 4 }).parts.at(-1)!,
-  );
-  // These copies of the same mesh face each other across a seam one tile apart.
-  for (const west of westTrees) {
-    const [westX, , westZ] = west.position!;
-    const positions = west.mesh.positions;
-    let radius = 0;
-    for (let xyz = 0; xyz < positions.length; xyz += 3)
-      radius = Math.max(radius, Math.hypot(positions[xyz], positions[xyz + 2]));
-    for (const east of eastTrees) {
-      const [eastX, , eastZ] = east.position!;
-      expect(Math.hypot(1 + eastX - westX, eastZ - westZ)).toBeGreaterThan(
-        2 * radius,
-      );
-    }
+function crownFootprints({ mesh, position = [0, 0, 0] }: ModelPart) {
+  const { positions, normals } = mesh;
+  const crowns = new Map<string, { x: number; z: number; radius: number }>();
+  for (let index = 0; index < positions.length; index += 9) {
+    // Raised underside triangles start at the crown center. The lower crown
+    // has the widest radius. Trunk undersides sit on the ground.
+    if (positions[index + 1] <= 0 || normals[index + 1] > -0.99) continue;
+    const x = positions[index] + position[0];
+    const z = positions[index + 2] + position[2];
+    const radius = Math.hypot(
+      positions[index + 3] - positions[index],
+      positions[index + 5] - positions[index + 2],
+    );
+    const key = `${x},${z}`;
+    if (radius > (crowns.get(key)?.radius ?? 0))
+      crowns.set(key, { x, z, radius });
   }
-});
+  return [...crowns.values()];
+}
+
+it.each(layouts)(
+  "keeps layout %i seam crowns clear of interior and neighboring crowns",
+  (variant) => {
+    const interior = crownFootprints(
+      getTerrainModel("forest", { variant }).parts[1],
+    );
+    expect(interior.length).toBeGreaterThan(0);
+    for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+      const [neighborX, , neighborZ] = tilePosition3D({ q, r });
+      const opposite = (edge + 3) % HEX_NEIGHBORS.length;
+      const seamPart = getTerrainModel("forest", {
+        variant,
+        adjacentEdges: 1 << edge,
+      }).parts.at(-1)!;
+      const [seam] = crownFootprints(seamPart);
+      for (const crown of interior)
+        expect(Math.hypot(crown.x - seam.x, crown.z - seam.z)).toBeGreaterThan(
+          crown.radius + seam.radius,
+        );
+      for (const neighborVariant of layouts) {
+        const neighbor = getTerrainModel("forest", {
+          variant: neighborVariant,
+          adjacentEdges: 1 << opposite,
+        });
+        for (const crown of neighbor.parts.slice(1).flatMap(crownFootprints))
+          expect(
+            Math.hypot(
+              crown.x + neighborX - seam.x,
+              crown.z + neighborZ - seam.z,
+            ),
+          ).toBeGreaterThan(crown.radius + seam.radius);
+      }
+    }
+  },
+);
 
 it("shares seam meshes while reusing a stable, distinct interior for each layout", () => {
   const forests = layouts.map((variant) =>

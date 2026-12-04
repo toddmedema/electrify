@@ -13,16 +13,16 @@ import type {
 const CLEAR_WIDTHS = [0, 0.55, 0.65, 0.8, 1.2] as const;
 const EDGES = 6;
 const EDGE_MASK = (1 << EDGES) - 1;
-const EDGE_RADIUS = 0.079;
+const EDGE_RADIUS = 0.059;
 const EDGE_HEIGHT = 0.238;
 // Use coordinate-selected rotations of the same stand to break up repeating
 // rows while keeping canopy count and a small set of shared meshes.
 const SIN_60 = GROUND_RADIUS * 1.5;
 const layouts = [
-  { cosine: 1, sine: 0, edgeOffset: 0.24 },
-  { cosine: 0.5, sine: SIN_60, edgeOffset: 0.3 },
-  { cosine: -0.5, sine: SIN_60, edgeOffset: 0.22 },
-  { cosine: -1, sine: 0, edgeOffset: 0.28 },
+  { cosine: 1, sine: 0, edgeOffset: 0.376 },
+  { cosine: 0.5, sine: SIN_60, edgeOffset: 0.381 },
+  { cosine: -0.5, sine: SIN_60, edgeOffset: 0.385 },
+  { cosine: -1, sine: 0, edgeOffset: 0.389 },
 ] as const;
 const crowns = [
   [-0.398, -0.118, 0.065, 0.26],
@@ -116,8 +116,8 @@ const edgeMesh = edgeTree.build();
 const forestLayouts = layouts.map((layout) => ({
   canopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout)),
   burnedCanopies: CLEAR_WIDTHS.map((width) => canopy(width / 2, layout, true)),
-  // Neighbors walk the shared edge in opposite directions. A placement
-  // before its midpoint keeps the two crowns apart across every layout.
+  // Neighbors walk the shared edge in opposite directions. Keep crowns
+  // clear of both stands and offset them on either side of the midpoint.
   border: corners.map((a, edge): ModelPart & { position: Vec3 } => {
     const b = corners[(edge + 1) % EDGES];
     return {
