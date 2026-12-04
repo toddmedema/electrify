@@ -302,7 +302,8 @@ it.each([390, 1280])(
     const openTools = visibleTools();
 
     await app.user.click(app.action("Build"));
-    const build = await screen.findByRole("region", { name: "Build" });
+    await screen.findByRole("tab", { name: "Generators" });
+    const build = screen.getByRole("region", { name: "Build" });
     expect(fleet).toBeInTheDocument();
     expect(visibleTools()).toEqual(width === 1280 ? openTools : []);
 
