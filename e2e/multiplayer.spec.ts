@@ -1157,6 +1157,22 @@ test("V2 speed controls fit the toolbar and expose shared status across themes",
         colorScheme,
       );
       await expect(clock(player)).toBeInViewport();
+      const calendar = player.getByRole("group", { name: "Game clock" });
+      await expect(calendar).toBeInViewport({ ratio: 1 });
+      const options = clock(player).getByRole("button");
+      await expect(options).toHaveCount(5);
+      if (width === 360) {
+        const calendarBox = (await calendar.boundingBox())!;
+        const optionsBox = (await clock(player).boundingBox())!;
+        expect(optionsBox.y).toBeGreaterThanOrEqual(
+          calendarBox.y + calendarBox.height,
+        );
+        for (const option of await options.all()) {
+          const { width, height } = (await option.boundingBox())!;
+          expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+          await option.click({ trial: true });
+        }
+      }
       await expect(async () => {
         const gap = await clock(player).evaluate((group) => {
           const toolbar = group.closest(".MuiToolbar-root")!;

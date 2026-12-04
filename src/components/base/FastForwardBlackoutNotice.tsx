@@ -41,7 +41,7 @@ export default function FastForwardBlackoutNotice() {
     <Snackbar
       open
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      className="snackbar-above-nav"
+      className="snackbar-above-nav snackbar-above-map-controls"
       sx={{ zIndex: (theme) => theme.zIndex.modal - 40 }}
     >
       <Paper
@@ -70,15 +70,17 @@ export default function FastForwardBlackoutNotice() {
             {retainsCustomers && ". Blackouts reduce your score."}
           </Typography>
         </Box>
+        <Typography
+          role="status"
+          variant="body2"
+          color={ongoing ? "error" : "text.secondary"}
+          sx={{ fontWeight: 600, mt: 0.5 }}
+        >
+          {ongoing ? "Blackout ongoing" : "Power restored"}
+        </Typography>
         <Typography variant="body2" color="text.secondary">
           {count} {count === 1 ? "blackout" : "blackouts"}
           {showPeak && ` · ${formatWatts(peakShortfallW)} peak shortage`}
-        </Typography>
-        <Typography
-          variant="body2"
-          color={ongoing ? "error" : "text.secondary"}
-        >
-          {ongoing ? "Blackout ongoing" : "Power restored"}
         </Typography>
         <Box
           sx={{ display: "flex", justifyContent: "flex-end", gap: 1, mt: 1 }}

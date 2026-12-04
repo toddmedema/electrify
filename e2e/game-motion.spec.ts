@@ -37,6 +37,10 @@ for (const theme of ["light"] as const) {
       );
       plant.yearsToBuildLeft = 0.00005;
       plant.paused = true;
+      const other = save.game.facilities.find(
+        (candidate) => candidate !== plant,
+      )!;
+      other.yearsToBuildLeft = plant.yearsToBuildLeft;
       return plant.id;
     });
     await page.reload();
@@ -62,15 +66,21 @@ for (const theme of ["light"] as const) {
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
     await expect(completion).toBeVisible();
-    await expect(
-      completion.getByRole("button", { name: /Show .* on map/ }),
-    ).toBeVisible();
+    const completedSites = completion.getByRole("button", {
+      name: /Show .* on map/,
+    });
+    await expect(completedSites).toHaveCount(2);
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await reviewScreenshot(completion, {
       path: info.outputPath("completion-pause.png"),
     });
+    await completedSites.first().click();
+    await expect(completedSites).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await completion
       .getByRole("button", { name: "Resume", exact: true })
       .click();

@@ -48,7 +48,7 @@ export default function FacilityCompletionNotice() {
     <Snackbar
       open
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      className="snackbar-above-nav"
+      className="snackbar-above-nav snackbar-above-map-controls"
       sx={{ zIndex: (theme) => theme.zIndex.modal - 40 }}
     >
       <Paper
@@ -114,7 +114,6 @@ export default function FacilityCompletionNotice() {
                         facilityId: facility.id,
                       }),
                     );
-                    dispatch(dismissFacilityCompletionPause());
                   }}
                 >
                   Show on map
