@@ -305,11 +305,7 @@ it("labels the public slider axis in cents with a short cap", () => {
   const marks = within(screen.getByTestId("rate-slider-control"))
     .getAllByText(/./, { selector: ".insightsRateMarkDesktop" })
     .map((mark) => mark.textContent);
-  expect(marks).toEqual([
-    "0¢",
-    expect.stringMatching(/^\d+¢ target$/),
-    expect.stringMatching(/^\d+¢ cap$/),
-  ]);
+  expect(marks).toEqual(["0¢", "2.4¢ target", "4.8¢ cap"]);
 });
 
 it("offers a public utility a switch to follow inflation, off once a rate is chosen", () => {

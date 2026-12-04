@@ -1,7 +1,7 @@
 import path from "path";
 import { expect, test } from "./fixtures";
 import { openPane, openFleet } from "./layout";
-import { readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame } from "./save-fixture";
 
 for (const theme of ["light"] as const) {
   test(`wildfire intertie outage is clear and inspectable in ${theme}`, async ({
@@ -29,6 +29,13 @@ for (const theme of ["light"] as const) {
     await expect
       .poll(async () => (await readSavedGame(page))?.seed)
       .toBe(0.25 * 2 ** 32);
+    // Fund operations through the outage without changing its timing or the grid.
+    await editSavedGame(page, ({ game }) => {
+      game.dollarsPerkWh = 0.06;
+      game.rateFollowsInflation = false;
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     const fleet = await openFleet(page);
     await expect(
       fleet.getByRole("button", { name: /Inspect Northern intertie/ }),

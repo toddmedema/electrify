@@ -1,5 +1,6 @@
 import path from "path";
 import { expect, test } from "./fixtures";
+import { unlockAllDifficulties } from "./difficulty-fixture";
 import { expectDialogToFit } from "./dialog-layout";
 import { openPane } from "./layout";
 
@@ -18,6 +19,7 @@ for (const theme of ["light"] as const) {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
       }, theme);
+      if (scenario.id === 113) await unlockAllDifficulties(page);
       await page.goto(`/?scenario=${scenario.id}`);
       await expect(page.locator("#appStartup")).toHaveCount(0);
       await page
@@ -29,11 +31,13 @@ for (const theme of ["light"] as const) {
               .map((animation) => animation.finished),
           );
         });
-      await expect(
-        page.getByText(
-          /Serving less than 90% of demand for 3 months in a row ends the run./,
-        ),
-      ).toBeVisible();
+      if (scenario.id === 113) {
+        const easy = page.getByRole("button", { name: "Easy", exact: true });
+        await easy.click();
+        await expect(easy).toHaveAttribute("aria-pressed", "true");
+      }
+      const reliabilityRule = `Serving less than ${scenario.id === 113 ? 95 : 90}% of demand for 3 months in a row ends the run.`;
+      await expect(page.getByText(reliabilityRule)).toBeVisible();
       await expect(page.locator("#menuCard")).toHaveCount(0);
       {
         // One description under the title, one warning, and goals behind a labelled button
@@ -87,9 +91,7 @@ for (const theme of ["light"] as const) {
             "Keep ≥80% of customer baseline",
           );
         }
-        await expect(requirements).toContainText(
-          "Serving less than 90% of demand for 3 months in a row ends the run.",
-        );
+        await expect(requirements).toContainText(reliabilityRule);
         await expect(briefing).not.toContainText("build or upgrade the grid");
         await expectDialogToFit(briefing);
         if (process.env.REVIEW_SCREENSHOT_DIR && scenario.id === 100) {
@@ -153,14 +155,17 @@ for (const theme of ["light"] as const) {
         );
         await expect(dialog).not.toContainText("Invest in the grid");
       }
-      await expect(dialog).toContainText(
-        "Serving less than 90% of demand for 3 months in a row ends the run.",
-      );
+      await expect(dialog).toContainText(reliabilityRule);
       await expect(
         dialog.getByRole("region", { name: "Goals" }),
       ).not.toContainText(
         /Not started|Recorded:|months completed|Delivered customer electricity divided/,
       );
+      if (scenario.id === 113) {
+        await expect(
+          dialog.getByRole("status", { name: "Scenario forecast" }),
+        ).toHaveAttribute("data-status", "loss");
+      }
       const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
       if (reviewDir && scenario.id === 111) {
         await expect(

@@ -333,7 +333,7 @@ describe("authored starting fleets", () => {
       durationMonths: 84,
       startingCustomers: 472_701,
       ownership: "Public",
-      dollarsPerkWh: 0.09,
+      dollarsPerkWh: 0.024,
     });
     expect(austin.location).toMatchObject({
       id: "Austin",

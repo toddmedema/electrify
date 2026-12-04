@@ -41,7 +41,7 @@ const createNextState = (
 ): GameType => produce(game, (draft) => recipe(draft as GameType));
 
 function fixture(month = 0): GameType {
-  const game = createGame({ scenarioId: 111 });
+  const game = createGame({ scenarioId: 111, dollarsPerkWh: 0.17 });
   return createNextState(game, (draft) => {
     draft.date = getDateFromMinute(
       month * MINUTES_PER_MONTH,
@@ -330,7 +330,7 @@ test("reuses the current mission status without reading completed history again"
 });
 
 // The runway reads the forward projection, not the average of recent months. Scenario 111's
-// LADWP-scale utility surpluses at its scenario rate and deficits at zero, with the difference
+// LADWP-scale utility surpluses at $0.17/kWh and runs a deficit at zero, with the difference
 // between the two measured by the projection the same way a player's slider would move it.
 const runwayGame = (
   rate: number,
@@ -353,7 +353,7 @@ const runwayGame = (
 
 test("a one-time cash hit does not warn while the operating cash flow stays positive", () => {
   // A $30M down payment this month dropped the balance from $50M to $20M -- a steep burn on the
-  // old average-of-months test -- but the operating flow at the scenario's rate surpluses, so
+  // old average-of-months test -- but the operating flow at the test rate surpluses, so
   // the projection never approaches zero.
   const hit = runwayGame(0.17, 20_000_000, [
     { ...monthRow(2024, 1), cash: 50_000_000 },

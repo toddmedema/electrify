@@ -209,7 +209,7 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
       financed: true,
     },
     scheduledActions: [
-      rate(0.091),
+      rate(0.048),
       // Wind now starts first; move coal before gas so nuclear stays ahead of backup.
       ...dispatch([2, 1, 3, 4, 5]),
       { month: 82, type: "toggle", facilityId: 4 },
@@ -217,13 +217,18 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
     ],
   },
   108: {
-    initialBuild: { name: "Oil", peakW: 250000000, financed: true },
     scheduledActions: [
-      rate(0.241),
-      ...line("spain-portugal-upgrade"),
-      ...dispatch([1, 2, 7]),
-      { month: 35, type: "toggle", facilityId: 1 },
-      ...programs(34),
+      rate(0.08),
+      // Collect enough revenue for the down payment before ordering the backup.
+      {
+        month: 6,
+        type: "build",
+        build: { name: "Natural Gas Peaker", peakW: 250000000, financed: true },
+      },
+      ...line("spain-portugal-upgrade", 31, 30),
+      ...dispatch([1, 2, 7], 11),
+      { month: 47, type: "toggle", facilityId: 1 },
+      ...programs(44),
     ],
   },
   110: {
@@ -239,12 +244,17 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
     ],
   },
   111: {
-    initialBuild: { name: "Natural Gas CC", peakW: 30000000, financed: true },
     scheduledActions: [
-      rate(0.171),
-      ...line("california-south"),
-      ...dispatch([1, 2, 3, 5]),
-      ...programs(34),
+      rate(0.06),
+      {
+        month: 12,
+        type: "build",
+        build: { name: "Solar", peakW: 8000000, financed: true },
+      },
+      { month: 0, type: "selling", rule: "PROFITABLE" },
+      { month: 31, type: "buying", rule: "SHORTAGES_AND_STORAGE" },
+      ...dispatch([1, 2, 3, 5], 13),
+      ...programs(57),
     ],
   },
   113: {
@@ -283,7 +293,7 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
       financed: true,
     },
     scheduledActions: [
-      rate(0.095),
+      rate(0.16),
       ...line("india-himalaya-upgrade", 8, 7),
       ...dispatch([1, 2, 3]),
       // Keep coal online until the new gas capacity is commissioned.
@@ -336,6 +346,7 @@ export const INTERN_ONE_BUILD_PLAYS: Record<
     },
   },
   107: {
+    scheduledActions: [rate(0.048)],
     initialBuild: {
       name: "Natural Gas Peaker",
       peakW: 1800000000,
@@ -343,11 +354,14 @@ export const INTERN_ONE_BUILD_PLAYS: Record<
     },
   },
   108: {
-    initialBuild: {
-      name: "Natural Gas Peaker",
-      peakW: 250000000,
-      financed: true,
-    },
+    scheduledActions: [
+      rate(0.08),
+      {
+        month: 4,
+        type: "build",
+        build: { name: "Natural Gas Peaker", peakW: 250000000, financed: true },
+      },
+    ],
   },
   110: {
     initialBuild: {
@@ -357,11 +371,14 @@ export const INTERN_ONE_BUILD_PLAYS: Record<
     },
   },
   111: {
-    initialBuild: {
-      name: "Natural Gas Peaker",
-      peakW: 20000000,
-      financed: true,
-    },
+    scheduledActions: [
+      rate(0.06),
+      {
+        month: 10,
+        type: "build",
+        build: { name: "Solar", peakW: 8000000, financed: true },
+      },
+    ],
   },
   113: {
     initialBuild: {
@@ -378,6 +395,7 @@ export const INTERN_ONE_BUILD_PLAYS: Record<
     },
   },
   115: {
+    scheduledActions: [rate(0.16)],
     initialBuild: {
       name: "Natural Gas Peaker",
       peakW: 400000000,
