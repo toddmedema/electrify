@@ -148,8 +148,9 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     fireEvent.click(disclosure);
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
     expect(within(agreement).getByText(/Market now/)).toBeVisible();
-    if (version !== 1)
-      expect(within(agreement).getByText("Paid even if unused")).toBeVisible();
+    expect(
+      within(agreement).queryAllByText("Paid even if unused"),
+    ).toHaveLength(version === 1 ? 0 : 1);
     expect(
       within(agreement).getByRole("table", { name: "Trade details" }),
     ).toBeVisible();
