@@ -25,7 +25,7 @@ import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
-import { coastEdges, oceanShoreMask } from "./Shoreline";
+import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
   coastStyle,
   coastTop,
@@ -317,6 +317,10 @@ export class SceneBuilder {
     const byId = new Map<string, TerritoryTileView>(
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
+    const lakeVisibility = new Map<string, number>();
+    for (const { tile, visibilityDistance } of views)
+      if (tile.terrain === "lake")
+        lakeVisibility.set(`${tile.q},${tile.r}`, visibilityDistance);
     const instances: MapInstance[] = [];
     for (const view of views) {
       const { tile } = view,
@@ -471,8 +475,17 @@ export class SceneBuilder {
         };
         this.cells.set(tileKey, cell);
       }
-      if (cell.terrain.frost !== frost)
-        cell.terrain = { ...cell.terrain, frost };
+      const lakeFog =
+        tile.terrain === "lake" && kind !== "hydro"
+          ? lakeCornerFog(
+              tile.q,
+              tile.r,
+              view.visibilityDistance,
+              lakeVisibility,
+            )
+          : undefined;
+      if (cell.terrain.frost !== frost || cell.terrain.lakeFog !== lakeFog)
+        cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
       // A hydro tile's lake follows the dam's reservoir while the plant operates.

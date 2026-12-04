@@ -111,6 +111,8 @@ export interface MapInstance {
   motionKey?: string;
   /** Ocean tiles: bits for land within two rings, in SHORE_RING_OFFSETS order. */
   shore?: number;
+  /** Connected lake water uses shared fog samples in ground-corner order. */
+  lakeFog?: number;
   /** Active wildfire on this terrain. The renderer joins only neighboring burning cells. */
   wildfire?: { q: number; r: number; clearance: number; forest: boolean };
 }

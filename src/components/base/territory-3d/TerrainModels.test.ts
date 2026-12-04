@@ -658,13 +658,12 @@ it("gives neighboring lake tiles a shared basin and retains the narrower river m
   const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
   const westShore = edgeWater(west, 1)
     .map(([, y, z]) => [y, z])
-    .sort();
+    .sort((a, b) => a[1] - b[1]);
   const eastShore = edgeWater(east, 4)
     .map(([, y, z]) => [y, z])
-    .sort();
+    .sort((a, b) => a[1] - b[1]);
   expect(westShore).toEqual(eastShore);
-  expect(westShore).toHaveLength(2);
-  expect(Math.abs(westShore[0][1] - westShore[1][1])).toBeGreaterThan(
+  expect(Math.abs(westShore[0][1] - westShore.at(-1)![1])).toBeGreaterThan(
     GROUND_RADIUS * 0.8,
   );
   const [[, , a], [, , b]] = edgeWater(west, 4);
@@ -707,12 +706,63 @@ it("fills a shared corner where three lake tiles meet and keeps shoreline elsewh
     expect(positions).toContain(worldPoints([CORNERS[next]], [0, 0, 0])[0]);
     expect(positions).not.toContain(worldPoints([CORNERS[edge]], [0, 0, 0])[0]);
   }
-  const openWater = waterTriangles(
-    getTerrainModel("lake", { adjacentEdges: 63 }),
-  );
+  const interior = getTerrainModel("lake", { adjacentEdges: 63 });
+  const openWater = waterTriangles(interior);
+  expect(
+    Math.max(...interior.parts[0].mesh.positions.filter((_, i) => i % 3 === 1)),
+  ).toBeLessThan(WATERSHED_LEVEL_OFFSETS[0]);
   expect(
     openWater.reduce((sum, triangle) => sum + projectedArea(triangle), 0),
   ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+});
+
+it("continues the lake shallows and their colors through a shared boundary", () => {
+  const west = getTerrainModel("lake", { adjacentEdges: 1 << 1, variant: 1 });
+  const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
+  const waterEdge = (model: MapModel, x: number) => {
+    const { positions, colors } = model.parts.find(isWater)!.mesh;
+    const samples = new Map<number, number[]>();
+    for (let i = 0; i < positions.length; i += 3) {
+      if (Math.abs(positions[i] - x) < EPSILON)
+        samples.set(positions[i + 2], Array.from(colors.slice(i, i + 3)));
+    }
+    return [...samples.entries()].sort(([a], [b]) => a - b);
+  };
+  const shore = waterEdge(west, 0.5);
+  expect(shore).toEqual(waterEdge(east, -0.5));
+  expect(shore.length).toBeGreaterThan(2);
+  const shoreAndOffshore = shore.slice(0, 2).map(([, color]) => color);
+  expect(shoreAndOffshore[0]).not.toEqual(shoreAndOffshore[1]);
+});
+
+it("rounds connected lake banks without gaps or overlapping the surrounding dry ground", () => {
+  for (const adjacentEdges of [1, 3, 10, 15, 31, 63]) {
+    for (let variant = 0; variant < 4; variant++) {
+      const model = getTerrainModel("lake", { adjacentEdges, variant });
+      const dryLand = triangles(model.parts[0].mesh).filter((face) =>
+        face.every(([, y]) => y === 0),
+      );
+      const water = waterTriangles(model);
+      expect(
+        [...dryLand, ...water].reduce(
+          (area, face) => area + projectedArea(face),
+          0,
+        ),
+      ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+      // A single lake join leaves one curved bank circling the rest of the tile.
+      if (adjacentEdges !== 1) continue;
+      const lakeVertices = new Set(
+        water.flat().map((point) => point.join(",")),
+      );
+      const bankVertices = new Set(
+        dryLand
+          .flat()
+          .filter((p) => lakeVertices.has(p.join(",")))
+          .map((p) => p.join(",")),
+      );
+      expect(bankVertices.size).toBeGreaterThan(20);
+    }
+  }
 });
 
 it("gives isolated lakes distinct shore shapes for each art variant", () => {

@@ -17,6 +17,7 @@ import { FacilityMotionClock, MOTION_CYCLE } from "./MotionClock";
 import {
   CAMERA_COS,
   CAMERA_SIN,
+  GROUND_HEX_CORNERS,
   projectPoint,
   projectionMatrix,
 } from "./Projection";
@@ -59,8 +60,16 @@ const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
+const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
+  ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
+).join(", ");
+const LAKE_FOG_STYLES = FOG_MIX.map(
+  (fog, index) =>
+    `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
+).join(", ");
 const vertex = (hasOcean: boolean) => `#version 300 es
 precision highp float;
+precision highp int;
 layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
@@ -77,7 +86,30 @@ out vec3 vColor;
 out vec4 vStyle;
 flat out vec4 vMaterial;
 out vec3 vSurfacePosition;
-${hasOcean ? "out vec2 vLocal;\n" : ""}void main() {
+${hasOcean ? "out vec2 vLocal;\n" : ""}
+const vec2 lakeCorners[6] = vec2[6](${LAKE_FOG_CORNERS});
+const vec2 fogStyles[4] = vec2[4](${LAKE_FOG_STYLES});
+vec2 lakeCornerStyle(uint samples, int corner) {
+  float level = float((samples >> uint(corner * 4)) & 15u) / 5.0;
+  int lower = int(level);
+  return mix(fogStyles[lower], fogStyles[min(3, lower + 1)], fract(level));
+}
+float crossGround(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
+  if (dot(local, local) < 1e-8) return center;
+  float diagonal = abs(local.x) * 0.577350269;
+  int a = local.x >= 0.0
+    ? (local.y <= -diagonal ? 0 : local.y < diagonal ? 1 : 2)
+    : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
+  int b = (a + 1) % 6;
+  vec2 p = lakeCorners[a], q = lakeCorners[b];
+  // The weights on a shared edge depend only on its two shared corners.
+  vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
+  return center * (1.0 - weights.x - weights.y)
+    + lakeCornerStyle(samples, a) * weights.x
+    + lakeCornerStyle(samples, b) * weights.y;
+}
+void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   if (aMaterial.z == 2.0 || aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
@@ -108,6 +140,8 @@ ${
   vNormal = normalize(mat3(aTransform) * aNormal);
   vColor = aColor;
   vStyle = aStyle;
+  if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.w > 0.0)
+    vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
   vMaterial = aMaterial;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
@@ -185,7 +219,7 @@ ${
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
     }
-    if (vMaterial.w > 0.0 && normal.y > 0.08) {
+    if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
       // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
       vec2 surface = vSurfacePosition.xz + vSurfacePosition.y * vec2(0.22, -0.37);
       float exposure = smoothstep(0.08, 0.76, normal.y);
@@ -857,6 +891,7 @@ export class MapRenderer {
         previous.onPlayerGrid !== next.onPlayerGrid ||
         previous.motionKey !== next.motionKey ||
         previous.shore !== next.shore ||
+        previous.lakeFog !== next.lakeFog ||
         previous.wildfire !== next.wildfire
       )
         return false;
@@ -1108,16 +1143,15 @@ export class MapRenderer {
                     : part.material === "ocean-water"
                       ? OCEAN_WATER_MATERIAL
                       : 0;
-    // Ocean water reads its shore mask here; other water never takes frost.
+    // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
-        : instance.frost &&
-            pose[22] !== 1 &&
-            pose[22] !== 2 &&
-            pose[22] !== RIVER_WATER_MATERIAL
-          ? 1
-          : 0;
+        : pose[22] === RIVER_WATER_MATERIAL
+          ? (instance.lakeFog ?? 0)
+          : instance.frost && pose[22] !== 1 && pose[22] !== 2
+            ? 1
+            : 0;
   }
 
   private draw(moving: boolean, lighting: MapLighting): void {

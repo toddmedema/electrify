@@ -895,17 +895,17 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           return { top: box.top - map.top, right: map.right - box.right };
         });
         expect(corner).toEqual({ top: 8, right: 8 });
-        const distanceFromCenter = await capital.evaluate((element) => {
+        const distanceFromFocus = await capital.evaluate((element) => {
           const tile = element.getBoundingClientRect();
           const map = element
             .closest(".territoryMapViewport")!
             .getBoundingClientRect();
           return Math.hypot(
             tile.x + tile.width / 2 - map.x - map.width / 2,
-            tile.y + tile.height / 2 - window.innerHeight / 2,
+            tile.y + tile.height / 2 - map.y - map.height * 0.35,
           );
         });
-        expect(distanceFromCenter).toBeLessThan(1);
+        expect(distanceFromFocus).toBeLessThan(1);
         const [start, ...movement] = await positions.evaluate((p) =>
           p.finish(),
         );
