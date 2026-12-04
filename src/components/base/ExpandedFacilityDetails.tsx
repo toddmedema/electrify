@@ -385,7 +385,11 @@ export default function ExpandedFacilityDetails({
         </ConfirmDialog>
       )}
       {mapInspector ? (
-        <div id={detailId} hidden={!showDetails}>
+        <div
+          className="tileFacilityDetails"
+          id={detailId}
+          hidden={!showDetails}
+        >
           {detailState !== "unopened" && details}
         </div>
       ) : (

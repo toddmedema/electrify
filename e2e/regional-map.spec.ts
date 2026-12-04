@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
-import { openBuild, openCustomSetup, setMapProjectCapacity } from "./layout";
+import {
+  openBuild,
+  openCustomSetup,
+  openFacilityInspectorDetails,
+  setMapProjectCapacity,
+} from "./layout";
 import { readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -26,6 +31,63 @@ async function startRegionalGame(page: Page, scenario = 100) {
     await pause.click();
   await expect(regionalMap(page)).toBeVisible();
 }
+
+test("the facility card balances its actions and aligns expanded sections", async ({
+  page,
+}) => {
+  await startRegionalGame(page, 108);
+  await regionalMap(page)
+    .getByRole("button", { name: "Inspect Natural Gas CC on map", exact: true })
+    .press("Enter");
+  const inspector = page.getByRole("dialog", {
+    name: "Natural Gas CC",
+    exact: true,
+  });
+  const body = inspector.locator(".tileWorkspaceBody");
+  const pause = inspector.getByRole("button", { name: "Pause Natural Gas CC" });
+  const details = inspector.getByRole("button", {
+    name: "Details",
+    exact: true,
+  });
+  await expect(pause).toBeInViewport({ ratio: 1 });
+  await expect(details).toBeInViewport({ ratio: 1 });
+  const bodyBox = (await body.boundingBox())!;
+  const pauseBox = (await pause.boundingBox())!;
+  const detailsBox = (await details.boundingBox())!;
+  const spaceAbove = pauseBox.y - bodyBox.y;
+  const spaceBelow = bodyBox.y + bodyBox.height - pauseBox.y - pauseBox.height;
+  expect(spaceAbove).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
+  expect(pauseBox.y).toBeCloseTo(detailsBox.y, 0);
+  expect(pauseBox.height).toBeCloseTo(detailsBox.height, 0);
+
+  await openFacilityInspectorDetails(inspector);
+  const operation = inspector.getByRole("region", { name: "Operation" });
+  const economics = inspector.getByRole("region", { name: "Economics" });
+  const actions = inspector.getByRole("group", { name: "Facility actions" });
+  await expect(operation).toBeVisible();
+  await expect(economics).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "Sell Natural Gas CC" }),
+  ).toBeVisible();
+  const operationBox = (await operation.boundingBox())!;
+  const economicsBox = (await economics.boundingBox())!;
+  const actionsBox = (await actions.boundingBox())!;
+  expect(operationBox.x).toBeCloseTo(pauseBox.x, 0);
+  expect(economicsBox.x).toBeCloseTo(operationBox.x, 0);
+  expect(actionsBox.x).toBeCloseTo(operationBox.x, 0);
+
+  const headingInset = async (section: Locator) =>
+    section.evaluate(
+      (element) =>
+        element.querySelector("h3")!.getBoundingClientRect().top -
+        element.getBoundingClientRect().top,
+    );
+  expect(await headingInset(operation)).toBeCloseTo(
+    await headingInset(economics),
+    0,
+  );
+});
 
 test("the selected storage card keeps its output and energy gauge together", async ({
   page,

@@ -141,16 +141,10 @@
       background: transparent;
     }
   }
-  .tileWorkspaceBody .facilityDetails {
-    padding: 0 0 8px;
-  }
   .tileWorkspaceBody .facilityActions {
     margin: 0;
     padding-bottom: 0;
 
-    .MuiButton-root {
-      padding-inline: 8px;
-    }
     .MuiButton-startIcon {
       margin-inline: 0 4px;
     }
@@ -199,8 +193,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
-    margin: 8px 0;
+    gap: 8px;
+    padding-block-start: 12px;
   }
   .tileWorkspaceBody .tileFacilityActions {
     padding: 0;
@@ -213,12 +207,33 @@
   .tileFacilityDetailToggle.MuiButton-root {
     min-height: 40px;
     margin-inline-start: auto;
+    padding: 8px 12px;
+    line-height: 20px;
+
+    .MuiButton-endIcon {
+      margin-inline: 4px 0;
+    }
 
     &[aria-expanded="true"] .MuiButton-endIcon {
       transform: rotate(180deg);
     }
     @media (pointer: coarse) {
       min-height: 44px;
+    }
+  }
+  .tileWorkspaceBody .tileFacilityDetails {
+    padding-block-start: 12px;
+
+    > .facilityDetails {
+      padding: 0;
+    }
+
+    .facilityDetailSection {
+      padding-block: 12px;
+    }
+
+    > .facilityDetailSection {
+      margin-block: 0;
     }
   }
 }
