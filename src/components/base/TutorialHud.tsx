@@ -262,6 +262,7 @@ function applyTargetRing(ring: HTMLElement, box: RingBox | null) {
 
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
+  const buildOption = element.closest("[data-build-option]");
   for (
     let parent = element.parentElement;
     parent;
@@ -290,8 +291,16 @@ function revealTarget(element: Element) {
     const target = element.getBoundingClientRect();
     const dock = overlappingDock(element);
     if (dock && dock.top > top) bottom = Math.min(bottom, dock.top);
-    // Instant scrolling also respects reduced motion and does not race card transitions.
-    if (target.top < top || target.height > bottom - top) {
+    const optionBounds = parent.contains(buildOption)
+      ? buildOption?.getBoundingClientRect()
+      : undefined;
+    // Show the relevant technology before its site button, even when the whole card cannot fit.
+    if (
+      optionBounds &&
+      (optionBounds.top < top || optionBounds.bottom > bottom)
+    ) {
+      parent.scrollTop += optionBounds.top - top;
+    } else if (target.top < top || target.height > bottom - top) {
       parent.scrollTop += target.top - top;
     } else if (target.bottom > bottom) {
       parent.scrollTop += target.bottom - bottom;

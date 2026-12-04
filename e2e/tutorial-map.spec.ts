@@ -141,6 +141,22 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   ).toHaveCount(0);
   await build.click();
   await goal(page, "Build a gas peaker");
+  if (test.info().project.use.hasTouch) {
+    const peakerCard = page.locator('[data-build-option="Natural Gas Peaker"]');
+    const selectSite = peakerCard.getByRole("button", { name: /Select site/ });
+    await expect(selectSite).toHaveClass(/tutorialTarget/);
+    await expect(selectSite).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        peakerCard.evaluate((card) => {
+          const list = card.closest(".cardList")!;
+          return Math.abs(
+            card.getBoundingClientRect().top - list.getBoundingClientRect().top,
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(16);
+  }
   await buildTutorialProject(page, "Natural Gas Peaker");
   await goal(page, "Select 1× to watch construction advance");
   const speed = page.getByRole("button", { name: "slow speed", exact: true });

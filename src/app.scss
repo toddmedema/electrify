@@ -6460,6 +6460,10 @@ html[data-theme="dark"] .base_main #menuCard {
   }
 }
 @media (max-width: 399px) {
+  .screenCatalog .buildOption .MuiCardHeader-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .buildOptionMetrics {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
