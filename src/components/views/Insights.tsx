@@ -1675,7 +1675,7 @@ export default class Insights extends React.Component<Props, State> {
               )
             : [];
           const unmetDemandMarked =
-            (augustPeakShortfallW ?? 0) > 0 ||
+            (augustPeakShortfallW !== undefined && !!projection.shortfall) ||
             shortfallsWithin(
               monthlyShortfalls(monthlyRanges),
               projection.domain.x,
@@ -1715,7 +1715,7 @@ export default class Insights extends React.Component<Props, State> {
                         : "text.secondary",
                   }}
                 >
-                  <strong>August forecast</strong>
+                  <strong>Full August forecast</strong>
                   {" · "}
                   {augustPeakShortfallW > 0
                     ? `About ${formatForecastWatts(augustPeakShortfallW)} short at peak`
@@ -1743,7 +1743,7 @@ export default class Insights extends React.Component<Props, State> {
                   syncKey={syncKey}
                 />
               )}
-              {augustPeakShortfallW === undefined && projection.shortfall && (
+              {projection.shortfall && (
                 <Typography
                   className="insightsWarning"
                   variant="body2"

@@ -529,7 +529,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
     page.getByRole("button", { name: "Expected Aug 2020: August heat wave" }),
   ).toBeVisible();
   await expect(forecast).toHaveText(
-    /August forecast · About \d+\s*MW short at peak/,
+    /Full August forecast · About \d+\s*MW short at peak/,
   );
   await expect(page.locator("#chartForecastSupplyDemand canvas")).toBeVisible();
   await expect(forecast).toBeInViewport();
@@ -556,7 +556,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
   await expect(forecast).toHaveText(
-    "August forecast · Enough supply for the heat wave",
+    "Full August forecast · Enough supply for the heat wave",
   );
   await action(page, "Insights");
   await expect(page.locator("#insightsPane")).toBeHidden();

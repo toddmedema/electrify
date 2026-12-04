@@ -221,6 +221,7 @@ export const OFFICIAL_SCENARIO_RULES: readonly OfficialScenarioRuleDefinition[] 
 
 const FORECASTING_TUTORIAL_ARC_ID = "forecasting-tutorial";
 const AUGUST_HEAT_WAVE_ID = "august-heat-wave";
+export const FORECASTING_HEAT_WAVE_MONTH = 8;
 export const FORECASTING_HEAT_WAVE_KEY = `story:${FORECASTING_TUTORIAL_ID}:${FORECASTING_TUTORIAL_ARC_ID}:${AUGUST_HEAT_WAVE_ID}`;
 
 // The lesson uses the same scheduled effects as challenges, but is not an importable arc.
@@ -231,7 +232,7 @@ const FORECASTING_TUTORIAL_RULES: OfficialScenarioRuleDefinition = {
     events: [
       {
         id: AUGUST_HEAT_WAVE_ID,
-        startMonth: 8,
+        startMonth: FORECASTING_HEAT_WAVE_MONTH,
         durationMonths: 1,
         title: "August heat wave",
         preview: "Air conditioning will raise electricity demand.",

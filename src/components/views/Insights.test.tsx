@@ -21,6 +21,7 @@ import {
   getDateFromMinute,
 } from "../../helpers/DateTime";
 import { CUSTOM_SCENARIO_ID, getScenario } from "../../data/Scenarios";
+import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import * as GameModule from "../../reducers/Game";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
 import { cancelPolicy, schedulePolicy } from "../../reducers/GameActions";
@@ -1640,6 +1641,44 @@ describe("Insights layers", () => {
       }
     },
   );
+
+  it("keeps the wider shortage warning alongside the August forecast", () => {
+    const month = MINUTES_PER_MONTH;
+    const forecast = [
+      { minute: 6 * month, demandW: 40e6, supplyW: 30e6 },
+      { minute: 7 * month, demandW: 40e6, supplyW: 45e6 },
+      { minute: 8 * month, demandW: 40e6, supplyW: 45e6 },
+    ].map((tick) => ({ ...overviewProjection.forecast[0], ...tick }));
+    cacheProjection(overviewGame, {
+      ...overviewProjection,
+      forecast,
+      timeline: forecast,
+      supplyDemandTimeline: forecast,
+    });
+    render(
+      <Insights
+        game={overviewGame}
+        selectedFacilityId={null}
+        facilityDragActive={false}
+        savedViewport={{ month: 0, viewport: [6 * month, 8 * month] }}
+        upcomingEvents={[
+          {
+            key: FORECASTING_HEAT_WAVE_KEY,
+            startsMinute: 7 * month,
+            endsMinute: 8 * month,
+            label: "Expected August",
+            message: "Air conditioning will raise electricity demand.",
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("note", { name: /^Forecast shortfalls/ }),
+    ).toHaveTextContent("~10MW peak");
+    expect(
+      screen.getByRole("note", { name: "August heat wave forecast" }),
+    ).toHaveTextContent("Enough supply for the heat wave");
+  });
 
   it("keys the unmet demand legend to the shortfall markers on the plot, not the hourly total", () => {
     // The hourly forecast total for the viewport can be empty while a marker reaches into it, as

@@ -1,5 +1,7 @@
 import cloneDeep from "lodash.clonedeep";
 import { getStore } from "../StoreRegistry";
+import { parseSave, serializeSave } from "../SaveGame";
+import { TICK_MINUTES } from "../Constants";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
   buildFacility,
@@ -22,7 +24,7 @@ import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelecto
 import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement } from "../reducers/GameActions";
+import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -363,6 +365,54 @@ describe("authored tutorial capstones", () => {
         }),
       );
       expect(augustPeakShortfall(withOil)).toBe(0);
+    });
+
+    it("announces a heat wave when resuming a save from before the event was added", () => {
+      const game = createGame({ scenarioId: 5, storyEffectsEnabled: false });
+      const midAugust = 7.5 * MINUTES_PER_MONTH;
+      expect(
+        tickUntil(game, ({ game }) => game.date.minute === midAugust),
+      ).toBe(true);
+      delete game.storyEffectsDisabled;
+      const load = (saved: GameType) => {
+        const parsed = parseSave(
+          JSON.parse(JSON.stringify(serializeSave(saved))),
+        );
+        expect(parsed).not.toBeNull();
+        return parsed!.game;
+      };
+      const saved = load(game);
+      const restored = gameReducer(
+        gameReducer(undefined, resume(saved)),
+        loaded(),
+      );
+      const past = (state: GameType) =>
+        state.timeline.filter(({ minute }) => minute <= midAugust);
+      expect(past(restored)).toEqual(past(saved));
+      expect(restored.monthlyHistory).toEqual(saved.monthlyHistory);
+      expect(restored.objectiveProgress).toEqual(saved.objectiveProgress);
+      expect(restored.facilities).toEqual(saved.facilities);
+      expect(restored.worldEvents.active).toContainEqual(
+        expect.objectContaining({ key: FORECASTING_HEAT_WAVE_KEY }),
+      );
+      const next = (state: GameType) =>
+        getTimeFromTimeline(midAugust + TICK_MINUTES, state.timeline)!;
+      expect(next(restored).demandW).toBeGreaterThan(next(saved).demandW);
+      const running = cloneDeep(restored);
+      tickState(running);
+      expect(running.date.minute).toBe(midAugust + TICK_MINUTES);
+      expect(next(running).demandW).toBe(next(restored).demandW);
+
+      const reloaded = gameReducer(
+        gameReducer(undefined, resume(load(restored))),
+        loaded(),
+      );
+      expect(
+        reloaded.eventLog.filter(
+          ({ storyPhaseKey }) => storyPhaseKey === FORECASTING_HEAT_WAVE_KEY,
+        ),
+      ).toHaveLength(1);
+      expect(reloaded.timeline).toEqual(restored.timeline);
     });
 
     it("keeps forecast supply visible, and short of demand, with the coal plant paused", () => {
