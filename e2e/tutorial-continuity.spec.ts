@@ -9,7 +9,8 @@ test("resizing keeps the Finances lesson waiting for its dock action", async ({
   await startTutorialMission(page, 4, dark ? "dark" : "light");
   const hud = page.locator(".tutorialHud");
   const insights = page.getByRole("button", { name: "Insights", exact: true });
-  for (const width of [390, 768, 884, 1280]) {
+  const phoneWidth = info.project.name === "mobile-360px" ? 360 : 390;
+  for (const width of [360, 390, 768, 884, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(hud).toContainText("Open Insights");
     await expect(insights).toHaveClass(/tutorialTarget/);
@@ -40,7 +41,7 @@ test("resizing keeps the Finances lesson waiting for its dock action", async ({
         });
     } else {
       await expect(hud).not.toHaveAttribute("data-placement");
-      if (width === 390 && dark)
+      if (width === phoneWidth && dark)
         await reviewScreenshot(page, {
           path: info.outputPath("tutorial-dock-phone.png"),
         });

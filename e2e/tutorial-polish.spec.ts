@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { openTutorialFleet, startTutorialMission } from "./tutorial-fixture";
+import {
+  openTutorialFleet,
+  startTutorialMission,
+  tutorialCoal,
+} from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 for (const theme of ["light"] as const) {
@@ -41,3 +45,37 @@ for (const theme of ["light"] as const) {
     });
   });
 }
+
+test("the Coal readout prompt leaves the facility inspector clear", async ({
+  page,
+}, info) => {
+  test.skip(
+    Boolean(info.project.use.hasTouch),
+    "The phone HUD is in the header.",
+  );
+  await startTutorialMission(page, 0);
+  const coal = tutorialCoal(page);
+  await expect(coal).toHaveClass(/tutorialTarget/);
+  await coal.click();
+  const hud = page.locator(".tutorialHud");
+  const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(hud).toContainText("Read Current output");
+  await expect(hud).toHaveAttribute("data-placement", "left");
+  await expect
+    .poll(async () => {
+      const [card, prompt] = await Promise.all([
+        inspector.boundingBox(),
+        hud.boundingBox(),
+      ]);
+      return Boolean(card && prompt && prompt.x + prompt.width < card.x);
+    })
+    .toBe(true);
+  await inspector.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(
+    inspector.getByRole("button", { name: "Details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await reviewScreenshot(page, {
+    path: info.outputPath("tutorial-inspector-clearance.png"),
+    animations: "disabled",
+  });
+});

@@ -274,6 +274,7 @@ const PROMPT_EDGE = 12;
 function placePrompt(
   prompt: HTMLElement,
   target: RingBox,
+  element: Element,
 ): PromptPlacement | undefined {
   const { width, height } = prompt.getBoundingClientRect();
   const container = prompt.closest(".app_container");
@@ -312,6 +313,15 @@ function placePrompt(
   )
     return;
 
+  // Leave the inspector’s neighbouring controls reachable when the target is a readout.
+  const inspector = element
+    .closest(".tileWorkspaceInspector")
+    ?.getBoundingClientRect();
+  const targetLeft = inspector?.left ?? target.left;
+  const targetRight = inspector?.right ?? target.left + target.width;
+  const targetTop = inspector?.top ?? target.top;
+  const targetBottom = inspector?.bottom ?? target.top + target.height;
+
   const centerX = target.left + target.width / 2;
   const centerY = target.top + target.height / 2;
   const clamp = (value: number, min: number, max: number) =>
@@ -331,30 +341,31 @@ function placePrompt(
   const above = {
     side: "top",
     left: alignedLeft,
-    top: target.top - PROMPT_GAP - height,
+    top: targetTop - PROMPT_GAP - height,
     arrow: horizontalArrow,
   } as const;
   const below = {
     side: "bottom",
     left: alignedLeft,
-    top: target.top + target.height + PROMPT_GAP,
+    top: targetBottom + PROMPT_GAP,
     arrow: horizontalArrow,
   } as const;
   const left = {
     side: "left",
-    left: target.left - PROMPT_GAP - width,
+    left: targetLeft - PROMPT_GAP - width,
     top: alignedTop,
     arrow: verticalArrow,
   } as const;
   const right = {
     side: "right",
-    left: Math.max(target.left + target.width + PROMPT_GAP, bounds.left),
+    left: Math.max(targetRight + PROMPT_GAP, bounds.left),
     top: alignedTop,
     arrow: verticalArrow,
   } as const;
   // Charts and wide panels read better alongside their explanation. Small controls use
   // the space above (the dock) or below (the app bar) first.
   const candidates =
+    inspector ||
     centerX < bounds.left ||
     (target.width >= width * 0.8 && target.height >= 80)
       ? [left, right, above, below]
@@ -648,12 +659,12 @@ export default function TutorialHud({
                   elements.length === 1
                     ? box
                     : measureTargetRing([element], line);
-                return ring ? [ring] : [];
+                return ring ? [{ ring, element }] : [];
               }),
         );
         const next =
           anchors.length === 1
-            ? placePrompt(promptElement, anchors[0])
+            ? placePrompt(promptElement, anchors[0].ring, anchors[0].element)
             : undefined;
 
         if (
