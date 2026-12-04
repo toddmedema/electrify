@@ -223,9 +223,6 @@ function TileNetwork(props: Props) {
   const layout = React.useContext(GameWorkspaceLayoutContext);
   const desktopRail = (layout?.effectiveWidth ?? 0) >= SIDE_TOOL_MIN_WIDTH;
   const tutorialActions = tutorialActionsForGame(game);
-  const buildAllowed =
-    !companyEnded &&
-    (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
   const guidedMap = !!tutorialStep;
@@ -244,6 +241,11 @@ function TileNetwork(props: Props) {
     reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
       ? tutorialStep?.buildGuide
       : undefined;
+  const guidedBuildHidden = tutorialStep?.hideUi?.includes("build");
+  const buildAllowed =
+    !companyEnded &&
+    (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS")) &&
+    (!guidedBuildHidden || reviewedStep !== undefined);
   const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
   const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
   const showBuildRail =
@@ -251,7 +253,7 @@ function TileNetwork(props: Props) {
     buildAllowed &&
     !openingTutorialBuild &&
     !reviewingBuildOpening &&
-    !tutorialStep?.hideUi?.includes("build");
+    !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);

@@ -205,6 +205,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
     guidedSite: "champlain:site-9",
   });
   await goal(page, "Check connection prices");
+  await expect(build).toBeHidden();
   await expect(rapid).toHaveClass(/tutorialTarget/);
   await rapid.click();
   await expect(rapid).toHaveAttribute("aria-pressed", "true");
@@ -214,6 +215,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await rapid.click();
   await next(page);
   await goal(page, "Select 1× to watch construction advance");
+  await expect(build).toBeHidden();
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);
   await reviewScreenshot(page, {

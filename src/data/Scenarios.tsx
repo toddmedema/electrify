@@ -431,7 +431,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FACILITIES",
         target: RAPID_CONNECTION,
-        hideUi: ["balance", "speed"],
+        hideUi: ["balance", "speed", "build"],
         action: "Check connection prices",
         content: (
           <TutorialPrompt text="Rapid connection mode shows the price of connecting each available site. Select it again to turn the prices off." />
@@ -440,7 +440,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "FACILITIES",
         target: SLOW_CLOCK,
-        hideUi: ["balance"],
+        hideUi: ["balance", "build"],
         advanceOn: ({ game }) =>
           game.speed === "SLOW" &&
           game.facilities.some(

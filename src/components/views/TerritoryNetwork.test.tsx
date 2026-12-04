@@ -50,6 +50,7 @@ import gameReducer, { buildFacility } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import { GENERATORS } from "../../data/Facilities";
+import { getScenario } from "../../data/Scenarios";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
@@ -287,6 +288,23 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   ).toBeEnabled();
   expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
 });
+
+it.each(["Check connection prices", "Select 1× to watch construction advance"])(
+  "keeps the Generators catalogue closed while players %s",
+  async (action) => {
+    const game = createGame({ scenarioId: 1 });
+    const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+    const tutorialStep = steps.findIndex((step) => step.action === action);
+    expect(tutorialStep).toBeGreaterThanOrEqual(0);
+    const { requestProject } = show({ ...game, tutorialStep });
+
+    requestProject();
+    await act(async () => Promise.resolve());
+    expect(
+      screen.queryByRole("region", { name: "Build" }),
+    ).not.toBeInTheDocument();
+  },
+);
 
 it("retries a failed planner load when Build reopens during the compact exit transition", async () => {
   const matchMedia = window.matchMedia;
