@@ -232,14 +232,14 @@ it("keeps a rejected connection unowned with the project available for review", 
   );
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
 });
-it("shows a construction cash shortfall and charging requirements for storage", () => {
+it("shows a construction cash shortfall for storage", () => {
   const { store } = show(false, 2031);
   fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByText(/requires charging/)).toBeVisible();
+  expect(screen.getByText(/h at full power/)).toBeVisible();
   const newer = JSON.parse(JSON.stringify(store.getState().game)) as GameType;
   currentTick(newer)!.cash = 0;
   act(() => {
