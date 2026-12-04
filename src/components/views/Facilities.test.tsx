@@ -1159,6 +1159,7 @@ describe("the interties view", () => {
     const onBuild = jest.fn();
     const game = createGame({ scenarioId: 111 });
     game.transmission!.lines = [];
+    game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 50e6 }));
     renderProjects(game, onBuild);
     const north = screen.getByTestId("transmission-project-california-north");
     const slider = screen.getByRole("slider");

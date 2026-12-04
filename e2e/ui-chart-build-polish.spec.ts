@@ -175,6 +175,9 @@ for (const theme of ["dark"] as const) {
       await editSavedGame(page, (save) => {
         const game = save.game;
         game.speed = "PAUSED";
+        // Leave the announced event visible on this facility-layout fixture.
+        game.dollarsPerkWh = 0.24;
+        game.rateFollowsInflation = false;
         const nuclear = game.facilities.find(
           (facility) => facility.fuel === "Uranium",
         )!;
