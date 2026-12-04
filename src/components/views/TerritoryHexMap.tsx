@@ -276,6 +276,8 @@ export default function TerritoryHexMap({
         : undefined,
     [buyMode, showingProjectSites, game, views],
   );
+  const showCityLabels =
+    showNames && !projectSites?.size && !purchaseQuotes?.size;
   React.useEffect(() => {
     if (projectPlanning) setBuyMode(false);
   }, [projectPlanning]);
@@ -1584,12 +1586,7 @@ export default function TerritoryHexMap({
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
             const quote = purchaseQuotes?.get(tile.id);
             const projectSite = projectSites?.get(key);
-            // A price pill takes the tile's center, so hide the city name it would cover.
-            const showName =
-              showNames &&
-              !!cityLabel &&
-              !projectSite &&
-              !(quote && !projectPlanning);
+            const showName = showCityLabels && !!cityLabel;
             const cityLogo = showName
               ? branding.forOwner(view.ownerKey)
               : undefined;
