@@ -253,12 +253,18 @@ function TileNetwork(props: Props) {
   );
   const [planning, setPlanning] = React.useState(false);
   const [catalogue, setCatalogue] = React.useState(true);
+  const [reviewCatalogueDismissed, setReviewCatalogueDismissed] =
+    React.useState(false);
+  React.useEffect(() => {
+    if (!reviewingBuildPower) setReviewCatalogueDismissed(false);
+  }, [reviewingBuildPower]);
   // Review swaps only the visible controls. Resume brings back the live project and quote.
   const showingLiveProject =
     planning &&
     (projectPending || (!reviewingBuildOpening && !reviewingBuildPower));
-  const showingCatalogue =
-    (reviewingBuildPower && !projectPending) || catalogue;
+  const reviewingPowerCatalogue =
+    reviewingBuildPower && !desktopRail && !projectPending;
+  const showingCatalogue = reviewingPowerCatalogue || catalogue;
   const projectLoadFailed = React.useRef(false);
   const [projectLoadAttempt, setProjectLoadAttempt] = React.useState(0);
   const retryFailedProjectLoad = React.useCallback(() => {
@@ -479,6 +485,10 @@ function TileNetwork(props: Props) {
       // A connection or purchase already in flight should not dismiss Build.
       if (projectBusy.current || pendingIds.size > 0) return;
       returnToMap?.();
+      if (reviewingPowerCatalogue) {
+        setReviewCatalogueDismissed(false);
+        return;
+      }
       retryFailedProjectLoad();
       projectOpenedFromRail.current = false;
       setInspected(undefined);
@@ -498,6 +508,7 @@ function TileNetwork(props: Props) {
       dispatch,
       openingTutorialBuild,
       returnToMap,
+      reviewingPowerCatalogue,
       retryFailedProjectLoad,
       setSelected,
       tutorialActions,
@@ -515,12 +526,14 @@ function TileNetwork(props: Props) {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
   const projectVisible =
-    (showingLiveProject || (reviewingBuildPower && !desktopRail)) &&
+    (showingLiveProject ||
+      (reviewingPowerCatalogue && !reviewCatalogueDismissed)) &&
     (!panel?.open || projectPending);
   const closeProject = React.useCallback(
     (dismissedBy?: KeyboardEvent) => {
       if (projectBusy.current) return;
-      close();
+      if (reviewingPowerCatalogue) setReviewCatalogueDismissed(true);
+      else close();
       const rail = projectOpenedFromRail.current
         ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
         : undefined;
@@ -531,7 +544,7 @@ function TileNetwork(props: Props) {
           ?.querySelector<HTMLElement>("#buildNav");
       restoreToolTriggerFocus(trigger ?? null, dismissedBy);
     },
-    [close],
+    [close, reviewingPowerCatalogue],
   );
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;

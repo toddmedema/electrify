@@ -11,6 +11,7 @@ import {
   dragFleetRowAbove,
   openFleet,
   openMapProjectCatalogue,
+  reviewBuildProject,
 } from "./layout";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
@@ -392,6 +393,42 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await expect(hud(page)).toContainText("Finish below 7¢ per kWh");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
+});
+
+test("Mission 6 · closing the reviewed Power catalogue preserves the active Oil quote", async ({
+  page,
+}, info) => {
+  test.skip(!info.project.use.hasTouch, "Uses the narrow Build catalogue");
+  await startMission(page, 5);
+  await action(page, "Insights");
+  await goal(page, "Find the summer shortage");
+  await next(page);
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const catalogue = page.getByRole("region", { name: "Build", exact: true });
+  const size = catalogue.getByRole("slider", { name: "Generator capacity" });
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await goal(page, "Order a plant that can finish before August");
+  const quote = await reviewBuildProject(catalogue, "Oil");
+  const loan = quote.getByRole("button", { name: "Loan", exact: true });
+  await expect(loan).toBeEnabled();
+  const terms = await loan.innerText();
+  await next(page, "Back");
+  await goal(page, "Set Power to 70 MW");
+  const closeCatalogue = catalogue.getByRole("button", { name: "Close Build" });
+  await closeCatalogue.click();
+  await expect(catalogue).toBeHidden();
+  await action(page, "Build");
+  await expect(catalogue).toBeVisible();
+  await closeCatalogue.click();
+  await expect(catalogue).toBeHidden();
+  await next(page, "Resume");
+  await goal(page, "Order a plant that can finish before August");
+  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
+  await expect(loan).toBeEnabled();
+  await expect(loan).toHaveText(terms, { useInnerText: true });
 });
 
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({
