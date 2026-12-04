@@ -926,24 +926,24 @@ for (const theme of ["light", "dark"] as const) {
           ? /inflow potential/
           : /Stores .*requires charging/,
       );
-      const details = project.locator(".projectFacts");
-      await expect(details).toContainText("Estimated online");
+      const details = project.locator(".projectCandidateScroll .projectFacts");
+      await expect(project.locator(".projectQuoteTiming")).toContainText(
+        "Estimated online",
+      );
       await expect(
         details.getByText("Build cost", { exact: true }),
       ).toBeVisible();
       await expect(
         details.getByText(/^\$[\d,.]+[kMBT]? now$/, { exact: false }).first(),
       ).toBeVisible();
-      await expect(details.locator(".manual-help-region dd")).toHaveText(
-        /^\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
+      await expect(
+        project.getByRole("button", { name: "Loan", exact: true }),
+      ).toHaveAccessibleDescription(
+        /^\d+\.\d+%\/yr · \d+ yr.*\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
       );
-      const help = details.getByRole("button", {
-        name: "What is interest rate?",
-      });
-      await expect(help).toBeVisible();
-      await expect(project.locator(".projectLoanTerms")).toHaveText(
-        /^\d+\.\d+% annual interest for \d+ years\.\s*$/,
-      );
+      await expect(
+        project.getByRole("button", { name: "What is interest rate?" }),
+      ).toBeVisible();
       for (const name of ["Cash", "Loan", "Cancel"]) {
         const button = project.getByRole("button", { name, exact: true });
         await expect(button).toBeInViewport({ ratio: 1 });

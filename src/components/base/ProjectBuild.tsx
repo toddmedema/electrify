@@ -375,7 +375,7 @@ export default function ProjectBuild({
                     ready.
                   </p>
                 )}
-                <p className="manual-help-region projectLoanTerms">
+                <p className="manual-help-region projectLoanTerms projectLoanHelp">
                   <ManualLink
                     entry={MANUAL_ENTRY.INTEREST_RATES}
                     label="interest rate"
@@ -510,6 +510,7 @@ export default function ProjectBuild({
                 variant={loanLeads ? "contained" : "outlined"}
                 disabled={!!progress || payment.loan.remaining < 0}
                 onClick={() => void confirm(true)}
+                className="projectLoanPayment"
                 aria-label="Loan"
                 aria-describedby={loanTermsId}
                 startIcon={<ConceptIcon concept="finances" fontSize="small" />}
