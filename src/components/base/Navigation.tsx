@@ -35,6 +35,19 @@ function useEventStatus(enabled = true) {
   return { unreadEvents, emergency };
 }
 
+/** A neighbor proposed a connection this player must review in Trade. */
+function usePendingConnection() {
+  return useAppSelector(
+    (state) =>
+      state.game.multiplayer?.peers?.some(
+        (peer) =>
+          !peer.retired &&
+          peer.connectionRequestedBy !== undefined &&
+          !peer.connectionRequestedBySelf,
+      ) ?? false,
+  );
+}
+
 export const MapEventStatus = React.memo(function MapEventStatus({
   open,
   onToggle,
@@ -99,6 +112,7 @@ export default function Navigation({
 }) {
   const controllerInput = useControllerInput();
   const { unreadEvents, emergency } = useEventStatus(showEventStatus);
+  const pendingConnection = usePendingConnection();
   // Tutorials have no term goal or score to show; their own HUD carries the objective
   const hasScenarioDetails = useAppSelector(
     (state) =>
@@ -125,6 +139,8 @@ export default function Navigation({
     >
       {tools.map((tool) => {
         const open = openTools.includes(tool.id);
+        const connectionToReview =
+          tool.id === "AGREEMENTS" && pendingConnection;
         return (
           <Tooltip
             key={tool.id}
@@ -155,7 +171,9 @@ export default function Navigation({
                     ]
                       .filter(Boolean)
                       .join(" ") || undefined
-                  : undefined
+                  : connectionToReview
+                    ? "agreementsPending"
+                    : undefined
               }
               aria-controls={open ? `tool-${tool.id}` : undefined}
               data-game-destination={
@@ -176,7 +194,9 @@ export default function Navigation({
                   tool.id === "EVENTS" && emergency ? <ErrorIcon /> : undefined
                 }
                 invisible={
-                  tool.id !== "EVENTS" || (!unreadEvents && !emergency)
+                  tool.id === "EVENTS"
+                    ? !unreadEvents && !emergency
+                    : !connectionToReview
                 }
               >
                 {tool.icon}
@@ -194,6 +214,11 @@ export default function Navigation({
               {tool.id === "EVENTS" && unreadEvents && (
                 <span className="srOnly" id="eventsUnread">
                   Unread events
+                </span>
+              )}
+              {connectionToReview && (
+                <span className="srOnly" id="agreementsPending">
+                  A connection to review
                 </span>
               )}
             </Button>

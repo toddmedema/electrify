@@ -2,7 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SCENARIOS, TUTORIALS } from "../../data/Scenarios";
 import { registerCoopControls } from "../../multiplayer/Registry";
 import NewGame from "../views/NewGame";
-import CoopBrowseBar, { CoopStartButton } from "./CoopBrowseBar";
+import CoopBrowseBar, {
+  CoopSavesButton,
+  CoopStartButton,
+} from "./CoopBrowseBar";
 import type { CoopSelectionType, GameType } from "../../Types";
 
 const coop = (update: Partial<CoopSelectionType> = {}): CoopSelectionType => ({
@@ -32,9 +35,10 @@ beforeEach(() => {
 });
 afterAll(() => registerCoopControls(undefined));
 
-test("guests see who they follow and every player's state as a named icon", () => {
+test("the bar names no one to follow and shows every player's state as a named icon", () => {
   render(<CoopBrowseBar coop={coop()} />);
-  expect(screen.getByText("Following Alice")).toBeInTheDocument();
+  expect(screen.queryByText(/Following/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Choosing a game…")).not.toBeInTheDocument();
   const roster = screen.getByLabelText("Players");
   expect(
     within(roster).getByText("Connecting", { selector: "span" }),
@@ -99,7 +103,8 @@ test("a host alone invites friends first, can copy the code and cannot start yet
   });
   render(
     <>
-      <CoopBrowseBar coop={host} offerSaves />
+      <CoopBrowseBar coop={host} />
+      <CoopSavesButton coop={host} />
       <CoopStartButton coop={host} onStart={jest.fn()} />
     </>,
   );
@@ -121,9 +126,46 @@ test("a host alone invites friends first, can copy the code and cannot start yet
   ).toBeDisabled();
 });
 
-test("saves are offered only where the host chooses a new game", () => {
-  render(<CoopBrowseBar coop={coop({ role: "host", hasSaves: true })} />);
-  expect(screen.queryByText("Load multiplayer save")).not.toBeInTheDocument();
+test("the saves button is offered only to a host with saves, and not while starting", () => {
+  const { rerender } = render(
+    <CoopSavesButton coop={coop({ hasSaves: true })} />,
+  );
+  expect(
+    screen.queryByRole("button", { name: "Load multiplayer save" }),
+  ).not.toBeInTheDocument();
+  rerender(<CoopSavesButton coop={coop({ role: "host" })} />);
+  expect(
+    screen.queryByRole("button", { name: "Load multiplayer save" }),
+  ).not.toBeInTheDocument();
+  rerender(
+    <CoopSavesButton
+      coop={coop({ role: "host", hasSaves: true, starting: true })}
+    />,
+  );
+  expect(
+    screen.queryByRole("button", { name: "Load multiplayer save" }),
+  ).not.toBeInTheDocument();
+  rerender(<CoopSavesButton coop={coop({ role: "host", hasSaves: true })} />);
+  expect(
+    screen.getByRole("button", { name: "Load multiplayer save" }),
+  ).toBeVisible();
+});
+
+test("phones collapse the saves button to its glyph", () => {
+  const original = window.matchMedia;
+  window.matchMedia = (query: string) => ({
+    ...original(query),
+    matches: query.includes("max-width: 599px"),
+  });
+  try {
+    render(<CoopSavesButton coop={coop({ role: "host", hasSaves: true })} />);
+    const button = screen.getByRole("button", {
+      name: "Load multiplayer save",
+    });
+    expect(button).not.toHaveTextContent("Load multiplayer save");
+  } finally {
+    window.matchMedia = original;
+  }
 });
 
 test("the host sees how many guests are ready and waits for the rest", () => {
@@ -279,13 +321,27 @@ test("choosing together drops the lessons and the personal recommendations", () 
   ).toHaveLength(0);
 });
 
-test("guests hear what the host has open as it changes", () => {
+test("starting tells the lobby the game is beginning", () => {
   const { rerender } = render(<CoopBrowseBar coop={coop()} />);
-  const status = screen.getByRole("status");
-  expect(status).toHaveTextContent("Choosing a game…");
-  rerender(<CoopBrowseBar coop={coop({ viewing: "Deep Freeze on Hard" })} />);
-  expect(status).toHaveTextContent("Following Alice");
-  expect(status).toHaveTextContent("Deep Freeze on Hard");
+  expect(
+    screen.queryByText("Starting the game for everyone…"),
+  ).not.toBeInTheDocument();
+  rerender(<CoopBrowseBar coop={coop({ starting: true })} />);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Starting the game for everyone…",
+  );
+});
+
+test("the roster shows each player's chosen logo, or a question mark for Random", () => {
+  render(
+    <CoopBrowseBar
+      coop={coop({ selfId: "b", utilityLogos: { a: "sunburst" } })}
+    />,
+  );
+  const roster = screen.getByLabelText("Players");
+  // eslint-disable-next-line testing-library/no-node-access -- a decorative logo (alt="") has no role to query.
+  expect(roster.querySelector('[data-utility-logo="sunburst"]')).not.toBeNull();
+  expect(within(roster).getAllByTestId("QuestionMarkIcon")).toHaveLength(2);
 });
 
 test("a setup that can't be played can't be started or marked ready", () => {

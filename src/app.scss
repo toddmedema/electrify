@@ -8346,6 +8346,14 @@ img[src$="/transmission.svg"] {
     .coopBrowsePlayer:has(.coopBrowseKickTarget) {
       padding: 0;
     }
+
+    // The same slightly-too-large size as the map's city logo labels.
+    .coopBrowsePlayerLogo {
+      display: block;
+      flex: 0 0 auto;
+      width: 36px;
+      height: 36px;
+    }
   }
 
   .coopBrowseKickTarget {
@@ -8413,20 +8421,10 @@ img[src$="/transmission.svg"] {
   }
 }
 
-// The host's way back into a multiplayer save, above the new-game choices.
-.coopSavesBar {
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border-subtle);
-
-  .coopBarColumn {
-    display: flex;
-    justify-content: flex-end;
-    padding-block: $space-1;
-  }
-
-  .MuiButton-root {
-    min-height: 40px;
-  }
+// The host's way back into a multiplayer save, at the right of the screen header.
+.coopSavesTrailing {
+  margin-left: auto;
+  min-height: 40px;
 }
 
 // A guest's copy of the host's custom setup: readable, but only the host changes it.
@@ -8476,7 +8474,7 @@ img[src$="/transmission.svg"] {
 @media (pointer: coarse) {
   .coopBrowseBar .MuiButton-root,
   .coopBrowseBar .coopBrowseKickTarget,
-  .coopSavesBar .MuiButton-root {
+  .coopSavesTrailing {
     min-height: 44px;
   }
 }

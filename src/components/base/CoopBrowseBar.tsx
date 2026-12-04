@@ -2,10 +2,17 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
-import { Button, Typography } from "@mui/material";
+import {
+  Button,
+  IconButton,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+} from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import HourglassIcon from "@mui/icons-material/HourglassEmpty";
+import QuestionMarkIcon from "@mui/icons-material/QuestionMark";
 import StarIcon from "@mui/icons-material/StarBorder";
 import SyncIcon from "@mui/icons-material/Sync";
 import FolderOpenIcon from "@mui/icons-material/FolderOpenOutlined";
@@ -13,6 +20,7 @@ import PlayCircleIcon from "@mui/icons-material/PlayCircleOutlined";
 import { coopControls } from "../../multiplayer/Registry";
 import type { CoopSelectionType } from "../../Types";
 import CoopInviteCode from "./CoopInviteCode";
+import UtilityLogoIcon from "./UtilityLogoIcon";
 import UtilityLogoPicker from "./UtilityLogoPicker";
 import {
   claimedUtilityLogo,
@@ -54,13 +62,24 @@ function PlayerState({
   );
 }
 
+/** The company a player picked for the match, or the picker's "?" for Random. */
+function PlayerLogo({ logo }: { logo?: UtilityLogoId }): React.JSX.Element {
+  return logo ? (
+    <UtilityLogoIcon logo={logo} className="coopBrowsePlayerLogo" />
+  ) : (
+    <QuestionMarkIcon className="coopBrowsePlayerLogo" aria-hidden />
+  );
+}
+
 /** The host removes a guest by hovering their chip, then clicking it. */
 function RosterPlayer({
   player,
+  logo,
   canKick,
   onKick,
 }: {
   player: CoopSelectionType["players"][number];
+  logo?: UtilityLogoId;
   canKick: boolean;
   onKick: (id: string, trigger: HTMLButtonElement) => void;
 }): React.JSX.Element {
@@ -91,6 +110,7 @@ function RosterPlayer({
     return (
       <div className="coopBrowsePlayer">
         {identity}
+        <PlayerLogo logo={logo} />
         <PlayerState player={player} />
       </div>
     );
@@ -139,6 +159,7 @@ function RosterPlayer({
         }}
       >
         {identity}
+        <PlayerLogo logo={logo} />
         {armed ? (
           <span className="coopBrowseKick">Kick?</span>
         ) : (
@@ -151,16 +172,13 @@ function RosterPlayer({
 
 /**
  * Who is choosing a co-op game together and who is ready. Hosts drive the selection screens and
- * invite friends from here; guests follow them read-only, so the bar names the host. Friends
- * may join or leave until the host starts.
+ * invite friends from here; guests follow them read-only. Friends may join or leave until the
+ * host starts.
  */
 export default function CoopBrowseBar({
   coop,
-  offerSaves,
 }: {
   coop?: CoopSelectionType;
-  /** Show the host's multiplayer saves as an alternative to choosing a new game. */
-  offerSaves?: boolean;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
   if (!coop) return null;
@@ -175,39 +193,14 @@ export default function CoopBrowseBar({
   const ready = guests.filter((player) => player.ready).length;
   const host = coop.role === "host";
   const alone = !guests.length;
-  // The host reads the roster's icons; guests need to know whose screen they follow.
-  const title = coop.starting
-    ? "Starting the game for everyone…"
-    : host
-      ? undefined
-      : `Following ${coop.hostName}`;
-  const detail =
-    coop.starting || host ? undefined : coop.viewing || "Choosing a game…";
   return (
     <>
-      {host && offerSaves && coop.hasSaves && !coop.starting && (
-        <div className="coopSavesBar">
-          <div className="coopBarColumn">
-            <Button
-              startIcon={<FolderOpenIcon />}
-              onClick={() => coopControls()?.openSaves()}
-            >
-              Load multiplayer save
-            </Button>
-          </div>
-        </div>
-      )}
       <section className="coopBrowseBar" aria-label="Playing together">
         <div className="coopBarColumn">
           <div className="coopBrowseStatus" role="status" aria-live="polite">
-            {title && (
+            {coop.starting && (
               <Typography component="p" variant="subtitle2">
-                {title}
-              </Typography>
-            )}
-            {detail && (
-              <Typography component="p" variant="body2" color="textSecondary">
-                {detail}
+                Starting the game for everyone…
               </Typography>
             )}
             {host && !coop.starting && !alone && (
@@ -239,6 +232,7 @@ export default function CoopBrowseBar({
               >
                 <RosterPlayer
                   player={player}
+                  logo={claimedUtilityLogo(choices, player.id)}
                   canKick={
                     host &&
                     !coop.starting &&
@@ -297,6 +291,43 @@ export default function CoopBrowseBar({
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * The host's way back into a multiplayer save, offered at the right of a selection screen's
+ * header once this computer's saves are known. Phones collapse it to its glyph so the screen
+ * title keeps room.
+ */
+export function CoopSavesButton({
+  coop,
+}: {
+  coop?: CoopSelectionType;
+}): React.JSX.Element | null {
+  const narrow = useMediaQuery("(max-width: 599px)");
+  if (!coop || coop.role !== "host" || !coop.hasSaves || coop.starting)
+    return null;
+  if (narrow)
+    return (
+      <Tooltip title="Load multiplayer save" placement="bottom">
+        <IconButton
+          className="coopSavesTrailing"
+          aria-label="Load multiplayer save"
+          color="primary"
+          onClick={() => coopControls()?.openSaves()}
+        >
+          <FolderOpenIcon />
+        </IconButton>
+      </Tooltip>
+    );
+  return (
+    <Button
+      className="coopSavesTrailing"
+      startIcon={<FolderOpenIcon />}
+      onClick={() => coopControls()?.openSaves()}
+    >
+      Load multiplayer save
+    </Button>
   );
 }
 
