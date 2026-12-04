@@ -1116,14 +1116,9 @@ export default function TerritoryHexMap({
       if (model) model.dataset.modelHovered = "true";
       pointerHover.current = model ?? undefined;
     }
-    const price =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>(".territoryTilePrice")
-        : undefined;
-    const source = price?.dataset.tooltip !== undefined ? price : target;
     showTooltip(
-      source
-        ? { source, clientX: event.clientX, clientY: event.clientY }
+      target
+        ? { source: target, clientX: event.clientX, clientY: event.clientY }
         : undefined,
     );
   };
@@ -1575,24 +1570,32 @@ export default function TerritoryHexMap({
             const utility = !!tile.city && !!view.ownerKey;
             const cityLabel =
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
-            const showName = showNames && !!cityLabel;
+            const quote = purchaseQuotes?.get(tile.id);
+            const projectSite = projectSites?.get(key);
+            // A price pill takes the tile's center, so hide the city name it would cover.
+            const showName =
+              showNames &&
+              !!cityLabel &&
+              !projectSite &&
+              !(quote && !projectPlanning);
             const cityLogo = showName
               ? branding.forOwner(view.ownerKey)
               : undefined;
-            const quote = purchaseQuotes?.get(tile.id);
-            const projectSite = projectSites?.get(key);
             const projectPrice = projectSite
               ? money(projectSiteCapitalCost(projectSite))
               : undefined;
             const hover = tileHover(view);
             const pending = pendingIds.has(tile.id);
             const unaffordable = !!quote && quote.price > availableCash;
+            const ownerText = view.ownerKey
+              ? view.ownerName
+              : "Unclaimed territory";
             const label = territorial
-              ? `Inspect ${facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain]} · ${view.ownerKey ? view.ownerName : "Unclaimed territory"}`
+              ? `Inspect ${facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain]}${ownerText ? ` · ${ownerText}` : ""}`
               : regional
                 ? `Inspect ${facility?.name ?? cityLabel ?? TERRAIN_LABELS[tile.terrain]} on map`
                 : utility
-                  ? `Inspect ${view.owned ? "You" : view.ownerName} territory${cityLabel ? ` · ${cityLabel}` : ""}`
+                  ? `Inspect ${[view.owned ? "" : view.ownerName, "territory"].filter(Boolean).join(" ")}${cityLabel ? ` · ${cityLabel}` : ""}`
                   : `Inspect ${territoryTileLabel(tile)}`;
             const outputFactor = projectWindOutput?.[tile.terrain] ?? 1;
             const outputModifier =
@@ -1677,7 +1680,7 @@ export default function TerritoryHexMap({
                   undefined
                 }
                 data-unaffordable={unaffordable}
-                data-tooltip={tileTooltip}
+                data-tooltip={projectSite ? projectLabel : tileTooltip}
                 aria-busy={pending || undefined}
                 className={`territoryTileTarget${showName ? " territoryUtilityLabel" : ""}`}
                 style={
@@ -1717,13 +1720,9 @@ export default function TerritoryHexMap({
                   ) {
                     clearHover();
                     revealTile(tile);
-                    const source =
-                      event.currentTarget.querySelector<HTMLElement>(
-                        ".territoryTilePrice[data-tooltip]",
-                      ) ?? event.currentTarget;
-                    const rect = source.getBoundingClientRect();
+                    const rect = event.currentTarget.getBoundingClientRect();
                     showTooltip({
-                      source,
+                      source: event.currentTarget,
                       clientX: rect.left + rect.width / 2,
                       clientY: rect.top + rect.height / 2,
                     });
@@ -1786,11 +1785,7 @@ export default function TerritoryHexMap({
                   </strong>
                 )}
                 {projectSite && (
-                  <span
-                    className="territoryTilePrice"
-                    aria-hidden="true"
-                    data-tooltip={projectLabel}
-                  >
+                  <span className="territoryTilePrice" aria-hidden="true">
                     <b>{projectPrice}</b>
                     {outputModifier && (
                       <span

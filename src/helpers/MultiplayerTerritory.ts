@@ -560,7 +560,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         : tile,
       ownerKey: owned ? "you" : owner && `peer:${owner.seat}`,
       ownerName: owned
-        ? (owner?.name ?? ownName ?? "You")
+        ? (owner?.name ?? ownName ?? "")
         : (owner?.name ?? "Unclaimed territory"),
       owned,
       developed: owned || !!owner,

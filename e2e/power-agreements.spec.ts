@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(inherited.getByText("Max supply")).toBeVisible();
     await expect(
       inherited.getByRole("row", { name: /^Min payment/ }),
-    ).toContainText("Paid even if unused");
+    ).toContainText("MWh/month");
     await expect(
       inherited.getByRole("row", { name: /^Final month/ }),
     ).toContainText("Dec 2019");
@@ -156,9 +156,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       dialog.getByRole("row", { name: /Min payment/ }),
     ).toContainText("MWh/month");
-    await expect(
-      dialog.getByRole("row", { name: /Min payment/ }),
-    ).toContainText("Paid even if unused");
     await expect(
       dialog.getByRole("row", { name: /Maximum supply/ }),
     ).toContainText("57 MW");

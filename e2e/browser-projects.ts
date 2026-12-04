@@ -52,7 +52,7 @@ export const prBrowserViewports = browserViewports.filter(({ name }) =>
 
 const phone = {
   specs: [
-    "build-rail",
+    "left-bar",
     "chart-touch",
     "contextual-learning",
     "facility-selection",
@@ -81,7 +81,7 @@ const phone = {
 };
 const minimumPhone = {
   specs: [
-    "build-rail",
+    "left-bar",
     "home-motion",
     "insights-expanded-chart",
     "insights-responsive",

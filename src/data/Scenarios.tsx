@@ -276,7 +276,7 @@ export const SCENARIOS: ScenarioType[] = [
             ':is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"])',
           ),
           content: (
-            <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a highlighted connected site, then choose Cash or Loan." />
+            <TutorialPrompt text="Choose a Natural Gas Peaker in the left bar, select a highlighted connected site, then choose Cash or Loan." />
           ),
         },
         advanceOn: (s) =>
@@ -356,7 +356,7 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Choose Battery in the build rail, then pick a highlighted connected site. Storage saves spare electricity for busier hours." />
+            <TutorialPrompt text="Choose Battery in the left bar, then pick a highlighted connected site. Storage saves spare electricity for busier hours." />
           ),
         },
         advanceOn: (s) =>
@@ -652,13 +652,13 @@ export const SCENARIOS: ScenarioType[] = [
             ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
           ),
           content: (
-            <TutorialPrompt text="Set Power to 70 MW and try Oil. Pick a connected site and check the online date before buying." />
+            <TutorialPrompt text="Set Power to 70 MW (megawatts, the plant's power output) and try Oil. Pick a connected site and check the online date before buying." />
           ),
         },
         advanceOn: (s) => s.game.facilities.some(isForecastingProject),
         action: "Order a plant that can finish before August",
         content: (
-          <TutorialPrompt text="In Build, set capacity to 70 MW and try Oil. Pick a connected site and check the online date before buying." />
+          <TutorialPrompt text="In Build, set capacity to 70 MW (megawatts, the plant's power output) and try Oil. Pick a connected site and check the online date before buying." />
         ),
       },
       {

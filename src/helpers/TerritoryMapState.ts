@@ -143,7 +143,7 @@ export function territoryTileViews(game: GameType): TerritoryTileView[] {
         ? UTILITY_AREAS[tile.territoryId]
         : undefined;
     const ownerName = isOwned
-      ? "You"
+      ? ""
       : (claim?.name ?? utility?.name ?? municipal?.name ?? "Unowned land");
     const operatingFacility = isOwned ? facilities.get(tile.id) : undefined;
     const peerFacility =

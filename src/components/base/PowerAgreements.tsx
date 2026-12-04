@@ -114,18 +114,11 @@ function minimumPayment(
   minimumMWh: number,
   deliverableW: number,
 ) {
-  return version === 1 ? (
-    "No minimum purchase"
-  ) : (
-    <DetailValue
-      value={
-        version === 2
-          ? `${formatWatts(deliverableW)} whenever available`
-          : monthlyEnergy(minimumMWh)
-      }
-      caption="Paid even if unused"
-    />
-  );
+  return version === 1
+    ? "No minimum purchase"
+    : version === 2
+      ? `${formatWatts(deliverableW)} whenever available`
+      : monthlyEnergy(minimumMWh);
 }
 
 function DetailValue({

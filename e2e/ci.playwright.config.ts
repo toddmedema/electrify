@@ -33,7 +33,7 @@ const smoke = [
   "offline-launch.spec.ts",
 ];
 const layout = [
-  "build-rail.spec.ts",
+  "left-bar.spec.ts",
   "grid-status.spec.ts",
   "project-build.spec.ts",
   "cities-capacity.spec.ts",

@@ -133,7 +133,11 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     expect(
       within(agreement).getByRole("row", { name: /^Min payment/ }),
     ).toHaveTextContent(
-      version === 1 ? "No minimum purchase" : /Paid even if unused/,
+      version === 1
+        ? "No minimum purchase"
+        : version === 2
+          ? /whenever available/
+          : /MWh\/month/,
     );
     const details = within(agreement).getByRole("group", {
       name: "Regional nuclear details",
@@ -292,9 +296,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
   expect(max).not.toHaveTextContent("60 MW");
   expect(
     within(table).getByRole("row", { name: /Min payment/ }),
-  ).toHaveTextContent(
-    `${formatNumber(quote.minimumMWhPerMonth)} MWh/monthPaid even if unused`,
-  );
+  ).toHaveTextContent(`${formatNumber(quote.minimumMWhPerMonth)} MWh/month`);
   expect(
     within(table).getByRole("row", { name: /Duration/ }),
   ).toHaveTextContent("10 years");

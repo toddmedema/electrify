@@ -577,7 +577,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               aria-describedby={repowering ? repowerProgressId : undefined}
               aria-label={
                 `Inspect ${facility.name}` +
-                (hasTerritoryNetwork(game)
+                (hasTerritoryNetwork(game) &&
+                territoryName(facilityTerritoryId(facility))
                   ? `, ${territoryName(facilityTerritoryId(facility))}`
                   : "") +
                 (hazardStatus && !underConstruction
@@ -598,11 +599,12 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   name={
                     <>
                       <span className="facilityName">{facility.name}</span>
-                      {hasTerritoryNetwork(game) && (
-                        <span className="facilityTerritoryLabel">
-                          {territoryName(facilityTerritoryId(facility))}
-                        </span>
-                      )}
+                      {hasTerritoryNetwork(game) &&
+                        territoryName(facilityTerritoryId(facility)) && (
+                          <span className="facilityTerritoryLabel">
+                            {territoryName(facilityTerritoryId(facility))}
+                          </span>
+                        )}
                       {ready && (
                         <span className="facilityReadyLabel">Ready</span>
                       )}
