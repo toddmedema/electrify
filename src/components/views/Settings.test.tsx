@@ -50,6 +50,7 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onUnitsChange: () => undefined,
     onThemeChange: () => undefined,
     onClockTypeChange: () => undefined,
+    onCompletionPauseChange: () => undefined,
     onInterfaceScaleChange: () => undefined,
     onScreenEdgePaddingChange: () => undefined,
     onBack: () => undefined,

@@ -37,6 +37,7 @@ import FeedbackDialog from "./base/FeedbackDialog";
 import TutorialHud, { type TutorialHudProps } from "./base/TutorialHud";
 import DataCenterGuide from "./base/DataCenterGuide";
 import LowCashWarning from "./base/LowCashWarning";
+import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
 import LoadingContainer from "./views/LoadingContainer";
@@ -632,6 +633,8 @@ export default class Compositor extends React.Component<Props, {}> {
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
+      this.props.ui.facilityCompletionPause !==
+        nextProps.ui.facilityCompletionPause ||
       this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry ||
       this.props.ui.tutorialReview !== nextProps.ui.tutorialReview
     ) {
@@ -767,6 +770,7 @@ export default class Compositor extends React.Component<Props, {}> {
           )}
         <DataCenterGuide />
         <LowCashWarning />
+        {!menuLayout && <FacilityCompletionNotice />}
         {ui.manualHelpEntry && (
           <LazyViewBoundary
             onClose={() => store.dispatch(manualHelpClose())}
@@ -901,7 +905,7 @@ export default class Compositor extends React.Component<Props, {}> {
           // Bottom left is the MUI default, which on a wide screen leaves the toast hanging
           // off the side of the centered app frame
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          open={ui.snackbar.open}
+          open={ui.snackbar.open && !ui.facilityCompletionPause}
           autoHideDuration={ui.snackbar.timeout}
           onClose={(_event, reason) => {
             // A page action can open a new toast during the same click. Its click-away

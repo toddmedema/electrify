@@ -636,6 +636,24 @@ function logGameEvent(
   return true;
 }
 
+/** Map-linked construction entries represent actual commissioning, including pre-roll. */
+export function facilityCompletionsSince(
+  log: readonly GameEventType[],
+  previousEventId: number,
+): number[] {
+  const facilities: number[] = [];
+  for (const event of log) {
+    if (event.id <= previousEventId) break;
+    if (
+      event.kind === "CONSTRUCTION" &&
+      event.actionTarget?.card === "FACILITIES" &&
+      event.actionTarget.facilityId !== undefined
+    )
+      facilities.push(event.actionTarget.facilityId);
+  }
+  return facilities.reverse();
+}
+
 function announceConstructionCompletion(
   state: GameType,
   facility: FacilityOperatingType,
@@ -647,8 +665,17 @@ function announceConstructionCompletion(
   logGameEvent(state, "CONSTRUCTION", message, {
     actionTarget: { card: "FACILITIES", facilityId: facility.id },
   });
+  const minute = state.date.minute;
+  const facilityId = facility.id;
   setTimeout(() => {
-    getStore().dispatch(snackbarOpen(message));
+    const store = getStore();
+    const { facilityCompletionPause } = store.getState().ui;
+    if (
+      facilityCompletionPause?.minute === minute &&
+      facilityCompletionPause.facilityIds.includes(facilityId)
+    )
+      return;
+    store.dispatch(snackbarOpen(message));
   }, 0);
 }
 
@@ -1756,7 +1783,7 @@ export const gameSlice = createSlice({
   name: "game",
   initialState: initialGame,
   reducers: {
-    tick: (state) => {
+    tick: (state, action: PayloadAction<boolean | undefined>) => {
       if (!state.inGame || state.speed === "PAUSED" || state.multiplayer) {
         tickLoopRunning = false;
         return;
@@ -1787,9 +1814,16 @@ export const gameSlice = createSlice({
         accumulatedTickMs + simulationStepMs * TICK_SNAP >=
         simulationStepMs
       ) {
+        const previousEventId = working.eventLog[0]?.id ?? 0;
         if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
         else tickState(working, currentRunSaveEffects());
         accumulatedTickMs -= simulationStepMs;
+        if (
+          action.payload &&
+          working.eventLog[0]?.id !== previousEventId &&
+          facilityCompletionsSince(working.eventLog, previousEventId).length
+        )
+          working.speed = "PAUSED";
         if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
           if (snapshot) adoptTickWorkingState(state, snapshot, working);
           tickLoopRunning = false;

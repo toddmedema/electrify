@@ -1835,6 +1835,7 @@ export interface SettingsType {
   units: UnitSystemType;
   theme: ThemeChoiceType;
   clockType?: ClockType;
+  autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
   // Percent of the shorter screen edge, shared by the app frame and overlays.
@@ -2071,6 +2072,11 @@ export interface UIType {
     step: number;
     returnCard: CardNameType;
     returnSpeed: SpeedType;
+  };
+  facilityCompletionPause?: {
+    facilityIds: number[];
+    minute: number;
+    resumeSpeed: Exclude<SpeedType, "PAUSED">;
   };
   dialog: DialogType;
   snackbar: SnackbarType;

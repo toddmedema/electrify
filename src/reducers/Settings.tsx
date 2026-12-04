@@ -65,6 +65,8 @@ export const initialSettings: SettingsType = {
     ["analog", "digital"] as const,
     "analog",
   ),
+  autoPauseOnFacilityCompletion:
+    getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

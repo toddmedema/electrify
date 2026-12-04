@@ -31,6 +31,13 @@ it("preserves the browser's first-run sound permission and omits desktop default
   expect(initialSettings.steamTimelineEnabled).toBeUndefined();
 });
 
+it("defaults to pausing on commissioning and persists the choice to keep playing", () => {
+  const { default: reducer, initialSettings, change } = settings();
+  expect(initialSettings.autoPauseOnFacilityCompletion).toBe(true);
+  reducer(initialSettings, change({ autoPauseOnFacilityCompletion: false }));
+  expect(settings().initialSettings.autoPauseOnFacilityCompletion).toBe(false);
+});
+
 it("defaults Electron sound on and independent vibration/highlights off", () => {
   window.electrifyDesktop = { apiVersion: 1 } as DesktopBridge;
   const { initialSettings } = settings();

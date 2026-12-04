@@ -89,6 +89,15 @@ export const uiSlice = createSlice({
     delta: (state, action: PayloadAction<Partial<UIType>>) => {
       return { ...state, ...action.payload };
     },
+    showFacilityCompletionPause: (
+      state,
+      action: PayloadAction<NonNullable<UIType["facilityCompletionPause"]>>,
+    ) => {
+      state.facilityCompletionPause = action.payload;
+    },
+    dismissFacilityCompletionPause: (state) => {
+      delete state.facilityCompletionPause;
+    },
     snackbarClose: (state) => {
       state.snackbar = { ...initialUI.snackbar };
     },
@@ -160,6 +169,7 @@ export const uiSlice = createSlice({
         delete state.musicContinuation;
       }
       delete state.feedback;
+      delete state.facilityCompletionPause;
       delete state.dataCenterGuideRequested;
       delete state.arrivingFacilityId;
       state.snackbar = { ...initialUI.snackbar };
@@ -197,6 +207,7 @@ export const uiSlice = createSlice({
         ].includes(action.type),
       (state) => {
         delete state.arrivingFacilityId;
+        delete state.facilityCompletionPause;
         delete state.tutorialReview;
         delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
@@ -247,6 +258,8 @@ export const {
   viewForecastingOpening,
   delta,
   snackbarClose,
+  showFacilityCompletionPause,
+  dismissFacilityCompletionPause,
   selectFacility,
   setFacilityDragActive,
 } = uiSlice.actions;

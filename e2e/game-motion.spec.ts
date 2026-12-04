@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openPane, openBuild, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
+import { reviewScreenshot } from "./review-screenshot";
 
 for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
@@ -47,6 +48,10 @@ for (const theme of ["light"] as const) {
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openFleet(page);
+    const completion = page.getByRole("region", {
+      name: "Construction complete",
+    });
+    await expect(completion).toHaveCount(0);
     await expect(pane.locator(".facilityReadyLabel")).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-motion-seen",
@@ -62,6 +67,23 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
+    await expect(completion).toBeVisible();
+    await expect(
+      completion.getByRole("button", { name: /Show .* on map/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await reviewScreenshot(completion, {
+      path: info.outputPath("completion-pause.png"),
+    });
+    await completion
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
+    await expect(completion).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "normal speed", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({
       path: info.outputPath(`commissioned-${theme}.png`),
     });

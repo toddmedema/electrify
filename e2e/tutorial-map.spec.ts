@@ -310,6 +310,10 @@ for (const theme of ["dark"] as const) {
     if (touch) await fast.click();
     else await page.keyboard.press("3");
     await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("region", { name: "Construction complete" })
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
     await complete(page);
   });
 
@@ -540,6 +544,10 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Construction complete" })
+    .getByRole("button", { name: "Resume", exact: true })
+    .click();
   await goal(page, "Find your plant’s opening in Events", 35000);
   await expect(
     page.getByRole("button", { name: "Filter event history, Blackouts" }),

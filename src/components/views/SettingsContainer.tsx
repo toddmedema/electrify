@@ -49,6 +49,9 @@ const mapDispatchToProps = (
     onClockTypeChange: (clockType) => {
       dispatch(changeSettings({ clockType }));
     },
+    onCompletionPauseChange: (autoPauseOnFacilityCompletion) => {
+      dispatch(changeSettings({ autoPauseOnFacilityCompletion }));
+    },
     onInterfaceScaleChange: (interfaceScale: number) => {
       dispatch(changeSettings({ interfaceScale }));
     },

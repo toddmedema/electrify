@@ -72,6 +72,7 @@ export interface DispatchProps {
   onUnitsChange: (change: UnitSystemType) => void;
   onThemeChange: (change: ThemeChoiceType) => void;
   onClockTypeChange: (change: ClockType) => void;
+  onCompletionPauseChange: (enabled: boolean) => void;
   onInterfaceScaleChange: (change: number) => void;
   onScreenEdgePaddingChange: (change: ScreenEdgePaddingType) => void;
   onBack: () => void;
@@ -285,6 +286,24 @@ export default function Settings(props: Props): React.JSX.Element {
                   <option value="analog">Analog</option>
                   <option value="digital">Digital</option>
                 </Select>
+              </SettingRow>
+
+              <SettingRow
+                label="Auto pause on facility completion"
+                description="Pause when a new facility comes online in solo play."
+              >
+                <Switch
+                  color="primary"
+                  slotProps={{
+                    input: {
+                      "aria-label": "Auto pause on facility completion",
+                    },
+                  }}
+                  checked={props.settings.autoPauseOnFacilityCompletion ?? true}
+                  onChange={(_, enabled) =>
+                    props.onCompletionPauseChange(enabled)
+                  }
+                />
               </SettingRow>
 
               <SettingRow label="Sound" description="Music and effects">

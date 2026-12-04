@@ -1,5 +1,10 @@
 import cloneDeep from "lodash.clonedeep";
-import { TICK_MINUTES, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
+import {
+  TICK_MINUTES,
+  TICK_MS,
+  TICKS_PER_MONTH,
+  TICKS_PER_YEAR,
+} from "../Constants";
 import {
   deriveExpandedSummary,
   getTimeFromTimeline,
@@ -11,6 +16,11 @@ import gameReducer, {
   tickState,
   setBuyingRule,
   togglePauseFacility,
+  loaded,
+  quit,
+  resume,
+  setSpeed,
+  tick,
 } from "./Game";
 import { GameType, GeneratorShoppingType } from "../Types";
 import { GENERATORS, constructionKgco2eCurve } from "../data/Facilities";
@@ -20,6 +30,7 @@ import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { getStore } from "../StoreRegistry";
 import { snackbarClose } from "./UI";
+import { change as changeSettings } from "./Settings";
 
 function richGame(scenarioId = 100): GameType {
   const game = createGame({ scenarioId, seed: 61 });
@@ -439,4 +450,76 @@ describe("construction emissions", () => {
       }),
     ).toBe(false);
   });
+});
+
+describe("facility commissioning pauses", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    const store = getStore();
+    store.dispatch(quit());
+    store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: true }));
+    jest.clearAllTimers();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it.each([true, false])(
+    "applies the solo preference (%s) to commissioning after a resume",
+    (autoPauseOnFacilityCompletion) => {
+      const store = getStore();
+      let wallClockMs = 0;
+      jest.spyOn(performance, "now").mockImplementation(() => wallClockMs);
+      let game = richGame();
+      const ids = ["Wind", "Solar", "Oil"].map((name, index) => {
+        const facility = quoteFor(game, name, 20e6);
+        facility.yearsToBuild = (index < 2 ? 1 : 5) / TICKS_PER_YEAR;
+        game = gameReducer(game, buildFacility({ facility, financed: false }));
+        return game.facilities.find(
+          ({ name: built, yearsToBuildLeft }) =>
+            built === name && yearsToBuildLeft > 0,
+        )!.id;
+      });
+
+      store.dispatch(quit());
+      store.dispatch(tick());
+      store.dispatch(changeSettings({ autoPauseOnFacilityCompletion }));
+      store.dispatch(resume(game));
+      store.dispatch(loaded());
+      const openingMinute = store.getState().game.date.minute;
+      expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
+      store.dispatch(tick());
+      expect(store.getState().game.date.minute).toBe(openingMinute);
+      store.dispatch(setSpeed("ULTRA"));
+
+      // One display frame owes twelve steps, but commissioning must stop at the first step.
+      wallClockMs = 12 * TICK_MS.ULTRA;
+      store.dispatch(tick());
+      const after = store.getState();
+      expect(after.game.date.minute).toBe(
+        openingMinute + (autoPauseOnFacilityCompletion ? 1 : 12) * TICK_MINUTES,
+      );
+      expect(after.game.speed).toBe(
+        autoPauseOnFacilityCompletion ? "PAUSED" : "ULTRA",
+      );
+      expect(
+        after.game.eventLog.filter(({ kind }) => kind === "CONSTRUCTION"),
+      ).toHaveLength(autoPauseOnFacilityCompletion ? 2 : 3);
+      const notice = after.ui.facilityCompletionPause;
+      expect(
+        notice && { ...notice, facilityIds: [...notice.facilityIds].sort() },
+      ).toEqual(
+        autoPauseOnFacilityCompletion
+          ? {
+              facilityIds: ids.slice(0, 2).sort(),
+              minute: openingMinute + TICK_MINUTES,
+              resumeSpeed: "ULTRA",
+            }
+          : undefined,
+      );
+      expect(
+        after.game.facilities.find(({ id }) => id === ids[2])
+          ?.yearsToBuildLeft === 0,
+      ).toBe(!autoPauseOnFacilityCompletion);
+    },
+  );
 });
