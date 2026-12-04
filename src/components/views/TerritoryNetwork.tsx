@@ -309,6 +309,10 @@ function TileNetwork(props: Props) {
   const [expandRequest, setExpandRequest] = React.useState<number>();
   const { purchase, pendingIds, availableCash } = useTerritoryTilePurchases();
   const dispatch = useAppDispatch();
+  const commitTutorialPower = React.useCallback(
+    (watts: number) => dispatch(tutorialGeneratorPowerChanged(watts)),
+    [dispatch],
+  );
   const { formatMoneyConcise: money, formatPurchasePrice } = useMoney();
   const { views, authoredInland } = React.useMemo(() => {
     if (territorial)
@@ -711,7 +715,7 @@ function TileNetwork(props: Props) {
           focusRequest={railFocusRequest}
           onGeneratorPowerCommit={
             tutorialStep?.phase === "GENERATOR_POWER"
-              ? (watts) => dispatch(tutorialGeneratorPowerChanged(watts))
+              ? commitTutorialPower
               : undefined
           }
           onProject={openRailProject}

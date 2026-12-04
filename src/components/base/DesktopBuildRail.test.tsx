@@ -39,6 +39,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
   prepare?.(game);
   const memory = new Map<string, unknown>();
   const onProject = jest.fn();
+  const onGeneratorPowerCommit = jest.fn();
   const content = (busy = false, focusRequest = 0) => (
     <GameToolMemoryContext.Provider value={memory}>
       <DesktopBuildRail
@@ -46,6 +47,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
         siteId={siteId}
         busy={busy}
         focusRequest={focusRequest}
+        onGeneratorPowerCommit={onGeneratorPowerCommit}
         onProject={onProject}
       />
     </GameToolMemoryContext.Provider>
@@ -55,6 +57,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
     game,
     memory,
     onProject,
+    onGeneratorPowerCommit,
     ...utils,
     update: (busy = false, focusRequest = 0) =>
       utils.rerender(content(busy, focusRequest)),
@@ -188,6 +191,36 @@ it("identifies a size-filtered technology and enables it after lowering Power", 
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Wind", peakW: 20e6 }),
   );
+});
+
+it("commits the final generator Power after a wheel gesture", () => {
+  jest.useFakeTimers();
+  try {
+    const { onGeneratorPowerCommit } = show();
+    const power = screen.getByRole("button", { name: /^Power:/ });
+    fireEvent.click(power);
+    fireEvent.change(
+      screen.getByRole("slider", { name: "Generator capacity" }),
+      {
+        target: { value: String(wToSliderTick(60e6)) },
+      },
+    );
+
+    fireEvent.wheel(power, { deltaY: -100 });
+    expect(power).toHaveAccessibleName("Power: 70MW");
+    expect(onGeneratorPowerCommit).not.toHaveBeenCalled();
+    fireEvent.wheel(power, { deltaY: -100 });
+    expect(power).toHaveAccessibleName("Power: 80MW");
+    act(() => jest.runOnlyPendingTimers());
+    expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6]]);
+
+    fireEvent.wheel(power, { deltaY: 100 });
+    expect(power).toHaveAccessibleName("Power: 70MW");
+    act(() => jest.runOnlyPendingTimers());
+    expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6], [70e6]]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("opens just one compact card on hover without spending or stealing focus", () => {

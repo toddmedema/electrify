@@ -46,6 +46,7 @@ import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
   estimatedAnnualOperatingCost,
   facilityLoanMonths,
+  generatorFuelCostPerMWh,
   purchaseTerms,
 } from "../../helpers/Financials";
 import {
@@ -869,7 +870,7 @@ export function GeneratorBuildItem(
                 label="Fuel costs"
                 value={
                   formatMoneyConcise(
-                    generator.btuPerWh * (fuelPrices[generator.fuel] ?? 0),
+                    generatorFuelCostPerMWh(generator, fuelPrices),
                   ) + "/MWh"
                 }
                 entry={MANUAL_ENTRY.FUEL_COSTS}

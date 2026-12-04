@@ -82,6 +82,7 @@ const technologyOrder = [
 ];
 
 const storageBounds = { min: 4, max: 37 };
+const WHEEL_COMMIT_DELAY_MS = 200;
 
 function catalogueSites(
   game: GameType,
@@ -240,6 +241,18 @@ export default function DesktopBuildRail({
     generatorMax,
     Math.max(generatorMin, generatorTick),
   );
+  const currentGeneratorSize = React.useRef(generatorSize);
+  React.useLayoutEffect(() => {
+    currentGeneratorSize.current = generatorSize;
+  }, [generatorSize]);
+  const wheelCommitTimer = React.useRef<ReturnType<typeof setTimeout>>();
+  const commitGeneratorPower = React.useCallback(
+    (tick: number) => {
+      clearTimeout(wheelCommitTimer.current);
+      onGeneratorPowerCommit?.(sliderTickToW(tick));
+    },
+    [onGeneratorPowerCommit],
+  );
   const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
   const forecast = useBuildForecast(game);
   const previewId = React.useId();
@@ -347,6 +360,14 @@ export default function DesktopBuildRail({
       const setSize = isStorageSize ? setStorageSize : setGeneratorSize;
       const step = Math.sign(delta);
       setSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      // Wheel and trackpad gestures can pass through the taught size before the player stops.
+      if (!isStorageSize && onGeneratorPowerCommit) {
+        clearTimeout(wheelCommitTimer.current);
+        wheelCommitTimer.current = setTimeout(
+          () => commitGeneratorPower(currentGeneratorSize.current),
+          WHEEL_COMMIT_DELAY_MS,
+        );
+      }
     };
     // Cancel the native scroll before the list can scroll or dismiss the popover.
     generator?.addEventListener("wheel", adjustSize, { passive: false });
@@ -354,8 +375,17 @@ export default function DesktopBuildRail({
     return () => {
       generator?.removeEventListener("wheel", adjustSize);
       storage?.removeEventListener("wheel", adjustSize);
+      clearTimeout(wheelCommitTimer.current);
     };
-  }, [busy, generatorMin, generatorMax, setGeneratorSize, setStorageSize]);
+  }, [
+    busy,
+    commitGeneratorPower,
+    generatorMin,
+    generatorMax,
+    onGeneratorPowerCommit,
+    setGeneratorSize,
+    setStorageSize,
+  ]);
   React.useLayoutEffect(() => {
     if (previewEntry) previewPanel.current?.focus({ preventScroll: true });
   }, [previewEntry]);
@@ -760,19 +790,18 @@ export default function DesktopBuildRail({
               if (busy) return;
               const tick = Number(event.target.value);
               if (sizing.category === "storage") setStorageSize(tick);
-              else setGeneratorSize(tick);
+              else {
+                clearTimeout(wheelCommitTimer.current);
+                setGeneratorSize(tick);
+              }
             }}
             onPointerUp={(event) => {
               if (sizing.category === "generator")
-                onGeneratorPowerCommit?.(
-                  sliderTickToW(Number(event.currentTarget.value)),
-                );
+                commitGeneratorPower(Number(event.currentTarget.value));
             }}
             onKeyUp={(event) => {
               if (sizing.category === "generator")
-                onGeneratorPowerCommit?.(
-                  sliderTickToW(Number(event.currentTarget.value)),
-                );
+                commitGeneratorPower(Number(event.currentTarget.value));
             }}
           />
           {sizing.category === "storage" && (

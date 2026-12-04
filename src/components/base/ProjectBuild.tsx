@@ -17,7 +17,7 @@ import {
   type GameType,
   type TerritoryTileId,
 } from "../../Types";
-import { facilityLoanMonths } from "../../helpers/Financials";
+import { generatorFuelCostPerMWh } from "../../helpers/Financials";
 import {
   formatBuildMonths,
   formatWatts,
@@ -212,13 +212,13 @@ export default function ProjectBuild({
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
-  const loanLabel = ready && payment && (
+  const loanLabel = payment && (
     <span className="projectLoanLabel">
       Loan
       <span id={loanTermsId}>
         <span>
-          {(game.interestRate * 100).toFixed(2)}%/yr ·{" "}
-          {facilityLoanMonths(ready.facility.lifespanYears) / 12} yr
+          {(payment.loan.interestRate * 100).toFixed(2)}%/yr ·{" "}
+          {payment.loan.loanMonths / 12} yr
         </span>
         <span>
           {!connection && <>{price(payment.loan.required)} now + </>}
@@ -264,12 +264,14 @@ export default function ProjectBuild({
                     <dt>Fuel cost</dt>
                     <dd>
                       {money(
-                        oil.btuPerWh *
-                          (getFuelPricesPerMBTU(
+                        generatorFuelCostPerMWh(
+                          oil,
+                          getFuelPricesPerMBTU(
                             game.date,
                             game.seed,
                             game.location,
-                          ).Oil ?? 0),
+                          ),
+                        ),
                       )}
                       /MWh
                     </dd>
