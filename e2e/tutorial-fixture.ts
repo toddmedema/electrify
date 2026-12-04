@@ -56,7 +56,11 @@ export async function openTutorialFleet(page: Page) {
 
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
-  await page.locator("#chartSupplyDemand").click();
+  // The chart step is read-and-Next: the ring points at the chart, and Next advances.
+  await page
+    .locator(".tutorialHud")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeVisible();

@@ -1,7 +1,6 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
-import { quit } from "../reducers/Game";
 import { changeTutorialStep } from "../reducers/Tutorial";
 import { dialogClose, snackbarClose } from "../reducers/UI";
 import {
@@ -9,7 +8,6 @@ import {
   ScenarioType,
   TransitionClassType,
   TutorialStepChangeType,
-  TutorialStepType,
 } from "../Types";
 import Compositor, { DispatchProps, isNavCard, StateProps } from "./Compositor";
 
@@ -54,9 +52,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       // Shared with the gate middleware, so a tooltip button and a satisfied gate fire
       // identical side effects
       changeTutorialStep(dispatch, change);
-    },
-    onTutorialEnd(_tutorialSteps: TutorialStepType[] | undefined): void {
-      dispatch(quit());
     },
   };
 };

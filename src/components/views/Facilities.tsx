@@ -15,6 +15,7 @@ import {
 } from "../../helpers/Territories";
 import { territoryName } from "../base/TerritoryBuildDestination";
 import { getTerritoryDefinition } from "../../data/Territories";
+import { isFirstTutorialGame } from "../../data/Scenarios";
 import {
   getInterfaceScale,
   subscribeInterfaceScale,
@@ -737,6 +738,7 @@ function FacilitySupplyChart({
         speed={game.speed}
         location={game.location}
         legend
+        hideWind={isFirstTutorialGame(game)}
         startingYear={game.startingYear}
       />
     </div>

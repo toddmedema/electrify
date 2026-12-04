@@ -438,6 +438,25 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (blocksInspection) close();
   }, [blocksInspection, close]);
+  // Opening a page from the nav bar moves attention off the map, so it deselects the current
+  // tile. Edge-triggered on the open set: a page that was already open when the tile was
+  // selected doesn't clear it, and closing one page (or revealing another open page) doesn't.
+  const openPagesKey = (panel?.openPanels ?? []).join(",");
+  const seenOpenPages = React.useRef<Set<string>>(
+    new Set(panel?.openPanels ?? []),
+  );
+  React.useEffect(() => {
+    const current = new Set(openPagesKey ? openPagesKey.split(",") : []);
+    let openedPage = false;
+    current.forEach((tool) => {
+      if (!seenOpenPages.current.has(tool)) openedPage = true;
+    });
+    seenOpenPages.current = current;
+    if (openedPage) {
+      setSelected(undefined);
+      setInspected(undefined);
+    }
+  }, [openPagesKey, setSelected, setInspected]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {

@@ -26,14 +26,13 @@ test("tapping 1x carries a running clock into Mission 1's final step", async ({
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("Exit returns directly to the main menu and leaves the unfinished tutorial available", async ({
+// Leaving the tutorial is the game menu's job now that the HUD has no Exit button of its own.
+test("the game menu returns directly to the main menu and leaves the unfinished tutorial available", async ({
   page,
 }) => {
   await reachStartTimeStep(page);
-  await page
-    .locator(".tutorialHud")
-    .getByRole("button", { name: "Exit", exact: true })
-    .click();
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Main menu", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),
@@ -45,34 +44,17 @@ test("Exit returns directly to the main menu and leaves the unfinished tutorial 
   ).toBeVisible();
 });
 
-for (const explicitlyExit of [false, true]) {
-  test(`main menu does not record an unfinished tutorial (exit=${explicitlyExit})`, async ({
-    page,
-  }) => {
-    await reachStartTimeStep(page);
-    await page
-      .getByRole("button", { name: "normal speed", exact: true })
-      .click();
-    await expect(
-      page.getByText("Reach midnight without a blackout"),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "pause", exact: true }).click();
-    if (explicitlyExit) {
-      await page
-        .locator(".tutorialHud")
-        .getByRole("button", { name: "Exit", exact: true })
-        .click();
-      await expect(page.locator(".tutorialHud")).toBeHidden();
-    }
-    if (!explicitlyExit) {
-      await page.getByRole("button", { name: "menu", exact: true }).click();
-      await page
-        .getByRole("menuitem", { name: "Main menu", exact: true })
-        .click();
-    }
-    await page.getByRole("button", { name: "Tutorials", exact: true }).click();
-    await expect(
-      page.getByText("Inspect the coal plant on the map", { exact: true }),
-    ).toBeVisible();
-  });
-}
+test("main menu does not record an unfinished tutorial", async ({ page }) => {
+  await reachStartTimeStep(page);
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await expect(
+    page.getByText("Reach midnight without a blackout"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Main menu", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await expect(
+    page.getByText("Inspect the coal plant on the map", { exact: true }),
+  ).toBeVisible();
+});

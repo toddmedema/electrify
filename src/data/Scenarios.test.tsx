@@ -256,23 +256,26 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("moves the hands-on first-mission steps on from a tap on their targets", () => {
+  it("moves the hands-on first-mission steps on from a tap, except the read-and-Next chart step", () => {
     TUTORIALS[0]
       .tutorialSteps!.filter((step) => !step.capstone)
       .forEach((step, index) => {
+        // The chart step only teaches what the shaded areas mean; it advances on Next.
+        const handsOn = step.target !== "#chartSupplyDemand";
         expect({
           index,
+          handsOn,
           continuesOnTap:
             isGatedStep(step) ||
             (!!step.continueOnClick && step.continueOnClick === step.target),
-        }).toEqual({ index, continuesOnTap: true });
+        }).toEqual({ index, handsOn, continuesOnTap: handsOn });
       });
   });
 
   it("opens the first mission without navigation, building or speed controls", () => {
     const [first] = TUTORIALS[0].tutorialSteps!;
     expect(first.hideUi).toEqual(
-      expect.arrayContaining(["speed", "menu", "facilityActions"]),
+      expect.arrayContaining(["speed", "facilityActions"]),
     );
     const capstone = TUTORIALS[0].tutorialSteps!.find((step) => step.capstone)!;
     expect(capstone.hideUi ?? []).not.toContain("speed");

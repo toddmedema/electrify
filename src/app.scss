@@ -4677,9 +4677,6 @@ $pane_header_height: 48px;
     grid-row: 2;
     min-height: 44px;
   }
-  .tutorialHudFooter > button:first-child {
-    grid-column: 1;
-  }
   .tutorialHudFooterSpacer {
     display: none;
   }
@@ -4700,12 +4697,9 @@ $pane_header_height: 48px;
     font-weight: 400;
   }
   // A named action (such as "Start final challenge") is too wide to share a row, so it takes
-  // the full width. Exit and the step counter step aside instead of adding a row for
-  // themselves: the game menu still leaves the tutorial, and the counter stays in the
-  // accessibility tree because it names the region. Back, when there is one, shares the row.
-  .tutorialHud-namedAction .tutorialHudFooter > button:first-child {
-    display: none;
-  }
+  // the full width. The step counter steps aside instead of adding a row for itself: it stays
+  // in the accessibility tree because it names the region. Back, when there is one, shares
+  // the row; leaving the tutorial is the game menu's job.
   .tutorialHud-namedAction .tutorialHudHeader {
     position: absolute;
     width: 1px;

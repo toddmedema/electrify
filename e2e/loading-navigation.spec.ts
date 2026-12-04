@@ -15,7 +15,7 @@ test("dismissing an achievement notification during loading leaves the next miss
   await readTutorialSupplyChart(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: /Mission complete!/ }),
+    page.getByRole("heading", { name: /Tutorial complete!/ }),
   ).toBeVisible({ timeout: 60000 });
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   // Hold the next mission's data so card dismissal definitely precedes loaded().

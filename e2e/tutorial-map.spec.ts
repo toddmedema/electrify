@@ -24,7 +24,7 @@ const gameAction = (page: Page, name: string) =>
     .getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
 const complete = (page: Page) =>
-  expect(page.getByRole("dialog", { name: /Mission complete!/ })).toBeVisible({
+  expect(page.getByRole("dialog", { name: /Tutorial complete!/ })).toBeVisible({
     timeout: 35000,
   });
 
@@ -67,7 +67,8 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
-  await page.locator("#chartSupplyDemand").click();
+  // The chart step is read-and-Next: the ring points at the chart, Next advances.
+  await next(page);
   await goal(page, "Start the clock");
   await page.getByRole("button", { name: "slow speed", exact: true }).click();
   await goal(page, "Reach midnight without a blackout");

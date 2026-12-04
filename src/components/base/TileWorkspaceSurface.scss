@@ -40,9 +40,13 @@
       outline-offset: 4px;
     }
     .tileWorkspaceTitleIcon {
-      flex: 0 0 24px;
-      width: 24px;
-      height: 24px;
+      // 20% larger than the 24px baseline. The negative left margin keeps the icon's
+      // center where it was, so it grows equally in all directions and the title text
+      // shifts by half the growth instead of the icon anchoring to its left edge.
+      flex: 0 0 28.8px;
+      width: 28.8px;
+      height: 28.8px;
+      margin-left: -2.4px;
       object-fit: contain;
       // Also hosts inline glyphs, which the image rules above leave unsized
       display: inline-flex;

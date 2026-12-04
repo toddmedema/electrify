@@ -269,6 +269,9 @@ export default function MapWorkspace({
     return () => document.removeEventListener("keydown", escape);
   }, [active, close, floating, programBack]);
   const panelOpen = openPanels.length > 0;
+  // A stable key so the memo below only recomputes when the open set actually changes,
+  // not on every render's fresh filter array.
+  const openPanelsKey = openPanels.join(",");
   const inspectionIndex = windows.indexOf("TILE");
   const inspectionFront = active === "TILE";
   const panel = React.useMemo(
@@ -277,6 +280,7 @@ export default function MapWorkspace({
       returnToMap,
       showTile,
       hideTile,
+      openPanels,
       tileWindow: floating
         ? {
             tray,
@@ -292,12 +296,15 @@ export default function MapWorkspace({
       hideProject,
       onProjectBusyChange: setProjectBusy,
     }),
+    // openPanels is keyed by openPanelsKey so the memo stays stable across renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       buildCategory,
       floating,
       hideTile,
       inspectionFront,
       inspectionIndex,
+      openPanelsKey,
       panelOpen,
       projectBusy,
       raise,

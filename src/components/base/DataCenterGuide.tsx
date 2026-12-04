@@ -269,7 +269,6 @@ export default function DataCenterGuide() {
         onBack={() => goTo(step - 1)}
         onNext={next}
         onAutoAdvance={autoAdvance}
-        onExit={close}
       />
     </div>
   );

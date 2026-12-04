@@ -38,7 +38,6 @@ function props(overrides: Partial<TutorialHudProps> = {}): TutorialHudProps {
   return {
     desktop: false,
     onBack: jest.fn(),
-    onExit: jest.fn(),
     onNext: jest.fn(),
     step: objective(),
     stepIndex: 0,
@@ -318,10 +317,8 @@ describe("TutorialHud", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     rerender(<TutorialHud {...hudProps} stepIndex={2} />);
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Exit" }));
     expect(hudProps.onBack).toHaveBeenCalledTimes(1);
     expect(hudProps.onNext).toHaveBeenCalledTimes(1);
-    expect(hudProps.onExit).toHaveBeenCalledTimes(1);
   });
 
   it("has no redundant Next for gates", () => {

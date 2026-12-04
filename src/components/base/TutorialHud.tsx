@@ -9,7 +9,6 @@ import { tutorialInputText } from "./TutorialPrompt";
 export interface TutorialHudProps {
   desktop: boolean;
   onBack: () => void;
-  onExit: () => void;
   onNext: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
@@ -302,7 +301,6 @@ function revealTarget(element: Element) {
 export default function TutorialHud({
   desktop,
   onBack,
-  onExit,
   onNext,
   onAutoAdvance,
   step,
@@ -545,9 +543,7 @@ export default function TutorialHud({
       </div>
 
       <div className="tutorialHudFooter">
-        <Button color="primary" size="small" onClick={onExit}>
-          Exit
-        </Button>
+        {/* Leaving the tutorial is the game menu's job; the footer only moves between steps */}
         <span className="tutorialHudFooterSpacer" />
         {canGoBack && (
           <Button
