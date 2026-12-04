@@ -14,7 +14,11 @@ import {
   getScenario,
   TUTORIALS,
 } from "../data/Scenarios";
-import cardReducer, { navigate } from "./Card";
+import cardReducer, {
+  navigate,
+  navigateBack,
+  navigationDestinationMiddleware,
+} from "./Card";
 import gameReducer from "./Game";
 import settingsReducer from "./Settings";
 import {
@@ -182,40 +186,69 @@ describe("tutorialGateMiddleware", () => {
     expect(onNext).not.toHaveBeenCalled();
   });
 
-  it("keeps review paused when leaving a Build card restores the running clock", () => {
-    gameReducer(undefined, quit());
-    const state = initialState(
-      [informational(), { ...informational(), card: "BUILD_GENERATORS" }],
-      { tutorialStep: 1, speed: "FAST" },
-    );
-    state.game.inGame = true;
-    const store = configureStore({
-      reducer: (current = state, action: UnknownAction) => ({
-        ...current,
-        game: gameReducer(current.game, action),
-        card: cardReducer(current.card, action),
-        ui: uiReducer(current.ui, action),
-      }),
-      middleware: (defaults) =>
-        defaults({ serializableCheck: false }).concat(tutorialGateMiddleware),
-    });
-    const frame = jest
-      .spyOn(window, "requestAnimationFrame")
-      .mockReturnValue(1);
-    try {
-      store.dispatch(navigate("BUILD_GENERATORS"));
-      expect(store.getState().game.speed).toBe("PAUSED");
-      store.dispatch(reviewTutorialStep(0));
-      expect(store.getState().card.name).toBe("FACILITIES");
-      expect(store.getState().game.speed).toBe("PAUSED");
-      store.dispatch(reviewTutorialStep(1));
-      expect(store.getState().card.name).toBe("BUILD_GENERATORS");
-      expect(store.getState().game.speed).toBe("PAUSED");
-    } finally {
-      store.dispatch(quit());
-      frame.mockRestore();
-    }
-  });
+  it.each([
+    {
+      name: "the review controls",
+      action: reviewTutorialStep(1),
+      destination: "FACILITIES",
+    },
+    {
+      name: "the settings menu",
+      action: navigate("SETTINGS"),
+      destination: "SETTINGS",
+    },
+    {
+      name: "navigation Back",
+      action: navigateBack(),
+      destination: "FACILITIES",
+    },
+  ])(
+    "keeps review paused when leaving Build through $name",
+    ({ action, destination }) => {
+      gameReducer(undefined, quit());
+      const state = initialState(
+        [
+          { ...informational(), card: "BUILD_GENERATORS" },
+          informational(),
+          informational(),
+        ],
+        { tutorialStep: 2, speed: "FAST" },
+      );
+      state.game.inGame = true;
+      state.card.history = ["FACILITIES", "MAIN_MENU"];
+      const store = configureStore({
+        reducer: (current = state, action: UnknownAction) => ({
+          ...current,
+          game: gameReducer(current.game, action),
+          card: cardReducer(current.card, action),
+          ui: uiReducer(current.ui, action),
+        }),
+        middleware: (defaults) =>
+          defaults({ serializableCheck: false }).concat(
+            tutorialGateMiddleware,
+            navigationDestinationMiddleware,
+          ),
+      });
+      const frame = jest
+        .spyOn(window, "requestAnimationFrame")
+        .mockReturnValue(1);
+      try {
+        store.dispatch(navigate("BUILD_GENERATORS"));
+        expect(store.getState().game.speed).toBe("PAUSED");
+        store.dispatch(reviewTutorialStep(0));
+        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+        store.dispatch(action);
+        expect(store.getState().card.name).toBe(destination);
+        expect(store.getState().game.speed).toBe("PAUSED");
+        store.dispatch(reviewTutorialStep(2));
+        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+        expect(store.getState().game.speed).toBe("PAUSED");
+      } finally {
+        store.dispatch(quit());
+        frame.mockRestore();
+      }
+    },
+  );
 
   it("returns from review to the live action gate and its panel", () => {
     const store = tutorialStore(

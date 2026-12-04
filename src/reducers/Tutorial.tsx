@@ -97,10 +97,6 @@ export const reviewTutorialStep =
         }),
       );
     }
-    // Leaving a blocking card may restore the clock as part of navigation.
-    if (!resuming && getState().game.speed !== "PAUSED") {
-      dispatch(setSpeed("PAUSED"));
-    }
     const assetId = steps[step].reviewFacilityAssetId;
     if (assetId) {
       const facility = game.facilities.find(
@@ -265,7 +261,11 @@ export const tutorialGateMiddleware: Middleware =
       let freshAction = true;
       for (;;) {
         const state = api.getState() as AppStateType;
-        if (state.ui.tutorialReview) break;
+        if (state.ui.tutorialReview) {
+          // Navigation and other pause owners can restore the clock without setSpeed.
+          if (state.game.speed !== "PAUSED") api.dispatch(setSpeed("PAUSED"));
+          break;
+        }
         const stepIndex = state.game.tutorialStep;
         if (stepIndex < 0) {
           break;

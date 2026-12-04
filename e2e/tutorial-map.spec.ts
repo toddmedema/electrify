@@ -472,21 +472,39 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   await expect(selectedSite).toHaveCount(1);
   const site = (await selectedSite.getAttribute("data-map-target"))!;
 
-  await next(page, "Back");
-  await goal(page, "Set Power to 70 MW");
-  await rail
-    .getByRole("button", {
-      name: "Choose sites for Natural Gas Peaker",
-      exact: true,
-    })
-    .press("Enter");
-  await next(page, "Resume");
-  await goal(page, "Order a plant that can finish before August");
-  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
-  await expect(
-    quote.getByRole("button", { name: "Loan", exact: true }),
-  ).toBeEnabled();
-  await expect(selectedSite).toHaveAttribute("data-map-target", site);
+  const interactions = [
+    {
+      name: "choosing a different technology",
+      run: () =>
+        rail
+          .getByRole("button", {
+            name: "Choose sites for Natural Gas Peaker",
+            exact: true,
+          })
+          .press("Enter"),
+    },
+    { name: "opening Build", run: () => action(page, "Build") },
+    {
+      name: "pressing Escape on the map",
+      run: () => selectedSite.press("Escape"),
+    },
+  ];
+  for (const { name, run } of interactions) {
+    await test.step(name, async () => {
+      await next(page, "Back");
+      await goal(page, "Set Power to 70 MW");
+      await run();
+      await next(page, "Resume");
+      await goal(page, "Order a plant that can finish before August");
+      await expect(
+        quote.getByRole("heading", { name: /Oil.*70/ }),
+      ).toBeVisible();
+      await expect(
+        quote.getByRole("button", { name: "Loan", exact: true }),
+      ).toBeEnabled();
+      await expect(selectedSite).toHaveAttribute("data-map-target", site);
+    });
+  }
 });
 
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({

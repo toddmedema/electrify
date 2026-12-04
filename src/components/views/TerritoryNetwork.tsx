@@ -262,9 +262,11 @@ function TileNetwork(props: Props) {
     if (!reviewingBuildPower) setReviewCatalogueDismissed(false);
   }, [reviewingBuildPower]);
   // Review swaps only the visible controls. Resume brings back the live project and quote.
-  const showingLiveProject =
+  const retainingProject =
     planning &&
-    (projectPending || (!reviewingBuildOpening && !reviewingBuildPower));
+    !projectPending &&
+    (reviewingBuildOpening || reviewingBuildPower);
+  const showingLiveProject = planning && !retainingProject;
   const reviewingPowerCatalogue =
     reviewingBuildPower && !desktopRail && !projectPending;
   const showingCatalogue = reviewingPowerCatalogue || catalogue;
@@ -483,8 +485,8 @@ function TileNetwork(props: Props) {
   }, [inspected, regional, territorial]);
   const blocksInspection = panel?.open && (!tileWindow || planning);
   React.useEffect(() => {
-    if (blocksInspection) close();
-  }, [blocksInspection, close]);
+    if (blocksInspection && !retainingProject) close();
+  }, [blocksInspection, close, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {
@@ -498,8 +500,9 @@ function TileNetwork(props: Props) {
         return;
       }
       returnToMap?.();
-      if (reviewingPowerCatalogue) {
-        setReviewCatalogueDismissed(false);
+      if (reviewingBuildPower) {
+        if (desktopRail) setRailFocusRequest((value) => value + 1);
+        else setReviewCatalogueDismissed(false);
         return;
       }
       retryFailedProjectLoad();
@@ -523,7 +526,7 @@ function TileNetwork(props: Props) {
       returnToMap,
       reviewedStep,
       reviewingBuildOpening,
-      reviewingPowerCatalogue,
+      reviewingBuildPower,
       retryFailedProjectLoad,
       setSelected,
       tutorialActions,
@@ -591,7 +594,8 @@ function TileNetwork(props: Props) {
     activate = false,
     mode?: "expand",
   ) => {
-    if (projectBusy.current || restoringFocus.current) return;
+    if (retainingProject || projectBusy.current || restoringFocus.current)
+      return;
     // Site planning only accepts highlighted plots and tiles already being connected.
     // An operating plant or the city stays inspectable later and must not replace the prompt.
     if (activate && !mode && planning && !catalogue) {
@@ -768,7 +772,7 @@ function TileNetwork(props: Props) {
               : undefined
           }
           projectWindOutput={projectWindOutput}
-          onDeselect={close}
+          onDeselect={retainingProject ? undefined : close}
           game={game}
           views={views}
           authoredInland={authoredInland}
