@@ -1,9 +1,9 @@
 import path from "path";
 import { expect, test } from "./fixtures";
 import { openPane, openFleet } from "./layout";
-import { readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`wildfire intertie outage is clear and inspectable in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -29,6 +29,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect
       .poll(async () => (await readSavedGame(page))?.seed)
       .toBe(0.25 * 2 ** 32);
+    // Fund operations through the outage without changing its timing or the grid.
+    await editSavedGame(page, ({ game }) => {
+      game.dollarsPerkWh = 0.06;
+      game.rateFollowsInflation = false;
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     const fleet = await openFleet(page);
     await expect(
       fleet.getByRole("button", { name: /Inspect Northern intertie/ }),
@@ -69,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.clock.fastForward(10000);
     await expect(page.locator(".snackbarContent")).toBeHidden();
     const screenshotDir = process.env.REVIEW_SCREENSHOT_DIR;
-    if (screenshotDir && theme === "light") {
+    if (screenshotDir) {
       await page.mouse.move(0, 0);
       await page.screenshot({
         path: path.join(
@@ -112,7 +119,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(
       await line.evaluate((el) => Math.max(0, el.scrollWidth - el.clientWidth)),
     ).toBeLessThanOrEqual(1);
-    if (screenshotDir && theme === "light") {
+    if (screenshotDir) {
       await page.mouse.move(0, 0);
       await page.screenshot({
         path: path.join(

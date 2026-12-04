@@ -141,6 +141,10 @@ interface CouchCapabilities {
   steamOnline?: boolean;
   steamInputAvailable?: boolean;
   reduceSeatMotion?: boolean;
+  captureSeat?: (
+    seatId: string,
+    capture: () => Promise<Buffer>,
+  ) => Promise<Buffer>;
 }
 
 export function createCouchFixture(
@@ -350,7 +354,10 @@ export async function createCouchFixture(
               try {
                 // Match native captureSeat's bounded failure: a screenshot can
                 // stall during navigation, but must never trap controller input.
-                png = await route.page.screenshot({ timeout: 1500 });
+                const seat = route.page;
+                const capture = () => seat.screenshot({ timeout: 1500 });
+                png = await (options?.captureSeat?.(seatId, capture) ??
+                  capture());
               } catch (error) {
                 if (error instanceof errors.TimeoutError) continue;
                 throw error;

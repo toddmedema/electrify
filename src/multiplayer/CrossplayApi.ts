@@ -14,6 +14,8 @@ export { CrossplayApiError };
 
 const FAILURES: Record<string, string> = {
   invalid_invite: "This invitation is no longer available.",
+  version_mismatch:
+    "You and the host are using different versions of Electrify.",
   room_full: "This game is full.",
   room_unavailable: "This multiplayer room is no longer available.",
   roster_unavailable:

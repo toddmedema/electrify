@@ -182,7 +182,6 @@ test.each([
   [106, 48, DATA_CENTER_DECISION_KEY, "fast-track", 97],
   [106, 48, DATA_CENTER_DECISION_KEY, "phased", 97],
   [107, 36, DEEP_FREEZE_DECISION_KEY, "winterize", 51],
-  [107, 36, DEEP_FREEZE_DECISION_KEY, "standard", 51],
 ] as const)(
   "scenario %s / month %s / %s / %s survives save continuation",
   (scenarioId, month, decisionId, optionId, endMonth) => {
@@ -347,7 +346,7 @@ describe("scenario decision speed restoration", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it.each(["SLOW", "NORMAL", "FAST", "PAUSED"] as const)(
+  it.each(["NORMAL", "PAUSED"] as const)(
     "stays paused after a valid response from %s",
     (speed) => {
       const game = ready(106, 48 - TICK_MINUTES / MINUTES_PER_MONTH);

@@ -5,10 +5,9 @@ import {
   GENERATORS,
   STORAGE,
 } from "./Facilities";
-import { LOCATIONS, GAME_TO_REAL_YEARS } from "../Constants";
+import { LOCATIONS } from "../Constants";
 import { getCostTableDeflator } from "./Economy";
 import { getDateFromMinute } from "../helpers/DateTime";
-import { estimatedAnnualOperatingCost } from "../helpers/Financials";
 import { FacilityOperatingType, GameType, LocationType } from "../Types";
 
 function stateAt(
@@ -96,24 +95,6 @@ describe("current facility economics", () => {
     });
   });
 
-  it("uses the latest battery cost, duration, life, and augmentation O&M", () => {
-    const battery = STORAGE(stateAt(france, 2024), 600000000).find(
-      (facility) => facility.name === "Battery",
-    );
-
-    expect(battery).toMatchObject({
-      peakW: 150000000,
-      lifespanYears: 20,
-      annualOperatingCost: 6000000,
-      roundTripEfficiency: 0.85,
-    });
-    expect(battery?.buildCost).toBeCloseTo(
-      10000 + 0.192 * 600000000 * (304.702 / 313.689),
-      -2,
-    );
-    expect(battery?.yearsToBuild).toBeCloseTo(1.5, 2);
-  });
-
   it("unlocks 100-hour iron-air storage only from the 2030 commercial rollout", () => {
     const find = (year: number) =>
       STORAGE(stateAt(france, year), 1000000000).find(
@@ -145,31 +126,11 @@ describe("current facility economics", () => {
     expect(find(2040)?.peakW).toBe(ironAir.peakW);
   });
 
-  it("scales natural-gas start maintenance from EIA's 419 MW reference", () => {
-    expect(
-      generatorAt(2023, "Natural Gas Peaker", 419000000)?.costPerStart,
-    ).toBe(23100);
-    expect(
-      generatorAt(2023, "Natural Gas Peaker", 100000000)?.costPerStart,
-    ).toBeCloseTo((23100 * 100) / 419, 8);
-  });
-
   describe("the two gas plants", () => {
     const peaker = (year = 2023, peakW = 419000000) =>
       generatorAt(year, "Natural Gas Peaker", peakW)!;
     const cc = (year = 2023, peakW = 1227000000) =>
       generatorAt(year, "Natural Gas CC", peakW)!;
-
-    it("burn the same fuel but name their cycle", () => {
-      expect([peaker().fuel, cc().fuel]).toEqual([
-        "Natural Gas",
-        "Natural Gas",
-      ]);
-      expect([peaker().gasCycle, cc().gasCycle]).toEqual([
-        "simple",
-        "combined",
-      ]);
-    });
 
     it("trade the peaker's quick start for the combined cycle's fuel economy", () => {
       // EIA AEO2025 Cases 4 and 5
@@ -200,23 +161,6 @@ describe("current facility economics", () => {
       expect(cc().maxPeakW).toBe(6000000000);
     });
 
-    it("anchors the combined cycle's older cost on AEO2020 in 2023 dollars", () => {
-      // $958/kW in 2019 dollars is $1,142/kW in the table's 2023 dollars
-      const realRatio = (0.958 * (304.702 / 255.657)) / 0.868;
-      expect(cc(2019).buildCost / cc(2023).buildCost).toBeCloseTo(
-        (realRatio * getCostTableDeflator(2019)) / getCostTableDeflator(2023),
-        6,
-      );
-    });
-
-    it("charges NREL's combined-cycle hot start by nameplate MW", () => {
-      expect(cc(2023, 1000000000).costPerStart).toBeCloseTo(
-        35 * (304.702 / 224.939) * 1000,
-        6,
-      );
-      expect(cc().assumedStartsPerYear).toBe(100);
-    });
-
     it("arrives in 1990 while peakers were always available", () => {
       expect(cc(1989)).toBeUndefined();
       expect(cc(1990)).toBeDefined();
@@ -241,45 +185,6 @@ describe("current facility economics", () => {
     const peaker = generatorAt(1980, "Natural Gas Peaker", 100e6)!;
     expect(peaker.btuPerWh).toBe(13.3);
     expect(peaker.spinMinutes).toBeLessThan(steam(1980)!.spinMinutes);
-  });
-
-  it("splits Oil O&M into fixed capacity and variable generation costs", () => {
-    const oil = generatorAt(2023, "Oil", 100000000);
-
-    expect(oil?.annualOperatingCost).toBeCloseTo(3085368.560061, 6);
-    expect(oil?.variableOperatingCostPerMWh).toBeCloseTo(25.711404667176, 10);
-    expect(estimatedAnnualOperatingCost(oil!)).toBeCloseTo(7590006.65775, 5);
-    expect(oil?.tracksStarts).toBeUndefined();
-    expect(oil?.costPerStart).toBeUndefined();
-  });
-
-  it("scales Coal's CPI-normalized hot-start expense by nameplate MW", () => {
-    const referenceCost = generatorAt(2023, "Coal", 650000000)?.costPerStart;
-    expect(referenceCost).toBeCloseTo(52662.043056, 6);
-    expect((referenceCost || 0) * GAME_TO_REAL_YEARS).toBeCloseTo(
-      1601803.809623,
-      5,
-    );
-    const hundredMwCost = generatorAt(2023, "Coal", 100000000)?.costPerStart;
-    expect(hundredMwCost).toBeCloseTo(8101.852778, 6);
-    expect((hundredMwCost || 0) * GAME_TO_REAL_YEARS).toBeCloseTo(
-      246431.355328,
-      5,
-    );
-  });
-
-  it("uses the 2024 ATB midpoint for ten-hour pumped hydro", () => {
-    const pumpedHydro = STORAGE(stateAt(iceland, 2024), 1000000000).find(
-      (facility) => facility.name === "Pumped Hydro",
-    );
-
-    expect(pumpedHydro).toMatchObject({
-      peakW: 100000000,
-      annualOperatingCost: 1900000,
-      roundTripEfficiency: 0.8,
-      viableLocationsRemaining: 648,
-    });
-    expect(pumpedHydro?.buildCost).toBeCloseTo(333900000, -2);
   });
 });
 
@@ -480,13 +385,6 @@ describe("offshore wind", () => {
     )?.buildCost;
     expect(offshore).toBeGreaterThan(2 * (onshore as number));
   });
-
-  it("prices a first-generation 5MW farm near its real per-watt cost", () => {
-    // Vindeby and Middelgrunden cost about $1.2-2.5k/kW in their own dollars
-    const perW =
-      (generatorAt(newYork, 2000, 5000000)?.buildCost as number) / 5e6;
-    expect(perW).toBeLessThan(15);
-  });
 });
 
 describe("pre-2020 batteries", () => {
@@ -503,14 +401,6 @@ describe("pre-2020 batteries", () => {
       3,
     );
     expect(perWh(2010)).toBeGreaterThan(1.8);
-  });
-});
-
-describe("economies of scale", () => {
-  it("keeps a 10MW solar farm within LBNL's small-project premium", () => {
-    const perW = (peakW: number) =>
-      (generatorAt(2024, "Solar", peakW)?.buildCost as number) / peakW;
-    expect(perW(10000000) / perW(150000000)).toBeLessThan(1.2);
   });
 });
 

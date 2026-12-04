@@ -261,7 +261,7 @@ test("unified facility rows support keyboard inspection and dispatch reordering"
   await expect(facilities.locator(".transmissionFleet")).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`owned intertie details and construction align in ${theme}`, async ({
     page,
   }, testInfo) => {

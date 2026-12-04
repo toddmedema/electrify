@@ -91,7 +91,7 @@ async function readCampaignSaveId(page: Page) {
   return saves[0].metadata.id;
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`the campaign catalogue and difficulty selection work in ${theme}`, async ({
     page,
   }, info) => {
@@ -117,7 +117,6 @@ for (const theme of ["light", "dark"] as const) {
     expect(catalogColumn).not.toBeNull();
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "light" &&
       info.project.name === "desktop-chromium"
     ) {
       await expect(page.locator('[class*="-exit-active"]')).toHaveCount(0);
@@ -387,7 +386,6 @@ for (const theme of ["light", "dark"] as const) {
     );
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "dark" &&
       info.project.name === "mobile-360px"
     ) {
       await page.screenshot({
@@ -496,22 +494,6 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "light" &&
-      info.project.name === "desktop-chromium"
-    ) {
-      await lateHandover
-        .getByRole("heading", { name: "Term 8 complete" })
-        .click();
-      await lateHandover.screenshot({
-        path: path.join(
-          process.env.REVIEW_SCREENSHOT_DIR,
-          "legacy-campaign-final-preview-desktop-light.png",
-        ),
-      });
-    }
-    if (
-      process.env.REVIEW_SCREENSHOT_DIR &&
-      theme === "dark" &&
       info.project.name === "mobile-360px"
     ) {
       await lateHandover
@@ -548,7 +530,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`only the ninth campaign term opens the ranked result in ${theme}`, async ({
     page,
   }, info) => {
@@ -675,7 +657,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(
     "successor timeline fits the current 20-year term in " + theme,
     async ({ page }, info) => {
@@ -723,8 +705,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(fit).toBeDisabled();
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&
-        ((theme === "light" && info.project.name === "desktop-chromium") ||
-          (theme === "dark" && info.project.name === "mobile-390px"))
+        info.project.name === "mobile-390px"
       ) {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({

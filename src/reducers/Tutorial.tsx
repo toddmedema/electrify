@@ -1,4 +1,4 @@
-import type { Middleware } from "@reduxjs/toolkit";
+import type { Dispatch, Middleware } from "@reduxjs/toolkit";
 import { createSelector } from "@reduxjs/toolkit";
 import { recordScenarioPlayed } from "../LocalStorage";
 import { achievementJournal } from "../achievements/Journal";
@@ -15,7 +15,7 @@ import {
 } from "../Types";
 import { navigate } from "./Card";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
-import { dialogOpen } from "./UI";
+import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
 
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
@@ -47,19 +47,77 @@ export const tutorialActionsForGame = createSelector(
 export const selectTutorialActions = (state: AppStateType) =>
   tutorialActionsForGame(state.game);
 
+/** The step displayed in the tutorial HUD, including when reviewing an earlier step. */
+export function selectPresentedTutorialStep(state: AppStateType) {
+  const { game, ui } = state;
+  const stepIndex = ui.tutorialReview?.step ?? game.tutorialStep;
+  return getScenario(game.scenarioId, game.customScenario)?.tutorialSteps?.[
+    stepIndex
+  ];
+}
+
 /** The game chrome the current tutorial step keeps out of the way; empty outside a walkthrough. */
 export function selectTutorialHiddenUi(
   state: AppStateType,
 ): TutorialUiIdType[] {
-  const steps = getScenario(
-    state.game.scenarioId,
-    state.game.customScenario,
-  )?.tutorialSteps;
-  return (
-    (state.game.inGame && steps?.[state.game.tutorialStep]?.hideUi) ||
-    NOTHING_HIDDEN
-  );
+  return state.game.inGame
+    ? (selectPresentedTutorialStep(state)?.hideUi ?? NOTHING_HIDDEN)
+    : NOTHING_HIDDEN;
 }
+
+export const reviewTutorialStep =
+  (step: number) =>
+  (dispatch: Dispatch, getState: () => AppStateType): void => {
+    const { game, card, ui } = getState();
+    const liveStep = game.tutorialStep;
+    const steps = getScenario(
+      game.scenarioId,
+      game.customScenario,
+    )?.tutorialSteps;
+    if (!steps?.[liveStep] || step < 0 || step > liveStep) return;
+
+    const review = ui.tutorialReview;
+    const returnCard = review?.returnCard ?? card.name;
+    const returnSpeed = review?.returnSpeed ?? game.speed;
+    const resuming = step === liveStep;
+    if (!resuming) {
+      dispatch(uiDelta({ tutorialReview: { step, returnCard, returnSpeed } }));
+    }
+    const destination = resuming
+      ? returnCard
+      : (steps[step].card ?? "FACILITIES");
+    const target =
+      typeof destination === "string" ? { name: destination } : destination;
+    if (target.name !== card.name) {
+      dispatch(
+        navigate({
+          ...target,
+          skipBrowserHistory: true,
+          replaceCurrentCard: true,
+        }),
+      );
+    }
+    const assetId = steps[step].reviewFacilityAssetId;
+    if (assetId) {
+      const facility = game.facilities.find(
+        ({ startingAssetId }) => startingAssetId === assetId,
+      );
+      if (facility) dispatch(setMapFocus({ inspectFacilityId: facility.id }));
+    }
+    // Restore the live panel before gates can see any navigation from review mode.
+    if (resuming && review) {
+      dispatch(uiDelta({ tutorialReview: undefined }));
+      const state = getState();
+      if (
+        returnSpeed !== "PAUSED" &&
+        state.game.inGame &&
+        state.game.tutorialStep === liveStep &&
+        !state.ui.dialog.open
+      ) {
+        dispatch(setSpeed(returnSpeed));
+      }
+    }
+  };
 
 /**
  * Restores a capstone's authored state while keeping the player on the capstone objective.
@@ -123,9 +181,8 @@ export function changeTutorialStep(
     return;
   }
 
-  // A capstone is the mission's proof point. Freeze the authored consequence at success so the
-  // player can read it instead of letting the scenario clock race on to its separate end dialog.
-  if (toStep > fromStep && leaving?.capstone) {
+  // Hold a completed demonstration or capstone so the player can read its result.
+  if (leaving?.capstone || leaving?.pauseOnAdvance) {
     dispatch(setSpeed("PAUSED"));
   }
 
@@ -185,6 +242,13 @@ let advancing = false;
 // never see action types, which advanceOnAction needs.
 export const tutorialGateMiddleware: Middleware =
   (api) => (next) => (action) => {
+    if (
+      setSpeed.match(action) &&
+      action.payload !== "PAUSED" &&
+      (api.getState() as AppStateType).ui.tutorialReview
+    ) {
+      return action;
+    }
     const result = next(action);
     if (advancing) {
       return result;
@@ -197,6 +261,11 @@ export const tutorialGateMiddleware: Middleware =
       let freshAction = true;
       for (;;) {
         const state = api.getState() as AppStateType;
+        if (state.ui.tutorialReview) {
+          // Navigation and other pause owners can restore the clock without setSpeed.
+          if (state.game.speed !== "PAUSED") api.dispatch(setSpeed("PAUSED"));
+          break;
+        }
         const stepIndex = state.game.tutorialStep;
         if (stepIndex < 0) {
           break;

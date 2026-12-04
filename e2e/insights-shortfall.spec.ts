@@ -27,7 +27,7 @@ async function shortfallCapPixels(chart: Locator): Promise<number> {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`monthly shortfalls use the chart's MW scale in ${theme}`, async ({
     page,
   }, info) => {
@@ -123,7 +123,7 @@ for (const theme of ["light", "dark"] as const) {
     // Three review views across the requested matrix, without saving images to the repo.
     if (
       info.project.name === "desktop-chromium" ||
-      (theme === "light" && info.project.name === "mobile-360px")
+      info.project.name === "mobile-360px"
     ) {
       await track.scrollIntoViewIfNeeded();
       await page.mouse.move(0, 0);

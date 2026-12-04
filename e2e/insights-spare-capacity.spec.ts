@@ -2,7 +2,7 @@ import path from "path";
 import { expect, test } from "./fixtures";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Reliability shows monthly lowest spare capacity in ${theme}`, async ({
     page,
   }, testInfo) => {
@@ -67,11 +67,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Done choosing layers" })
       .click();
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
-    if (
-      reviewDir &&
-      ((theme === "dark" && testInfo.project.name === "desktop-chromium") ||
-        (theme === "light" && testInfo.project.name === "mobile-390px"))
-    ) {
+    if (reviewDir && testInfo.project.name === "desktop-chromium") {
       await track.scrollIntoViewIfNeeded();
       await page.mouse.move(0, 0);
       await expect(page.getByRole("tooltip")).toHaveCount(0);

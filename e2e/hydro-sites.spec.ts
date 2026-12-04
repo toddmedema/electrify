@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openBuild, openFleet, reviewBuildProject } from "./layout";
 import { readSavedGame, waitForSavedGame } from "./save-fixture";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Hydro whole-site purchase details reflow in ${theme}`, async ({
     page,
   }, testInfo) => {

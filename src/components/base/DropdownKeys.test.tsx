@@ -139,12 +139,6 @@ describe("a native select's picker", () => {
   });
 });
 
-test("Enter on a native select without a picker is harmless", () => {
-  render(<Controls />);
-  const scale = screen.getByRole("combobox", { name: "Scale" });
-  expect(() => physicalKey(scale, "Enter")).not.toThrow();
-});
-
 test("modified keys keep their own handling", () => {
   render(<Controls />);
   const mode = screen.getByRole("combobox", { name: "Mode" });

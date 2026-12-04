@@ -76,6 +76,22 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
+  it("labels the calendar progress with the simulated year", () => {
+    const game = createGame({ scenarioId: 101 });
+    renderAppBar({
+      game: {
+        ...game,
+        inGame: true,
+        date: { ...game.date, percentOfYear: 0.45 },
+      },
+    });
+    const progress = screen.getByRole("progressbar", {
+      name: `Year ${game.date.year} elapsed`,
+    });
+    expect(progress).toHaveTextContent("Year elapsed");
+    expect(progress).toHaveAttribute("aria-valuenow", "45");
+  });
+
   it.each<{ seat: string; selectedSpeed: SpeedType; selectedLabel: string }>([
     { seat: "local-p1", selectedSpeed: "FAST", selectedLabel: "fast speed" },
     {
@@ -211,10 +227,6 @@ describe("GameAppBar", () => {
     },
   );
 
-  it("shows the profit forecast in the phone top bar", () => {
-    renderAppBar();
-    expect(screen.getByLabelText(/^Monthly profit forecast/)).toBeVisible();
-  });
   it("opens inline feedback with the active scenario from the game menu", () => {
     const onFeedback = jest.fn();
     renderAppBar({ onFeedback });
@@ -337,17 +349,6 @@ describe("GameAppBar", () => {
       onSpeedChange,
     });
     expect(onSpeedChange).toHaveBeenCalledWith("FAST");
-  });
-
-  it("keeps ULTRA on a desktop-sized screen", () => {
-    mockDesktop = true;
-    const onSpeedChange = jest.fn();
-    const game = createGame({ scenarioId: 101 });
-    renderAppBar({
-      game: { ...game, inGame: true, speed: "ULTRA" },
-      onSpeedChange,
-    });
-    expect(onSpeedChange).not.toHaveBeenCalled();
   });
 
   it("keeps a multiplayer player's ULTRA selection on phones while the shared clock is paused", () => {

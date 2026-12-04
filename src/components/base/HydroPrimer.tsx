@@ -1,6 +1,7 @@
 import * as React from "react";
 import { IconButton, Typography } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { getStorageBoolean, setStorageKeyValue } from "../../LocalStorage";
 
 const SEEN_KEY = "hydroPrimerSeen";
@@ -42,7 +43,7 @@ export default function HydroPrimer(props: {
         aria-label="Dismiss About Hydro"
         onClick={props.onDismiss}
       >
-        <CloseIcon fontSize="small" />
+        <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
       </IconButton>
     </section>
   );

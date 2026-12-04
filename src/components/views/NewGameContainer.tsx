@@ -22,7 +22,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   };
 };
 
-const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
+export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
       if (coop()) coopControls()?.back();
@@ -55,7 +55,10 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onTutorial: (scenarioId: number) => {
       if (coop()) return;
-      void runSaveTransition(() => startTutorial(dispatch, scenarioId));
+      void runSaveTransition(() => {
+        const continueMusic = store.getState().ui.musicContinuation?.pending;
+        startTutorial(dispatch, scenarioId, continueMusic);
+      });
     },
   };
 };

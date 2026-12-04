@@ -14,9 +14,10 @@ import {
 } from "../../helpers/Challenge";
 import { logEvent } from "../../Globals";
 import FeedbackPrompt from "./FeedbackPrompt";
-import ShareIcon from "@mui/icons-material/Share";
+import AppIcon from "./AppIcon";
+import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import ConceptIcon from "./ConceptIcon";
-import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
+import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { VictoryType } from "../../Types";
 import { canShare, shareText } from "../../helpers/Share";
 import { formatScore } from "../../helpers/Format";
@@ -110,7 +111,8 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       <DialogTitle id="victory-title" sx={{ pb: 1.5 }}>
         <Stack spacing={0.5} sx={{ alignItems: "center", textAlign: "center" }}>
           {failed ? (
-            <ReportProblemOutlinedIcon
+            <AppIcon
+              glyph={WarningIcon}
               color="error"
               sx={{ fontSize: 44 }}
               aria-hidden
@@ -236,7 +238,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
             {victory.outcome === "completed" && canShare() && (
               <Button
                 color="primary"
-                startIcon={<ShareIcon />}
+                startIcon={<AppIcon glyph={ShareNetworkIcon} weight="fill" />}
                 onClick={() => setPreview(true)}
               >
                 {shared.challenge ? "Challenge a friend" : "Share result"}

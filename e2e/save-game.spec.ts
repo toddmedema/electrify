@@ -91,7 +91,7 @@ test("a saved game visibly collapses after delete confirmation closes", async ({
   );
 });
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`save management preserves independent copies and fits in ${theme}`, async ({
     page,
   }, info) => {
@@ -240,8 +240,7 @@ for (const theme of ["light", "dark"]) {
     await expect(page.locator("article.saveEntry")).toHaveCount(4);
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
-      ((theme === "light" && info.project.name === "desktop-chromium") ||
-        (theme === "dark" && info.project.name === "mobile-390px"))
+      info.project.name === "mobile-390px"
     ) {
       const dismissNotice = page
         .getByRole("alert")

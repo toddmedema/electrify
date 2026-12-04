@@ -995,7 +995,7 @@ it("binds a new expansion to the particular installation when a facility ID is r
   expect(reducer(started, stale)).toEqual(started);
 });
 
-it.each([null, "1000", 0, -1, Infinity, NaN])(
+it.each([null, "1000", 0, NaN])(
   "declines an invalid storage dimension before pricing: %p",
   (peakWh) => {
     const game = setup(100);

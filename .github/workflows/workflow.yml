@@ -17,7 +17,8 @@ on:
         default: false
 
 concurrency:
-  group: test-${{ github.ref }}
+  # A retry of a superseded PR run must never cancel the current head's first run.
+  group: test-${{ github.ref }}${{ github.event_name == 'pull_request' && github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
   # Let a trusted seed finish even when another merge arrives; PR updates still cancel.
   cancel-in-progress: ${{ github.event_name != 'push' }}
 

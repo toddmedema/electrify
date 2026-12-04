@@ -268,7 +268,7 @@
   .gameWorkspace:has(.territoryMap)
     .tileWorkspaceSurface.tileWorkspaceInspector {
     max-height: max(
-      96px,
+      var(--tile-inspector-min-height, 96px),
       calc(
         min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
             --territory-map-inset,
@@ -276,6 +276,11 @@
           )
       )
     );
+
+    &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
+      // Keep the purchase control and enough of the demand chart in the scrollport.
+      --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
+    }
 
     .tileWorkspaceBody:has(> .tilePurchaseSummary) {
       display: flex;
@@ -292,6 +297,32 @@
   }
   .tileWorkspaceSurface.tileWorkspaceInspector .tileWorkspaceBody {
     padding-top: 0;
+  }
+}
+
+@media (max-width: 740px) and (max-height: 420px) {
+  // On short screens at larger text sizes, the title and controls can consume
+  // the entire panel. Let the complete catalogue scroll above the dock.
+  .tileWorkspaceSurface.tileWorkspaceBuilding {
+    height: calc(100% - var(--game-dock-clearance, 80px) - 16px);
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    > .gameToolBody {
+      display: block;
+      flex: 0 0 auto;
+      overflow: visible;
+
+      > .screenCatalog {
+        height: auto;
+      }
+    }
+
+    .cardList,
+    .constructionInterties {
+      overflow: visible;
+    }
   }
 }
 

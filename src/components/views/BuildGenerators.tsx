@@ -39,12 +39,14 @@ import {
   IconButton,
   useMediaQuery,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
   estimatedAnnualOperatingCost,
   facilityLoanMonths,
+  generatorFuelCostPerMWh,
   purchaseTerms,
 } from "../../helpers/Financials";
 import {
@@ -354,7 +356,9 @@ export function GeneratorBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWatts(maxSizeW)}`
+      : sizeBuildable
+        ? `Maximum size per site: ${formatWatts(maxSizeW)}`
+        : `Reduce Power to ${formatWatts(maxSizeW)} or less to fit a site.`
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
@@ -504,7 +508,11 @@ export function GeneratorBuildItem(
     <Button
       size="small"
       variant="text"
-      startIcon={props.compared ? <CheckIcon fontSize="small" /> : undefined}
+      startIcon={
+        props.compared ? (
+          <AppIcon glyph={CheckIcon} weight="bold" fontSize="small" />
+        ) : undefined
+      }
       aria-pressed={props.compared}
       aria-label={`Compare ${generator.name}`}
       disabled={props.compareDisabled && !props.compared}
@@ -846,7 +854,7 @@ export function GeneratorBuildItem(
                 label="Fuel costs"
                 value={
                   formatMoneyConcise(
-                    generator.btuPerWh * (fuelPrices[generator.fuel] ?? 0),
+                    generatorFuelCostPerMWh(generator, fuelPrices),
                   ) + "/MWh"
                 }
                 entry={MANUAL_ENTRY.FUEL_COSTS}
@@ -1087,7 +1095,7 @@ function GeneratorComparison(props: {
                 aria-label={`Remove ${generator.name} from comparison`}
                 onClick={() => props.onRemove(generator.name)}
               >
-                <CloseIcon fontSize="small" />
+                <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
               </IconButton>
               {/* A separator stays with the figure before it, so a narrow chip never starts a
               line with "·" */}
@@ -1160,6 +1168,7 @@ export interface DispatchProps {
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
   onSizeChange?: () => void;
+  onSizeCommit?: (watts: number) => void;
 }
 
 export type Props = StateProps &
@@ -1519,6 +1528,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       <ConstructionBuildHeader
         capacity={valueLabelFormat(shownSliderTick)}
         capacityLabel={onPickSite ? "Generator capacity" : undefined}
+        capacityShortLabel={onPickSite ? "Power" : undefined}
         sliderValue={shownSliderTick}
         sliderValueText={valueLabelFormat}
         sliderMin={minTick}
@@ -1530,6 +1540,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
           setExactSizes({});
           if (value !== sliderTick) props.onSizeChange?.();
         }}
+        onSliderCommit={
+          getTutorialStep(game)?.phase === "GENERATOR_POWER"
+            ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+            : undefined
+        }
         onSortChange={(value) => setSort(value as GeneratorSortKey)}
       />
       {!forecast && (

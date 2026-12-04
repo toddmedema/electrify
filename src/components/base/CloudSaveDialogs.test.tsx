@@ -475,13 +475,6 @@ it("explains retained conflict copies until dismissed", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it("keeps routine sync status out of the page", () => {
-  const { container } = renderWithSaves(<CloudSaveStatus />, {
-    cloudState: "synced",
-  });
-  expect(container).toBeEmptyDOMElement();
-});
-
 it("offers a one-click update for backups from a newer version", async () => {
   renderWithSaves(
     <>

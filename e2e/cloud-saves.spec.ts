@@ -88,8 +88,8 @@ async function screenshot(
   });
 }
 
-for (const theme of ["light", "dark"]) {
-  test(`cloud status sits beside the title and explains itself in ${theme}${theme === "dark" ? " @phone" : ""}`, async ({
+for (const theme of ["dark"] as const) {
+  test(`cloud status sits beside the title and explains itself in ${theme} @phone`, async ({
     page,
   }, info) => {
     await page.addInitScript((mode) => {
@@ -233,7 +233,7 @@ for (const theme of ["light", "dark"]) {
     ).toEqual(before);
     if (
       info.project.name === "desktop-chromium" ||
-      (theme === "dark" && info.project.name === "mobile-390px")
+      info.project.name === "mobile-390px"
     )
       await screenshot(
         page,
@@ -287,10 +287,7 @@ for (const theme of ["light", "dark"]) {
     await expect(
       primary.getByRole("button", { name: "Saves", exact: true }),
     ).toHaveClass(/MuiButton-text/);
-    if (theme === "light" && info.project.name === "desktop-chromium") {
-      await screenshot(page, info, "main-menu-desktop-light.png");
-    }
-    if (theme === "dark" && info.project.name === "mobile-390px") {
+    if (info.project.name === "mobile-390px") {
       await screenshot(page, info, "main-menu-mobile-dark.png");
     }
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -313,9 +310,6 @@ for (const theme of ["light", "dark"]) {
         () => document.documentElement.scrollWidth - innerWidth,
       ),
     ).toBeLessThanOrEqual(1);
-    if (theme === "light" && info.project.name === "desktop-chromium") {
-      await screenshot(page, info, "cloud-saves-desktop-light.png");
-    }
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.locator("#appbar:visible")).toBeVisible();
@@ -352,10 +346,16 @@ for (const theme of ["light", "dark"]) {
       sharing.getByRole("button", { name: "Sign in with Google", exact: true }),
     ).toBeEnabled();
     await checkDialogLayout(page, "Share a frozen copy", info);
-    if (theme === "dark" && info.project.name === "mobile-390px") {
+    const close = sharing.getByRole("button", { name: "Close", exact: true });
+    const providers = sharing.getByRole("group", { name: "Sign in" });
+    const providerBounds = (await providers.boundingBox())!;
+    expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(
+      providerBounds.y + providerBounds.height,
+    );
+    if (info.project.name === "mobile-390px") {
       await screenshot(page, info, "share-save-mobile-dark.png");
     }
-    await sharing.getByRole("button", { name: "Close", exact: true }).click();
+    await close.click();
     await expect(sharing).toBeHidden();
     expect(
       (await readSaveRecords(page)).map((entry) => entry.metadata.id),

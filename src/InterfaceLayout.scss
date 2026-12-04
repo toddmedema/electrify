@@ -426,12 +426,7 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     line-height: 1.4;
   }
   .tutorialHud .tutorialPrompt {
-    margin-top: 0.25rem;
-    padding-left: 0;
     line-height: 1.4;
-  }
-  .tutorialHudAction:has(svg) + .tutorialPrompt {
-    padding-left: 1.75rem;
   }
 }
 

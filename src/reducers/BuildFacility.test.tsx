@@ -47,6 +47,36 @@ describe("buildFacility", () => {
     }
   });
 
+  it("reserves the ID in a completed project's history link after that facility is sold", () => {
+    const game = createGame({ scenarioId: 103 });
+    const soldId = Math.max(...game.facilities.map(({ id }) => id)) + 1;
+    game.eventLog = [
+      {
+        id: 1,
+        kind: "CONSTRUCTION",
+        label: "Jan 2020",
+        message: "Old generator online",
+        actionTarget: { card: "FACILITIES", facilityId: soldId },
+      },
+    ];
+    const restored = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(game))),
+    )!.game;
+    const result = gameReducer(
+      { ...restored, timeline: game.timeline },
+      buildFacility({ facility: aGeneratorToBuild(restored), financed: true }),
+    );
+    expect(result.facilities).toHaveLength(restored.facilities.length + 1);
+    expect(result.facilities.map(({ id }) => id)).toContain(soldId + 1);
+    expect(
+      result.eventLog.some(
+        ({ actionTarget }) =>
+          actionTarget?.card === "FACILITIES" &&
+          actionTarget.facilityId === soldId,
+      ),
+    ).toBe(true);
+  });
+
   it("orders gas steam for baseload in 1980 and preserves the project when saved", () => {
     const game = createGame({ scenarioId: 102 });
     const quote = GENERATORS(game, 100e6, [], []).find(

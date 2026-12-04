@@ -157,7 +157,7 @@ function contentPolicy(relay) {
       (match) =>
         `'sha256-${crypto.createHash("sha256").update(match[1]).digest("base64")}'`,
     );
-  return `default-src 'self'; script-src 'self' ${hashes.join(" ")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' blob:${relay ? ` ${relay.origin}` : ""}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'none'`;
+  return `default-src 'self'; script-src 'self' ${hashes.join(" ")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' blob: https://electrifygame.com/package.json${relay ? ` ${relay.origin}` : ""}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'none'`;
 }
 
 function state() {

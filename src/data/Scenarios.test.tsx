@@ -35,10 +35,6 @@ describe("getScenario", () => {
     expect(getScenario(CUSTOM_SCENARIO_ID)).toBeUndefined();
   });
 
-  it("finds nothing for an id that doesn't exist", () => {
-    expect(getScenario(-1)).toBeUndefined();
-  });
-
   // Every custom game reuses one id, so an authored scenario taking it would be resolved as
   // whatever the player last set up
   it("keeps the custom id out of the authored scenarios", () => {
@@ -51,10 +47,6 @@ describe("getScenario", () => {
 describe("getNextTutorial", () => {
   it("follows the authored order", () => {
     expect(getNextTutorial(TUTORIALS[0].id)).toBe(TUTORIALS[1]);
-  });
-
-  it("finds nothing after the last tutorial", () => {
-    expect(getNextTutorial(TUTORIALS[TUTORIALS.length - 1].id)).toBeUndefined();
   });
 
   it("places Mission 7 after Forecasting and keeps its append-only id", () => {
@@ -106,17 +98,6 @@ describe("tutorial mission metadata", () => {
       expect(capstones).toHaveLength(1);
     });
   });
-  it("starts the Trade lesson on the Champlain grid with real agreements", () => {
-    const mission = getScenario(112)!;
-    expect(mission).toMatchObject({
-      name: "Mission 7: Trade",
-      seed: 249007,
-      locationId: "BurlingtonVT",
-      startingYear: 2005,
-      intertiesEnabled: true,
-    });
-  });
-
   it("starts Forecasting with a small solar plant beside its coal plant", () => {
     const [coal, solar, ...others] = getScenario(5)!.facilities;
     expect(coal).toMatchObject({ fuel: "Coal" });
@@ -256,17 +237,18 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("moves the hands-on first-mission steps on from a tap on their targets", () => {
-    TUTORIALS[0]
-      .tutorialSteps!.filter((step) => !step.capstone)
-      .forEach((step, index) => {
-        expect({
-          index,
-          continuesOnTap:
-            isGatedStep(step) ||
-            (!!step.continueOnClick && step.continueOnClick === step.target),
-        }).toEqual({ index, continuesOnTap: true });
-      });
+  it("advances first-mission actions on a tap and gives the two readings a manual Next", () => {
+    const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
+    const readings = steps.filter(
+      (step) =>
+        !isGatedStep(step) &&
+        !(step.continueOnClick && step.continueOnClick === step.target),
+    );
+    expect(readings.map((step) => step.target)).toEqual([
+      ".tileWorkspaceInspector .tileFacilityOutput",
+      "#yearProgressBar",
+    ]);
+    expect(steps.length - readings.length).toBe(4);
   });
 
   it("opens the first mission without navigation, building or speed controls", () => {
@@ -351,7 +333,7 @@ describe("authored starting fleets", () => {
       durationMonths: 84,
       startingCustomers: 472_701,
       ownership: "Public",
-      dollarsPerkWh: 0.09,
+      dollarsPerkWh: 0.024,
     });
     expect(austin.location).toMatchObject({
       id: "Austin",

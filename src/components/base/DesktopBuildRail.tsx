@@ -82,6 +82,7 @@ const technologyOrder = [
 ];
 
 const storageBounds = { min: 4, max: 37 };
+const WHEEL_COMMIT_DELAY_MS = 200;
 
 function catalogueSites(
   game: GameType,
@@ -101,21 +102,22 @@ function catalogueSites(
             ? multiplayerHydroAvailability(game, facility.peakW, siteId)
             : getHydroAvailability(game, facility.peakW)
           : undefined;
+      const sizeBuildable = storage
+        ? facility.peakWh <= facility.maxPeakWh
+        : facility.peakW <= facility.maxPeakW;
+      const availabilityDetails = getBuildAvailability({
+        name: facility.name,
+        description: facility.description,
+        available: facility.available,
+        sizeBuildable,
+        maxSizeLabel: undefined,
+        location: game.location,
+        viableLocationsRemaining: facility.viableLocationsRemaining,
+        siteInventory: availability,
+        hydroAvailability,
+      });
       const buildable =
-        getBuildAvailability({
-          name: facility.name,
-          description: facility.description,
-          available: facility.available,
-          sizeBuildable: storage
-            ? facility.peakWh <= facility.maxPeakWh
-            : facility.peakW <= facility.maxPeakW,
-          maxSizeLabel: undefined,
-          location: game.location,
-          viableLocationsRemaining: facility.viableLocationsRemaining,
-          siteInventory: availability,
-          hydroAvailability,
-        }).buildable &&
-        (availability?.buildable ?? true);
+        availabilityDetails.buildable && (availability?.buildable ?? true);
       const cost = storage
         ? facility.buildCost
         : withResilienceOptions(facility, game, {}).buildCost;
@@ -125,6 +127,16 @@ function catalogueSites(
           minimumDue: buildable
             ? purchaseTerms(cost, true, game.interestRate).downpayment
             : Infinity,
+          reason: buildable
+            ? undefined
+            : !facility.available
+              ? "Not available here yet."
+              : !sizeBuildable || hydroAvailability?.status === "too-large"
+                ? `Reduce ${storage ? "Energy" : "Power"} to find a size that fits.`
+                : (availability?.reason ??
+                  (typeof availabilityDetails.secondaryText === "string"
+                    ? availabilityDetails.secondaryText
+                    : "No suitable sites are available.")),
         },
       ] as const;
     }),
@@ -153,17 +165,30 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
         let minimumDue = Infinity;
         // Within one terrain, the cheapest legal connection also has the cheapest project.
         const pricedSites = new Set<string>();
+        let hasSuitableTerrain = false;
+        let fitsTerrain = false;
         for (const tile of candidates) {
+          if (!tileSupportsFacilityTechnology(tile, selection)) continue;
+          hasSuitableTerrain = true;
           const siteType = `${tile.terrain}:${connections.has(tile.id)}`;
           if (pricedSites.has(siteType) || !tileFitsFacility(tile, selection))
             continue;
+          fitsTerrain = true;
           const quote = projectSiteQuote(game, selection, tile.id, connections);
           if (!quote.facility) continue;
           pricedSites.add(siteType);
           const downpayment = quote.facility.buildCost * DOWNPAYMENT_PERCENT;
           minimumDue = Math.min(minimumDue, quote.connectionCost + downpayment);
         }
-        return [facility.name, { minimumDue }] as const;
+        const reason =
+          minimumDue < Infinity
+            ? undefined
+            : !facility.available
+              ? "Not available here yet."
+              : hasSuitableTerrain && !fitsTerrain
+                ? `Reduce ${isStorage(facility) ? "Energy" : "Power"} to fit an available site.`
+                : "No suitable connected or adjacent sites are available.";
+        return [facility.name, { minimumDue, reason }] as const;
       }),
   );
 }
@@ -175,6 +200,7 @@ export default function DesktopBuildRail({
   siteId,
   busy,
   focusRequest,
+  onGeneratorPowerCommit,
   onProject,
   onProjectDrag,
 }: {
@@ -183,6 +209,7 @@ export default function DesktopBuildRail({
   siteId?: TerritoryTileId;
   busy: boolean;
   focusRequest: number;
+  onGeneratorPowerCommit?: (watts: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
 }) {
@@ -213,6 +240,18 @@ export default function DesktopBuildRail({
   const generatorSize = Math.min(
     generatorMax,
     Math.max(generatorMin, generatorTick),
+  );
+  const currentGeneratorSize = React.useRef(generatorSize);
+  React.useLayoutEffect(() => {
+    currentGeneratorSize.current = generatorSize;
+  }, [generatorSize]);
+  const wheelCommitTimer = React.useRef<ReturnType<typeof setTimeout>>();
+  const commitGeneratorPower = React.useCallback(
+    (tick: number) => {
+      clearTimeout(wheelCommitTimer.current);
+      onGeneratorPowerCommit?.(sliderTickToW(tick));
+    },
+    [onGeneratorPowerCommit],
   );
   const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
   const forecast = useBuildForecast(game);
@@ -260,6 +299,11 @@ export default function DesktopBuildRail({
     !busy &&
     (project?.name === facility.name ||
       (sites.get(facility.name)?.minimumDue ?? Infinity) <= cash);
+  const disabledReason = (facility: FacilityShoppingType) =>
+    canChoose(facility) || busy
+      ? undefined
+      : (sites.get(facility.name)?.reason ??
+        "Insufficient cash to start construction.");
   const clearTimer = React.useCallback(() => {
     if (dismissTimer.current !== undefined) clearTimeout(dismissTimer.current);
   }, []);
@@ -316,6 +360,14 @@ export default function DesktopBuildRail({
       const setSize = isStorageSize ? setStorageSize : setGeneratorSize;
       const step = Math.sign(delta);
       setSize((tick) => Math.max(min, Math.min(max, tick + step)));
+      // Wheel and trackpad gestures can pass through the taught size before the player stops.
+      if (!isStorageSize && onGeneratorPowerCommit) {
+        clearTimeout(wheelCommitTimer.current);
+        wheelCommitTimer.current = setTimeout(
+          () => commitGeneratorPower(currentGeneratorSize.current),
+          WHEEL_COMMIT_DELAY_MS,
+        );
+      }
     };
     // Cancel the native scroll before the list can scroll or dismiss the popover.
     generator?.addEventListener("wheel", adjustSize, { passive: false });
@@ -323,8 +375,17 @@ export default function DesktopBuildRail({
     return () => {
       generator?.removeEventListener("wheel", adjustSize);
       storage?.removeEventListener("wheel", adjustSize);
+      clearTimeout(wheelCommitTimer.current);
     };
-  }, [busy, generatorMin, generatorMax, setGeneratorSize, setStorageSize]);
+  }, [
+    busy,
+    commitGeneratorPower,
+    generatorMin,
+    generatorMax,
+    onGeneratorPowerCommit,
+    setGeneratorSize,
+    setStorageSize,
+  ]);
   React.useLayoutEffect(() => {
     if (previewEntry) previewPanel.current?.focus({ preventScroll: true });
   }, [previewEntry]);
@@ -456,7 +517,9 @@ export default function DesktopBuildRail({
     siteAvailability?.remaining === 0 ? siteAvailability.reason : undefined;
   const previewSiteIssue = quote?.facility
     ? undefined
-    : (unavailableSiteReason ?? quote?.reason);
+    : (unavailableSiteReason ??
+      quote?.reason ??
+      (option && disabledReason(option)));
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
       return undefined;
@@ -648,11 +711,9 @@ export default function DesktopBuildRail({
                     }}
                     onDragEnd={() => onProjectDrag?.(undefined)}
                     title={
-                      busy || canChoose(item)
-                        ? item.name
-                        : sites.get(item.name)?.minimumDue === Infinity
-                          ? `${item.name} · No available sites at this size`
-                          : `${item.name} · Insufficient cash to start construction`
+                      disabledReason(item)
+                        ? `${item.name} · ${disabledReason(item)}`
+                        : item.name
                     }
                     aria-label={`Choose sites for ${item.name}`}
                     aria-pressed={project?.name === item.name}
@@ -689,12 +750,13 @@ export default function DesktopBuildRail({
       {sizing && (
         <section
           className="desktopBuildSizePopover"
+          data-category={sizing.category}
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
           aria-label={`${sizing.category === "storage" ? "Energy" : "Power"} sizing`}
           style={{
-            top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - 56px))`,
+            top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
           }}
           onMouseEnter={clearTimer}
           onMouseLeave={leaveSizing}
@@ -702,6 +764,9 @@ export default function DesktopBuildRail({
           <input
             ref={sizingInput}
             type="range"
+            aria-describedby={
+              sizing.category === "storage" ? `${sizingId}-hint` : undefined
+            }
             aria-label={
               sizing.category === "storage"
                 ? "Storage capacity"
@@ -722,12 +787,29 @@ export default function DesktopBuildRail({
             value={sizing.category === "storage" ? storageSize : generatorSize}
             disabled={busy}
             onChange={(event) => {
-              if (!busy)
-                (sizing.category === "storage"
-                  ? setStorageSize
-                  : setGeneratorSize)(Number(event.target.value));
+              if (busy) return;
+              const tick = Number(event.target.value);
+              if (sizing.category === "storage") setStorageSize(tick);
+              else {
+                clearTimeout(wheelCommitTimer.current);
+                setGeneratorSize(tick);
+              }
+            }}
+            onPointerUp={(event) => {
+              if (sizing.category === "generator")
+                commitGeneratorPower(Number(event.currentTarget.value));
+            }}
+            onKeyUp={(event) => {
+              if (sizing.category === "generator")
+                commitGeneratorPower(Number(event.currentTarget.value));
             }}
           />
+          {sizing.category === "storage" && (
+            <p id={`${sizingId}-hint`}>
+              Set energy capacity in MWh. Compare the resulting Discharge power
+              (MW) and duration in the preview.
+            </p>
+          )}
         </section>
       )}
       {facility && (

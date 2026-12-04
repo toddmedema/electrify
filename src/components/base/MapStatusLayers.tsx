@@ -6,7 +6,8 @@ import {
   Popover,
   Tooltip,
 } from "@mui/material";
-import LayersOutlinedIcon from "@mui/icons-material/LayersOutlined";
+import AppIcon from "./AppIcon";
+import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 
 /** Workspace-only visibility; facility operation and its accessible status remain intact. */
 export default function MapStatusLayers({
@@ -38,7 +39,7 @@ export default function MapStatusLayers({
           aria-expanded={!!anchor}
           onClick={(event) => setAnchor(event.currentTarget)}
         >
-          <LayersOutlinedIcon aria-hidden="true" />
+          <AppIcon glyph={StackIcon} aria-hidden="true" />
         </button>
       </Tooltip>
       <Popover

@@ -10,6 +10,9 @@ import {
   dragCoalAbovePumpedHydro,
   dragFleetRowAbove,
   openFleet,
+  openMapProjectCatalogue,
+  reviewBuildProject,
+  selectOwnedProjectSite,
 } from "./layout";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
@@ -63,20 +66,68 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
+  await tutorialMap(page).evaluate((map) => {
+    new MutationObserver((records) => {
+      if (
+        records.some(({ addedNodes }) =>
+          [...addedNodes].some(
+            (node) =>
+              node instanceof HTMLElement &&
+              (node.matches(".tileWorkspaceProject") ||
+                node.querySelector(".tileWorkspaceProject")),
+          ),
+        )
+      )
+        (map as HTMLElement).dataset.buildInspectorFlashed = "true";
+    }).observe(map, { childList: true, subtree: true });
+  });
   await inspectCoal(page);
+  const coalCard = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(
+    coalCard.getByText("Your utility", { exact: true }),
+  ).toBeVisible();
+  await goal(page, "Read Current output");
+  const currentOutput = coalCard.getByText(/Current output:/);
+  await expect(currentOutput).toBeVisible();
+  await expect(currentOutput).toHaveClass(/tutorialTarget/);
+  await expect(tutorialMap(page)).not.toHaveAttribute(
+    "data-build-inspector-flashed",
+    "true",
+  );
+  await next(page);
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  const back = hud(page).getByRole("button", { name: "Back", exact: true });
+  await back.click();
+  await goal(page, "Open Fleet");
+  await back.click();
+  await goal(page, "Read Current output");
+  await expect(currentOutput).toBeVisible();
+  await expect(currentOutput).toHaveClass(/tutorialTarget/);
+  await next(page);
+  await next(page, "Resume");
   await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Read the Year elapsed bar");
+  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
+  await expect(calendar).toBeVisible();
+  await expect(calendar).toHaveText("Year elapsed");
+  await expect(calendar).toHaveClass(/tutorialTarget/);
+  const slow = page.getByRole("button", { name: "slow speed", exact: true });
+  await expect(slow).toBeHidden();
+  await next(page);
   await goal(page, "Start the clock");
-  await page.getByRole("button", { name: "slow speed", exact: true }).click();
+  await slow.click();
   await goal(page, "Reach midnight without a blackout");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
   await page
     .getByRole("button", { name: "Next tutorial", exact: true })
     .click();
-  await goal(page, "Build a gas peaker");
+  await goal(page, "Open Build");
+  await expect(
+    tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
+  ).toHaveCount(0);
 });
 
 test("Mission 2 · buy two generators on the map and find construction", async ({
@@ -84,8 +135,33 @@ test("Mission 2 · buy two generators on the map and find construction", async (
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startMission(page, 1);
+  await goal(page, "Open Build");
+  const build = gameAction(page, "Build");
+  await expect(build).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
+  ).toHaveCount(0);
+  await build.click();
   await goal(page, "Build a gas peaker");
-  await buildTutorialProject(page, "Natural Gas Peaker");
+  if (test.info().project.use.hasTouch) {
+    const peakerCard = page.locator('[data-build-option="Natural Gas Peaker"]');
+    const selectSite = peakerCard.getByRole("button", { name: /Select site/ });
+    await expect(selectSite).toHaveClass(/tutorialTarget/);
+    await expect(selectSite).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        peakerCard.evaluate((card) => {
+          const list = card.closest(".cardList")!;
+          return Math.abs(
+            card.getBoundingClientRect().top - list.getBoundingClientRect().top,
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(16);
+  }
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+  });
   await goal(page, "Select 1× to watch construction advance");
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);
@@ -117,7 +193,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await complete(page);
 });
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["dark"] as const) {
   test(`Mission 3 · move Coal above storage and cover the daily peak with a battery in ${theme}`, async ({
     page,
   }) => {
@@ -138,8 +214,41 @@ for (const theme of ["light", "dark"] as const) {
     });
     await activate(gameAction(page, "Fleet"));
     await goal(page, "Find Pumped Hydro’s charge level");
+    const stored = page.locator(
+      '.facilityRow[data-facility="Pumped Hydro"] .capacityProgressBar:visible',
+    );
+    const reorder = page.getByRole("button", {
+      name: "Reorder Coal",
+      exact: true,
+    });
+    const dispatchOrder = () =>
+      page
+        .locator(
+          '.facilityRow[data-facility="Coal"]:visible, .facilityRow[data-facility="Pumped Hydro"]:visible',
+        )
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute("data-facility")),
+        );
+    await expect(stored).toHaveClass(/tutorialTarget/);
+    await expect(reorder).toHaveCount(0);
+    expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
+    await activate(nextButton(page));
+    await goal(page, "Read the dispatch order");
+    await expect(reorder).toHaveCount(0);
     await activate(nextButton(page));
     await goal(page, "Move Coal above Pumped Hydro");
+    expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
+    const coal = page.locator('.facilityRow[data-facility="Coal"]:visible');
+    const coalDetails = coal.locator(".facilityDisclosure");
+    if (!touch) {
+      // Pausing is allowed while arranging the rows. The charge step must still
+      // offer a way to restore the generator on the same live grid.
+      await activate(coalDetails);
+      await activate(
+        coal.getByRole("button", { name: "Pause Coal", exact: true }),
+      );
+      await activate(coalDetails);
+    }
     if (touch) {
       await dragCoalAbovePumpedHydro(page);
     } else {
@@ -151,8 +260,34 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Space");
     }
+    await goal(page, "Watch storage charge from surplus power");
+    await expect(stored).toHaveClass(/tutorialTarget/);
+    expect(await dispatchOrder()).toEqual(["Coal", "Pumped Hydro"]);
+    await expect(reorder).toBeVisible();
+    if (!touch) {
+      await expect(hud(page)).toContainText("Resume Coal");
+      await activate(coalDetails);
+      await activate(
+        coal.getByRole("button", { name: "Resume Coal", exact: true }),
+      );
+      await activate(coalDetails);
+      await expect(hud(page)).toContainText("Select 1×");
+    }
+    const initialCharge = Number(await stored.getAttribute("aria-valuenow"));
+    expect(initialCharge).toBe(0);
+    await expect(nextButton(page)).toHaveCount(0);
+    await activate(
+      page.getByRole("button", { name: "slow speed", exact: true }),
+    );
+    await goal(page, "Try a grid with only coal");
+    await expect
+      .poll(async () => Number(await stored.getAttribute("aria-valuenow")))
+      .toBeGreaterThan(initialCharge);
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(hud(page)).toContainText(
-      /resets your grid to a single coal plant/i,
+      /resets your grid to one coal plant/i,
     );
     await reviewScreenshot(hud(page), {
       path: test.info().outputPath("tutorial-storage-reset.png"),
@@ -161,6 +296,9 @@ for (const theme of ["light", "dark"] as const) {
     });
     await activate(nextButton(page, "Start final challenge"));
     await goal(page, "Cover peak demand with storage");
+    await expect(
+      openMap.locator('[data-map-facility="Pumped Hydro"][data-owned="true"]'),
+    ).toHaveCount(0);
     await expect(page.getByTestId("tutorial-target-ring")).toHaveCount(0);
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
@@ -200,6 +338,12 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await startMission(page, 4);
   await action(page, "Insights");
   await goal(page, "Compare revenue and costs");
+  const comparison = page.getByRole("table", {
+    name: "Monthly profit comparison",
+  });
+  await expect(
+    comparison.getByRole("row", { name: /^Last closed/ }),
+  ).toHaveText(/Last closed[\s—]+$/);
   await next(page);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
@@ -220,6 +364,17 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await page.mouse.up();
   await goal(page, "Finish the month with a profit");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await goal(page, "Review the closed month", 35000);
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    comparison
+      .getByRole("row", { name: /^Last closed/ })
+      .getByRole("cell")
+      .last(),
+  ).toHaveText(/^\$[0-9]/);
+  await next(page);
   await complete(page);
 });
 
@@ -235,31 +390,175 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await expect(page.locator("#chartInsightsCustomers")).toBeVisible();
   await next(page);
   await goal(page, "Grow customers 5% while staying profitable");
+  await expect(hud(page)).toContainText(
+    "Reach 1,050,000 (+50,000 from the start) in six months.",
+  );
+  await expect(hud(page)).toContainText("Finish below 7¢ per kWh");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
+});
+
+test("Mission 6 · reviewing Build and Power preserves the active Oil quote", async ({
+  page,
+}, info) => {
+  test.skip(!info.project.use.hasTouch, "Uses the narrow Build catalogue");
+  await startMission(page, 5);
+  await action(page, "Insights");
+  await goal(page, "Find the summer shortage");
+  await next(page);
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const catalogue = page.getByRole("region", { name: "Build", exact: true });
+  const size = catalogue.getByRole("slider", { name: "Generator capacity" });
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await goal(page, "Order a plant that can finish before August");
+  const quote = await reviewBuildProject(catalogue, "Oil");
+  const loan = quote.getByRole("button", { name: "Loan", exact: true });
+  await expect(loan).toBeEnabled();
+  const terms = await loan.innerText();
+  const selectedSite = tutorialMap(page).locator(
+    '[data-map-target][aria-pressed="true"]',
+  );
+  await expect(selectedSite).toHaveCount(1);
+  const site = (await selectedSite.getAttribute("data-map-target"))!;
+  await next(page, "Back");
+  await goal(page, "Set Power to 70 MW");
+  const closeCatalogue = catalogue.getByRole("button", { name: "Close Build" });
+  await closeCatalogue.click();
+  await expect(catalogue).toBeHidden();
+  await action(page, "Build");
+  await expect(catalogue).toBeVisible();
+  await closeCatalogue.click();
+  await expect(catalogue).toBeHidden();
+  await next(page, "Back");
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  await expect(catalogue).toBeVisible();
+  await next(page, "Resume");
+  await goal(page, "Order a plant that can finish before August");
+  await expect(selectedSite).toHaveAttribute("data-map-target", site);
+  await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
+  await expect(loan).toBeEnabled();
+  await expect(loan).toHaveText(terms, { useInnerText: true });
+});
+
+test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
+  page,
+}, info) => {
+  test.skip(!!info.project.use.hasTouch, "Uses the desktop Build rail");
+  await startMission(page, 5);
+  await action(page, "Insights");
+  await goal(page, "Find the summer shortage");
+  await next(page);
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const rail = await openMapProjectCatalogue(page);
+  await rail.getByRole("button", { name: /^Power:/ }).click();
+  const size = rail.getByRole("slider", { name: "Generator capacity" });
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await goal(page, "Order a plant that can finish before August");
+  await page.keyboard.press("Escape");
+  await rail
+    .getByRole("button", { name: "Choose sites for Oil", exact: true })
+    .press("Enter");
+  const quote = await selectOwnedProjectSite(page);
+  const selectedSite = tutorialMap(page).locator(
+    '[data-map-target][aria-pressed="true"]',
+  );
+  await expect(selectedSite).toHaveCount(1);
+  const site = (await selectedSite.getAttribute("data-map-target"))!;
+
+  const interactions = [
+    {
+      name: "choosing a different technology",
+      run: () =>
+        rail
+          .getByRole("button", {
+            name: "Choose sites for Natural Gas Peaker",
+            exact: true,
+          })
+          .press("Enter"),
+    },
+    { name: "opening Build", run: () => action(page, "Build") },
+    {
+      name: "pressing Escape on the map",
+      run: () => selectedSite.press("Escape"),
+    },
+  ];
+  for (const { name, run } of interactions) {
+    await test.step(name, async () => {
+      await next(page, "Back");
+      await goal(page, "Set Power to 70 MW");
+      await run();
+      await next(page, "Resume");
+      await goal(page, "Order a plant that can finish before August");
+      await expect(
+        quote.getByRole("heading", { name: /Oil.*70/ }),
+      ).toBeVisible();
+      await expect(
+        quote.getByRole("button", { name: "Loan", exact: true }),
+      ).toBeEnabled();
+      await expect(selectedSite).toHaveAttribute("data-map-target", site);
+    });
+  }
 });
 
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({
   page,
 }) => {
   test.setTimeout(75000);
+  await page.addInitScript(() => {
+    localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
+  });
   await startMission(page, 5);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
   await next(page);
+  await goal(page, "Open Build");
+  await action(page, "Build");
+  await goal(page, "Set Power to 70 MW");
+  const catalogue = await openMapProjectCatalogue(page);
+  const sizing = catalogue.getByRole("button", { name: /^Power:/ });
+  const desktop = await sizing.isVisible();
+  if (desktop) {
+    await expect(sizing).toHaveClass(/tutorialTarget/);
+    await sizing.click();
+  }
+  const size = catalogue.getByRole("slider", { name: "Generator capacity" });
+  await expect(
+    desktop ? size : catalogue.locator(".constructionCapacitySlider"),
+  ).toHaveClass(/tutorialTarget/);
+  await size.fill("14");
+  await size.press("ArrowRight");
+  await expect(size).toHaveAttribute("aria-valuetext", "70MW");
   await goal(page, "Order a plant that can finish before August");
-  await buildTutorialProject(page, "Oil", { size: "15" });
+  await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Find your plant’s opening in Events", 35000);
-  const opening = page
-    .locator(".eventLogItem.kind-CONSTRUCTION")
-    .filter({ hasText: "Construction complete: Oil" });
+  await expect(
+    page.getByRole("button", { name: "Filter event history, Blackouts" }),
+  ).toBeVisible();
+  const opening = page.getByRole("button", {
+    name: /Construction complete: Oil.*Show on map/,
+  });
   await expect(opening).toBeVisible();
   await expect(opening).toHaveClass(/tutorialTarget/);
-  await next(page);
+  await expect(nextButton(page)).toHaveCount(0);
+  await opening.click();
   await complete(page);
+  expect(
+    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
+  ).toBe('["BLACKOUTS"]');
+  await page.getByRole("button", { name: /^(Practice|Keep playing)$/ }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Oil", exact: true }),
+  ).toBeVisible();
 });
 
 async function signValleyAgreement(page: Page) {
@@ -378,16 +677,99 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
   await goal(page, "Run the clock until your grid imports power");
 });
 
+test("company logo selection and keyboard focus remain clear in dark mode @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+  await page.goto("/?scenario=116");
+  const picker = page.getByRole("combobox", { name: /Company logo/ });
+  await picker.click();
+  await page.getByRole("option", { name: "Sunburst", exact: true }).click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await reviewScreenshot(picker, {
+    path: test.info().outputPath("company-logo-selected-dark.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+
+  await picker.focus();
+  await page.keyboard.press("Enter");
+  const selected = page.getByRole("option", {
+    name: "Sunburst",
+    exact: true,
+  });
+  await expect(selected).toBeFocused();
+  await expect(selected.locator(".utilityLogoSelected")).toBeVisible();
+  await expect(selected).toHaveCSS("outline-style", "solid");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("company-logo-grid-dark.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+});
+
 test("a city name stays centered with its company logo overlapping the left edge @minimum-phone", async ({
   page,
 }) => {
   await page.goto("/?scenario=116");
   const picker = page.getByRole("combobox", { name: /Company logo/ });
-  await expect(picker).toContainText("Random");
+  await expect(picker).toHaveAccessibleName("Company logo: Random");
   await expect(picker.locator("svg.utilityLogoIcon")).toBeVisible();
   await picker.click();
   await expect(page.getByRole("option")).toHaveCount(13);
-  await page.getByRole("option", { name: "Sunburst", exact: true }).click();
+  const logoGrid = page.getByRole("listbox", { name: "Company logo" });
+  await expect(logoGrid).toHaveCSS("display", "grid");
+  expect(
+    await logoGrid.evaluate(
+      (element) =>
+        getComputedStyle(element).gridTemplateColumns.split(" ").length,
+    ),
+  ).toBe(4);
+  const hiddenNames = logoGrid.locator(".utilityLogoName");
+  await expect(hiddenNames).toHaveCount(13);
+  expect(
+    await hiddenNames.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          position: style.position,
+          clip: style.clip,
+        };
+      }),
+    ),
+  ).toEqual(
+    Array(13).fill({
+      position: "absolute",
+      clip: "rect(0px, 0px, 0px, 0px)",
+    }),
+  );
+  const option = (name: string) =>
+    page.getByRole("option", { name, exact: true });
+  await option("Random").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(option("Bolt")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(option("Flyhweel")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(option("Pinesward")).toBeFocused();
+  await page.keyboard.press("p");
+  await page.keyboard.press("y");
+  await expect(option("Pylon")).toBeFocused();
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("company-logo-grid.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  await option("Sunburst").click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
+  await picker.focus();
+  await page.keyboard.press("p");
+  await page.keyboard.press("y");
+  await expect(picker).toHaveAccessibleName("Company logo: Pylon");
+  await picker.click();
+  await option("Sunburst").click();
+  await expect(picker).toHaveAccessibleName("Company logo: Sunburst");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
 
   const map = tutorialMap(page);

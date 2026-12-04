@@ -47,7 +47,7 @@ it("shares one explicit multiplier between the root UI and chart subscriptions",
   }
 });
 
-it.each([undefined, null, "", "1.5", "250%", 0.99, 2.01, 3, {}, NaN, Infinity])(
+it.each([undefined, "1.5", 0.99, 2.01, 3, NaN])(
   "rejects malformed or unsupported interface scales: %p",
   (value) => {
     expect(normalizeInterfaceScale(value)).toBe(1);

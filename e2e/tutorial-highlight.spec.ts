@@ -46,7 +46,7 @@ test("keeps the tutorial ring visible on all sides of a full-bleed chart", async
     ];
   });
   for (const side of borderSides) {
-    expect(side).toBe("2px");
+    expect(side).toBe("3px");
   }
 
   // The chart's box and the smallest rectangle it can be drawn in (the viewport narrowed by
@@ -92,7 +92,7 @@ test("keeps the tutorial ring visible on all sides of a full-bleed chart", async
   // inside both the control's edge and the clipping boundary. The ring is positioned in whole
   // pixels, so allow for rounding on top of the gap. Poll through the next animation frame
   // after the scroll above so layout and the overlay have both been painted.
-  const MAX_OFFSET = 6; // 3px gap + 2px line, plus rounding
+  const MAX_OFFSET = 8; // 4px gap + 3px line, plus rounding
   const ROUNDING = 1;
   await expect
     .poll(async () => {

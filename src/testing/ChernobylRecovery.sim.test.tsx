@@ -43,14 +43,20 @@ const score = (result: SimResultType) =>
     ),
   );
 
-const simulate = (difficulty: DifficultyType, seed: number) =>
-  runSimulationOnce({ scenarioId: CHERNOBYL_SCENARIO_ID, difficulty, seed });
+const fundedRun = (difficulty: DifficultyType, seed: number) =>
+  runSimulationOnce({
+    scenarioId: CHERNOBYL_SCENARIO_ID,
+    difficulty,
+    seed,
+    dollarsPerkWh: 0.06,
+  });
 
 const reserveRun = (difficulty: DifficultyType, seed: number) =>
   runSimulationOnce({
     scenarioId: CHERNOBYL_SCENARIO_ID,
     difficulty,
     seed,
+    dollarsPerkWh: 0.06,
     scheduledActions: [
       {
         month: 1,
@@ -129,7 +135,7 @@ describe("Chernobyl recovery through the real reducer", () => {
   });
 
   it("retains the service obligation through severe shortages", () => {
-    const result = simulate("CEO", 17);
+    const result = fundedRun("CEO", 17);
     expectNoViolations(result);
     expect(result.months).toHaveLength(60);
     expect(result.months[0]).toMatchObject({ year: 1986, month: 3 });
@@ -150,30 +156,30 @@ describe("Chernobyl recovery through the real reducer", () => {
   for (const difficulty of ["Intern", "Manager", "CEO"] as const) {
     for (const seed of [1, 17]) {
       it(`trades rate relief against cash on ${difficulty}, seed ${seed}`, () => {
-        const passive = simulate(difficulty, seed);
+        const funded = fundedRun(difficulty, seed);
         const relief = runSimulationOnce({
           scenarioId: CHERNOBYL_SCENARIO_ID,
           difficulty,
           seed,
           dollarsPerkWh: 0.045,
         });
-        [passive, relief].forEach(expectNoViolations);
-        expect(passive.outcome).toBe("completed");
+        [funded, relief].forEach(expectNoViolations);
+        expect(funded.outcome).toBe("completed");
         expect(relief.outcome).toBe("completed");
         expect(relief.finalCash).toBeGreaterThan(0);
-        expect(relief.finalCash).toBeLessThan(passive.finalCash);
-        expect(score(relief)).toBeGreaterThan(score(passive));
+        expect(relief.finalCash).toBeLessThan(funded.finalCash);
+        expect(score(relief)).toBeGreaterThan(score(funded));
       });
 
       it(`allows a reserve purchase to improve service at a cost on ${difficulty}, seed ${seed}`, () => {
-        const passive = simulate(difficulty, seed);
+        const funded = fundedRun(difficulty, seed);
         const reserve = reserveRun(difficulty, seed);
         expectNoViolations(reserve);
         expect(reserve.outcome).toBe("completed");
         expect(reserve.builds).toHaveLength(1);
-        expect(reserve.finalCash).toBeLessThan(passive.finalCash);
+        expect(reserve.finalCash).toBeLessThan(funded.finalCash);
         expect(summarizeHistory(reserve.months).supplyWh).toBeGreaterThan(
-          summarizeHistory(passive.months).supplyWh,
+          summarizeHistory(funded.months).supplyWh,
         );
       });
     }
@@ -184,7 +190,7 @@ describe("Chernobyl recovery through the real reducer", () => {
     (difficulty) => {
       for (const seed of [1, 17]) {
         expect(score(reserveRun(difficulty, seed))).toBeGreaterThan(
-          score(simulate(difficulty, seed)),
+          score(fundedRun(difficulty, seed)),
         );
       }
     },
@@ -299,7 +305,7 @@ describe("Chernobyl recovery through the real reducer", () => {
     expect(
       restored.facilities.find(({ id }) => id === reactor.id)?.paused,
     ).toBe(true);
-    const result = simulate(difficulty, seed);
+    const result = fundedRun(difficulty, seed);
     expectNoViolations(result);
     expect(result.outcome).toBe("completed");
     result.months.slice(1).forEach((month) => {

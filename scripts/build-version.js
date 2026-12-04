@@ -24,11 +24,15 @@ function buildVersion(now = new Date()) {
   return `${pad(pst.getUTCDate())}${MONTHS[pst.getUTCMonth()]}${pad(pst.getUTCFullYear() % 100)}-${pad(pst.getUTCHours())}${pad(pst.getUTCMinutes())}`;
 }
 
-function writeBuildVersion(version, directory = "build") {
+function writeBuildVersion(version, directory, multiplayerCompatibilityId) {
   // The deployed version endpoint must describe this artifact, not the source package.
   fs.writeFileSync(
     path.join(directory, "package.json"),
-    JSON.stringify({ ...packageJson, version }, null, 2) + "\n",
+    JSON.stringify(
+      { ...packageJson, version, multiplayerCompatibilityId },
+      null,
+      2,
+    ) + "\n",
   );
 }
 

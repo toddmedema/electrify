@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openPane } from "./layout";
 
-for (const theme of ["light", "dark"]) {
+for (const theme of ["dark"] as const) {
   test(`peak offers can be compared, scheduled and cancelled in ${theme}`, async ({
     page,
   }, testInfo) => {

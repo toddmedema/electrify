@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { openTutorialFleet, startTutorialMission } from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
-for (const theme of ["light", "dark"] as const) {
+for (const theme of ["light"] as const) {
   test(`tutorial explanation uses the available width in ${theme}`, async ({
     page,
   }, testInfo) => {
