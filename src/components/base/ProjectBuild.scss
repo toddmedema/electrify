@@ -59,7 +59,9 @@
   > span {
     font-size: 11px;
     font-weight: 400;
-    white-space: nowrap;
+    > span {
+      display: block;
+    }
   }
 }
 
@@ -119,6 +121,9 @@
     &:has(.projectCandidateActions) {
       --project-panel-min: 200px;
     }
+    &:has(.projectQuoteTradeoff) {
+      --project-panel-min: 232px;
+    }
     max-height: clamp(
       min(
         var(--project-panel-min),
@@ -139,9 +144,6 @@
   }
   .projectQuoteTiming {
     padding-inline: 12px;
-  }
-  .projectMonthlyPayment {
-    display: block;
   }
   .projectCandidateActions button {
     flex: 1;

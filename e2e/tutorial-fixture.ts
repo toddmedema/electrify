@@ -178,17 +178,31 @@ export async function buildTutorialProject(
   });
   if (checkProjectDetails) {
     const timing = picker.locator(".projectQuoteTiming");
-    await expect(
-      timing.getByText("Estimated online", { exact: true }),
-    ).toBeInViewport({ ratio: 1 });
-    await expect(timing.getByText("Connected", { exact: true })).toBeInViewport(
-      { ratio: 1 },
-    );
+    for (const [label, value] of [
+      ["Estimated online", /\w+ \d{4}/],
+      ["Connection", /^Connected$/],
+      ["Fuel cost", /.+\/MWh/],
+      ["Direct emissions", /.+\/MWh/],
+    ] as const) {
+      const fact = timing.locator("div").filter({
+        has: page.getByText(label, { exact: true }),
+      });
+      await expect(fact.getByText(label, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(fact.locator("dd")).toHaveText(value);
+      await expect(fact.locator("dd")).toBeInViewport({ ratio: 1 });
+    }
     await expect(loan.getByText(/%\/yr · \d+ yr/)).toBeInViewport({ ratio: 1 });
-    await expect(picker.getByText("Fuel cost", { exact: true })).toBeVisible();
-    await expect(
-      picker.getByText("Direct emissions", { exact: true }),
-    ).toBeVisible();
+    await expect(loan.getByText(/.+ now \+ .+\/mo/)).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await picker.evaluate((panel) => ({
+        panel: panel.scrollTop,
+        details: panel.querySelector(".projectCandidateScroll")?.scrollTop,
+      })),
+    ).toEqual({ panel: 0, details: 0 });
   }
   if (paymentCue === "visible") {
     await expect(loan).toHaveClass(/\btutorialTarget\b/);

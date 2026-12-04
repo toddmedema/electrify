@@ -212,12 +212,18 @@ export default function ProjectBuild({
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
-  const loanLabel = ready && (
+  const loanLabel = ready && payment && (
     <span className="projectLoanLabel">
       Loan
       <span id={loanTermsId}>
-        {(game.interestRate * 100).toFixed(2)}%/yr ·{" "}
-        {facilityLoanMonths(ready.facility.lifespanYears) / 12} yr
+        <span>
+          {(game.interestRate * 100).toFixed(2)}%/yr ·{" "}
+          {facilityLoanMonths(ready.facility.lifespanYears) / 12} yr
+        </span>
+        <span>
+          {!connection && <>{price(payment.loan.required)} now + </>}
+          {money(payment.loan.terms.monthlyPayment)}/mo
+        </span>
       </span>
     </span>
   );
@@ -251,6 +257,28 @@ export default function ProjectBuild({
                   <dt>Connection</dt>
                   <dd>{connection ? "Included" : "Connected"}</dd>
                 </div>
+              )}
+              {oil && (
+                <>
+                  <div className="projectQuoteTradeoff">
+                    <dt>Fuel cost</dt>
+                    <dd>
+                      {money(
+                        oil.btuPerWh *
+                          (getFuelPricesPerMBTU(
+                            game.date,
+                            game.seed,
+                            game.location,
+                          ).Oil ?? 0),
+                      )}
+                      /MWh
+                    </dd>
+                  </div>
+                  <div className="projectQuoteTradeoff">
+                    <dt>Direct emissions</dt>
+                    <dd>{formatMass(directEmissionsPerMWh(oil), units)}/MWh</dd>
+                  </div>
+                </>
               )}
             </dl>
           )}
@@ -330,52 +358,11 @@ export default function ProjectBuild({
                       <dd>{price(payment.cash.required)} now</dd>
                     </div>
                   )}
-                  <div className="manual-help-region projectLoanOption">
-                    <dt>
-                      <ManualLink
-                        entry={MANUAL_ENTRY.INTEREST_RATES}
-                        label="interest rate"
-                        region
-                      >
-                        Loan option
-                      </ManualLink>
-                    </dt>
-                    <dd>
-                      {price(payment.loan.required)} now +{" "}
-                      <span className="projectMonthlyPayment">
-                        {money(payment.loan.terms.monthlyPayment)}/mo
-                      </span>
-                    </dd>
-                  </div>
                   {!connection && (
                     <div>
                       <dt>Build cost</dt>
                       <dd>{price(ready.facility.buildCost)}</dd>
                     </div>
-                  )}
-                  {oil && (
-                    <>
-                      <div>
-                        <dt>Fuel cost</dt>
-                        <dd>
-                          {money(
-                            oil.btuPerWh *
-                              (getFuelPricesPerMBTU(
-                                game.date,
-                                game.seed,
-                                game.location,
-                              ).Oil ?? 0),
-                          )}
-                          /MWh
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Direct emissions</dt>
-                        <dd>
-                          {formatMass(directEmissionsPerMWh(oil), units)}/MWh
-                        </dd>
-                      </div>
-                    </>
                   )}
                   <div className="projectOutput">
                     <dt>Expected output</dt>
@@ -388,6 +375,15 @@ export default function ProjectBuild({
                     ready.
                   </p>
                 )}
+                <p className="manual-help-region projectLoanTerms">
+                  <ManualLink
+                    entry={MANUAL_ENTRY.INTEREST_RATES}
+                    label="interest rate"
+                    region
+                  >
+                    How loan interest works
+                  </ManualLink>
+                </p>
                 {!isStorage(ready.facility) && onUpdateProject && (
                   <div
                     className="projectBuildOptions"

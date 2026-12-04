@@ -124,15 +124,12 @@ for (const theme of ["light", "dark"] as const) {
       surface.getByRole("heading", { name: projectTitle, exact: true }),
     ).toBeVisible();
     await expect(surface.getByText("Connected", { exact: true })).toBeVisible();
-    const loanOption = surface.locator(".projectLoanOption");
-    await expect(loanOption).toContainText("Loan option");
-    await expect(loanOption).toContainText(/now \+ .*\/mo/);
     const loanButton = surface.getByRole("button", {
       name: "Loan",
       exact: true,
     });
     await expect(loanButton).toHaveAccessibleDescription(
-      /\d+\.\d+%\/yr · \d+ yr/,
+      /\d+\.\d+%\/yr · \d+ yr.*now \+ .*\/mo/,
     );
     const target = await selectTerritoryMapTile(
       page,
