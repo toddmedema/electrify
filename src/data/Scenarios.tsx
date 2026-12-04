@@ -95,10 +95,19 @@ function projectTarget(technology: string) {
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");
 
-const generatorCapstoneSucceeded = (state: AppStateType) => {
-  // Mission 2 starts with ID 1. Purchases go to the top and players can reorder.
-  const playerBuiltGeneratorTypes = state.game.facilities
-    .filter((facility) => facility.id > 1)
+function isChapterPurchase(
+  game: GameType,
+  facility: GameType["facilities"][number],
+): boolean {
+  return (
+    facility.startingAssetId === undefined &&
+    facility.id >= (game.tutorialChapterFirstFacilityId ?? 1)
+  );
+}
+
+const generatorCapstoneSucceeded = ({ game }: AppStateType) => {
+  const playerBuiltGeneratorTypes = game.facilities
+    .filter((facility) => isChapterPurchase(game, facility))
     .flatMap((facility) => ("fuel" in facility ? [facility.name] : []));
   return new Set(playerBuiltGeneratorTypes).size >= 2;
 };
@@ -363,8 +372,12 @@ export const SCENARIOS: ScenarioType[] = [
             <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a site, then choose Cash or Loan." />
           ),
         },
-        advanceOn: (s) =>
-          s.game.facilities.some(({ name }) => name === "Natural Gas Peaker"),
+        advanceOn: ({ game }) =>
+          game.facilities.some(
+            (facility) =>
+              facility.name === "Natural Gas Peaker" &&
+              isChapterPurchase(game, facility),
+          ),
         action: "Build a gas peaker",
         content: (
           <TutorialPrompt text="Choose Natural Gas Peaker in Build. Pick a connected site, then choose Cash or Loan." />
@@ -376,8 +389,10 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: ({ game }) =>
           game.speed === "SLOW" &&
           game.facilities.some(
-            ({ name, minuteCreated }) =>
-              name === "Natural Gas Peaker" && game.date.minute > minuteCreated,
+            (facility) =>
+              facility.name === "Natural Gas Peaker" &&
+              isChapterPurchase(game, facility) &&
+              game.date.minute > facility.minuteCreated,
           ),
         action: "Select 1× to watch construction advance",
         content: (

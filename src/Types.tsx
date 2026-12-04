@@ -1775,6 +1775,8 @@ export interface GameType {
   tutorialStep: number;
   /** This walkthrough belongs to the resumable tutorial campaign. */
   tutorialCampaign?: true;
+  /** Earliest purchase ID earned in the current chapter of a carried grid. */
+  tutorialChapterFirstFacilityId?: number;
   tutorialIntertieStress?: {
     active: boolean;
     startsMinute: number;

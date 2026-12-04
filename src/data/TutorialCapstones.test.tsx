@@ -16,6 +16,7 @@ import gameReducer, {
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
+import { nextFacilityId } from "../helpers/FacilityIds";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
 import { acceptPowerAgreement } from "../reducers/GameActions";
@@ -183,6 +184,44 @@ describe("authored tutorial capstones", () => {
       }
     },
   );
+
+  it("counts only Chapter 2 purchases on a carried grid", () => {
+    const electricity = createGame({
+      scenarioId: 0,
+      initialBuild: {
+        name: "Natural Gas Peaker",
+        peakW: 20e6,
+        financed: true,
+      },
+    });
+    let generators = gameReducer(
+      electricity,
+      delta({
+        scenarioId: 1,
+        tutorialCampaign: true,
+        tutorialChapterFirstFacilityId: nextFacilityId(electricity),
+      }),
+    );
+    const hasNewPeaker = tutorial(1).tutorialSteps!.find(
+      ({ advanceOn }) => advanceOn,
+    )!.advanceOn!;
+    const objective = capstone(1);
+    expect(generators.facilities).toHaveLength(3);
+    expect(hasNewPeaker(appState(generators))).toBe(false);
+    expect(objective.success(appState(generators))).toBe(false);
+
+    for (const name of ["Natural Gas Peaker", "Solar"]) {
+      const facility = GENERATORS(generators, 20e6, [20], [500]).find(
+        (generator) => generator.available && generator.name === name,
+      )!;
+      generators = gameReducer(
+        generators,
+        buildFacility({ facility, financed: true }),
+      );
+      expect(hasNewPeaker(appState(generators))).toBe(true);
+      expect(objective.success(appState(generators))).toBe(name === "Solar");
+    }
+  });
 
   it("does not count repeated purchases of one type toward Mission 2", () => {
     let game = createGame({

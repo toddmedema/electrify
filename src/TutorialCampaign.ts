@@ -1,4 +1,5 @@
 import { getNextTutorial, getScenario, TUTORIALS } from "./data/Scenarios";
+import { nextFacilityId } from "./helpers/FacilityIds";
 import { encodeSave } from "./SaveEncoding";
 import { parseSave, serializeSave } from "./SaveGame";
 import {
@@ -92,6 +93,8 @@ export function decodeTutorialCampaign(raw: StoredTutorialCampaign) {
     !opening ||
     current.game.scenarioId !== opening.game.scenarioId ||
     current.game.seed !== opening.game.seed ||
+    current.game.tutorialChapterFirstFacilityId !==
+      opening.game.tutorialChapterFirstFacilityId ||
     (raw.teachingGrid !== undefined &&
       (!teachingGrid || !onTeachingGrid(teachingGrid.game.scenarioId)))
   )
@@ -294,7 +297,13 @@ export function continueTutorialCampaign(
       dispatch(uiDelta({ tutorialReview: undefined }));
       dispatch(dialogClose());
       dispatch(navigate("FACILITIES"));
-      dispatch(delta({ scenarioId: nextScenarioId, tutorialStep: 0 }));
+      dispatch(
+        delta({
+          scenarioId: nextScenarioId,
+          tutorialStep: 0,
+          tutorialChapterFirstFacilityId: nextFacilityId(game),
+        }),
+      );
       session.opening = serializeSave(getStore().getState().game);
       scheduleCheckpoint(session);
       return;
@@ -386,6 +395,7 @@ export function practiceTutorialGrid(dispatch: AppDispatch): void {
       game: {
         ...grid.game,
         tutorialCampaign: undefined,
+        tutorialChapterFirstFacilityId: undefined,
         tutorialStep: TUTORIAL_PRACTICE_STEP,
       },
     });

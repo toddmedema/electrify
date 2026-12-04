@@ -817,6 +817,14 @@ export function parseSave(
       game.tutorialStep! > scenario.tutorialSteps.length)
   )
     return null;
+  const firstChapterFacility = game.tutorialChapterFirstFacilityId;
+  if (
+    firstChapterFacility !== undefined &&
+    (game.tutorialCampaign !== true ||
+      !Number.isSafeInteger(firstChapterFacility) ||
+      firstChapterFacility < 1)
+  )
+    return null;
   if (!validSavedCustomScenario(game.customScenario)) return null;
   // The opening month is part of the scenario contract, not an editable extension of its term.
   if (
