@@ -1398,14 +1398,12 @@ export default class Insights extends React.Component<Props, State> {
             <TableBody>
               {[
                 {
-                  label: `${MONTH_NAMES[game.date.monthNumber - 1].slice(0, 3)} forecast`,
+                  label: `${MONTH_NAMES[game.date.monthNumber - 1]?.slice(0, 3) ?? "Current"} forecast`,
                   month: currentForecast,
                   format: formatForecastMoney,
                 },
                 {
-                  label: closedMonth
-                    ? `${MONTH_NAMES[closedMonth.month - 1].slice(0, 3)} closed`
-                    : "Last closed",
+                  label: `${(closedMonth && MONTH_NAMES[closedMonth.month - 1]?.slice(0, 3)) || "Last"} closed`,
                   month: closedMonth,
                   format: formatMoneyConcise,
                 },
