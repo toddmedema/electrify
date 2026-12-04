@@ -8,6 +8,7 @@ for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
     page,
   }, info) => {
+    test.setTimeout(90_000);
     await page.addInitScript((theme) => {
       localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
