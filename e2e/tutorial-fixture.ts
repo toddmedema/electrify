@@ -214,7 +214,7 @@ export async function buildTutorialProject(
     ).toContainText(/%\/yr · \d+ yr/);
     await expect(
       comparison.getByRole("rowheader", { name: "Monthly payment" }),
-    ).toBeVisible();
+    ).toBeInViewport({ ratio: 0.95 });
     expect(
       await picker.evaluate((panel) => ({
         panel: panel.scrollTop,

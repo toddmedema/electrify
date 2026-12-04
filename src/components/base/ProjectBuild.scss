@@ -103,23 +103,25 @@
     // Keep a map target within reach while choosing a site. Once payments appear,
     // reserve space for both the actions and a scrollable quote.
     --project-panel-min: 88px;
+    --project-panel-share: 55%;
     --project-map-clearance: 176px;
     &:has(.projectSitePrompt[data-storage], .projectSiteEstimate) {
       --project-panel-min: 112px;
     }
     &:has(.projectCandidateActions) {
-      --project-panel-min: 200px;
+      --project-panel-min: 252px;
+      --project-panel-share: 68%;
       --project-map-clearance: 8px;
     }
     &:has(.projectQuoteTradeoff) {
-      --project-panel-min: 232px;
+      --project-panel-min: 280px;
     }
     max-height: clamp(
       min(
         var(--project-panel-min),
         calc(100% - var(--game-dock-clearance, 80px) - 8px)
       ),
-      55%,
+      var(--project-panel-share),
       calc(
         100% - var(--game-dock-clearance, 80px) - var(--project-map-clearance)
       )

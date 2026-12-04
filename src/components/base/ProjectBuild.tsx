@@ -457,10 +457,11 @@ export default function ProjectBuild({
               )}
               <Button
                 variant="contained"
+                aria-label={`Connect & build · ${price(combinedPayment.required)}`}
                 disabled={!!progress || combinedPayment.remaining < 0}
                 onClick={() => void confirm(combinedMethod === "loan")}
               >
-                Connect &amp; build · {price(combinedPayment.required)}
+                Connect &amp; build
               </Button>
             </div>
           )}

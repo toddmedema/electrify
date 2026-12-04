@@ -234,6 +234,28 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveCount(0);
     const review = projectReview(before, connectionQuote, true);
     const loan = surface.getByRole("radio", { name: "Loan", exact: true });
+    if (page.viewportSize()!.width === 360) {
+      await expect
+        .poll(async () => {
+          const [methods, action] = await Promise.all([
+            surface
+              .getByRole("radiogroup", { name: "Project payment" })
+              .boundingBox(),
+            confirm.boundingBox(),
+          ]);
+          return Boolean(
+            methods &&
+            action &&
+            Math.abs(methods.y - action.y) < 2 &&
+            methods.height >= 44 &&
+            action.height >= 44,
+          );
+        })
+        .toBe(true);
+      await expect(
+        comparison.getByRole("rowheader", { name: "Due now" }),
+      ).toBeInViewport({ ratio: 0.95 });
+    }
     await expect(loan).toBeInViewport();
     await loan.check();
     await expect(confirm).toHaveAccessibleName(
