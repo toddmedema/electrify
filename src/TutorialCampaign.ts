@@ -185,10 +185,7 @@ function monitorCampaign(session: CampaignSession): void {
   if (active) stopSaving(active);
   active = session;
   session.unregisterTransitionCheckpoint = registerTutorialTransitionCheckpoint(
-    {
-      flush: () => flushCheckpoint(session),
-      abandon: () => stopSaving(session),
-    },
+    () => flushCheckpoint(session),
   );
   let previous = getStore().getState().game;
   session.unsubscribe = getStore().subscribe(() => {

@@ -38,7 +38,10 @@ import type {
   SaveGameType,
 } from "./Types";
 import { parseSave, serializeSave } from "./SaveGame";
-import { openTutorialCampaign } from "./TutorialCampaign";
+import {
+  isActiveTutorialCampaign,
+  openTutorialCampaign,
+} from "./TutorialCampaign";
 import {
   currentRunSaveEffects,
   subscribeCloudSaveRequests,
@@ -607,11 +610,12 @@ async function eventually(predicate: () => boolean) {
   expect(predicate()).toBe(true);
 }
 
-test("opening a regular save waits for the latest tutorial checkpoint and reports write failure", async () => {
+async function openTutorialForTransition() {
   const repository = require("./SaveRepository").mockRepository;
   const tutorial = createGame({ scenarioId: 0 });
   await quitSavedGame();
   repository.readTutorialCampaign.mockResolvedValueOnce(undefined);
+  repository.writeTutorialCampaign.mockReset();
   await openTutorialCampaign(store.dispatch, tutorial.scenarioId);
   store.dispatch(
     delta({
@@ -626,6 +630,23 @@ test("opening a regular save waits for the latest tutorial checkpoint and report
     record: record(),
     lease: { saveId: "A", writerToken: "after-tutorial", revision: 1 },
   });
+  return repository;
+}
+
+async function closeTutorialTransitionTest() {
+  store.dispatch(quit());
+  localStorage.removeItem("electrify-tutorial-campaign");
+  await quitSavedGame();
+}
+
+function confirmLeavingTutorialWithoutSaving() {
+  store.getState().ui.dialog.tertiaryAction?.();
+  expect(store.getState().ui.dialog.title).toBe("Leave without saving?");
+  store.getState().ui.dialog.action?.();
+}
+
+test("opening a regular save waits for the latest tutorial checkpoint and reports write failure", async () => {
+  const repository = await openTutorialForTransition();
   const checkpoint = deferred<number>();
   repository.writeTutorialCampaign
     .mockReturnValueOnce(checkpoint.promise)
@@ -654,9 +675,52 @@ test("opening a regular save waits for the latest tutorial checkpoint and report
     expect(repository.writeTutorialCampaign).toHaveBeenCalledTimes(2);
   } finally {
     checkpoint.resolve(1);
-    store.dispatch(quit());
-    localStorage.removeItem("electrify-tutorial-campaign");
-    await quitSavedGame();
+    await closeTutorialTransitionTest();
+  }
+});
+
+test("a failed destination keeps the campaign active after confirming to leave without saving", async () => {
+  const repository = await openTutorialForTransition();
+  repository.writeTutorialCampaign
+    .mockRejectedValueOnce(new Error("Test database write failed"))
+    .mockResolvedValueOnce(1);
+
+  try {
+    expect(await resumeSavedGame("A")).toBe(false);
+    repository.prepareResume.mockRejectedValueOnce(
+      new SaveRepositoryError("missing", "Test destination was removed"),
+    );
+    confirmLeavingTutorialWithoutSaving();
+    await eventually(
+      () => store.getState().ui.dialog.title === "Could not open this save",
+    );
+
+    expect(isActiveTutorialCampaign()).toBe(true);
+    expect(store.getState().game.tutorialStep).toBe(1);
+    expect(await resumeSavedGame("A")).toBe(true);
+    expect(repository.writeTutorialCampaign).toHaveBeenCalledTimes(2);
+  } finally {
+    await closeTutorialTransitionTest();
+  }
+});
+
+test("a confirmed discard bypasses the checkpoint only for the prepared replacement", async () => {
+  const repository = await openTutorialForTransition();
+  repository.writeTutorialCampaign.mockRejectedValue(
+    new Error("Test database write failed"),
+  );
+
+  try {
+    expect(await resumeSavedGame("A")).toBe(false);
+    confirmLeavingTutorialWithoutSaving();
+    await eventually(
+      () => store.getState().game.scenarioId === game.scenarioId,
+    );
+
+    expect(repository.writeTutorialCampaign).toHaveBeenCalledTimes(1);
+    expect(isActiveTutorialCampaign()).toBe(false);
+  } finally {
+    await closeTutorialTransitionTest();
   }
 });
 

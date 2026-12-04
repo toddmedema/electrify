@@ -317,9 +317,11 @@ async function releaseReservedSave(target: ReservedSave): Promise<void> {
   await repository.release(target.lease).catch(() => undefined);
   await target.writerLock.release();
 }
-interface TutorialTransitionCheckpoint {
-  flush: () => Promise<void>;
-  abandon: () => void;
+type TutorialTransitionCheckpoint = () => Promise<void>;
+
+interface SaveTransitionOptions {
+  retry?: (discardTutorialCheckpoint?: TutorialTransitionCheckpoint) => void;
+  discardTutorialCheckpoint?: TutorialTransitionCheckpoint;
 }
 
 let active: ActiveSaveSession | undefined;
@@ -679,7 +681,7 @@ function saveFailureDialog(
 /** Await the final source snapshot before any bundle replaces the live Redux game. */
 export async function runSaveTransition(
   proceed: () => void,
-  retry?: () => void,
+  { retry, discardTutorialCheckpoint }: SaveTransitionOptions = {},
 ): Promise<boolean> {
   const request = ++transitionRequest;
   preparationRequest++;
@@ -716,25 +718,28 @@ export async function runSaveTransition(
         replacing = false;
       }
     }
-    if (tutorial) {
+    if (tutorial && tutorial !== discardTutorialCheckpoint) {
       try {
-        await tutorial.flush();
+        await tutorial();
       } catch (error) {
         if (request === transitionRequest) {
           const retryTransition =
-            retry ?? (() => void runSaveTransition(proceed));
+            retry ??
+            ((discard?: TutorialTransitionCheckpoint) =>
+              void runSaveTransition(proceed, {
+                discardTutorialCheckpoint: discard,
+              }));
           showSaveFailureDialog({
             message:
               error instanceof Error
                 ? error.message
                 : "Could not save tutorial progress.",
-            retry: retryTransition,
+            retry: () => retryTransition(),
             lossMessage:
               "Changes since your last tutorial checkpoint will be lost.",
-            leaveWithoutSaving: () => {
-              tutorial.abandon();
-              retryTransition();
-            },
+            // A failed destination must leave the campaign registered. The retry
+            // can bypass this writer only after the destination is ready to replace it.
+            leaveWithoutSaving: () => retryTransition(tutorial),
           });
         }
         return false;
@@ -802,7 +807,10 @@ export async function quitSavedGame(options?: {
   });
 }
 
-export async function resumeSavedGame(id: string): Promise<boolean> {
+export async function resumeSavedGame(
+  id: string,
+  discardTutorialCheckpoint?: TutorialTransitionCheckpoint,
+): Promise<boolean> {
   if (active?.id === id) {
     getStore().dispatch(navigate("FACILITIES"));
     return true;
@@ -846,8 +854,9 @@ export async function resumeSavedGame(id: string): Promise<boolean> {
     };
     // Reserve the target first; failed source persistence must leave the source intact.
     currentRequest = transitionRequest + 1;
-    const outcome = await runSaveTransition(proceed, () => {
-      void resumeSavedGame(id);
+    const outcome = await runSaveTransition(proceed, {
+      retry: (discard) => void resumeSavedGame(id, discard),
+      discardTutorialCheckpoint,
     });
     if (!outcome) await releaseReservedSave(target);
     return outcome;
