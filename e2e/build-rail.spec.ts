@@ -238,7 +238,8 @@ test("dragging a facility selects a compatible site and waits for confirmation",
     .click();
   // Arm the observer before confirming. A busy renderer can skip every frame
   // between the start and the end of the short collapse.
-  const measuredExit = await progress.evaluateHandle((element) => {
+  const construction = inspector.locator(".tileFacilityProgress");
+  const measuredExit = await construction.evaluateHandle((element) => {
     const row = element.closest<HTMLElement>(".MuiCollapse-root")!;
     const state = { inert: false, from: 0, to: -1 };
     const observer = new MutationObserver(() => {
@@ -264,7 +265,7 @@ test("dragging a facility selects a compatible site and waits for confirmation",
     .getByRole("dialog", { name: /^Cancel construction of/ })
     .getByRole("button", { name: "Cancel construction", exact: true })
     .click();
-  await expect(inspector.locator(".tileFacilityProgress")).toHaveCount(0);
+  await expect(construction).toHaveCount(0);
   const { inert, from, to } = await measuredExit.jsonValue();
   expect(inert).toBe(true);
   expect(from).toBeGreaterThan(0);
