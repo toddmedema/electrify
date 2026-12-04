@@ -346,10 +346,16 @@ for (const theme of ["dark"] as const) {
       sharing.getByRole("button", { name: "Sign in with Google", exact: true }),
     ).toBeEnabled();
     await checkDialogLayout(page, "Share a frozen copy", info);
+    const close = sharing.getByRole("button", { name: "Close", exact: true });
+    const providers = sharing.getByRole("group", { name: "Sign in" });
+    const providerBounds = (await providers.boundingBox())!;
+    expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(
+      providerBounds.y + providerBounds.height,
+    );
     if (info.project.name === "mobile-390px") {
       await screenshot(page, info, "share-save-mobile-dark.png");
     }
-    await sharing.getByRole("button", { name: "Close", exact: true }).click();
+    await close.click();
     await expect(sharing).toBeHidden();
     expect(
       (await readSaveRecords(page)).map((entry) => entry.metadata.id),

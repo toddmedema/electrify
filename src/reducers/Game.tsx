@@ -88,6 +88,7 @@ import {
   acceptAgreement,
   movedAgreementOrder,
   agreementIntervalMinutes,
+  agreementSaleOffers,
   recordAgreementSettlements,
 } from "../helpers/PowerAgreements";
 import type { IntertieReservation } from "../helpers/Transmission";
@@ -6914,7 +6915,6 @@ function* supplyFacilitiesFinancesPhases(
   const tradingYear = intertieYear(now.minute, state.startingYear);
   let transmissionCapacity = 0;
   let marketImportLimitW = 0;
-  let marketExportLimitW = 0;
   const offers: (IntertieOffer & { emissionsKgco2ePerMWh: number })[] = [];
   for (const line of operatingLines) {
     const rating = transmissionRatingW(line, now);
@@ -6942,11 +6942,6 @@ function* supplyFacilitiesFinancesPhases(
     0,
     importReservations,
   ).importedW.reduce((sum, w) => sum + w, 0);
-  marketExportLimitW = allocateIntertieFlows(
-    offers,
-    0,
-    Infinity,
-  ).exportedW.reduce((sum, w) => sum + w, 0);
   // Off-peak top-ups use inexpensive, already-running local generators. Reserve
   // enough rampable power for the grid, use true surplus first and never buy imports
   // for the household fleet. Electricity only reaches batteries after it is generated.
@@ -7003,16 +6998,57 @@ function* supplyFacilitiesFinancesPhases(
   const peerStorageImportedW = peer?.storageImportedW || 0;
   const localSupplyW =
     supply - charge - peerStorageImportedW - batteryAfter.gridChargeW;
+  const sales = agreementSaleOffers(
+    state,
+    now,
+    entitlementMinute,
+    excludedAgreementId,
+  );
+  const contractedExports = sales.length
+    ? allocateIntertieFlows(
+        sales.map(({ offer }) => offer),
+        0,
+        peer?.importedW
+          ? 0
+          : Math.max(0, localSupplyW - entitlementDeliveredW - now.demandW),
+      ).exportedW
+    : [];
+  const agreementExportedW = contractedExports.reduce((sum, w) => sum + w, 0);
+  if (agreementExportedW > 0) {
+    // Signed deliveries get first use of shared regional demand and access.
+    for (const offer of offers) {
+      let marketUsedW = 0;
+      let accessUsedW = 0;
+      sales.forEach(({ offer: sale }, index) => {
+        if (offer.marketId && sale.marketId === offer.marketId)
+          marketUsedW += contractedExports[index];
+        if (offer.accessId && sale.accessId === offer.accessId)
+          accessUsedW += contractedExports[index];
+      });
+      if (offer.marketExportLimitW !== undefined)
+        offer.marketExportLimitW -= marketUsedW;
+      if (offer.accessExportLimitW !== undefined)
+        offer.accessExportLimitW -= accessUsedW;
+    }
+  }
+  const marketExportLimitW = allocateIntertieFlows(
+    offers,
+    0,
+    Infinity,
+  ).exportedW.reduce((sum, w) => sum + w, 0);
   const clearing = clearTransmissionMarket({
     // Contract/load arithmetic may leave a few ULPs at the served-load boundary.
     localSupplyW: state.utilityExpansion
-      ? supplyAtDemandBoundary(localSupplyW, now.demandW)
+      ? supplyAtDemandBoundary(localSupplyW - agreementExportedW, now.demandW)
       : localSupplyW,
     demandW: now.demandW,
     capacityW: Math.max(0, transmissionCapacity - entitlementDeliveredW),
     importLimitW: marketImportLimitW,
     exportLimitW: marketExportLimitW,
-    buyingRule: (peer?.exportedW || 0) > 0 ? "NONE" : transmission.buyingRule,
+    buyingRule:
+      (peer?.exportedW || 0) > 0 || agreementExportedW > 0
+        ? "NONE"
+        : transmission.buyingRule,
     sellingRule: (peer?.importedW || 0) > 0 ? "NONE" : transmission.sellingRule,
     storageChargeW: Math.max(0, chargeCapacityW() - peerStorageImportedW),
   });
@@ -7049,7 +7085,10 @@ function* supplyFacilitiesFinancesPhases(
     grossLocalSupplyW += additionalExportW;
   }
   const exportedW =
-    clearing.exportedW + additionalExportW + (peer?.exportedW || 0);
+    clearing.exportedW +
+    additionalExportW +
+    (peer?.exportedW || 0) +
+    agreementExportedW;
   chargeStorage(storageImportedW);
   if (
     transmission.buyingRule === "SHORTAGES_AND_STORAGE" ||
@@ -7133,6 +7172,26 @@ function* supplyFacilitiesFinancesPhases(
     importEmissionsWeight += delivered * offer.emissionsKgPerMWh;
     importEmissionsBasisW += delivered;
   }
+  sales.forEach((sale, index) => {
+    const soldW = contractedExports[index];
+    const minutes = agreementIntervalMinutes(
+      agreementStart,
+      agreementEnd,
+      sale.startMinute,
+      sale.endMinute,
+    );
+    const soldMWh = (((soldW * minutes) / 60) * GAME_TO_REAL_YEARS) / 1e6;
+    const payment = soldMWh * sale.offer.pricePerMWh;
+    exportRevenuePerHour += soldW * sale.offer.pricePerMWh;
+    agreementSettlements.push({
+      agreementId: sale.id,
+      availableMWh: soldMWh,
+      usefulMWh: soldMWh,
+      availableValue: payment,
+      usefulValue: payment,
+      payment,
+    });
+  });
   importEmissionsWeight +=
     (peer?.importedW || 0) * (peer?.importEmissionsKgPerMWh || 0);
   importEmissionsBasisW += peer?.importedW || 0;
@@ -7157,6 +7216,8 @@ function* supplyFacilitiesFinancesPhases(
   }
   now.importedW = importedW;
   now.exportedW = exportedW;
+  if (agreementExportedW > 0) now.agreementExportedW = agreementExportedW;
+  else delete now.agreementExportedW;
   now.transmissionCapacityW = transmissionCapacity;
   now.marketPricePerMWh = marketPricePerMWh;
   now.supplyW = supply;

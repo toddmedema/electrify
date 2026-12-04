@@ -264,7 +264,13 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
   ).toEqual(structures.map(({ tile }) => tile.id).sort());
   for (const instance of scene) {
     expect(instance.triangles).toBeGreaterThan(0);
-    expect(instance.max[1]).toBeGreaterThan(instance.min[1]);
+    if (instance.id === "border:ownership") {
+      expect(instance.max[1]).toBe(instance.min[1]);
+      expect(instance.max[0]).toBeGreaterThan(instance.min[0]);
+      expect(instance.max[2]).toBeGreaterThan(instance.min[2]);
+    } else {
+      expect(instance.max[1]).toBeGreaterThan(instance.min[1]);
+    }
     if (!instance.id.startsWith("terrain:")) continue;
     const view = views.find(({ tile }) => tile.id === instance.id.slice(8))!;
     expect(instance.modelKey).toMatch(
@@ -1114,6 +1120,17 @@ for (const theme of ["dark"] as const) {
       exact: true,
     });
     await expectDialogToFit(review);
+    const facts = review.getByRole("region", { name: "Expected impact" });
+    await expect(facts).toHaveCSS("padding-top", "0px");
+    await expect(facts).toHaveCSS("border-bottom-width", "0px");
+    await expect(
+      facts.locator(".decisionImpactFact").filter({ hasText: "Supply margin" }),
+    ).toHaveCSS("padding-bottom", "8px");
+    await expect(
+      review.locator(".acquisitionDisclosure").filter({
+        hasText: "Plants & trade",
+      }),
+    ).toHaveCSS("border-top-width", "1px");
     await expect(
       review.getByRole("region", { name: "Operating plants" }),
     ).toBeVisible();
