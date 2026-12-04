@@ -69,26 +69,35 @@ export async function readTutorialSupplyChart(page: Page) {
   ).toBeVisible();
 }
 
-export async function reachableTutorialTile(page: Page, tiles: Locator) {
-  const reachableSite = () =>
+async function reachableTutorialSite(tiles: Locator) {
+  const findReachable = () =>
     tiles.evaluateAll((elements) => {
-      const reachable = elements.filter((node) => {
-        const box = node.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        );
-        return node.contains(hit);
+      const reachable = elements.flatMap((node) => {
+        const bounds = node.getBoundingClientRect();
+        const x = Math.round(bounds.left + bounds.width / 2);
+        const y = Math.round(bounds.top + bounds.height / 2);
+        const id = node.getAttribute("data-map-target");
+        return id && node.contains(document.elementFromPoint(x, y))
+          ? [{ id, x, y, terrain: node.getAttribute("data-terrain") }]
+          : [];
       });
-      const preferred = reachable.find(
-        (node) => node.getAttribute("data-terrain") === "plains",
+      return (
+        reachable.find(({ terrain }) => terrain === "plains") ?? reachable[0]
       );
-      return (preferred ?? reachable[0])?.getAttribute("data-map-target") ?? "";
     });
-  await expect.poll(reachableSite).not.toBe("");
-  return tutorialMap(page).locator(
-    `[data-map-target="${await reachableSite()}"]`,
-  );
+  let site: Awaited<ReturnType<typeof findReachable>>;
+  await expect
+    .poll(async () => {
+      site = await findReachable();
+      return site;
+    })
+    .toBeDefined();
+  return site!;
+}
+
+export async function reachableTutorialTile(page: Page, tiles: Locator) {
+  const { id } = await reachableTutorialSite(tiles);
+  return tutorialMap(page).locator(`[data-map-target="${id}"]`);
 }
 
 export async function buildTutorialProject(
@@ -142,8 +151,12 @@ export async function buildTutorialProject(
       picker.getByText(/^Choose a highlighted site\./),
     ).toBeInViewport({ ratio: 1 });
   }
-  if (touch) await (await reachableTutorialTile(page, sites)).tap();
-  else {
+  if (touch) {
+    // The site may sit partly behind the quote. Tap the point that actually hit
+    // the hex so Playwright does not scroll its full bounding box under the quote.
+    const { x, y } = await reachableTutorialSite(sites);
+    await page.touchscreen.tap(x, y);
+  } else {
     // The project dialog takes focus when it opens. Let it finish before a
     // keyboard user moves focus to a site and presses Enter.
     await expect(
