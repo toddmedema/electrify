@@ -45,6 +45,7 @@ describe.each([106, 107, 113])(
       });
       [off, efficiency, solar, both, late].forEach((result) => {
         expect(result.violations).toEqual([]);
+        expect(result.outcome).not.toBe("bankrupt");
         expect(result.months).toHaveLength(MONTHS);
       });
       // First effective month comparisons share identical customer assumptions and horizon.

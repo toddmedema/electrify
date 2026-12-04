@@ -327,7 +327,9 @@ export type StoryActionTargetType =
       card: "FACILITIES";
       view?: "FLEET" | "BUILD_GENERATORS";
       fuel?: FuelNameType;
+      facilityId?: never;
     }
+  | { card: "FACILITIES"; facilityId: number; view?: never; fuel?: never }
   | {
       card: "INSIGHTS";
       eventKey?: string;
@@ -854,20 +856,25 @@ export interface TutorialStepType {
   // isn't repeated when stepping backwards, since nothing would undo it - navigation
   // belongs in `card`, which works in both directions
   onNext?: () => Action;
+  /** Hold a completed live demonstration at its result for the next step. */
+  pauseOnAdvance?: boolean;
   // Name an explicit transition when continuing starts a fresh challenge.
   nextLabel?: string;
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
   // outline, while a capstone deliberately leaves the player to find the answer themselves.
   target?: string;
-  // The one thing to do right now, as a short imperative ("Select slow speed to start time"). Every step
-  // has one, explanations included - there it names what to look at and says to tap Next - so
-  // the objective always opens on a deed instead of a paragraph to read
+  // Reopen the map inspection for this starting asset when reviewing the step.
+  reviewFacilityAssetId?: string;
+  // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
-    | "STORAGE_ORDER_PREPARE"
+    | "OPEN_BUILD"
+    | "GENERATOR_POWER"
+    | "FORECASTING_BUILD"
+    | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
     | "INTERTIE_STRESS_INSPECT"
     | "INTERTIE_STRESS_SUPPLY";
@@ -1061,6 +1068,8 @@ export interface ScenarioType {
   recommendationOrder?: number;
   ownership: "Investor" | "Public";
   tutorialSteps?: TutorialStepType[];
+  /** Keep the authored order after variable generators receive dispatch priority. */
+  authoredStartingDispatch?: boolean;
   /** Explicit scenario override. Tutorials default off; ordinary games use location availability. */
   intertiesEnabled?: boolean;
   /** Pre-existing, debt-free operational connections using this scenario's access allocation. */
@@ -2035,6 +2044,7 @@ export interface CoopSelectionType {
 export interface MapFocusTarget {
   tileId?: TerritoryTileId;
   facilityIds?: number[];
+  inspectFacilityId?: number;
 }
 
 export interface UIType {
@@ -2052,7 +2062,16 @@ export interface UIType {
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;
   evidenceRunId?: number;
+  forecastingOpeningViewed?: number;
+  // Keep the same soundtrack session while a completed game hands off to the next one.
+  musicContinuation?: { runId: number; pending: boolean };
   manualHelpEntry?: string;
+  // Revisiting an instruction never rewinds the live tutorial or the simulation.
+  tutorialReview?: {
+    step: number;
+    returnCard: CardNameType;
+    returnSpeed: SpeedType;
+  };
   dialog: DialogType;
   snackbar: SnackbarType;
   // True only while the player is physically reordering the fleet. Expensive sibling panes can

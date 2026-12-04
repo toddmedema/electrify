@@ -1229,7 +1229,9 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
-  await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
+  await expect(hud.locator(".tutorialHudAction")).toHaveText(
+    "Read Current output",
+  );
   await expect(page.locator("html")).toHaveAttribute(
     "data-mock-input-context",
     "Menu",
@@ -1240,6 +1242,11 @@ test("controller advances the first tutorial through inspection, chart and clock
     "data-mock-input-context",
     "Gameplay",
   );
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
   await input(page, "nextPane");
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
     "Select the supply and demand chart",
@@ -1248,9 +1255,12 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "nextChart");
   await expect(chart).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText(
-    "Watch how the grid changes as the city wakes up.",
-  );
+  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud).toContainText("Start the clock");
   await select(page, page.getByRole("button", { name: "pause", exact: true }));
   await input(page, "right");
   await expect(
@@ -1842,7 +1852,7 @@ test("TV maximum tutorial keeps instruction and explanation on separate readable
       body = textBounds(prompt);
     const style = getComputedStyle(prompt);
     return {
-      gap: body.top - title.bottom,
+      gap: title.top - body.bottom,
       lineRatio: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
     };
   });
@@ -1973,22 +1983,34 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
   // runner that was only slightly slow. Keep every step's own deadline and give the whole walk
   // room to finish.
   test.setTimeout(180_000);
-  for (const theme of [
-    testInfo.project.use.colorScheme === "dark" ? "dark" : "light",
-  ] as const) {
+  // Exercise the complete D-pad route once at each scale. At the other TV
+  // sizes and palettes, put focus on the same controls before exercising them.
+  const fullJourney =
+    testInfo.project.name === (maximum ? "tv-1080-light" : "tv-2160-dark");
+  const theme = testInfo.project.use.colorScheme === "dark" ? "dark" : "light";
+  const focusControl = async (control: Locator) => {
+    if (fullJourney) {
+      await select(page, control);
+    } else {
+      await expect(control).toBeVisible();
+      await expect(control).toBeEnabled();
+      await control.focus();
+      await expect(control).toBeFocused();
+    }
+  };
+  const step = fullJourney ? "Full TV controller route" : "TV layout and focus";
+  await test.step(step, async () => {
     await setupTv(page, maximum, theme);
-    await select(page, page.getByRole("button", { name: "Play", exact: true }));
+    await focusControl(page.getByRole("button", { name: "Play", exact: true }));
     await input(page, "confirm");
-    await select(
-      page,
+    await focusControl(
       page.getByRole("button", {
         name: "View Carbon Fee details",
         exact: true,
       }),
     );
     await input(page, "confirm");
-    await select(
-      page,
+    await focusControl(
       page.getByRole("button", { name: "Start game", exact: true }),
     );
     await input(page, "confirm");
@@ -2108,51 +2130,45 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       name: "Compare Solar",
       exact: true,
     });
-    await select(page, compareSolar);
+    await focusControl(compareSolar);
     await input(page, "confirm");
     const comparison = build.getByRole("region", {
       name: "Generator comparison",
     });
     await expect(comparison).toContainText("Solar");
-    await select(
-      page,
+    await focusControl(
       comparison.getByRole("button", { name: "Clear", exact: true }),
     );
     await capture("comparison");
-    await select(
-      page,
-      build.getByRole("button", {
-        name: "Select site for Solar",
-        exact: true,
-      }),
-    );
     const reviewSolar = build.getByRole("button", {
       name: "Select site for Solar",
       exact: true,
     });
-    await input(page, "nextPane");
-    await expect(build).toHaveCount(0);
-    await expect(page.locator(".gameMapStage")).toBeVisible();
-    await input(page, "previousPane");
-    await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
-    await input(page, "build");
-    await expect(build).toBeVisible();
     const menu = page.getByRole("button", { name: "menu", exact: true });
-    await menu.focus();
-    await expect(menu).toBeFocused();
-    await input(page, "confirm");
-    await select(
-      page,
-      page.getByRole("menuitem", { name: "Settings", exact: true }),
-    );
-    await input(page, "confirm");
-    await expect(page.locator(".gameWorkspace")).toHaveCount(0);
-    await expect(page.locator(".base_main")).toHaveCount(1);
-    await input(page, "back");
-    await expect(page.locator(".gameMapStage")).toBeVisible();
-    await input(page, "build");
-    await expect(build).toBeVisible();
-    await select(page, reviewSolar);
+    if (fullJourney) {
+      await focusControl(reviewSolar);
+      await input(page, "nextPane");
+      await expect(build).toHaveCount(0);
+      await expect(page.locator(".gameMapStage")).toBeVisible();
+      await input(page, "previousPane");
+      await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
+      await input(page, "build");
+      await expect(build).toBeVisible();
+      await menu.focus();
+      await expect(menu).toBeFocused();
+      await input(page, "confirm");
+      await focusControl(
+        page.getByRole("menuitem", { name: "Settings", exact: true }),
+      );
+      await input(page, "confirm");
+      await expect(page.locator(".gameWorkspace")).toHaveCount(0);
+      await expect(page.locator(".base_main")).toHaveCount(1);
+      await input(page, "back");
+      await expect(page.locator(".gameMapStage")).toBeVisible();
+      await input(page, "build");
+      await expect(build).toBeVisible();
+    }
+    await focusControl(reviewSolar);
     await input(page, "confirm");
     const purchase = page.getByRole("dialog");
     await expect(
@@ -2167,8 +2183,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(purchase).toHaveCount(0);
     if ((await build.count()) > 0) await input(page, "back");
     await expect(build).toHaveCount(0);
-    await select(
-      page,
+    await focusControl(
       page.getByRole("button", { name: "Insights", exact: true }),
     );
     await input(page, "confirm");
@@ -2223,6 +2238,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     const chart = page
       .locator('.accessibleChart > [role="img"][tabindex="0"]:visible')
       .first();
+    // Keep a scroll-sensitive target on the real D-pad path in every layout.
     await select(page, chart);
     await expect(chart).toBeFocused();
     const legendClearance = await chart.evaluate((element) => {
@@ -2286,21 +2302,19 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
       name: "Programs",
       exact: true,
     });
-    await select(page, programs);
+    await focusControl(programs);
     await input(page, "confirm");
     const rate = page.getByRole("slider", { name: /rate|price/i }).first();
-    await select(page, rate);
+    await focusControl(rate);
     await capture("pricing");
     await input(page, "back");
-    await select(
-      page,
+    await focusControl(
       page.getByRole("button", { name: "Events", exact: true }),
     );
     await input(page, "confirm");
     await capture("events");
     await input(page, "back");
-    await select(
-      page,
+    await focusControl(
       page.getByRole("button", { name: "All controls", exact: true }),
     );
     await input(page, "confirm");
@@ -2312,22 +2326,24 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
         .getByRole("dialog", { name: "Controller controls" })
         .getByRole("img", { name: "A", exact: true }),
     );
-    await page.evaluate(
-      (glyphs) =>
-        window.dispatchEvent(
-          new CustomEvent("mockSteamInput", {
-            detail: {
-              connected: true,
-              actions: [],
-              glyphs: { ...glyphs, confirm: { label: "Remapped select" } },
-            },
-          }),
-        ),
-      glyphs,
-    );
-    await expect(
-      page.getByRole("dialog", { name: "Controller controls" }),
-    ).toContainText("Remapped select");
+    if (fullJourney) {
+      await page.evaluate(
+        (glyphs) =>
+          window.dispatchEvent(
+            new CustomEvent("mockSteamInput", {
+              detail: {
+                connected: true,
+                actions: [],
+                glyphs: { ...glyphs, confirm: { label: "Remapped select" } },
+              },
+            }),
+          ),
+        glyphs,
+      );
+      await expect(
+        page.getByRole("dialog", { name: "Controller controls" }),
+      ).toContainText("Remapped select");
+    }
     await capture("controls");
     await input(page, "back");
     await expect(
@@ -2349,13 +2365,12 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await menu.focus();
     await expect(menu).toBeFocused();
     await input(page, "confirm");
-    await select(
-      page,
+    await focusControl(
       page.getByRole("menuitem", { name: "Settings", exact: true }),
     );
     await input(page, "confirm");
     const sound = page.getByRole("switch", { name: "Sound", exact: true });
-    await select(page, sound);
+    await focusControl(sound);
     const settingsHints = page.getByRole("complementary", {
       name: "Controller controls",
     });
@@ -2364,30 +2379,35 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     ).toBeVisible();
     await expect(settingsHints).not.toContainText("Edit text");
     await capture("settings");
-    await expect(sound).not.toBeChecked();
-    await input(page, "confirm");
-    await expect(sound).toBeChecked();
-    await expect(page.locator("html")).not.toHaveAttribute(
-      "data-mock-text-input",
-    );
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-mock-input-context",
-      "Menu",
-    );
-    await input(page, "confirm");
-    await expect(sound).not.toBeChecked();
+    if (fullJourney) {
+      await expect(sound).not.toBeChecked();
+      await input(page, "confirm");
+      await expect(sound).toBeChecked();
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-mock-text-input",
+      );
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-mock-input-context",
+        "Menu",
+      );
+      await input(page, "confirm");
+      await expect(sound).not.toBeChecked();
+    }
     await input(page, "back");
     // The exiting Settings screen owns input until the transition is finished.
     await expect(page.locator("#gameCard")).toHaveCount(0);
-    const manual = page.getByRole("menuitem", { name: "Manual", exact: true });
+    const manual = page.getByRole("menuitem", {
+      name: "Manual",
+      exact: true,
+    });
     // Back leaves map geography before opening the game menu.
     for (let step = 0; step < 2 && !(await manual.isVisible()); step++) {
       await input(page, "back");
     }
-    await select(page, manual);
+    await focusControl(manual);
     await input(page, "confirm");
     const search = page.getByRole("textbox", { name: "Search the manual" });
-    await select(page, search);
+    await focusControl(search);
     await input(page, "confirm");
     await expect(page.locator("html")).toHaveAttribute(
       "data-mock-text-input",
@@ -2404,7 +2424,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(search).toHaveValue("électricité");
     await expect(search).toBeFocused();
     await capture("text-entry-return");
-  }
+  });
 }
 
 test("TV first launch shares one focus selection with keyboard and controller", async ({

@@ -314,6 +314,8 @@ export function projectReview(
     : construction.key;
   return {
     terms: construction.terms,
+    interestRate: construction.interestRate,
+    loanMonths: construction.loanMonths,
     required,
     remaining: availableCash - required,
     availableCash,

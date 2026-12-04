@@ -726,6 +726,20 @@ for (const count of [2, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
+      // Both phone widths still exercise four live seats and a real purchase.
+      // The complete clock and leave/checkpoint path runs at these widths with two seats.
+      if (count === 4 && info.project.use.isMobile) {
+        await Promise.all(
+          campaign.players.map((page) =>
+            expect(
+              territorialMap(page).locator("canvas.territory3DCanvas"),
+            ).toHaveAttribute("data-renderer", "ready"),
+          ),
+        );
+        await expect(clock(buyer)).toBeVisible();
+        expect(campaign.errors).toEqual([]);
+        return;
+      }
       for (const page of guests) await selectSpeed(page, "slow speed");
       await selectSpeed(host, "ultra speed");
       await expect(clock(host)).toHaveAccessibleDescription(
@@ -1333,14 +1347,13 @@ test(
   "12x multiplayer speed controls respond while video chat is encoding",
   { tag: "@mobile" },
   async ({ newIsolatedContext }, info) => {
-    const { players: pages, errors } = await startCustom(
-      newIsolatedContext,
-      2,
-      !!info.project.use.isMobile,
-    );
+    const mobile = !!info.project.use.isMobile;
+    const { players: pages, errors } =
+      await test.step("Start two-player match", () =>
+        startCustom(newIsolatedContext, 2, mobile));
     const host = pages[0];
     const cdp = await host.context().newCDPSession(host);
-    await host.evaluate(async () => {
+    const startVideo = async () => {
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 360;
@@ -1411,7 +1424,7 @@ test(
           video.remove();
         },
       };
-    });
+    };
     const responses: { input: string; ms: number }[] = [];
     const frames = () =>
       host.evaluate(() =>
@@ -1424,60 +1437,89 @@ test(
       input: string,
       act: () => Promise<void>,
     ) => {
-      await settleSharedClock(pages);
-      const started = performance.now();
-      await act();
-      // Both players must see the selection promptly, even if the clock's
-      // safety hold briefly overrides the effective speed.
-      const selection = new RegExp(
-        `${company}(?: \\(you\\))? selected ${label}`,
-      );
-      await Promise.all(
-        pages.map((peer) =>
-          expect(clock(peer)).toHaveAccessibleDescription(selection, {
-            timeout: 3000,
-          }),
-        ),
-      );
-      responses.push({ input, ms: performance.now() - started });
-      await settleSharedClock(pages);
-      await Promise.all(
-        pages.map((peer) =>
-          expect(clock(peer)).toHaveAttribute(
-            "data-active-speed",
-            activeSpeed,
-            {
+      await test.step(`${company} selects ${label} with ${input}`, async () => {
+        await settleSharedClock(pages);
+        const started = performance.now();
+        await act();
+        // Both players must see the selection promptly, even if the clock's
+        // safety hold briefly overrides the effective speed.
+        const selection = new RegExp(
+          `${company}(?: \\(you\\))? selected ${label}`,
+        );
+        await Promise.all(
+          pages.map((peer) =>
+            expect(clock(peer)).toHaveAccessibleDescription(selection, {
               timeout: 3000,
-            },
+            }),
           ),
-        ),
-      );
+        );
+        responses.push({ input, ms: performance.now() - started });
+        await settleSharedClock(pages);
+        await Promise.all(
+          pages.map((peer) =>
+            expect(clock(peer)).toHaveAttribute(
+              "data-active-speed",
+              activeSpeed,
+              {
+                timeout: 3000,
+              },
+            ),
+          ),
+        );
+      });
     };
     try {
-      await expect.poll(frames).toBeGreaterThan(10);
-      // Exercise input under CPU contention after the video call is established.
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-      for (const page of pages) await selectSpeed(page, "slow speed");
-      for (const page of pages)
-        await clock(page)
-          .getByRole("button", { name: "fast speed", exact: true })
-          .click();
-      await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
-      await expect
-        .poll(
-          () =>
-            pages[1].evaluate(
-              () =>
-                (window as MultiplayerWindow).observedRoomView?.game?.date
-                  .monthsElapsed,
-            ),
-          {
-            timeout: 60000,
-          },
-        )
-        .toBeGreaterThanOrEqual(12);
+      await test.step("Start video and wait for encoded frames", async () => {
+        await host.evaluate(startVideo);
+        await expect.poll(frames).toBeGreaterThan(10);
+      });
+      await test.step("Reach month 12 under video load", async () => {
+        // Exercise input under CPU contention after the video call is established.
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+        for (const page of pages) await selectSpeed(page, "slow speed");
+        for (const page of pages)
+          await clock(page)
+            .getByRole("button", { name: "fast speed", exact: true })
+            .click();
+        await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
+        await expect
+          .poll(
+            () =>
+              pages[1].evaluate(
+                () =>
+                  (window as MultiplayerWindow).observedRoomView?.game?.date
+                    .monthsElapsed,
+              ),
+            {
+              timeout: 60000,
+            },
+          )
+          .toBeGreaterThanOrEqual(12);
+      });
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
+        if (mobile) {
+          // A touch player must still be able to pause, slow down and return to
+          // fast speed under video load before the other player takes a turn.
+          for (const [button, label, speed] of [
+            ["pause", "Paused", "PAUSED"],
+            ["normal speed", "3×", "NORMAL"],
+            ["fast speed", "12×", "FAST"],
+          ]) {
+            await changeSpeed(
+              companies[index],
+              label,
+              speed,
+              `tap ${button}`,
+              () =>
+                clock(page)
+                  .getByRole("button", { name: button, exact: true })
+                  .tap({ timeout: 3000 }),
+            );
+          }
+          continue;
+        }
+
         for (const [key, label, speed] of [
           ["1", "1×", "SLOW"],
           ["3", "12×", "FAST"],
@@ -1505,7 +1547,7 @@ test(
       });
     } finally {
       await host.evaluate(() =>
-        (window as MultiplayerWindow).videoWorkload!.stop(),
+        (window as MultiplayerWindow).videoWorkload?.stop(),
       );
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       await cdp.detach();

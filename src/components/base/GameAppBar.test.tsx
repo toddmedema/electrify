@@ -76,6 +76,22 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
+  it("labels the calendar progress with the simulated year", () => {
+    const game = createGame({ scenarioId: 101 });
+    renderAppBar({
+      game: {
+        ...game,
+        inGame: true,
+        date: { ...game.date, percentOfYear: 0.45 },
+      },
+    });
+    const progress = screen.getByRole("progressbar", {
+      name: `Year ${game.date.year} elapsed`,
+    });
+    expect(progress).toHaveTextContent("Year elapsed");
+    expect(progress).toHaveAttribute("aria-valuenow", "45");
+  });
+
   it.each<{ seat: string; selectedSpeed: SpeedType; selectedLabel: string }>([
     { seat: "local-p1", selectedSpeed: "FAST", selectedLabel: "fast speed" },
     {

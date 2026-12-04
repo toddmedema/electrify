@@ -1,10 +1,13 @@
 import AppIcon from "./AppIcon";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { HandTapIcon } from "@phosphor-icons/react/dist/csr/HandTap";
 import { Button, Typography } from "@mui/material";
 import * as React from "react";
 import { TutorialStepType, isGatedStep } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
+import { inputScope } from "../../desktop/InputNavigation";
 import { tutorialInputText } from "./TutorialPrompt";
 
 export interface TutorialHudProps {
@@ -18,6 +21,7 @@ export interface TutorialHudProps {
   stepIndex: number;
   totalSteps: number;
   canGoBack: boolean;
+  reviewNextLabel?: string;
 }
 
 /** The viewport-specific content and target, without turning presentation into game state. */
@@ -31,7 +35,7 @@ function resolveStep(step: TutorialStepType, desktop: boolean) {
 }
 
 // The gap between the control and the ring's line when there is room for it on every side.
-const RING_GAP_PX = 3;
+const RING_GAP_PX = 4;
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
 
@@ -258,6 +262,7 @@ function applyTargetRing(ring: HTMLElement, box: RingBox | null) {
 
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
+  const buildOption = element.closest("[data-build-option]");
   for (
     let parent = element.parentElement;
     parent;
@@ -286,8 +291,16 @@ function revealTarget(element: Element) {
     const target = element.getBoundingClientRect();
     const dock = overlappingDock(element);
     if (dock && dock.top > top) bottom = Math.min(bottom, dock.top);
-    // Instant scrolling also respects reduced motion and does not race card transitions.
-    if (target.top < top || target.height > bottom - top) {
+    const optionBounds = parent.contains(buildOption)
+      ? buildOption?.getBoundingClientRect()
+      : undefined;
+    // Show the relevant technology before its site button, even when the whole card cannot fit.
+    if (
+      optionBounds &&
+      (optionBounds.top < top || optionBounds.bottom > bottom)
+    ) {
+      parent.scrollTop += optionBounds.top - top;
+    } else if (target.top < top || target.height > bottom - top) {
       parent.scrollTop += target.top - top;
     } else if (target.bottom > bottom) {
       parent.scrollTop += target.bottom - bottom;
@@ -310,6 +323,7 @@ export default function TutorialHud({
   stepIndex,
   totalSteps,
   canGoBack,
+  reviewNextLabel,
 }: TutorialHudProps): React.JSX.Element {
   const controllerInput = useControllerInput();
   const {
@@ -318,26 +332,59 @@ export default function TutorialHud({
     target,
   } = resolveStep(step, desktop);
   const action = tutorialInputText(resolvedAction, controllerInput);
+  const reviewing = reviewNextLabel !== undefined;
+  const gated = isGatedStep(step);
   // Next is the step's main button only when it's the only way forward. A step that also
   // advances on an in-game deed keeps it as a quiet fallback, so the ringed control is the one
   // thing on screen asking to be tapped
   const requiresNext =
-    !isGatedStep(step) && !step.continueOn && !step.continueOnClick;
+    reviewing || (!gated && !step.continueOn && !step.continueOnClick);
+  const cue = requiresNext
+    ? EyeIcon
+    : controllerInput
+      ? undefined
+      : HandTapIcon;
   // Clear before paint, including when Back returns to a previously highlighted step.
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!requiresNext) return;
+    if (!requiresNext || reviewing) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, requiresNext]);
+  }, [step, stepIndex, requiresNext, reviewing]);
   const showBarSweep = requiresNext && desktop && attentionReady;
-  const nextLabel = step.nextLabel || "Next";
+  const nextLabel = reviewNextLabel ?? step.nextLabel ?? "Next";
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
+  const nextControl = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
-    if (!step.continueOnClick || isGatedStep(step)) {
+    if (!controllerInput || !requiresNext || reviewing) return;
+    const focusNext = () => {
+      const button = nextControl.current;
+      if (!button || !inputScope().contains(button)) return false;
+      button.focus({ preventScroll: true });
+      return true;
+    };
+    const observer = new MutationObserver(() => {
+      if (focusNext()) observer.disconnect();
+    });
+    const frame = requestAnimationFrame(() => {
+      // Inspections and other popups own input until dismissed. D-pad navigation
+      // can stay inside the map after one closes, so hand the reading step back to Next.
+      if (focusNext()) return;
+      const app = nextControl.current?.closest(".appFrame");
+      if (app) observer.observe(app, { childList: true, subtree: true });
+      observer.observe(document.body, { childList: true, subtree: !app });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [controllerInput, requiresNext, reviewing, stepIndex]);
+
+  React.useEffect(() => {
+    if (!step.continueOnClick || gated || reviewing) {
       return;
     }
     let active = true;
@@ -364,7 +411,7 @@ export default function TutorialHud({
       active = false;
       document.removeEventListener("click", onClick, true);
     };
-  }, [step, advanceOnClick]);
+  }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
   React.useEffect(() => {
     if (!target) {
@@ -452,7 +499,7 @@ export default function TutorialHud({
         return;
       }
       const line =
-        parseFloat(window.getComputedStyle(first.value).borderTopWidth) || 2;
+        parseFloat(window.getComputedStyle(first.value).borderTopWidth) || 3;
       const boxes = groupTouchingTargets(Array.from(rings.keys())).flatMap(
         (group) =>
           group.map((element, index) => ({
@@ -506,7 +553,7 @@ export default function TutorialHud({
 
   return (
     <section
-      className={`tutorialHud${step.capstone ? " tutorialHud-capstone" : ""}${step.nextLabel ? " tutorialHud-namedAction" : ""}`}
+      className={`tutorialHud${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
     >
       {showBarSweep && (
@@ -519,7 +566,7 @@ export default function TutorialHud({
       )}
       <div className="tutorialHudHeader">
         <Typography id="tutorial-step-title" component="h2" variant="subtitle2">
-          {step.capstone ? "Your turn" : "Step"}{" "}
+          {reviewing ? "Reviewing" : step.capstone ? "Your turn" : "Step"}{" "}
           {/* aria-label is ignored on a plain span, so the spoken form is real hidden text */}
           <span className="tutorialHudStepCount">
             <span aria-hidden="true">
@@ -534,13 +581,11 @@ export default function TutorialHud({
         <div className="tutorialHudContent" aria-live="polite">
           {/* Keyed inside the live region so the region itself persists and keeps announcing */}
           <div key={stepIndex} className="tutorialHudStep">
+            {content}
             <p className="tutorialHudAction">
-              {!controllerInput && (
-                <AppIcon glyph={HandTapIcon} fontSize="small" aria-hidden />
-              )}
+              {cue && <AppIcon glyph={cue} fontSize="small" aria-hidden />}
               <span>{action}</span>
             </p>
-            {content}
           </div>
         </div>
       </div>
@@ -555,13 +600,16 @@ export default function TutorialHud({
             className="tutorialHudNav"
             color="primary"
             size="small"
+            variant="outlined"
+            startIcon={<AppIcon glyph={ArrowLeftIcon} />}
             onClick={onBack}
           >
             Back
           </Button>
         )}
-        {!isGatedStep(step) && (
+        {(reviewing || !gated) && (
           <Button
+            ref={nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"

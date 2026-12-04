@@ -90,7 +90,8 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       startWithSaveGuard(dispatch, () => {
         getHistoryApi().replaceState(null, "", scenarioListUrl());
         const difficulty = selectedDifficulty();
-        dispatch(quit());
+        const continueMusic = store.getState().ui.musicContinuation?.pending;
+        dispatch(quit(continueMusic ? { continueMusic } : undefined));
         dispatch(
           delta({
             difficulty,

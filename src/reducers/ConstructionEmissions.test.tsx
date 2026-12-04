@@ -85,21 +85,33 @@ describe("construction emissions", () => {
     expect(recordedConstructionKgco2e(state)).toBeCloseTo(expected, 5);
   });
 
-  it("finishes accruing a facility that completes during month-boundary pre-roll", () => {
+  it("records one map-linked opening and finishes accrual when a facility completes during month-boundary pre-roll", () => {
     let state = richGame();
     const quote = quoteFor(state, "Wind", 100000000);
     quote.yearsToBuild = (TICKS_PER_MONTH + 2) / TICKS_PER_YEAR;
     state = cloneDeep(
       gameReducer(state, buildFacility({ facility: quote, financed: false })),
     );
-    const expected = state.facilities.find(
-      (f) => f.name === "Wind",
-    )!.constructionKgco2eTotal!;
-    runMonths(state, 3);
-    expect(
-      state.facilities.find((f) => f.name === "Wind")!
-        .constructionKgco2eEmitted,
-    ).toBeCloseTo(expected, 5);
+    const built = state.facilities.find((f) => f.name === "Wind")!;
+    const expected = built.constructionKgco2eTotal!;
+    const constructionEvents = () =>
+      state.eventLog.filter(({ kind }) => kind === "CONSTRUCTION");
+
+    for (let i = 1; i < TICKS_PER_MONTH; i++) tickState(state);
+    expect(built.yearsToBuildLeft).toBeGreaterThan(2 / TICKS_PER_YEAR);
+    expect(constructionEvents()).toEqual([]);
+    tickState(state);
+    expect(built.yearsToBuildLeft).toBe(0);
+    expect(constructionEvents()).toMatchObject([
+      {
+        actionTarget: { card: "FACILITIES", facilityId: built.id },
+        message: "Construction complete: Wind, 100MW",
+      },
+    ]);
+
+    runMonths(state, 2);
+    expect(constructionEvents()).toHaveLength(1);
+    expect(built.constructionKgco2eEmitted).toBeCloseTo(expected, 5);
     expect(recordedConstructionKgco2e(state)).toBeCloseTo(expected, 5);
   });
 
