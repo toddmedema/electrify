@@ -4466,8 +4466,8 @@ $pane_header_height: 48px;
   }
 }
 
-// A tutorial step is game chrome, not a modal. It occupies its own row above the active card,
-// so its instructions never cover the control they name and the whole grid remains interactive.
+// A tutorial step leaves the grid interactive. Phones and unanchored desktop steps
+// reserve a row above the game. A step with one desktop target can float beside it.
 .tutorialHud {
   position: relative;
   grid-row: 1;
@@ -4782,6 +4782,109 @@ $pane_header_height: 48px;
 
   .tutorialHudFooter > .tutorialHudNav:last-child {
     grid-area: next;
+  }
+}
+
+// The desktop card has the same shape in the header and when floating. The target cue
+// measures it before deciding whether it fits, and it remains one live region as it moves.
+.tutorialHud-desktop {
+  grid-template: "step" auto "content" minmax(0, 1fr) "actions" auto / minmax(
+      0,
+      1fr
+    );
+  justify-self: center;
+  gap: 8px;
+  width: min(24rem, calc(100% - 32px));
+  margin-block: 8px;
+  padding: 12px 16px;
+  overflow: visible;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 4px 20px var(--shadow-ring);
+
+  .tutorialHudBody {
+    display: block;
+    grid-area: content;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .tutorialHudContent {
+    margin: 0;
+    padding: 0;
+  }
+
+  .tutorialHudHeader,
+  .tutorialHudFooter {
+    min-height: 0;
+  }
+
+  .tutorialHudFooter {
+    display: flex;
+    grid-area: actions;
+
+    > button {
+      min-height: 40px;
+    }
+  }
+
+  .tutorialHudFooterSpacer {
+    display: block;
+  }
+
+  .tutorialHudSweep {
+    border-radius: inherit;
+  }
+
+  &[data-placement] {
+    position: fixed;
+    top: var(--tutorial-top);
+    left: var(--tutorial-left);
+    margin: 0;
+
+    &::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      background: var(--bg-raised);
+      border: solid var(--border-subtle);
+      border-width: 0;
+    }
+  }
+
+  &[data-placement="top"]::after,
+  &[data-placement="bottom"]::after {
+    left: var(--tutorial-arrow);
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  &[data-placement="left"]::after,
+  &[data-placement="right"]::after {
+    top: var(--tutorial-arrow);
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  &[data-placement="top"]::after {
+    bottom: -5px;
+    border-width: 0 1px 1px 0;
+  }
+
+  &[data-placement="bottom"]::after {
+    top: -5px;
+    border-width: 1px 0 0 1px;
+  }
+
+  &[data-placement="left"]::after {
+    right: -5px;
+    border-width: 1px 1px 0 0;
+  }
+
+  &[data-placement="right"]::after {
+    left: -5px;
+    border-width: 0 0 1px 1px;
   }
 }
 

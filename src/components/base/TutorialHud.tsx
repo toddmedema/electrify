@@ -260,6 +260,131 @@ function applyTargetRing(ring: HTMLElement, box: RingBox | null) {
   ring.style.borderRadius = box.borderRadius;
 }
 
+type PromptPlacement = {
+  side: "top" | "bottom" | "left" | "right";
+  left: number;
+  top: number;
+  arrow: number;
+};
+
+const PROMPT_GAP = 12;
+const PROMPT_EDGE = 12;
+
+/** Fit the box beside the ring, keeping the game bar and action dock clear. */
+function placePrompt(
+  prompt: HTMLElement,
+  target: RingBox,
+): PromptPlacement | undefined {
+  const { width, height } = prompt.getBoundingClientRect();
+  const container = prompt.closest(".app_container");
+  const frame = container?.getBoundingClientRect();
+  const workspace = container?.querySelector(".base_main:not([inert])");
+  const appBar = workspace?.querySelector("#appbar");
+  const dock = workspace?.querySelector("#navfooter.gameActionDock");
+  const rail = workspace?.querySelector(".desktopBuildRail");
+  const dockRect = dock?.getBoundingClientRect();
+  const railRect = rail?.getBoundingClientRect();
+  const bounds = {
+    left:
+      Math.max(0, frame?.left ?? 0, railRect?.width ? railRect.right : 0) +
+      PROMPT_EDGE,
+    right:
+      Math.min(window.innerWidth, frame?.right ?? window.innerWidth) -
+      PROMPT_EDGE,
+    top:
+      Math.max(
+        0,
+        frame?.top ?? 0,
+        appBar?.getBoundingClientRect().bottom ?? 0,
+      ) + PROMPT_EDGE,
+    bottom:
+      Math.min(
+        window.innerHeight,
+        frame?.bottom ?? window.innerHeight,
+        dockRect?.height ? dockRect.top : window.innerHeight,
+      ) - PROMPT_EDGE,
+  };
+  if (
+    !width ||
+    !height ||
+    width > bounds.right - bounds.left ||
+    height > bounds.bottom - bounds.top
+  )
+    return;
+
+  const centerX = target.left + target.width / 2;
+  const centerY = target.top + target.height / 2;
+  const clamp = (value: number, min: number, max: number) =>
+    Math.max(min, Math.min(value, max));
+  const alignedLeft = clamp(
+    centerX - width / 2,
+    bounds.left,
+    bounds.right - width,
+  );
+  const alignedTop = clamp(
+    centerY - height / 2,
+    bounds.top,
+    bounds.bottom - height,
+  );
+  const horizontalArrow = clamp(centerX - alignedLeft, 16, width - 16);
+  const verticalArrow = clamp(centerY - alignedTop, 16, height - 16);
+  const above = {
+    side: "top",
+    left: alignedLeft,
+    top: target.top - PROMPT_GAP - height,
+    arrow: horizontalArrow,
+  } as const;
+  const below = {
+    side: "bottom",
+    left: alignedLeft,
+    top: target.top + target.height + PROMPT_GAP,
+    arrow: horizontalArrow,
+  } as const;
+  const left = {
+    side: "left",
+    left: target.left - PROMPT_GAP - width,
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  const right = {
+    side: "right",
+    left: Math.max(target.left + target.width + PROMPT_GAP, bounds.left),
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  // Charts and wide panels read better alongside their explanation. Small controls use
+  // the space above (the dock) or below (the app bar) first.
+  const candidates =
+    centerX < bounds.left ||
+    (target.width >= width * 0.8 && target.height >= 80)
+      ? [left, right, above, below]
+      : [above, below, left, right];
+  return candidates.find(
+    (candidate) =>
+      candidate.left >= bounds.left &&
+      candidate.left + width <= bounds.right &&
+      candidate.top >= bounds.top &&
+      candidate.top + height <= bounds.bottom,
+  );
+}
+
+function applyPromptPlacement(
+  prompt: HTMLElement,
+  placement?: PromptPlacement,
+) {
+  if (!placement) {
+    delete prompt.dataset.placement;
+    prompt.style.removeProperty("--tutorial-left");
+    prompt.style.removeProperty("--tutorial-top");
+    prompt.style.removeProperty("--tutorial-arrow");
+    return;
+  }
+  prompt.dataset.placement = placement.side;
+  prompt.style.setProperty("--tutorial-left", `${placement.left}px`);
+  prompt.style.setProperty("--tutorial-top", `${placement.top}px`);
+  prompt.style.setProperty("--tutorial-arrow", `${placement.arrow}px`);
+}
+
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
   const buildOption = element.closest("[data-build-option]");
@@ -357,6 +482,7 @@ export default function TutorialHud({
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
+  const prompt = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
     if (!controllerInput || !requiresNext || reviewing) return;
@@ -413,7 +539,7 @@ export default function TutorialHud({
     };
   }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!target) {
       return;
     }
@@ -441,6 +567,8 @@ export default function TutorialHud({
     // Targets are looked up again on every pass, not just when the step starts: a control can
     // mount after the step begins (a list that is still loading) or be replaced by a new node
     // (the layout switching between phone and panes), and the cue must follow it there.
+    const promptElement = desktop ? prompt.current : null;
+    let placement: PromptPlacement | undefined;
     const sync = () => {
       const current = new Set(document.querySelectorAll(target));
       rings.forEach((ring, element) => {
@@ -495,19 +623,54 @@ export default function TutorialHud({
       // Measure every ring before moving any, so one ring's write does not force a fresh
       // layout for the next one's read. Touching targets share the first one's ring.
       const first = rings.values().next();
-      if (first.done) {
-        return;
-      }
       const line =
-        parseFloat(window.getComputedStyle(first.value).borderTopWidth) || 3;
-      const boxes = groupTouchingTargets(Array.from(rings.keys())).flatMap(
-        (group) =>
-          group.map((element, index) => ({
-            ring: rings.get(element)!,
-            box: index === 0 ? measureTargetRing(group, line) : null,
-          })),
+        (!first.done &&
+          parseFloat(window.getComputedStyle(first.value).borderTopWidth)) ||
+        3;
+      const groups = groupTouchingTargets(Array.from(rings.keys())).map(
+        (elements) => ({ elements, box: measureTargetRing(elements, line) }),
       );
-      boxes.forEach(({ ring, box }) => applyTargetRing(ring, box));
+      if (promptElement) {
+        const anchors = groups.flatMap(({ elements, box }) =>
+          !box
+            ? []
+            : elements.flatMap((element) => {
+                if (
+                  element.closest(
+                    '[inert], [aria-hidden="true"], [aria-modal="true"]',
+                  ) ||
+                  /^(hidden|collapse)$/.test(
+                    window.getComputedStyle(element).visibility,
+                  )
+                )
+                  return [];
+                const ring =
+                  elements.length === 1
+                    ? box
+                    : measureTargetRing([element], line);
+                return ring ? [ring] : [];
+              }),
+        );
+        const next =
+          anchors.length === 1
+            ? placePrompt(promptElement, anchors[0])
+            : undefined;
+
+        if (
+          next?.side !== placement?.side ||
+          next?.left !== placement?.left ||
+          next?.top !== placement?.top ||
+          next?.arrow !== placement?.arrow
+        ) {
+          applyPromptPlacement(promptElement, next);
+          placement = next;
+        }
+      }
+      groups.forEach(({ elements, box }) =>
+        elements.forEach((element, index) =>
+          applyTargetRing(rings.get(element)!, index === 0 ? box : null),
+        ),
+      );
     };
 
     // Follow scrolling, pane drags and animated layout on every paint. Throttling these
@@ -548,12 +711,14 @@ export default function TutorialHud({
         window.cancelAnimationFrame(frame);
       }
       rings.forEach((ring, element) => release(element, ring));
+      if (promptElement) applyPromptPlacement(promptElement);
     };
-  }, [step, target, requiresNext]);
+  }, [step, target, requiresNext, desktop]);
 
   return (
     <section
-      className={`tutorialHud${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
+      ref={prompt}
+      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
     >
       {showBarSweep && (

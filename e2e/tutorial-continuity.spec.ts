@@ -1,10 +1,12 @@
 import { expect, test } from "./fixtures";
+import { reviewScreenshot } from "./review-screenshot";
 import { startTutorialMission } from "./tutorial-fixture";
 
 test("resizing keeps the Finances lesson waiting for its dock action", async ({
   page,
-}) => {
-  await startTutorialMission(page, 4);
+}, info) => {
+  const dark = info.project.name.startsWith("mobile-");
+  await startTutorialMission(page, 4, dark ? "dark" : "light");
   const hud = page.locator(".tutorialHud");
   const insights = page.getByRole("button", { name: "Insights", exact: true });
   for (const width of [390, 768, 884, 1280]) {
@@ -13,6 +15,36 @@ test("resizing keeps the Finances lesson waiting for its dock action", async ({
     await expect(insights).toHaveClass(/tutorialTarget/);
     await expect(insights).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(".tutorialTargetRing:visible")).toHaveCount(1);
+    if (width === 1280) {
+      await expect(hud).toHaveAttribute("data-placement", "top");
+      await expect
+        .poll(async () => {
+          const [box, dock, target] = await Promise.all([
+            hud.boundingBox(),
+            page.locator("#navfooter").boundingBox(),
+            insights.boundingBox(),
+          ]);
+          if (!box || !dock || !target) return false;
+          const gap = dock.y - (box.y + box.height);
+          return (
+            gap > 0 &&
+            gap <= 32 &&
+            box.x <= target.x + target.width / 2 &&
+            box.x + box.width >= target.x + target.width / 2
+          );
+        })
+        .toBe(true);
+      if (!dark)
+        await reviewScreenshot(page, {
+          path: info.outputPath("tutorial-dock-desktop.png"),
+        });
+    } else {
+      await expect(hud).not.toHaveAttribute("data-placement");
+      if (width === 390 && dark)
+        await reviewScreenshot(page, {
+          path: info.outputPath("tutorial-dock-phone.png"),
+        });
+    }
   }
   await insights.click();
   await expect(hud).toContainText("Compare revenue and costs");

@@ -609,6 +609,49 @@ describe("TutorialHud", () => {
     cancelFrame.mockRestore();
   });
 
+  it("moves one floating prompt with its target and restores the header when the target is gone", () => {
+    jest.useFakeTimers();
+    const target = document.createElement("button");
+    target.id = "tutorial-target";
+    stubRect(target, 450, 590, 510, 630);
+    const alternative = document.createElement("button");
+    alternative.id = "alternate-target";
+    alternative.style.visibility = "hidden";
+    stubRect(alternative, 800, 430, 860, 470);
+    attach(target, alternative);
+    const step = objective({ target: "#tutorial-target, #alternate-target" });
+    const hudProps = props({ desktop: true, step });
+    const { rerender } = render(<TutorialHud {...hudProps} />);
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(prompt, 0, 0, 360, 160);
+
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("411px");
+    stubRect(target, 450, 570, 510, 610);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("391px");
+
+    stubRect(target, 450, 800, 510, 840);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-placement");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("");
+
+    stubRect(target, 450, 590, 510, 630);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    alternative.style.visibility = "visible";
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-placement");
+    alternative.style.visibility = "hidden";
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+
+    rerender(<TutorialHud {...hudProps} desktop={false} />);
+    expect(screen.getByRole("region", { name: /Step/ })).toBe(prompt);
+    expect(prompt).not.toHaveAttribute("data-placement");
+  });
+
   it("restores target hooks overwritten by a render without replacing its ring", () => {
     jest.useFakeTimers();
     const target = document.createElement("div");

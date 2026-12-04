@@ -12,6 +12,25 @@ for (const theme of ["light"] as const) {
     const content = page.locator(".tutorialHudContent");
     const prompt = content.locator(".tutorialPrompt");
     await expect(prompt).toBeVisible();
+    const hud = page.locator(".tutorialHud");
+    const chart = page.locator("#chartSupplyDemand");
+    await expect(hud).toHaveAttribute("data-placement", "left");
+    await expect
+      .poll(async () => {
+        const [box, target] = await Promise.all([
+          hud.boundingBox(),
+          chart.boundingBox(),
+        ]);
+        if (!box || !target) return false;
+        const gap = target.x - box.x - box.width;
+        return (
+          gap > 0 &&
+          gap <= 24 &&
+          box.y < target.y + target.height &&
+          box.y + box.height > target.y
+        );
+      })
+      .toBe(true);
     const availableWidth = (await content.boundingBox())!.width;
     expect((await prompt.boundingBox())!.width).toBeGreaterThanOrEqual(
       availableWidth - 1,
