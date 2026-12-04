@@ -2,7 +2,8 @@ import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MouseEventHandler, ReactNode } from "react";
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
+import AppIcon from "./AppIcon";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
 
 /** Keep the solo menu trigger, offline notice and actions within one accessible popup. */
 export default function GameMenu({
@@ -44,7 +45,7 @@ export default function GameMenu({
         color="primary"
         size="large"
       >
-        <MoreVertIcon />
+        <AppIcon glyph={DotsThreeVerticalIcon} weight="fill" />
         {!online && (
           <span id={descriptionId} className="srOnly">
             Offline: saving to this device only

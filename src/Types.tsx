@@ -457,6 +457,8 @@ export type TickPresentFutureType = Partial<FuelPricesType> &
   HistoryForecastShared & {
     /** Physical imports by contract, including when the current frame is reforecast. */
     agreementImportedW?: Record<string, number>;
+    /** Portion of total exports delivered through signed sales on regional interfaces. */
+    agreementExportedW?: number;
     /** Interval settlements, separate from physical imports. */
     agreementAvailableMWh?: Record<string, number>;
     agreementUsefulMWh?: Record<string, number>;

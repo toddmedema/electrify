@@ -5,7 +5,8 @@ import {
   IconButton,
   IconButtonProps,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "./AppIcon";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 
 /** Keep the title and close control in separate columns when the title wraps. */
 export default function ClosableDialogTitle({
@@ -34,7 +35,7 @@ export default function ClosableDialogTitle({
         disabled={closeDisabled}
         size="large"
       >
-        <CloseIcon />
+        <AppIcon glyph={XIcon} weight="bold" />
       </IconButton>
     </DialogTitle>
   );

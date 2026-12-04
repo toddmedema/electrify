@@ -39,8 +39,9 @@ import {
   IconButton,
   useMediaQuery,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
   estimatedAnnualOperatingCost,
@@ -506,7 +507,11 @@ export function GeneratorBuildItem(
     <Button
       size="small"
       variant="text"
-      startIcon={props.compared ? <CheckIcon fontSize="small" /> : undefined}
+      startIcon={
+        props.compared ? (
+          <AppIcon glyph={CheckIcon} weight="bold" fontSize="small" />
+        ) : undefined
+      }
       aria-pressed={props.compared}
       aria-label={`Compare ${generator.name}`}
       disabled={props.compareDisabled && !props.compared}
@@ -1110,7 +1115,7 @@ function GeneratorComparison(props: {
                 aria-label={`Remove ${generator.name} from comparison`}
                 onClick={() => props.onRemove(generator.name)}
               >
-                <CloseIcon fontSize="small" />
+                <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
               </IconButton>
               {/* A separator stays with the figure before it, so a narrow chip never starts a
               line with "·" */}

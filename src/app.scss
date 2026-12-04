@@ -1846,14 +1846,6 @@ $pane_header_height: 48px;
   .MuiDialogContentText-root + .MuiTextField-root {
     margin-top: 16px;
   }
-
-  .MuiDialogActions-root {
-    padding: 8px 24px 16px;
-  }
-
-  .MuiButton-root {
-    min-height: 40px;
-  }
 }
 
 .insightsPresetSaveMenuItem,
@@ -2168,17 +2160,6 @@ $pane_header_height: 48px;
       height: var(--insights-control-size);
     }
   }
-
-  .insightsPresetDialog {
-    .MuiDialogActions-root {
-      padding-right: 16px;
-      padding-left: 16px;
-    }
-
-    .MuiButton-root {
-      min-height: 44px;
-    }
-  }
 }
 
 .MuiAvatar-root {
@@ -2251,12 +2232,6 @@ $pane_header_height: 48px;
   padding: 0 !important;
 }
 
-.decisionImpact {
-  & > .MuiTypography-overline {
-    font-weight: 600;
-  }
-}
-
 // Optional weather hardening in the build dialog: one checkbox, its price in the label, and a
 // line or two of what it buys, set under the label text rather than the box. The impact
 // summary's first fact rule is the one neutral divider below it.
@@ -2264,7 +2239,12 @@ $pane_header_height: 48px;
   padding: 4px 16px 0;
 
   & + .decisionImpact {
-    padding-top: 12px;
+    padding-top: var(--space-2);
+
+    .decisionImpactFact:first-child {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: var(--space-2);
+    }
   }
 
   .MuiFormControlLabel-root {
@@ -6377,33 +6357,31 @@ $homeSmokeCycle: 5.6s;
   flex: 1 1 120px;
 }
 .decisionImpact {
-  padding: 16px;
-  // Purchase and upgrade facts share the dialog surface in both themes.
-  background: transparent;
-  border-bottom: 1px solid var(--border-subtle);
+  padding-inline: var(--space-4);
 }
-.decisionImpactFacts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
+.decisionImpact + .buildImpact {
+  border-top: 1px solid var(--border-subtle);
 }
 .decisionImpactFact {
   display: grid;
   align-items: start;
   min-width: 0;
-  padding: 12px 0;
-  border: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: transparent;
-  gap: 12px;
+  padding-block: var(--space-2);
+  gap: var(--space-3);
   grid-template-columns: 20px minmax(0, 1fr);
+
+  &:first-child {
+    padding-top: 0;
+  }
+  & + & {
+    border-top: 1px solid var(--border-subtle);
+  }
 }
 .decisionImpactFactContent {
   display: grid;
   grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr);
   align-items: baseline;
-  gap: 4px 12px;
+  column-gap: var(--space-3);
 }
 // Neutral: green is kept for favorable deltas, and the help target adds no row height.
 .decisionImpactFact > .conceptIcon {
@@ -6463,11 +6441,6 @@ $homeSmokeCycle: 5.6s;
     min-height: 44px;
   }
 }
-@media (max-height: 720px) {
-  .decisionImpactFact {
-    padding-block: 8px;
-  }
-}
 @media (max-width: 399px) {
   .buildOptionMetrics {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -6505,12 +6478,6 @@ $homeSmokeCycle: 5.6s;
 }
 .decisionImpactFactDetail {
   grid-column: 2;
-}
-.MuiDialog-paper .noPadding > .decisionImpact {
-  margin: 0;
-}
-.purchaseReviewContent > .decisionImpact {
-  padding-bottom: 0;
 }
 .buildOption .MuiCardHeader-title {
   font-size: var(--font-size-subtitle);
@@ -8811,20 +8778,21 @@ option {
 .acquisitionReviewIntro {
   display: grid;
   gap: 8px;
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
 }
 .acquisitionReviewDetails {
-  padding: 16px;
+  padding: 0 var(--space-4) var(--space-2);
 }
 .acquisitionDisclosure {
   border-top: 1px solid var(--border-subtle);
   > summary {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 44px;
-    padding-block: 8px;
+    min-height: var(--control-size);
+    padding-block: var(--space-1);
     list-style: none;
     cursor: pointer;
     font-size: var(--font-size-body2);
@@ -8836,6 +8804,7 @@ option {
       content: "›";
       color: var(--font-color-faded);
       font-size: 1.5rem;
+      line-height: 1;
     }
     &:focus-visible {
       outline: 2px solid var(--interactive-blue);
@@ -8847,12 +8816,16 @@ option {
     transform: rotate(90deg);
   }
   > div {
-    padding-block: 8px 16px;
+    display: grid;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
   }
-}
-.acquisitionDisclosure .decisionImpact {
-  padding-inline: 0;
-  border-bottom: 0;
+  .decisionImpact {
+    padding-inline: 0;
+  }
+  .decisionImpactFact:last-child {
+    padding-bottom: 0;
+  }
 }
 .transmissionDecisionActions {
   display: flex;
@@ -8950,122 +8923,86 @@ option {
 }
 
 .powerAgreements {
-  overflow-wrap: anywhere;
+  display: grid;
+  gap: var(--space-3);
+
   .buildDetails .MuiTableCell-root {
     height: auto;
   }
+
+  .powerAgreementSection > h3 {
+    margin: 0 0 8px;
+  }
+
+  .powerAgreementCards {
+    display: grid;
+    gap: 8px;
+  }
+
   .powerAgreement {
-    padding: 16px 0;
-    border-bottom: 1px solid var(--border-subtle);
-    &:last-child {
-      border-bottom: 0;
+    margin: 0;
+    .MuiCardHeader-root {
+      padding-block: var(--space-1);
     }
-    button,
-    summary {
-      min-height: 40px;
+    .buildOptionMetrics {
+      row-gap: var(--space-2);
     }
   }
-  .powerAgreementHeader {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
-    margin-bottom: 8px;
-    h4 {
-      margin: 0;
-      font-size: var(--font-size-body1);
-      font-weight: var(--font-weight-emphasis);
-      line-height: 1.5;
+
+  .powerAgreement .MuiCardHeader-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .powerAgreementAvatar.MuiAvatar-root {
+    background: transparent;
+
+    .utilityLogoIcon {
+      width: 36px;
+      height: 36px;
     }
   }
-  .powerAgreementStatus {
-    padding: 2px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--font-color-faded);
-    font-size: var(--font-size-caption);
-    line-height: 1.5;
+
+  .powerAgreementReduction {
+    padding: 0 12px 8px;
   }
-  .powerAgreement.powerAgreementOffer {
-    margin-top: 8px;
-    padding: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    > .MuiButton-root {
-      min-width: 0;
-      margin-top: 8px;
-    }
-  }
+
   .powerAgreementUsage meter {
     display: block;
     width: 100%;
     height: 12px;
   }
-  .powerAgreementActions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 4px 8px;
-    margin-top: 8px;
-    > button {
-      flex: 0 1 auto;
-    }
+
+  .powerAgreementHistory summary {
+    align-content: center;
+    min-height: 40px;
+    cursor: pointer;
+    font-size: var(--font-size-body2);
+    font-weight: var(--font-weight-emphasis);
   }
-  .powerAgreementDetails {
-    flex: 1 1 auto;
-    min-width: 0;
-    summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: fit-content;
-      padding: 0 8px;
-      color: var(--font-color-primary);
-      font-size: var(--font-size-body2);
-      font-weight: var(--font-weight-emphasis);
-      cursor: pointer;
-      border-radius: var(--radius-md);
-      list-style: none;
-      &::-webkit-details-marker {
-        display: none;
-      }
-      &::after {
-        color: var(--interactive-blue);
-        content: "+";
-      }
-      &:hover {
-        background: var(--interactive-tint);
-      }
-      &:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: 2px;
-      }
-    }
-    &[open] {
-      flex-basis: 100%;
-      summary::after {
-        content: "−";
-      }
-    }
-  }
+
   @media (pointer: coarse) {
-    .powerAgreement button,
-    .powerAgreement summary {
+    .powerAgreementHistory summary {
       min-height: 44px;
     }
   }
-}
-.powerAgreementPortfolio {
-  & + & {
-    padding-top: 16px;
-    margin-top: 8px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  > h3 {
-    color: var(--font-color-faded);
-  }
-  &:first-child > .powerAgreements > .powerAgreement:first-child {
-    padding-top: 0;
+
+  @media (min-width: 1024px) {
+    @container game-tool (max-width: 479px) {
+      // Trade cards have four short measures, best read in a pair of equal rows.
+      .powerAgreement .buildOptionMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+      .powerAgreement .buildOptionMetric:nth-child(n) {
+        grid-column: auto;
+      }
+    }
+    @container game-tool (min-width: 700px) {
+      .powerAgreementCards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+    }
   }
 }
 

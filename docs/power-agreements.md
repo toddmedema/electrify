@@ -62,6 +62,18 @@ an accepted agreement when its term ends, provided new delivery starts before
 
 ## Dispatch and persistence
 
+The regional surplus offer lets Champlain sell up to 38 MW of spare generation
+through its regional interface. The rate starts at the regional spot price
+when signed and follows CPI. Players can choose a one- to ten-year term, with
+three years as the default. The buyer pays only for electricity delivered.
+Sales have no minimum or duration discount and use the same review forecast,
+month-by-month accounting and save receipts as purchases.
+
+Local customers and storage take priority. A signed sale uses generation
+already running and takes priority over spot exports on shared routes. It
+never calls for extra generation or resells imports. Actual exports count
+toward export revenue. The Fleet dispatch order continues to cover purchases.
+
 The interface shows only maximum deliverable coverage, rather than both nominal
 and deliverable capacities. Prices are shown in today's money with their inflation
 rule. The market comparison uses the same current spot price as the connection,

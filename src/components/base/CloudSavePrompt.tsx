@@ -63,10 +63,10 @@ export default function CloudSavePrompt(): React.JSX.Element {
       aria-labelledby="cloud-prompt-title"
       aria-describedby="cloud-prompt-description"
     >
-      <DialogTitle id="cloud-prompt-title" sx={{ pb: 1 }}>
+      <DialogTitle id="cloud-prompt-title">
         Back up your saves to the cloud
       </DialogTitle>
-      <DialogContent sx={{ pb: 0 }}>
+      <DialogContent>
         <Stack spacing={1.5} useFlexGap>
           <Typography id="cloud-prompt-description">
             Sign in to keep a private cloud backup and continue on another
@@ -77,9 +77,7 @@ export default function CloudSavePrompt(): React.JSX.Element {
           </Typography>
         </Stack>
       </DialogContent>
-      <DialogActions
-        sx={{ flexDirection: "column", alignItems: "stretch", pt: 1, gap: 1 }}
-      >
+      <DialogActions sx={{ flexDirection: "column", alignItems: "stretch" }}>
         <SignInButtons
           onSignIn={async (options) => {
             setBusy(true);

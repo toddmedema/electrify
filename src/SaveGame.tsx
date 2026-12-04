@@ -590,6 +590,11 @@ export function parseSave(
     game.timeline.some(
       (tick) =>
         !validEmissions(tick) ||
+        (tick.agreementExportedW !== undefined &&
+          (!Number.isFinite(tick.agreementExportedW) ||
+            tick.agreementExportedW < 0 ||
+            !Number.isFinite(tick.exportedW) ||
+            tick.agreementExportedW > tick.exportedW!)) ||
         (tick.expensesExpansionInterest !== undefined &&
           (!Number.isFinite(tick.expensesExpansionInterest) ||
             tick.expensesExpansionInterest < 0 ||

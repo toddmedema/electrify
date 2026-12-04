@@ -14,7 +14,8 @@ import { GROUND_HEX_CORNERS } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
-import { buildSelectionBorder } from "./BorderGeometry";
+import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
+import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
 import { buildWildfireEmitters, isBurningTerrain } from "./WildfireFront";
 
 const model: MapModel = {
@@ -778,6 +779,44 @@ test("keeps the existing grid connected while a new plant fits its own switchgea
     kind: "submerged",
     start: [0, 0.006, 0],
   });
+});
+
+test("the ownership border continues inward around both convex and concave hex joins", () => {
+  const west = view();
+  const east = view(1);
+  const palette = TERRITORY_OWNER_PALETTE.light;
+  const single = buildOwnershipBorder([west], palette, {})!.model;
+  expect(surfaceHeight(single, 0.51, 0)).toBe(0);
+  expect(surfaceHeight(single, 0.42, 0)).toBeGreaterThan(0);
+  expect(
+    surfaceHeight(single, 0, GROUND_HEX_CORNERS[0][1] + 0.08),
+  ).toBeGreaterThan(0);
+
+  const pair = buildOwnershipBorder([west, east], palette, {})!.model;
+  expect(surfaceHeight(pair, 0.5, 0)).toBe(0);
+  const concaveZ = GROUND_HEX_CORNERS[2][1];
+  expect(surfaceHeight(pair, 0.5, concaveZ - 0.015)).toBeGreaterThan(0);
+  expect(surfaceHeight(pair, 0.5, concaveZ - 0.08)).toBeGreaterThan(0);
+  expect(surfaceHeight(pair, 0.5, concaveZ + 0.01)).toBe(0);
+});
+
+test("neighboring utilities each keep their stroke and feather on their side", () => {
+  const west = view();
+  const east = { ...view(1), ownerKey: "valley-electric" };
+  const palette = TERRITORY_OWNER_PALETTE.dark;
+  for (const [utility, side] of [
+    [west, -1],
+    [east, 1],
+  ] as const) {
+    const other = { ...(side < 0 ? east : west), ownerKey: undefined };
+    const { model } = buildOwnershipBorder([utility, other], palette, {})!;
+    expect(surfaceHeight(model, 0.5 + side * 0.01, 0)).toBeGreaterThan(0);
+    expect(surfaceHeight(model, 0.5 + side * 0.08, 0)).toBeGreaterThan(0);
+    expect(surfaceHeight(model, 0.5 - side * 0.01, 0)).toBe(0);
+  }
+  const { model } = buildOwnershipBorder([west, east], palette, {})!;
+  expect(surfaceHeight(model, 0.49, 0)).toBeGreaterThan(0);
+  expect(surfaceHeight(model, 0.51, 0)).toBeGreaterThan(0);
 });
 
 test("the selection mesh places two backed dashes on all six hex edges", () => {

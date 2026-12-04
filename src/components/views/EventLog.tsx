@@ -9,8 +9,9 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import FilterListIcon from "@mui/icons-material/FilterList";
+import AppIcon from "../base/AppIcon";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
 import GameCard from "../base/GameCard";
 import {
   ConceptNameType,
@@ -352,7 +353,9 @@ export default function EventLog(props: Props): React.JSX.Element {
                   size="small"
                   onClick={(event) => setFilterAnchor(event.currentTarget)}
                   aria-label={`Filter event history, ${filterLabel}`}
-                  startIcon={<FilterListIcon fontSize="small" />}
+                  startIcon={
+                    <AppIcon glyph={FunnelSimpleIcon} fontSize="small" />
+                  }
                   aria-controls={
                     filterAnchor ? "eventHistoryFilterMenu" : undefined
                   }
@@ -410,7 +413,11 @@ export default function EventLog(props: Props): React.JSX.Element {
                   >
                     <ListItemIcon className="eventHistoryFilterCheck">
                       {historyFilters.includes(filter.value) && (
-                        <CheckIcon fontSize="small" />
+                        <AppIcon
+                          glyph={CheckIcon}
+                          weight="bold"
+                          fontSize="small"
+                        />
                       )}
                     </ListItemIcon>
                     <ListItemIcon>

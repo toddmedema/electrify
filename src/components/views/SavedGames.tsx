@@ -17,7 +17,8 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { TransitionGroup } from "react-transition-group";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
+import AppIcon from "../base/AppIcon";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
 import { snackbarOpen } from "../../reducers/UI";
@@ -500,7 +501,10 @@ export default function SavedGames(): React.JSX.Element {
                             setMenu({ anchor: event.currentTarget, save })
                           }
                         >
-                          <MoreVertIcon />
+                          <AppIcon
+                            glyph={DotsThreeVerticalIcon}
+                            weight="fill"
+                          />
                         </IconButton>
                         <Button
                           variant="contained"

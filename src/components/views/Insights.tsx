@@ -28,21 +28,21 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
-import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import CloseIcon from "@mui/icons-material/Close";
-import AddIcon from "@mui/icons-material/Add";
-import MoreVertIcon from "@mui/icons-material/MoreVert";
-import FullscreenIcon from "@mui/icons-material/Fullscreen";
-import FitScreenIcon from "@mui/icons-material/FitScreen";
-import SaveIcon from "@mui/icons-material/Save";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import ZoomInIcon from "@mui/icons-material/ZoomIn";
-import ZoomOutIcon from "@mui/icons-material/ZoomOut";
+import AppIcon from "../base/AppIcon";
+import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
+import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
+import { ChevronLeftGlyph, ChevronRightGlyph } from "../base/Glyphs";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
+import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
+import { CornersInIcon } from "@phosphor-icons/react/dist/csr/CornersIn";
+import { FloppyDiskIcon } from "@phosphor-icons/react/dist/csr/FloppyDisk";
+import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
+import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
+import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
+import { MagnifyingGlassMinusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import {
   DerivedHistoryKeysType,
   FuelNameType,
@@ -1519,7 +1519,7 @@ export default class Insights extends React.Component<Props, State> {
         <div className="insightsViewportButtons">
           {iconButton(
             "Pan earlier",
-            <ChevronLeftIcon />,
+            <ChevronLeftGlyph />,
             full || range[0] <= bounds[0],
             () =>
               setRange(
@@ -1533,24 +1533,28 @@ export default class Insights extends React.Component<Props, State> {
           )}
           {iconButton(
             "Zoom out",
-            <ZoomOutIcon />,
+            <AppIcon glyph={MagnifyingGlassMinusIcon} />,
             full || rangesEqual(scenarioRange, range),
             () => setRange(scenarioRange),
           )}
           {iconButton(
             "Fit full timeline",
-            <FitScreenIcon />,
+            <AppIcon glyph={CornersInIcon} />,
             rangesEqual(fullTimelineRange, range),
             () => setRange(fullTimelineRange),
           )}
-          {iconButton("Zoom in", <ZoomInIcon />, span <= minSpan, () =>
-            setRange(
-              zoomChartViewport(bounds, range, minSpan, VIEWPORT_ZOOM_FACTOR),
-            ),
+          {iconButton(
+            "Zoom in",
+            <AppIcon glyph={MagnifyingGlassPlusIcon} />,
+            span <= minSpan,
+            () =>
+              setRange(
+                zoomChartViewport(bounds, range, minSpan, VIEWPORT_ZOOM_FACTOR),
+              ),
           )}
           {iconButton(
             "Pan later",
-            <ChevronRightIcon />,
+            <ChevronRightGlyph />,
             full || range[1] >= bounds[1],
             () =>
               setRange(
@@ -2035,7 +2039,7 @@ export default class Insights extends React.Component<Props, State> {
                     })
                   }
                 >
-                  <FullscreenIcon fontSize="small" />
+                  <AppIcon glyph={CornersOutIcon} fontSize="small" />
                 </IconButton>
               </Tooltip>
             </>
@@ -2053,7 +2057,7 @@ export default class Insights extends React.Component<Props, State> {
                   previousConfigured && this.moveLayer(id, previousConfigured)
                 }
               >
-                <ArrowUpwardIcon fontSize="small" />
+                <AppIcon glyph={ArrowUpIcon} weight="bold" fontSize="small" />
               </IconButton>
               <IconButton
                 size="small"
@@ -2063,7 +2067,7 @@ export default class Insights extends React.Component<Props, State> {
                   nextConfigured && this.moveLayer(id, nextConfigured)
                 }
               >
-                <ArrowDownwardIcon fontSize="small" />
+                <AppIcon glyph={ArrowDownIcon} weight="bold" fontSize="small" />
               </IconButton>
               <IconButton
                 size="small"
@@ -2077,9 +2081,9 @@ export default class Insights extends React.Component<Props, State> {
                 onClick={() => this.toggleLayer(id)}
               >
                 {this.state.temporaryLayer === id && !configured ? (
-                  <AddIcon fontSize="small" />
+                  <AppIcon glyph={PlusIcon} weight="bold" fontSize="small" />
                 ) : (
-                  <CloseIcon fontSize="small" />
+                  <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
                 )}
               </IconButton>
             </span>
@@ -2468,7 +2472,11 @@ export default class Insights extends React.Component<Props, State> {
                         this.setState({ presetMenuAnchor: event.currentTarget })
                       }
                     >
-                      <MoreVertIcon fontSize="small" />
+                      <AppIcon
+                        glyph={DotsThreeVerticalIcon}
+                        weight="fill"
+                        fontSize="small"
+                      />
                     </IconButton>
                   </Tooltip>
                 </div>
@@ -2516,7 +2524,7 @@ export default class Insights extends React.Component<Props, State> {
                     );
                   }}
                 >
-                  <SaveIcon fontSize="small" />
+                  <AppIcon glyph={FloppyDiskIcon} fontSize="small" />
                   {this.state.preset === "custom"
                     ? "Save as new"
                     : "Save changes"}
@@ -2527,7 +2535,7 @@ export default class Insights extends React.Component<Props, State> {
                     disabled={customLimitReached || !this.state.layers.length}
                     onClick={() => this.openPresetDialog("saveAs")}
                   >
-                    <AddIcon fontSize="small" />
+                    <AppIcon glyph={PlusIcon} weight="bold" fontSize="small" />
                     Save as new
                   </MenuItem>
                 )}
@@ -2536,7 +2544,7 @@ export default class Insights extends React.Component<Props, State> {
                     className="insightsPresetRenameMenuItem"
                     onClick={() => this.openPresetDialog("rename")}
                   >
-                    <EditOutlinedIcon fontSize="small" />
+                    <AppIcon glyph={PencilSimpleIcon} fontSize="small" />
                     Rename
                   </MenuItem>
                 )}
@@ -2545,7 +2553,7 @@ export default class Insights extends React.Component<Props, State> {
                     className="insightsPresetResetMenuItem"
                     onClick={() => this.openPresetDialog("delete")}
                   >
-                    <DeleteOutlineIcon fontSize="small" />
+                    <AppIcon glyph={TrashIcon} fontSize="small" />
                     Delete custom
                   </MenuItem>
                 )}
@@ -2556,7 +2564,7 @@ export default class Insights extends React.Component<Props, State> {
                       className="insightsPresetResetMenuItem"
                       onClick={() => this.openPresetDialog("restore")}
                     >
-                      <RefreshIcon fontSize="small" />
+                      <AppIcon glyph={ArrowClockwiseIcon} fontSize="small" />
                       Reset to default
                     </MenuItem>
                   )}
@@ -2655,7 +2663,7 @@ export default class Insights extends React.Component<Props, State> {
                         this.setState({ expandedLayer: undefined })
                       }
                     >
-                      <CloseIcon />
+                      <AppIcon glyph={XIcon} weight="bold" />
                     </IconButton>
                   </DialogTitle>
                   {this.renderViewportControls(
