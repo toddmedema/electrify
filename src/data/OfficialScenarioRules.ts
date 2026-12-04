@@ -1,6 +1,7 @@
 import { OFFICIAL_EFFECT_SCENARIO_RULES } from "./OfficialScenarioEffectRules";
 import { CHERNOBYL_RULES } from "./ChernobylScenario";
 import { OFFICIAL_TARGET_SCENARIO_RULES } from "./OfficialScenarioTargetRules";
+import { FORECASTING_TUTORIAL_ID } from "./TutorialConstruction";
 import type { DifficultyType, StoryAttributeValueType } from "../Types";
 import type {
   CompiledRuleEvent,
@@ -217,8 +218,37 @@ export const OFFICIAL_SCENARIO_RULES: readonly OfficialScenarioRuleDefinition[] 
     ...OFFICIAL_EFFECT_SCENARIO_RULES,
     ...OFFICIAL_TARGET_SCENARIO_RULES,
   ];
+
+const FORECASTING_TUTORIAL_ARC_ID = "forecasting-tutorial";
+const AUGUST_HEAT_WAVE_ID = "august-heat-wave";
+export const FORECASTING_HEAT_WAVE_KEY = `story:${FORECASTING_TUTORIAL_ID}:${FORECASTING_TUTORIAL_ARC_ID}:${AUGUST_HEAT_WAVE_ID}`;
+
+// The lesson uses the same scheduled effects as challenges, but is not an importable arc.
+const FORECASTING_TUTORIAL_RULES: OfficialScenarioRuleDefinition = {
+  scenarioId: FORECASTING_TUTORIAL_ID,
+  arcId: FORECASTING_TUTORIAL_ARC_ID,
+  definitions: {
+    events: [
+      {
+        id: AUGUST_HEAT_WAVE_ID,
+        startMonth: 8,
+        durationMonths: 1,
+        title: "August heat wave",
+        preview: "Air conditioning will raise electricity demand.",
+        message: "Air conditioning is raising electricity demand.",
+        visibility: "forecast",
+        effects: { demandMultiplier: 1.09 },
+      },
+    ],
+    objectives: [],
+  },
+  presentation: {},
+};
+
 export const officialScenarioRuleDefinition = (scenarioId: number) =>
-  OFFICIAL_SCENARIO_RULES.find((entry) => entry.scenarioId === scenarioId);
+  scenarioId === FORECASTING_TUTORIAL_ID
+    ? FORECASTING_TUTORIAL_RULES
+    : OFFICIAL_SCENARIO_RULES.find((entry) => entry.scenarioId === scenarioId);
 
 /** Catalog setup keeps the shared goal's display value without a second threshold. */
 export function officialRetentionMetadata(

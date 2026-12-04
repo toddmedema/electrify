@@ -12,8 +12,14 @@ import gameReducer, {
   togglePauseFacility,
 } from "../reducers/Game";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  firstShortfallMinute,
+  forecastShortfalls,
+} from "../helpers/ForecastShortfalls";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
+import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelectors";
+import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
 import { acceptPowerAgreement } from "../reducers/GameActions";
@@ -300,7 +306,7 @@ describe("authored tutorial capstones", () => {
     const objective = capstone(5);
     const prepared = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 100000000, financed: false },
+      initialBuild: { name: "Oil", peakW: 70e6, financed: false },
     });
     const unprepared = createGame({ scenarioId: 5 });
 
@@ -317,6 +323,47 @@ describe("authored tutorial capstones", () => {
     // Pausing the only plant used to flatten the supply forecast to zero. A supply line has to
     // stand clear of the axis to read as a curve, so a few percent of demand would not count.
     const VISIBLE_SHARE_OF_DEMAND = 0.05;
+
+    it("forecasts a visible August gap before purchase and none with timely Oil", () => {
+      const augustStart = 7 * MINUTES_PER_MONTH;
+      const augustEnd = 8 * MINUTES_PER_MONTH;
+      const projection = (game: GameType) =>
+        selectProjection(
+          game,
+          getTimeFromTimeline(game.date.minute, game.timeline)!,
+        );
+      const augustPeakShortfall = ({
+        forecast,
+        projectionStepMinutes,
+      }: ReturnType<typeof projection>) =>
+        forecastShortfalls(
+          forecast.filter(
+            ({ minute }) => minute >= augustStart && minute < augustEnd,
+          ),
+          projectionStepMinutes,
+          0,
+        ).peakW;
+      const game = createGame({ scenarioId: 5 });
+      expect(selectUpcomingStoryEvents(appState(game))).toContainEqual(
+        expect.objectContaining({
+          key: FORECASTING_HEAT_WAVE_KEY,
+          startsMinute: augustStart,
+          endsMinute: augustEnd,
+        }),
+      );
+      const opening = projection(game);
+      expect(augustPeakShortfall(opening)).toBeGreaterThan(20e6);
+      expect(firstShortfallMinute(opening.forecast)).toBeGreaterThanOrEqual(
+        augustStart,
+      );
+      const withOil = projection(
+        createGame({
+          scenarioId: 5,
+          initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+        }),
+      );
+      expect(augustPeakShortfall(withOil)).toBe(0);
+    });
 
     it("keeps forecast supply visible, and short of demand, with the coal plant paused", () => {
       const game = createGame({ scenarioId: 5 });
@@ -353,9 +400,11 @@ describe("authored tutorial capstones", () => {
     it("blacks out the unprepared grid on August's heat wave, and not before", () => {
       const game = createGame({ scenarioId: 5 });
       expect(tickUntil(game, hasBlackout, 96 * 9)).toBe(true);
-      // The summer shortage the final challenge teaches: a fleet that rode out every earlier
-      // month, then came up a few megawatts short on the hottest afternoon.
+      // The fleet covers the load until the announced heat wave raises demand.
       expect(game.date.monthsElapsed).toBe(7);
+      expect(game.eventLog).toContainEqual(
+        expect.objectContaining({ storyPhaseKey: FORECASTING_HEAT_WAVE_KEY }),
+      );
     });
 
     it("credits only an acknowledgment of the completed new generator, including one made before the Events step", () => {

@@ -11,6 +11,7 @@ import {
   dragFleetRowAbove,
   openFleet,
   openMapProjectCatalogue,
+  openPane,
   reviewBuildProject,
   selectOwnedProjectSite,
 } from "./layout";
@@ -517,7 +518,17 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await startMission(page, 5);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
-  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  const forecast = page.getByRole("note", {
+    name: "August heat wave forecast",
+  });
+  await expect(
+    page.getByRole("button", { name: "Expected Aug 2020: August heat wave" }),
+  ).toBeVisible();
+  await expect(forecast).toHaveText(
+    /August forecast · About \d+\s*MW short at peak/,
+  );
+  await expect(page.locator("#chartForecastSupplyDemand canvas")).toBeVisible();
+  await expect(forecast).toBeInViewport();
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
@@ -539,7 +550,21 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Order a plant that can finish before August");
   await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
-  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
+  await expect(forecast).toHaveText(
+    "August forecast · Enough supply for the heat wave",
+  );
+  await action(page, "Insights");
+  await expect(page.locator("#insightsPane")).toBeHidden();
+  const fast = page.getByRole("button", { name: "fast speed", exact: true });
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await fast.click();
+  await expect(page.locator("#appbar [data-game-minute]")).toContainText(
+    "Aug 2020",
+    { timeout: 35000 },
+  );
+  await expect(pause).toHaveAttribute("data-thumb", "true");
+  await fast.click();
   await goal(page, "Find your plant’s opening in Events", 35000);
   await expect(
     page.getByRole("button", { name: "Filter event history, Blackouts" }),

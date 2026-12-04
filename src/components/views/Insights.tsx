@@ -54,6 +54,7 @@ import {
   UnitSystemType,
 } from "../../Types";
 import { PRICED_FUELS } from "../../Constants";
+import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import {
   deriveExpandedSummary,
   EMPTY_HISTORY,
@@ -1495,6 +1496,28 @@ export default class Insights extends React.Component<Props, State> {
     return shortfall;
   }
 
+  private augustHeatWavePeakShortfall(projection: ProjectionView) {
+    const heatWave = this.props.upcomingEvents?.find(
+      ({ key }) => key === FORECASTING_HEAT_WAVE_KEY,
+    );
+    const start = heatWave?.startsMinute;
+    const end = heatWave?.endsMinute;
+    const [left, right] = projection.domain.x;
+    if (
+      start === undefined ||
+      end === undefined ||
+      start >= right ||
+      end <= left
+    )
+      return undefined;
+    const hours = timelineWithin(projection.forecast, [start, end]).filter(
+      ({ minute }) => minute >= start && minute < end,
+    );
+    return hours.length
+      ? Math.max(0, ...hours.map(({ demandW, supplyW }) => demandW - supplyW))
+      : undefined;
+  }
+
   private setViewport(
     bounds: ChartViewportRange,
     minSpan: number,
@@ -1755,6 +1778,8 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "supplyDemand": {
+          const augustPeakShortfallW =
+            this.augustHeatWavePeakShortfall(projection);
           // Beyond two years the chart aggregates to monthly ranges, whose shortfall markers
           // are derived from those ranges rather than from the hourly blackout spans. The
           // legend follows the markers that reach into the viewport, not the hourly shortfall
@@ -1770,6 +1795,7 @@ export default class Insights extends React.Component<Props, State> {
               )
             : [];
           const unmetDemandMarked =
+            (augustPeakShortfallW ?? 0) > 0 ||
             shortfallsWithin(
               monthlyShortfalls(monthlyRanges),
               projection.domain.x,
@@ -1795,6 +1821,27 @@ export default class Insights extends React.Component<Props, State> {
                     : []),
                 ]}
               />
+              {augustPeakShortfallW !== undefined && (
+                <Typography
+                  variant="body2"
+                  role="note"
+                  aria-label="August heat wave forecast"
+                  sx={{
+                    mx: 1.5,
+                    my: 1,
+                    color:
+                      augustPeakShortfallW > 0
+                        ? "var(--delta-bad)"
+                        : "text.secondary",
+                  }}
+                >
+                  <strong>August forecast</strong>
+                  {" · "}
+                  {augustPeakShortfallW > 0
+                    ? `About ${formatForecastWatts(augustPeakShortfallW)} short at peak`
+                    : "Enough supply for the heat wave"}
+                </Typography>
+              )}
               {rangedSupplyDemand ? (
                 <ChartSupplyDemandRanges
                   height={160}
@@ -1816,7 +1863,7 @@ export default class Insights extends React.Component<Props, State> {
                   syncKey={syncKey}
                 />
               )}
-              {projection.shortfall && (
+              {augustPeakShortfallW === undefined && projection.shortfall && (
                 <Typography
                   className="insightsWarning"
                   variant="body2"

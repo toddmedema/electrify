@@ -700,7 +700,7 @@ export const SCENARIOS: ScenarioType[] = [
     endTitle: "Mission complete!",
     endMessage: "You spotted a shortage and built in time to cover it.",
     facilities: [
-      // The starting fleet covers demand until the seeded August heat wave.
+      // The starting fleet covers demand until the announced August heat wave.
       {
         assetId: "scenario-5-coal",
         fuel: "Coal",
@@ -732,7 +732,7 @@ export const SCENARIOS: ScenarioType[] = [
         hideUi: ["build"],
         action: "Find the summer shortage",
         content: (
-          <TutorialPrompt text="A little extra capacity helps if demand runs higher than forecast. Find the August points where demand rises above supply." />
+          <TutorialPrompt text="Compare the August shortfall with the power your new plant can supply. Leave some room in case demand rises higher than forecast." />
         ),
       },
       {
@@ -774,7 +774,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         action: "Keep the lights on through August",
         content: (
-          <TutorialPrompt text="Your new plant can cover the shortage if it comes online in time. Run the clock through August to see the result." />
+          <TutorialPrompt text="Run the clock through August to see how your new plant handles the heat wave. Start the clock again when it pauses for the heat wave." />
         ),
         capstone: {
           preserveProgress: true,
