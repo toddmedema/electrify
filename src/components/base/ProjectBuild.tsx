@@ -375,9 +375,9 @@ export default function ProjectBuild({
                 </dl>
                 {emitsWhenOperating && (
                   <p className="projectLocation">
-                    The emissions figure tracks greenhouse gases across your
-                    whole grid. Terrain and grid access can change project cost,
-                    timing, and output.
+                    Greenhouse gases from this plant count toward your utility’s
+                    grid-wide emissions total. Terrain and grid access can
+                    change project cost, timing, and output.
                   </p>
                 )}
                 {connection && (
