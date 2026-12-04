@@ -458,7 +458,7 @@ export const SCENARIOS: ScenarioType[] = [
         nextLabel: "Start final challenge",
         action: "Try a grid with only coal",
         content: (
-          <TutorialPrompt text="The challenge starts with one coal plant on a fresh grid. You’ll use storage to cover the daily peak." />
+          <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
         ),
       },
       {
