@@ -180,7 +180,7 @@ it("explores two sites with the selected size and spends with one cash action af
     expect(cells(/^Monthly payment/)[1]).toHaveTextContent(
       formatMoneyConcise(loanReview.terms.monthlyPayment),
     );
-    expect(cells(/^Est\. total paid/)[1]).toHaveTextContent(
+    expect(cells(/^Quoted total/)[1]).toHaveTextContent(
       formatPurchasePrice(
         loanReview.required +
           loanReview.loanMonths * loanReview.terms.monthlyPayment,
