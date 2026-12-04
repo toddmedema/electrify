@@ -35,9 +35,18 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const map = regionalMap(page);
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
+  // Every map prices connections, not only Across the Valley.
+  const rapid = map.getByRole("button", { name: "Rapid connection mode" });
+  await expect(rapid).toBeInViewport();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "true");
   await expect(
-    map.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveCount(0);
+    map
+      .getByRole("button", { name: /^(Connect|Inspect) .* · General site/ })
+      .first(),
+  ).toBeVisible();
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "false");
   await expect(
     map.getByRole("button", { name: "Map layers" }),
   ).toBeInViewport();
@@ -73,9 +82,8 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await cityDetails.getByRole("heading", { level: 3 }).press("Escape");
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toHaveAttribute("aria-pressed", "false");
-  await expect(
-    stacked ? city : map.getByRole("button", { name: "Map layers" }),
-  ).toBeFocused();
+  // Escape returns to the map's entry control, the same one the Valley uses.
+  await expect(stacked ? city : rapid).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
     const plant = map.locator("[data-map-facility]").first();

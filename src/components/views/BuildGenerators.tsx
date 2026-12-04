@@ -826,7 +826,7 @@ export function GeneratorBuildItem(
             )}
             {generator.costPerStart !== undefined && (
               <BuildDetailRow
-                label="Non-fuel start cost"
+                label="Startup cost"
                 value={formatMoneyConcise(generator.costPerStart) + "/start"}
                 entry={MANUAL_ENTRY.OPERATING_COSTS}
               />

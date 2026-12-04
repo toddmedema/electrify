@@ -101,7 +101,7 @@ for (const theme of ["light", "dark"] as const) {
     await gas.getByRole("button", { name: /^Show .* details$/ }).click();
     for (const [label, title] of [
       ["Minimum output", "Ramp rate"],
-      ["Non-fuel start cost", "Operating costs"],
+      ["Startup cost", "Operating costs"],
     ]) {
       const row = gas.getByRole("row", { name: new RegExp(label, "i") });
       await expect(row).toHaveCSS("cursor", "help");
@@ -116,7 +116,7 @@ for (const theme of ["light", "dark"] as const) {
       await trigger.press("Enter");
       await expect(manual).toBeVisible();
       if (
-        label === "Non-fuel start cost" &&
+        label === "Startup cost" &&
         theme === "light" &&
         info.project.name === "mobile-390px"
       ) {

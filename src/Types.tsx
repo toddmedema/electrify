@@ -1517,6 +1517,16 @@ export interface AcquireTileAction {
   tileId: TerritoryTileId;
   quoteKey: string;
 }
+/** One paid connection on a regional map; pending until `connectionMinute`. */
+export interface RegionalConnectionReceipt {
+  tileId: FrontierTerritoryId;
+  minute: number;
+  price: number;
+  /** Hexes from the home city when quoted. */
+  connectionDistance: number;
+  /** First minute the tower is complete and its route to the city is live. */
+  connectionMinute: number;
+}
 export interface AcquireLandAction {
   territoryId: LandTerritoryId;
   quoteKey: string;
@@ -1602,6 +1612,12 @@ export interface GameType {
     /** Frozen legacy projects: capital and debt remain; routing/construction/upkeep are retired. */
     legacyConnections: TransmissionLineOperatingType[];
   };
+  /**
+   * Connections bought on a regional map (every solo scenario outside the Valley board). Land
+   * the layout already wires to the city needs no receipt, so older saves derive their
+   * ownership and this list is absent until the first purchase.
+   */
+  regionalConnections?: RegionalConnectionReceipt[];
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

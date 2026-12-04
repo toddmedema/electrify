@@ -260,7 +260,7 @@ for (const theme of ["light", "dark"] as const) {
         }),
       });
       await gas
-        .getByRole("rowheader", { name: "Non-fuel start cost", exact: true })
+        .getByRole("rowheader", { name: "Startup cost", exact: true })
         .scrollIntoViewIfNeeded();
       await reviewScreenshot(page, {
         path: info.outputPath(`generator-details-${theme}.png`),

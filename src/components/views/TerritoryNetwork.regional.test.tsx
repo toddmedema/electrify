@@ -1,8 +1,11 @@
-import { configureStore } from "@reduxjs/toolkit";
+import { configureStore, createNextState } from "@reduxjs/toolkit";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { useAppSelector } from "../../Store";
 import cardReducer from "../../reducers/Card";
+import gameReducer from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
+import { currentTick } from "../../helpers/GameSelectors";
 import { createGame } from "../../testing/Simulator";
 import TerritoryNetwork from "./TerritoryNetwork";
 import type TerritoryHexMap from "./TerritoryHexMap";
@@ -19,15 +22,17 @@ jest.mock("./TerritoryHexMap", () => ({
     views,
     onSelect,
   }: React.ComponentProps<typeof TerritoryHexMap>) {
-    return views.map(({ tile, operatingFacility, buildSite }) =>
-      operatingFacility || buildSite || tile.city ? (
+    return views.map(({ tile, operatingFacility, buildSite, connectable }) =>
+      operatingFacility || buildSite || connectable || tile.city ? (
         <button
           key={tile.id}
           data-map-target={tile.id}
           onClick={() => onSelect(tile.id, true)}
         >
           Inspect{" "}
-          {operatingFacility?.name ?? tile.city?.name ?? "connected site"}
+          {operatingFacility?.name ??
+            tile.city?.name ??
+            (buildSite ? "connected site" : "unconnected land")}
         </button>
       ) : null,
     );
@@ -150,4 +155,74 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
   rerender(show(damBuilt));
   fireEvent.click(screen.getByRole("button", { name: "Inspect Hydro" }));
   expect(screen.getByRole("dialog", { name: "Hydro" })).toBeVisible();
+});
+
+const noop = {
+  onPause: jest.fn(),
+  onTogglePause: jest.fn(),
+  onSell: jest.fn(),
+};
+
+function liveMap(cash: number) {
+  const game = createNextState(
+    createGame({ scenarioId: 111, seed: 4 }),
+    (draft) => {
+      currentTick(draft)!.cash = cash;
+    },
+  );
+  const store = configureStore({
+    reducer: { card: cardReducer, ui: uiReducer, game: gameReducer },
+    preloadedState: { game },
+    middleware: (getDefault) =>
+      getDefault({ serializableCheck: false, immutableCheck: false }),
+  });
+  function Workspace() {
+    const live = useAppSelector((state) => state.game);
+    return <TerritoryNetwork game={live} facilityActions={noop} />;
+  }
+  render(
+    <Provider store={store}>
+      <Workspace />
+    </Provider>,
+  );
+  return store;
+}
+
+it("shows Connect in an unconnected tile's inspector and starts its construction", async () => {
+  const store = liveMap(1e12);
+  const cash = currentTick(store.getState().game)!.cash;
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Inspect unconnected land" })[0],
+  );
+  const dialog = screen.getByRole("dialog");
+  const connect = within(dialog).getByRole("button", { name: /^Connect \(/ });
+  expect(connect).toBeEnabled();
+  expect(within(dialog).getByText(/to connect$/)).toBeVisible();
+  fireEvent.click(connect);
+  expect(
+    await within(screen.getByRole("dialog")).findByText(
+      /Connection under construction · Connects /,
+    ),
+  ).toBeVisible();
+  const state = store.getState().game;
+  expect(state.regionalConnections).toHaveLength(1);
+  expect(currentTick(state)!.cash).toBeLessThan(cash);
+  expect(
+    within(screen.getByRole("dialog")).queryByRole("button", {
+      name: /^Connect \(/,
+    }),
+  ).not.toBeInTheDocument();
+});
+
+it("explains the missing cash instead of letting an unaffordable connection start", () => {
+  const store = liveMap(1);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Inspect unconnected land" })[0],
+  );
+  const dialog = screen.getByRole("dialog");
+  expect(
+    within(dialog).getByRole("button", { name: /^Connect \(/ }),
+  ).toBeDisabled();
+  expect(within(dialog).getByText(/more cash needed\./)).toBeVisible();
+  expect(store.getState().game.regionalConnections).toBeUndefined();
 });

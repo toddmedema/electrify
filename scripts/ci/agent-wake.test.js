@@ -1,0 +1,403 @@
+// Behavior of the wake workflow's digest: when a PR counts as running, settling, actionable or already
+// sent. The jq programs and the pagination helper live in the workflow's "Build digest" step, so these
+// tests pull them out of the real file and run them on sample PR data. They need jq (preinstalled on
+// GitHub's Ubuntu runners) and bash.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { parse } = require("yaml");
+
+const workflow = parse(
+  fs.readFileSync(".github/workflows/agent-wake.yml", "utf8"),
+);
+const script = workflow.jobs.wake.steps.find((s) => s.id === "digest").run;
+
+const hasJq = spawnSync("jq", ["--version"]).status === 0;
+const hasBash = process.platform !== "win32";
+const inCI = Boolean(process.env.CI);
+const needs = (ok, what) => (ok || inCI ? false : `${what} is not installed`);
+const skipJq = needs(hasJq, "jq");
+const skipBash = needs(hasJq && hasBash, "jq and bash");
+
+// The text of `read -r -d '' NAME <<'JQ'` in the digest step.
+const program = (name) => {
+  const found = script.match(
+    new RegExp(
+      `read -r -d '' ${name} <<'JQ' \\|\\| true\\n([\\s\\S]*?)\\nJQ\\n`,
+    ),
+  );
+  assert.ok(found, `the digest step defines ${name}`);
+  return found[1];
+};
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-wake-"));
+process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const jq = (filter, input, args = []) => {
+  const run = spawnSync("jq", ["-c", ...args, filter], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout;
+};
+const jqJson = (filter, input, args = []) =>
+  JSON.parse(jq(filter, input, args));
+
+const env = workflow.env;
+// The same thresholds the workflow passes to jq.
+const records = (prs) =>
+  jqJson(
+    program("RECORDS"),
+    prs,
+    Object.entries({
+      bot_login: env.BOT_LOGIN,
+      bot_check: env.BOT_CHECK,
+      bot_wait: env.BOT_CHECK_WAIT_S,
+      ci_stuck: env.CI_STUCK_AFTER_S,
+      self_check: env.SELF_CHECK,
+    }).flatMap(([name, value]) => ["--arg", name, value]),
+  );
+
+const HOUR = 3600;
+const ago = (seconds) =>
+  new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z");
+const check = (name, status, conclusion, startedAt, suiteCreatedAt) => ({
+  __typename: "CheckRun",
+  name,
+  status,
+  conclusion,
+  startedAt,
+  checkSuite: suiteCreatedAt ? { createdAt: suiteCreatedAt } : null,
+});
+const queued = (suiteCreatedAt) =>
+  check("build", "QUEUED", null, null, suiteCreatedAt);
+const running = (startedAt) =>
+  check("build", "IN_PROGRESS", null, startedAt, startedAt);
+const failedCheck = (name) =>
+  check(name, "COMPLETED", "FAILURE", ago(600), ago(600));
+const passed = () => check("build", "COMPLETED", "SUCCESS", ago(600), ago(600));
+const pr = (
+  number,
+  { contexts = [], mergeable = "MERGEABLE", threads = 0 },
+) => ({
+  number,
+  headRefOid: String(number).padEnd(40, "a"),
+  mergeable,
+  reviewThreads: {
+    nodes: Array.from({ length: threads }, () => ({
+      isResolved: false,
+      comments: { nodes: [{ author: { login: "coderabbitai" } }] },
+    })),
+  },
+  commits: {
+    nodes: [
+      { commit: { statusCheckRollup: { contexts: { nodes: contexts } } } },
+    ],
+  },
+});
+const only = (list) => {
+  assert.equal(list.length, 1);
+  return list[0];
+};
+
+test(
+  "a queued check holds the wake while it is recent and stops once it is stuck",
+  { skip: skipJq },
+  () => {
+    const [recent, old, untimed, started, stale] = records([
+      pr(1, { contexts: [queued(ago(10 * 60))] }),
+      pr(2, { contexts: [queued(ago(7 * HOUR))] }),
+      pr(3, { contexts: [queued(null)] }),
+      pr(4, { contexts: [running(ago(60))] }),
+      pr(5, { contexts: [running(ago(7 * HOUR))] }),
+    ]);
+    assert.equal(recent.running, 1, "queued with a recent suite is running");
+    assert.equal(old.running, 0, "queued past the six hour limit is stuck");
+    assert.equal(untimed.running, 0, "queued with no usable time is stuck");
+    assert.equal(started.running, 1, "a recently started check is running");
+    assert.equal(stale.running, 0, "a check running past the limit is stuck");
+  },
+);
+
+test(
+  "CodeRabbit's check and the job's own check never count as CI",
+  { skip: skipJq },
+  () => {
+    const entry = only(
+      records([
+        pr(1, {
+          contexts: [
+            check("CodeRabbit", "IN_PROGRESS", null, ago(60), ago(60)),
+            check("wake-repair-agent", "IN_PROGRESS", null, ago(60), ago(60)),
+            passed(),
+          ],
+        }),
+      ]),
+    );
+    assert.equal(entry.running, 0);
+    assert.equal(entry.reviewing, 1);
+  },
+);
+
+test(
+  "unknown mergeability is awaited even while CI runs; a review only once CI is done",
+  { skip: skipJq },
+  () => {
+    const settling = (prs) => jqJson(program("SETTLING"), records(prs));
+    const reviewing = check(
+      "CodeRabbit",
+      "IN_PROGRESS",
+      null,
+      ago(60),
+      ago(60),
+    );
+    assert.equal(
+      settling([pr(1, { mergeable: "UNKNOWN", contexts: [running(ago(60))] })]),
+      true,
+      "a conflict could be hiding behind UNKNOWN",
+    );
+    assert.equal(
+      settling([pr(1, { contexts: [running(ago(60))] })]),
+      false,
+      "known mergeability with CI running exits at once",
+    );
+    assert.equal(
+      settling([pr(1, { contexts: [passed(), reviewing] })]),
+      true,
+      "CI is done and CodeRabbit is still reviewing",
+    );
+    assert.equal(
+      settling([pr(1, { contexts: [running(ago(60)), reviewing] })]),
+      false,
+      "CI is still running, so the review is not the thing to wait for",
+    );
+    assert.equal(settling([pr(1, { contexts: [passed()] })]), false);
+  },
+);
+
+test(
+  "a conflict is reported while CI runs; failures and threads wait for it",
+  { skip: skipJq },
+  () => {
+    const actionable = (prs) => jqJson(program("ACTIONABLE"), records(prs));
+    const midCI = actionable([
+      pr(1, {
+        mergeable: "CONFLICTING",
+        threads: 2,
+        contexts: [running(ago(60)), failedCheck("lint")],
+      }),
+      pr(2, { threads: 1, contexts: [running(ago(60))] }),
+      pr(3, { contexts: [running(ago(60)), failedCheck("lint")] }),
+    ]);
+    const only1 = only(midCI);
+    assert.equal(only1.pr, 1, "only the conflicted PR is reported mid-CI");
+    assert.deepEqual(
+      [only1.conflict, only1.failed, only1.threads],
+      [true, [], 0],
+    );
+
+    const done = actionable([
+      pr(1, {
+        mergeable: "CONFLICTING",
+        threads: 2,
+        contexts: [passed(), failedCheck("lint")],
+      }),
+      pr(2, { threads: 1, contexts: [passed()] }),
+      pr(3, { contexts: [passed()] }),
+    ]);
+    assert.deepEqual(
+      done.map((e) => [e.pr, e.conflict, e.failed, e.threads]),
+      [
+        [1, true, ["lint"], 2],
+        [2, false, [], 1],
+      ],
+    );
+  },
+);
+
+test(
+  "an entry is news when its reported state changes, including once CI finishes",
+  { skip: skipJq },
+  () => {
+    const keyed = (items, seen, force = "") => {
+      const file = path.join(tmp, "seen.json");
+      fs.writeFileSync(file, JSON.stringify(seen));
+      return jqJson(program("KEYED"), items, [
+        "--slurpfile",
+        "seen",
+        file,
+        "--arg",
+        "force",
+        force,
+      ]);
+    };
+    const actionable = (prs) => jqJson(program("ACTIONABLE"), records(prs));
+    const conflicted = (contexts) =>
+      actionable([pr(1, { mergeable: "CONFLICTING", threads: 2, contexts })]);
+
+    const midCI = keyed(conflicted([running(ago(60))]), []);
+    assert.equal(only(midCI).new, true);
+    const seen = midCI.map((e) => e.key);
+
+    assert.equal(
+      only(keyed(conflicted([running(ago(30))]), seen)).new,
+      false,
+      "the same state is not sent twice",
+    );
+    assert.equal(
+      only(keyed(conflicted([passed()]), seen)).new,
+      true,
+      "threads held back mid-CI are news once CI finishes",
+    );
+    assert.equal(
+      only(keyed(conflicted([running(ago(30))]), seen, "true")).new,
+      true,
+      "a forced send repeats an unchanged state",
+    );
+  },
+);
+
+test(
+  "the sent record keeps the newest 500 keys without duplicates",
+  { skip: skipJq },
+  () => {
+    const seen = Array.from({ length: 500 }, (_, i) => `k${i}`);
+    const kept = jqJson(
+      program("REMEMBER"),
+      [{ key: "fresh" }, { key: "k499" }],
+      [
+        "--slurpfile",
+        "seen",
+        (() => {
+          const file = path.join(tmp, "full.json");
+          fs.writeFileSync(file, JSON.stringify(seen));
+          return file;
+        })(),
+      ],
+    );
+    assert.equal(kept.length, 500);
+    assert.equal(kept[0], "k1", "the oldest key is dropped");
+    assert.deepEqual(kept.slice(-2), ["k499", "fresh"]);
+  },
+);
+
+test(
+  "the message marks new entries and names every reason, and holds nothing run-specific",
+  { skip: skipJq },
+  () => {
+    const message = jq(
+      program("MESSAGE"),
+      [
+        {
+          pr: 7,
+          sha: "abc1234",
+          failed: ["lint", "tests"],
+          conflict: true,
+          threads: 3,
+          new: true,
+        },
+        {
+          pr: 9,
+          sha: "def5678",
+          failed: [],
+          conflict: true,
+          threads: 0,
+          new: false,
+        },
+      ],
+      ["-r", "--arg", "repo", "owner/name"],
+    );
+    assert.equal(
+      message,
+      [
+        "WAKE: open PRs in owner/name that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.",
+        "- #7 head abc1234 [new]: failing checks: lint; tests | merge conflict with base | 3 unresolved CodeRabbit thread(s)",
+        "- #9 head def5678: merge conflict with base",
+        "",
+      ].join("\n"),
+    );
+  },
+);
+
+// Run the digest step's all_nodes helper against a stand-in for `gh` that serves one fixture page per call.
+const paginate = (pages) => {
+  const dir = fs.mkdtempSync(path.join(tmp, "pages-"));
+  pages.forEach((page, i) =>
+    fs.writeFileSync(path.join(dir, `page${i + 1}.json`), JSON.stringify(page)),
+  );
+  fs.writeFileSync(
+    path.join(dir, "gh"),
+    [
+      "#!/bin/bash",
+      `n=$(($(cat "${dir}/count" 2>/dev/null || echo 0) + 1))`,
+      `echo $n > "${dir}/count"`,
+      `echo "$*" >> "${dir}/calls"`,
+      `cat "${dir}/page$n.json"`,
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const helper = script.match(/all_nodes\(\) \{\n[\s\S]*?\n\}\n/)?.[0];
+  assert.ok(helper, "the digest step defines all_nodes");
+  const run = spawnSync(
+    "bash",
+    [
+      "-c",
+      `set -euo pipefail\nowner=o repo=r\n${helper}\nall_nodes 'query' '.data.items'`,
+    ],
+    {
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+      },
+      encoding: "utf8",
+    },
+  );
+  const calls = fs.existsSync(path.join(dir, "calls"))
+    ? fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n")
+    : [];
+  return { ...run, calls };
+};
+const page = (nodes, hasNextPage, endCursor) => ({
+  data: { items: { pageInfo: { hasNextPage, endCursor }, nodes } },
+});
+
+test(
+  "pagination follows each cursor until the last page",
+  { skip: skipBash },
+  () => {
+    const run = paginate([
+      page([1, 2], true, "c1"),
+      page([3], true, "c2"),
+      page([4, 5], false, "c3"),
+    ]);
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), [1, 2, 3, 4, 5]);
+    assert.equal(run.calls.length, 3);
+    assert.ok(!run.calls[0].includes("after="));
+    assert.ok(run.calls[1].includes("after=c1"));
+    assert.ok(run.calls[2].includes("after=c2"));
+  },
+);
+
+test(
+  "pagination rejects a cursor that does not advance",
+  { skip: skipBash },
+  () => {
+    const run = paginate([page([1], true, "c1"), page([2], true, "c1")]);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /did not advance/);
+    assert.equal(run.calls.length, 2, "stops instead of repeating the page");
+  },
+);
+
+test("pagination rejects a missing cursor", { skip: skipBash }, () => {
+  const run = paginate([page([1], true, null)]);
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /did not advance/);
+  assert.equal(run.calls.length, 1);
+});

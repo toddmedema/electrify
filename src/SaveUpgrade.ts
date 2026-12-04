@@ -484,6 +484,9 @@ const migrations: readonly Migration[] = [
     const { utilityLogo: _retired, ...game } = save.game;
     return { ...save, game };
   },
+  // 31 -> 32: regional maps record connections the player buys. Older runs derive their wired
+  // land from the fleet and need no receipts, so the optional list starts absent.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

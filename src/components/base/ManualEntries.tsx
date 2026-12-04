@@ -1375,7 +1375,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
             <strong>Variable:</strong> Cost per MWh generated.
           </li>
           <li>
-            <strong>Non-fuel start cost:</strong> Charged at each start, because
+            <strong>Startup cost:</strong> Charged at each start, because
             heating up strains equipment.
           </li>
         </ul>
@@ -1541,12 +1541,21 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <strong>Connect</strong> from the tile to extend the grid on its own.
         </p>
         <p>
+          Every map lets you extend your grid onto land beside it. Where{" "}
+          <strong>Connect &amp; build</strong> isn't offered, connect the tile
+          first and build there once its tower is live, one to six months later
+          depending on difficulty. Prices grow with distance from the city and
+          with rough terrain. Rapid connection mode shows each price on the map.
+        </p>
+        <p>
           Terrain affects what fits on a site and can change the cost, build
           time and output. Conventional geothermal needs a geothermal site,
           offshore wind needs an offshore site, and{" "}
           <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a mapped
-          hydro site. Canceling a dam before it opens frees the site. Once
-          commissioned, the dam uses that hydro site permanently.
+          hydro site on a river or lake. Pumped hydro and conventional
+          geothermal need hills or mountains. Canceling a dam before it opens
+          frees the site. Once commissioned, the dam uses that hydro site
+          permanently.
         </p>
       </div>
     ),
