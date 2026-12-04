@@ -16,7 +16,9 @@ export default connect(
     { lesson }: { lesson: "finances" | "forecasting" },
   ) => {
     if (lesson === "finances") {
-      const closed = game.monthlyHistory[0];
+      const closed = game.monthlyHistory.find(
+        ({ month, year }) => month === 1 && year === game.startingYear,
+      );
       if (!closed)
         return { text: "Compare the closed month with its opening forecast." };
 

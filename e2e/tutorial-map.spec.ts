@@ -3,7 +3,9 @@ import { reviewScreenshot } from "./review-screenshot";
 import {
   buildTutorialProject,
   completeTutorialSolarDemonstration,
+  openTutorialChapterMenu,
   reachableTutorialTile,
+  startTutorialCampaignChapter,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -444,8 +446,14 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Finish the month with a profit");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Review the closed month", 35000);
-  await expect(hud(page)).toContainText("The opening forecast for");
+  await expect(hud(page)).toContainText("The opening forecast for January");
   await expect(hud(page)).toContainText("closed with");
+  await expect(
+    comparison
+      .getByRole("row", { name: /^Feb forecast/ })
+      .getByRole("cell")
+      .last(),
+  ).toHaveText(/^\$[0-9]/);
   await expect(
     page.getByRole("dialog", { name: /Mission complete!/ }),
   ).toHaveCount(0);
@@ -454,7 +462,7 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(pause).toBeDisabled();
   await expect(
     comparison
-      .getByRole("row", { name: /^Last closed/ })
+      .getByRole("row", { name: /^Jan closed/ })
       .getByRole("cell")
       .last(),
   ).toHaveText(/^\$[0-9]/);
@@ -603,11 +611,18 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({
   page,
 }) => {
-  test.setTimeout(75000);
+  test.setTimeout(90000);
   await page.addInitScript(() => {
     localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
   });
-  await startMission(page, 5);
+  await startTutorialCampaignChapter(
+    page,
+    5,
+    test.info().project.use.hasTouch ? "dark" : "light",
+  );
+  await expect(
+    tutorialMap(page).locator("canvas.territory3DCanvas"),
+  ).toHaveAttribute("data-renderer", "ready");
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
@@ -665,6 +680,9 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   });
   await next(page, "Show results");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(
+    page.getByText(/^August recorded · .* minimum reserve$/),
+  ).toBeInViewport({ ratio: 1 });
   await expect(nextButton(page, "Continue")).toHaveClass(/MuiButton-contained/);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
@@ -675,12 +693,22 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await next(page, "Practice");
   await expect(hud(page)).toHaveCount(0);
   await expect(
-    page.getByRole("dialog", { name: /Mission complete!/ }),
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
   ).toHaveCount(0);
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeEnabled();
+  await openTutorialChapterMenu(page, "Next chapter");
+  const handoff = page.getByRole("dialog", { name: "Start the next chapter?" });
+  await expect(handoff).toContainText("The next chapter uses its own grid.");
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await reviewScreenshot(handoff, {
+    path: test.info().outputPath("campaign-practice-handoff.png"),
+    animations: "disabled",
+  });
+  await handoff.getByRole("button", { name: "Next chapter" }).click();
+  await expect(hud(page)).toContainText("Chapter 7: Trade");
 });
 
 async function signValleyAgreement(page: Page) {

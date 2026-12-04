@@ -53,6 +53,42 @@ export async function startTutorialMission(
   await expect(page.locator(".tutorialHud")).toBeVisible();
 }
 
+export async function openTutorialChapterMenu(page: Page, action: string) {
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+export async function skipTutorialChapter(page: Page) {
+  await openTutorialChapterMenu(page, "Skip chapter");
+  await page
+    .getByRole("dialog", { name: "Skip this chapter?" })
+    .getByRole("button", { name: "Skip chapter" })
+    .click();
+}
+
+export async function startTutorialCampaignChapter(
+  page: Page,
+  scenarioId: number,
+  theme: "light" | "dark",
+) {
+  await page.addInitScript((theme) => {
+    localStorage.setItem("audioEnabled", "false");
+    localStorage.setItem("theme", theme);
+  }, theme);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  for (const mission of TUTORIALS) {
+    await expect(page.locator(".tutorialHud")).toContainText(
+      mission.name.replace(/^Mission /, "Chapter "),
+    );
+    if (mission.id === scenarioId) return;
+    await skipTutorialChapter(page);
+  }
+  throw new Error(
+    `Tutorial campaign has no chapter for scenario ${scenarioId}`,
+  );
+}
+
 export const tutorialMap = (page: Page) =>
   page.getByRole("region", { name: "Territory map workspace", exact: true });
 

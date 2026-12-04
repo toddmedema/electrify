@@ -1105,9 +1105,9 @@ describe("Insights layers", () => {
         name: "Monthly profit comparison",
       });
       const current = within(table).getByRole("row", {
-        name: /^Current forecast/,
+        name: /^Feb forecast/,
       });
-      const past = within(table).getByRole("row", { name: /^Last closed/ });
+      const past = within(table).getByRole("row", { name: /^Jan closed/ });
       expect(
         within(current)
           .getAllByRole("cell")

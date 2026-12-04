@@ -1,21 +1,12 @@
 import { expect, test, type Page } from "./fixtures";
-import { tutorialMap } from "./tutorial-fixture";
+import {
+  openTutorialChapterMenu,
+  skipTutorialChapter,
+  tutorialMap,
+} from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 const hud = (page: Page) => page.locator(".tutorialHud");
-
-async function chapterMenu(page: Page, name: string) {
-  await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
-}
-
-async function skipChapter(page: Page) {
-  await chapterMenu(page, "Skip chapter");
-  await page
-    .getByRole("dialog", { name: "Skip this chapter?" })
-    .getByRole("button", { name: "Skip chapter" })
-    .click();
-}
 
 const solar = (page: Page) =>
   tutorialMap(page).locator('[data-map-facility="Solar"][data-owned="true"]');
@@ -52,7 +43,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   }
   const cameraScale = await viewport.getAttribute("data-camera-scale");
 
-  await skipChapter(page);
+  await skipTutorialChapter(page);
   await expect(hud(page)).toContainText("Chapter 2: Generators");
   await expect(solar(page)).toHaveAttribute("data-map-target", startingSite!);
   await expect(clock).toHaveAttribute("data-game-minute", openingMinute!);
@@ -70,24 +61,24 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await expect(hud(page).locator(".tutorialHudAction")).not.toHaveText(
     openingGoal,
   );
-  await chapterMenu(page, "Restart chapter");
+  await openTutorialChapterMenu(page, "Restart chapter");
   await page
     .getByRole("dialog", { name: "Restart this chapter?" })
     .getByRole("button", { name: "Restart chapter" })
     .click();
   await expect(hud(page).locator(".tutorialHudAction")).toHaveText(openingGoal);
 
-  await chapterMenu(page, "Skip chapter");
+  await openTutorialChapterMenu(page, "Skip chapter");
   const handoff = page.getByRole("dialog", { name: "Skip this chapter?" });
   await expect(handoff).toContainText("The next chapter uses its own grid.");
   await expect(handoff).toContainText("Practice on your grid");
   await reviewScreenshot(handoff, {
-    path: testInfo.outputPath("campaign-practice-handoff.png"),
+    path: testInfo.outputPath("campaign-skip-handoff.png"),
   });
   await handoff.getByRole("button", { name: "Skip chapter" }).click();
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);
-  await chapterMenu(page, "Practice on your grid");
+  await openTutorialChapterMenu(page, "Practice on your grid");
   await expect(hud(page)).toHaveCount(0);
   await expect(solar(page)).toHaveAttribute("data-map-target", startingSite!);
 
@@ -97,7 +88,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     .click();
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);
-  await chapterMenu(page, "Earlier chapters");
+  await openTutorialChapterMenu(page, "Earlier chapters");
   const review = page.getByRole("dialog", { name: "Earlier chapters" });
   await review.getByText("Chapter 1: Electricity").click();
   await expect(
