@@ -171,12 +171,6 @@ async function installSteamBridge(
   steamEdition: boolean,
   name = "Steam Engineer",
 ) {
-  await page.route("https://electrifygame.com/package.json", (route) =>
-    route.fulfill({
-      status: 404,
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
   await page.addInitScript(
     ({ steamEdition, name }) => {
       const display = {
@@ -1196,6 +1190,13 @@ export function crossplayFixture() {
       );
       await installWebRtcSimulation(page, relayAddress);
       if (platform === "steam") {
+        // Simulated Steam sessions use fixture rules even with a custom bridge.
+        await page.route("https://electrifygame.com/package.json", (route) =>
+          route.fulfill({
+            status: 404,
+            headers: { "Access-Control-Allow-Origin": "*" },
+          }),
+        );
         let auth: string | undefined;
         const device = randomBytes(32).toString("base64url");
         await page.exposeBinding(
