@@ -52,7 +52,7 @@ export default function CreditsDialog({ onClose }: { onClose: () => void }) {
       aria-labelledby="credits-title"
     >
       <DialogTitle id="credits-title">Credits and licenses</DialogTitle>
-      <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
+      <DialogContent sx={{ display: "grid", gap: 2 }}>
         <Box
           component="dl"
           aria-label="Contributors"
@@ -61,7 +61,6 @@ export default function CreditsDialog({ onClose }: { onClose: () => void }) {
             gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" },
             gap: { xs: 1.5, sm: 2 },
             m: 0,
-            mb: 3,
           }}
         >
           {[
@@ -91,21 +90,13 @@ export default function CreditsDialog({ onClose }: { onClose: () => void }) {
           component="p"
           variant="body2"
           color="text.secondary"
-          sx={{ mb: 3, lineHeight: 1.6 }}
+          sx={{ lineHeight: 1.6 }}
         >
           Electrify is source available under the MIT License with Commons
           Clause. Third-party components and assets retain their own terms.
         </Typography>
         {process.env.REACT_APP_DESKTOP === "true" && isDesktopApp() && (
-          <Box
-            component="details"
-            sx={{
-              ...disclosureStyles,
-              mb: 3,
-              borderBottom: 1,
-              borderBottomColor: "divider",
-            }}
-          >
+          <Box component="details" sx={disclosureStyles}>
             <Box component="summary">
               <Typography component="h2" variant="subtitle2" sx={{ flex: 1 }}>
                 Desktop privacy
@@ -115,12 +106,12 @@ export default function CreditsDialog({ onClose }: { onClose: () => void }) {
                 fontSize="small"
               />
             </Box>
-            <Box sx={{ pb: 1 }}>
+            <Box sx={{ display: "grid", gap: 1 }}>
               {steamPrivacy.map((paragraph) => (
                 <Typography
                   key={paragraph}
                   component="p"
-                  sx={{ mb: 2, lineHeight: 1.65, overflowWrap: "anywhere" }}
+                  sx={{ lineHeight: 1.65, overflowWrap: "anywhere" }}
                   variant="body2"
                   color="text.secondary"
                 >

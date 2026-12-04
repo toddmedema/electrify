@@ -184,6 +184,7 @@ function accumulateTick(
     // Retaining the first frame would disagree with the averaged company chart totals.
     delete sample.territories;
     delete sample.agreementImportedW;
+    delete sample.agreementExportedW;
     sample.renewableCapacityFactors = factors;
     summary.chartAverage = {
       ...sample,
@@ -203,6 +204,7 @@ function accumulateTick(
       if (
         typeof value === "number" &&
         key !== "deferredResidentialStart" &&
+        key !== "agreementExportedW" &&
         key !== "renewableCapacityFactors"
       ) {
         const previous = Number(average[key] ?? value);
