@@ -612,7 +612,9 @@ test("expanded finance and economic rates remain readable", async ({
   page,
 }, testInfo) => {
   test.skip(
-    !["desktop-chromium", "mobile-390px"].includes(testInfo.project.name),
+    !["desktop-chromium", "mobile-390px", "mobile-360px"].includes(
+      testInfo.project.name,
+    ),
   );
   await page.emulateMedia({
     colorScheme: testInfo.project.name.startsWith("mobile") ? "dark" : "light",
@@ -631,9 +633,19 @@ test("expanded finance and economic rates remain readable", async ({
     insights,
     page.getByRole("button", { name: "Insights", exact: true }),
   );
+  const comparison = insights.getByRole("table", {
+    name: "Monthly profit comparison",
+  });
+  await comparison
+    .getByRole("button", { name: "Expenses", exact: true })
+    .click();
   await expect(
-    insights.getByText("Operations & maintenance", { exact: true }),
+    comparison.getByRole("rowheader", {
+      name: "Operations & maintenance",
+      exact: true,
+    }),
   ).toBeVisible();
+  await insights.getByRole("button", { name: "Run totals" }).click();
   await expect(
     insights.getByText("Current interest rate", { exact: true }),
   ).toBeVisible();
@@ -664,6 +676,34 @@ test("expanded finance and economic rates remain readable", async ({
         path: path.join(reviewDir, "economic-rates-desktop.png"),
       });
     }
+  }
+  await insights.getByRole("button", { name: "Run totals" }).click();
+  await insights.getByRole("button", { name: "Trend", exact: true }).click();
+  const trend = insights.getByRole("img", {
+    name: /^Chart of Net profit over time/,
+  });
+  await expect(trend).toBeVisible();
+  const month = insights.getByRole("combobox", { name: "Inspect month" });
+  await month.selectOption({ index: 2 });
+  const details = insights.getByRole("table", {
+    name: "Monthly finance details",
+  });
+  const chosenPeriod = (await month.locator("option:checked").textContent())!;
+  const year = chosenPeriod.match(/\d{4}/)?.[0];
+  await expect(details.getByRole("columnheader")).toContainText(year!);
+  await expect(
+    details.getByRole("rowheader", { name: "Power purchases" }),
+  ).toBeVisible();
+  await insights
+    .getByRole("combobox", { name: "Trend metric" })
+    .selectOption("revenue");
+  await expect(
+    insights.getByRole("img", { name: /^Chart of Revenue over time/ }),
+  ).toBeVisible();
+  if (reviewDir) {
+    await insights.locator(".insightsFinanceTrend").screenshot({
+      path: path.join(reviewDir, `finance-trend-${testInfo.project.name}.png`),
+    });
   }
   await insights.getByRole("button", { name: /Layers/ }).click();
   await expect(

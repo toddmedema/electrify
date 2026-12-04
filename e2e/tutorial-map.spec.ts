@@ -343,8 +343,10 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
     name: "Monthly profit comparison",
   });
   await expect(
-    comparison.getByRole("row", { name: /^Last closed/ }),
-  ).toHaveText(/Last closed[\s—]+$/);
+    comparison.getByRole("columnheader", { name: /^Last closed/ }),
+  ).toHaveText(/Last closed[\s—]*$/);
+  const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
+  await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
@@ -369,12 +371,11 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    comparison
-      .getByRole("row", { name: /^Last closed/ })
-      .getByRole("cell")
-      .last(),
-  ).toHaveText(/^\$[0-9]/);
+  await expect(netProfit.getByRole("cell").first()).toHaveText(/^\$[0-9]/);
+  await reviewScreenshot(comparison, {
+    path: test.info().outputPath("finance-month-comparison.png"),
+    animations: "disabled",
+  });
   await next(page);
   await complete(page);
 });

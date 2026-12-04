@@ -19,11 +19,6 @@ import {
   MenuItem,
   Select,
   SelectChangeEvent,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   TextField,
   Toolbar,
   Tooltip,
@@ -57,13 +52,10 @@ import { PRICED_FUELS } from "../../Constants";
 import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import {
   deriveExpandedSummary,
-  EMPTY_HISTORY,
   getDateFromMinute,
   MINUTES_PER_MONTH,
-  reduceHistories,
 } from "../../helpers/DateTime";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
-import { facilityLifetime } from "../../helpers/Financials";
 import {
   formatForecastNumber,
   formatForecastPercent,
@@ -71,7 +63,6 @@ import {
   formatForecastWattHours,
   formatCustomerCount,
   formatPercent,
-  formatWattHours,
 } from "../../helpers/Format";
 import {
   getStorageJson,
@@ -129,7 +120,6 @@ import {
 } from "../../helpers/Units";
 import { UnitsContext } from "../base/UnitsContext";
 import {
-  HISTORY_METRIC_KEYS,
   HistoryMetricKeyType,
   historyMetrics,
 } from "../../helpers/HistoryMetrics";
@@ -158,6 +148,7 @@ import ChartSupplyDemandRanges, {
 } from "../base/ChartSupplyDemandRanges";
 import ChartMonthlySpareCapacity from "../base/ChartMonthlySpareCapacity";
 import { ToolScrollMemory } from "../base/GameToolMemory";
+import InsightsFinances from "./InsightsFinances";
 
 // Matched by target rather than step number, which shifts whenever a tutorial step is edited.
 
@@ -301,7 +292,7 @@ export const INSIGHT_PRESETS: Record<
   },
   profitability: {
     label: "Profitability",
-    layers: ["profit", "cash", "fuelPrices"],
+    layers: ["financeDetails", "profit", "cash", "fuelPrices"],
   },
   growth: {
     label: "Growth & pricing",
@@ -628,6 +619,8 @@ export function withRequiredLayers(
   scenarioId: number,
 ): InsightLayerId[] {
   const next = [...layers];
+  if (scenarioId === 4 && !next.includes("financeDetails"))
+    next.unshift("financeDetails");
   for (const id of requiredTutorialLayers(scenarioId)) {
     if (!next.includes(id)) {
       next.push(id);
@@ -1349,119 +1342,6 @@ export default class Insights extends React.Component<Props, State> {
     );
   }
 
-  private renderFinanceDetails(projection: ProjectionView) {
-    const { game, selectedFacilityId } = this.props;
-    const summaryMonths = [
-      ...[...projection.financePast].reverse(),
-      ...projection.financeProjected,
-    ];
-    const summary = deriveExpandedSummary(
-      summaryMonths.reduce(reduceHistories, { ...EMPTY_HISTORY }),
-    );
-    const currency = currencyForLocation(game.location, game.startingYear);
-    const { formatMoneyConcise, formatForecastMoney } =
-      currencyFormatters(currency);
-    const metrics = historyMetrics(this.context as UnitSystemType, currency);
-    const selected = game.facilities.find(
-      (facility) => facility.id === selectedFacilityId,
-    );
-    const lifetime = selected && facilityLifetime(selected);
-    const forecastMonth = projection.financeProjected[0];
-    const currentForecast =
-      forecastMonth?.year === game.date.year &&
-      forecastMonth.month === game.date.monthNumber
-        ? forecastMonth
-        : undefined;
-    return (
-      <>
-        {game.scenarioId === 4 && !game.customScenario && (
-          <Table
-            size="small"
-            aria-label="Monthly profit comparison"
-            className="insightsSummaryTable"
-          >
-            <TableHead>
-              <TableRow>
-                <TableCell scope="col">Month</TableCell>
-                <TableCell scope="col" align="right">
-                  Revenue
-                </TableCell>
-                <TableCell scope="col" align="right">
-                  Expenses
-                </TableCell>
-                <TableCell scope="col" align="right">
-                  Profit
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {[
-                {
-                  label: "Current forecast",
-                  month: currentForecast,
-                  format: formatForecastMoney,
-                },
-                {
-                  label: "Last closed",
-                  month: game.monthlyHistory[0],
-                  format: formatMoneyConcise,
-                },
-              ].map(({ label, month, format }) => {
-                const result = month && deriveExpandedSummary(month);
-                return (
-                  <TableRow key={label}>
-                    <TableCell component="th" scope="row">
-                      {label}
-                    </TableCell>
-                    {(["revenue", "expenses", "profit"] as const).map(
-                      (metric) => (
-                        <TableCell key={metric} align="right">
-                          {result ? format(result[metric]) : "—"}
-                        </TableCell>
-                      ),
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-        {selected && lifetime && (
-          <div className="selectedFacilitySummary">
-            <strong>{selected.name}</strong>: {formatWattHours(lifetime.wh)}{" "}
-            delivered · {formatMoneyConcise(lifetime.profit)} profit
-          </div>
-        )}
-        <Table size="small" className="insightsSummaryTable">
-          <TableBody>
-            {HISTORY_METRIC_KEYS.filter(
-              (key) => key !== "demandWh" && key !== "customers",
-            ).map((key) => {
-              const metadata = metrics[key];
-              const value =
-                key === "interestRate"
-                  ? currentTick(game)!.interestRate
-                  : (summary[key] ?? 0);
-              return (
-                <TableRow key={key}>
-                  <TableCell sx={{ pl: 2 + (metadata.nesting || 0) * 2 }}>
-                    {key === "interestRate"
-                      ? "Current interest rate"
-                      : metadata.label}
-                  </TableCell>
-                  <TableCell align="right">
-                    {(metadata.formatTable || metadata.format)(value)}
-                    {metadata.suffix ? " " + metadata.suffix : ""}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </>
-    );
-  }
-
   // Counts only simulated hours inside the displayed range: recorded months are averages, and a
   // range wholly in the past has no forecast to report.
   private rangeShortfall(
@@ -2071,7 +1951,14 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "financeDetails":
-          body = this.renderFinanceDetails(projection);
+          body = (
+            <InsightsFinances
+              key={game.scenarioId === 4 ? game.tutorialStep : undefined}
+              game={game}
+              projected={projection.financeProjected}
+              selectedFacilityId={this.props.selectedFacilityId}
+            />
+          );
           break;
         default:
           body = null;

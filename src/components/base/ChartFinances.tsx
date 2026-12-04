@@ -33,6 +33,7 @@ export interface Props {
   id?: string;
   title: string;
   hideTitle?: boolean;
+  interactiveTooltip?: boolean;
   timeline: ChartData[];
   format: (n: number) => number | string;
   formatProjected: (n: number) => number | string;
@@ -282,6 +283,7 @@ const ChartFinances = (props: Props): React.JSX.Element => {
         buildOptions={buildOptions}
         syncKey={props.syncKey}
         tooltip={tooltip}
+        interactiveTooltip={props.interactiveTooltip}
       />
     </>
   );
