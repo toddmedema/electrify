@@ -1,6 +1,15 @@
-import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
+import {
+  AWAITING_TILE_CONNECTION,
+  facilityBuildConnectionMinute,
+} from "../../helpers/TerritoryConnections";
 import * as React from "react";
-import { Button, DialogContentText, Typography } from "@mui/material";
+import {
+  Button,
+  DialogContentText,
+  LinearProgress,
+  Typography,
+} from "@mui/material";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import {
   FacilityOperatingType,
   GameType,
@@ -15,14 +24,17 @@ import {
 import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import { isUpgradingAt, upgradeInProgress } from "../../helpers/Hazards";
 import {
-  formatBuildMonths,
   formatFacilitySize,
+  formatPercent,
   formatWattsOfPeak,
   formatWattHoursOfPeak,
 } from "../../helpers/Format";
+import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";
 import { useMoney } from "./CurrencyContext";
+import AppIcon from "./AppIcon";
+import { constructionFraction } from "./ConstructionProgress";
 import ConfirmDialog from "./ConfirmDialog";
 import FacilityDetails from "./FacilityDetails";
 import GasConversion from "./GasConversion";
@@ -46,6 +58,7 @@ function FacilityActions(props: {
   onTogglePause: FacilityDetailActions["onTogglePause"];
   onCancelRetrofit?: FacilityDetailActions["onCancelRetrofit"];
   onOpenSell: () => void;
+  layer?: "summary" | "details";
 }) {
   const {
     facility,
@@ -55,30 +68,37 @@ function FacilityActions(props: {
     upgrading,
     permanentlyShutdown,
     onCancelRetrofit,
+    layer,
   } = props;
   const underConstruction = facility.yearsToBuildLeft > 0;
   const repowering = !!coalRepowerInProgress(facility);
+  const showOperation = layer !== "details";
+  const showSale = !layer || (layer === "summary") === underConstruction;
   return (
     <>
-      {upgrading && !permanentlyShutdown && onCancelRetrofit && (
-        // Cancellation returns the paid project equity.
-        <Button
-          className="facilityCancelConstruction"
-          variant="outlined"
-          startIcon={facilityActionIcon("cancelUpgrade")}
-          aria-label={`Cancel ${repowering ? "conversion" : "upgrade"} of ${facility.name}`}
-          onClick={() => onCancelRetrofit(facility.id)}
-        >
-          <span className="facilityActionLabel">
-            {repowering ? "Cancel conversion" : "Cancel upgrade"}
-          </span>
-        </Button>
-      )}
-      {!underConstruction &&
+      {showOperation &&
+        upgrading &&
+        !permanentlyShutdown &&
+        onCancelRetrofit && (
+          // Cancellation returns the paid project equity.
+          <Button
+            className="facilityCancelConstruction"
+            variant="outlined"
+            startIcon={facilityActionIcon("cancelUpgrade")}
+            aria-label={`Cancel ${repowering ? "conversion" : "upgrade"} of ${facility.name}`}
+            onClick={() => onCancelRetrofit(facility.id)}
+          >
+            <span className="facilityActionLabel">
+              {repowering ? "Cancel conversion" : "Cancel upgrade"}
+            </span>
+          </Button>
+        )}
+      {showOperation &&
+        !underConstruction &&
         (!upgrading || repowering) &&
         !permanentlyShutdown && (
           <Button
-            variant="outlined"
+            variant={layer === "summary" ? "contained" : "outlined"}
             startIcon={facilityActionIcon(facility.paused ? "resume" : "pause")}
             aria-label={
               facility.paused
@@ -96,36 +116,37 @@ function FacilityActions(props: {
             </span>
           </Button>
         )}
-      {facility.saleRestricted ? (
-        <Typography
-          variant="caption"
-          color="textSecondary"
-          className="facilityActionNote"
-        >
-          This plant can't be sold.
-        </Typography>
-      ) : (
-        !repowering && (
-          <Button
-            className={
-              underConstruction ? "facilityCancelConstruction" : undefined
-            }
-            variant="outlined"
-            startIcon={facilityActionIcon(
-              underConstruction ? "cancelConstruction" : "sell",
-            )}
-            aria-label={
-              (underConstruction ? "Cancel construction of " : "Sell ") +
-              facility.name
-            }
-            onClick={onOpenSell}
+      {showSale &&
+        (facility.saleRestricted ? (
+          <Typography
+            variant="caption"
+            color="textSecondary"
+            className="facilityActionNote"
           >
-            <span className="facilityActionLabel">
-              {underConstruction ? "Cancel construction" : "Sell"}
-            </span>
-          </Button>
-        )
-      )}
+            This plant can't be sold.
+          </Typography>
+        ) : (
+          !repowering && (
+            <Button
+              className={
+                underConstruction ? "facilityCancelConstruction" : undefined
+              }
+              variant="outlined"
+              startIcon={facilityActionIcon(
+                underConstruction ? "cancelConstruction" : "sell",
+              )}
+              aria-label={
+                (underConstruction ? "Cancel construction of " : "Sell ") +
+                facility.name
+              }
+              onClick={onOpenSell}
+            >
+              <span className="facilityActionLabel">
+                {underConstruction ? "Cancel construction" : "Sell"}
+              </span>
+            </Button>
+          )
+        ))}
     </>
   );
 }
@@ -142,6 +163,7 @@ const MemoizedFacilityActions = React.memo(
       previous.facility.saleRestricted === next.facility.saleRestricted &&
       previousUnderConstruction === nextUnderConstruction &&
       previous.upgrading === next.upgrading &&
+      previous.layer === next.layer &&
       !!coalRepowerInProgress(previous.facility) ===
         !!coalRepowerInProgress(next.facility) &&
       previous.permanentlyShutdown === next.permanentlyShutdown &&
@@ -153,22 +175,114 @@ const MemoizedFacilityActions = React.memo(
   },
 );
 
+function FacilityInspectorSummary({
+  facility,
+  game,
+  connectionMinute,
+}: {
+  facility: FacilityOperatingType;
+  game: GameType;
+  connectionMinute?: number;
+}) {
+  const status = facilityOperatingStatus(facility, game.date.minute);
+  const underConstruction = facility.yearsToBuildLeft > 0;
+  const awaitingConnection =
+    facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
+  const connects =
+    connectionMinute ?? facilityBuildConnectionMinute(game, facility);
+  const online =
+    underConstruction && (!awaitingConnection || connects !== undefined)
+      ? estimatedFacilityOnlineDate(game, facility.yearsToBuildLeft, connects)
+      : undefined;
+  const progress = underConstruction
+    ? constructionFraction(facility)
+    : undefined;
+
+  return (
+    <div className="tileFacilitySummary">
+      <Typography variant="body2" className="tileFacilityStatus">
+        {status.label}
+      </Typography>
+      {underConstruction ? (
+        <>
+          {online && (
+            <div className="tileFacilityReading">
+              <span>Expected online</span>
+              <strong>
+                {online.month} {online.year}
+              </strong>
+            </div>
+          )}
+          {progress !== undefined && !awaitingConnection && (
+            <div className="tileFacilityProgress">
+              <LinearProgress
+                variant="determinate"
+                value={progress * 100}
+                aria-label="Facility construction"
+              />
+              <span>{formatPercent(progress)} built</span>
+            </div>
+          )}
+        </>
+      ) : isStorage(facility) ? (
+        <>
+          <div className="tileFacilityReading">
+            <span>Stored energy</span>
+            <strong>
+              {formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}
+            </strong>
+          </div>
+          <div className="tileFacilityReading">
+            <span>
+              {facility.currentW < 0 ? "Charging power" : "Discharge power"}
+            </span>
+            <strong>
+              {formatWattsOfPeak(facility.currentW, facility.peakW)}
+            </strong>
+          </div>
+        </>
+      ) : (
+        <div className="tileFacilityReading tileFacilityOutput">
+          {"Current output: "}
+          <strong>
+            {formatWattsOfPeak(facility.currentW, facility.peakW)}
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The fleet row and tile inspector share the same controls, financial detail and sale review. */
 export default function ExpandedFacilityDetails({
   facility,
   game,
-  showStatus,
+  mapInspector,
+  connectionMinute,
   expandRequest,
   ...actions
 }: {
   facility: FacilityOperatingType;
   game: GameType;
-  showStatus?: boolean;
+  mapInspector?: boolean;
+  connectionMinute?: number;
   expandRequest?: number;
 } & FacilityDetailActions) {
   const { formatMoneyConcise } = useMoney();
   const [open, setOpen] = React.useState(false);
+  const [detailState, setDetailState] = React.useState<
+    "unopened" | "open" | "closed"
+  >(expandRequest === undefined ? "unopened" : "open");
+  const [lastExpandRequest, setLastExpandRequest] =
+    React.useState(expandRequest);
+  if (lastExpandRequest !== expandRequest) {
+    setLastExpandRequest(expandRequest);
+    if (expandRequest !== undefined) setDetailState("open");
+  }
+  const showDetails = detailState === "open";
+  const detailId = React.useId();
   const operationSection = React.useRef<HTMLElement>(null);
+  const openSale = React.useCallback(() => setOpen(true), []);
   const underConstruction = facility.yearsToBuildLeft > 0;
   const installing = upgradeInProgress(facility);
   const repowering = !!coalRepowerInProgress(facility);
@@ -177,30 +291,73 @@ export default function ExpandedFacilityDetails({
     facility,
     game.date.minute,
   );
-  const status = facilityOperatingStatus(facility, game.date.minute);
+  const actionProps = {
+    facility,
+    upgrading: !!installing && isUpgradingAt(facility, game.date.minute),
+    permanentlyShutdown,
+    onPause: actions.onPause,
+    onTogglePause: actions.onTogglePause,
+    onCancelRetrofit: actions.onCancelRetrofit,
+    onOpenSell: openSale,
+  };
+  const details = (
+    <>
+      <FacilityDetails
+        facility={facility}
+        date={game.date}
+        seed={game.seed}
+        location={game.location}
+        game={game}
+        onRetrofit={actions.onRetrofit}
+        operationSectionRef={operationSection}
+      />
+      <FacilityCapacityUpgrade
+        key={expandRequest}
+        openOnMount={expandRequest !== undefined}
+        facility={facility}
+        game={game}
+        onExpand={actions.onExpand}
+        onCancelExpansion={actions.onCancelExpansion}
+        fallbackFocusRef={operationSection}
+      >
+        {!permanentlyShutdown && (
+          <GasConversion
+            facility={facility}
+            game={game}
+            onRetrofit={actions.onRetrofit}
+          />
+        )}
+        <MemoizedFacilityActions
+          {...actionProps}
+          layer={mapInspector ? "details" : undefined}
+        />
+      </FacilityCapacityUpgrade>
+    </>
+  );
   return (
     <>
-      {showStatus && (
-        <Typography variant="body2" className="tileFacilityStatus">
-          {status.label}
-          {underConstruction ? (
-            facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION ? (
-              ""
-            ) : (
-              ` · ${formatBuildMonths(facility.yearsToBuildLeft, "long")} left`
-            )
-          ) : isStorage(facility) ? (
-            ` · ${formatWattsOfPeak(facility.currentW, facility.peakW)} · ${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)}`
-          ) : (
-            <>
-              {" · "}
-              <span className="tileFacilityOutput">
-                Current output:{" "}
-                {formatWattsOfPeak(facility.currentW, facility.peakW)}
-              </span>
-            </>
-          )}
-        </Typography>
+      {mapInspector && (
+        <>
+          <FacilityInspectorSummary
+            facility={facility}
+            game={game}
+            connectionMinute={connectionMinute}
+          />
+          <div className="tileFacilityTools">
+            <div className="facilityActions tileFacilityActions">
+              <MemoizedFacilityActions {...actionProps} layer="summary" />
+            </div>
+            <Button
+              className="tileFacilityDetailToggle"
+              aria-expanded={showDetails}
+              aria-controls={detailId}
+              endIcon={<AppIcon glyph={CaretDownIcon} />}
+              onClick={() => setDetailState(showDetails ? "closed" : "open")}
+            >
+              Details
+            </Button>
+          </div>
+        </>
       )}
       {open && (
         <ConfirmDialog
@@ -246,41 +403,13 @@ export default function ExpandedFacilityDetails({
           )}
         </ConfirmDialog>
       )}
-      <FacilityDetails
-        facility={facility}
-        date={game.date}
-        seed={game.seed}
-        location={game.location}
-        game={game}
-        onRetrofit={actions.onRetrofit}
-        operationSectionRef={operationSection}
-      />
-      <FacilityCapacityUpgrade
-        key={expandRequest}
-        openOnMount={expandRequest !== undefined}
-        facility={facility}
-        game={game}
-        onExpand={actions.onExpand}
-        onCancelExpansion={actions.onCancelExpansion}
-        fallbackFocusRef={operationSection}
-      >
-        {!permanentlyShutdown && (
-          <GasConversion
-            facility={facility}
-            game={game}
-            onRetrofit={actions.onRetrofit}
-          />
-        )}
-        <MemoizedFacilityActions
-          facility={facility}
-          upgrading={!!installing && isUpgradingAt(facility, game.date.minute)}
-          permanentlyShutdown={permanentlyShutdown}
-          onPause={actions.onPause}
-          onTogglePause={actions.onTogglePause}
-          onCancelRetrofit={actions.onCancelRetrofit}
-          onOpenSell={() => setOpen(true)}
-        />
-      </FacilityCapacityUpgrade>
+      {mapInspector ? (
+        <div id={detailId} hidden={!showDetails}>
+          {detailState !== "unopened" && details}
+        </div>
+      ) : (
+        details
+      )}
     </>
   );
 }

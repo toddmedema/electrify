@@ -694,16 +694,35 @@ for (const theme of ["dark"] as const) {
       getTerritoryTile(hydro.tileId, before)!,
     );
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Generating ·/,
+      "Generating",
     );
+    await expect(surface.getByText(/^Current output:/)).toBeInViewport();
+    const details = surface.getByRole("button", {
+      name: "Details",
+      exact: true,
+    });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      surface.getByRole("region", { name: "Economics" }),
+    ).toBeHidden();
+    await reviewScreenshot(surface, {
+      path: info.outputPath("facility-operating.png"),
+      animations: "disabled",
+    });
+    await details.click();
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      surface.getByRole("region", { name: "Economics" }),
+    ).toBeVisible();
     await inspectTile(page, getTerritoryTile(oil.tileId, before)!);
-    await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Idle · Current output: 0\//,
+    await expect(surface.locator(".tileFacilityStatus")).toHaveText("Idle");
+    await expect(surface.getByText(/^Current output:/)).toHaveText(
+      /^Current output: 0\//,
     );
     await inspectTile(page, getTerritoryTile(biomass.tileId, before)!);
     await surface.getByRole("button", { name: /^Pause / }).click();
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Operation paused ·/,
+      "Operation paused",
     );
     const paused = (await readSavedGame(page))!;
     expect(
@@ -731,8 +750,16 @@ for (const theme of ["dark"] as const) {
     const review = await reviewTileBuild(page, "Wind");
     await confirmTileBuild(page, review, site);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Under construction ·/,
+      "Under construction",
     );
+    await expect(surface.getByText("Expected online")).toBeInViewport();
+    await expect(
+      surface.getByRole("button", { name: "Cancel construction of Wind" }),
+    ).toBeInViewport();
+    await reviewScreenshot(surface, {
+      path: info.outputPath("facility-construction.png"),
+      animations: "disabled",
+    });
     const built = (await readSavedGame(page))!;
     const plant = built.facilities.find(
       (facility) => facility.tileId === site.id,

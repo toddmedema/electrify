@@ -726,7 +726,8 @@ it.each([undefined, 1280])(
     expect(
       await screen.findByText(/Constructing transmission lines/),
     ).toBeVisible();
-    expect(await screen.findByText(/Under construction .* left/)).toBeVisible();
+    expect(await screen.findByText("Under construction")).toBeVisible();
+    expect(within(surface()).getByText("Expected online")).toBeVisible();
     expect(
       within(surface()).queryByRole("button", { name: "Cash" }),
     ).not.toBeInTheDocument();

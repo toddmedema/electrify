@@ -662,13 +662,10 @@ function TileNetwork(props: Props) {
     } else startProject(site);
   };
   const title = tile
-    ? operatingFacility
-      ? operatingFacility.name
-      : territorial && view?.facility
-        ? view.facility.name
-        : tile.city
-          ? (tile.city.name ?? citySizeLabel(tile.city.size))
-          : TERRAIN_LABELS[tile.terrain]
+    ? (operatingFacility?.name ??
+      (tile.city
+        ? (tile.city.name ?? citySizeLabel(tile.city.size))
+        : (view?.facility?.name ?? TERRAIN_LABELS[tile.terrain])))
     : "Tile";
   const preferredSite =
     candidate ??
@@ -951,21 +948,6 @@ function TileNetwork(props: Props) {
               {view.disaster.condition}
             </Typography>
           )}
-          {view.connection &&
-            !(network && buildConnection) &&
-            (view.facility ? (
-              <TileConnectionBuildStatus
-                connection={view.connection}
-                minute={game.date.minute}
-                paused={game.speed === "PAUSED"}
-                announce
-                showBuildButton={false}
-              />
-            ) : (
-              <Typography role="status" variant="body2">
-                {tileConnectionStatus(view.connection, game)}
-              </Typography>
-            ))}
           <TransitionGroup
             key={inspected}
             component={null}
@@ -989,7 +971,8 @@ function TileNetwork(props: Props) {
                 }}
               >
                 <ExpandedFacilityDetails
-                  showStatus
+                  mapInspector
+                  connectionMinute={view.connection?.connectionMinute}
                   facility={operatingFacility}
                   game={game}
                   expandRequest={expandRequest}
@@ -999,14 +982,36 @@ function TileNetwork(props: Props) {
               </RemovalCollapse>
             )}
           </TransitionGroup>
-          {!network ? (
-            <div className="multiplayerTileDetails">
-              {!operatingFacility && view.facility && (
-                <Typography variant="body2">
-                  {formatFacilitySize(view.facility)}
-                  {facilityStatus && ` · ${facilityStatus.label}`}
+          {!operatingFacility && view.facility && !tile.city && (
+            <div className="tileFacilitySummary">
+              {facilityStatus && facilityStatus.kind !== "unknown" && (
+                <Typography variant="body2" className="tileFacilityStatus">
+                  {facilityStatus.label}
                 </Typography>
               )}
+              <div className="tileFacilityReading">
+                <span>Capacity</span>
+                <strong>{formatFacilitySize(view.facility)}</strong>
+              </div>
+            </div>
+          )}
+          {view.connection &&
+            !(network && buildConnection) &&
+            (view.facility ? (
+              <TileConnectionBuildStatus
+                connection={view.connection}
+                minute={game.date.minute}
+                paused={game.speed === "PAUSED"}
+                announce
+                showBuildButton={false}
+              />
+            ) : (
+              <Typography role="status" variant="body2">
+                {tileConnectionStatus(view.connection, game)}
+              </Typography>
+            ))}
+          {!network ? (
+            <div className="multiplayerTileDetails">
               {tile.city && view.owned && tick && (
                 <div className="tileCityMetrics">
                   <div>
@@ -1082,18 +1087,6 @@ function TileNetwork(props: Props) {
                     </span>
                     <strong>{formatWatts(demandW)}</strong>
                   </div>
-                </div>
-              ) : !operatingFacility && view.facility ? (
-                <div className="tileCityMetrics">
-                  <div>
-                    <span>{view.facility.name}</span>
-                    <strong>{formatFacilitySize(view.facility)}</strong>
-                  </div>
-                  {facilityStatus && facilityStatus.kind !== "unknown" && (
-                    <Typography variant="body2" className="tileFacilityStatus">
-                      {facilityStatus.label}
-                    </Typography>
-                  )}
                 </div>
               ) : null}
               {!view.owned && !tile.city && (

@@ -161,6 +161,66 @@
   .tileFacilityStatus {
     margin-bottom: 8px;
   }
+
+  .tileFacilitySummary {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+
+    .tileFacilityStatus {
+      margin: 0;
+    }
+  }
+  .tileFacilityReading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 8px;
+
+    color: var(--font-color-secondary);
+
+    strong {
+      color: var(--font-color-primary);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  .tileFacilityProgress {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    color: var(--font-color-secondary);
+    font-size: var(--font-size-caption);
+  }
+  .tileFacilityTools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 8px 0;
+  }
+  .tileWorkspaceBody .tileFacilityActions {
+    padding: 0;
+    border: 0;
+
+    &:empty {
+      display: none;
+    }
+  }
+  .tileFacilityDetailToggle.MuiButton-root {
+    min-height: 40px;
+    margin-inline-start: auto;
+
+    &[aria-expanded="true"] .MuiButton-endIcon {
+      transform: rotate(180deg);
+    }
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
 }
 
 .tileWorkspaceSurface.tileWorkspaceInspector {
@@ -280,6 +340,19 @@
     &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
       // Keep the purchase control and enough of the demand chart in the scrollport.
       --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
+    }
+    &:has(.tileFacilitySummary) {
+      // Fit a construction summary and its action on short phones before scrolling details.
+      --tile-inspector-min-height: min(
+        calc(9.5rem + 2 * var(--control-size)),
+        calc(
+          100% - var(--game-dock-clearance, 0px) - var(
+              --territory-map-inset,
+              0px
+            ) -
+            16px
+        )
+      );
     }
 
     .tileWorkspaceBody:has(> .tilePurchaseSummary) {

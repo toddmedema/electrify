@@ -107,14 +107,57 @@ it.each([
       expect.stringContaining(years ? `${label} · 75% complete` : label),
     );
     fireEvent.click(target);
+    const inspector = within(screen.getByRole("dialog"));
+    expect(inspector.getByText(label, { exact: true })).toBeVisible();
     expect(
-      within(screen.getByRole("dialog")).getByText(new RegExp(`^${label} ·`)),
-    ).toBeInTheDocument();
+      inspector.getByText(years ? "Expected online" : /^Current output:/),
+    ).toBeVisible();
     expect(
-      within(screen.getByRole("dialog")).getByText(new RegExp(`^${label} ·`)),
-    ).toHaveTextContent(years ? /left$/ : "20/");
+      inspector.getByRole("button", {
+        name: years
+          ? /^Cancel construction of /
+          : paused
+            ? /^Resume /
+            : /^Pause /,
+      }),
+    ).toBeVisible();
   },
 );
+
+it("keeps economics and sale in the secondary facility layer", () => {
+  const { game, facility } = ready();
+  const { target } = show(game, facility.tileId!);
+  fireEvent.click(target);
+  const inspector = within(screen.getByRole("dialog"));
+  expect(inspector.getByText(/^Current output:/)).toHaveTextContent("20/");
+  expect(
+    inspector.queryByRole("region", { name: "Economics" }),
+  ).not.toBeInTheDocument();
+  expect(
+    inspector.queryByRole("button", { name: /^Sell / }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(inspector.getByRole("button", { name: "Details" }));
+  expect(inspector.getByRole("region", { name: "Economics" })).toBeVisible();
+  expect(inspector.getByRole("button", { name: /^Sell / })).toBeVisible();
+});
+
+it("separates stored energy from charging power in the storage inspector", () => {
+  const game = createGame({ scenarioId: 2 });
+  const storage = game.facilities.find(isStorage)!;
+  storage.currentWh = storage.peakWh / 2;
+  storage.currentW = -10e6;
+  const { target } = show(game, storage.tileId!);
+  fireEvent.click(target);
+
+  const inspector = within(screen.getByRole("dialog", { name: storage.name }));
+  expect(inspector.getByText("Charging", { exact: true })).toBeVisible();
+  expect(inspector.getByText("Stored energy")).toBeVisible();
+  expect(inspector.getByText("Charging power")).toBeVisible();
+  expect(inspector.getByText(/^10\/.*MW$/)).toBeVisible();
+  expect(
+    inspector.getByRole("button", { name: `Pause ${storage.name}` }),
+  ).toBeVisible();
+});
 
 it("reports staged retrofit output rather than an outage in the inspector", () => {
   const { game, facility } = ready();
@@ -133,11 +176,9 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
     expect.stringContaining("Generating; retrofit in progress"),
   );
   fireEvent.click(target);
-  expect(
-    within(screen.getByRole("dialog")).getByText(
-      /^Generating; retrofit in progress ·/,
-    ),
-  ).toHaveTextContent("20/");
+  const inspector = within(screen.getByRole("dialog"));
+  expect(inspector.getByText("Generating; retrofit in progress")).toBeVisible();
+  expect(inspector.getByText(/^Current output:/)).toHaveTextContent("20/");
 });
 
 it("shows the foreign facility without an unavailable status", () => {
@@ -154,8 +195,17 @@ it("shows the foreign facility without an unavailable status", () => {
   );
   expect(badge()).toBeNull();
   fireEvent.click(target);
-  const inspector = within(screen.getByRole("dialog"));
-  expect(inspector.getByText(view.facility!.name)).toBeVisible();
+  const inspector = within(
+    screen.getByRole("dialog", { name: view.facility!.name }),
+  );
+  expect(
+    inspector.getByRole("heading", { name: view.facility!.name }),
+  ).toBeVisible();
+  expect(inspector.getByText(view.ownerName)).toBeVisible();
+  expect(inspector.getByText("Capacity")).toBeVisible();
+  expect(
+    inspector.queryByRole("button", { name: /^(Pause|Resume) / }),
+  ).not.toBeInTheDocument();
   expect(
     inspector.queryByText("Operating status unavailable"),
   ).not.toBeInTheDocument();
