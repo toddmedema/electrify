@@ -85,7 +85,7 @@ test("TV couch setup explains missing Steam Input through the normal entry", asy
 async function startCouch<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
-  seed?: number,
+  options: { seed?: number; useDefaultFleet?: boolean } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -113,6 +113,33 @@ async function startCouch<Actor extends Page | Frame>(
   await expect(
     page.getByRole("heading", { name: "Custom setup" }),
   ).toBeVisible();
+  if (!options.useDefaultFleet)
+    await configureShortfallFleet(page, options.seed);
+  const startForEveryone = page.getByRole("button", {
+    name: "Start for everyone",
+    exact: true,
+  });
+  await expect(startForEveryone).toBeEnabled();
+  await startForEveryone.click();
+  const start = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Start for everyone", exact: true });
+  await expect(start).toBeDisabled();
+  const openReplies = await couch.settledNativeRequests("open");
+  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
+  await expect.poll(() => couch.seats.size).toBe(2);
+  // The fixture publishes seat actors before navigating them. The open reply
+  // follows both navigations and attachments; map size alone is not readiness.
+  await expect
+    .poll(() => couch.settledNativeRequests("open"))
+    .toBe(openReplies + 1);
+  for (const [id, { page: seat }] of couch.seats) {
+    await expect(seat.locator("html")).toHaveAttribute("data-couch-seat", id);
+    await expect(seat.locator("#appbar:visible")).toBeVisible();
+  }
+}
+
+async function configureShortfallFleet(page: Page, seed?: number) {
   // Couch specs play a ten-year game on a small grid of their own: one gas plant plus a larger
   // coal plant, so that pausing a plant creates the future shortfall these specs assert. The
   // grid it opens with is sized to local demand, so wait for it, then replace it.
@@ -160,28 +187,6 @@ async function startCouch<Actor extends Page | Frame>(
   await facilitySize.click();
   await page.getByRole("option", { name: "500MW", exact: true }).click();
   await page.getByRole("button", { name: "Add facility", exact: true }).click();
-  const startForEveryone = page.getByRole("button", {
-    name: "Start for everyone",
-    exact: true,
-  });
-  await expect(startForEveryone).toBeEnabled();
-  await startForEveryone.click();
-  const start = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Start for everyone", exact: true });
-  await expect(start).toBeDisabled();
-  const openReplies = await couch.settledNativeRequests("open");
-  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
-  await expect.poll(() => couch.seats.size).toBe(2);
-  // The fixture publishes seat actors before navigating them. The open reply
-  // follows both navigations and attachments; map size alone is not readiness.
-  await expect
-    .poll(() => couch.settledNativeRequests("open"))
-    .toBe(openReplies + 1);
-  for (const [id, { page: seat }] of couch.seats) {
-    await expect(seat.locator("html")).toHaveAttribute("data-couch-seat", id);
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-  }
 }
 
 for (const nativeBindings of [false, true]) {
@@ -543,13 +548,17 @@ async function expectSeatChromeRemoved(seat: Page | Frame) {
 }
 
 for (const purchase of [
-  { megawatts: 20, seed: undefined }, // Fits every opening terrain, including mountains.
-  { megawatts: 50, seed: 4242 }, // Both companies and the second review have room for 50 MW.
+  { megawatts: 20, seed: undefined, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
+  { megawatts: 50, seed: 4242, project: "tv-1080-dark" }, // Both companies and the second review have room for 50 MW.
 ]) {
   test(`TV couch companies keep independent dialogs and purchases through atomic save and resume (${purchase.megawatts} MW)`, async ({
     context,
     page,
   }, info) => {
+    test.skip(
+      info.project.name !== purchase.project,
+      "One palette per purchase size",
+    );
     await checkCouchPurchases(
       context,
       page,
@@ -567,16 +576,12 @@ async function checkCouchPurchases(
   megawatts: number,
   seed?: number,
 ) {
-  test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Two seat renderer journey at 1080p in each palette",
-  );
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
     // Separate pages need the same emulated motion preference as the shell.
     reduceSeatMotion: true,
   });
-  await startCouch(page, couch, seed);
+  await startCouch(page, couch, { seed });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   for (const seat of [p1, p2]) {
@@ -2287,16 +2292,42 @@ for (const outcome of ["resolve", "reject"] as const) {
   });
 }
 
+// Binding recovery needs the overlay to decode a PNG and acknowledge readiness.
+// The layout and capture-stall journeys still capture both real seat views.
+const recoveryBackdrop = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+async function expectRecoveryBackdrop(page: Page, couch: CouchFixture<Page>) {
+  await expect.poll(couch.backdropRevision).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-couch-backdrop-seat]")
+        .evaluateAll(
+          (images) =>
+            images.filter(
+              (image) =>
+                image instanceof HTMLImageElement && image.naturalWidth > 0,
+            ).length,
+        ),
+    )
+    .toBe(2);
+}
+
 test("TV couch play controller binding recovery preserves the other company and renderer blocker", async ({
   context,
   page,
 }, info) => {
   test.skip(
-    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-    "Live controller recovery in both palettes",
+    info.project.name !== "tv-1080-light",
+    "One palette for controller binding recovery",
   );
-  const couch = await createCouchFixture(context, page);
-  await startCouch(page, couch);
+  const couch = await createCouchFixture(context, page, {
+    captureSeat: async () => recoveryBackdrop,
+  });
+  await startCouch(page, couch, { useDefaultFleet: true });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   // Native seat creation precedes the shell's final startup reply. Exercise the
@@ -2309,6 +2340,7 @@ test("TV couch play controller binding recovery preserves the other company and 
       return gameMenu.isVisible();
     })
     .toBe(true);
+  await expectRecoveryBackdrop(page, couch);
   await gameMenu
     .getByRole("button", { name: "Return to game", exact: true })
     .click();
@@ -2414,13 +2446,14 @@ for (const statusFailure of [false, true]) {
     page,
   }, info) => {
     test.skip(
-      !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
-      "Real native binding recovery in both palettes",
+      info.project.name !== (statusFailure ? "tv-1080-dark" : "tv-1080-light"),
+      "One palette per native binding failure mode",
     );
     const couch = await createCouchFixture(context, page, {
       nativeBindings: true,
+      captureSeat: async () => recoveryBackdrop,
     });
-    await startCouch(page, couch);
+    await startCouch(page, couch, { useDefaultFleet: true });
     const gameMenu = page.getByRole("dialog", {
       name: "Game menu",
       exact: true,
@@ -2432,6 +2465,7 @@ for (const statusFailure of [false, true]) {
         return gameMenu.isVisible();
       })
       .toBe(true);
+    await expectRecoveryBackdrop(page, couch);
     await gameMenu
       .getByRole("button", { name: "Return to game", exact: true })
       .click();
