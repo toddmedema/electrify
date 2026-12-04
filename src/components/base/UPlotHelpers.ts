@@ -956,8 +956,11 @@ export function zeroLinePlugin(stroke: string): uPlot.Plugin {
 export function patternFill(
   kind: "hatch" | "vertical",
   opaque = false,
+  storagePalette = false,
 ): uPlot.Series["fill"] {
   const palette = chartPalette();
+  const fill = storagePalette ? palette.storageFill : palette.powerFlowFill;
+  const stroke = storagePalette ? palette.storage : palette.powerFlowPattern;
   let pattern: CanvasPattern | null = null;
   return (u) => {
     if (!pattern) {
@@ -970,9 +973,9 @@ export function patternFill(
         ctx.fillStyle = palette.background;
         ctx.fillRect(0, 0, 16, 16);
       }
-      ctx.fillStyle = palette.powerFlowFill;
+      ctx.fillStyle = fill;
       ctx.fillRect(0, 0, 16, 16);
-      ctx.strokeStyle = palette.powerFlowPattern;
+      ctx.strokeStyle = stroke;
       ctx.lineWidth = 1;
       ctx.beginPath();
       if (kind === "hatch") {
@@ -987,7 +990,7 @@ export function patternFill(
       ctx.stroke();
       pattern = u.ctx.createPattern(tile, "repeat");
     }
-    return pattern || palette.powerFlowFill;
+    return pattern || fill;
   };
 }
 

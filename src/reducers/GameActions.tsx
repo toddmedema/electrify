@@ -86,7 +86,6 @@ export const cloudSavePromptVisible = createAction<boolean>(
 
 /** Player-acknowledged, tutorial-only stress exercise. */
 export const generatorSizeChanged = createAction("game/generatorSizeChanged");
-export const prepareStorageReorder = createAction("game/prepareStorageReorder");
 
 export const tutorialViewedMapTool = createAction<TutorialActionType>(
   "tutorial/viewedMapTool",

@@ -136,6 +136,10 @@ describe("source fill clipping", () => {
         save: jest.fn(),
         restore: jest.fn(),
         fillText: jest.fn(),
+        beginPath: jest.fn(),
+        moveTo: jest.fn(),
+        lineTo: jest.fn(),
+        stroke: jest.fn(),
         measureText: jest.fn(() => ({
           width: 80,
           actualBoundingBoxAscent: 10,
@@ -196,6 +200,19 @@ describe("source fill clipping", () => {
     expect((second as unknown as Polygon).contains(50, 1000 - 600)).toBe(true);
     plot.bbox.width = 300;
     expect(paths(plot, 1, 0, 2)!.clip).not.toBe(second);
+  });
+
+  it("marks surplus with a bracket in the introductory chart", () => {
+    helper = productionChartSurplus(2, 5, true);
+    draw();
+    const cap = 4 * uPlot.pxRatio;
+    expect(plot.ctx.moveTo).toHaveBeenCalledWith(100 + cap, 200);
+    expect(plot.ctx.lineTo).toHaveBeenCalledWith(100, 400);
+    expect(plot.ctx.stroke).toHaveBeenCalledTimes(1);
+    plot.data[2] = [500, 500, 500];
+    plot.data = [...plot.data];
+    draw();
+    expect(plot.ctx.stroke).toHaveBeenCalledTimes(1);
   });
 
   it("omits labels when supply meets or falls below total load", () => {

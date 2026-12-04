@@ -158,11 +158,7 @@ import {
   scheduledCoalRepower,
 } from "../helpers/CoalRepower";
 import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
-import {
-  beginIntertieStress,
-  cloudSavePromptVisible,
-  prepareStorageReorder,
-} from "./GameActions";
+import { beginIntertieStress, cloudSavePromptVisible } from "./GameActions";
 import {
   getHydroAvailability,
   getHydroInventoryKey,
@@ -2109,6 +2105,11 @@ export const gameSlice = createSlice({
         state.facilities = [...generators.reverse(), ...storage];
       }
 
+      if (scenario.authoredStartingDispatch) {
+        // Facilities receive ascending IDs as the starting list is built.
+        state.facilities.sort((left, right) => left.id - right.id);
+      }
+
       // Variable generation must be counted before dispatchable plants cover the
       // remaining demand. Apply to every starting fleet, including tutorials and custom games,
       // while preserving the relative order within both groups and leaving storage at the end.
@@ -2467,26 +2468,6 @@ export const gameSlice = createSlice({
         policyPause: sameGrid ? state.policyPause : undefined,
         inGame: true,
       };
-    });
-    builder.addCase(prepareStorageReorder, (state) => {
-      if (
-        state.scenarioId !== 2 ||
-        state.customScenario ||
-        getTutorialStep(state)?.phase !== "STORAGE_ORDER_PREPARE"
-      )
-        return;
-      state.speed = "PAUSED";
-      const coal = state.facilities.findIndex(
-        (f) => f.startingAssetId === "scenario-2-coal",
-      );
-      const hydro = state.facilities.findIndex(
-        (f) => f.startingAssetId === "scenario-2-pumped-hydro",
-      );
-      if (coal >= 0 && hydro >= 0 && coal < hydro)
-        applyReprioritizeFacility(state, {
-          spotInList: coal,
-          delta: hydro - coal,
-        });
     });
     builder.addCase(beginIntertieStress, (state) => {
       if (

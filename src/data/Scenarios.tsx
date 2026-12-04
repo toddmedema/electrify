@@ -3,7 +3,6 @@ import { CHERNOBYL_SCENARIO } from "./ChernobylScenario";
 import { LEGACY_CAMPAIGN_ID, LEGACY_SCENARIOS } from "./LegacyCampaign";
 import { officialRetentionMetadata } from "./OfficialScenarioRules";
 import {
-  prepareStorageReorder,
   tutorialGeneratorPowerChanged,
   tutorialInspectedMapFacility,
   tutorialViewedMapTool,
@@ -20,7 +19,10 @@ import {
   TutorialStepType,
   TutorialUiIdType,
 } from "../Types";
-import { getTimeFromTimeline } from "../helpers/DateTime";
+import {
+  deriveExpandedSummary,
+  getTimeFromTimeline,
+} from "../helpers/DateTime";
 import { getScenarioLocation } from "../helpers/Locations";
 import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 
@@ -34,6 +36,8 @@ const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
 const SLOW_CLOCK = '#speedChangeButtons [aria-label="slow speed"]';
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
 const BUILD_DOCK = '.button-buildFacility:not([aria-expanded="true"])';
+const PUMPED_HYDRO_CHARGE =
+  '.facilityRow[data-facility="Pumped Hydro"] .capacityProgressBar';
 const PROJECT_PAYMENT =
   ".projectCandidateActions button:is(.MuiButton-contained, .MuiButton-outlined):enabled";
 const OWNED_PROJECT_SITE = '[data-project-site="owned"]';
@@ -73,14 +77,7 @@ const generatorCapstoneSucceeded = (state: AppStateType) => {
 
 const latestMonthProfit = (state: AppStateType) => {
   const month = state.game.monthlyHistory[0];
-  return month
-    ? month.revenue -
-        month.expensesFuel -
-        month.expensesOM -
-        month.expensesCarbonFee -
-        month.expensesInterest -
-        (month.expensesPolicy || 0)
-    : undefined;
+  return month ? deriveExpandedSummary(month).profit : undefined;
 };
 
 const storageCapstoneSucceeded = (state: AppStateType) => {
@@ -225,7 +222,7 @@ export const SCENARIOS: ScenarioType[] = [
         continueOnClick: "#chartSupplyDemand",
         action: "Select the supply and demand chart",
         content: (
-          <TutorialPrompt text="The shaded areas show power from solar and coal. Keep their combined supply at or above the demand line to avoid blackouts." />
+          <TutorialPrompt text="Solar and coal can generate more power than customers use. The blue bracket marks power that goes unused. A red band means demand exceeds supply. Select the chart to inspect it." />
         ),
       },
       {
@@ -336,6 +333,7 @@ export const SCENARIOS: ScenarioType[] = [
     id: 2,
     name: "Mission 3: Storage",
     icon: "pumped hydro",
+    authoredStartingDispatch: true,
     summary: "Store energy for later",
     locationId: "SF",
     ownership: "Investor",
@@ -368,6 +366,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         skipBeacon: true,
         card: "FACILITIES",
+        hideUi: ["facilityActions"],
         target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
@@ -384,25 +383,34 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         target: "#fleetNav",
+        hideUi: ["facilityActions"],
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet to see how storage works",
         content: (
-          <TutorialPrompt text="MW is how fast storage can charge or discharge. MWh is how much energy it can hold." />
+          <TutorialPrompt text="Open Fleet to see how much energy is stored." />
         ),
       },
       {
         card: "FLEET",
-        target: '.facilityRow[data-facility="Pumped Hydro"] .facilityRowHeader',
-        phase: "STORAGE_ORDER_PREPARE",
-        onNext: () => prepareStorageReorder(),
+        target: PUMPED_HYDRO_CHARGE,
+        hideUi: ["facilityActions"],
         action: "Find Pumped Hydro’s charge level",
         content: (
-          <TutorialPrompt text="The vertical bar shows how much energy is stored. The dispatch order determines which plants serve first." />
+          <TutorialPrompt text="Pumped Hydro stores energy for later. Its blue vertical bar shows how much energy it holds now, in MWh. Select Next to see how the list order affects it." />
         ),
       },
       {
         card: "FLEET",
-        target: '[aria-label="Reorder Coal"]',
+        target: '.facilityRow[data-facility="Coal"] .facilityDisclosure',
+        hideUi: ["facilityActions"],
+        action: "Read the dispatch order",
+        content: (
+          <TutorialPrompt text="Fleet uses facilities from the top down. Pumped Hydro is ahead of Coal, so it can discharge first. Select Next to change which goes first." />
+        ),
+      },
+      {
+        card: "FLEET",
+        target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
         advanceOn: (s) => {
           const coal = s.game.facilities.findIndex(
             (f) => f.startingAssetId === "scenario-2-coal",
@@ -414,7 +422,15 @@ export const SCENARIOS: ScenarioType[] = [
         },
         action: "Move Coal above Pumped Hydro",
         content: (
-          <TutorialPrompt text="Use Coal’s reorder handle to move it up. Spare generation can then charge Pumped Hydro." />
+          <TutorialPrompt text="Coal can serve customers first if it sits higher in Fleet. Use the dots on the left to drag Coal above Pumped Hydro." />
+        ),
+      },
+      {
+        card: "FLEET",
+        target: PUMPED_HYDRO_CHARGE,
+        action: "Watch storage charge from surplus power",
+        content: (
+          <TutorialPrompt text="Coal serves customers first. Extra power charges Pumped Hydro and the blue bar rises. Storage can discharge when demand rises above generation. Select 1× to watch the charge level." />
         ),
       },
       {
@@ -429,7 +445,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FACILITIES",
         action: "Cover peak demand with storage",
         content: (
-          <TutorialPrompt text="Build a big enough battery and fast-forward time until it covers the daily peak." />
+          <TutorialPrompt text="MW is how fast a battery supplies power. MWh is how much energy it can store, which helps it cover longer peaks. Size and build a battery, then fast-forward to cover the daily peak." />
         ),
         capstone: {
           checkpoint: {
@@ -461,7 +477,7 @@ export const SCENARIOS: ScenarioType[] = [
     durationMonths: 1,
     endTitle: "Mission complete!",
     endMessage:
-      "You learned how to balance revenue and costs to keep your grid profitable.",
+      "Your closed month finished with a profit. You can return to Finance details to see its results alongside the new forecast.",
     facilities: [
       {
         assetId: "scenario-4-pumped-hydro",
@@ -490,10 +506,10 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         card: "INSIGHTS",
-        target: '[data-layer="financeDetails"]',
+        target: '[aria-label="Monthly profit comparison"]',
         action: "Compare revenue and costs",
         content: (
-          <TutorialPrompt text="Find Revenue and Expenses in Finance details. Expenses are higher, so the grid is losing money." />
+          <TutorialPrompt text="The current forecast estimates this month’s results. Expenses exceed revenue, so the forecast shows a loss. Compare Revenue and Expenses in Finance details." />
         ),
       },
       {
@@ -512,14 +528,14 @@ export const SCENARIOS: ScenarioType[] = [
           tutorialRateCommitted.match(action) && s.game.dollarsPerkWh >= 0.05,
         action: "Raise the electricity rate",
         content: (
-          <TutorialPrompt text="Set at least 5¢ per kWh. Charging more helps cover fuel and plant costs." />
+          <TutorialPrompt text="Charging more helps cover fuel and plant costs. Set the electricity rate to at least 5¢ per kWh." />
         ),
       },
       {
         card: "INSIGHTS",
         action: "Finish the month with a profit",
         content: (
-          <TutorialPrompt text="Check your changes in Insights, then run the clock for a month. You can still adjust the rate in Programs." />
+          <TutorialPrompt text="The new forecast reflects your higher rate. To see the actual result, run the clock to the end of the month." />
         ),
         capstone: {
           preserveProgress: true,
@@ -532,6 +548,14 @@ export const SCENARIOS: ScenarioType[] = [
           failureMessage:
             "Try a higher rate so your revenue covers expenses. Keep enough supply to avoid blackouts.",
         },
+      },
+      {
+        card: "INSIGHTS",
+        target: '[aria-label="Monthly profit comparison"]',
+        action: "Review the closed month",
+        content: (
+          <TutorialPrompt text="Your last closed month made a profit, so the clock is paused. The new forecast estimates the next month. Compare the two results, then select Next." />
+        ),
       },
     ],
   },
@@ -583,7 +607,7 @@ export const SCENARIOS: ScenarioType[] = [
           tutorialRateCommitted.match(action) && s.game.dollarsPerkWh <= 0.06,
         action: "Set a rate below the market price",
         content: (
-          <TutorialPrompt text="Set 6¢ per kWh or less. Your rate still needs to cover costs." />
+          <TutorialPrompt text="A cheaper rate attracts customers, while revenue still has to cover costs. Set 6¢ per kWh or less." />
         ),
       },
       {
@@ -591,7 +615,7 @@ export const SCENARIOS: ScenarioType[] = [
         target: "#chartInsightsCustomers",
         action: "Find customer growth in Insights",
         content: (
-          <TutorialPrompt text="More customers mean more demand. Leave enough spare generating capacity to serve them." />
+          <TutorialPrompt text="Your customer base can grow as the population rises, even at the market rate. More customers buy more power, which can raise fuel costs and emissions. Check growth here and spare power in Fleet." />
         ),
       },
       {

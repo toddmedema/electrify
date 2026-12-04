@@ -720,12 +720,13 @@ export default function DesktopBuildRail({
       {sizing && (
         <section
           className="desktopBuildSizePopover"
+          data-category={sizing.category}
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
           aria-label={`${sizing.category === "storage" ? "Energy" : "Power"} sizing`}
           style={{
-            top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - 56px))`,
+            top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
           }}
           onMouseEnter={clearTimer}
           onMouseLeave={leaveSizing}
@@ -733,6 +734,9 @@ export default function DesktopBuildRail({
           <input
             ref={sizingInput}
             type="range"
+            aria-describedby={
+              sizing.category === "storage" ? `${sizingId}-hint` : undefined
+            }
             aria-label={
               sizing.category === "storage"
                 ? "Storage capacity"
@@ -771,6 +775,12 @@ export default function DesktopBuildRail({
                 );
             }}
           />
+          {sizing.category === "storage" && (
+            <p id={`${sizingId}-hint`}>
+              MWh measures how much energy storage holds. MW measures how fast
+              it can charge or deliver power.
+            </p>
+          )}
         </section>
       )}
       {facility && (

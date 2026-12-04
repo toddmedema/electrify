@@ -16,10 +16,7 @@ import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import {
-  acceptPowerAgreement,
-  prepareStorageReorder,
-} from "../reducers/GameActions";
+import { acceptPowerAgreement } from "../reducers/GameActions";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -142,15 +139,13 @@ describe("authored tutorial capstones", () => {
   it("requires Coal to move above Pumped Hydro, and rejects unrelated actions and the wrong order", () => {
     const steps = tutorial(2).tutorialSteps!;
     const preparation = steps.findIndex(
-      (step) => step.phase === "STORAGE_ORDER_PREPARE",
+      (step) => step.action === "Read the dispatch order",
     );
     const step = steps[preparation + 1];
     let game = createGame({ scenarioId: 2 });
     const originalOrder = game.facilities.map((f) => f.id);
-    game = gameReducer(game, prepareStorageReorder());
-    expect(game.facilities.map((f) => f.id)).toEqual(originalOrder);
     game = gameReducer(game, delta({ tutorialStep: preparation }));
-    game = gameReducer(game, prepareStorageReorder());
+    expect(game.facilities.map((f) => f.id)).toEqual(originalOrder);
     expect(game.facilities.map((f) => f.name)).toEqual([
       "Pumped Hydro",
       "Coal",

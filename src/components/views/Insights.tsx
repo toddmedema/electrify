@@ -22,6 +22,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableHead,
   TableRow,
   TextField,
   Toolbar,
@@ -1357,7 +1358,8 @@ export default class Insights extends React.Component<Props, State> {
       summaryMonths.reduce(reduceHistories, { ...EMPTY_HISTORY }),
     );
     const currency = currencyForLocation(game.location, game.startingYear);
-    const { formatMoneyConcise } = currencyFormatters(currency);
+    const { formatMoneyConcise, formatForecastMoney } =
+      currencyFormatters(currency);
     const metrics = historyMetrics(this.context as UnitSystemType, currency);
     const selected = game.facilities.find(
       (facility) => facility.id === selectedFacilityId,
@@ -1365,6 +1367,58 @@ export default class Insights extends React.Component<Props, State> {
     const lifetime = selected && facilityLifetime(selected);
     return (
       <>
+        {game.scenarioId === 4 && !game.customScenario && (
+          <Table
+            size="small"
+            aria-label="Monthly profit comparison"
+            className="insightsSummaryTable"
+          >
+            <TableHead>
+              <TableRow>
+                <TableCell scope="col">Month</TableCell>
+                <TableCell scope="col" align="right">
+                  Revenue
+                </TableCell>
+                <TableCell scope="col" align="right">
+                  Expenses
+                </TableCell>
+                <TableCell scope="col" align="right">
+                  Profit
+                </TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {[
+                {
+                  label: "Current forecast",
+                  month: projection.financeProjected[0],
+                  format: formatForecastMoney,
+                },
+                {
+                  label: "Last closed",
+                  month: game.monthlyHistory[0],
+                  format: formatMoneyConcise,
+                },
+              ].map(({ label, month, format }) => {
+                const result = month && deriveExpandedSummary(month);
+                return (
+                  <TableRow key={label}>
+                    <TableCell component="th" scope="row">
+                      {label}
+                    </TableCell>
+                    {(["revenue", "expenses", "profit"] as const).map(
+                      (metric) => (
+                        <TableCell key={metric} align="right">
+                          {result ? format(result[metric]) : "—"}
+                        </TableCell>
+                      ),
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
         {selected && lifetime && (
           <div className="selectedFacilitySummary">
             <strong>{selected.name}</strong>: {formatWattHours(lifetime.wh)}{" "}

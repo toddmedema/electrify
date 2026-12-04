@@ -598,6 +598,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       <ConstructionBuildHeader
         capacity={valueLabelFormat(sliderTick)}
         capacityLabel={onPickSite ? "Storage capacity" : undefined}
+        capacityHint="MWh measures how much energy storage holds. Each technology sets how fast it can charge or deliver power (MW)."
         sliderValue={sliderTick}
         sliderValueText={valueLabelFormat}
         sliderMin={4}

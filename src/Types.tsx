@@ -872,7 +872,6 @@ export interface TutorialStepType {
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
     | "FORECASTING_BUILD"
-    | "STORAGE_ORDER_PREPARE"
     | "INTERTIE_STRESS_PREPARE"
     | "INTERTIE_STRESS_INSPECT"
     | "INTERTIE_STRESS_SUPPLY";
@@ -1066,6 +1065,8 @@ export interface ScenarioType {
   recommendationOrder?: number;
   ownership: "Investor" | "Public";
   tutorialSteps?: TutorialStepType[];
+  /** Keep the authored order after variable generators receive dispatch priority. */
+  authoredStartingDispatch?: boolean;
   /** Explicit scenario override. Tutorials default off; ordinary games use location availability. */
   intertiesEnabled?: boolean;
   /** Pre-existing, debt-free operational connections using this scenario's access allocation. */

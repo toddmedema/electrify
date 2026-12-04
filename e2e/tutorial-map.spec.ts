@@ -173,8 +173,30 @@ for (const theme of ["dark"] as const) {
     });
     await activate(gameAction(page, "Fleet"));
     await goal(page, "Find Pumped Hydro’s charge level");
+    const stored = page.locator(
+      '.facilityRow[data-facility="Pumped Hydro"] .capacityProgressBar:visible',
+    );
+    const reorder = page.getByRole("button", {
+      name: "Reorder Coal",
+      exact: true,
+    });
+    const dispatchOrder = () =>
+      page
+        .locator(
+          '.facilityRow[data-facility="Coal"]:visible, .facilityRow[data-facility="Pumped Hydro"]:visible',
+        )
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute("data-facility")),
+        );
+    await expect(stored).toHaveClass(/tutorialTarget/);
+    await expect(reorder).toHaveCount(0);
+    expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
+    await activate(nextButton(page));
+    await goal(page, "Read the dispatch order");
+    await expect(reorder).toHaveCount(0);
     await activate(nextButton(page));
     await goal(page, "Move Coal above Pumped Hydro");
+    expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
     if (touch) {
       await dragCoalAbovePumpedHydro(page);
     } else {
@@ -186,6 +208,10 @@ for (const theme of ["dark"] as const) {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Space");
     }
+    await goal(page, "Watch storage charge from surplus power");
+    await expect(stored).toHaveClass(/tutorialTarget/);
+    expect(await dispatchOrder()).toEqual(["Coal", "Pumped Hydro"]);
+    await activate(nextButton(page));
     await expect(hud(page)).toContainText(
       /resets your grid to a single coal plant/i,
     );
@@ -235,6 +261,12 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await startMission(page, 4);
   await action(page, "Insights");
   await goal(page, "Compare revenue and costs");
+  const comparison = page.getByRole("table", {
+    name: "Monthly profit comparison",
+  });
+  await expect(
+    comparison.getByRole("row", { name: /^Last closed/ }),
+  ).toHaveText(/Last closed[\s—]+$/);
   await next(page);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
@@ -255,6 +287,17 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await page.mouse.up();
   await goal(page, "Finish the month with a profit");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await goal(page, "Review the closed month", 35000);
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    comparison
+      .getByRole("row", { name: /^Last closed/ })
+      .getByRole("cell")
+      .last(),
+  ).toHaveText(/^\$[0-9]/);
+  await next(page);
   await complete(page);
 });
 
@@ -270,6 +313,10 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await expect(page.locator("#chartInsightsCustomers")).toBeVisible();
   await next(page);
   await goal(page, "Grow customers 5% while staying profitable");
+  await expect(hud(page)).toContainText(
+    "Reach 1,050,000 (+50,000 from the start) in six months.",
+  );
+  await expect(hud(page)).toContainText("Finish below 7¢ per kWh");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
 });

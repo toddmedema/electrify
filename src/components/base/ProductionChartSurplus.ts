@@ -112,11 +112,16 @@ export function surplusLabels(
 }
 
 /** Clip source fills only; the separately drawn supply outlines keep their actual heights. */
-export function productionChartSurplus(sourceCount: number, loadIndex: number) {
+export function productionChartSurplus(
+  sourceCount: number,
+  loadIndex: number,
+  highlight = false,
+) {
   let previousData: uPlot.AlignedData | undefined;
   let previousGeometry = "";
   let clip: Path2D;
   let labels: SurplusLabel[] = [];
+  let marker: SurplusPoint | undefined;
   const prepare = (u: uPlot) => {
     const { left, top, width, height } = u.bbox;
     const geometry = `${left},${top},${width},${height}:${u.scales.x.min},${u.scales.x.max},${u.scales.y.min},${u.scales.y.max}:${uPlot.pxRatio}`;
@@ -164,6 +169,19 @@ export function productionChartSurplus(sourceCount: number, loadIndex: number) {
         x - metrics.width / 2 >= left + 4 * ratio &&
         x + metrics.width / 2 <= left + width - 4 * ratio,
     );
+    marker = undefined;
+    if (highlight) {
+      for (const point of visible) {
+        if (
+          point.x > left + 4 * ratio &&
+          point.x < left + width - 4 * ratio &&
+          point.loadY - point.supplyY >
+            (marker ? marker.loadY - marker.supplyY : 0)
+        ) {
+          marker = point;
+        }
+      }
+    }
     u.ctx.restore();
   };
   return {
@@ -183,6 +201,18 @@ export function productionChartSurplus(sourceCount: number, loadIndex: number) {
           u.ctx.fillStyle = chartPalette().legendText;
           u.ctx.textAlign = "center";
           u.ctx.textBaseline = "middle";
+          if (marker) {
+            const { x, supplyY, loadY } = marker;
+            const cap = 4 * uPlot.pxRatio;
+            u.ctx.lineWidth = 2 * uPlot.pxRatio;
+            u.ctx.strokeStyle = chartPalette().supply;
+            u.ctx.beginPath();
+            u.ctx.moveTo(x + cap, supplyY);
+            u.ctx.lineTo(x, supplyY);
+            u.ctx.lineTo(x, loadY);
+            u.ctx.lineTo(x + cap, loadY);
+            u.ctx.stroke();
+          }
           labels.forEach(({ x, y }) => u.ctx.fillText(LABEL, x, y));
           u.ctx.restore();
         },

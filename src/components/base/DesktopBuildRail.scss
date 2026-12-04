@@ -252,6 +252,15 @@
   display: flex;
   width: 208px;
   padding: 1px 12px;
+  &[data-category="storage"] {
+    flex-direction: column;
+    width: 240px;
+    p {
+      margin: 0 0 8px;
+      font-size: var(--font-size-caption);
+      color: var(--font-color-faded);
+    }
+  }
   input {
     width: 100%;
     min-height: 44px;
