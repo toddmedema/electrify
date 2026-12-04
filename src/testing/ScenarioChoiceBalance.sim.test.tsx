@@ -119,7 +119,7 @@ describe("major scenario choice balance", () => {
         (result) => expect(result.violations).toEqual([]),
       );
       expect(protectedSmall.outcome).toBe("completed");
-      expect(exposedSmall.outcome).toBe("completed");
+      expect(exposedSmall.outcome).toBe("fired");
       const freeze = (result: SimResultType) =>
         result.months.find(
           (month) => month.year === 2021 && month.month === 2,

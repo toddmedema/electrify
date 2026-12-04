@@ -15,13 +15,14 @@ it.each(["Intern", "CEO"] as const)(
           scenarioId: 111,
           difficulty,
           seed,
+          endOnDecidedObjective: false,
           ...(name
             ? { initialBuild: { name, peakW: peakW!, financed: true } }
             : {}),
         });
       const neglected = play();
       expectNoViolations(neglected);
-      expect(neglected.outcome).toBe("completed");
+      expect(neglected.outcome).toBe("fired");
       const shortage = (result: typeof neglected) =>
         result.months
           .filter((month) => month.year === 2025 && month.month <= 2)
@@ -44,6 +45,7 @@ it.each(["Intern", "CEO"] as const)(
         scenarioId: 111,
         difficulty,
         seed,
+        endOnDecidedObjective: false,
         scheduledActions: [0, 12, 24].map((month) => ({
           month,
           type: "intertie-upgrade",
@@ -52,6 +54,7 @@ it.each(["Intern", "CEO"] as const)(
         })),
       });
       expectNoViolations(upgrades);
+      expect(upgrades.outcome).toBe("fired");
       expect(shortage(upgrades)).toBeGreaterThan(0);
     }
   },
@@ -67,6 +70,7 @@ const play = (
     scenarioId: 111,
     difficulty,
     seed,
+    endOnDecidedObjective: false,
     ...(name ? { initialBuild: { name, peakW: peakW!, financed: true } } : {}),
   });
 const outageShortage = (result: ReturnType<typeof play>) =>
@@ -95,7 +99,7 @@ it.each(["Intern", "CEO"] as const)(
     for (const seed of [1, 5, 10]) {
       const neglected = play(difficulty, seed);
       expectNoViolations(neglected);
-      expect(neglected.outcome).toBe("completed");
+      expect(neglected.outcome).toBe("fired");
       const undamaged = withoutFireDamage(() => play(difficulty, seed));
       expect(outageShortage(neglected)).toBeGreaterThan(0);
       expect(outageShortage(neglected)).toBe(outageShortage(undamaged));
@@ -117,10 +121,11 @@ it.each(["Intern", "CEO"] as const)(
       const undamaged = withoutFireDamage(() =>
         play(difficulty, seed, "Solar", 20e6),
       );
-      for (const result of [neglected, prepared]) {
+      for (const result of [neglected, prepared, undamaged]) {
         expectNoViolations(result);
-        expect(result.outcome).toBe("completed");
       }
+      expect(neglected.outcome).toBe("fired");
+      expect(prepared.outcome).toBe(undamaged.outcome);
       expect(outageShortage(prepared)).toBe(outageShortage(undamaged));
       expect(outageShortage(prepared)).toBeLessThan(outageShortage(neglected));
     }

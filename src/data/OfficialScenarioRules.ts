@@ -157,7 +157,16 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
         },
       })),
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on through the worst shortages",
+        metric: "demandServedShare",
+        fromMonth: 73,
+        throughMonth: 84,
+        minShare: 0.995,
+      },
+    ],
   },
   presentation: {
     "maintenance-backlog": {

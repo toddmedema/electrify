@@ -62,7 +62,15 @@ test.each(DIFFICULTY_IDS)(
     expect(
       rules.events.map((event) => event.startMonth).sort((a, b) => a - b),
     ).toEqual([30, 36, 48, 60, 72]);
-    expect(rules.objectives).toEqual([]);
+    expect(rules.objectives).toMatchObject([
+      {
+        metric: "demandServedShare",
+        fromMonth: 72,
+        throughMonth: 83,
+        minShare: 0.995,
+        required: true,
+      },
+    ]);
   },
 );
 

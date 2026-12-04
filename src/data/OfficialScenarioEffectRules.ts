@@ -372,7 +372,16 @@ export const DEEP_FREEZE_RULES: OfficialScenarioRuleDefinition = {
           "Normal plant output and gas prices will return as the cold eases.",
       },
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on through the freeze",
+        metric: "demandServedShare",
+        fromMonth: 50,
+        throughMonth: 50,
+        minShare: 0.95,
+      },
+    ],
     debriefReports: [
       {
         id: "deep-freeze-review",
@@ -975,7 +984,16 @@ export const HEATWAVE_DROUGHT_RULES: OfficialScenarioRuleDefinition = {
           "Cooler weather will lower demand, with slower reservoir recovery.",
       },
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on through the heatwave",
+        metric: "demandServedShare",
+        fromMonth: 42,
+        throughMonth: 44,
+        minShare: 0.96,
+      },
+    ],
   },
   presentation: {
     "seasonal-warning": {
@@ -1060,7 +1078,16 @@ export const KARIBA_DROUGHT_RULES: OfficialScenarioRuleDefinition = {
         },
       })),
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on through the drought",
+        metric: "demandServedShare",
+        fromMonth: 37,
+        throughMonth: 60,
+        minShare: 0.9,
+      },
+    ],
   },
   presentation: {
     "poor-rains-forecast": {
@@ -1148,7 +1175,16 @@ export const DELHI_SUMMER_RULES: OfficialScenarioRuleDefinition = {
         },
       })),
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on through the hottest summer",
+        metric: "demandServedShare",
+        fromMonth: 77,
+        throughMonth: 79,
+        minShare: 0.9,
+      },
+    ],
   },
   presentation: {
     "summer-outlook": {

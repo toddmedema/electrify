@@ -20,6 +20,7 @@ describe("simulation economics", () => {
       expect(passive.meaningfulDecisionCount).toBe(
         baselineMeaningfulChoices(scenario.id, passive),
       );
+      expect(passive.outcome).not.toBe("completed");
       // The internal action benchmark must not change a player outcome.
       expect(passive.meaningfulDecisionCount).toBeLessThanOrEqual(1);
 

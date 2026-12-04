@@ -590,7 +590,16 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
         startMonth: 15,
       },
     ],
-    objectives: [],
+    objectives: [
+      {
+        id: "emergency-reliability",
+        label: "Keep power on during the intertie outage",
+        metric: "demandServedShare",
+        fromMonth: 37,
+        throughMonth: 38,
+        minShare: 0.9,
+      },
+    ],
   },
   presentation: {
     readiness: {

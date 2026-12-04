@@ -291,11 +291,14 @@ describe("researched public-utility scenarios", () => {
   });
 
   it.each(difficulties)(
-    "records the unattended Texas freeze shortage without a one-month loss on %s",
+    "fails the Texas freeze service goal without preparation on %s",
     (difficulty) => {
       const result = runSimulation({ scenarioId: 107, difficulty });
       expectNoViolations(result);
-      expect(result.outcome).toBe("completed");
+      expect(result.outcome).toBe("fired");
+      expect(result.objectiveResults).toMatchObject([
+        { id: "emergency-reliability", status: "failed" },
+      ]);
       const uri = result.months.find(
         (month) => month.year === 2021 && month.month === 2,
       )!;

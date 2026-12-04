@@ -146,7 +146,13 @@ test("two real official companies reach every Load Shedding step and term end wi
     expect(
       game.worldEvents.active.some((event) => declared.includes(event.key)),
     ).toBe(false);
-    expect(gameObjectiveResults(game)).toEqual([]);
+    expect(gameObjectiveResults(game)).toMatchObject([
+      {
+        id: "emergency-reliability",
+        status: "completed",
+        observedMonths: 12,
+      },
+    ]);
     expect(world.outcomes[seat.id].outcome).toBe("completed");
     const violations = new InvariantCollector();
     for (const month of game.monthlyHistory)
