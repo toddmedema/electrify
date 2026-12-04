@@ -403,9 +403,16 @@ test("opening Fleet focuses its heading and inspecting a facility keeps keyboard
   const title = page.getByRole("heading", { name: "Fleet", exact: true });
   await expect(title).toBeFocused();
   if (await page.locator(".gameWorkspace").getAttribute("data-map-windows")) {
-    await openBuild(page);
-    await page.getByRole("button", { name: "Fleet", exact: true }).click();
+    const build = await openBuild(page);
+    await expect(fleet).toBeVisible();
+    await openPane(
+      page.getByRole("region", { name: "Insights", exact: true }),
+      page.getByRole("button", { name: "Insights", exact: true }),
+    );
+    await expect(title).not.toBeFocused();
+    await openFleet(page);
     await expect(title).toBeFocused();
+    await expect(build).toBeVisible();
   }
   const inspect = fleet.getByRole("button", {
     name: "Inspect Coal",

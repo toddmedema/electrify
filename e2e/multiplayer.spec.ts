@@ -648,12 +648,12 @@ for (const count of [2, 4]) {
         await trigger.click();
         const build = buyer.getByRole("region", { name: "Build", exact: true });
         await expect(build).toBeVisible();
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await build
           .getByRole("button", { name: "Close Build", exact: true })
           .click();
         await expect(build).toHaveCount(0);
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await expect(trigger).toBeFocused();
       } else if (count === 2) {
         const dockBuild = buyer
