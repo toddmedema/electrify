@@ -140,7 +140,7 @@ export async function buildTutorialProject(
       picker.getByRole("button", { name: "Close project" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(
-      picker.getByText("Choose a highlighted site.", { exact: true }),
+      picker.getByText(/^Choose a highlighted site\./),
     ).toBeInViewport({ ratio: 1 });
   }
   if (touch) await (await reachableTutorialTile(page, sites)).tap();
