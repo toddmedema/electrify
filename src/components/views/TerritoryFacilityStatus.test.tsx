@@ -46,15 +46,15 @@ function show(
     preloadedState: { game },
     middleware: (defaults) => defaults({ serializableCheck: false }),
   });
-  render(
+  const memory = new Map([
+    ["network.tile", tileId],
+    ...Object.entries(layers ?? {}),
+  ]);
+  const network = (updatedGame: GameType) => (
     <Provider store={store}>
-      <GameToolMemoryContext.Provider
-        value={
-          new Map([["network.tile", tileId], ...Object.entries(layers ?? {})])
-        }
-      >
+      <GameToolMemoryContext.Provider value={memory}>
         <TerritoryNetwork
-          game={game}
+          game={updatedGame}
           facilityActions={{
             onSell: jest.fn(),
             onPause: jest.fn(),
@@ -63,8 +63,9 @@ function show(
           onAcquire={jest.fn()}
         />
       </GameToolMemoryContext.Provider>
-    </Provider>,
+    </Provider>
   );
+  const { rerender } = render(network(game));
   const target = screen
     .getAllByRole<HTMLButtonElement>("button")
     .find((button) => button.dataset.mapTarget === tileId)!;
@@ -72,7 +73,11 @@ function show(
     "Terrain, structures and utility ownership",
   );
   const badge = () => decorativeChild(map, `[data-status-tile="${tileId}"]`);
-  return { target, badge };
+  return {
+    target,
+    badge,
+    updateGame: (game: GameType) => rerender(network(game)),
+  };
 }
 
 it.each([
@@ -139,6 +144,35 @@ it("keeps economics and sale in the secondary facility layer", () => {
   fireEvent.click(inspector.getByRole("button", { name: "Details" }));
   expect(inspector.getByRole("region", { name: "Economics" })).toBeVisible();
   expect(inspector.getByRole("button", { name: /^Sell / })).toBeVisible();
+});
+
+it("closes a cancellation review when the project finishes and restores inspector focus", () => {
+  const { game, facility } = ready();
+  facility.yearsToBuildLeft = 0.25;
+  const { target, updateGame } = show(game, facility.tileId!);
+  fireEvent.click(target);
+  const inspector = screen.getByRole("dialog", { name: facility.name });
+  fireEvent.click(
+    within(inspector).getByRole("button", { name: /^Cancel construction of/ }),
+  );
+  expect(
+    screen.getByRole("dialog", { name: /^Cancel construction of/ }),
+  ).toBeVisible();
+
+  updateGame({
+    ...game,
+    facilities: game.facilities.map((candidate) =>
+      candidate.id === facility.id
+        ? { ...candidate, yearsToBuildLeft: 0 }
+        : candidate,
+    ),
+  });
+  expect(
+    screen.queryByRole("dialog", { name: /^(Cancel construction of|Sell)/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(inspector).getByRole("button", { name: "Details" }),
+  ).toHaveFocus();
 });
 
 it("separates stored energy from charging power in the storage inspector", () => {

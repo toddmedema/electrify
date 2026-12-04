@@ -269,6 +269,42 @@ type PromptPlacement = {
 
 const PROMPT_GAP = 12;
 const PROMPT_EDGE = 12;
+const TOOL_WINDOW = ".gameToolPanel, .tileWorkspaceInspector";
+
+function isActiveTarget(element: Element) {
+  return (
+    !element.closest('[inert], [aria-hidden="true"]') &&
+    !/^(hidden|collapse)$/.test(window.getComputedStyle(element).visibility)
+  );
+}
+
+function isCoveredByToolWindow(element: Element, ring: RingBox) {
+  const hit = document
+    .elementsFromPoint?.(ring.left + ring.width / 2, ring.top + ring.height / 2)
+    .find((candidate) => !candidate.closest(".tutorialHud"));
+  const panel = hit?.closest(TOOL_WINDOW);
+  return !!panel && !panel.contains(element);
+}
+
+function singlePromptAnchor(
+  groups: { elements: Element[]; box: RingBox | null }[],
+  line: number,
+) {
+  let anchor: { element: Element; ring: RingBox } | undefined;
+  for (const { elements, box } of groups) {
+    if (!box) continue;
+    for (const element of elements) {
+      // Modal steps keep their target ring in the dialog and their prompt in the header.
+      if (element.closest('[aria-modal="true"]')) continue;
+      const ring =
+        elements.length === 1 ? box : measureTargetRing([element], line);
+      if (!ring || isCoveredByToolWindow(element, ring)) continue;
+      if (anchor) return undefined;
+      anchor = { element, ring };
+    }
+  }
+  return anchor;
+}
 
 /** Fit the box beside the ring, keeping the game bar and action dock clear. */
 function placePrompt(
@@ -317,6 +353,12 @@ function placePrompt(
   const inspector = element
     .closest(".tileWorkspaceInspector")
     ?.getBoundingClientRect();
+  const coveredWindows = workspace
+    ? Array.from(workspace.querySelectorAll(TOOL_WINDOW))
+        .filter((panel) => !panel.contains(element) && isActiveTarget(panel))
+        .map((panel) => panel.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+    : [];
   const targetLeft = inspector?.left ?? target.left;
   const targetRight = inspector?.right ?? target.left + target.width;
   const targetTop = inspector?.top ?? target.top;
@@ -375,7 +417,14 @@ function placePrompt(
       candidate.left >= bounds.left &&
       candidate.left + width <= bounds.right &&
       candidate.top >= bounds.top &&
-      candidate.top + height <= bounds.bottom,
+      candidate.top + height <= bounds.bottom &&
+      coveredWindows.every(
+        (panel) =>
+          candidate.left + width <= panel.left ||
+          candidate.left >= panel.right ||
+          candidate.top + height <= panel.top ||
+          candidate.top >= panel.bottom,
+      ),
   );
 }
 
@@ -581,7 +630,9 @@ export default function TutorialHud({
     const promptElement = desktop ? prompt.current : null;
     let placement: PromptPlacement | undefined;
     const sync = () => {
-      const current = new Set(document.querySelectorAll(target));
+      const current = new Set(
+        Array.from(document.querySelectorAll(target)).filter(isActiveTarget),
+      );
       rings.forEach((ring, element) => {
         if (!current.has(element)) {
           release(element, ring);
@@ -642,30 +693,10 @@ export default function TutorialHud({
         (elements) => ({ elements, box: measureTargetRing(elements, line) }),
       );
       if (promptElement) {
-        const anchors = groups.flatMap(({ elements, box }) =>
-          !box
-            ? []
-            : elements.flatMap((element) => {
-                if (
-                  element.closest(
-                    '[inert], [aria-hidden="true"], [aria-modal="true"]',
-                  ) ||
-                  /^(hidden|collapse)$/.test(
-                    window.getComputedStyle(element).visibility,
-                  )
-                )
-                  return [];
-                const ring =
-                  elements.length === 1
-                    ? box
-                    : measureTargetRing([element], line);
-                return ring ? [{ ring, element }] : [];
-              }),
-        );
-        const next =
-          anchors.length === 1
-            ? placePrompt(promptElement, anchors[0].ring, anchors[0].element)
-            : undefined;
+        const anchor = singlePromptAnchor(groups, line);
+        const next = anchor
+          ? placePrompt(promptElement, anchor.ring, anchor.element)
+          : undefined;
 
         if (
           next?.side !== placement?.side ||
@@ -679,7 +710,12 @@ export default function TutorialHud({
       }
       groups.forEach(({ elements, box }) =>
         elements.forEach((element, index) =>
-          applyTargetRing(rings.get(element)!, index === 0 ? box : null),
+          applyTargetRing(
+            rings.get(element)!,
+            index === 0 && box && !isCoveredByToolWindow(element, box)
+              ? box
+              : null,
+          ),
         ),
       );
     };

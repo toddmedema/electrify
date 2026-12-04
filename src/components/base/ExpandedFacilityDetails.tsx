@@ -269,7 +269,9 @@ export default function ExpandedFacilityDetails({
   expandRequest?: number;
 } & FacilityDetailActions) {
   const { formatMoneyConcise } = useMoney();
-  const [open, setOpen] = React.useState(false);
+  const [saleReview, setSaleReview] = React.useState<
+    "cancelConstruction" | "sell"
+  >();
   const [detailState, setDetailState] = React.useState<
     "unopened" | "open" | "closed"
   >(expandRequest === undefined ? "unopened" : "open");
@@ -282,8 +284,21 @@ export default function ExpandedFacilityDetails({
   const showDetails = detailState === "open";
   const detailId = React.useId();
   const operationSection = React.useRef<HTMLElement>(null);
-  const openSale = React.useCallback(() => setOpen(true), []);
+  const detailToggle = React.useRef<HTMLButtonElement>(null);
   const underConstruction = facility.yearsToBuildLeft > 0;
+  const saleIntent = underConstruction ? "cancelConstruction" : "sell";
+  const openSale = React.useCallback(
+    () => setSaleReview(saleIntent),
+    [saleIntent],
+  );
+  React.useEffect(() => {
+    if (saleReview && saleReview !== saleIntent) {
+      setSaleReview(undefined);
+      (detailToggle.current ?? operationSection.current)?.focus({
+        preventScroll: true,
+      });
+    }
+  }, [saleIntent, saleReview]);
   const installing = upgradeInProgress(facility);
   const repowering = !!coalRepowerInProgress(facility);
   const loanBalance = facilityLoanBalance(facility);
@@ -348,6 +363,7 @@ export default function ExpandedFacilityDetails({
               <MemoizedFacilityActions {...actionProps} layer="summary" />
             </div>
             <Button
+              ref={detailToggle}
               className="tileFacilityDetailToggle"
               aria-expanded={showDetails}
               aria-controls={detailId}
@@ -359,7 +375,7 @@ export default function ExpandedFacilityDetails({
           </div>
         </>
       )}
-      {open && (
+      {saleReview === saleIntent && (
         <ConfirmDialog
           open
           destructive
@@ -374,10 +390,10 @@ export default function ExpandedFacilityDetails({
           cancelLabel="Never mind"
           confirmLabel={underConstruction ? "Cancel construction" : "Sell"}
           confirmDisabled={repowering}
-          onCancel={() => setOpen(false)}
+          onCancel={() => setSaleReview(undefined)}
           onConfirm={() => {
             actions.onSell(facility.id);
-            setOpen(false);
+            setSaleReview(undefined);
           }}
         >
           {facility.hydroSiteId && (
