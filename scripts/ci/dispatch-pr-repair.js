@@ -1,0 +1,367 @@
+const { createHash } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+
+const sessionsPath = "/agents/sessions";
+const version = "electrify-pr-repair-v1";
+const shaPattern = /^[a-f0-9]{40}$/;
+const bundlePath = "/workspace/outputs/pr-repair.bundle";
+const maxBundleBytes = 1024 * 1024;
+const maxAttemptsPerHead = 2;
+const maxAttemptsPerPr = 5;
+const githubTools = ["pull_request_read", "add_issue_comment"];
+
+function hash(value) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+function openaiRequest(apiKey, fetchImpl = fetch) {
+  return async (route, { body, key, binary = false } = {}) => {
+    const response = await fetchImpl(`https://api.openai.com/v1${route}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "OpenAI-Beta": "agents=v1",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(key ? { "Idempotency-Key": key } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok)
+      throw new Error(`OpenAI ${response.status} for ${route.split("?")[0]}`);
+    if (!binary) return response.json();
+
+    // Bound the payload even if the server omits or misreports Content-Length.
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > maxBundleBytes) throw new Error("Repair bundle exceeds 1 MiB");
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, size);
+  };
+}
+
+function listParams(metadata) {
+  return new URLSearchParams({
+    limit: String(maxAttemptsPerPr + 1),
+    order: "desc",
+    ...Object.fromEntries(
+      Object.entries(metadata).map(([key, value]) => [
+        `metadata[${key}]`,
+        value,
+      ]),
+    ),
+  });
+}
+
+function repairRequest(record) {
+  const { pr, head, base, conflict, failed, threadIds } = record;
+  if (
+    !Number.isSafeInteger(pr) ||
+    pr < 1 ||
+    !shaPattern.test(head) ||
+    !shaPattern.test(base) ||
+    typeof conflict !== "boolean" ||
+    !Array.isArray(failed) ||
+    !failed.every((name) => /^[A-Za-z0-9 ._/()#-]{1,60}$/.test(name)) ||
+    !Array.isArray(threadIds) ||
+    !threadIds.every((id) => /^[A-Za-z0-9_=-]{1,128}$/.test(id))
+  )
+    throw new Error(`Invalid repair record for PR ${Number(pr) || "unknown"}`);
+  return {
+    pr,
+    head,
+    base,
+    conflict,
+    // The aggregate check just inherits the failures of its worker jobs.
+    failed: [...new Set(failed)]
+      .sort()
+      .filter((name) => name !== "check" || failed.length === 1),
+    threadIds: [...new Set(threadIds)].sort(),
+  };
+}
+
+async function readCheckpoint(request, sessionId, turnId) {
+  const { data } = await request(
+    `${sessionsPath}/${sessionId}/turns/${turnId}/items?order=desc&limit=20`,
+  );
+  const final = data.find(
+    (item) =>
+      item.type === "message" &&
+      item.role === "assistant" &&
+      item.phase === "final_answer" &&
+      item.status === "completed",
+  );
+  if (!final) return null;
+  try {
+    const result = JSON.parse(
+      final.content
+        .filter((part) => part.type === "output_text")
+        .map((part) => part.text)
+        .join(""),
+    );
+    if (
+      !["repaired", "validated", "blocked", "skipped"].includes(result?.status)
+    )
+      return null;
+    return {
+      turn: turnId,
+      status: result.status,
+      commit: shaPattern.test(result.commit) ? result.commit : null,
+      summary:
+        typeof result.summary === "string" ? result.summary.slice(0, 300) : "",
+    };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+}
+
+async function readBundle(request, session, checkpoint) {
+  const root = `${sessionsPath}/${session.id}/artifacts`;
+  const { data } = await request(`${root}?order=desc&limit=20`);
+  const artifact = data.find(
+    (item) =>
+      item.turn_id === checkpoint.turn &&
+      [bundlePath, "pr-repair.bundle", "outputs/pr-repair.bundle"].includes(
+        item.path,
+      ) &&
+      item.size_bytes > 0 &&
+      item.size_bytes <= maxBundleBytes,
+  );
+  if (!artifact) return null;
+  const content = await request(
+    `${root}/${encodeURIComponent(artifact.id)}/content`,
+    { binary: true },
+  );
+  if (content.length !== artifact.size_bytes)
+    throw new Error("Repair bundle size changed");
+  return {
+    type: "inline",
+    path: "/workspace/pr-repair.bundle",
+    data: content.toString("base64"),
+  };
+}
+
+function restrictedTools(savedTools) {
+  return savedTools
+    .filter((tool) => tool.type === "mcp" && tool.server_label === "github")
+    .map((tool) => {
+      const existing = Array.isArray(tool.allowed_tools)
+        ? tool.allowed_tools
+        : (tool.allowed_tools?.tool_names ?? githubTools);
+      return {
+        ...tool,
+        allowed_tools: githubTools.filter((name) => existing.includes(name)),
+      };
+    })
+    .filter((tool) => tool.allowed_tools.length);
+}
+
+async function dispatchRepair({
+  request,
+  repository,
+  agentId,
+  templateId,
+  vaultIds,
+  instructions,
+  records,
+  ping = false,
+  force = false,
+  runId,
+  log = console.log,
+}) {
+  if (ping) {
+    const session = await request(sessionsPath, {
+      key: hash([version, repository, "ping", runId]),
+      body: {
+        agent_id: agentId,
+        agent: {
+          instructions: "Reply with the single word pong.",
+          tools: [],
+          multi_agent: { enabled: false },
+          text: { format: { type: "text" }, verbosity: "low" },
+        },
+        environment: { type: "none" },
+        input: "Connection test. Reply with the single word pong.",
+      },
+    });
+    log(`Started disposable connection test ${session.id}.`);
+    return;
+  }
+
+  const repairs = records.map(repairRequest);
+  if (!repairs.length) {
+    log("No open PR needs work. No sessions started.");
+    return;
+  }
+  let tools;
+  for (const repair of repairs) {
+    const { pr, head, base, conflict, failed, threadIds } = repair;
+    const scope = { workflow: version, repository, pr: String(pr) };
+    const key = hash([head, conflict ? base : null, failed, threadIds]);
+    const { data: previous, has_more: hasMore } = await request(
+      `${sessionsPath}?${listParams(scope)}`,
+    );
+    if (hasMore || previous.length >= maxAttemptsPerPr) {
+      log(`#${pr}: repair attempt limit reached.`);
+      continue;
+    }
+    const headAttempts = previous.filter(
+      (session) => session.metadata.head === head,
+    );
+    if (headAttempts.length >= maxAttemptsPerHead) {
+      log(`#${pr}: repair attempt limit reached for this head.`);
+      continue;
+    }
+    if (
+      previous.some(
+        (session) =>
+          !["idle", "failed", "budget_reached"].includes(session.status),
+      )
+    ) {
+      log(`#${pr}: a repair session is still active.`);
+      continue;
+    }
+    const latest = previous[0];
+    let checkpoint = null;
+    if (latest?.status === "idle") {
+      // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
+      const {
+        data: [turn],
+      } = await request(`${sessionsPath}/${latest.id}/turns?order=asc&limit=1`);
+      if (
+        !turn ||
+        !["completed", "failed", "cancelled"].includes(turn.status)
+      ) {
+        log(`#${pr}: a repair turn is still pending.`);
+        continue;
+      }
+      if (turn.status === "completed")
+        checkpoint = await readCheckpoint(request, latest.id, turn.id);
+    }
+    const resume =
+      checkpoint?.status === "validated" &&
+      checkpoint.commit &&
+      latest.metadata.key === key &&
+      latest.metadata.base === base;
+    const bundle = resume
+      ? await readBundle(request, latest, checkpoint)
+      : null;
+    if (resume && !bundle) {
+      log(
+        `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect it before retrying.`,
+      );
+      continue;
+    }
+    if (
+      !bundle &&
+      !force &&
+      previous.some((session) => session.metadata.key === key)
+    ) {
+      log(`#${pr}: this repair snapshot was already dispatched.`);
+      continue;
+    }
+
+    tools ??= restrictedTools(
+      (await request(`/agents/${agentId}`)).tools ?? [],
+    );
+    const complex =
+      [conflict, failed.length > 0, threadIds.length > 0].filter(Boolean)
+        .length > 1 || failed.length > 1;
+    const prior = latest
+      ? {
+          head: latest.metadata.head,
+          base: latest.metadata.base,
+          status: checkpoint?.status ?? latest.status,
+          commit: checkpoint?.commit ?? null,
+          summary: checkpoint?.summary ?? "",
+        }
+      : null;
+    const session = await request(sessionsPath, {
+      key: hash([scope, key, headAttempts.length + 1]),
+      body: {
+        agent_id: agentId,
+        agent: {
+          instructions,
+          tools,
+          multi_agent:
+            complex && !bundle
+              ? { enabled: true, max_concurrent_subagents: 1 }
+              : { enabled: false },
+          text: { format: { type: "text" }, verbosity: "low" },
+        },
+        environment: {
+          type: "openai_hosted",
+          environment_template_id: templateId,
+          ...(bundle ? { files: [bundle] } : {}),
+        },
+        metadata: { ...scope, head, base, key },
+        vault_ids: vaultIds,
+        input: JSON.stringify({
+          repository,
+          ...repair,
+          headAttempt: headAttempts.length + 1,
+          prAttempt: previous.length + 1,
+          prior,
+          resumeCommit: bundle ? checkpoint.commit : null,
+        }),
+      },
+    });
+    log(
+      `#${pr}: started ${session.id}${bundle ? " to deliver the validated commit" : ""}.`,
+    );
+  }
+}
+
+async function main(filename, env) {
+  const {
+    GITHUB_REPOSITORY: repository,
+    PR_REPAIR_AGENT_ID: agentId,
+    PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: templateId,
+    PR_REPAIR_VAULT_IDS: vaultList,
+    OPENAI_API_KEY: apiKey,
+  } = env;
+  const vaultIds = vaultList?.split(",").map((id) => id.trim()) ?? [];
+  if (
+    !/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") ||
+    !/^agent_[A-Za-z0-9]+$/.test(agentId ?? "") ||
+    !templateId ||
+    !vaultIds.length ||
+    vaultIds.some((id) => !/^[A-Za-z0-9_-]+$/.test(id))
+  )
+    throw new Error(
+      "Missing or invalid repository, agent, template, or vault IDs",
+    );
+  const ping = env.PING === "true";
+  const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
+  if ((ping || records.length) && !apiKey)
+    throw new Error("Set OPENAI_API_KEY");
+  await dispatchRepair({
+    request: openaiRequest(apiKey),
+    repository,
+    agentId,
+    templateId,
+    vaultIds,
+    instructions: readFileSync(
+      path.join(__dirname, "pr-repair-instructions.md"),
+      "utf8",
+    ),
+    records,
+    ping,
+    force: env.FORCE === "true",
+    runId: env.GITHUB_RUN_ID,
+  });
+}
+
+if (require.main === module) {
+  main(process.argv[2], process.env).catch((error) => {
+    console.error(`PR repair dispatch failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { dispatchRepair, openaiRequest };
