@@ -1354,7 +1354,7 @@ test(
     const { players: pages, errors } =
       await test.step("Start two-player match", () =>
         startCustom(newIsolatedContext, 2, mobile));
-    const host = pages[0];
+    const [host, guest] = pages;
     const cdp = await host.context().newCDPSession(host);
     const startVideo = async () => {
       const canvas = document.createElement("canvas");
@@ -1428,7 +1428,12 @@ test(
         },
       };
     };
-    const responses: { input: string; ms: number }[] = [];
+    const responses: {
+      company: string;
+      input: string;
+      hostMs: number;
+      guestReplayMs: number;
+    }[] = [];
     const frames = () =>
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
@@ -1444,19 +1449,26 @@ test(
         await settleSharedClock(pages);
         const started = performance.now();
         await act();
-        // Both players must see the selection promptly, even if the clock's
-        // safety hold briefly overrides the effective speed.
+        // Time host acceptance separately from the guest's replay of the
+        // accepted selection. The safety hold can override the running speed.
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        await Promise.all(
-          pages.map((peer) =>
-            expect(clock(peer)).toHaveAccessibleDescription(selection, {
-              timeout: 3000,
-            }),
-          ),
-        );
-        responses.push({ input, ms: performance.now() - started });
+        await expect(
+          clock(host),
+          "the host accepts the speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        const accepted = performance.now();
+        await expect(
+          clock(guest),
+          "the guest replays the accepted speed selection",
+        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        responses.push({
+          company,
+          input,
+          hostMs: accepted - started,
+          guestReplayMs: performance.now() - accepted,
+        });
         await settleSharedClock(pages);
         await Promise.all(
           pages.map((peer) =>
