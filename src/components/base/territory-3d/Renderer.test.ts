@@ -740,6 +740,49 @@ it("blends a changing weather reading on the same forest mesh and holds it when 
   expect(callbacks.size).toBe(0);
   renderer.dispose();
 });
+
+it("keeps weather easing when each paint starts with a new forecast", () => {
+  const { renderer, gl } = setup();
+  const instances = scene(false);
+  const initial = {
+    ...frame,
+    lightingTransitionMs: 48,
+    weather: {
+      rain: 0,
+      snowfall: 0,
+      cloud: 0,
+      wind: 0,
+      waterLevel: 0.5,
+      snowpack: 0,
+      dryness: 0,
+    },
+  };
+  renderer.update(instances, initial);
+  flush(1000);
+  const now = jest.spyOn(performance, "now");
+  const cloud = () =>
+    gl.uniform4f.mock.calls
+      .filter(([uniform]) => uniform.name === "uWeather")
+      .at(-1)![1];
+  let paintedCloud = cloud();
+  [0.4, 0.5, 0.6, 0.7].forEach((target, index) => {
+    const timestamp = 1016 + index * 16;
+    now.mockReturnValue(timestamp);
+    renderer.update(instances, {
+      ...initial,
+      weather: { ...initial.weather, cloud: target },
+    });
+    flush(timestamp);
+    expect(cloud()).toBeGreaterThanOrEqual(
+      paintedCloud + (index === 0 ? 0 : 0.001),
+    );
+    expect(cloud()).toBeLessThan(target);
+    paintedCloud = cloud();
+  });
+  flush(1112);
+  expect(cloud()).toBe(0.7);
+  renderer.dispose();
+});
 it("rebuilds lost GPU resources and notifies readiness only after restored drawing", () => {
   const { renderer, canvas, gl, state } = setup();
   renderer.update(scene(), frame);

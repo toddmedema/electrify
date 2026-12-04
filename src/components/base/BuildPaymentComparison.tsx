@@ -74,7 +74,7 @@ export default function BuildPaymentComparison({
             </td>
           </tr>
           <tr className="buildPaymentTotal">
-            <th scope="row">Est. total paid</th>
+            <th scope="row">Quoted total</th>
             <td>{price(cashDue)}</td>
             <td>{price(loanDue + monthlyPayment * loanMonths)}</td>
           </tr>

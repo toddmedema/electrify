@@ -409,6 +409,7 @@ export class MapRenderer {
   private instanceCount = 0;
   private poseRevision = 0;
   private paintedAtmosphere: PaintedAtmosphere | undefined;
+  private paintedAtmosphereAt: number | undefined;
   private paintedFrame: MapFrame | undefined;
   private heldAtmosphere: PaintedAtmosphere | undefined;
   private atmosphereTransition:
@@ -465,6 +466,8 @@ export class MapRenderer {
       : undefined;
     if (atmosphereChanged) {
       this.heldAtmosphere = undefined;
+      // Rapid simulation updates can all arrive just before a paint. Retargeting
+      // from that paint keeps the blend moving between consecutive updates.
       this.atmosphereTransition =
         duration &&
         this.paintedAtmosphere &&
@@ -472,7 +475,9 @@ export class MapRenderer {
         this.isVisible()
           ? {
               from: this.paintedAtmosphere,
-              started: performance.now(),
+              started:
+                (this.atmosphereTransition && this.paintedAtmosphereAt) ??
+                performance.now(),
               duration,
             }
           : undefined;
@@ -787,6 +792,7 @@ export class MapRenderer {
       this.clock.tick(timestamp, moving, this.frame!.playbackRate);
       this.wildfire.tick(timestamp, allowed, this.frame!.playbackRate);
       this.draw(moving, this.atmosphereAt(timestamp));
+      this.paintedAtmosphereAt = timestamp;
       this.frameMs = performance.now() - started;
       if (this.readyPending) {
         this.readyPending = false;
