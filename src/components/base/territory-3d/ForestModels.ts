@@ -172,6 +172,12 @@ export function getForestModel(
       !!(edges & (1 << edge)) &&
       clearsPad(position[0], position[2], EDGE_RADIUS, halfWidth),
   );
+  const canopyPart: ModelPart = {
+    mesh: interior.mesh,
+    material: burned ? undefined : "forest-canopy",
+    castsShadow: true,
+    receivesShadow: false,
+  };
   return (appearanceModels[index] = {
     key: `terrain:forest:${layout}:${bucket}:${edges}${appearance === "healthy" ? "" : `:${appearance}`}`,
     parts: [
@@ -180,16 +186,7 @@ export function getForestModel(
         castsShadow: false,
         receivesShadow: true,
       },
-      ...(interior.mesh.positions.length
-        ? [
-            {
-              mesh: interior.mesh,
-              material: burned ? undefined : "forest-canopy",
-              castsShadow: true,
-              receivesShadow: false,
-            },
-          ]
-        : []),
+      ...(interior.mesh.positions.length ? [canopyPart] : []),
       ...border,
     ],
     terminals: [],
