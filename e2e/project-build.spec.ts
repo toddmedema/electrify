@@ -127,8 +127,12 @@ for (const theme of ["light", "dark"] as const) {
     const loanOption = surface.locator(".projectLoanOption");
     await expect(loanOption).toContainText("Loan option");
     await expect(loanOption).toContainText(/now \+ .*\/mo/);
-    await expect(loanOption).toContainText(
-      /\d+\.\d+% annual interest for \d+ years/,
+    const loanButton = surface.getByRole("button", {
+      name: "Loan",
+      exact: true,
+    });
+    await expect(loanButton).toHaveAccessibleDescription(
+      /\d+\.\d+%\/yr · \d+ yr/,
     );
     const target = await selectTerritoryMapTile(
       page,

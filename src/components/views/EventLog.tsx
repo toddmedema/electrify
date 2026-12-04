@@ -28,6 +28,8 @@ import OperationsPriorities from "./OperationsPriorities";
 import EventCard from "../base/EventCard";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
+import { getTutorialStep } from "../../data/Scenarios";
+import { forecastingOpeningEvent } from "../../helpers/TutorialConstruction";
 
 /**
  * What has happened to the company, in the order it happened.
@@ -117,8 +119,10 @@ export interface Props extends StateProps, DispatchProps {}
 const EventHistoryList = React.memo(function EventHistoryList({
   events,
   onSelect,
+  tutorialOpeningId,
 }: {
   events: GameEventType[];
+  tutorialOpeningId?: number;
   onSelect: (target?: StoryActionTargetType) => void;
 }): React.JSX.Element {
   return (
@@ -127,6 +131,9 @@ const EventHistoryList = React.memo(function EventHistoryList({
         <EventCard
           className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}`}
           key={event.id}
+          data-tutorial-construction-opening={
+            event.id === tutorialOpeningId || undefined
+          }
           icon={
             <ConceptIcon
               concept={event.concept || KIND_CONCEPTS[event.kind]}
@@ -206,17 +213,22 @@ export default function EventLog(props: Props): React.JSX.Element {
     : activeFilters.length
       ? activeFilters.map((filter) => filter.label).join(", ")
       : "No event types selected";
-  const visibleEvents = React.useMemo(
-    () =>
-      events.filter((event) =>
+  const tutorialOpening =
+    props.game && getTutorialStep(props.game)?.phase === "FORECASTING_OPENING"
+      ? forecastingOpeningEvent(props.game)
+      : undefined;
+  const visibleEvents = React.useMemo(() => {
+    const filtered = events.filter(
+      (event) =>
+        event.id !== tutorialOpening?.id &&
         EVENT_HISTORY_FILTERS.some(
           (filter) =>
             historyFilters.includes(filter.value) &&
             filter.kinds.includes(event.kind),
         ),
-      ),
-    [events, historyFilters],
-  );
+    );
+    return tutorialOpening ? [tutorialOpening, ...filtered] : filtered;
+  }, [events, historyFilters, tutorialOpening]);
   // An effect may only return a cleanup function. Redux dispatch returns the dispatched action,
   // so the expression-bodied form returned an object here; React later tried to call that object
   // while unmounting this phone-only pane and crashed the app to a blank screen.
@@ -482,7 +494,11 @@ export default function EventLog(props: Props): React.JSX.Element {
                 .
               </Typography>
             )}
-            <EventHistoryList events={visibleEvents} onSelect={onSelect} />
+            <EventHistoryList
+              events={visibleEvents}
+              onSelect={onSelect}
+              tutorialOpeningId={tutorialOpening?.id}
+            />
           </section>
         </div>
       </div>

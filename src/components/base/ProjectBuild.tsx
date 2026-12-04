@@ -61,6 +61,7 @@ export default function ProjectBuild({
   project,
   candidate,
   compatibleSites,
+  siteConstructionMonths,
   catalogue,
   buildCategory,
   onCategoryChange,
@@ -74,6 +75,7 @@ export default function ProjectBuild({
   project?: ProjectSelection;
   candidate?: TerritoryTileId;
   compatibleSites: number;
+  siteConstructionMonths?: string;
   catalogue: boolean;
   buildCategory?: CardNameType;
   onCategoryChange?: (category: CardNameType) => void;
@@ -94,6 +96,7 @@ export default function ProjectBuild({
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
   const [paymentMethod, setPaymentMethod] = React.useState<"cash" | "loan">();
+  const loanTermsId = React.useId();
   const lock = React.useRef(false);
   const alive = React.useRef(true);
   React.useEffect(() => {
@@ -209,6 +212,15 @@ export default function ProjectBuild({
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
+  const loanLabel = ready && (
+    <span className="projectLoanLabel">
+      Loan
+      <span id={loanTermsId}>
+        {(game.interestRate * 100).toFixed(2)}%/yr ·{" "}
+        {facilityLoanMonths(ready.facility.lifespanYears) / 12} yr
+      </span>
+    </span>
+  );
   return (
     <MapProjectPanel
       catalogue={catalogue}
@@ -226,6 +238,22 @@ export default function ProjectBuild({
         />
       ) : (
         <div className="projectCandidateContent">
+          {payment && (
+            <dl className="projectFacts projectQuoteTiming">
+              <div>
+                <dt>Estimated online</dt>
+                <dd>
+                  {payment.cash.online.month} {payment.cash.online.year}
+                </dd>
+              </div>
+              {(connection || network || game.multiplayer?.territorial) && (
+                <div>
+                  <dt>Connection</dt>
+                  <dd>{connection ? "Included" : "Connected"}</dd>
+                </div>
+              )}
+            </dl>
+          )}
           <div className="projectCandidateScroll">
             {ready && (
               <p className="projectLocation">
@@ -242,6 +270,11 @@ export default function ProjectBuild({
                 {project?.peakWh !== undefined && (
                   <> Stores {formatWattHours(project.peakWh)}.</>
                 )}
+              </p>
+            )}
+            {!candidate && compatibleSites > 0 && siteConstructionMonths && (
+              <p className="projectSiteEstimate">
+                Estimated construction: {siteConstructionMonths} mo
               </p>
             )}
             {!candidate && compatibleSites === 0 && (
@@ -267,12 +300,6 @@ export default function ProjectBuild({
                 <dl className="projectFacts">
                   {connection && (
                     <>
-                      <div>
-                        <dt>Estimated online</dt>
-                        <dd>
-                          {payment.cash.online.month} {payment.cash.online.year}
-                        </dd>
-                      </div>
                       <div>
                         <dt>Total project cost</dt>
                         <dd>{price(projectSiteCapitalCost(ready))}</dd>
@@ -318,27 +345,13 @@ export default function ProjectBuild({
                       <span className="projectMonthlyPayment">
                         {money(payment.loan.terms.monthlyPayment)}/mo
                       </span>
-                      <span className="projectLoanTerms">
-                        {(game.interestRate * 100).toFixed(2)}% annual interest
-                        for{" "}
-                        {facilityLoanMonths(ready.facility.lifespanYears) / 12}{" "}
-                        years
-                      </span>
                     </dd>
                   </div>
                   {!connection && (
-                    <>
-                      {(network || game.multiplayer?.territorial) && (
-                        <div>
-                          <dt>Connection</dt>
-                          <dd>Connected</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt>Build cost</dt>
-                        <dd>{price(ready.facility.buildCost)}</dd>
-                      </div>
-                    </>
+                    <div>
+                      <dt>Build cost</dt>
+                      <dd>{price(ready.facility.buildCost)}</dd>
+                    </div>
                   )}
                   {oil && (
                     <>
@@ -368,14 +381,6 @@ export default function ProjectBuild({
                     <dt>Expected output</dt>
                     <dd>{output}</dd>
                   </div>
-                  {!connection && (
-                    <div>
-                      <dt>Estimated online</dt>
-                      <dd>
-                        {payment.cash.online.month} {payment.cash.online.year}
-                      </dd>
-                    </div>
-                  )}
                 </dl>
                 {connection && (
                   <p className="projectLoanTerms">
@@ -456,8 +461,18 @@ export default function ProjectBuild({
                 />
                 <FormControlLabel
                   value="loan"
-                  control={<Radio size="small" />}
-                  label="Loan"
+                  control={
+                    <Radio
+                      size="small"
+                      slotProps={{
+                        input: {
+                          "aria-label": "Loan",
+                          "aria-describedby": loanTermsId,
+                        },
+                      }}
+                    />
+                  }
+                  label={loanLabel}
                   disabled={!!progress}
                 />
               </RadioGroup>
@@ -499,9 +514,11 @@ export default function ProjectBuild({
                 variant={loanLeads ? "contained" : "outlined"}
                 disabled={!!progress || payment.loan.remaining < 0}
                 onClick={() => void confirm(true)}
+                aria-label="Loan"
+                aria-describedby={loanTermsId}
                 startIcon={<ConceptIcon concept="finances" fontSize="small" />}
               >
-                Loan
+                {loanLabel}
               </Button>
             </div>
           )}

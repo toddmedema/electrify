@@ -358,6 +358,45 @@ describe("authored tutorial capstones", () => {
       expect(game.date.monthsElapsed).toBe(7);
     });
 
+    it("credits only an acknowledgment of the completed new generator, including one made before the Events step", () => {
+      const steps = tutorial(5).tutorialSteps!;
+      const openingIndex = steps.findIndex(
+        ({ phase }) => phase === "FORECASTING_OPENING",
+      );
+      const gate = steps[openingIndex].advanceOn!;
+      const game = createGame({
+        scenarioId: 5,
+        initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+      });
+      const oil = game.facilities.find(({ name }) => name === "Oil")!;
+      const coal = game.facilities.find(({ name }) => name === "Coal")!;
+      game.eventLog = [
+        {
+          id: 2,
+          kind: "CONSTRUCTION",
+          label: "Jul 2020",
+          message: "Coal complete",
+          actionTarget: { card: "FACILITIES", facilityId: coal.id },
+        },
+        {
+          id: 1,
+          kind: "CONSTRUCTION",
+          label: "Jun 2020",
+          message: "Oil complete",
+          actionTarget: { card: "FACILITIES", facilityId: oil.id },
+        },
+      ];
+      game.tutorialStep = openingIndex;
+      const state = appState(game);
+      expect(gate(state)).toBe(false);
+      expect(
+        gate({ ...state, ui: { ...state.ui, forecastingOpeningViewed: 2 } }),
+      ).toBe(false);
+      expect(
+        gate({ ...state, ui: { ...state.ui, forecastingOpeningViewed: 1 } }),
+      ).toBe(true);
+    });
+
     it("makes a player who builds nothing fail after August, not succeed on the starting fleet", () => {
       const objective = capstone(5);
       const game = createGame({ scenarioId: 5 });

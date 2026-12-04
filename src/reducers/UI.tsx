@@ -79,6 +79,9 @@ export const uiSlice = createSlice({
         delete state.evidenceRequest;
       }
     },
+    viewForecastingOpening: (state, action: PayloadAction<number>) => {
+      state.forecastingOpeningViewed = action.payload;
+    },
     setMapFocus: (state, action: PayloadAction<MapFocusTarget | undefined>) => {
       if (action.payload) state.mapFocus = action.payload;
       else delete state.mapFocus;
@@ -164,6 +167,7 @@ export const uiSlice = createSlice({
       state.victory = null;
       delete state.manualHelpEntry;
       delete state.tutorialReview;
+      delete state.forecastingOpeningViewed;
       state.selectedFacilityId = null;
       state.facilityDragActive = false;
       delete state.evidenceRequest;
@@ -194,6 +198,7 @@ export const uiSlice = createSlice({
       (state) => {
         delete state.arrivingFacilityId;
         delete state.tutorialReview;
+        delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
         delete state.mapFocus;
         delete state.insightsViewport;
@@ -239,6 +244,7 @@ export const {
   requestEvidence,
   acknowledgeEvidence,
   setMapFocus,
+  viewForecastingOpening,
   delta,
   snackbarClose,
   selectFacility,

@@ -525,6 +525,17 @@ function TileNetwork(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mapProject, projectPricingKey],
   );
+  const siteConstructionMonths = React.useMemo(() => {
+    if (!projectSites?.size) return undefined;
+    let shortest = Infinity;
+    let longest = 0;
+    for (const { facility } of projectSites.values()) {
+      const months = Math.round(facility.yearsToBuild * 12);
+      shortest = Math.min(shortest, months);
+      longest = Math.max(longest, months);
+    }
+    return shortest === longest ? String(shortest) : `${shortest}–${longest}`;
+  }, [projectSites]);
   const inspect = (
     key: TerritoryMapTileKey,
     activate = false,
@@ -756,6 +767,7 @@ function TileNetwork(props: Props) {
                   project={project}
                   candidate={candidate}
                   compatibleSites={projectSites?.size ?? 0}
+                  siteConstructionMonths={siteConstructionMonths}
                   catalogue={catalogue}
                   buildCategory={panel?.buildCategory}
                   onCategoryChange={panel?.setBuildCategory}

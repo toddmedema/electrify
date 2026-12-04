@@ -398,6 +398,9 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   page,
 }) => {
   test.setTimeout(75000);
+  await page.addInitScript(() => {
+    localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
+  });
   await startMission(page, 5);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
@@ -421,17 +424,24 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await size.press("ArrowRight");
   await expect(size).toHaveAttribute("aria-valuetext", "70MW");
   await goal(page, "Order a plant that can finish before August");
-  await buildTutorialProject(page, "Oil");
+  await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Find your plant’s opening in Events", 35000);
-  const opening = page
-    .locator(".eventLogItem.kind-CONSTRUCTION")
-    .filter({ hasText: "Construction complete: Oil" });
+  await expect(
+    page.getByRole("button", { name: "Filter event history, Blackouts" }),
+  ).toBeVisible();
+  const opening = page.getByRole("button", {
+    name: /Construction complete: Oil.*Show on map/,
+  });
   await expect(opening).toBeVisible();
   await expect(opening).toHaveClass(/tutorialTarget/);
+  await expect(nextButton(page)).toHaveCount(0);
   await opening.click();
   await complete(page);
+  expect(
+    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
+  ).toBe('["BLACKOUTS"]');
   await page.getByRole("button", { name: /^(Practice|Keep playing)$/ }).click();
   await expect(
     page.getByRole("dialog", { name: "Oil", exact: true }),

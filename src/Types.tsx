@@ -874,6 +874,7 @@ export interface TutorialStepType {
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
     | "FORECASTING_BUILD"
+    | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
     | "INTERTIE_STRESS_INSPECT"
     | "INTERTIE_STRESS_SUPPLY";
@@ -2061,6 +2062,7 @@ export interface UIType {
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;
   evidenceRunId?: number;
+  forecastingOpeningViewed?: number;
   // Keep the same soundtrack session while a completed game hands off to the next one.
   musicContinuation?: { runId: number; pending: boolean };
   manualHelpEntry?: string;

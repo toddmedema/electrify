@@ -9,8 +9,10 @@ import {
   acknowledgeEvidence,
   requestEvidence,
   setMapFocus,
+  viewForecastingOpening,
   snackbarOpen,
 } from "../reducers/UI";
+import { forecastingOpeningEvent } from "./TutorialConstruction";
 
 export function evidenceCard(
   target: EvidenceTargetType,
@@ -42,6 +44,13 @@ export const openEvidence =
       }
       if (card.name !== "FACILITIES") dispatch(navigate("FACILITIES"));
       dispatch(setMapFocus({ inspectFacilityId: facilityId }));
+      const opening = forecastingOpeningEvent(game);
+      if (
+        opening?.actionTarget?.card === "FACILITIES" &&
+        opening.actionTarget.facilityId === facilityId
+      ) {
+        dispatch(viewForecastingOpening(opening.id));
+      }
       return;
     }
     const name = evidenceCard(target);

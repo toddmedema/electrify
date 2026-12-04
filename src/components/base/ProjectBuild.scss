@@ -41,10 +41,32 @@
   line-height: 1.5;
 }
 
-.projectLoanOption .projectLoanTerms {
-  display: block;
+.projectQuoteTiming {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px 16px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+
+  dd {
+    margin-top: 0;
+  }
+}
+
+.projectLoanLabel {
+  display: grid;
+  line-height: 1.2;
+
+  > span {
+    font-size: 11px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+}
+
+.projectSiteEstimate {
+  margin: 4px 0;
   color: var(--font-color-secondary);
-  font-weight: 400;
+  font-size: 13px;
 }
 .projectCandidateActions {
   display: flex;
@@ -91,11 +113,11 @@
     // Keep a map target within reach while choosing a site. Once payments appear,
     // reserve space for both the actions and a scrollable quote.
     --project-panel-min: 88px;
-    &:has(.projectSitePrompt[data-storage]) {
+    &:has(.projectSitePrompt[data-storage], .projectSiteEstimate) {
       --project-panel-min: 112px;
     }
     &:has(.projectCandidateActions) {
-      --project-panel-min: 176px;
+      --project-panel-min: 200px;
     }
     max-height: clamp(
       min(
@@ -114,6 +136,9 @@
   }
   .projectFacts {
     gap: 8px;
+  }
+  .projectQuoteTiming {
+    padding-inline: 12px;
   }
   .projectMonthlyPayment {
     display: block;

@@ -26,6 +26,11 @@ import {
   getTimeFromTimeline,
 } from "../helpers/DateTime";
 import { getScenarioLocation } from "../helpers/Locations";
+import {
+  FORECASTING_TUTORIAL_ID,
+  forecastingOpeningEvent,
+  isForecastingProject,
+} from "../helpers/TutorialConstruction";
 import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 
 const MISSION_ONE_PAUSED: TutorialUiIdType[] = [
@@ -131,9 +136,6 @@ const pricingCapstoneFailure = (state: AppStateType) => {
       : "Your last month was unprofitable. Try raising your rate to cover costs.";
   return "Your final rate was too high. Finish below 7¢ per kWh.";
 };
-
-const isForecastingProject = (facility: GameType["facilities"][number]) =>
-  facility.startingAssetId === undefined && !("currentWh" in facility);
 
 const forecastingCapstoneSucceeded = (state: AppStateType) =>
   state.game.date.monthsElapsed >= 8 &&
@@ -684,7 +686,7 @@ export const SCENARIOS: ScenarioType[] = [
     ],
   },
   {
-    id: 5,
+    id: FORECASTING_TUTORIAL_ID,
     name: "Mission 6: Forecasting",
     icon: "tutorial-forecasting",
     summary: "See what's coming",
@@ -792,8 +794,12 @@ export const SCENARIOS: ScenarioType[] = [
       {
         card: "EVENTS",
         revealActions: ["EVENTS"],
-        target: ".eventLogItem.kind-CONSTRUCTION",
-        continueOnClick: ".eventLogItem.kind-CONSTRUCTION.actionable",
+        phase: "FORECASTING_OPENING",
+        target: "[data-tutorial-construction-opening] .eventLogItem",
+        advanceOn: ({ game, ui }) => {
+          const opening = forecastingOpeningEvent(game);
+          return !!opening && opening.id === ui.forecastingOpeningViewed;
+        },
         action: "Find your plant’s opening in Events",
         content: (
           <TutorialPrompt text="Events records openings and blackouts. Select your construction entry to find your new plant on the map." />

@@ -108,11 +108,13 @@ export async function buildTutorialProject(
     size,
     openMap,
     paymentCue,
+    checkProjectDetails,
   }: {
     storage?: boolean;
     size?: string;
     openMap?: Locator;
     paymentCue?: "visible" | "absent";
+    checkProjectDetails?: boolean;
   } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
@@ -141,8 +143,13 @@ export async function buildTutorialProject(
   const touch = await page.evaluate(
     () => matchMedia("(pointer: coarse)").matches,
   );
+  const picker = map.locator(".tileWorkspaceProject");
+  if (checkProjectDetails) {
+    await expect(
+      picker.getByText(/^Estimated construction: \d/),
+    ).toBeInViewport({ ratio: 1 });
+  }
   if (paymentCue === "visible") {
-    const picker = map.locator(".tileWorkspaceProject");
     await expect(picker.getByRole("heading")).toBeInViewport({ ratio: 1 });
     await expect(
       picker.getByRole("button", { name: "Close project" }),
@@ -169,6 +176,20 @@ export async function buildTutorialProject(
     exact: true,
     disabled: false,
   });
+  if (checkProjectDetails) {
+    const timing = picker.locator(".projectQuoteTiming");
+    await expect(
+      timing.getByText("Estimated online", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(timing.getByText("Connected", { exact: true })).toBeInViewport(
+      { ratio: 1 },
+    );
+    await expect(loan.getByText(/%\/yr · \d+ yr/)).toBeInViewport({ ratio: 1 });
+    await expect(picker.getByText("Fuel cost", { exact: true })).toBeVisible();
+    await expect(
+      picker.getByText("Direct emissions", { exact: true }),
+    ).toBeVisible();
+  }
   if (paymentCue === "visible") {
     await expect(loan).toHaveClass(/\btutorialTarget\b/);
     const payments = map.getByRole("button", {
