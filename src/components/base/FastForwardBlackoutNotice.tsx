@@ -96,7 +96,9 @@ export default function FastForwardBlackoutNotice() {
               variant="contained"
               sx={{ minHeight: 44 }}
               onClick={() => {
-                dispatch(openEvidence({ card: "EVENTS" }));
+                dispatch(
+                  openEvidence({ card: "EVENTS", history: "BLACKOUTS" }),
+                );
                 dispatch(dismissFastForwardBlackouts());
               }}
             >
