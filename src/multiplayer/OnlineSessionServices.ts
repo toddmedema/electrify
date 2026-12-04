@@ -376,24 +376,30 @@ export function onlineSessionServices(
       () => ({ roomId, seatId: lobby.selfId }),
       (savedAt) => publish({ ...lobby, savedAt }),
       async ({ roomId, seatId, epoch, digest }) => {
-        const started = performance.now();
+        const monotonic = performance.now();
+        const wall = Date.now();
         const { lobby, authority } = await api.request<RoomReply>(
           "room/state",
           { roomId },
         );
-        const elapsed = performance.now() - started;
-        return (
-          elapsed < MAX_AUTHORITY_MS &&
-          lobby.lobbyId === roomId &&
-          lobby.selfId === seatId &&
-          lobby.hostId === seatId &&
-          authority?.locked === true &&
-          authority.epoch === epoch &&
-          authority.binding === authority.hostBinding &&
-          authority.leaseRemainingMs > elapsed &&
-          authority.head?.epoch === epoch &&
-          authority.head.digest === digest
+        const elapsed = Math.max(
+          performance.now() - monotonic,
+          Date.now() - wall,
         );
+        if (
+          elapsed >= MAX_AUTHORITY_MS ||
+          lobby.lobbyId !== roomId ||
+          lobby.selfId !== seatId ||
+          lobby.hostId !== seatId ||
+          !authority?.locked ||
+          !authority.hostLeaseOpen ||
+          authority.epoch !== epoch ||
+          authority.binding !== authority.hostBinding ||
+          authority.leaseRemainingMs <= elapsed
+        )
+          return;
+        if (authority.head?.epoch !== epoch) return "missing";
+        if (authority.head.digest === digest) return "confirmed";
       },
     ),
     transport: {

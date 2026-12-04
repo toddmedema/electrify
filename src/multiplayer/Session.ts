@@ -1691,7 +1691,8 @@ export class MultiplayerSession {
             });
           void this.saving.then(
             () => {
-              if (!current() || !first) return;
+              if (!first || !current() || this.closing || !this.isHost())
+                return;
               checkpointReady = true;
               if (initialView) {
                 receivedView = true;
@@ -1704,10 +1705,10 @@ export class MultiplayerSession {
               });
             },
             (error) => {
-              if (!current() || this.replicaStopped) return;
+              if (!current() || this.closing || this.replicaStopped) return;
               const message = `Multiplayer save failed: ${crossplayFailure(error, "The save did not finish.")}`;
               if (first) rollback(message);
-              else if (!this.closing) this.update({ error: message });
+              else this.update({ error: message });
             },
           );
           if (data.requestId) {

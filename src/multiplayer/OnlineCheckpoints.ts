@@ -114,12 +114,12 @@ export function onlineCheckpoints(
   api: CrossplayApi,
   scope: () => { roomId?: string; seatId?: string },
   saved: (timestamp: number) => void,
-  confirm: (checkpoint: {
+  checkStartupHead: (checkpoint: {
     roomId: string;
     seatId: string;
     epoch: string;
     digest: string;
-  }) => Promise<boolean>,
+  }) => Promise<"confirmed" | "missing" | undefined>,
 ): CheckpointStore {
   let localWrite:
     | (Pick<World, "matchId" | "revision" | "epoch"> & { seatId: string })
@@ -251,26 +251,27 @@ export function onlineCheckpoints(
         )
           throw error;
 
-        const confirmed = async () =>
-          stillStarting() &&
-          (await confirm({
+        const startupHead = async () => {
+          if (!stillStarting()) return;
+          const head = await checkStartupHead({
             roomId,
             seatId,
             epoch: world.epoch,
             digest: body.digest,
-          }).catch(() => false)) &&
-          stillStarting();
+          }).catch(() => undefined);
+          return stillStarting() ? head : undefined;
+        };
 
-        // The server may have committed before the response was lost. Check
-        // the head first, and repeat the exact payload if it isn't visible yet.
-        if (!(await confirmed())) {
-          if (!stillStarting()) throw error;
+        // The server may have committed before the response was lost. Retry
+        // the exact payload only if the current host has no head in this epoch.
+        const head = await startupHead();
+        if (head === "missing" && stillStarting()) {
           try {
             await api.request("save/publish", body);
           } catch (retryError) {
-            if (!(await confirmed())) throw retryError;
+            if ((await startupHead()) !== "confirmed") throw retryError;
           }
-        }
+        } else if (head !== "confirmed") throw error;
       }
       published = {
         roomId,
