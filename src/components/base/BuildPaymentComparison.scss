@@ -39,6 +39,10 @@
     white-space: nowrap;
   }
 
+  .buildPaymentTerms {
+    font-size: 0.75rem;
+  }
+
   tr.buildPaymentTotal th,
   tr.buildPaymentTotal td {
     border-top: 1px solid var(--border-subtle);

@@ -109,9 +109,9 @@
       --project-panel-min: 112px;
     }
     &:has(.projectCandidateActions) {
-      --project-panel-min: 252px;
+      --project-panel-min: 266px;
       --project-panel-share: 68%;
-      --project-map-clearance: 8px;
+      --project-map-clearance: 96px;
     }
     &:has(.projectQuoteTradeoff) {
       --project-panel-min: 280px;
@@ -119,7 +119,9 @@
     max-height: clamp(
       min(
         var(--project-panel-min),
-        calc(100% - var(--game-dock-clearance, 80px) - 8px)
+        calc(
+          100% - var(--game-dock-clearance, 80px) - var(--project-map-clearance)
+        )
       ),
       var(--project-panel-share),
       calc(

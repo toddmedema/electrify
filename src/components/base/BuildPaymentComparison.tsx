@@ -67,7 +67,7 @@ export default function BuildPaymentComparison({
           <tr>
             <th scope="row">Loan terms</th>
             <td>—</td>
-            <td id={loanTermsId}>
+            <td id={loanTermsId} className="buildPaymentTerms">
               <span>{(interestRate * 100).toFixed(2)}%/yr</span>
               {" · "}
               <span>{loanTerm}</span>

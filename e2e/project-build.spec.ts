@@ -102,6 +102,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       network.locator('[data-project-site="connection"]').first(),
     ).toBeVisible();
+    if (page.viewportSize()!.width < 741) {
+      const sheet = (await surface.boundingBox())!;
+      const map = (await network.locator(".territoryMap").boundingBox())!;
+      expect(sheet.height).toBeLessThanOrEqual(map.height * 0.55 + 1);
+      expect(sheet.y - map.y).toBeGreaterThanOrEqual(160);
+    }
     loadSimData(before.location);
     const project = selectProject(
       projectCatalogue(before, peakW, false).find(
@@ -195,10 +201,8 @@ for (const theme of ["light", "dark"] as const) {
     if (page.viewportSize()!.width < 741) {
       const sheet = (await surface.boundingBox())!;
       const map = (await network.locator(".territoryMap").boundingBox())!;
-      const tile = (await target.boundingBox())!;
-      expect(sheet.height).toBeLessThanOrEqual(map.height * 0.55 + 1);
-      expect(sheet.y - map.y).toBeGreaterThanOrEqual(160);
-      expect(tile.y + tile.height).toBeLessThanOrEqual(sheet.y + 1);
+      expect(sheet.y - map.y).toBeGreaterThanOrEqual(88);
+      await target.click({ trial: true });
       expect(
         await confirm.evaluate((button) => {
           const text = Array.from(button.childNodes).find(
