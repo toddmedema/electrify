@@ -8924,7 +8924,7 @@ option {
 
 .powerAgreements {
   display: grid;
-  gap: 16px;
+  gap: var(--space-3);
 
   .buildDetails .MuiTableCell-root {
     height: auto;
@@ -8941,6 +8941,9 @@ option {
 
   .powerAgreement {
     margin: 0;
+    .MuiCardHeader-root {
+      padding-block: var(--space-1);
+    }
     .buildOptionMetrics {
       row-gap: var(--space-2);
     }

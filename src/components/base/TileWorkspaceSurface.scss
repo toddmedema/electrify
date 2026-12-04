@@ -278,8 +278,8 @@
     );
 
     &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
-      // Leave room for the header and a full touch target inside the scrollport.
-      --tile-inspector-min-height: calc(20px + 2 * var(--control-size));
+      // Keep the purchase control and enough of the demand chart in the scrollport.
+      --tile-inspector-min-height: calc(32px + 2 * var(--control-size));
     }
 
     .tileWorkspaceBody:has(> .tilePurchaseSummary) {

@@ -42,13 +42,14 @@ for (const theme of ["light"] as const) {
     const inherited = active.getByRole("article", { name: "Regional nuclear" });
     await expect(inherited.getByText("95MW", { exact: true })).toBeVisible();
     await expect(inherited.getByText("Buy up to")).toBeVisible();
-    await expect(inherited.getByText("Paid even if unused")).toBeVisible();
+    await expect(inherited.getByText("Min payment")).toBeVisible();
     await expect(inherited.getByText("Dec 2019")).toBeVisible();
     await expect(inherited.getByText(/Market now/)).toBeHidden();
     await inherited
       .getByRole("button", { name: "Show Regional nuclear details" })
       .click();
     await expect(inherited.getByText(/Market now/)).toBeVisible();
+    await expect(inherited.getByText("Paid even if unused")).toBeVisible();
     await inherited
       .getByRole("button", { name: "Hide Regional nuclear details" })
       .click();

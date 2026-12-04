@@ -104,6 +104,7 @@ function AgreementMetrics({
   termsVersion,
   minimumMWh,
   selling,
+  showMinimumNote = false,
 }: {
   capacityW: number;
   price: string;
@@ -112,6 +113,7 @@ function AgreementMetrics({
   termsVersion: number;
   minimumMWh: number;
   selling: boolean;
+  showMinimumNote?: boolean;
 }) {
   return (
     <>
@@ -134,7 +136,11 @@ function AgreementMetrics({
         <BuildMetric
           label="Min payment"
           value={minimumPurchase(termsVersion, minimumMWh, capacityW)}
-          note={termsVersion === 1 ? undefined : "Paid even if unused"}
+          note={
+            showMinimumNote && termsVersion !== 1
+              ? "Paid even if unused"
+              : undefined
+          }
         />
       )}
     </>
@@ -213,6 +219,9 @@ function ActiveTradeDetails({
         label={selling ? "Max monthly delivery" : "Max monthly supply"}
         value={monthlyEnergy(source.maximumMWhPerMonth)}
       />
+      {!selling && source.termsVersion !== 1 && (
+        <BuildDetailRow label="Minimum" value="Paid even if unused" />
+      )}
       {marketPrice !== undefined && marketPrice > 0 && (
         <BuildDetailRow
           label="Market now"
@@ -506,6 +515,7 @@ export default function PowerAgreements({
               metrics={
                 <AgreementMetrics
                   capacityW={quote.deliverableW}
+                  showMinimumNote
                   price={rate(quote.priceToday)}
                   startMinute={quote.receipt.startMinute}
                   endMinute={quote.receipt.endMinute}

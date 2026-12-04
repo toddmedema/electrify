@@ -133,7 +133,11 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     expect(within(agreement).getByText("Dec 2019")).toBeVisible();
     expect(
       within(agreement).getByText(
-        version === 1 ? "No minimum purchase" : /Paid even if unused/,
+        version === 1
+          ? "No minimum purchase"
+          : version === 2
+            ? "95MW when available"
+            : /MWh\/month/,
       ),
     ).toBeVisible();
     const disclosure = within(agreement).getByRole("button", {
@@ -144,6 +148,8 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     fireEvent.click(disclosure);
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
     expect(within(agreement).getByText(/Market now/)).toBeVisible();
+    if (version !== 1)
+      expect(within(agreement).getByText("Paid even if unused")).toBeVisible();
     expect(
       within(agreement).getByRole("table", { name: "Trade details" }),
     ).toBeVisible();

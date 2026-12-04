@@ -86,7 +86,7 @@ export default function BuildOptionCard(
   const detailsButton = details && (
     <Button
       color="primary"
-      className="expand-details"
+      className={props.detailsInHeader ? undefined : "expand-details"}
       size="small"
       aria-label={
         props.preview
@@ -95,14 +95,22 @@ export default function BuildOptionCard(
       }
       aria-controls={expanded ? detailsId : undefined}
       aria-expanded={expanded}
-      endIcon={expanded ? <ChevronUpGlyph /> : <ChevronDownGlyph />}
+      endIcon={
+        props.detailsInHeader ? undefined : expanded ? (
+          <ChevronUpGlyph />
+        ) : (
+          <ChevronDownGlyph />
+        )
+      }
       onClick={(event) => {
         event.stopPropagation();
         setExpanded(!expanded);
       }}
     >
       {props.detailsInHeader
-        ? "Details"
+        ? expanded
+          ? "Hide"
+          : "Details"
         : props.preview
           ? "Advanced"
           : expanded
