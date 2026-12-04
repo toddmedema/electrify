@@ -639,10 +639,12 @@ async function closeTutorialTransitionTest() {
   await quitSavedGame();
 }
 
+const dialogClick = {} as React.MouseEvent<HTMLElement>;
+
 function confirmLeavingTutorialWithoutSaving() {
-  store.getState().ui.dialog.tertiaryAction?.();
+  store.getState().ui.dialog.tertiaryAction?.(dialogClick);
   expect(store.getState().ui.dialog.title).toBe("Leave without saving?");
-  store.getState().ui.dialog.action?.();
+  store.getState().ui.dialog.action?.(dialogClick);
 }
 
 test("opening a regular save waits for the latest tutorial checkpoint and reports write failure", async () => {
@@ -668,7 +670,7 @@ test("opening a regular save waits for the latest tutorial checkpoint and report
       "Your game could not be saved",
     );
     expect(store.getState().ui.dialog.actionLabel).toBe("Retry");
-    store.getState().ui.dialog.action?.();
+    store.getState().ui.dialog.action?.(dialogClick);
     await eventually(
       () => store.getState().game.scenarioId === game.scenarioId,
     );
