@@ -146,7 +146,10 @@ export default function BuildOptionCard(
         }
         action={action}
         slotProps={{
-          title: { component: titleComponent, id: titleId },
+          title: {
+            ...(titleComponent && { component: titleComponent }),
+            id: titleId,
+          },
           ...(warningInHeader && {
             subheader: {
               component: "div",
