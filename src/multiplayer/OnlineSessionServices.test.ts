@@ -1,10 +1,23 @@
-import type { CrossplayApi } from "./CrossplayApi";
+import { CrossplayApiError, type CrossplayApi } from "./CrossplayApi";
 import { onlineSessionServices } from "./OnlineSessionServices";
 import { PeerDisconnectedError } from "./SessionTransport";
 import type { LobbyMember } from "./SessionTransport";
 import { TurnPeers } from "./TurnPeers";
+import type { World } from "./Types";
+import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 
 jest.mock("./TurnPeers", () => ({ TurnPeers: jest.fn() }));
+jest.mock("./WorkerClient", () => ({
+  createSnapshotWorker: () => ({
+    postMessage() {
+      this.onmessage?.({
+        data: { ok: true, value: { content: "payload", digest: "initial" } },
+      });
+    },
+    onmessage: jest.fn(),
+    terminate() {},
+  }),
+}));
 
 const host = { id: "host", name: "Host" };
 const guest = { id: "guest", name: "Guest" };
@@ -121,3 +134,70 @@ test("a reply older than the authority window does not tear down relay links", a
   expect(peers.forget).not.toHaveBeenCalled();
   room.unsubscribe();
 });
+
+test.each([
+  {
+    label: "the same epoch without a head",
+    epoch: "epoch",
+    head: null,
+    retry: true,
+  },
+  {
+    label: "a different epoch",
+    epoch: "replacement",
+    head: null,
+    retry: false,
+  },
+  {
+    label: "a different current head",
+    epoch: "epoch",
+    head: { epoch: "epoch", digest: "other", savedAt: 1, revision: 1 },
+    retry: false,
+  },
+])(
+  "an ambiguous initial upload checks the retry against $label",
+  async ({ epoch, head, retry }) => {
+    const failed = new CrossplayApiError("unavailable");
+    const publish = jest
+      .fn()
+      .mockRejectedValueOnce(failed)
+      .mockResolvedValue({});
+    const request = jest.fn(async (operation: string, body: unknown) => {
+      if (operation === "save/publish") return publish(body);
+      const room = reply([host, guest]);
+      return operation === "room/state"
+        ? {
+            ...room,
+            authority: {
+              ...authority,
+              epoch,
+              head,
+              locked: true,
+              hostLeaseOpen: true,
+            },
+          }
+        : room;
+    });
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Host",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    try {
+      await services.transport.request({ kind: "create", rules: "rules" });
+      const start = services.checkpoints.write(
+        { epoch: "epoch", spec: COOP_TEST_SPEC } as World,
+        undefined,
+        false,
+        () => true,
+      );
+      const result = await start.catch((error: unknown) => error);
+      expect(result).toBe(retry ? undefined : failed);
+      expect(publish).toHaveBeenCalledTimes(retry ? 2 : 1);
+      const payloads = new Set(publish.mock.calls.map(([payload]) => payload));
+      expect(payloads.size).toBe(1);
+    } finally {
+      unsubscribe();
+    }
+  },
+);
