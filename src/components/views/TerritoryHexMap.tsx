@@ -410,10 +410,11 @@ export default function TerritoryHexMap({
       const panX = -x * scale;
       const panY = -y * scale;
       node.style.transform = `translate(${panX}px, ${panY}px)`;
-      // Rain and snow are a screen overlay. Shift the pattern with the ground.
+      // Weather textures are drawn in the same projected ground units as the tiles.
       const viewport = node.parentElement;
-      viewport?.style.setProperty("--map-weather-pan-x", `${panX}px`);
-      viewport?.style.setProperty("--map-weather-pan-y", `${panY}px`);
+      viewport?.style.setProperty("--map-weather-offset-x", `${-x}px`);
+      viewport?.style.setProperty("--map-weather-offset-y", `${-y}px`);
+      viewport?.style.setProperty("--map-weather-scale", `${scale}`);
     },
     [scale],
   );

@@ -41,24 +41,26 @@ export default function WeatherAtmosphere({
       data-weather-theme={dark ? "dark" : "light"}
       style={style}
     >
-      {cloudsVisible && (
-        <div className="mapWeatherClouds" style={{ opacity: overcast }} />
-      )}
-      {rainVisible && (
-        <div
-          className="mapWeatherRain"
-          style={{ opacity: 0.22 + rain * 0.54 }}
-        />
-      )}
-      {snowVisible && (
-        <div
-          className="mapWeatherSnow"
-          style={{ opacity: 0.28 + snowfall * 0.62 }}
-        />
-      )}
-      {windVisible && (
-        <div className="mapWeatherWind" style={{ opacity: gust * 0.5 }} />
-      )}
+      <div className="mapWeatherWorld">
+        {cloudsVisible && (
+          <div className="mapWeatherClouds" style={{ opacity: overcast }} />
+        )}
+        {rainVisible && (
+          <div
+            className="mapWeatherRain"
+            style={{ opacity: 0.22 + rain * 0.54 }}
+          />
+        )}
+        {snowVisible && (
+          <div
+            className="mapWeatherSnow"
+            style={{ opacity: 0.28 + snowfall * 0.62 }}
+          />
+        )}
+        {windVisible && (
+          <div className="mapWeatherWind" style={{ opacity: gust * 0.5 }} />
+        )}
+      </div>
     </div>
   );
 }
