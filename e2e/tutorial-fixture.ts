@@ -92,11 +92,13 @@ export async function buildTutorialProject(
     size,
     openMap,
     paymentCue,
+    siteCue,
   }: {
     storage?: boolean;
     size?: string;
     openMap?: Locator;
     paymentCue?: "visible" | "absent";
+    siteCue?: "visible" | "absent";
   } = {},
 ) {
   const catalogue = await openMapProjectCatalogue(page, openMap);
@@ -116,11 +118,17 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
-  if (storage) {
+  if (storage || siteCue === "absent") {
+    // These steps leave the map unringed: compatible sites stay visible, but no
+    // tutorial frame may sit on them.
     await expect(sites.first()).toBeVisible();
     await expect(
       map.locator('[data-project-site="owned"].tutorialTarget'),
     ).toHaveCount(0);
+  } else if (siteCue === "visible") {
+    await expect(
+      map.locator('[data-project-site="owned"].tutorialTarget').first(),
+    ).toBeVisible();
   }
   const touch = await page.evaluate(
     () => matchMedia("(pointer: coarse)").matches,
