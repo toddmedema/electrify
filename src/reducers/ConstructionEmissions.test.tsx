@@ -31,6 +31,7 @@ import { validBuildFacility } from "../helpers/BuildValidation";
 import { getStore } from "../StoreRegistry";
 import { snackbarClose } from "./UI";
 import { change as changeSettings } from "./Settings";
+import { navigate } from "./Card";
 
 function richGame(scenarioId = 100): GameType {
   const game = createGame({ scenarioId, seed: 61 });
@@ -463,9 +464,13 @@ describe("facility commissioning pauses", () => {
     jest.useRealTimers();
   });
 
-  it.each([true, false])(
-    "applies the solo preference (%s) to commissioning after a resume",
-    (autoPauseOnFacilityCompletion) => {
+  it.each([
+    { autoPauseOnFacilityCompletion: true, fromBuild: false },
+    { autoPauseOnFacilityCompletion: false, fromBuild: false },
+    { autoPauseOnFacilityCompletion: true, fromBuild: true },
+  ])(
+    "applies commissioning pause $autoPauseOnFacilityCompletion (from Build $fromBuild)",
+    ({ autoPauseOnFacilityCompletion, fromBuild }) => {
       const store = getStore();
       let wallClockMs = 0;
       jest.spyOn(performance, "now").mockImplementation(() => wallClockMs);
@@ -489,6 +494,12 @@ describe("facility commissioning pauses", () => {
       expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
       store.dispatch(tick());
       expect(store.getState().game.date.minute).toBe(openingMinute);
+      if (fromBuild) {
+        store.dispatch(setSpeed("FAST"));
+        store.dispatch(navigate("BUILD_GENERATORS"));
+        expect(store.getState().card.name).toBe("BUILD_GENERATORS");
+        expect(store.getState().game.speed).toBe("PAUSED");
+      }
       store.dispatch(setSpeed("ULTRA"));
 
       // One display frame owes twelve steps, but commissioning must stop at the first step.
@@ -520,6 +531,11 @@ describe("facility commissioning pauses", () => {
         after.game.facilities.find(({ id }) => id === ids[2])
           ?.yearsToBuildLeft === 0,
       ).toBe(!autoPauseOnFacilityCompletion);
+      if (fromBuild) {
+        store.dispatch(navigate("FACILITIES"));
+        expect(store.getState().game.speed).toBe("PAUSED");
+        expect(store.getState().ui.facilityCompletionPause).toEqual(notice);
+      }
     },
   );
 });

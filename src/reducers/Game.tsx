@@ -1823,8 +1823,12 @@ export const gameSlice = createSlice({
           action.payload &&
           working.eventLog[0]?.id !== previousEventId &&
           facilityCompletionsSince(working.eventLog, previousEventId).length
-        )
+        ) {
           working.speed = "PAUSED";
+          // Leaving an open Build catalogue must preserve the new commissioning pause.
+          if (speedBeforeBlockingCard !== undefined)
+            speedBeforeBlockingCard = "PAUSED";
+        }
         if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
           if (snapshot) adoptTickWorkingState(state, snapshot, working);
           tickLoopRunning = false;
