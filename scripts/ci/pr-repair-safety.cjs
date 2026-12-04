@@ -3,6 +3,8 @@ const { spawnSync } = require("node:child_process");
 const { mkdirSync, mkdtempSync, renameSync, rmSync } = require("node:fs");
 const path = require("node:path");
 
+const shaPattern = /^[a-f0-9]{40}$/;
+
 function git(args, options = {}) {
   const result = spawnSync("git", args, {
     encoding: "utf8",
@@ -17,7 +19,7 @@ function git(args, options = {}) {
   return result.stdout;
 }
 
-function deliver(branch, dryRun, env = process.env) {
+function deliver(branch, expectedHead, dryRun, env = process.env) {
   const auth = env.GITHUB_GIT_AUTHORIZATION;
   if (!auth || /[\r\n]/.test(auth))
     throw new Error("Configure the GITHUB_GIT_AUTHORIZATION vault credential");
@@ -27,7 +29,9 @@ function deliver(branch, dryRun, env = process.env) {
     branch.startsWith("agent-repair-state/")
   )
     throw new Error("A verified PR head branch is required");
-  git(["check-ref-format", `refs/heads/${branch}`]);
+  if (!shaPattern.test(expectedHead))
+    throw new Error("The expected PR head SHA is required");
+  const ref = `refs/heads/${branch}`;
 
   const target = "https://github.com/toddmedema/electrify.git";
   const cleanEnv = Object.fromEntries(
@@ -52,6 +56,7 @@ function deliver(branch, dryRun, env = process.env) {
   delete cleanEnv.GITHUB_TOKEN;
   cleanEnv.GIT_CONFIG_COUNT = String(config.length);
   cleanEnv.GIT_TERMINAL_PROMPT = "0";
+  cleanEnv.GIT_NO_REPLACE_OBJECTS = "1";
   for (const trace of [
     "GIT_TRACE",
     "GIT_TRACE_CURL",
@@ -62,35 +67,42 @@ function deliver(branch, dryRun, env = process.env) {
     cleanEnv[trace] = "0";
   if (dryRun) cleanEnv.GIT_LFS_SKIP_PUSH = "1";
 
+  const options = { env: cleanEnv };
+  git(["check-ref-format", ref], options);
+  const candidate = git(
+    ["rev-parse", "--verify", "HEAD^{commit}"],
+    options,
+  ).trim();
+  // The lease checks the exact old value. Prove ancestry first so it can only
+  // deliver a fast-forward, even if the PR branch moves during delivery.
+  git(["merge-base", "--is-ancestor", expectedHead, candidate], options);
   git(
     [
       "push",
       ...(dryRun ? ["--dry-run"] : []),
+      "--no-follow-tags",
+      "--recurse-submodules=no",
+      `--force-with-lease=${ref}:${expectedHead}`,
       target,
-      `HEAD:refs/heads/${branch}`,
+      `${candidate}:${ref}`,
     ],
-    {
-      env: cleanEnv,
-    },
+    options,
   );
 }
 
 function lfsOids(commit) {
-  const lines = git(["lfs", "ls-files", "--long", commit])
-    .trimEnd()
-    .split("\n");
-  const oids = new Set();
-  for (const line of lines) {
-    if (!line) continue;
-    const oid = /^([a-f0-9]{64}) [*-] /.exec(line)?.[1];
-    if (!oid) throw new Error("Could not verify LFS pointers");
-    oids.add(oid);
-  }
-  return oids;
+  const { files } = JSON.parse(git(["lfs", "ls-files", "--json", commit]));
+  if (files === null) return new Set();
+  if (
+    !Array.isArray(files) ||
+    files.some((file) => !/^[a-f0-9]{64}$/.test(file?.oid))
+  )
+    throw new Error("Could not verify LFS pointers");
+  return new Set(files.map(({ oid }) => oid));
 }
 
 function checkBundle(head, base, candidate) {
-  if (![head, base, candidate].every((sha) => /^[a-f0-9]{40}$/.test(sha)))
+  if (![head, base, candidate].every((sha) => shaPattern.test(sha)))
     throw new Error("Full head, base and candidate SHAs are required");
   git(["merge-base", "--is-ancestor", head, candidate]);
   const known = new Set([...lfsOids(head), ...lfsOids(base)]);
@@ -126,14 +138,15 @@ function saveBundle(pr, head, base, candidate, output) {
 }
 
 function main([action, ...args]) {
-  if (action === "push" && args.length === 1) return deliver(args[0], false);
-  if (action === "push" && args.length === 2 && args[0] === "--dry-run")
-    return deliver(args[1], true);
+  if (action === "push" && args.length === 2)
+    return deliver(args[0], args[1], false);
+  if (action === "push" && args.length === 3 && args[0] === "--dry-run")
+    return deliver(args[1], args[2], true);
   if (action === "check-bundle" && args.length === 3)
     return checkBundle(...args);
   if (action === "save-bundle" && args.length === 5) return saveBundle(...args);
   throw new Error(
-    "Usage: pr-repair-safety.cjs push [--dry-run] BRANCH | check-bundle HEAD BASE CANDIDATE | save-bundle PR HEAD BASE CANDIDATE OUTPUT",
+    "Usage: pr-repair-safety.cjs push [--dry-run] BRANCH EXPECTED_HEAD | check-bundle HEAD BASE CANDIDATE | save-bundle PR HEAD BASE CANDIDATE OUTPUT",
   );
 }
 

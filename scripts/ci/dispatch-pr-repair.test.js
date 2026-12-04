@@ -138,10 +138,12 @@ function fixture({
         const id = /^\/agents\/sessions\/(sess_test\d+)$/.exec(
           url.pathname,
         )?.[1];
-        if (id)
-          return (
-            sessions.find((session) => session.id === id) ?? created.get(id)
-          );
+        if (id) {
+          const session =
+            sessions.find((entry) => entry.id === id) ?? created.get(id);
+          if (!session) throw new Error(`Session ${id} was not found`);
+          return session;
+        }
         assert.fail(`Unexpected API request: ${route}`);
       }
     }
@@ -301,6 +303,20 @@ test("a lost session creation response keeps the reservation until a matching re
   entry.status = "idle";
   await dispatch({ records: changed });
   assert.equal(posts.length, 2);
+});
+
+test("a missing recorded session blocks its own PR and lets the next PR dispatch", async () => {
+  const { created, dispatch, posts, state } = fixture();
+  await dispatch();
+  created.delete("sess_test1");
+
+  await assert.rejects(
+    dispatch({ records: [record, { ...record, pr: 28 }], force: true }),
+    /#27/,
+  );
+  assert.deepEqual((await state.read(27)).sessions, ["sess_test1"]);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.pr, "28");
 });
 
 test("an abandoned pre-POST claim never expires or starts a new session automatically", async () => {

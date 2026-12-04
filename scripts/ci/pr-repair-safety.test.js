@@ -15,6 +15,7 @@ test(
   (t) => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "repair-push-"));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const head = "a".repeat(40);
     const argsOutput = path.join(tmp, "args");
     const envOutput = path.join(tmp, "env");
     fs.writeFileSync(
@@ -22,6 +23,8 @@ test(
       [
         "#!/bin/sh",
         '[ "$1" = "check-ref-format" ] && exit 0',
+        '[ "$1" = "rev-parse" ] && { echo "$FIXTURE_HEAD"; exit 0; }',
+        '[ "$1" = "merge-base" ] && exit 0',
         'printf "%s\\n" "$@" > "$ARGS_OUTPUT"',
         'env > "$ENV_OUTPUT"',
         'printf "%s\\n" "$GIT_CONFIG_VALUE_2" >&2',
@@ -41,6 +44,7 @@ test(
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: "obsolete",
       GIT_CONFIG_VALUE_0: "obsolete",
+      FIXTURE_HEAD: head,
       ARGS_OUTPUT: argsOutput,
       PUSH_STATUS: "0",
       ENV_OUTPUT: envOutput,
@@ -49,7 +53,7 @@ test(
     for (const dryRun of [true, false]) {
       const result = spawnSync(
         process.execPath,
-        [helper, "push", ...(dryRun ? ["--dry-run"] : []), "fix/pr-27"],
+        [helper, "push", ...(dryRun ? ["--dry-run"] : []), "fix/pr-27", head],
         { cwd: tmp, env: { ...env, GIT_LFS_SKIP_PUSH: "1" }, encoding: "utf8" },
       );
       assert.equal(result.status, 0);
@@ -72,16 +76,23 @@ test(
       assert.deepEqual(fs.readFileSync(argsOutput, "utf8").trim().split("\n"), [
         "push",
         ...(dryRun ? ["--dry-run"] : []),
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        `--force-with-lease=refs/heads/fix/pr-27:${head}`,
         "https://github.com/toddmedema/electrify.git",
-        "HEAD:refs/heads/fix/pr-27",
+        `${head}:refs/heads/fix/pr-27`,
       ]);
       assert.equal(fs.existsSync(path.join(tmp, ".git")), false);
     }
-    const denied = spawnSync(process.execPath, [helper, "push", "fix/pr-27"], {
-      cwd: tmp,
-      env: { ...env, PUSH_STATUS: "1" },
-      encoding: "utf8",
-    });
+    const denied = spawnSync(
+      process.execPath,
+      [helper, "push", "fix/pr-27", head],
+      {
+        cwd: tmp,
+        env: { ...env, PUSH_STATUS: "1" },
+        encoding: "utf8",
+      },
+    );
     assert.equal(denied.status, 1);
     assert.equal(denied.stderr.trim(), "Git operation failed (exit 1)");
     for (const [branch, auth] of [
@@ -89,16 +100,92 @@ test(
       ["fix/pr-27", ""],
       ["fix/pr-27", "a\nb"],
     ]) {
-      const rejected = spawnSync(process.execPath, [helper, "push", branch], {
-        cwd: tmp,
-        env: { ...env, GITHUB_GIT_AUTHORIZATION: auth },
-        encoding: "utf8",
-      });
+      const rejected = spawnSync(
+        process.execPath,
+        [helper, "push", branch, head],
+        {
+          cwd: tmp,
+          env: { ...env, GITHUB_GIT_AUTHORIZATION: auth },
+          encoding: "utf8",
+        },
+      );
       assert.equal(rejected.status, 1);
       assert.doesNotMatch(rejected.stderr, /placeholder/);
     }
   },
 );
+
+test("delivery requires a fast-forward from the exact remote PR head", (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "repair-delivery-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const remote = path.join(cwd, "remote.git");
+  const branch = "pr";
+  const ref = `refs/heads/${branch}`;
+  git("init", "-b", branch);
+  git("init", "--bare", remote);
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "Repair fixture");
+  git("config", "commit.gpgsign", "false");
+  git("config", "tag.gpgSign", "false");
+  git("config", "core.hooksPath", path.join(cwd, "no-hooks"));
+  git(
+    "config",
+    `url.${remote}.insteadOf`,
+    "https://github.com/toddmedema/electrify.git",
+  );
+  const commit = (message) => {
+    git("commit", "--allow-empty", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("base");
+  const head = commit("PR head");
+  const candidate = commit("validated repair");
+  git("tag", "-a", "candidate-tag", "-m", "local tag");
+  git("config", "push.followTags", "true");
+
+  const setRemote = (...args) =>
+    git("--git-dir", remote, "update-ref", ...args);
+  const remoteRefs = () => git("--git-dir", remote, "show-ref");
+  const deliver = (expectedHead = head) =>
+    spawnSync(process.execPath, [helper, "push", branch, expectedHead], {
+      cwd,
+      env: { ...process.env, GITHUB_GIT_AUTHORIZATION: "test-placeholder" },
+      encoding: "utf8",
+    });
+
+  // Populate the bare repository without pushing tags.
+  git("push", "--no-follow-tags", remote, `${head}:${ref}`);
+  setRemote(ref, base);
+  assert.equal(deliver().status, 1, "a rewound branch must remain untouched");
+  assert.equal(remoteRefs(), `${base} ${ref}`);
+
+  setRemote("-d", ref);
+  assert.equal(deliver().status, 1, "a deleted branch must stay deleted");
+
+  setRemote(ref, head);
+  const result = deliver();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    remoteRefs(),
+    `${candidate} ${ref}`,
+    "only the PR branch is updated",
+  );
+
+  git("switch", "--detach", base);
+  commit("unrelated history");
+  assert.equal(
+    deliver(candidate).status,
+    1,
+    "a repair must descend from the expected head",
+  );
+  assert.equal(remoteRefs(), `${candidate} ${ref}`);
+});
 
 test("bundle guard rejects new LFS payloads even if a later commit removes the pointer", (t) => {
   // Git LFS is installed by the CI dependency action; don't silently skip if
@@ -126,9 +213,9 @@ test("bundle guard rejects new LFS payloads even if a later commit removes the p
   git("config", "commit.gpgsign", "false");
   git("lfs", "install", "--local");
   git("lfs", "track", "*.bin");
-  write("known.bin", "initial real LFS payload");
   const base = commit("base");
   git("switch", "-c", "repair");
+  write("known.bin", "initial real LFS payload");
   write("notes.txt", "start repair");
   const head = commit("head");
   const guard = (candidate) =>
@@ -149,7 +236,8 @@ test("bundle guard rejects new LFS payloads even if a later commit removes the p
     );
   write("notes.txt", "repair without LFS changes");
   assert.equal(guard(commit("text only")).status, 0);
-  git("mv", "known.bin", "moved.bin");
+  const moved = process.platform === "win32" ? "moved.bin" : "moved\nname.bin";
+  git("mv", "known.bin", moved);
   const reused = commit("reuse an existing LFS payload");
   assert.equal(guard(reused).status, 0);
   const saved = save(reused);

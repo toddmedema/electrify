@@ -132,13 +132,19 @@ jobs:
         || (github.event.workflow_run.conclusion != 'cancelled'
           && github.event.workflow_run.head_repository.full_name == github.repository))
       && (github.event_name != 'workflow_dispatch'
-        || github.ref_name == github.event.repository.default_branch)
+        || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
       - name: Select the repair agent
         id: mode
         env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PING: ${{ github.event.inputs.ping }}
         run: |
+          # Actions expression comparisons are case-insensitive. Git refs are case-sensitive.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::Run Wake repair agent from the repository's default branch."
+            exit 1
+          fi
           if [[ -n "$PR_REPAIR_AGENT_ID" || -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" || -n "$PR_REPAIR_VAULT_IDS" ]]; then
             [[ "$PR_REPAIR_AGENT_ID" =~ ^agent_[A-Za-z0-9]+$ && -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" && -n "$PR_REPAIR_VAULT_IDS" ]] \
               || { echo "::error::Set PR_REPAIR_AGENT_ID, PR_REPAIR_ENVIRONMENT_TEMPLATE_ID and PR_REPAIR_VAULT_IDS."; exit 1; }

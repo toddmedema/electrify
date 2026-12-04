@@ -222,13 +222,12 @@ async function dispatchRepair({
     return;
   }
 
-  const repairs = records.map(repairRequest);
-  if (!repairs.length) {
+  if (!records.length) {
     log("No open PR needs work. No sessions started.");
     return;
   }
   let tools;
-  for (const repair of repairs) {
+  async function dispatchOne(repair) {
     const { pr, head, base, conflict, failed, threadIds } = repair;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([head, conflict ? base : null, failed, threadIds]);
@@ -248,7 +247,7 @@ async function dispatchRepair({
         log(
           `#${pr}: an earlier dispatch is unconfirmed; no new session started.`,
         );
-        continue;
+        return;
       }
       history = await state.write(pr, history, {
         pending: null,
@@ -259,14 +258,14 @@ async function dispatchRepair({
     const previous = await knownSessions(request, scope, history, listed);
     if (hasMore || previous.length >= maxAttemptsPerPr) {
       log(`#${pr}: repair attempt limit reached.`);
-      continue;
+      return;
     }
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
     if (headAttempts.length >= maxAttemptsPerHead) {
       log(`#${pr}: repair attempt limit reached for this head.`);
-      continue;
+      return;
     }
     if (
       previous.some(
@@ -275,7 +274,7 @@ async function dispatchRepair({
       )
     ) {
       log(`#${pr}: a repair session is still active.`);
-      continue;
+      return;
     }
     const latest = previous[0];
     let checkpoint = null;
@@ -289,7 +288,7 @@ async function dispatchRepair({
         !["completed", "failed", "cancelled"].includes(turn.status)
       ) {
         log(`#${pr}: a repair turn is still pending.`);
-        continue;
+        return;
       }
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
@@ -306,7 +305,7 @@ async function dispatchRepair({
       log(
         `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect it before retrying.`,
       );
-      continue;
+      return;
     }
     if (
       !bundle &&
@@ -314,7 +313,7 @@ async function dispatchRepair({
       previous.some((session) => session.metadata.key === key)
     ) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
-      continue;
+      return;
     }
 
     tools ??= restrictedTools(
@@ -377,6 +376,19 @@ async function dispatchRepair({
       `#${pr}: started ${session.id}${bundle ? " to deliver the validated commit" : ""}.`,
     );
   }
+
+  const errors = [];
+  for (const record of records) {
+    try {
+      await dispatchOne(repairRequest(record));
+    } catch (error) {
+      const pr = Number.isSafeInteger(record?.pr)
+        ? `#${record.pr}`
+        : "Unknown PR";
+      errors.push(`${pr}: ${error.message}`);
+    }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
 }
 
 async function main(filename, env) {

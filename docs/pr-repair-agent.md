@@ -21,6 +21,8 @@ fails clearly if only some are set. With scoped mode configured, normal wakes ar
 | OpenAI  | Keep the existing `GITHUB_TOKEN` environment credential for `gh` and the saved MCP credential. Add a separate environment credential named `GITHUB_GIT_AUTHORIZATION` to a vault attached to repair sessions.                                                                                                                                                                                        |
 | GitHub  | Set `PR_REPAIR_AGENT_ID` to the saved agent ID, `PR_REPAIR_ENVIRONMENT_TEMPLATE_ID` to the template ID, and `PR_REPAIR_VAULT_IDS` to the comma-separated vault IDs. Keep `OPENAI_API_KEY` and the `AGENT_SESSION_ID` rollback target. Set `PR_REPAIR_SCOPED_READY=true` only after completing the migration below.                                                                                   |
 
+The environment template needs Git LFS 3.2 or newer for the bundle helper's JSON pointer scan.
+
 ### Migrate an existing setup
 
 1. Pause the old wake workflow and wait for both the durable agent's work and any existing
