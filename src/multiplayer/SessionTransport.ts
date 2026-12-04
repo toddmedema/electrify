@@ -161,11 +161,12 @@ export interface CheckpointStore {
   list(sync: boolean): Promise<SharedSaveLibrary>;
   remove(id: string): Promise<SharedSaveLibrary>;
   export?(): Promise<void>;
-  /** Supply the version read at startup when saving a restored world. */
+  /** Supply the restored version, and a validity check for initial publication recovery. */
   write(
     world: World,
     source?: Readonly<Pick<World, "matchId" | "epoch" | "revision">>,
     explicit?: boolean,
+    isStartupCurrent?: () => boolean,
   ): Promise<void>;
 }
 

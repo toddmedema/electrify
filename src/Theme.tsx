@@ -132,6 +132,7 @@ interface ChartPaletteType {
   powerFlowPattern: string;
   /** Facilities that burn or catch nothing, which borrow the battery UI's blue */
   storage: string;
+  storageFill: string;
   /**
    * Interties, which are not a fuel and must not be mistaken for one in the fleet list. Grid
    * steel rather than another saturated hue: it sits beside every fuel colour without reading
@@ -191,12 +192,13 @@ const GRID_STEEL = { light: "#455a64", dark: "#90a4ae" };
 const CHART_PALETTES: { [mode in ThemeModeType]: ChartPaletteType } = {
   light: {
     ...PRODUCTION_COLORS.light,
-    variableFill: withAlpha(PRODUCTION_COLORS.light.variable, 0.18),
+    variableFill: withAlpha(PRODUCTION_COLORS.light.variable, 0.24),
     onDemandFill: withAlpha(PRODUCTION_COLORS.light.onDemand, 0.2),
     bandAlpha: 0.1,
     powerFlowFill: withAlpha(GRID_STEEL.light, 0.08),
     powerFlowPattern: withAlpha(GRID_STEEL.light, 0.8),
     storage: blue[800],
+    storageFill: withAlpha(blue[800], 0.1),
     intertie: GRID_STEEL.light, // blueGrey800, 7.24:1 on white and clear of every fuel hue
     demand: grey[900],
     supply: blue[600],
@@ -222,12 +224,13 @@ const CHART_PALETTES: { [mode in ThemeModeType]: ChartPaletteType } = {
   },
   dark: {
     ...PRODUCTION_COLORS.dark,
-    variableFill: withAlpha(PRODUCTION_COLORS.dark.variable, 0.17),
+    variableFill: withAlpha(PRODUCTION_COLORS.dark.variable, 0.24),
     onDemandFill: withAlpha(PRODUCTION_COLORS.dark.onDemand, 0.25),
     bandAlpha: 0.16,
     powerFlowFill: withAlpha(GRID_STEEL.dark, 0.08),
     powerFlowPattern: withAlpha(GRID_STEEL.dark, 0.8),
     storage: blue[300],
+    storageFill: withAlpha(blue[300], 0.14),
     intertie: GRID_STEEL.dark, // blueGrey300, 7.37:1 on --bg-primary #0b1016 (7.02:1 on the #0f161f chart surface)
     // Near-white demand used to glare against the plot and visually overpower supply. This
     // cooler off-white still clears 13:1 while behaving like a peer rather than a highlight.

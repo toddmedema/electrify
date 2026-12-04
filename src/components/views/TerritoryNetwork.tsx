@@ -15,7 +15,11 @@ import RemovalCollapse from "../base/RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
-import { tutorialActionsForGame } from "../../reducers/Tutorial";
+import {
+  reviewTutorialStep,
+  tutorialActionsForGame,
+} from "../../reducers/Tutorial";
+import { getTutorialStep } from "../../data/Scenarios";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import {
@@ -75,6 +79,7 @@ import { useAppDispatch, useAppSelector } from "../../Store";
 import {
   tutorialViewedMapTool,
   tutorialInspectedMapFacility,
+  tutorialGeneratorPowerChanged,
 } from "../../reducers/GameActions";
 import {
   findTileControl,
@@ -148,8 +153,12 @@ function DeferredProjectBuild({
     <React.Suspense
       fallback={
         <MapProjectPanel
-          catalogue
-          title="Build"
+          catalogue={props.catalogue}
+          title={
+            !props.catalogue && props.project
+              ? `${props.project.name} · ${formatWatts(props.project.peakW)}`
+              : "Build"
+          }
           focusKey="project-loading"
           onClose={props.onClose}
         >
@@ -217,7 +226,27 @@ function TileNetwork(props: Props) {
   const buildAllowed =
     !companyEnded &&
     (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
-  const showBuildRail = desktopRail && buildAllowed;
+  const tutorialStep = tutorialActions && getTutorialStep(game);
+  const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const reviewedStep = useAppSelector(
+    (state) => state.ui?.tutorialReview?.step,
+  );
+  const reviewedPhase =
+    reviewedStep === undefined
+      ? undefined
+      : getTutorialStep({
+          scenarioId: game.scenarioId,
+          customScenario: game.customScenario,
+          tutorialStep: reviewedStep,
+        })?.phase;
+  const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
+  const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
+  const showBuildRail =
+    desktopRail &&
+    buildAllowed &&
+    !openingTutorialBuild &&
+    !reviewingBuildOpening &&
+    !tutorialStep?.hideUi?.includes("build");
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
@@ -227,6 +256,20 @@ function TileNetwork(props: Props) {
   );
   const [planning, setPlanning] = React.useState(false);
   const [catalogue, setCatalogue] = React.useState(true);
+  const [reviewCatalogueDismissed, setReviewCatalogueDismissed] =
+    React.useState(false);
+  React.useEffect(() => {
+    if (!reviewingBuildPower) setReviewCatalogueDismissed(false);
+  }, [reviewingBuildPower]);
+  // Review swaps only the visible controls. Resume brings back the live project and quote.
+  const retainingProject =
+    planning &&
+    !projectPending &&
+    (reviewingBuildOpening || reviewingBuildPower);
+  const showingLiveProject = planning && !retainingProject;
+  const reviewingPowerCatalogue =
+    reviewingBuildPower && !desktopRail && !projectPending;
+  const showingCatalogue = reviewingPowerCatalogue || catalogue;
   const projectLoadFailed = React.useRef(false);
   const [projectLoadAttempt, setProjectLoadAttempt] = React.useState(0);
   const retryFailedProjectLoad = React.useCallback(() => {
@@ -241,11 +284,13 @@ function TileNetwork(props: Props) {
   const [draggedProject, setDraggedProject] =
     React.useState<ProjectSelection>();
   React.useEffect(() => {
-    if (!desktopRail) setDraggedProject(undefined);
-  }, [desktopRail]);
-  const dragProject = desktopRail ? draggedProject : undefined;
+    if (!desktopRail || reviewedStep !== undefined)
+      setDraggedProject(undefined);
+  }, [desktopRail, reviewedStep]);
+  const dragProject =
+    desktopRail && reviewedStep === undefined ? draggedProject : undefined;
   const mapProject =
-    dragProject ?? (planning && !catalogue ? project : undefined);
+    dragProject ?? (showingLiveProject && !catalogue ? project : undefined);
   const windSpeeds = useBuildForecast(
     game,
     !regional && mapProject?.fuel === "Wind",
@@ -271,6 +316,10 @@ function TileNetwork(props: Props) {
   const [expandRequest, setExpandRequest] = React.useState<number>();
   const { purchase, pendingIds, availableCash } = useTerritoryTilePurchases();
   const dispatch = useAppDispatch();
+  const commitTutorialPower = React.useCallback(
+    (watts: number) => dispatch(tutorialGeneratorPowerChanged(watts)),
+    [dispatch],
+  );
   const { formatMoneyConcise: money, formatPurchasePrice } = useMoney();
   const { views, authoredInland } = React.useMemo(() => {
     if (territorial)
@@ -436,8 +485,8 @@ function TileNetwork(props: Props) {
   }, [inspected, regional, territorial]);
   const blocksInspection = panel?.open && (!tileWindow || planning);
   React.useEffect(() => {
-    if (blocksInspection) close();
-  }, [blocksInspection, close]);
+    if (blocksInspection && !retainingProject) close();
+  }, [blocksInspection, close, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {
@@ -446,7 +495,16 @@ function TileNetwork(props: Props) {
       }
       // A connection or purchase already in flight should not dismiss Build.
       if (projectBusy.current || pendingIds.size > 0) return;
+      if (reviewingBuildOpening && reviewedStep !== undefined) {
+        dispatch(reviewTutorialStep(reviewedStep + 1));
+        return;
+      }
       returnToMap?.();
+      if (reviewingBuildPower) {
+        if (desktopRail) setRailFocusRequest((value) => value + 1);
+        else setReviewCatalogueDismissed(false);
+        return;
+      }
       retryFailedProjectLoad();
       projectOpenedFromRail.current = false;
       setInspected(undefined);
@@ -454,13 +512,21 @@ function TileNetwork(props: Props) {
       setCandidate(site?.tile.id);
       setCatalogue(true);
       setRailSite(undefined);
-      setPlanning(true);
+      // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
+      const introduceRail = desktopRail && openingTutorialBuild;
+      setPlanning(!introduceRail);
+      if (introduceRail) setRailFocusRequest((value) => value + 1);
       if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
     },
     [
       buildAllowed,
+      desktopRail,
       dispatch,
+      openingTutorialBuild,
       returnToMap,
+      reviewedStep,
+      reviewingBuildOpening,
+      reviewingBuildPower,
       retryFailedProjectLoad,
       setSelected,
       tutorialActions,
@@ -477,11 +543,15 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (regional && inspected && !view && !planning) setInspected(undefined);
   }, [inspected, planning, regional, view]);
-  const projectVisible = planning && (!panel?.open || projectPending);
+  const projectVisible =
+    (showingLiveProject ||
+      (reviewingPowerCatalogue && !reviewCatalogueDismissed)) &&
+    (!panel?.open || projectPending);
   const closeProject = React.useCallback(
     (dismissedBy?: KeyboardEvent) => {
       if (projectBusy.current) return;
-      close();
+      if (reviewingPowerCatalogue) setReviewCatalogueDismissed(true);
+      else close();
       const rail = projectOpenedFromRail.current
         ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
         : undefined;
@@ -492,7 +562,7 @@ function TileNetwork(props: Props) {
           ?.querySelector<HTMLElement>("#buildNav");
       restoreToolTriggerFocus(trigger ?? null, dismissedBy);
     },
-    [close],
+    [close, reviewingPowerCatalogue],
   );
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;
@@ -508,12 +578,24 @@ function TileNetwork(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mapProject, projectPricingKey],
   );
+  const siteConstructionMonths = React.useMemo(() => {
+    if (!projectSites?.size) return undefined;
+    let shortest = Infinity;
+    let longest = 0;
+    for (const { facility } of projectSites.values()) {
+      const months = Math.round(facility.yearsToBuild * 12);
+      shortest = Math.min(shortest, months);
+      longest = Math.max(longest, months);
+    }
+    return shortest === longest ? String(shortest) : `${shortest}–${longest}`;
+  }, [projectSites]);
   const inspect = (
     key: TerritoryMapTileKey,
     activate = false,
     mode?: "expand",
   ) => {
-    if (projectBusy.current || restoringFocus.current) return;
+    if (retainingProject || projectBusy.current || restoringFocus.current)
+      return;
     // Site planning only accepts highlighted plots and tiles already being connected.
     // An operating plant or the city stays inspectable later and must not replace the prompt.
     if (activate && !mode && planning && !catalogue) {
@@ -545,7 +627,7 @@ function TileNetwork(props: Props) {
     if (tileWindow) tileWindow.raise();
     else panel?.returnToMap();
     lastTile.current = key;
-    if (mode && planning) {
+    if (planning) {
       setPlanning(false);
       setCandidate(undefined);
     }
@@ -596,7 +678,12 @@ function TileNetwork(props: Props) {
     dropSite?: ReadyProjectSite,
     fromRail = true,
   ) => {
-    if (projectBusy.current || pendingIds.size > 0) return;
+    if (
+      reviewedStep !== undefined ||
+      projectBusy.current ||
+      pendingIds.size > 0
+    )
+      return;
     panel?.returnToMap();
     setProject(selection);
     if (!selection) {
@@ -642,19 +729,28 @@ function TileNetwork(props: Props) {
       {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
           game={game}
-          project={planning && !catalogue ? project : undefined}
+          project={showingLiveProject && !catalogue ? project : undefined}
           siteId={preferredSite}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
+          onGeneratorPowerCommit={
+            tutorialStep?.phase === "GENERATOR_POWER"
+              ? commitTutorialPower
+              : undefined
+          }
           onProject={openRailProject}
-          onProjectDrag={setDraggedProject}
+          onProjectDrag={
+            reviewedStep === undefined ? setDraggedProject : undefined
+          }
         />
       )}
       {views.length > 0 && (
         <TerritoryHexMap
           regional={!network}
           onCloseInspection={view ? closeTileWindow : undefined}
-          onCloseProject={planning && !view ? closeProject : undefined}
+          onCloseProject={
+            showingLiveProject && !view ? closeProject : undefined
+          }
           inspectionWindow={
             view && tileWindow
               ? tileWindow.front
@@ -663,7 +759,7 @@ function TileNetwork(props: Props) {
               : undefined
           }
           dismissInspectionOnBlank={!!view}
-          projectPlanning={planning}
+          projectPlanning={showingLiveProject}
           projectPending={projectPending}
           projectSites={projectSites}
           onProjectDrop={
@@ -676,7 +772,7 @@ function TileNetwork(props: Props) {
               : undefined
           }
           projectWindOutput={projectWindOutput}
-          onDeselect={close}
+          onDeselect={retainingProject ? undefined : close}
           game={game}
           views={views}
           authoredInland={authoredInland}
@@ -734,7 +830,8 @@ function TileNetwork(props: Props) {
                   project={project}
                   candidate={candidate}
                   compatibleSites={projectSites?.size ?? 0}
-                  catalogue={catalogue}
+                  siteConstructionMonths={siteConstructionMonths}
+                  catalogue={showingCatalogue}
                   buildCategory={panel?.buildCategory}
                   onCategoryChange={panel?.setBuildCategory}
                   onProject={(selection) =>
@@ -770,7 +867,7 @@ function TileNetwork(props: Props) {
           titleIconSrc={operatingFacility && facilityIconSrc(operatingFacility)}
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
-            regional
+            regional && !view.facility
               ? tile.city
                 ? `${view.ownerName} · Illustrative grid`
                 : view.buildSite
@@ -778,14 +875,16 @@ function TileNetwork(props: Props) {
                   : view.owned
                     ? undefined
                     : "Unconnected"
-              : (view.ownerKey || territorial) && (
+              : (view.facility || view.ownerKey || territorial) && (
                   <CouchPlayerText
                     seatId={
                       peerId ??
                       (view.owned ? game.multiplayer?.seat : undefined)
                     }
                   >
-                    {view.ownerName}
+                    {view.owned && (regional || view.ownerName === "You")
+                      ? "Your utility"
+                      : view.ownerName}
                   </CouchPlayerText>
                 )
           }

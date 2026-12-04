@@ -179,7 +179,7 @@ test("finishing every tutorial leaves a compact heading and replayable lessons",
     .getByRole("button", { name: "Review Electricity", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 5" }),
+    page.getByRole("heading", { name: "Step 1 of 7" }),
   ).toBeVisible();
 });
 
@@ -530,8 +530,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("button", { name: "Settings", exact: true }),
     ).toHaveCSS("color", LOGO_BLUE[theme]);
-    for (const link of await page.locator("#menuCard .homeExplore a").all())
+    for (const link of await page.locator("#menuCard .homeExplore a").all()) {
       await expect(link).toHaveCSS("text-decoration-color", LOGO_BLUE[theme]);
+      expect(await foregroundContrast(link)).toBeGreaterThanOrEqual(
+        theme === "dark" ? 10 : 4.5,
+      );
+    }
     // The CTAs that are not filled read in the same blue, and take the fill when selected.
     const friends = page.getByRole("button", { name: "Play with friends" });
     await expect(friends).toBeVisible();

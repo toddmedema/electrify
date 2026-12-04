@@ -353,20 +353,26 @@ function nativeContext(game: GameType) {
     ),
   };
 }
-function expectNoStaleTarget(game: GameType, key: string, id: number) {
+function expectNoStaleTarget(game: GameType, key: string, ...ids: number[]) {
   const recorded = game.worldEvents.occurrences.find(
     (event) => event.key === key,
   )!;
   const effects = ruleEffectsForOccurrence(recorded, nativeContext(game));
-  expect(effects.facilityOutputMultipliersById?.[String(id)]).toBeUndefined();
+  for (const id of ids)
+    expect(effects.facilityOutputMultipliersById?.[String(id)]).toBeUndefined();
   tickState(game);
-  expect(
-    resolveStoryAtDate(nativeContext(game)).effects
-      .facilityOutputMultipliersById?.[String(id)],
-  ).toBeUndefined();
+  const resolved = resolveStoryAtDate(nativeContext(game)).effects;
+  for (const id of ids)
+    expect(
+      resolved.facilityOutputMultipliersById?.[String(id)],
+    ).toBeUndefined();
   expectSave(game, `${game.scenarioId} sold-target neighbor`);
 }
-function replaceThroughCommands(game: GameType, targetId: number) {
+function expectReplacementIsolated(
+  game: GameType,
+  key: string,
+  targetId: number,
+) {
   let current = copyOfficialGame(game);
   for (const id of current.facilities
     .filter((item) => item.id >= targetId)
@@ -377,13 +383,20 @@ function replaceThroughCommands(game: GameType, targetId: number) {
     current,
     buildFacility({ facility: officialQuote(current, plan), financed: true }),
   );
-  expect(current.facilities).toContainEqual(
-    expect.objectContaining({ id: targetId, minuteCreated: game.date.minute }),
+  const replacement = current.facilities.find(
+    (item) =>
+      item.minuteCreated === game.date.minute && item.name === plan.name,
+  )!;
+  expect(replacement.id).toBeGreaterThan(
+    Math.max(...game.facilities.map((item) => item.id)),
   );
-  expect(
-    current.facilities.find((item) => item.id === targetId)!.startingAssetId,
-  ).toBeUndefined();
-  return current;
+  expect(replacement.startingAssetId).toBeUndefined();
+
+  // Older builds could reuse the sold ID. The saved event must still ignore that plant.
+  const legacy = copyOfficialGame(current);
+  legacy.facilities.find((item) => item.id === replacement.id)!.id = targetId;
+  expectNoStaleTarget(current, key, targetId, replacement.id);
+  expectNoStaleTarget(legacy, key, targetId);
 }
 
 test("the real native nuclear outage keeps a paused original and ignores sold or same-ID replacement assets", () => {
@@ -413,8 +426,7 @@ test("the real native nuclear outage keeps a paused original and ignores sold or
   const sold = officialCommand(before!, sellFacility(original.id));
   tickState(sold);
   expectNoStaleTarget(sold, event.key, original.id);
-  const replaced = replaceThroughCommands(onset, original.id);
-  expectNoStaleTarget(replaced, event.key, original.id);
+  expectReplacementIsolated(onset, event.key, original.id);
   expect(
     resolveStoryAtDate(nativeContext(onset)).effects
       .facilityOutputMultipliersById?.[String(original.id)],
@@ -438,8 +450,7 @@ test.each([104])(
     const ids = recorded.attributes.selectedFacilityIds as number[];
     expect(ids.length).toBeGreaterThan(0);
     const id = Math.max(...ids);
-    const replaced = replaceThroughCommands(onset, id);
-    expectNoStaleTarget(replaced, event.key, id);
+    expectReplacementIsolated(onset, event.key, id);
     expect(
       onset.worldEvents.occurrences.find((item) => item.key === event.key),
     ).toEqual(recorded);

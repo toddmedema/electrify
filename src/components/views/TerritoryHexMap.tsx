@@ -660,12 +660,21 @@ export default function TerritoryHexMap({
       onDeselect();
       return;
     }
-    const affected = views.filter(
-      ({ tile, operatingFacility }) =>
-        tile.id === mapFocus.tileId ||
-        (operatingFacility &&
-          mapFocus.facilityIds?.includes(operatingFacility.id)),
-    );
+    const facilityToInspect =
+      mapFocus.inspectFacilityId === undefined
+        ? undefined
+        : views.find(
+            ({ operatingFacility }) =>
+              operatingFacility?.id === mapFocus.inspectFacilityId,
+          );
+    const affected = facilityToInspect
+      ? [facilityToInspect]
+      : views.filter(
+          ({ tile, operatingFacility }) =>
+            tile.id === mapFocus.tileId ||
+            (operatingFacility &&
+              mapFocus.facilityIds?.includes(operatingFacility.id)),
+        );
     const points = affected.length
       ? affected.map(({ tile }) => hexCenter(tile))
       : [hexCenter(homeTile)];
@@ -690,7 +699,9 @@ export default function TerritoryHexMap({
       y: (top + bottom) / 2,
       zoom: Math.min(camera.getZoom(), Math.max(minZoom, fit)),
     });
-    viewport.current?.focus({ preventScroll: true });
+    if (facilityToInspect)
+      onSelect(territoryMapTileKey(facilityToInspect.tile), true);
+    else viewport.current?.focus({ preventScroll: true });
   }, [
     baseScale,
     camera,
@@ -700,6 +711,7 @@ export default function TerritoryHexMap({
     inspected,
     mapFocus,
     onDeselect,
+    onSelect,
     projectPending,
     projectPlanning,
     selected,

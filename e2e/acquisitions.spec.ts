@@ -730,7 +730,7 @@ for (const theme of ["dark"] as const) {
     );
     await inspectTile(page, getTerritoryTile(oil.tileId, before)!);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Idle · 0\//,
+      /^Idle · Current output: 0\//,
     );
     await inspectTile(page, getTerritoryTile(biomass.tileId, before)!);
     await surface.getByRole("button", { name: /^Pause / }).click();

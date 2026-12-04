@@ -20,9 +20,14 @@ use broad turf facets; forests have angular tree clusters; hills have broad
 shoulders; mountains have rear and side peaks. Suppress relief that intersects
 an occupant's footprint. The central 55% is a minimum clear corridor, not a cap
 on wide solar farms or dams. River ports remain reciprocal across adjacent
-cells. Lake banks enclose their water; ocean water reaches tile edges. Opaque
-water and raised banks keep the small board readable without transparency
-sorting. Empty connected water has cable and no freestanding tower.
+cells. Adjoining lakes open their shared edges. Keep water level across the
+seam and place banks along exposed edges. Neighboring mountains join at shared
+saddles while leaving room for building pads. Ocean water reaches tile edges.
+Keep terrain meshes tile-sized for picking, culling, and visibility overlays.
+Opaque water and raised banks keep the small board readable without transparency
+sorting. Empty connected water has cable and no freestanding tower. The
+[connected terrain implementation](https://github.com/toddmedema/electrify/pull/932)
+records the geometry and seam checks.
 
 Facilities span approximately 65–80% of a tile, cities approximately 60%, and
 empty-land towers approximately 18%. Use actual boxes, prisms and low-sided
@@ -74,7 +79,7 @@ is unavailable or the context is lost.
 No render loop dispatches Redux actions, updates React state or writes frame
 poses to DOM attributes. Cap device pixel ratio, cull with model/shadow margins,
 bound caches and sample diagnostics only on demand. Preserve the budgets and
-checks in [the performance plan](perf-plan.md); no ceiling is raised merely to
+checks in [the performance checks](perf-plan.md); no ceiling is raised merely to
 accommodate the renderer. Verify mobile/desktop alignment, context loss and
 restoration, shadow direction, frozen simulation lighting, retained motion
 phase, hidden-document suspension and large-map drawing cost.

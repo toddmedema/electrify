@@ -1816,6 +1816,41 @@ test("the first online checkpoint must commit before the match opens", async () 
   f.session.dispose();
 });
 
+test("an initial checkpoint acknowledgement cannot reopen a leaving online match", async () => {
+  let acknowledge!: () => void;
+  const firstSave = new Promise<void>((resolve) => (acknowledge = resolve));
+  const write = jest
+    .fn()
+    .mockReturnValueOnce(firstSave)
+    .mockResolvedValue(undefined);
+  const f = fixture(true, false, {
+    onlineCampaigns: true,
+    checkpoints: {
+      write,
+      read: async () => null,
+      list: async () => ({ slots: [], cloudState: "ready" }),
+      remove: async () => ({ slots: [], cloudState: "ready" }),
+    },
+  });
+  try {
+    await f.session.initialize();
+    await f.session.start({ spec: COOP_TEST_SPEC });
+    f.workerResponse({
+      kind: "checkpoint",
+      world: { epoch: "epoch" } as World,
+    });
+    await settle();
+    expect(write).toHaveBeenCalledTimes(1);
+    const leaving = f.session.leave();
+    acknowledge();
+    await leaving;
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(f.posts.some(({ kind }) => kind === "replication-open")).toBe(false);
+  } finally {
+    f.session.dispose();
+  }
+});
+
 test("a guest menu save waits for the host's checkpoint acknowledgement", async () => {
   const f = fixture();
   await f.session.initialize();

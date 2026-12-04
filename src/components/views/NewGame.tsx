@@ -417,7 +417,7 @@ export default function NewGame(props: Props): React.JSX.Element {
                     Build one utility across nine generations.
                     <br />
                     <span className="missionMeta">
-                      1882–2061 · 20 years per CEO
+                      1882–2061 · Nine 20-year terms, one utility
                     </span>
                   </span>
                 }

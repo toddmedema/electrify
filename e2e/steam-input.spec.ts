@@ -1229,7 +1229,9 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
-  await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
+  await expect(hud.locator(".tutorialHudAction")).toHaveText(
+    "Read Current output",
+  );
   await expect(page.locator("html")).toHaveAttribute(
     "data-mock-input-context",
     "Menu",
@@ -1240,6 +1242,11 @@ test("controller advances the first tutorial through inspection, chart and clock
     "data-mock-input-context",
     "Gameplay",
   );
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
   await input(page, "nextPane");
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
     "Select the supply and demand chart",
@@ -1248,9 +1255,12 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "nextChart");
   await expect(chart).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText(
-    "Watch how the grid changes as the city wakes up.",
-  );
+  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud).toContainText("Start the clock");
   await select(page, page.getByRole("button", { name: "pause", exact: true }));
   await input(page, "right");
   await expect(
@@ -1842,7 +1852,7 @@ test("TV maximum tutorial keeps instruction and explanation on separate readable
       body = textBounds(prompt);
     const style = getComputedStyle(prompt);
     return {
-      gap: body.top - title.bottom,
+      gap: title.top - body.bottom,
       lineRatio: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
     };
   });

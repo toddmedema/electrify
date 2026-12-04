@@ -1,3 +1,4 @@
+import { nextFacilityId } from "./FacilityIds";
 import {
   createTerritoryTileAdjacency,
   getFacilityTile,
@@ -167,12 +168,6 @@ function sellerOpening(game: GameType, location: LocationType): GameType {
     facilities: [],
     timeline: [],
   };
-}
-
-function nextFacilityId(game: GameType): number {
-  return (
-    game.facilities.reduce((max, facility) => Math.max(max, facility.id), 0) + 1
-  );
 }
 
 /** Use immutable asset identities so inspecting, buying or restoring a fleet cannot reroll it. */

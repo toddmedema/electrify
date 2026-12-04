@@ -390,12 +390,12 @@ describe("the fleet list", () => {
       renderFacilities(storageGame, null);
       expect(rows()[0]).toHaveTextContent(String(label));
       expect(rows()[0]).toHaveAccessibleName(
-        `Inspect Battery, 1/2MWh · ${label}`,
+        `Inspect Battery, 1/2MWh stored · ${label}`,
       );
       await user.click(rows()[0]);
       expect(rows()[0]).toHaveTextContent(String(label));
       expect(rows()[0]).toHaveAccessibleName(
-        `Inspect Battery, 1/2MWh · ${label}`,
+        `Inspect Battery, 1/2MWh stored · ${label}`,
       );
     },
   );

@@ -419,7 +419,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       </>
     );
   } else if (facility.peakWh) {
-    reading = formatWattHoursOfPeak(facility.currentWh, facility.peakWh);
+    reading = `${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)} stored`;
   } else {
     reading = outputReading;
     // A reservoir row's percentage would read as how full it is, which its gauge already shows.
@@ -499,13 +499,29 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           src={facilityIconSrc(facility)}
         />
         {capacityFraction !== null && !underConstruction && (
-          <div className="capacityProgressBar" aria-hidden="true">
+          <div
+            className="capacityProgressBar"
+            role={storage ? "meter" : undefined}
+            aria-label={storage ? "Stored energy" : undefined}
+            aria-valuemin={storage ? 0 : undefined}
+            aria-valuemax={storage ? 100 : undefined}
+            aria-valuenow={
+              storage
+                ? Math.round(Math.max(0, Math.min(1, capacityFraction)) * 100)
+                : undefined
+            }
+            aria-valuetext={
+              storage
+                ? formatWattHoursOfPeak(storage.currentWh, storage.peakWh)
+                : undefined
+            }
+            aria-hidden={storage ? undefined : true}
+          >
             <div
               className="capacityProgressBarFill"
               style={{
                 transform: `scaleY(${capacityFraction})`,
-                backgroundColor:
-                  activity === "CHARGING" ? chartPalette().storage : undefined,
+                backgroundColor: storage ? chartPalette().storage : undefined,
               }}
             />
           </div>
@@ -751,6 +767,7 @@ function FacilitySupplyChart({
         speed={game.speed}
         location={game.location}
         legend
+        highlightSurplus={game.scenarioId === 0 && game.tutorialStep >= 0}
         startingYear={game.startingYear}
       />
     </div>
