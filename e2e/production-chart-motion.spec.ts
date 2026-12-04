@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, Page, test } from "./fixtures";
+import { expect, Page, test, enableMapFallback } from "./fixtures";
 import { openFleet } from "./layout";
 import { pauseBrowserClock } from "./browser-clock";
 
@@ -216,6 +216,7 @@ test("1x smoothly advances Now with stationary curves and snaps for inspection",
 test("Now responds to speed changes and stops at Pause after inspection", async ({
   page,
 }, info) => {
+  await enableMapFallback(page);
   const { chart, appbar } = await startMotion(page, info.project.name);
   await chart.focus();
   await chart.press("Enter");

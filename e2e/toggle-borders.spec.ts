@@ -1,4 +1,10 @@
-import { expect, Locator, test, type Page } from "./fixtures";
+import {
+  expect,
+  Locator,
+  test,
+  type Page,
+  enableMapFallback,
+} from "./fixtures";
 import { DIFFICULTY_STORAGE_KEY, unlockedJournal } from "./difficulty-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { contrastRatio, foregroundContrast } from "./contrast";
@@ -238,6 +244,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`speed glyphs maintain contrast at rest, while hovered and while held in ${theme}`, async ({
     page,
   }) => {
+    await enableMapFallback(page);
     await startToolbarGame(page, theme);
     const blue = theme === "light" ? "rgb(0, 132, 248)" : "rgb(98, 155, 225)";
     const supportsHover = await page.evaluate(
