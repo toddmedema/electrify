@@ -415,6 +415,39 @@ test("offline desktop cannot start online play", async ({ page }, testInfo) => {
   ).toHaveCount(0);
 });
 
+test("Steam players with older rules can quit to update or play locally", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop-chromium" ||
+      process.env.CROSSPLAY_WEB_ONLY === "1",
+    "The update action uses the desktop bridge.",
+  );
+  await installSteamBridge(page, true);
+  await page.route("https://electrifygame.com/package.json", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { multiplayerCompatibilityId: "coop-2-" + "b".repeat(64) },
+    }),
+  );
+  await page.goto("/");
+  await page.evaluate(() => {
+    window.electrifyDesktop!.quit = async () => {
+      document.body.dataset.steamQuitRequested = "true";
+    };
+  });
+  await mainEntry(page).click();
+  const update = page.getByRole("dialog", { name: "Update required" });
+  await expect(
+    update.getByRole("button", { name: "Local Co-op" }),
+  ).toBeEnabled();
+  await update.getByRole("button", { name: "Quit to update" }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-steam-quit-requested",
+    "true",
+  );
+});
+
 /** Reports the tab hidden or visible the way the browser does when the player changes desktop. */
 async function setVisibility(page: Page, state: "hidden" | "visible") {
   await page.evaluate((next) => {

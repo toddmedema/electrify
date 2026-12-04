@@ -312,6 +312,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
+  // The multiplayer update check needs the live release, even with an offline build cached.
+  if (url.pathname === "/package.json") return;
 
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).catch(() => caches.match("/")));

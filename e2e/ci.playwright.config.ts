@@ -18,6 +18,7 @@ const smoke = [
   "cloud-saves.spec.ts",
   "menu-keyboard.spec.ts",
   "main-menu.spec.ts",
+  "multiplayer-update.spec.ts",
   "home-entry.spec.ts",
   "home-motion.spec.ts",
   "music.spec.ts",
