@@ -311,20 +311,19 @@ export const SCENARIOS: ScenarioType[] = [
         skipBeacon: true,
       },
       {
-        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Natural Gas Peaker"]')}`,
+        // Compatible sites already have a map highlight.
+        target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
         desktop: {
-          target: projectTarget(
-            ':is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"])',
-          ),
+          target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="The build rail shows the technologies and sizes you can build. Choose Natural Gas Peaker, pick a connected site, then choose Cash or Loan." />
+            <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a site, then choose Cash or Loan." />
           ),
         },
         advanceOn: (s) =>
           s.game.facilities.some(({ name }) => name === "Natural Gas Peaker"),
         action: "Build a gas peaker",
         content: (
-          <TutorialPrompt text="Build lists the technologies and sizes you can build. Select a site for Natural Gas Peaker, pick a connected tile, then choose Cash or Loan." />
+          <TutorialPrompt text="Choose Natural Gas Peaker in Build. Pick a connected site, then choose Cash or Loan." />
         ),
       },
       {

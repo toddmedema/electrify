@@ -158,7 +158,9 @@ test("Mission 2 · buy two generators on the map and find construction", async (
       )
       .toBeLessThanOrEqual(16);
   }
-  await buildTutorialProject(page, "Natural Gas Peaker");
+  await buildTutorialProject(page, "Natural Gas Peaker", {
+    siteCue: "absent",
+  });
   await goal(page, "Select 1× to watch construction advance");
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);
