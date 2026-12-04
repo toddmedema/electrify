@@ -760,14 +760,11 @@ export const SCENARIOS: ScenarioType[] = [
           target: projectTarget(
             ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
           ),
-          content: (
-            <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Choose Oil and a connected site. Check that it comes online before August, then pay." />
-          ),
         },
         advanceOn: (s) => s.game.facilities.some(isForecastingProject),
-        action: "Order a plant that can finish before August",
+        action: "Get Oil online before August",
         content: (
-          <TutorialPrompt text="Oil is quick to build, with high fuel costs and emissions. Select a site for Oil, pick a connected tile, and check the online date before paying." />
+          <TutorialPrompt text="Oil builds quickly, with high fuel costs and emissions. Pick a connected site and check the online date." />
         ),
       },
       {

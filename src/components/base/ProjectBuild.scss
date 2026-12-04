@@ -116,7 +116,7 @@
     &:has(.projectQuoteTradeoff) {
       // The Forecasting lesson reserves its own space above the map. Keep its
       // selected Oil quote readable while the site picker stays compact.
-      --project-panel-min: 280px;
+      --project-panel-min: 296px;
       --project-map-clearance: 8px;
     }
     max-height: clamp(
@@ -166,6 +166,17 @@
 
     .buildPaymentComparison :is(th, td) {
       padding-block: 4px;
+    }
+
+    &:has(.projectQuoteTradeoff) {
+      .projectQuoteTiming {
+        gap: 4px 8px;
+        padding-block: 3px;
+      }
+
+      .buildPaymentComparison :is(th, td) {
+        padding-block: 3px;
+      }
     }
   }
 }

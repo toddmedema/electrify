@@ -415,7 +415,7 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   const size = catalogue.getByRole("slider", { name: "Generator capacity" });
   await size.fill("14");
   await size.press("ArrowRight");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   const quote = await reviewBuildProject(catalogue, "Oil");
   const loan = quote.getByRole("button", { name: "Loan", exact: true });
   await expect(loan).toBeEnabled();
@@ -443,7 +443,7 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   await goal(page, "Set Power to 70 MW");
   await expect(catalogue).toBeVisible();
   await next(page, "Resume");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
   await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
   await expect(loan).toBeEnabled();
@@ -465,7 +465,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   const size = rail.getByRole("slider", { name: "Generator capacity" });
   await size.fill("14");
   await size.press("ArrowRight");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await page.keyboard.press("Escape");
   await rail
     .getByRole("button", { name: "Choose sites for Oil", exact: true })
@@ -500,7 +500,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
       await goal(page, "Set Power to 70 MW");
       await run();
       await next(page, "Resume");
-      await goal(page, "Order a plant that can finish before August");
+      await goal(page, "Get Oil online before August");
       await expect(
         quote.getByRole("heading", { name: /Oil.*70/ }),
       ).toBeVisible();
@@ -551,7 +551,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await size.fill("14");
   await size.press("ArrowRight");
   await expect(size).toHaveAttribute("aria-valuetext", "70MW");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
