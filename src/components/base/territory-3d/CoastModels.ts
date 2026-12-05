@@ -1,7 +1,8 @@
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { TerrainType } from "../../../Types";
 import { MeshBuilder } from "./MeshBuilder";
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
-import { PALETTE } from "./Palette";
+import { GROUND_PALETTES, PALETTE } from "./Palette";
 import { GROUND_HEX_CORNERS as HEX } from "./Projection";
 import type { MapModel, RGB, Vec3 } from "./Types";
 
@@ -158,6 +159,7 @@ function beach(
   edges: number,
   width: number,
   reachOut: number,
+  duneGrass: RGB,
 ) {
   const at = edgeFrame(edge, edges);
   strip(
@@ -182,13 +184,7 @@ function beach(
         lift(at(t, jut + 0.035), SUBMERGED_Y),
       ];
     },
-    [
-      PALETTE.duneGrass,
-      PALETTE.sand,
-      PALETTE.wetSand,
-      PALETTE.surf,
-      PALETTE.wetSand,
-    ],
+    [duneGrass, PALETTE.sand, PALETTE.wetSand, PALETTE.surf, PALETTE.wetSand],
     [UP, UP, UP, UP, UP],
   );
 }
@@ -278,21 +274,26 @@ export function getCoastModel(
   edges: number,
   top: RGB = PALETTE.grass,
   open = 0,
+  climate: RegionalGroundClimate = "temperate",
 ): MapModel {
   edges &= 63;
   const joins = (edges | open) & 63;
   const topKey =
     style === "cliff" && top !== PALETTE.grass ? `:${top.join(",")}` : "";
   const openKey = joins === edges ? "" : `/${joins}`;
-  const key = `coast:${style}:${edges}${openKey}${topKey}`;
+  const duneKey =
+    style !== "cliff" && climate !== "temperate" ? `:${climate}` : "";
+  const key = `coast:${style}:${edges}${openKey}${topKey}${duneKey}`;
   const cached = cache.get(key);
   if (cached) return cached;
   const builder = new MeshBuilder();
+  const { duneGrass } = GROUND_PALETTES[climate];
   for (let edge = 0; edge < 6; edge++)
     if (edges & (1 << edge))
       if (style === "cliff") cliff(builder, edge, joins, top, edges);
-      else if (style === "strand") beach(builder, edge, joins, STRAND_WIDTH, 0);
-      else beach(builder, edge, joins, BEACH_WIDTH, BEACH_JUT);
+      else if (style === "strand")
+        beach(builder, edge, joins, STRAND_WIDTH, 0, duneGrass);
+      else beach(builder, edge, joins, BEACH_WIDTH, BEACH_JUT, duneGrass);
   const model: MapModel = {
     key,
     parts: [
@@ -351,10 +352,14 @@ export function coastStyle(
   }
 }
 
-export function coastTop(terrain: TerrainType): RGB {
+export function coastTop(
+  terrain: TerrainType,
+  climate: RegionalGroundClimate = "temperate",
+): RGB {
+  const ground = GROUND_PALETTES[climate];
   return terrain === "mountain"
     ? PALETTE.rock
     : terrain === "forest"
-      ? PALETTE.grassShade
-      : PALETTE.grass;
+      ? ground.forestFloor
+      : ground.turf;
 }

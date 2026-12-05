@@ -19,6 +19,7 @@ import {
 import {
   getRegionalGeography,
   hexRadius,
+  regionalGroundClimate,
   regionalHexes,
   REGIONAL_MAP_RADIUS,
   REGIONAL_MAP_TILE_KM,
@@ -558,6 +559,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   const ownName = game.multiplayer!.clock?.players.find(
     ({ id }) => id === game.multiplayer!.seat,
   )?.name;
+  const groundClimate = regionalGroundClimate(game.location);
   return multiplayerTerritoryTiles(game).map((tile) => {
     const owned = own.has(tile.id);
     const owner = game.multiplayer?.tileOwners?.[tile.id];
@@ -568,6 +570,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       tile: tile.city
         ? { ...tile, city: { ...tile.city, size: homeSize } }
         : tile,
+      groundClimate,
       ownerKey: owned ? "you" : owner && `peer:${owner.seat}`,
       ownerName: owned
         ? (owner?.name ?? ownName ?? "")

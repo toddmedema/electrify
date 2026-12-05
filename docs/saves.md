@@ -128,6 +128,10 @@ they understand, and the schema 32 tag already covers that, so there is no furth
 migration. A run saved before the fire existed gains the reading at its next monthly check,
 and one already past the outage never gets a fire.
 
+Schema 33 records sampled terrain on new regional boards. Previously saved
+regional terrain keeps its original layout and connection prices. Territorial
+co-op checkpoints pick their board from the saved match specification.
+
 Recognized published schema 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26 and 27 co-op identities
 have ordered transitions that preserve the run's original scoring provenance.
 Existing company-local land rights, including old duplicate ownership, are

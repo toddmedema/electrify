@@ -1,4 +1,7 @@
-import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
+import {
+  authoredWildfire,
+  validGameTerritoryWeather,
+} from "./helpers/AuthoredWildfire";
 import { isUtilityLogo } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
 import { validPowerAgreements } from "./helpers/PowerAgreements";
@@ -830,6 +833,8 @@ export function parseSave(
       !validLegacyCampaign(game as GameType) ||
       !validLegacyCampaignEvidence(game as GameType) ||
       !validUtilityExpansion(game as GameType, peers) ||
+      (game.regionalMapVersion !== undefined &&
+        authoredWildfire(game as GameType)) ||
       !validGameTerritoryWeather(game.territoryWeather, game as GameType) ||
       !validHydroClaims(game as GameType) ||
       !game.facilities.every((facility) =>

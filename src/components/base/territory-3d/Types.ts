@@ -1,3 +1,4 @@
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { MapWeather } from "./MapWeather";
 
 export type Vec3 = readonly [number, number, number];
@@ -54,6 +55,7 @@ export interface MapWireConnection {
   lowY: number;
 }
 export interface TerrainModelOptions {
+  groundClimate?: RegionalGroundClimate;
   weather?: "scorched";
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;

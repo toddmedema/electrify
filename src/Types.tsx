@@ -1627,6 +1627,8 @@ export interface GameType {
    * ownership and this list is absent until the first purchase.
    */
   regionalConnections?: RegionalConnectionReceipt[];
+  /** Absent on published solo boards, which keep the version 2 terrain. */
+  regionalMapVersion?: 3;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {

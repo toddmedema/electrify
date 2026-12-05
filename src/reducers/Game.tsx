@@ -339,6 +339,7 @@ import {
   FORECASTING_HEAT_WAVE_KEY,
   FORECASTING_HEAT_WAVE_MONTH,
 } from "../data/OfficialScenarioRules";
+import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import { getRawSolarIrradianceWM2, getWeather } from "../data/Weather";
 import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
@@ -1894,6 +1895,7 @@ export const gameSlice = createSlice({
     initGame: (state, action: PayloadAction<NewGameAction>) => {
       delete state.territoryNetwork;
       delete state.regionalConnections;
+      delete state.regionalMapVersion;
       delete state.territoryWeather;
       delete state.campaign;
       delete state.desktopAchievements;
@@ -2211,7 +2213,15 @@ export const gameSlice = createSlice({
       }
 
       const utilityExpansion = isUtilityExpansionGame(state);
-      if (utilityExpansion || isTutorialMapGame(state)) {
+      const tutorialMap = isTutorialMapGame(state);
+      if (
+        !state.multiplayer &&
+        !utilityExpansion &&
+        !tutorialMap &&
+        !authoredWildfire(state)
+      )
+        state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
+      if (utilityExpansion || tutorialMap) {
         state.territoryNetwork = {
           version: 3,
           landPurchases: [],
