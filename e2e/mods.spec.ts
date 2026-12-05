@@ -237,8 +237,14 @@ const noHorizontalScroll = (page: Page) =>
 // Advance the actual animation-frame clock in bounded catch-up steps. All simulation
 // state still comes from the live reducer; this is functional QA, not a speed benchmark.
 async function advanceExampleTo(page: Page, reached: Locator) {
+  const resume = page
+    .getByRole("region", { name: "Construction complete" })
+    .getByRole("button", { name: "Resume" });
   for (let step = 0; step < 220; step++) {
     if (await reached.isVisible()) return;
+    // A plant that finishes mid-run pauses solo play; the notice resumes the
+    // previous speed, so answer it and keep advancing toward the boundary.
+    if (await resume.isVisible()) await resume.click();
     await page.clock.fastForward(1000);
   }
   await expect(

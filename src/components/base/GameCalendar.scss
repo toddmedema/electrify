@@ -48,8 +48,9 @@
 }
 
 .gameClockFace {
-  // The dial always reads as a physical clock — black on white by day, white on
-  // black by night — instead of tracking the app theme.
+  // The dial reads as a physical clock: black on white by day, white on black by
+  // night. At night in dark mode the face takes the header's own surface, so the
+  // white hands sit flush with the bar instead of on a darker disc.
   --clock-ink: #000;
   position: relative;
   flex: none;
@@ -64,6 +65,10 @@
   .gameAnalogClock[data-clock-light="night"] & {
     --clock-ink: #fff;
     background: #000;
+  }
+
+  [data-theme="dark"] .gameAnalogClock[data-clock-light="night"] & {
+    background: var(--bg-primary);
   }
 
   &::after {
