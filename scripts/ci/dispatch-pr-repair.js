@@ -388,7 +388,7 @@ async function dispatchRepair({
       // unknown transport outcome must still be reconciled against a receipt.
       if (
         error instanceof OpenAIHttpError &&
-        [400, 401, 403, 404, 422].includes(error.status)
+        [400, 401, 403, 404].includes(error.status)
       ) {
         try {
           await state.write(pr, history, {

@@ -1525,8 +1525,10 @@ test(
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        // Observe both renderers from the input. The safety hold can override the running speed.
         const started = performance.now();
+        await act();
+        // Give both renderers the same response window once Playwright has sent
+        // the input. Its locator and actionability checks have their own timeout.
         const [hostObservedMs, guestObservedMs] = await Promise.all([
           expect(clock(host), "the host accepts the speed selection")
             .toHaveAccessibleDescription(selection, { timeout: 3000 })
@@ -1534,7 +1536,6 @@ test(
           expect(clock(guest), "the guest replays the accepted speed selection")
             .toHaveAccessibleDescription(selection, { timeout: 3000 })
             .then(() => performance.now() - started),
-          act(),
         ]);
         responses.push({ company, input, hostObservedMs, guestObservedMs });
         // A player who deliberately paused cannot acknowledge readiness until

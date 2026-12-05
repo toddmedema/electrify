@@ -292,13 +292,18 @@ test("a changed snapshot and force cannot outrun an empty filtered list", async 
   assert.equal(JSON.parse(posts[1].body.input).prAttempt, 2);
 });
 
-test("a rejected create clears only a reservation for known non-creation", async () => {
-  for (const status of [422, 503]) {
+test("a failed create clears its reservation only for known non-creation", async () => {
+  for (const status of [400, 422, 503]) {
     const { dispatch, posts, state } = fixture({ rejectFirstResponse: status });
     await assert.rejects(dispatch(), new RegExp(`OpenAI ${status}`));
-    assert.equal(Boolean((await state.read(27)).pending), status === 503);
-    await dispatch();
-    assert.equal(posts.length, status === 422 ? 2 : 1);
+    const canRetry = status === 400;
+    assert.equal(
+      Boolean((await state.read(27)).pending),
+      !canRetry,
+      `${status}`,
+    );
+    await dispatch({ force: true });
+    assert.equal(posts.length, canRetry ? 2 : 1, `${status}`);
   }
 });
 
