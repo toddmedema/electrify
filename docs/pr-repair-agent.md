@@ -50,14 +50,34 @@ wake, verify the environment setup, dry-run push, and one focused verification b
 usage. Compare total cost per repair that passes hosted CI and record root and worker usage from
 the OpenAI session. The session's aggregate already includes its workers.
 
+## Triage, feedback, and follow-through
+
+- The agent integrates the exact target base before validating a code repair. It handles valid
+  feedback before remaining CI failures. Scoped wakes include unresolved inline threads from the
+  CodeRabbit bot or the repository owner's GitHub User ID. More than 30 scoped threads need
+  manual triage. Thread bodies supply evidence. Plain PR comments and other reviews do not
+  trigger work.
+- CI triage uses a copy of `ci:failures` from the wake's default-branch commit, outside the PR
+  checkout. It matches the Test Code run to the PR number and exact head. Candidate validation
+  runs in the PR checkout.
+- Before dispatch, the workflow rechecks the PR head, current target ref and listed threads. A
+  recent CodeRabbit cooldown notice can defer dispatch for up to one hour. A newer bot review
+  on the exact head clears the cooldown. Normal wakes reconsider it. A maintainer can request
+  another review manually.
+- The read-only Actions summary reports the last pushed repair commit for same-repository PRs
+  among the 20 most recently updated PRs in the last 14 days, including closed and merged PRs.
+  It reports observed required CI for the exact delivered SHA and GitHub's merge state separately.
+  A newer head can supersede the repair. A green result requires the Test Code aggregate.
+
 ## Checkpoints and retries
 
 - Session metadata keys scope the record to the repository and PR. The repair identity uses the
-  full head SHA, sorted failed check names and review IDs, and the base SHA for a conflict. The
-  dispatcher reserves a unique attempt in `refs/heads/agent-repair-state/pr-<PR>` before creating a
-  session. Ref creation or a non-forced advance is atomic. The dispatcher records the session ID
-  and checks it directly on the next wake even if the filtered list hasn't caught up. A new
-  snapshot or `force` cannot bypass an active session.
+  full head SHA, sorted failed check names, separate CodeRabbit/owner review IDs, and the base SHA
+  for a conflict. The dispatcher reserves a unique attempt in
+  `refs/heads/agent-repair-state/pr-<PR>` before creating a session. Ref creation or a non-forced
+  advance is atomic. The dispatcher records the session ID and checks it directly on the next
+  wake even if the filtered list is stale. A new snapshot or `force` cannot bypass an active
+  session.
 - If the runner stops between reservation and receipt, the next wake can record the session when
   it appears with the reserved dispatch ID. While no matching session is visible, nothing starts
   for that PR (including with `force`). There is no timer that clears an ambiguous reservation.
@@ -79,7 +99,8 @@ the OpenAI session. The session's aggregate already includes its workers.
   sandbox outside model input. The agent verifies the bundle and attempts to deliver the existing
   candidate. It reports when a bundle is missing or over 1 MiB so a maintainer can recover it
   without automatically paying for another patch. Other identical snapshots are skipped unless
-  a maintainer uses `force` from `master`. `force` still honors active sessions and attempt limits.
+  a maintainer uses `force` from `master` or a skipped repair receives a new target SHA.
+  Active sessions and attempt limits still apply.
 - Keep scoped sessions while the PR is open so the dispatcher can read attempts and checkpoints.
   A workspace may expire between repairs. The environment template provisions a new one, and
   published repair artifacts survive sandbox expiry. The prior durable session's ledger is not
