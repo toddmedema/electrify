@@ -1390,7 +1390,7 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
   ).toBe(true);
 });
 
-test("first controller Confirm opens the keyboard-focused Build rail @docked-controller", async ({
+test("first controller Confirm opens the keyboard-focused left bar @docked-controller", async ({
   page,
 }) => {
   await page.goto("/?scenario=111");

@@ -908,8 +908,8 @@ function TileNetwork(props: Props) {
                       (view.owned ? game.multiplayer?.seat : undefined)
                     }
                   >
-                    {view.owned && (regional || view.ownerName === "You")
-                      ? "Your utility"
+                    {view.owned && (regional || !view.ownerName)
+                      ? undefined
                       : view.ownerName}
                   </CouchPlayerText>
                 )

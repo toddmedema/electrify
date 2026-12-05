@@ -180,6 +180,12 @@ export function StorageBuildItem(
   const buildSubtitle = (buildable && shortfall) || secondaryText;
   const offerAffordableSize = buildable && !!shortfall && minimumAffordable;
   const buildTileId = props.tileId ?? props.territoryAvailability?.tileId;
+  const buildLocation = [
+    props.territoryId && territoryName(props.territoryId),
+    buildTileId && territoryBuildTileName(buildTileId, props.game, storage),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const openReview = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -374,11 +380,8 @@ export function StorageBuildItem(
           props.territoryId &&
           !props.lockedTile && (
             <Typography sx={{ px: 2, mb: 2 }}>
-              Build in {territoryName(props.territoryId)}
-              {buildTileId
-                ? ` · ${territoryBuildTileName(buildTileId, props.game, storage)}`
-                : ""}
-              . Storage charges from and supplies your company power pool.
+              {buildLocation ? `Build in ${buildLocation}. ` : ""}Storage
+              charges from and supplies your company power pool.
             </Typography>
           )
         }

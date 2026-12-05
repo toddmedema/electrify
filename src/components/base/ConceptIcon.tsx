@@ -10,7 +10,6 @@ import { HammerIcon } from "@phosphor-icons/react/dist/csr/Hammer";
 import { TrophyIcon } from "@phosphor-icons/react/dist/csr/Trophy";
 import { FactoryIcon } from "@phosphor-icons/react/dist/csr/Factory";
 import { LightningSlashIcon } from "@phosphor-icons/react/dist/csr/LightningSlash";
-import { PlugChargingIcon } from "@phosphor-icons/react/dist/csr/PlugCharging";
 import { HourglassSimpleIcon } from "@phosphor-icons/react/dist/csr/HourglassSimple";
 import { GasPumpIcon } from "@phosphor-icons/react/dist/csr/GasPump";
 import { PauseCircleIcon } from "@phosphor-icons/react/dist/csr/PauseCircle";
@@ -85,7 +84,7 @@ export const CONCEPT_LABELS: Record<ConceptNameType, string> = {
 // Storage renders the battery illustration the fleet list already uses, so it's absent here
 const CONCEPT_ICONS: Record<Exclude<ConceptNameType, "storage">, Icon> = {
   money: CurrencyDollarIcon,
-  supply: PlugChargingIcon,
+  supply: LightningIcon,
   demand: LightningIcon,
   blackout: LightningSlashIcon,
   customers: UsersIcon,
@@ -168,6 +167,7 @@ export default function ConceptIcon({
   return (
     <AppIcon
       glyph={glyph}
+      weight={concept === "supply" ? "fill" : undefined}
       className={classes}
       {...a11y}
       data-concept={concept}

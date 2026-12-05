@@ -2035,7 +2035,7 @@ test("normal valley play saves across the first year and resumes from IndexedDB"
   await expect(page.getByText("Save failed", { exact: true })).toHaveCount(0);
 });
 
-test("keyboard focus reveals a zoomed-out tile beside the build rail", async ({
+test("keyboard focus reveals a zoomed-out tile beside the left bar", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");

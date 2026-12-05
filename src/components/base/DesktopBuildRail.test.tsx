@@ -89,7 +89,7 @@ it("keeps every current catalogue technology discoverable with its canonical ico
   ).not.toBeInTheDocument();
 });
 
-it("offers the steam plant beside the peaker in the historical build rail", () => {
+it("offers the steam plant beside the peaker in the historical left bar", () => {
   const { onProject } = show(undefined, (game) => {
     game.startingYear = 1980;
     game.date.year = 1980;
