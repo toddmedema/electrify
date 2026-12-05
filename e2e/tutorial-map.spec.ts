@@ -460,7 +460,7 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
 test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
   page,
 }, info) => {
-  test.skip(!!info.project.use.hasTouch, "Uses the desktop Build rail");
+  test.skip(!!info.project.use.hasTouch, "Uses the desktop left bar");
   await startMission(page, 5);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");

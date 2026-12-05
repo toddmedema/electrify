@@ -560,7 +560,12 @@ function CampaignSlots({
                     }
                   >
                     {occupant
-                      ? `${mine ? "You" : occupant.name}${connected(occupant.id) ? "" : " · Connecting…"}`
+                      ? [
+                          mine ? "" : occupant.name,
+                          connected(occupant.id) ? "" : "Connecting…",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
                       : retired
                         ? "Not needed"
                         : "Open"}

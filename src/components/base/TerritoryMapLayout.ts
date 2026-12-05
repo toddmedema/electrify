@@ -5,7 +5,7 @@ import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { formatCount } from "../../helpers/Format";
 import { TERRAIN_LABELS } from "../../data/TerrainLabels";
 export function territoryMapLabel(id: TerritoryId): string {
-  if (id === "champlain") return "You";
+  if (id === "champlain") return "";
   return getTerritoryDefinition(id)?.name ?? "Territory";
 }
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
