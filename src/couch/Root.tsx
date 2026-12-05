@@ -998,9 +998,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   }, [advancing]);
   useEffect(() => {
     if (stage !== "choose") return;
+    const entering = !store.getState().ui.coop?.local;
     store.dispatch(
       uiDelta({
-        previewDifficulty: undefined,
+        ...(entering ? { previewDifficulty: undefined } : {}),
         coop: {
           local: true,
           role: "host",
@@ -1017,7 +1018,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         },
       }),
     );
-    store.dispatch(navigate("NEW_GAME"));
+    if (entering) store.dispatch(navigate("CUSTOM_GAME"));
   }, [stage, seats, bindings, library.length]);
 
   useEffect(() => {

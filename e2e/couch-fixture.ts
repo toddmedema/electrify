@@ -99,6 +99,7 @@ const {
 interface NativeHarness {
   manager: {
     setup: boolean;
+    confirmOnly: boolean;
     bindings: Map<string, string>;
     seats: Map<
       string,
@@ -192,6 +193,19 @@ export async function createCouchFixture(
   const viewport = shell.viewportSize();
   if (native && viewport)
     native.size.splice(0, 2, viewport.width, viewport.height);
+  const validateNativeCheckpoint = native
+    ? (() => {
+        const {
+          LocalCoopSaveStore,
+        } = require("../electron/local-coop-storage.cjs");
+        const saveStore = new LocalCoopSaveStore(
+          "",
+          "offline",
+          require("../electron/coop-codec.cjs"),
+        );
+        return (world: unknown) => saveStore.worldJson(world);
+      })()
+    : undefined;
   const bindings = native?.manager.bindings ?? new Map<string, string>();
   const nativeErrors: string[] = [];
   const nativeCalls = { bind: 0, status: 0, inputFrame: 0 };
@@ -456,6 +470,7 @@ export async function createCouchFixture(
           };
         case "setup-confirm":
           confirmOnly = raw.value === true;
+          if (native) native.manager.confirmOnly = confirmOnly;
           return;
         case "cancel-text":
           cancelledText.push(String(raw.requestId));
@@ -508,6 +523,7 @@ export async function createCouchFixture(
           return saved;
         case "write-save":
           if (saveFailure) throw new Error("Fixture local storage is full");
+          validateNativeCheckpoint?.(raw.world);
           saved = structuredClone(raw.world) as World;
           updatedAt = Date.now();
           return { id: "saved-local", updatedAt };
@@ -947,6 +963,10 @@ export async function createCouchFixture(
         actions: actions[device.id] ?? [],
         confirmHeld: holdingConfirm.includes(device.id),
       }));
+      const nativeSetupFrame =
+        native?.manager.setup && !sampledPlaying
+          ? native.manager.shellFrame(frames)
+          : undefined;
       await feedDevices(frames);
       if (!sampledPlaying || sampledOverlay) {
         const selected = sampledShared
@@ -959,12 +979,13 @@ export async function createCouchFixture(
           : undefined;
         const device = sampledBindings.get(sampledOverlay || "local-p1");
         const frame =
-          native && sampledOverlay && !sampledShared
+          nativeSetupFrame ??
+          (native && sampledOverlay && !sampledShared
             ? native.manager.shellFrame(frames)
             : sampledShared
               ? selected?.frame
               : (frames.find((item) => item.id === device && item.connected) ??
-                frames.find((item) => item.connected && item.actions.length));
+                frames.find((item) => item.connected && item.actions.length)));
         if (selected && selected.seatId !== sharedInputSeat) {
           sharedInputSeat = selected.seatId;
           await emit({

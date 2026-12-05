@@ -370,6 +370,13 @@ class CouchViews {
       this.selectSharedController(selected.seatId, selected.frame.id);
       return selected.frame;
     }
+    if (this.setup && !this.confirmOnly)
+      return sharedMenuFrame(
+        this.bindings.keys(),
+        this.bindings,
+        devices,
+        this.shellOwner(),
+      )?.frame;
     const owner = this.bindings.get(this.shellOwner());
     const frame =
       devices.find((device) => device.id === owner && device.connected) ??

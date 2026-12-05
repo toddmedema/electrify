@@ -325,10 +325,10 @@ it("cancels a partial join and keeps the logo cursors separate", async () => {
     "true",
   );
   expect(
-    screen.getByRole("progressbar", { name: "Opening game selection" }),
+    screen.getByRole("progressbar", { name: "Opening co-op setup" }),
   ).toBeInTheDocument();
   act(() => jest.advanceTimersByTime(800));
-  expect(store.getState().card.name).toBe("NEW_GAME");
+  expect(store.getState().card.name).toBe("CUSTOM_GAME");
 });
 
 describe("a running two-seat session", () => {

@@ -562,13 +562,18 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
 }
 
-.customSetupColumns.couchCustomSetup {
+.base_main .customSetupColumns.couchCustomSetup {
   display: block;
-  max-width: 40rem;
+  width: min(100%, 40rem);
   margin-inline: auto;
   [hidden] {
     display: none;
   }
+}
+.customSetupActions.couchSetupActions {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
 }
 .couchLocationTrigger {
   min-height: 44px;

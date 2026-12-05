@@ -13,7 +13,7 @@ import {
   DEFAULT_CUSTOM_SCENARIO,
 } from "../../data/Scenarios";
 import { getCustomScenario, recordCustomScenario } from "../../LocalStorage";
-import { navigateBack } from "../../reducers/Card";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { launchCustomScenario } from "../../reducers/Game";
 import { withoutMod } from "../../helpers/ScenarioMod";
 import { store } from "../../Store";
@@ -93,12 +93,13 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
       const coop = store.getState().ui.coop;
-      if (coop && !coop.local) {
+      if (coop) {
         coopControls()?.back();
         return;
       }
       dispatch(navigateBack());
     },
+    onBrowseScenarios: () => dispatch(navigate("NEW_GAME")),
     onDelta: (d: Partial<GameType>) => {
       if (coopRole() === "guest") return;
       if (d.difficulty && !difficultyAllowed(d.difficulty)) return;

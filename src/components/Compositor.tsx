@@ -1,3 +1,5 @@
+import { quitSavedGame } from "../SaveSession";
+import { coopControls } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
 import {
   Button,
@@ -301,7 +303,11 @@ const shortcutHandlers = {
   // The workspace handles tool dismissal, allowing nested controls to consume Escape first.
   // Full-screen destinations follow their Back button through history.
   ESCAPE: () => {
-    const { card } = store.getState();
+    const { card, ui } = store.getState();
+    if (ui.coop?.local && card.name === "CUSTOM_GAME") {
+      coopControls()?.back();
+      return;
+    }
     if (
       card.name !== "MAIN_MENU" &&
       card.name !== "LOADING" &&
@@ -554,8 +560,18 @@ export default class Compositor extends React.Component<Props, {}> {
   private renderCard(): React.JSX.Element {
     return (
       <LazyViewBoundary
-        onClose={() => store.dispatch(navigateBack())}
-        closeLabel="Go back"
+        onClose={() => {
+          if (window.electrifyCouch?.role === "seat") void quitSavedGame();
+          else if (
+            this.props.ui.coop?.local &&
+            this.props.card.name === "CUSTOM_GAME"
+          )
+            coopControls()?.back();
+          else store.dispatch(navigateBack());
+        }}
+        closeLabel={
+          window.electrifyCouch?.role === "seat" ? "Main menu" : "Go back"
+        }
       >
         <React.Suspense fallback={<p role="status">Loading…</p>}>
           {this.renderCurrentCard()}

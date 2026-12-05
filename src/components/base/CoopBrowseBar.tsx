@@ -368,7 +368,9 @@ export function CoopStartButton({
             ? "Invite a friend to start"
             : waiting
               ? "Waiting for players"
-              : "Start for everyone"}
+              : coop.local
+                ? "Start"
+                : "Start for everyone"}
       </Button>
     );
   }

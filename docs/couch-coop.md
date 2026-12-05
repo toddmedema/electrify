@@ -5,8 +5,8 @@ controllers. Steam Input and installed controller bindings are required. Local
 play works in Steam Offline Mode.
 
 Hold the controller’s Confirm button for one second, then pick a logo for
-each company. When both logos are selected, the game catalog opens. P1 picks
-a challenge or sets up a custom game, then selects **Start for everyone**.
+each company. When both logos are selected, **Co-op game** opens. Set up a
+custom game or **Browse scenarios**, then select **Start**.
 In a custom game, both companies get the same regional customers and starting
 fleet, with starting cash adjusted to the selected year.
 

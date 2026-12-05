@@ -104,6 +104,7 @@ export interface StateProps {
 
 export interface DispatchProps {
   onBack: () => void;
+  onBrowseScenarios?: () => void;
   onDelta: (delta: Partial<GameType>) => void;
   onStart: (scenario: ScenarioType) => void;
   /** A co-op host shares each change to the setup, including its preview seed. */
@@ -695,7 +696,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   return (
     <ScreenPage
       id="listCard"
-      title="Custom setup"
+      title={local ? "Co-op game" : "Custom setup"}
       onBack={onBack}
       trailing={<CoopSavesButton coop={props.coop} />}
     >
@@ -720,16 +721,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
           >
             <section
               className="customSetupSettings"
-              aria-labelledby="custom-setup-settings-heading"
+              aria-labelledby={
+                local ? undefined : "custom-setup-settings-heading"
+              }
             >
-              <Typography
-                id="custom-setup-settings-heading"
-                variant="h6"
-                component="h2"
-                className="customSetupSectionHeading"
-              >
-                Game setup
-              </Typography>
+              {!local && (
+                <Typography
+                  id="custom-setup-settings-heading"
+                  variant="h6"
+                  component="h2"
+                  className="customSetupSectionHeading"
+                >
+                  Game setup
+                </Typography>
+              )}
               <Table size="small" id="gameSetupTable">
                 <TableBody>
                   {local && (
@@ -1243,7 +1248,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        <div className="customSetupActions">
+        <div
+          className={
+            local
+              ? "customSetupActions couchSetupActions"
+              : "customSetupActions"
+          }
+        >
           {local && fleetSizing && fleet.status !== "error" && (
             <Typography role="status">Sizing the starting grid…</Typography>
           )}
@@ -1264,6 +1275,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Button>
               </>
             )}
+          {local && props.onBrowseScenarios && (
+            <Button size="large" onClick={props.onBrowseScenarios}>
+              Browse scenarios
+            </Button>
+          )}
           {props.coop ? (
             <CoopStartButton
               coop={props.coop}

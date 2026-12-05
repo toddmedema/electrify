@@ -446,7 +446,6 @@ export default function NewGame(props: Props): React.JSX.Element {
             </div>
           </>
         )}
-        {props.coop?.local && customGame}
         <MissionSectionHeader
           action={
             <Button

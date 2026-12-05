@@ -11,6 +11,7 @@ import { connect } from "react-redux";
 import { start, delta, quit } from "../../reducers/Game";
 import { getHistoryApi } from "../../Globals";
 import { scenarioListUrl } from "../../ScenarioUrl";
+import { navigateBack } from "../../reducers/Card";
 import { store } from "../../Store";
 import { delta as uiDelta } from "../../reducers/UI";
 import { startWithSaveGuard } from "./StartGame";
@@ -66,6 +67,10 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onBack: () => {
       if (coopRole() === "guest") {
         coopControls()?.back();
+        return;
+      }
+      if (store.getState().ui.coop?.local) {
+        dispatch(navigateBack());
         return;
       }
       // Consuming the details entry keeps the address bar and Redux's popstate navigation in

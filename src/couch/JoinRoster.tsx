@@ -127,7 +127,7 @@ export function JoinRoster({
       {advancing && (
         <div
           role="progressbar"
-          aria-label="Opening game selection"
+          aria-label="Opening co-op setup"
           className="couchRosterAdvance"
           style={{ animationDuration: `${ROSTER_ADVANCE_MS}ms` }}
         >
