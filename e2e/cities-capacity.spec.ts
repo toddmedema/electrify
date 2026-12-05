@@ -178,10 +178,9 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details"
   await selectTerritoryMapTile(page, getTerritoryTile(dam.tileId!)!);
   const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
   const title = inspector.getByRole("heading", { name: "Hydro", exact: true });
-  await expect(title.locator("img")).toHaveAttribute(
-    "src",
-    "/images/hydro.svg",
-  );
+  const icon = inspector.locator(".facilityRowIcon img");
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute("src", "/images/hydro.svg");
   await expect(
     inspector.getByRole("button", { name: "Pause Hydro" }),
   ).toBeVisible();
