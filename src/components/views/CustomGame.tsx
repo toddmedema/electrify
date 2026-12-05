@@ -34,6 +34,7 @@ import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
 import { InfoIcon } from "@phosphor-icons/react/dist/csr/Info";
 import { PlayCircleIcon } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import LocationPicker from "../base/LocationPicker";
+import CouchLocationPicker from "../../couch/LocationPicker";
 import { useOfflineWeather } from "../base/useOfflineWeather";
 import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
@@ -276,8 +277,18 @@ function facilitiesForStartingCustomers(
 export default function CustomGame(props: Props): React.JSX.Element {
   const { game, onBack, onDelta, onStart } = props;
   const units = useUnits();
+  const local = !!props.coop?.local;
   const [scenario, setScenario] = React.useState<ScenarioType>(() =>
-    prepareCustomSetup(props.scenario),
+    prepareCustomSetup(
+      local
+        ? withRegionalStartingFleet({
+            ...props.scenario,
+            startingCustomers: getStartingCustomers(
+              getScenarioLocation(props.scenario),
+            ),
+          })
+        : props.scenario,
+    ),
   );
   const currency = currencyForLocation(
     getScenarioLocation(scenario),
@@ -311,6 +322,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const coopFacilityLimitNoticeId = React.useId();
   // The starting fleet is the local grid's blend, sized to the customers it serves. It is made
   // again whenever the location, era or customers change, until the player builds their own.
+  const [fleetAttempt, setFleetAttempt] = React.useState(0);
   const [fleetStale, setFleetStale] = React.useState(
     () => !guest && scenario.startingFleetSource === "regional",
   );
@@ -464,32 +476,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
   // nothing worth forecasting or starting yet.
   const fleetSizing =
     fleetStale && !guest && !!forecastLocation && !weatherUnavailable;
-  const startDisabled =
-    fleetSizing ||
-    forecastInvalid ||
-    weatherUnavailable ||
-    overCoopFacilityLimit;
-  const startGame = () => {
-    if (guest || startDisabled) return;
-    onStart({ ...scenario, seed: scenario.seed ?? previewSeed.current });
-  };
-  const addBlocked =
-    guest || fleetSizing || atCoopFacilityLimit || !adding || !selectedSize;
-  const { onScenarioChange } = props;
-  React.useEffect(() => {
-    if (!guest)
-      onScenarioChange?.(
-        startDisabled || fleetStale
-          ? undefined
-          : { ...scenario, seed: scenario.seed ?? previewSeed.current },
-      );
-  }, [fleetStale, guest, startDisabled, scenario, onScenarioChange]);
   const fleet = useWorkerRequest(
     fleetSizing && forecastLocation
       ? {
           // Only the grid itself changes what it takes to serve it
           key: [
             forecastLocation.id,
+            fleetAttempt,
             scenario.startingYear,
             scenario.startingCustomers ||
               getStartingCustomers(forecastLocation),
@@ -516,13 +509,38 @@ export default function CustomGame(props: Props): React.JSX.Element {
         facilities: fleet.result,
       }));
       setFleetStale(false);
-    } else if (fleet.status === "error") {
+    } else if (!local && fleet.status === "error") {
       // Keep the fleet it had; the outlook says whether it serves the grid.
       setFleetStale(false);
     }
-  }, [fleet, fleetSizing]);
+  }, [fleet, fleetSizing, local]);
+  const startDisabled =
+    fleetSizing ||
+    forecastInvalid ||
+    weatherUnavailable ||
+    overCoopFacilityLimit ||
+    (local && !scenario.facilities.length);
+  const startGame = () => {
+    if (guest || startDisabled) return;
+    onStart({ ...scenario, seed: scenario.seed ?? previewSeed.current });
+  };
+  const addBlocked =
+    guest || fleetSizing || atCoopFacilityLimit || !adding || !selectedSize;
+  const { onScenarioChange } = props;
+  React.useEffect(() => {
+    if (!guest)
+      onScenarioChange?.(
+        startDisabled || fleetStale
+          ? undefined
+          : { ...scenario, seed: scenario.seed ?? previewSeed.current },
+      );
+  }, [fleetStale, guest, startDisabled, scenario, onScenarioChange]);
   const forecast = useWorkerRequest(
-    forecastInvalid || weatherUnavailable || !forecastLocation || fleetSizing
+    local ||
+      forecastInvalid ||
+      weatherUnavailable ||
+      !forecastLocation ||
+      fleetSizing
       ? undefined
       : {
           // Anything that changes the scenario is a new request
@@ -596,12 +614,19 @@ export default function CustomGame(props: Props): React.JSX.Element {
    * 2080 and leaving seven cents behind would silently hand back a game that cannot be won.
    */
   const changeStartingYear = (startingYear: number) => {
-    const cash = nearestIndex(cashOptions, scenario.cash);
+    const cash = local ? undefined : nearestIndex(cashOptions, scenario.cash);
     const fee = nearestIndex(feeOptions, scenario.feePerKgCO2e * 1000);
     if (scenario.startingFleetSource === "regional") setFleetStale(true);
     change({
       startingYear,
-      cash: inEraMoney(STARTING_CASH[cash], startingYear),
+      cash:
+        cash === undefined
+          ? inEraMoney(
+              props.scenario.cash,
+              startingYear,
+              props.scenario.startingYear,
+            )
+          : inEraMoney(STARTING_CASH[cash], startingYear),
       dollarsPerkWh: standardCustomRate({ ...scenario, startingYear }),
       feePerKgCO2e: inEraMoney(FEES_PER_TON[fee], startingYear) / 1000,
     });
@@ -643,6 +668,30 @@ export default function CustomGame(props: Props): React.JSX.Element {
     });
   };
 
+  const difficultyRow = (
+    <TableRow>
+      <TableCell>Difficulty</TableCell>
+      <TableCell>
+        {/* Difficulty lives on the game, as it does on scenario details. */}
+        <DifficultyPicker
+          id="difficulty"
+          variant="select"
+          value={game.difficulty}
+          onChange={(difficulty) => onDelta({ difficulty })}
+          readOnly={guest}
+          unlockedThrough={props.unlockedThrough}
+        />
+      </TableCell>
+    </TableRow>
+  );
+  const chooseLocation = (picked: CityType) => {
+    if (!isLocationUnavailable) void prefetchLocationWeather(picked);
+    changeStartingCustomers(getStartingCustomers(picked), {
+      locationId: picked.id,
+      location: picked,
+    });
+  };
+
   return (
     <ScreenPage
       id="listCard"
@@ -653,20 +702,22 @@ export default function CustomGame(props: Props): React.JSX.Element {
       <CoopBrowseBar coop={props.coop} />
       <div className="scrollable">
         <fieldset className="coopFieldset" disabled={guest}>
-          <LocationPicker
-            locations={selectableLocations}
-            value={location}
-            loading={citiesLoading}
-            isLocationUnavailable={isLocationUnavailable}
-            onChange={(picked: CityType) => {
-              if (!isLocationUnavailable) void prefetchLocationWeather(picked);
-              changeStartingCustomers(getStartingCustomers(picked), {
-                locationId: picked.id,
-                location: picked,
-              });
-            }}
-          />
-          <div className="customSetupColumns">
+          {!local && (
+            <LocationPicker
+              locations={selectableLocations}
+              value={location}
+              loading={citiesLoading}
+              isLocationUnavailable={isLocationUnavailable}
+              onChange={chooseLocation}
+            />
+          )}
+          <div
+            className={
+              local
+                ? "customSetupColumns couchCustomSetup"
+                : "customSetupColumns"
+            }
+          >
             <section
               className="customSetupSettings"
               aria-labelledby="custom-setup-settings-heading"
@@ -681,7 +732,24 @@ export default function CustomGame(props: Props): React.JSX.Element {
               </Typography>
               <Table size="small" id="gameSetupTable">
                 <TableBody>
-                  <TableRow>
+                  {local && (
+                    <>
+                      <TableRow>
+                        <TableCell>Location</TableCell>
+                        <TableCell>
+                          <CouchLocationPicker
+                            cities={selectableLocations}
+                            value={location}
+                            loading={citiesLoading}
+                            isUnavailable={isLocationUnavailable}
+                            onChange={chooseLocation}
+                          />
+                        </TableCell>
+                      </TableRow>
+                      {difficultyRow}
+                    </>
+                  )}
+                  <TableRow hidden={local}>
                     <TableCell>Customers</TableCell>
                     <TableCell>
                       <Slider
@@ -801,7 +869,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
+                  <TableRow hidden={local}>
                     <TableCell>Cash</TableCell>
                     <TableCell>
                       <Select
@@ -863,22 +931,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
-                    <TableCell>Difficulty</TableCell>
-                    <TableCell>
-                      {/* Difficulty lives on the game rather than the scenario, the same way it does
-                    on the scenario details screen */}
-                      <DifficultyPicker
-                        id="difficulty"
-                        variant="select"
-                        value={game.difficulty}
-                        onChange={(difficulty) => onDelta({ difficulty })}
-                        readOnly={guest}
-                        unlockedThrough={props.unlockedThrough}
-                      />
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
+                  {!local && difficultyRow}
+                  <TableRow hidden={local}>
                     <TableCell>Seed</TableCell>
                     <TableCell>
                       {/* Everything random in a run - weather, fuel prices - comes from the seed, so
@@ -928,6 +982,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
 
             <section
               className="customSetupFacilities"
+              hidden={local}
               aria-labelledby="custom-setup-facilities-heading"
             >
               <Typography
@@ -1189,6 +1244,26 @@ export default function CustomGame(props: Props): React.JSX.Element {
           </div>
         </fieldset>
         <div className="customSetupActions">
+          {local && fleetSizing && fleet.status !== "error" && (
+            <Typography role="status">Sizing the starting grid…</Typography>
+          )}
+          {local &&
+            (fleet.status === "error" || (!fleetSizing && startDisabled)) && (
+              <>
+                <Typography role="alert">
+                  Couldn’t prepare the starting grid. Try again or choose a
+                  different location or year.
+                </Typography>
+                <Button
+                  onClick={() => {
+                    setFleetStale(true);
+                    setFleetAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Try again
+                </Button>
+              </>
+            )}
           {props.coop ? (
             <CoopStartButton
               coop={props.coop}

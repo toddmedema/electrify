@@ -1,6 +1,6 @@
 # Web and Steam cross-play
 
-Open **Play with friends** to host or join a private game for two to four players.
+Open **Play online** to host or join a private game for two to four players.
 The website uses Google sign-in and the Steam edition uses your signed-in Steam
 account. Hosting opens the custom game editor. Share the invite link or
 six-character code so friends can join directly. The host can remove a player

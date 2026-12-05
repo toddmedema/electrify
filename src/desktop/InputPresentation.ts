@@ -65,3 +65,11 @@ export function useControllerInput(): boolean {
     () => false,
   );
 }
+
+export function useConnectedController(): boolean {
+  return useSyncExternalStore(
+    subscribeInputPresentation,
+    () => presentation.connected,
+    () => false,
+  );
+}

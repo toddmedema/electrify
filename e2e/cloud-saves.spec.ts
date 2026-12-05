@@ -279,10 +279,10 @@ for (const theme of ["dark"] as const) {
     const expectedActions = ["Continue", "Tutorials", "Play", "Saves"];
     if (
       await primary
-        .getByRole("button", { name: "Play with friends", exact: true })
+        .getByRole("button", { name: "Play online", exact: true })
         .isVisible()
     )
-      expectedActions.push("Play with friends");
+      expectedActions.push("Play online");
     await expect(primary.getByRole("button")).toHaveText(expectedActions);
     await expect(
       primary.getByRole("button", { name: "Saves", exact: true }),

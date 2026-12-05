@@ -84,7 +84,7 @@ async function showLobby() {
 
 test("the lobby focuses Host a game, then the next mode's action", async () => {
   const { session } = await showLobby();
-  const title = screen.getByRole("heading", { name: "Play with friends" });
+  const title = screen.getByRole("heading", { name: "Play online" });
   expect(title).not.toHaveAttribute("tabindex");
   expect(screen.getByRole("dialog")).toHaveFocus();
   await act(async () => jest.advanceTimersByTime(1000));

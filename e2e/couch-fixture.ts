@@ -74,7 +74,10 @@ export interface CouchFixture<Actor extends Page | Frame> {
   failNextNative: (
     kind: "setup" | "list-saves" | "close" | "status" | "reload-seat",
   ) => void;
-  input: (actions: Record<string, DesktopInputAction[]>) => Promise<void>;
+  input: (
+    actions: Record<string, DesktopInputAction[]>,
+    holdingConfirm?: readonly string[],
+  ) => Promise<void>;
 }
 const {
   couchLayout,
@@ -698,7 +701,8 @@ export async function createCouchFixture(
       }
     },
   );
-  await context.addInitScript((online) => {
+  const inputState = { online: steamOnline, connected: steamInputAvailable };
+  await context.addInitScript(({ online, connected }) => {
     if (!/^https?:$/.test(location.protocol)) return;
     localStorage.setItem("audioEnabled", "false");
     localStorage.setItem("interfaceScale", "1.25");
@@ -711,7 +715,9 @@ export async function createCouchFixture(
     const params = new URLSearchParams(location.search);
     const seatId = params.get("couchSeat");
     const replies: Record<string, number> = {};
-    Object.defineProperty(window, "__couchFixtureReplies", { value: replies });
+    Object.defineProperty(window, "__couchFixtureReplies", {
+      value: replies,
+    });
     const native = async (input: Record<string, unknown>) => {
       try {
         return await (
@@ -745,7 +751,7 @@ export async function createCouchFixture(
       resolutions: [{ width: 1920, height: 1080 }],
     };
     const frame = {
-      connected: true,
+      connected,
       actions: [],
       glyphs: { confirm: { label: "A" } },
     } as DesktopInputFrame;
@@ -824,7 +830,7 @@ export async function createCouchFixture(
               subscribe("couchNativeEvent", callback),
           }),
     };
-  }, steamOnline);
+  }, inputState);
   return {
     seats,
     nativeBindings: () => Object.fromEntries(bindings),
@@ -925,7 +931,7 @@ export async function createCouchFixture(
     failNextNative: (kind) => {
       failNextNative.add(kind);
     },
-    async input(actions: Record<string, DesktopInputAction[]>) {
+    async input(actions, holdingConfirm = []) {
       // Native capturePage never changes the shell's DOM. Embedded capture
       // temporarily suppresses only that outer DOM, so finish its capture work
       // before resolving semantic keyboard scope or focus for a controller frame.
@@ -939,6 +945,7 @@ export async function createCouchFixture(
       const frames = devices.map((device) => ({
         ...device,
         actions: actions[device.id] ?? [],
+        confirmHeld: holdingConfirm.includes(device.id),
       }));
       await feedDevices(frames);
       if (!sampledPlaying || sampledOverlay) {
@@ -956,7 +963,8 @@ export async function createCouchFixture(
             ? native.manager.shellFrame(frames)
             : sampledShared
               ? selected?.frame
-              : frames.find((item) => item.id === device);
+              : (frames.find((item) => item.id === device && item.connected) ??
+                frames.find((item) => item.connected && item.actions.length));
         if (selected && selected.seatId !== sharedInputSeat) {
           sharedInputSeat = selected.seatId;
           await emit({

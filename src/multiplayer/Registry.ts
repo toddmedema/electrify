@@ -17,8 +17,9 @@ export const multiplayerRuntime = () => runtime;
 export function registerMultiplayerRuntime(value: Runtime | undefined) {
   runtime = value;
 }
-let openLobby: (() => void) | undefined;
-let lobbyRequested = false;
+type Entry = "online" | "local";
+let openLobby: ((entry: Entry) => void) | undefined;
+let lobbyRequested: Entry | undefined;
 let multiplayerRequested = false;
 const multiplayerListeners = new Set<() => void>();
 export const multiplayerStartupRequested = () => multiplayerRequested;
@@ -28,17 +29,18 @@ export const subscribeMultiplayerStartup = (listener: () => void) => {
     multiplayerListeners.delete(listener);
   };
 };
-export const registerLobbyOpener = (open?: () => void) => {
+export const registerLobbyOpener = (open?: (entry: Entry) => void) => {
   openLobby = open;
   if (open && lobbyRequested) {
-    lobbyRequested = false;
-    open();
+    const entry = lobbyRequested;
+    lobbyRequested = undefined;
+    open(entry);
   }
 };
-export const showMultiplayerLobby = () => {
-  if (openLobby) openLobby();
+export const showMultiplayerLobby = (entry: Entry = "online") => {
+  if (openLobby) openLobby(entry);
   else {
-    lobbyRequested = true;
+    lobbyRequested = entry;
     if (multiplayerRequested) return;
     multiplayerRequested = true;
     multiplayerListeners.forEach((listener) => listener());
@@ -130,7 +132,11 @@ interface CoopControls {
   openSaves: () => void;
 }
 let coop: CoopControls | undefined;
-export const coopControls = () => coop;
+let localCoop: CoopControls | undefined;
+export const coopControls = () => localCoop ?? coop;
+export const registerLocalCoopControls = (value?: CoopControls) => {
+  localCoop = value;
+};
 export const registerCoopControls = (value?: CoopControls) => {
   coop = value;
 };

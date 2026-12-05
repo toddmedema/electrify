@@ -257,6 +257,21 @@ export function startDesktopInput(
    * Couch menu actions cross the authenticated shell route; company tool actions remain local. */
   const act = (action: DesktopInputAction) => {
     const scope = inputScope();
+    // The local join dialog tracks two cursors from native per-device frames.
+    if (
+      scope.querySelector(".couchJoinRoster") &&
+      [
+        "up",
+        "down",
+        "left",
+        "right",
+        "confirm",
+        "back",
+        "menu",
+        "menuAlt",
+      ].includes(action)
+    )
+      return;
     if (action === "menu" || action === "menuAlt") {
       if (window.electrifyCouch?.role === "seat")
         window.electrifyCouch.post({

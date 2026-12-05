@@ -68,7 +68,7 @@ function fixture() {
   return { local, runtime };
 }
 
-test("opens the lobby once after an early Play with friends activation", () => {
+test("opens the lobby once after an early Play online activation", () => {
   showMultiplayerLobby();
   showMultiplayerLobby();
   const open = jest.fn();

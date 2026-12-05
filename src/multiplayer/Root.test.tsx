@@ -242,7 +242,7 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
   const { join, invite } = renderWithSteamInvites();
   await invite(invitation);
   expect(join).not.toHaveBeenCalled();
-  const dialog = screen.getByRole("dialog", { name: "Play with friends" });
+  const dialog = screen.getByRole("dialog", { name: "Play online" });
   expect(
     screen.queryByRole("textbox", { name: "Invite code" }),
   ).not.toBeInTheDocument();
@@ -288,7 +288,7 @@ test("the unified lobby accepts a pasted link and a code", async () => {
   expect(join).toHaveBeenLastCalledWith("aa1b2z");
 });
 
-test("Steam Offline Mode disables online play and keeps Local Co-op available", async () => {
+test("Steam Offline Mode disables online play", async () => {
   const { join } = renderWithSteamInvites(false);
   act(showMultiplayerLobby);
   expect(screen.getByRole("button", { name: "Host a game" })).toBeDisabled();
@@ -296,21 +296,24 @@ test("Steam Offline Mode disables online play and keeps Local Co-op available", 
   expect(
     screen.queryByRole("button", { name: "Multiplayer saves" }),
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Local Co-op" })).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Local Co-op" }),
+  ).not.toBeInTheDocument();
   expect(join).not.toHaveBeenCalled();
 });
 
 test("a couch session keeps the latest invitation until local play closes", async () => {
   const { join, invite } = renderWithSteamInvites();
   const user = userEvent.setup();
-  act(showMultiplayerLobby);
-  await user.click(screen.getByRole("button", { name: "Local Co-op" }));
-  const leave = screen.getByRole("button", { name: "Leave couch setup" });
+  act(() => showMultiplayerLobby("local"));
+  const leave = await screen.findByRole("button", {
+    name: "Leave couch setup",
+  });
   await invite(invitation);
   await invite(newerInvitation);
   expect(join).not.toHaveBeenCalled();
   expect(
-    screen.queryByRole("dialog", { name: "Play with friends" }),
+    screen.queryByRole("dialog", { name: "Play online" }),
   ).not.toBeInTheDocument();
   await user.click(leave);
   expect(leave).not.toBeInTheDocument();
@@ -319,7 +322,7 @@ test("a couch session keeps the latest invitation until local play closes", asyn
     screen.queryByRole("textbox", { name: "Invite code" }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole("dialog", { name: "Play with friends" }).outerHTML,
+    screen.getByRole("dialog", { name: "Play online" }).outerHTML,
   ).not.toContain(newerInvitation);
   await user.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(newerInvitation);

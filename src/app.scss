@@ -469,7 +469,7 @@ html[data-touch-input="true"]:not([data-controller-input="true"])
 html:is(:not([data-touch-input="true"]), [data-controller-input="true"]) {
   #menuCard .MuiButtonBase-root:focus,
   .couchSettingsPromptActions .MuiButton-root:focus,
-  &:not(:has(.couchSettingsPrompt :focus))
+  &:not(:has(.couchSettingsPrompt :focus, [role="dialog"], .MuiModal-root))
     // An exiting screen is inert and its focus has already moved to the body; painting a
     // selection there reads as the active button jumping while the page fades.
     main:not([inert])
@@ -6297,8 +6297,15 @@ $homeSmokeCycle: 5.6s;
   margin-top: auto;
 }
 
-html[data-theme="dark"] .base_main #menuCard {
+html[data-theme="dark"]
+  :is(
+    .appFrame:has(.base_main:not([inert]) #menuCard),
+    .base_main:has(#menuCard)
+  ) {
   background-color: var(--bg-sunken);
+}
+html[data-theme="dark"] .base_main #menuCard {
+  background-color: inherit;
 
   .mainMenuFooter {
     border-top: 1px solid var(--border-strong);

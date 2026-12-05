@@ -186,7 +186,7 @@ export default function CoopBrowseBar({
   coop?: CoopSelectionType;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
-  if (!coop) return null;
+  if (!coop || coop.local) return null;
   const pickUtilityLogo = coopControls()?.pickUtilityLogo;
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, string>();

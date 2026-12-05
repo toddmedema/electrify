@@ -21,65 +21,217 @@ import { createCouchFixture, readCouchRoomView } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import { claimToPeerBorder } from "./territorial-multiplayer";
 
-test("TV Play with friends keeps couch play available when online play is disconnected", async ({
+const localSetup = (page: Page) =>
+  page.getByRole("dialog", { name: "Local Co-op", exact: true });
+const logoGrids = (setup: Locator) =>
+  setup.getByRole("group", { name: /^P[12] logo$/ });
+const startForEveryone = (page: Page) =>
+  page.getByRole("button", { name: "Start for everyone", exact: true });
+
+async function holdToJoin<Actor extends Page | Frame>(
+  couch: CouchFixture<Actor>,
+  ...controllerIds: string[]
+) {
+  await couch.input(
+    Object.fromEntries(controllerIds.map((id) => [id, ["confirm"]])),
+    controllerIds,
+  );
+}
+
+async function findWithController<Actor extends Page | Frame>(
+  couch: CouchFixture<Actor>,
+  page: Page,
+  destination: Locator,
+  direction: "up" | "down" = "down",
+) {
+  for (let step = 0; step < 20; step++) {
+    if (await destination.evaluate((el) => document.activeElement === el))
+      return;
+    await couch.input({ "101": [direction] });
+  }
+  const focused = await page.evaluate(() =>
+    document.activeElement?.outerHTML.slice(0, 450),
+  );
+  await expect(destination, `Last focused control: ${focused}`).toBeFocused();
+}
+
+test("TV controller opens Play online without highlighting Play behind it", async ({
   context,
   page,
 }) => {
-  await createCouchFixture(context, page, { steamOnline: false });
+  const couch = await createCouchFixture(context, page, { steamOnline: false });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Play with friends", exact: true })
-    .click();
-  const lobby = page.getByRole("dialog", { name: "Play with friends" });
-  await expect(
-    lobby.getByText(
-      "Connect to Steam or open Electrify in your browser to play online.",
-    ),
-  ).toBeVisible();
+  const online = page.getByRole("button", { name: "Play online", exact: true });
+  await expect(online).toBeVisible();
+  await findWithController(couch, page, online);
+  await couch.input({ "101": ["confirm"] });
+  const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
     lobby.getByRole("button", { name: "Host a game" }),
   ).toBeDisabled();
-  const local = lobby.getByRole("button", { name: "Local Co-op", exact: true });
-  await expect(local).toBeEnabled();
-  await local.click();
-  const setup = page.getByRole("dialog", { name: "Local Co-op · Two players" });
-  await expect(setup.getByText("Press Confirm on your controller")).toHaveCount(
-    2,
+  await expect(lobby.getByRole("button", { name: "Local Co-op" })).toHaveCount(
+    0,
   );
-  await expect(
-    setup.getByRole("button", { name: "Choose a game" }),
-  ).toBeDisabled();
+  await expect(page.locator("#menuCard [data-main-action]")).not.toHaveCSS(
+    "background-color",
+    /rgb\(.*\)/,
+  );
+  await couch.input({ "101": ["back"] });
+  await expect(online).toBeFocused();
 });
 
-test("TV couch setup explains missing Steam Input through the normal entry", async ({
+test("TV home leaves Local Co-op hidden without Steam Input", async ({
+  context,
+  page,
+}) => {
+  await createCouchFixture(context, page, { steamInputAvailable: false });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Play online", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Local Co-op", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("TV controllers join, pick separate logos and start in a different region", async ({
   context,
   page,
 }, info) => {
-  await createCouchFixture(context, page, { steamInputAvailable: false });
+  test.skip(!["tv-1080-dark", "tv-1080-light"].includes(info.project.name));
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Play with friends", exact: true })
-    .click();
-  const lobby = page.getByRole("dialog", { name: "Play with friends" });
-  await expect(
-    lobby.getByRole("button", { name: "Host a game" }),
-  ).toBeEnabled();
-  if (process.env.REVIEW_SCREENSHOT_DIR)
-    await lobby.screenshot({
-      path: path.join(
-        process.env.REVIEW_SCREENSHOT_DIR,
-        `couch-entry-${info.project.name}.png`,
-      ),
-      animations: "disabled",
-    });
-  await lobby.getByRole("button", { name: "Local Co-op", exact: true }).click();
-  const setup = page.getByRole("dialog", { name: "Local Co-op · Two players" });
-  await expect(setup.getByRole("alert")).toHaveText(
-    /requires Steam Input.*Offline Mode/,
+  const local = page.getByRole("button", { name: "Local Co-op", exact: true });
+  await expect(local).toBeVisible();
+  const online = page.getByRole("button", { name: "Play online", exact: true });
+  await expect(local.locator("xpath=following-sibling::*[1]")).toHaveText(
+    "Play online",
   );
+  const backgrounds = await page
+    .locator("#menuCard")
+    .evaluate((menu) => [
+      getComputedStyle(menu).backgroundColor,
+      getComputedStyle(menu.closest("main")!).backgroundColor,
+      getComputedStyle(menu.closest(".appFrame")!).backgroundColor,
+    ]);
+  if (info.project.name.endsWith("dark"))
+    expect(new Set(backgrounds).size).toBe(1);
+  await findWithController(couch, page, local);
+  await couch.input({ "101": ["confirm"] });
+  const setup = localSetup(page);
+  await expect(setup).toBeVisible();
+  await expect
+    .poll(() => couch.settledNativeRequests("setup"))
+    .toBeGreaterThan(0);
+  await holdToJoin(couch, "101");
   await expect(
-    setup.getByRole("button", { name: "Choose a game" }),
-  ).toBeDisabled();
+    setup.getByRole("progressbar", { name: "Joining" }),
+  ).toBeVisible();
+  await couch.input({});
+  await expect(setup.getByRole("progressbar", { name: "Joining" })).toHaveCount(
+    0,
+  );
+  expect(couch.nativeBindings()).toEqual({});
+  await holdToJoin(couch, "101", "202");
+  await expect(logoGrids(setup)).toHaveCount(2);
+  const p1 = logoGrids(setup).nth(0);
+  const p2 = logoGrids(setup).nth(1);
+  await couch.input({ "202": ["down"] });
+  await expect(p1.getByRole("button", { name: "Sunburst" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await expect(p2.getByRole("button", { name: "Plume" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
+  await expect(
+    setup.getByRole("progressbar", { name: "Opening game selection" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Choose a game", exact: true }),
+  ).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  const custom = page.getByRole("button", {
+    name: "View Custom Game details",
+    exact: true,
+  });
+  await findWithController(couch, page, custom);
+  await couch.input({ "101": ["confirm"] });
+  await expect(
+    page.getByRole("heading", { name: "Custom setup" }),
+  ).toBeVisible();
+  for (const label of [
+    "Seed",
+    "Starting cash",
+    "Starting customers",
+    "Facilities",
+    "Reviewing",
+  ])
+    await expect(page.getByText(label, { exact: true })).toBeHidden();
+  const location = page.getByRole("button", { name: /^Location:/ });
+  await findWithController(couch, page, location);
+  await couch.input({ "101": ["confirm"] });
+  const europe = page.getByRole("button", { name: "Europe", exact: true });
+  await expect(europe).toBeVisible();
+  await findWithController(couch, page, europe);
+  await couch.input({ "101": ["confirm"] });
+  const finland = page.getByRole("button", { name: "Finland", exact: true });
+  await expect(finland).toBeVisible();
+  await couch.input({ "101": ["back"] });
+  await expect(europe).toBeFocused();
+  await couch.input({ "101": ["confirm"] });
+  await findWithController(couch, page, finland);
+  await couch.input({ "101": ["confirm"] });
+  const helsinki = page.getByRole("button", {
+    name: "Helsinki, Finland",
+    exact: true,
+  });
+  await expect(helsinki).toBeFocused();
+  await couch.input({ "101": ["confirm"] });
+  await expect(location).toHaveText("Helsinki, Finland");
+  await expect(location).toBeFocused();
+  const difficulty = page.getByRole("combobox", {
+    name: "Difficulty",
+    exact: true,
+  });
+  await findWithController(couch, page, difficulty);
+  await expect(difficulty).toHaveText("Easy");
+  await couch.input({ "101": ["confirm"] });
+  const medium = page.getByRole("option", { name: "Medium", exact: true });
+  await expect(medium).toBeVisible();
+  await findWithController(couch, page, medium);
+  await couch.input({ "101": ["confirm"] });
+  await expect(difficulty).toHaveText("Medium");
+
+  await expect(startForEveryone(page)).toBeEnabled({ timeout: 30000 });
+  await findWithController(couch, page, startForEveryone(page));
+  await couch.input({ "101": ["confirm"] });
+  await expect.poll(() => couch.settledNativeRequests("open")).toBe(1);
+  await expect(setup).toHaveCount(0);
+  await expect(online).toBeHidden();
+  await expect
+    .poll(() => couch.checkpoint()?.seats.map((seat) => seat.utilityLogo))
+    .toEqual(["sunburst", "geothermal-plume"]);
+  const world = couch.checkpoint()!;
+  expect(world.spec.customScenario?.locationId).toBe("Helsinki");
+  expect(world.spec.difficulty).toBe("Manager");
+  const [first, second] = world.grids;
+  const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
+  const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
+  expect(world.spec.customScenario?.cash).toBe(200_000_000);
+  expect(firstDay?.cash).toBeGreaterThan(0);
+  expect(firstDay?.cash).toBe(secondDay?.cash);
+  expect(firstDay?.customers).toBeGreaterThan(0);
+  expect(firstDay?.customers).toBe(secondDay?.customers);
+  expect(first.seed).toBe(world.spec.customScenario?.seed);
+  expect(first.seed).toBe(second.seed);
+  const installedFleet = (grid: typeof first) =>
+    grid.facilities.map(({ name, peakW, peakWh }) => ({ name, peakW, peakWh }));
+  expect(installedFleet(first)).toEqual(installedFleet(second));
 });
 
 async function startCouch<Actor extends Page | Frame>(
@@ -88,48 +240,31 @@ async function startCouch<Actor extends Page | Frame>(
   options: { seed?: number; useDefaultFleet?: boolean } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  if (!options.useDefaultFleet) await useShortfallFixture(page, options.seed);
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Play with friends", exact: true })
-    .click();
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Local Co-op · Two players" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Choose a game", exact: true }),
-  ).toBeDisabled();
-  // The visible dialog renders before its native event subscription and setup finish.
+  const setup = localSetup(page);
+  await expect(setup).toBeVisible();
   await expect
     .poll(() => couch.settledNativeRequests("setup"))
     .toBeGreaterThan(0);
+  await holdToJoin(couch, "101", "202");
+  await expect(logoGrids(setup)).toHaveCount(2);
   await couch.input({ "101": ["confirm"], "202": ["confirm"] });
   await expect(
-    page.getByText("Controller joined", { exact: true }),
-  ).toHaveCount(2);
+    page.getByRole("heading", { name: "Choose a game", exact: true }),
+  ).toBeVisible();
   await page
-    .getByRole("button", { name: "Choose a game", exact: true })
+    .getByRole("button", { name: "View Custom Game details", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Custom setup" }),
   ).toBeVisible();
-  if (!options.useDefaultFleet)
-    await configureShortfallFleet(page, options.seed);
-  const startForEveryone = page.getByRole("button", {
-    name: "Start for everyone",
-    exact: true,
-  });
-  await expect(startForEveryone).toBeEnabled();
-  await startForEveryone.click();
-  const start = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Start for everyone", exact: true });
-  await expect(start).toBeDisabled();
   const openReplies = await couch.settledNativeRequests("open");
-  await couch.input({ "101": ["confirm"], "202": ["confirm"] });
-  await expect.poll(() => couch.seats.size).toBe(2);
-  // The fixture publishes seat actors before navigating them. The open reply
-  // follows both navigations and attachments; map size alone is not readiness.
+  await expect(startForEveryone(page)).toBeEnabled({ timeout: 30000 });
+  await startForEveryone(page).click();
+  // The fixture publishes seat actors before navigating them. The open reply follows both
+  // navigations and attachments; map size alone is not readiness.
   await expect
     .poll(() => couch.settledNativeRequests("open"))
     .toBe(openReplies + 1);
@@ -139,54 +274,37 @@ async function startCouch<Actor extends Page | Frame>(
   }
 }
 
-async function configureShortfallFleet(page: Page, seed?: number) {
-  // Couch specs play a ten-year game on a small grid of their own: one gas plant plus a larger
-  // coal plant, so that pausing a plant creates the future shortfall these specs assert. The
-  // grid it opens with is sized to local demand, so wait for it, then replace it.
-  const duration = page.getByRole("combobox", {
-    name: "Duration",
-    exact: true,
-  });
-  await duration.click();
-  await page.getByRole("option", { name: "10 years", exact: true }).click();
-  await expect(duration).toContainText("10 years");
-  if (seed !== undefined)
-    await page
-      .getByRole("textbox", { name: "Seed", exact: true })
-      .fill(String(seed));
-  // Start with a controlled two-plant fleet so pausing Coal creates a shortfall.
-  const starterPlants = page
-    .locator(".startingFacility")
-    .getByRole("button", { name: /^Remove / });
-  await expect(starterPlants.first()).toBeVisible({ timeout: 30000 });
-  for (
-    let remaining = await starterPlants.count();
-    remaining > 0;
-    remaining--
-  ) {
-    await starterPlants.first().click();
-    await expect(starterPlants).toHaveCount(remaining - 1);
-  }
-  const facilityType = page.getByRole("combobox", {
-    name: "Facility type",
-    exact: true,
-  });
-  const facilitySize = page.getByRole("combobox", {
-    name: "Facility size",
-    exact: true,
-  });
-  await facilityType.click();
-  await page
-    .getByRole("option", { name: "Natural Gas CC", exact: true })
-    .click();
-  await facilitySize.click();
-  await page.getByRole("option", { name: "250MW", exact: true }).click();
-  await page.getByRole("button", { name: "Add facility", exact: true }).click();
-  await facilityType.click();
-  await page.getByRole("option", { name: "Coal", exact: true }).click();
-  await facilitySize.click();
-  await page.getByRole("option", { name: "500MW", exact: true }).click();
-  await page.getByRole("button", { name: "Add facility", exact: true }).click();
+async function useShortfallFixture(page: Page, seed?: number) {
+  // Gameplay journeys need a controlled shortage when Coal pauses. Substitute this opening
+  // at the worker boundary, and run the production world, coordinator and seat renderers.
+  await page.addInitScript((fixtureSeed) => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args: []) {
+      if (message.kind === "create" && message.seats?.[0]?.id === "local-p1") {
+        const scenario = message.spec.customScenario;
+        message = {
+          ...message,
+          spec: {
+            ...message.spec,
+            customScenario: {
+              ...scenario,
+              seed: fixtureSeed ?? scenario.seed,
+              durationMonths: 120,
+              facilities: [
+                {
+                  name: "Natural Gas CC",
+                  fuel: "Natural Gas",
+                  peakW: 250000000,
+                },
+                { name: "Coal", fuel: "Coal", peakW: 500000000 },
+              ],
+            },
+          },
+        };
+      }
+      return post.call(this, message, ...args);
+    };
+  }, seed);
 }
 
 for (const nativeBindings of [false, true]) {
@@ -825,15 +943,10 @@ async function checkCouchPurchases(
   expect(Object.keys(complete.receipts)).toEqual(
     expect.arrayContaining(["local-p1", "local-p2"]),
   );
-  await page
-    .getByRole("button", { name: "Play with friends", exact: true })
-    .click();
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
   await page.getByRole("button", { name: /^Resume Local campaign/ }).click();
-  for (const name of ["P1 company", "P2 company"])
-    await expect(
-      page.getByRole("textbox", { name, exact: true }),
-    ).toBeDisabled();
+  await expect(localSetup(page).getByText("P1 Utility")).toBeVisible();
+  await expect(localSetup(page).getByText("P2 Utility")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Review saved game", exact: true }),
   ).toBeDisabled();
@@ -997,9 +1110,6 @@ async function verifyMonthlyBankruptcyResults(
     ? { "101": ["confirm"], "202": ["confirm"] }
     : { "101": ["confirm"] };
 
-  await page
-    .getByRole("button", { name: "Play with friends", exact: true })
-    .click();
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
   await page.getByRole("button", { name: /^Resume Local campaign/ }).click();
   const review = page.getByRole("button", {
@@ -1078,7 +1188,7 @@ async function verifyMonthlyBankruptcyResults(
   await couch.input({ [requester]: ["confirm"] });
   await expect.poll(() => couch.seats.size).toBe(0);
   await expect(
-    page.getByRole("heading", { name: "Local Co-op · Two players" }),
+    page.getByRole("heading", { name: "Local Co-op" }),
   ).toBeVisible();
   const finished = couch.checkpoint()!;
   expect(finished.outcomes).toMatchObject({
@@ -1993,13 +2103,10 @@ test("TV couch native promise failures return control to the main menu", async (
   await page.goto("/");
   const openSetup = async () => {
     await page
-      .getByRole("button", { name: "Play with friends", exact: true })
-      .click();
-    await page
       .getByRole("button", { name: "Local Co-op", exact: true })
       .click();
     const setup = page.getByRole("dialog", {
-      name: "Local Co-op · Two players",
+      name: "Local Co-op",
       exact: true,
     });
     await expect(setup).toBeVisible();
@@ -2011,14 +2118,14 @@ test("TV couch native promise failures return control to the main menu", async (
     await expect(setup.getByRole("alert")).toContainText(
       `Fixture ${operation} failure`,
     );
-    await setup.getByRole("button", { name: "Back", exact: true }).click();
+    await setup.press("Escape");
     await expect(
-      page.getByRole("button", { name: "Play with friends", exact: true }),
+      page.getByRole("button", { name: "Play online", exact: true }),
     ).toBeVisible();
   }
   const setup = await openSetup();
   couch.failNextNative("close");
-  await setup.getByRole("button", { name: "Back", exact: true }).click();
+  await setup.press("Escape");
   const failure = page.getByRole("dialog", {
     name: "TV session cleanup failed",
     exact: true,
@@ -2027,13 +2134,13 @@ test("TV couch native promise failures return control to the main menu", async (
   await expect(failure).toContainText("Fixture close failure");
   await expect(
     page.getByRole("heading", {
-      name: "Local Co-op · Two players",
+      name: "Local Co-op",
       exact: true,
     }),
   ).toHaveCount(0);
   await failure.getByRole("button", { name: "OK", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Play with friends", exact: true }),
+    page.getByRole("button", { name: "Play online", exact: true }),
   ).toBeVisible();
 });
 
@@ -2191,59 +2298,39 @@ for (const committed of [false, true]) {
     await page.goto("/");
     const setupReplies = await couch.settledNativeRequests("setup");
     await page
-      .getByRole("button", { name: "Play with friends", exact: true })
-      .click();
-    await page
       .getByRole("button", { name: "Local Co-op", exact: true })
       .click();
     const setup = page.getByRole("dialog", {
-      name: "Local Co-op · Two players",
+      name: "Local Co-op",
       exact: true,
     });
     await expect(setup).toBeVisible();
     await expect
       .poll(() => couch.settledNativeRequests("setup"))
-      .toBe(setupReplies + 1);
-    await couch.input({ "202": ["confirm"] });
-    await expect(
-      setup.getByText("Controller joined", { exact: true }),
-    ).toHaveCount(1);
+      .toBeGreaterThan(setupReplies);
+    await holdToJoin(couch, "202");
+    await expect(logoGrids(setup)).toHaveCount(1);
     const nativeBefore = couch.nativeBindings();
     expect(nativeBefore).toEqual({ "local-p1": "202" });
     const pending = couch.deferNextBind(committed);
-    await couch.input({ "101": ["confirm"] });
+    await holdToJoin(couch, "101");
     await pending.requested;
-    await expect
-      .soft(setup.getByText("Controller joined", { exact: true }))
-      .toHaveCount(1);
-    await expect
-      .soft(setup.getByRole("button", { name: "Choose a game", exact: true }))
-      .toBeDisabled();
-    await couch.input({ "101": ["confirm"] });
+    await expect.soft(logoGrids(setup)).toHaveCount(1);
+    await holdToJoin(couch, "101");
     expect(couch.bindAttempts()).toHaveLength(2);
     pending.settle("reject");
     await expect
       .soft(setup.getByRole("alert"))
       .toHaveText(
-        `Error: Fixture bind failure${committed ? ". Native routing changed but recovery did not finish. Press Confirm again." : ""}`,
+        `Error: Fixture bind failure${committed ? ". Native routing changed but recovery did not finish. Hold Confirm again." : ""}`,
       );
-    await expect
-      .soft(setup.getByText("Controller joined", { exact: true }))
-      .toHaveCount(1);
-    await expect
-      .soft(setup.getByRole("button", { name: "Choose a game", exact: true }))
-      .toBeDisabled();
+    await expect.soft(logoGrids(setup)).toHaveCount(1);
     expect(couch.nativeBindings()).toEqual(
       committed ? { ...nativeBefore, "local-p2": "101" } : nativeBefore,
     );
-    await couch.input({ "101": ["confirm"] });
+    await holdToJoin(couch, "101");
     await expect.poll(() => couch.bindAttempts().length).toBe(3);
-    await expect(
-      setup.getByText("Controller joined", { exact: true }),
-    ).toHaveCount(2);
-    await expect(
-      setup.getByRole("button", { name: "Choose a game", exact: true }),
-    ).toBeEnabled();
+    await expect(logoGrids(setup)).toHaveCount(2);
     expect(couch.nativeBindings()).toEqual({
       "local-p1": "202",
       "local-p2": "101",
@@ -2265,59 +2352,50 @@ for (const outcome of ["resolve", "reject"] as const) {
     const open = async () => {
       const replies = await couch.settledNativeRequests("setup");
       await page
-        .getByRole("button", { name: "Play with friends", exact: true })
-        .click();
-      await page
         .getByRole("button", { name: "Local Co-op", exact: true })
         .click();
       const setup = page.getByRole("dialog", {
-        name: "Local Co-op · Two players",
+        name: "Local Co-op",
         exact: true,
       });
       await expect(setup).toBeVisible();
       await expect
         .poll(() => couch.settledNativeRequests("setup"))
-        .toBe(replies + 1);
+        .toBeGreaterThan(replies);
       return setup;
     };
     const setup = await open();
     const pending = couch.deferNextBind(true);
-    await couch.input({ "101": ["confirm"] });
+    await holdToJoin(couch, "101");
     await pending.requested;
     // The explicit close finishes first; hold the unmount cleanup at its real
     // asynchronous transport boundary while the next setup accepts input.
     const closing = couch.deferNativeClose(2);
-    const closeReplies = await couch.settledNativeRequests("close");
-    await setup.getByRole("button", { name: "Back", exact: true }).click();
+    await setup.press("Escape");
     await closing.requested;
     const newer = await open();
     const fresh = couch.deferNextBind(true);
-    await couch.input({ "202": ["confirm"] });
+    await holdToJoin(couch, "202");
     await fresh.requested;
     expect(couch.nativeBindings()).toEqual({ "local-p1": "202" });
+    const closeReplies = await couch.settledNativeRequests("close");
     closing.settle();
     await expect
       .poll(() => couch.settledNativeRequests("close"))
-      .toBe(closeReplies + 2);
+      .toBe(closeReplies + 1);
     expect
       .soft(couch.nativeBindings(), "old close cannot revoke the fresh binding")
       .toEqual({ "local-p1": "202" });
     fresh.settle("resolve");
-    await expect(
-      newer.getByText("Controller joined", { exact: true }),
-    ).toHaveCount(1);
+    await expect(logoGrids(newer)).toHaveCount(1);
     pending.settle(outcome);
     // The native reply is released before this second real event/frame reaches the shell.
     await couch.input({});
     await expect(newer.getByRole("alert")).toHaveCount(0);
-    await expect(
-      newer.getByText("Controller joined", { exact: true }),
-    ).toHaveCount(1);
+    await expect(logoGrids(newer)).toHaveCount(1);
     expect(couch.nativeBindings()).toEqual({ "local-p1": "202" });
-    await couch.input({ "101": ["confirm"] });
-    await expect(
-      newer.getByText("Controller joined", { exact: true }),
-    ).toHaveCount(2);
+    await holdToJoin(couch, "101");
+    await expect(logoGrids(newer)).toHaveCount(2);
     expect(couch.nativeBindings()).toEqual({
       "local-p1": "202",
       "local-p2": "101",

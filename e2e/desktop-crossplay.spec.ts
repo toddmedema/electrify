@@ -14,9 +14,9 @@ test("the packaged offline renderer keeps online hosting unavailable", async () 
     desktop = await launchDesktop(profile);
     const { page } = desktop;
     await page
-      .getByRole("button", { name: "Play with friends", exact: true })
+      .getByRole("button", { name: "Play online", exact: true })
       .click();
-    const lobby = page.getByRole("dialog", { name: "Play with friends" });
+    const lobby = page.getByRole("dialog", { name: "Play online" });
     await expect(
       lobby.getByRole("button", { name: "Host a game" }),
     ).toBeDisabled();

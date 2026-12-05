@@ -67,7 +67,7 @@ test("an enabled back control wins when every other action is disabled", () => {
     <Dialog open aria-labelledby="lobby-title">
       <DialogTitle id="lobby-title">
         <IconButton aria-label="Back">Back</IconButton>
-        Play with friends
+        Play online
       </DialogTitle>
       <DialogActions>
         <Button disabled variant="contained">

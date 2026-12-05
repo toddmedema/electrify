@@ -332,7 +332,7 @@ class SteamInput {
       if (!state) {
         state = { armed: false, held: new Map(), glyphKey: "" };
         this.controllers.set(controller, state);
-        snapshot.set(String(controller), state.glyphKey);
+        snapshot.set(String(controller), { glyphKey: "", confirmHeld: false });
         if (deviceSet) api.activate(input, controller, deviceSet);
         deviceFrames.push({
           id: String(controller),
@@ -347,6 +347,7 @@ class SteamInput {
       api.activate(input, controller, deviceSet);
       let active = false;
       let held = false;
+      let confirmHeld = false;
       for (const action of ACTION_SETS[context]) {
         const handle = this.handle(
           this.handles,
@@ -358,6 +359,8 @@ class SteamInput {
         active ||= data.bActive;
         const pressed = data.bActive && data.bState;
         held ||= pressed;
+        if (action === "confirm")
+          confirmHeld = pressed && this.enabled && state.armed;
         const repeatAt = state.held.get(action);
         if (
           pressed &&
@@ -386,11 +389,15 @@ class SteamInput {
         }
         state.glyphAt = now + 1000;
       }
-      snapshot.set(String(controller), state.glyphKey);
+      snapshot.set(String(controller), {
+        glyphKey: state.glyphKey,
+        confirmHeld,
+      });
       deviceFrames.push({
         id: String(controller),
         connected: true,
         actions: [...deviceActions],
+        ...(confirmHeld ? { confirmHeld } : {}),
         glyphs: state.glyphs ?? {},
       });
     }
@@ -407,7 +414,13 @@ class SteamInput {
       if (
         deviceFrames.some((frame) => frame.actions.length) ||
         snapshot.size !== this.deviceSnapshots.size ||
-        [...snapshot].some(([id, key]) => this.deviceSnapshots.get(id) !== key)
+        [...snapshot].some(([id, frame]) => {
+          const previous = this.deviceSnapshots.get(id);
+          return (
+            previous?.glyphKey !== frame.glyphKey ||
+            previous?.confirmHeld !== frame.confirmHeld
+          );
+        })
       )
         this.devicePublisher(deviceFrames);
       this.deviceSnapshots = snapshot;

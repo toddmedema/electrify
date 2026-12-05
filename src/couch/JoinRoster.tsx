@@ -1,0 +1,139 @@
+import { Button, Typography } from "@mui/material";
+import type { DesktopInputFrame } from "../Desktop";
+import type { Seat } from "../multiplayer/Types";
+import ControllerGlyph from "../desktop/ControllerGlyph";
+import FlowBar from "../components/base/FlowBar";
+import UtilityLogoIcon from "../components/base/UtilityLogoIcon";
+import { UTILITY_LOGOS, type UtilityLogoId } from "../data/UtilityLogos";
+import { CouchPlayerText } from "./PlayerColor";
+
+export const JOIN_HOLD_MS = 1000;
+export const ROSTER_ADVANCE_MS = 800;
+export const LOGO_COLUMNS = 3;
+
+export function JoinRoster({
+  seats,
+  joined,
+  joining,
+  devices,
+  cursors,
+  advancing,
+  onPick,
+}: {
+  seats: Seat[];
+  joined: Record<string, string>;
+  joining: Readonly<Record<string, string>>;
+  devices: (DesktopInputFrame & { id: string })[];
+  cursors: Readonly<Record<string, number>>;
+  advancing: boolean;
+  onPick: (seatId: string, logo?: UtilityLogoId) => void;
+}) {
+  const unassigned = devices.filter(
+    (device) =>
+      device.connected &&
+      !Object.values(joined).includes(device.id) &&
+      !Object.values(joining).includes(device.id),
+  );
+  let unassignedIndex = 0;
+  return (
+    <>
+      <div className="couchRoster couchJoinRoster">
+        {seats.map((seat, index) => {
+          const binding = joined[seat.id];
+          const pending = joining[seat.id];
+          const device =
+            binding || pending
+              ? devices.find(({ id }) => id === (pending ?? binding))
+              : unassigned[unassignedIndex++];
+          const connected = binding && device?.connected;
+          return (
+            <section
+              className="couchJoinSeat"
+              key={seat.id}
+              aria-label={`Player ${index + 1}`}
+            >
+              <Typography component="h3" variant="body1">
+                <CouchPlayerText seatId={seat.id}>P{index + 1}</CouchPlayerText>
+              </Typography>
+              {pending ? (
+                <div
+                  role="progressbar"
+                  aria-label="Joining"
+                  className="couchJoinProgress"
+                  style={{ animationDuration: `${JOIN_HOLD_MS}ms` }}
+                >
+                  <svg viewBox="0 0 40 40" aria-hidden="true">
+                    <circle cx="20" cy="20" r="17" />
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="17"
+                      pathLength="100"
+                      className="couchJoinProgressFill"
+                    />
+                  </svg>
+                </div>
+              ) : connected ? (
+                <>
+                  <Typography variant="body2" className="couchLogoPrompt">
+                    {seat.utilityLogo ? "Logo selected" : "Choose a logo"}
+                  </Typography>
+                  <div
+                    className="couchLogoGrid"
+                    role="group"
+                    aria-label={`P${index + 1} logo`}
+                  >
+                    {UTILITY_LOGOS.map(({ id, name }, logoIndex) => {
+                      const selected = seat.utilityLogo === id;
+                      return (
+                        <Button
+                          key={id}
+                          variant={selected ? "contained" : "outlined"}
+                          aria-label={name}
+                          aria-pressed={selected}
+                          disabled={seats.some(
+                            (other) =>
+                              other.id !== seat.id && other.utilityLogo === id,
+                          )}
+                          data-couch-cursor={
+                            !seat.utilityLogo &&
+                            (cursors[seat.id] ?? index) === logoIndex
+                              ? "true"
+                              : undefined
+                          }
+                          onClick={() =>
+                            onPick(seat.id, selected ? undefined : id)
+                          }
+                        >
+                          <UtilityLogoIcon logo={id} />
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <Typography className="couchJoinHint">
+                  Hold{" "}
+                  <ControllerGlyph
+                    glyph={device?.glyphs.confirm ?? { label: "Confirm" }}
+                  />{" "}
+                  to join
+                </Typography>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {advancing && (
+        <div
+          role="progressbar"
+          aria-label="Opening game selection"
+          className="couchRosterAdvance"
+          style={{ animationDuration: `${ROSTER_ADVANCE_MS}ms` }}
+        >
+          <FlowBar fraction={1} />
+        </div>
+      )}
+    </>
+  );
+}

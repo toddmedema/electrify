@@ -561,3 +561,29 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     }
   }
 }
+
+.customSetupColumns.couchCustomSetup {
+  display: block;
+  max-width: 40rem;
+  margin-inline: auto;
+  [hidden] {
+    display: none;
+  }
+}
+.couchLocationTrigger {
+  min-height: 44px;
+}
+.couchLocationHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.couchLocationList {
+  display: grid;
+  gap: 4px;
+  .MuiButton-root {
+    min-height: 44px;
+    justify-content: space-between;
+    text-align: start;
+  }
+}

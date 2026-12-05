@@ -371,7 +371,11 @@ class CouchViews {
       return selected.frame;
     }
     const owner = this.bindings.get(this.shellOwner());
-    const frame = devices.find((device) => device.id === owner);
+    const frame =
+      devices.find((device) => device.id === owner && device.connected) ??
+      (this.setup && this.confirmOnly
+        ? devices.find((device) => device.connected && device.actions.length)
+        : devices.find((device) => device.id === owner));
     if (!frame) return;
     return this.setup && this.confirmOnly
       ? {

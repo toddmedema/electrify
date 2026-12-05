@@ -30,9 +30,9 @@ const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // peak keeps the shared-clock settles and fast UI deadlines that follow reliable.
 const BOOT_STAGGER_MS = 500;
 const lobby = (page: Page) =>
-  page.getByRole("dialog", { name: "Play with friends", exact: true });
+  page.getByRole("dialog", { name: "Play online", exact: true });
 const entry = (page: Page) =>
-  page.getByRole("button", { name: "Play with friends", exact: true });
+  page.getByRole("button", { name: "Play online", exact: true });
 const grid = (page: Page) => page.locator("#mapPane");
 
 type MultiplayerWindow = Window & {
@@ -454,7 +454,7 @@ async function selectSpeed(page: Page, label: string) {
   await clock(page).getByRole("button", { name: label, exact: true }).click();
 }
 
-test("desktop menu keyboard journey includes Play with friends in both directions", async ({
+test("desktop menu keyboard journey includes Play online in both directions", async ({
   newIsolatedContext,
 }) => {
   const campaign = new V2Campaign(newIsolatedContext);

@@ -44,7 +44,6 @@ export default function Lobby({
   onCopyCode,
   onClose,
   onLeave,
-  onLocalPlay,
   initialInviteCode,
   steamInvite,
 }: {
@@ -60,7 +59,6 @@ export default function Lobby({
   onCopyCode: () => void;
   onClose: () => void;
   onLeave: () => void;
-  onLocalPlay?: () => void;
   initialInviteCode?: string;
   steamInvite?: string;
 }) {
@@ -189,9 +187,6 @@ export default function Lobby({
         </DialogContent>
         <DialogActions disableSpacing sx={{ flexWrap: "wrap", gap: 1 }}>
           <Button onClick={dismissEntry}>Back</Button>
-          {onLocalPlay && !initialInviteCode && (
-            <Button onClick={onLocalPlay}>Local Co-op</Button>
-          )}
           <Button
             variant="contained"
             autoFocus
@@ -257,7 +252,7 @@ export default function Lobby({
           id="multiplayer-lobby-title"
           sx={{ overflowWrap: "anywhere", minWidth: 0 }}
         >
-          {pendingCampaign ? "Pick your company" : "Play with friends"}
+          {pendingCampaign ? "Pick your company" : "Play online"}
         </Typography>
       </DialogTitle>
       <DialogContent>
@@ -459,17 +454,6 @@ export default function Lobby({
           )}
         </Stack>
       </DialogContent>
-      {mode === "entry" && !initialInviteCode && onLocalPlay && (
-        <DialogActions>
-          <Button
-            size="large"
-            disabled={busy || authorizing}
-            onClick={onLocalPlay}
-          >
-            Local Co-op
-          </Button>
-        </DialogActions>
-      )}
       {mode !== "entry" && (
         <DialogActions>
           {mode === "campaign" && host && (

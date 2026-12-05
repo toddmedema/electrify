@@ -152,7 +152,7 @@ describe("returning from Mods", () => {
         <div aria-hidden={inactiveTrigger || undefined}>
           <button data-mods-trigger>Mods shortcut</button>
         </div>
-        <button>Play with friends</button>
+        <button>Play online</button>
         <input aria-label="Invite code" />
       </>,
     );
@@ -163,7 +163,7 @@ describe("returning from Mods", () => {
         name: "Mods shortcut",
         hidden: true,
       }),
-      next: screen.getByRole("button", { name: "Play with friends" }),
+      next: screen.getByRole("button", { name: "Play online" }),
       code: screen.getByRole("textbox", { name: "Invite code" }),
     };
   }
