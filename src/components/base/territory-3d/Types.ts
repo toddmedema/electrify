@@ -1,5 +1,4 @@
 import type { TerrainType } from "../../../Types";
-import type { TerrainWeather } from "../../../helpers/TerritoryDisasters";
 import type { MapWeather } from "./MapWeather";
 
 export type Vec3 = readonly [number, number, number];
@@ -24,6 +23,7 @@ export interface ModelPart {
     | "river-water"
     | "hill"
     | "mountain"
+    | "forest-canopy"
     | "map-border"
     | "map-border-glow";
   /** Tile-width offsets at empty and full storage, respectively. */
@@ -62,7 +62,7 @@ export interface HillSite {
 }
 export interface TerrainModelOptions {
   hillSite?: HillSite;
-  weather?: TerrainWeather;
+  weather?: "scorched";
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;
   /** Stable tile artwork choice for terrain with art variants. */
@@ -144,10 +144,11 @@ export interface MapFrame {
   /** Fraction of the player grid's demand served by the current tick. */
   cityService: number;
   weather?: MapWeather;
-  /** At slower speeds, distribute a simulated lighting step across the next tick interval. */
+  /** Blend weather and lighting over a bounded window while the game clock runs. */
   lightingTransitionMs?: number;
   visible: boolean;
   motionAllowed: boolean;
+  prefersReducedMotion?: boolean;
   playbackRate: number;
 }
 export interface RendererDiagnostics {

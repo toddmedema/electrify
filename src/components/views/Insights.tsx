@@ -19,11 +19,6 @@ import {
   MenuItem,
   Select,
   SelectChangeEvent,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   TextField,
   Toolbar,
   Tooltip,
@@ -49,6 +44,7 @@ import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/Magnifyi
 import { MagnifyingGlassMinusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import {
   DerivedHistoryKeysType,
+  EvidenceRequestType,
   FuelNameType,
   GameType,
   MonthlyHistoryType,
@@ -57,15 +53,13 @@ import {
   UnitSystemType,
 } from "../../Types";
 import { PRICED_FUELS } from "../../Constants";
+import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import {
   deriveExpandedSummary,
-  EMPTY_HISTORY,
   getDateFromMinute,
   MINUTES_PER_MONTH,
-  reduceHistories,
 } from "../../helpers/DateTime";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
-import { facilityLifetime } from "../../helpers/Financials";
 import {
   formatForecastNumber,
   formatForecastPercent,
@@ -73,7 +67,6 @@ import {
   formatForecastWattHours,
   formatCustomerCount,
   formatPercent,
-  formatWattHours,
 } from "../../helpers/Format";
 import {
   getStorageJson,
@@ -131,7 +124,6 @@ import {
 } from "../../helpers/Units";
 import { UnitsContext } from "../base/UnitsContext";
 import {
-  HISTORY_METRIC_KEYS,
   HistoryMetricKeyType,
   historyMetrics,
 } from "../../helpers/HistoryMetrics";
@@ -160,6 +152,7 @@ import ChartSupplyDemandRanges, {
 } from "../base/ChartSupplyDemandRanges";
 import ChartMonthlySpareCapacity from "../base/ChartMonthlySpareCapacity";
 import { ToolScrollMemory } from "../base/GameToolMemory";
+import InsightsFinances from "./InsightsFinances";
 
 // Matched by target rather than step number, which shifts whenever a tutorial step is edited.
 
@@ -229,7 +222,7 @@ export const INSIGHT_LAYERS: readonly InsightLayerDefinition[] = [
   { id: "water", label: "Water", group: "Environment", availability: "hydro" },
 ] as const;
 
-/** Layers that are a table of figures, not a plot: no expand control and no help button. */
+/** Ledger and other table-led layers own their controls inside the layer. */
 const TABLE_LAYERS = ["financeDetails"] as const;
 export type ChartLayerId = Exclude<
   InsightLayerId,
@@ -303,7 +296,7 @@ export const INSIGHT_PRESETS: Record<
   },
   profitability: {
     label: "Profitability",
-    layers: ["profit", "cash", "fuelPrices"],
+    layers: ["financeDetails", "profit", "cash", "fuelPrices"],
   },
   growth: {
     label: "Growth & pricing",
@@ -630,6 +623,8 @@ export function withRequiredLayers(
   scenarioId: number,
 ): InsightLayerId[] {
   const next = [...layers];
+  if (scenarioId === 4 && !next.includes("financeDetails"))
+    next.unshift("financeDetails");
   for (const id of requiredTutorialLayers(scenarioId)) {
     if (!next.includes(id)) {
       next.push(id);
@@ -847,6 +842,7 @@ export default class Insights extends React.Component<Props, State> {
   public componentWillUnmount() {
     this.paneObserver?.disconnect();
     this.unsubscribeProjection?.();
+    this.cancelPendingLayerEvidence();
   }
 
   public componentDidMount() {
@@ -923,10 +919,24 @@ export default class Insights extends React.Component<Props, State> {
     );
   }
 
-  private selectedEventRequest?: import("../../Types").EvidenceRequestType;
+  private selectedEventRequest?: EvidenceRequestType;
+  private pendingLayerEvidence?: {
+    request: EvidenceRequestType;
+    frame: number;
+  };
+
+  private cancelPendingLayerEvidence() {
+    if (!this.pendingLayerEvidence) return;
+    cancelAnimationFrame(this.pendingLayerEvidence.frame);
+    this.pendingLayerEvidence = undefined;
+  }
 
   private resolveEvidence() {
     const request = this.props.evidenceRequest;
+    if (this.pendingLayerEvidence) {
+      if (this.pendingLayerEvidence.request === request) return;
+      this.cancelPendingLayerEvidence();
+    }
     if (!request || this.props.facilityDragActive) return;
     const target = request.target;
     if (
@@ -983,10 +993,23 @@ export default class Insights extends React.Component<Props, State> {
       this.setState({ temporaryLayer: layer });
       return;
     }
-    this.props.onEvidenceReady?.(
-      request,
-      document.querySelector<HTMLElement>(`[data-layer="${layer}"]`),
-    );
+    // The plots above the target can finish sizing after this commit and move
+    // the evidence below the viewport. Focus once their initial layout is ready.
+    const frame = requestAnimationFrame(() => {
+      this.pendingLayerEvidence = undefined;
+      if (
+        this.props.facilityDragActive ||
+        this.props.evidenceRequest !== request
+      )
+        return;
+      this.props.onEvidenceReady?.(
+        request,
+        this.paneRef.current?.querySelector<HTMLElement>(
+          `[data-layer="${layer}"]`,
+        ) ?? null,
+      );
+    });
+    this.pendingLayerEvidence = { request, frame };
   }
 
   private setLayers(
@@ -1351,119 +1374,6 @@ export default class Insights extends React.Component<Props, State> {
     );
   }
 
-  private renderFinanceDetails(projection: ProjectionView) {
-    const { game, selectedFacilityId } = this.props;
-    const summaryMonths = [
-      ...[...projection.financePast].reverse(),
-      ...projection.financeProjected,
-    ];
-    const summary = deriveExpandedSummary(
-      summaryMonths.reduce(reduceHistories, { ...EMPTY_HISTORY }),
-    );
-    const currency = currencyForLocation(game.location, game.startingYear);
-    const { formatMoneyConcise, formatForecastMoney } =
-      currencyFormatters(currency);
-    const metrics = historyMetrics(this.context as UnitSystemType, currency);
-    const selected = game.facilities.find(
-      (facility) => facility.id === selectedFacilityId,
-    );
-    const lifetime = selected && facilityLifetime(selected);
-    const forecastMonth = projection.financeProjected[0];
-    const currentForecast =
-      forecastMonth?.year === game.date.year &&
-      forecastMonth.month === game.date.monthNumber
-        ? forecastMonth
-        : undefined;
-    return (
-      <>
-        {game.scenarioId === 4 && !game.customScenario && (
-          <Table
-            size="small"
-            aria-label="Monthly profit comparison"
-            className="insightsSummaryTable"
-          >
-            <TableHead>
-              <TableRow>
-                <TableCell scope="col">Month</TableCell>
-                <TableCell scope="col" align="right">
-                  Revenue
-                </TableCell>
-                <TableCell scope="col" align="right">
-                  Expenses
-                </TableCell>
-                <TableCell scope="col" align="right">
-                  Profit
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {[
-                {
-                  label: "Current forecast",
-                  month: currentForecast,
-                  format: formatForecastMoney,
-                },
-                {
-                  label: "Last closed",
-                  month: game.monthlyHistory[0],
-                  format: formatMoneyConcise,
-                },
-              ].map(({ label, month, format }) => {
-                const result = month && deriveExpandedSummary(month);
-                return (
-                  <TableRow key={label}>
-                    <TableCell component="th" scope="row">
-                      {label}
-                    </TableCell>
-                    {(["revenue", "expenses", "profit"] as const).map(
-                      (metric) => (
-                        <TableCell key={metric} align="right">
-                          {result ? format(result[metric]) : "—"}
-                        </TableCell>
-                      ),
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-        {selected && lifetime && (
-          <div className="selectedFacilitySummary">
-            <strong>{selected.name}</strong>: {formatWattHours(lifetime.wh)}{" "}
-            delivered · {formatMoneyConcise(lifetime.profit)} profit
-          </div>
-        )}
-        <Table size="small" className="insightsSummaryTable">
-          <TableBody>
-            {HISTORY_METRIC_KEYS.filter(
-              (key) => key !== "demandWh" && key !== "customers",
-            ).map((key) => {
-              const metadata = metrics[key];
-              const value =
-                key === "interestRate"
-                  ? currentTick(game)!.interestRate
-                  : (summary[key] ?? 0);
-              return (
-                <TableRow key={key}>
-                  <TableCell sx={{ pl: 2 + (metadata.nesting || 0) * 2 }}>
-                    {key === "interestRate"
-                      ? "Current interest rate"
-                      : metadata.label}
-                  </TableCell>
-                  <TableCell align="right">
-                    {(metadata.formatTable || metadata.format)(value)}
-                    {metadata.suffix ? " " + metadata.suffix : ""}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </>
-    );
-  }
-
   // Counts only simulated hours inside the displayed range: recorded months are averages, and a
   // range wholly in the past has no forecast to report.
   private rangeShortfall(
@@ -1496,6 +1406,28 @@ export default class Insights extends React.Component<Props, State> {
         : undefined;
     this.shortfallCache = { projection, range, shortfall };
     return shortfall;
+  }
+
+  private augustHeatWavePeakShortfall(projection: ProjectionView) {
+    const heatWave = this.props.upcomingEvents?.find(
+      ({ key }) => key === FORECASTING_HEAT_WAVE_KEY,
+    );
+    const start = heatWave?.startsMinute;
+    const end = heatWave?.endsMinute;
+    const [left, right] = projection.domain.x;
+    if (
+      start === undefined ||
+      end === undefined ||
+      start >= right ||
+      end <= left
+    )
+      return undefined;
+    const hours = timelineWithin(projection.forecast, [start, end]).filter(
+      ({ minute }) => minute >= start && minute < end,
+    );
+    return hours.length
+      ? Math.max(0, ...hours.map(({ demandW, supplyW }) => demandW - supplyW))
+      : undefined;
   }
 
   private setViewport(
@@ -1758,6 +1690,8 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "supplyDemand": {
+          const augustPeakShortfallW =
+            this.augustHeatWavePeakShortfall(projection);
           // Beyond two years the chart aggregates to monthly ranges, whose shortfall markers
           // are derived from those ranges rather than from the hourly blackout spans. The
           // legend follows the markers that reach into the viewport, not the hourly shortfall
@@ -1773,6 +1707,7 @@ export default class Insights extends React.Component<Props, State> {
               )
             : [];
           const unmetDemandMarked =
+            (augustPeakShortfallW !== undefined && !!projection.shortfall) ||
             shortfallsWithin(
               monthlyShortfalls(monthlyRanges),
               projection.domain.x,
@@ -1798,6 +1733,27 @@ export default class Insights extends React.Component<Props, State> {
                     : []),
                 ]}
               />
+              {augustPeakShortfallW !== undefined && (
+                <Typography
+                  variant="body2"
+                  role="note"
+                  aria-label="August heat wave forecast"
+                  sx={{
+                    mx: 1.5,
+                    my: 1,
+                    color:
+                      augustPeakShortfallW > 0
+                        ? "var(--delta-bad)"
+                        : "text.secondary",
+                  }}
+                >
+                  <strong>Full August forecast</strong>
+                  {" · "}
+                  {augustPeakShortfallW > 0
+                    ? `About ${formatForecastWatts(augustPeakShortfallW)} short at peak`
+                    : "Enough supply for the heat wave"}
+                </Typography>
+              )}
               {rangedSupplyDemand ? (
                 <ChartSupplyDemandRanges
                   height={160}
@@ -2027,7 +1983,14 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "financeDetails":
-          body = this.renderFinanceDetails(projection);
+          body = (
+            <InsightsFinances
+              key={game.scenarioId === 4 ? game.tutorialStep : undefined}
+              game={game}
+              projected={projection.financeProjected}
+              selectedFacilityId={this.props.selectedFacilityId}
+            />
+          );
           break;
         default:
           body = null;

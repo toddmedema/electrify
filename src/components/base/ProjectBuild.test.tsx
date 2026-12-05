@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { configureStore, createAction } from "@reduxjs/toolkit";
 import { Provider, useSelector } from "react-redux";
@@ -12,9 +13,15 @@ import ProjectBuild from "./ProjectBuild";
 import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
 import { currentTick } from "../../helpers/GameSelectors";
-import { formatWatts } from "../../helpers/Format";
+import {
+  formatMoneyConcise,
+  formatPurchasePrice,
+  formatWatts,
+} from "../../helpers/Format";
 import {
   projectCatalogue,
+  projectReview,
+  projectSiteQuote,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
 import {
@@ -142,14 +149,47 @@ function runtime(submit: (command: Command) => Promise<void>) {
 }
 
 it("explores two sites with the selected size and spends with one cash action after selecting a site", async () => {
-  const { store, choose, close, game } = show();
+  const { store, choose, close, game, onSelection } = show();
   const cash = currentTick(game)!.cash;
   expect(screen.getByRole("heading", { name: "Build" })).toBeVisible();
   choose();
   fireEvent.click(screen.getByRole("button", { name: "Adjacent site" }));
   expect(screen.getByText("Total project cost")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
+
+  const compareSite = (site: TerritoryTileId) => {
+    const [selection] = onSelection.mock.lastCall!;
+    const quote = projectSiteQuote(game, selection, site);
+    if (!quote.facility) throw new Error("Expected an available project site");
+    const cashReview = projectReview(game, quote, false);
+    const loanReview = projectReview(game, quote, true);
+    const table = screen.getByRole("table", {
+      name: "Cash and loan comparison",
+    });
+    const cells = (name: RegExp) =>
+      within(within(table).getByRole("row", { name })).getAllByRole("cell");
+    expect(cells(/^Due now/)[0]).toHaveTextContent(
+      formatPurchasePrice(cashReview.required),
+    );
+    expect(cells(/^Due now/)[1]).toHaveTextContent(
+      formatPurchasePrice(loanReview.required),
+    );
+    expect(cells(/^Cash left/)[1]).toHaveTextContent(
+      formatMoneyConcise(loanReview.remaining),
+    );
+    expect(cells(/^Monthly payment/)[1]).toHaveTextContent(
+      formatMoneyConcise(loanReview.terms.monthlyPayment),
+    );
+    expect(cells(/^Quoted total/)[1]).toHaveTextContent(
+      formatPurchasePrice(
+        loanReview.required +
+          loanReview.loanMonths * loanReview.terms.monthlyPayment,
+      ),
+    );
+  };
+  compareSite("green-uplands:site-1");
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+  compareSite("champlain:site-13");
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
@@ -245,7 +285,7 @@ it("shows a construction cash shortfall for storage", () => {
   act(() => {
     store.dispatch(replace(newer));
   });
-  expect(screen.getByText(/more cash needed/)).toBeVisible();
+  expect(screen.getAllByText(/more cash needed/)).toHaveLength(2);
   expect(projectCatalogue(newer, 20e6, false)).not.toHaveLength(0);
 });
 
@@ -348,7 +388,7 @@ it("chooses the exact storage technology limit without requiring affordable cash
       name: `Battery · ${formatWatts(limit / 4)}`,
     }),
   ).toBeVisible();
-  expect(screen.getByText(/more cash needed/)).toBeVisible();
+  expect(screen.getAllByText(/more cash needed/)).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Cash" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Loan" })).toBeDisabled();
   expect(currentTick(store.getState().game)!.cash).toBe(0);

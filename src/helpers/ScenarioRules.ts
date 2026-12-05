@@ -192,17 +192,23 @@ export function officialScenarioRules(
           ],
         }
       : {}),
-    source: {
-      ...catalog.presentation[event.id]?.source,
-      scenarioId: scenario.id,
-      arcId: catalog.arcId,
-      phaseId: event.id,
-      ...(catalog.presentation[event.id]?.previewTitle
-        ? { previewTitle: catalog.presentation[event.id].previewTitle }
-        : {}),
-    },
+    ...(scenario.tutorialSteps
+      ? {}
+      : {
+          source: {
+            ...catalog.presentation[event.id]?.source,
+            scenarioId: scenario.id,
+            arcId: catalog.arcId,
+            phaseId: event.id,
+            ...(catalog.presentation[event.id]?.previewTitle
+              ? { previewTitle: catalog.presentation[event.id].previewTitle }
+              : {}),
+          },
+        }),
   }));
-  rules.officialArcs = [{ scenarioId: scenario.id, includeChoices: true }];
+  rules.officialArcs = scenario.tutorialSteps
+    ? []
+    : [{ scenarioId: scenario.id, includeChoices: true }];
   rules.arcChoices = compileOfficialArcChoices(
     {
       namespace: rules.namespace,
@@ -536,7 +542,9 @@ export function compileScenarioRules(
       ? !ID_PATTERN.test(namespace.id)
       : namespace.kind !== "official" ||
         !Number.isInteger(namespace.scenarioId) ||
-        namespace.scenarioId < 100 ||
+        (namespace.scenarioId < 100 &&
+          officialScenarioRuleDefinition(namespace.scenarioId)?.arcId !==
+            namespace.arcId) ||
         namespace.scenarioId > 998 ||
         !ID_PATTERN.test(namespace.arcId)) ||
     !Array.isArray(params.startingAssetIds) ||

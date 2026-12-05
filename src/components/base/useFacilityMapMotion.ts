@@ -20,8 +20,14 @@ export default function useFacilityMapMotion(
   const [allowed, setAllowed] = React.useState(
     () => !document.hidden && !reduced.matches,
   );
+  const [prefersReducedMotion, setPrefersReducedMotion] = React.useState(
+    () => reduced.matches,
+  );
   React.useEffect(() => {
-    const refresh = () => setAllowed(!document.hidden && !reduced.matches);
+    const refresh = () => {
+      setAllowed(!document.hidden && !reduced.matches);
+      setPrefersReducedMotion(reduced.matches);
+    };
     reduced.addEventListener("change", refresh);
     document.addEventListener("visibilitychange", refresh);
     refresh();
@@ -33,9 +39,10 @@ export default function useFacilityMapMotion(
   return React.useMemo(
     () => ({
       allowed: allowed && !covered,
+      prefersReducedMotion,
       rate: FACILITY_MAP_PLAYBACK_RATE[speed],
     }),
-    [allowed, covered, speed],
+    [allowed, covered, prefersReducedMotion, speed],
   );
 }
 

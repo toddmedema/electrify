@@ -1006,17 +1006,23 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
 
 it("shifts weather with the ground when the camera pans", () => {
   const map = show();
+  const initialTransform = map.stage.style.transform;
   const anchored = () => {
     const match = map.stage.style.transform.match(
       /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/,
     );
     expect(match).not.toBeNull();
-    expect(map.viewport.style.getPropertyValue("--map-weather-pan-x")).toBe(
-      `${match![1]}px`,
+    const style = map.viewport.style;
+    const scale = Number(style.getPropertyValue("--map-weather-scale"));
+    const offsetX = parseFloat(
+      style.getPropertyValue("--map-weather-offset-x"),
     );
-    expect(map.viewport.style.getPropertyValue("--map-weather-pan-y")).toBe(
-      `${match![2]}px`,
+    const offsetY = parseFloat(
+      style.getPropertyValue("--map-weather-offset-y"),
     );
+    expect(scale).toBeCloseTo(Number(map.viewport.dataset.cameraScale), 8);
+    expect(offsetX * scale).toBeCloseTo(Number(match![1]), 5);
+    expect(offsetY * scale).toBeCloseTo(Number(match![2]), 5);
   };
   anchored();
   fireEvent.pointerDown(map.viewport, {
@@ -1034,7 +1040,7 @@ it("shifts weather with the ground when the camera pans", () => {
     clientY: 30,
     pointerId: 1,
   });
-  expect(map.stage.style.transform).not.toBe("");
+  expect(map.stage.style.transform).not.toBe(initialTransform);
   anchored();
 });
 
