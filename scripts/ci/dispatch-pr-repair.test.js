@@ -479,7 +479,7 @@ test("an already validated bundle goes to the trusted writer without a second sa
   assert.equal(posts.length, 1);
 });
 
-test("a stale bundle is never delivered against a new base", async () => {
+test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {
   const { dispatch, posts, sessions, deliveries } = fixture({
     checkpoint: { status: "validated", commit: "c".repeat(40) },
     bundle: Buffer.from("bundle bytes"),
@@ -490,8 +490,18 @@ test("a stale bundle is never delivered against a new base", async () => {
     status: "idle",
     metadata: posts[0].body.metadata,
   });
-  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  const base = "d".repeat(40);
+  await dispatch({ records: [{ ...record, base }] });
   assert.deepEqual(deliveries, []);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.base, base);
+  assert.equal(JSON.parse(posts[1].body.input).headAttempt, 2);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.equal(
+    posts.length,
+    2,
+    "a repeat wake must not create another session",
+  );
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
