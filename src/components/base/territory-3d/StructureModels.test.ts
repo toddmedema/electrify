@@ -1,5 +1,7 @@
 import { PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
+import { surfaceHeight } from "./SurfaceHeight";
+import { getTerrainModel } from "./TerrainModels";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -531,6 +533,42 @@ it.each(["small", "large"] as const)(
   },
 );
 
+it("keeps an off-center ridge turbine vertical and planted through commissioning", () => {
+  const terrain = getTerrainModel("mountain", { variant: 1 });
+  const finished = getStructureModel("wind", [], "medium", undefined, terrain);
+  const commissioning = getStructureModel("wind", [], "medium", 3, terrain);
+  const rotor = finished.parts.find((part) => part.motion === "rotor")!;
+  const [hubX, , hubZ] = rotor.position!;
+  for (const model of [commissioning, finished]) {
+    const mesh = model.parts[0].mesh;
+    const mastBottom = coloredVertices(mesh, [1, 1, 1], -1);
+    const mastY = Math.min(...mastBottom.map(([, y]) => y));
+    const footing = mastBottom.find(([, y]) => y === mastY)!;
+    const [x, , z] = footing;
+    expect(Math.hypot(x, z)).toBeGreaterThan(0.05);
+    expect(x).toBeCloseTo(hubX, 6);
+    expect(z).toBeCloseTo(hubZ - 0.045, 6);
+    expect(mastY).toBeGreaterThan(surfaceHeight(terrain, x, z));
+    const surfaces = verticalSurfaces(mesh, x, z);
+    expect(surfaces.some(({ y }) => y < surfaceHeight(terrain, x, z))).toBe(
+      true,
+    );
+    expect(
+      surfaces.some(
+        ({ y, normalY }) => Math.abs(y - mastY) < 0.000001 && normalY > 0.99,
+      ),
+    ).toBe(true);
+    expect(model.terminals).toEqual(finished.terminals);
+    for (const [px, py, pz] of model.terminals) {
+      const terrainY = surfaceHeight(terrain, px, pz);
+      expect(terrainY).toBeLessThan(py);
+      expect(
+        Math.min(...verticalSurfaces(mesh, px, pz).map(({ y }) => y)),
+      ).toBeLessThan(terrainY);
+    }
+  }
+});
+
 it("shares the same blade and hub geometry between land and offshore wind", () => {
   const rotor = (kind: "wind" | "offshore-wind") =>
     getStructureModel(kind).parts.find((p) => p.motion === "rotor")!;
@@ -631,6 +669,101 @@ it("builds three identical equally spaced tilted blue solar rows on grounded sup
     ).toBe(true);
   }
 });
+
+it.each(["hills", "mountain"] as const)(
+  "joins solar modules into terrain-following rows on %s and keeps their mounts through repairs",
+  (type) => {
+    const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
+    const finished = getStructureModel(
+      "solar",
+      [],
+      "small",
+      undefined,
+      terrain,
+    );
+    const damaged = getStructureModel(
+      "solar-hail-damaged",
+      [],
+      "small",
+      undefined,
+      terrain,
+    );
+    const commissioned = getStructureModel("solar", [], "small", 3, terrain);
+    expect(damaged.terminals).toEqual(finished.terminals);
+    expect(commissioned.terminals).toEqual(finished.terminals);
+    const mesh = finished.parts[0].mesh;
+    const points = vertices(mesh);
+    const normals = new Set<string>();
+    const crossEdges = new Map<string, number>();
+    const rowProfiles = new Map<number, Map<number, number>>();
+    let crossSlope: number | undefined;
+    for (let i = 0; i < points.length; i += 3) {
+      const index = i * 3;
+      const blue = PALETTE.solar.every(
+        (color, axis) => Math.abs(color - mesh.colors[index + axis]) < 0.000001,
+      );
+      if (!blue || mesh.normals[index + 1] < 0.2) continue;
+      const panel = points.slice(i, i + 3);
+      const center = panel.reduce(
+        ([x, y, z], [px, py, pz]) => [x + px / 3, y + py / 3, z + pz / 3],
+        [0, 0, 0],
+      );
+      for (const [a, b] of [
+        [panel[0], panel[1]],
+        [panel[1], panel[2]],
+        [panel[2], panel[0]],
+      ]) {
+        if (a[0] !== b[0] || Math.abs(a[2] - b[2]) < 0.04) continue;
+        const tilt = (a[1] - b[1]) / (a[2] - b[2]);
+        crossSlope ??= tilt;
+        expect(tilt).toBeCloseTo(crossSlope, 5);
+        const key = a[2] < b[2] ? `${a},${b}` : `${b},${a}`;
+        crossEdges.set(key, (crossEdges.get(key) ?? 0) + 1);
+        const rowZ = (a[2] + b[2]) / 2;
+        const profile = rowProfiles.get(rowZ) ?? new Map();
+        profile.set(a[0], (a[1] + b[1]) / 2);
+        rowProfiles.set(rowZ, profile);
+      }
+      normals.add(Array.from(mesh.normals.slice(index, index + 3)).join(","));
+      for (const [px, py, pz] of [...panel, center])
+        expect(py).toBeGreaterThan(surfaceHeight(terrain, px, pz) + 0.023);
+    }
+    // The two rows have two exposed ends each. Every interior edge is shared.
+    const edgeUses = [...crossEdges.values()];
+    expect(edgeUses.filter((uses) => uses === 1)).toHaveLength(4);
+    expect(edgeUses.filter((uses) => uses === 2).length).toBeGreaterThan(4);
+    expect(edgeUses.every((uses) => uses <= 2)).toBe(true);
+    expect(rowProfiles.size).toBe(2);
+    const [[backZ, back], [frontZ, front]] = rowProfiles;
+    expect([...front.keys()]).toEqual([...back.keys()]);
+    const groundCeilings: number[] = [];
+    const gaps: number[] = [];
+    let rowOffset: number | undefined;
+    for (const [x, y] of back) {
+      const offset = front.get(x)! - y;
+      rowOffset ??= offset;
+      expect(offset).toBeCloseTo(rowOffset, 5);
+      const ground = Math.max(
+        surfaceHeight(terrain, x, backZ),
+        surfaceHeight(terrain, x, frontZ) - offset,
+      );
+      groundCeilings.push(ground);
+      gaps.push(y - ground);
+    }
+    expect(normals.size).toBeGreaterThan(2);
+    // Compare the average lift to a level assembly clearing the same high point.
+    const flatHeight = Math.max(...groundCeilings) + Math.min(...gaps);
+    const averageHeight =
+      [...back.values()].reduce((sum, y) => sum + y, 0) / back.size;
+    expect(averageHeight).toBeLessThan(flatHeight);
+    expect(damaged.parts[0].mesh.positions).not.toEqual(mesh.positions);
+    expect(
+      coloredVertices(mesh, PALETTE.steelShade, -1).some(
+        ([x, y, z]) => y < surfaceHeight(terrain, x, z),
+      ),
+    ).toBe(true);
+  },
+);
 
 it("sets a hydro dam into the banks, with lake-level water and a side powerhouse", () => {
   const { parts } = getStructureModel("hydro");

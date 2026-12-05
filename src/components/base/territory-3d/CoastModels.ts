@@ -352,9 +352,5 @@ export function coastStyle(
 }
 
 export function coastTop(terrain: TerrainType): RGB {
-  return terrain === "mountain"
-    ? PALETTE.rock
-    : terrain === "forest"
-      ? PALETTE.grassShade
-      : PALETTE.grass;
+  return terrain === "forest" ? PALETTE.grassShade : PALETTE.grass;
 }
