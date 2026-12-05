@@ -1,0 +1,109 @@
+.outageOverlay {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  height: max(480px, calc(100svh - 164px));
+}
+
+.outageOverlayMap {
+  width: 100%;
+  height: 100%;
+}
+
+.outageOverlayRouteStatus {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  font-size: 0.875rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.outageOverlayRouteStatus > button {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.outageOverlayReadouts {
+  position: absolute;
+  inset: 108px max(16px, 8%) auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.outageOverlayReadout {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 12px 16px;
+}
+
+.outageOverlayReadout h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.outageOverlayReadout strong {
+  color: var(--island-positive);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.outageOverlayReadout strong[data-shortage="true"] {
+  color: var(--island-outage);
+}
+
+.outageOverlayPower {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--island-muted);
+  font-size: 0.8125rem;
+}
+
+.outageOverlayInspector {
+  position: absolute;
+  z-index: 5;
+  inset: auto 16px 16px auto;
+  width: min(352px, calc(100% - 32px));
+}
+
+@media (max-width: 640px) {
+  .outageOverlay {
+    height: max(460px, calc(100svh - 220px));
+  }
+
+  .outageOverlayRouteStatus {
+    top: 8px;
+  }
+
+  .outageOverlayReadouts {
+    inset: 88px 8px auto;
+  }
+
+  .outageOverlayReadout {
+    flex: 1;
+    gap: 2px;
+    padding: 8px;
+  }
+
+  .outageOverlayReadout strong {
+    font-size: 1rem;
+  }
+
+  .outageOverlayInspector {
+    inset: auto 8px 8px;
+    width: auto;
+  }
+}
