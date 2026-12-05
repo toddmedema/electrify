@@ -17,6 +17,7 @@ export interface MapWeather {
   wind: number;
   waterLevel: number;
   snowpack: number;
+  dryness?: number;
 }
 
 type BasinWeather = Pick<
@@ -74,7 +75,10 @@ export function readMapWeather(game: GameType): MapWeather {
     game.location.id,
     isLegacyEraGame(game),
   );
-  const weather = mapWeather(reading, currentTick(game));
+  const weather = {
+    ...mapWeather(reading, currentTick(game)),
+    dryness: unit(game.territoryWeather?.dryness ?? 0),
+  };
   if (isFirstTutorialGame(game)) return missionOnePresentation(weather);
   return weather;
 }

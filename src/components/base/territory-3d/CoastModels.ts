@@ -1,6 +1,6 @@
 import type { TerrainType } from "../../../Types";
 import { MeshBuilder } from "./MeshBuilder";
-import { tintTerrainMesh } from "./TerrainWeatherMaterials";
+import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import { PALETTE } from "./Palette";
 import { GROUND_HEX_CORNERS as HEX } from "./Projection";
 import type { MapModel, RGB, Vec3 } from "./Types";
@@ -321,7 +321,7 @@ export function scorchedCoast(model: MapModel): MapModel {
     key: `${model.key}:scorched`,
     parts: model.parts.map((part) => ({
       ...part,
-      mesh: tintTerrainMesh(part.mesh, "ash"),
+      mesh: scorchTerrainMesh(part.mesh),
     })),
   };
   scorched.set(model, tinted);

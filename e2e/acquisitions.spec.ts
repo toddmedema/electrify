@@ -1355,7 +1355,7 @@ for (const theme of ["dark"] as const) {
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     for (const label of [
       "Build cost",
-      "Cash purchase",
+      "Due now",
       "Estimated online",
       "Expected output",
     ]) {

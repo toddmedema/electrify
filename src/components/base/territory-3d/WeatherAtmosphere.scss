@@ -1,3 +1,9 @@
+@property --map-weather-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .territoryMapWeather {
   --map-weather-cloud: #536e84;
   --map-weather-rain: #376589c7;
@@ -19,35 +25,75 @@
     --map-weather-snow-rim: #1024369e;
     --map-weather-wind: #bddcf4bd;
   }
+}
+
+// Canvas and tile overlays use center + (world - camera) × scale. Keep this
+// surface viewport-sized after zoom, with its pattern positions in world units.
+.mapWeatherWorld {
+  --map-weather-world-width: calc(100cqw / var(--map-weather-scale, 1));
+  --map-weather-world-height: calc(100cqh / var(--map-weather-scale, 1));
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--map-weather-world-width);
+  height: var(--map-weather-world-height);
+  translate: -50% -50%;
+  scale: var(--map-weather-scale, 1);
 
   > div {
+    --map-weather-local-x: calc(
+      var(--map-weather-offset-x, 0px) * cos(var(--map-weather-angle, 0deg)) +
+        var(--map-weather-offset-y, 0px) * sin(var(--map-weather-angle, 0deg))
+    );
+    --map-weather-local-y: calc(
+      var(--map-weather-offset-y, 0px) *
+        cos(var(--map-weather-angle, 0deg)) - var(--map-weather-offset-x, 0px) *
+        sin(var(--map-weather-angle, 0deg))
+    );
     position: absolute;
     inset: -34% -25%;
+    // Position the repeat cell’s center at the world origin, independently of the
+    // visible rectangle. Convert the camera offset into the layer’s rotated axes.
+    background-position: calc(50% + var(--map-weather-local-x))
+      calc(50% + var(--map-weather-local-y));
+    rotate: var(--map-weather-angle, 0deg);
     animation-play-state: var(--map-weather-motion);
-    transition: opacity 320ms ease-out;
+    // Interpolate one angle for both rotation and the inverse camera offset.
+    transition:
+      opacity 320ms ease-out,
+      --map-weather-angle 320ms ease-out;
+
+    &[data-weather-visible="false"] {
+      visibility: hidden;
+      transition:
+        opacity 320ms ease-out,
+        --map-weather-angle 320ms ease-out,
+        visibility 0s linear 320ms;
+    }
   }
 
   // Cover the viewport through the full rotation and travel, including tall phones.
   > .mapWeatherRain,
   > .mapWeatherSnow {
-    inset: calc(-31cqw - 128px) calc(-31cqh - 16px);
+    inset: calc(var(--map-weather-world-width) * -0.31 - 128px)
+      calc(var(--map-weather-world-height) * -0.31 - 16px);
   }
   > .mapWeatherWind {
-    inset: -12cqw calc(-12cqh - 190px);
+    inset: calc(var(--map-weather-world-width) * -0.12)
+      calc(var(--map-weather-world-height) * -0.12 - 190px);
   }
 }
 
 .mapWeatherClouds {
-  background-position: var(--map-weather-pan-x, 0px)
-    var(--map-weather-pan-y, 0px);
+  background-size: 1280px 960px;
   background-image:
     radial-gradient(
-      ellipse at 26% 31%,
+      ellipse 36% 48% at 26% 31%,
       color-mix(in srgb, var(--map-weather-cloud) 24%, transparent) 5%,
       transparent 62%
     ),
     radial-gradient(
-      ellipse at 77% 66%,
+      ellipse 35% 51% at 77% 66%,
       color-mix(in srgb, var(--map-weather-cloud) 20%, transparent) 8%,
       transparent 58%
     );
@@ -55,17 +101,7 @@
 }
 
 .mapWeatherRain {
-  --map-weather-local-x: calc(
-    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-rain-angle)) +
-      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-rain-angle))
-  );
-  --map-weather-local-y: calc(
-    var(--map-weather-pan-y, 0px) *
-      cos(var(--map-weather-rain-angle)) - var(--map-weather-pan-x, 0px) *
-      sin(var(--map-weather-rain-angle))
-  );
-  rotate: var(--map-weather-rain-angle);
-  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
+  --map-weather-angle: var(--map-weather-rain-angle);
   background-image:
     radial-gradient(
       ellipse 0.9px 8px at 12px 20px,
@@ -87,17 +123,7 @@
 }
 
 .mapWeatherSnow {
-  --map-weather-local-x: calc(
-    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-snow-angle)) +
-      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-snow-angle))
-  );
-  --map-weather-local-y: calc(
-    var(--map-weather-pan-y, 0px) *
-      cos(var(--map-weather-snow-angle)) - var(--map-weather-pan-x, 0px) *
-      sin(var(--map-weather-snow-angle))
-  );
-  rotate: var(--map-weather-snow-angle);
-  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
+  --map-weather-angle: var(--map-weather-snow-angle);
   background-image:
     radial-gradient(
       circle at 16px 23px,
@@ -128,18 +154,7 @@
 }
 
 .mapWeatherWind {
-  --map-weather-wind-angle: -12deg;
-  --map-weather-local-x: calc(
-    var(--map-weather-pan-x, 0px) * cos(var(--map-weather-wind-angle)) +
-      var(--map-weather-pan-y, 0px) * sin(var(--map-weather-wind-angle))
-  );
-  --map-weather-local-y: calc(
-    var(--map-weather-pan-y, 0px) *
-      cos(var(--map-weather-wind-angle)) - var(--map-weather-pan-x, 0px) *
-      sin(var(--map-weather-wind-angle))
-  );
-  rotate: var(--map-weather-wind-angle);
-  background-position: var(--map-weather-local-x) var(--map-weather-local-y);
+  --map-weather-angle: -12deg;
   background-image:
     radial-gradient(
       ellipse 33px 1px at 51px 39px,
@@ -157,10 +172,10 @@
 
 @keyframes mapWeatherCloudDrift {
   from {
-    transform: translate3d(-5%, -1%, 0);
+    transform: translate3d(-64px, -10px, 0);
   }
   to {
-    transform: translate3d(5%, 2%, 0);
+    transform: translate3d(64px, 19px, 0);
   }
 }
 
@@ -195,8 +210,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .territoryMapWeather > div {
+  .mapWeatherWorld > div {
     animation-play-state: paused;
-    transition: none;
+
+    &,
+    &[data-weather-visible="false"] {
+      transition: none;
+    }
   }
 }

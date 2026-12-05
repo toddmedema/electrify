@@ -133,6 +133,7 @@ export default function BuildPurchaseReviewDialog({
   return (
     <PurchaseReviewDialog
       {...purchase}
+      comparePayments
       extraFacts={
         game
           ? [...(purchase.extraFacts ?? []), ...impactFacts]
