@@ -54,6 +54,39 @@ it("has an opening city and period-correct reference for every official location
   expect(nameAt("Johannesburg", 2016)).toBe("City Power Johannesburg");
 });
 
+it("keeps Sonoran desert lowlands open and adds relief where local elevations vary", () => {
+  const terrain = (id: string, version: 2 | 3) => {
+    const { terrainAt } = getRegionalGeography(
+      cities[id],
+      2026,
+      999,
+      undefined,
+      version,
+    );
+    return regionalHexes(REGIONAL_MAP_RADIUS).map(terrainAt);
+  };
+  expect(terrain("Phoenix", 2)).toContain("forest");
+  expect(terrain("Phoenix", 3)).not.toContain("forest");
+  expect(terrain("Phoenix", 3)).toContain("hills");
+  const tucson = getRegionalGeography(cities.Tucson, 2026, 999, undefined, 3);
+  expect(tucson.terrainAt({ q: 3, r: 0 })).toBe("mountain");
+  expect(terrain("Tucson", 3)).not.toContain("forest");
+  expect(terrain("KansasCity", 3)).not.toContain("mountain");
+  expect(terrain("Seattle", 3)).toContain("forest");
+  expect(tucson.groundClimate).toBe("arid");
+  expect(
+    getRegionalGeography(cities.Seattle, 2026, 999, undefined, 3).groundClimate,
+  ).toBe("lush");
+});
+
+it("keeps the Pacific beyond the opening window on expanded sampled boards", () => {
+  const offshore = { q: -6, r: 0 };
+  const original = getRegionalGeography(cities.SF, 2026, 999, undefined, 2);
+  const sampled = getRegionalGeography(cities.SF, 2026, 999, undefined, 3);
+  expect(original.terrainAt(offshore)).not.toBe("ocean");
+  expect(sampled.terrainAt(offshore)).toBe("ocean");
+});
+
 it("uses the drawn water direction and keeps local references distinct from fallback utilities", () => {
   const terrainAt = (id: string) =>
     getRegionalGeography(cities[id], 2026, 999).terrainAt;
@@ -239,7 +272,8 @@ it("uses the city label for an imported Havana without a local utility reference
 
 it("keeps every selectable city's center and renders it without a customer-source download", () => {
   for (const location of Object.values(cities)) {
-    const geography = getRegionalGeography(location, 2026, 999);
+    const geography = getRegionalGeography(location, 2026, 999, undefined, 3);
+    expect(geography.groundClimate).toMatch(/^(arid|dry|temperate|lush)$/);
     expect(geography.city).toMatch(/\S/);
     expect(geography.utility).toMatch(/\S/);
     expect(geography.terrainAt({ q: 0, r: 0 })).toBe("plains");

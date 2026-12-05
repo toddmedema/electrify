@@ -14,10 +14,10 @@ const raw = (game: GameType) =>
     typeof serializeSave
   > & { game: Record<string, unknown> };
 
-/** Los Angeles, a regional map, with one connection already under construction. */
-const connected = () => {
+/** A regional map with one connection already under construction. */
+const connected = (scenarioId = 111) => {
   const opening = createNextState(
-    createGame({ scenarioId: 111, seed: 4 }),
+    createGame({ scenarioId, seed: 4 }),
     (draft) => {
       currentTick(draft)!.cash = 1e12;
     },
@@ -48,22 +48,37 @@ it("loads a schema 31 regional save with its fleet, cash and wired land unchange
   expect(parseSave(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
 });
 
-it("keeps purchased connections through a current-schema round trip and resumed play", () => {
-  const game = connected();
-  const parsed = parseSave(raw(game));
-  expect(parsed).not.toBeNull();
-  expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
-  const again = parseSave(raw(parsed!.game))!;
-  expect(again.game).toEqual(parsed!.game);
-  const a = parsed!.game;
-  const b = again.game;
-  for (let step = 0; step < 5; step++) {
-    tickState(a);
-    tickState(b);
-  }
-  expect(JSON.stringify(b)).toEqual(JSON.stringify(a));
-  expect(a.regionalConnections).toEqual(game.regionalConnections);
-});
+it.each([
+  [111, undefined],
+  [100, 3],
+])(
+  "keeps regional map %i and its receipts through a round trip and resumed play",
+  (scenarioId, version) => {
+    const game = connected(scenarioId);
+    expect(game.regionalMapVersion).toBe(version);
+    const parsed = parseSave(raw(game));
+    expect(parsed).not.toBeNull();
+    expect(parsed!.game.regionalMapVersion).toBe(version);
+    expect(parsed!.game.regionalConnections).toEqual(game.regionalConnections);
+    const board = (state: GameType) =>
+      regionalMapViews(state).map(({ tile, owned, facility }) => [
+        tile,
+        owned,
+        facility?.name,
+      ]);
+    expect(board(parsed!.game)).toEqual(board(game));
+    const again = parseSave(raw(parsed!.game))!;
+    expect(again.game).toEqual(parsed!.game);
+    const a = parsed!.game;
+    const b = again.game;
+    for (let step = 0; step < 5; step++) {
+      tickState(a);
+      tickState(b);
+    }
+    expect(JSON.stringify(b)).toEqual(JSON.stringify(a));
+    expect(a.regionalConnections).toEqual(game.regionalConnections);
+  },
+);
 
 it("rejects edited receipts, receipts outside regional maps and future schemas", () => {
   const game = connected();
@@ -78,7 +93,16 @@ it("rejects edited receipts, receipts outside regional maps and future schemas",
   expect(
     parseSave({ ...raw(game), schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
   ).toBeNull();
+  const unsupportedMap = raw(game);
+  Object.assign(unsupportedMap.game, { regionalMapVersion: 4 });
+  expect(parseSave(unsupportedMap)).toBeNull();
   const wrongShape = raw(game);
   Object.assign(wrongShape.game, { regionalConnections: {} });
   expect(parseSave(wrongShape)).toBeNull();
+});
+
+it("rejects sampled terrain on the authored wildfire board", () => {
+  const game = raw(createGame({ scenarioId: 111, seed: 4 }));
+  Object.assign(game.game, { regionalMapVersion: 3 });
+  expect(parseSave(game)).toBeNull();
 });
