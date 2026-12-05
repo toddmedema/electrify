@@ -1416,6 +1416,24 @@ for (const theme of ["light"] as const) {
   }, info) => {
     test.skip(info.project.name !== "desktop-chromium");
     await startGame(page, theme, 111);
+    const insights = page.getByRole("region", {
+      name: "Insights",
+      exact: true,
+    });
+    const details = insights.getByRole("region", {
+      name: "Finance details evidence",
+    });
+    // Leave the planning forecast mounted so the running-clock shortcut tests
+    // revealing and focusing finance even on slow forecast workers.
+    await openPane(
+      insights,
+      page.getByRole("button", { name: "Insights", exact: true }),
+    );
+    await expect(insights.locator("#insightsPreset")).toBeVisible();
+    await expect(details).toHaveCount(0);
+
+    const clock = page.locator("#appbar [data-game-minute]");
+    const before = Number(await clock.getAttribute("data-game-minute"));
     const fast = page.getByRole("button", { name: "fast speed", exact: true });
     await fast.click();
     await expect(fast).toHaveAttribute("aria-pressed", "true");
@@ -1423,12 +1441,12 @@ for (const theme of ["light"] as const) {
       .locator("#appbar")
       .getByLabel(/^Monthly profit forecast/)
       .click();
-    const details = page.getByRole("region", {
-      name: "Finance details evidence",
-    });
     await expect(details).toBeFocused();
     await expect(details).toBeInViewport();
     await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () => Number(await clock.getAttribute("data-game-minute")))
+      .toBeGreaterThan(before);
   });
 }
 
