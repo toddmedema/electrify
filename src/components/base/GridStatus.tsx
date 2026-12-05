@@ -129,7 +129,7 @@ export default function GridStatus({
       : undefined;
   const forecastMessage =
     ahead && shortfallTime
-      ? `About ${formatForecastWatts(ahead.demandW - ahead.supplyW)} short at ${shortfallTime} in this month’s sample`
+      ? `${formatForecastWatts(ahead.demandW - ahead.supplyW)} short at ${shortfallTime} this month`
       : riskMonth
         ? `Projected reliability risk in ${riskMonth}`
         : updating
@@ -263,7 +263,7 @@ export default function GridStatus({
               </Button>
             )}
           </div>
-          {forecastMessage && (
+          {forecastMessage && !(ahead && health.state === "blackout") && (
             <div className={future ? "gridStatusOutlook" : "gridStatusContext"}>
               <p>{forecastMessage}</p>
               {gap && !ahead && (

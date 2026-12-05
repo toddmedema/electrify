@@ -652,8 +652,34 @@ export default function CustomGame(props: Props): React.JSX.Element {
     >
       <CoopBrowseBar coop={props.coop} />
       <div className="scrollable">
+        <div className="customSetupHeader">
+          <Typography variant="h6" component="h2">
+            Location
+          </Typography>
+          <div className="customSetupActions">
+            {props.coop ? (
+              <CoopStartButton
+                coop={props.coop}
+                disabled={startDisabled}
+                onStart={startGame}
+              />
+            ) : (
+              <Button
+                size="large"
+                variant="contained"
+                color="primary"
+                startIcon={<AppIcon glyph={PlayCircleIcon} />}
+                disabled={startDisabled}
+                onClick={startGame}
+              >
+                Start game
+              </Button>
+            )}
+          </div>
+        </div>
         <fieldset className="coopFieldset" disabled={guest}>
           <LocationPicker
+            showHeading={false}
             locations={selectableLocations}
             value={location}
             loading={citiesLoading}
@@ -938,13 +964,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               >
                 Facilities
               </Typography>
-              {scenario.startingFleetSource === "regional" ? (
-                <Typography variant="caption" color="textSecondary">
-                  Starting facilities follow the regional capacity mix until you
-                  edit the fleet. Where available fuels cannot fill the grid,
-                  the model may substitute gas backup.
-                </Typography>
-              ) : (
+              {scenario.startingFleetSource !== "regional" && (
                 <Button
                   disabled={guest}
                   onClick={() => {
@@ -1188,27 +1208,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        <div className="customSetupActions">
-          {props.coop ? (
-            <CoopStartButton
-              coop={props.coop}
-              disabled={startDisabled}
-              onStart={startGame}
-            />
-          ) : (
-            <Button
-              className="scenarioStartButton"
-              size="large"
-              variant="contained"
-              color="primary"
-              startIcon={<AppIcon glyph={PlayCircleIcon} />}
-              disabled={startDisabled}
-              onClick={startGame}
-            >
-              Start game
-            </Button>
-          )}
-        </div>
       </div>
 
       <VictoryConditionsDialog

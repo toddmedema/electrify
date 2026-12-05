@@ -147,12 +147,6 @@ export default class NewGameDetails extends React.Component<Props, State> {
                 </Typography>
               )}
               <div className="scenarioBriefing">
-                <Button
-                  startIcon={<AppIcon glyph={InfoIcon} />}
-                  onClick={toggleVictoryDialog}
-                >
-                  Goals and scoring
-                </Button>
                 {scenario.threat && (
                   <div className="scenarioWatchOut" role="note">
                     <ConceptIcon concept="danger" fontSize="small" />
@@ -164,6 +158,12 @@ export default class NewGameDetails extends React.Component<Props, State> {
                     </div>
                   </div>
                 )}
+                <Button
+                  startIcon={<AppIcon glyph={InfoIcon} />}
+                  onClick={toggleVictoryDialog}
+                >
+                  Goals and scoring
+                </Button>
               </div>
               <div className="scenarioStartControls">
                 {challenge ? (

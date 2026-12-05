@@ -33,6 +33,7 @@ import {
 import * as territoryMapState from "../../helpers/TerritoryMapState";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { currentTick } from "../../helpers/GameSelectors";
+import { cityDemandByType } from "../../helpers/CityDemand";
 import {
   formatCount,
   formatPurchasePrice,
@@ -452,13 +453,26 @@ it.each([
   "valley-electric:city",
   "ridge-electric:city",
   "parcel-1:city",
-] as const)("shows a demand profile before owning %s", (id) => {
+] as const)("shows peak demand for %s before purchase", (id) => {
   const game = ready();
   show(game);
   inspect(id);
-  expect(surface()).toHaveTextContent("Estimated demand");
+  const city = getTerritoryTile(id, game)!;
+  const profile = game.timeline.map((tick) =>
+    Object.values(cityDemandByType(game, tick, city.territoryId, false)).reduce(
+      (sum, watts) => sum + watts,
+      0,
+    ),
+  );
+  const peak = formatWatts(Math.max(...profile));
+  expect(peak).not.toBe(formatWatts(profile[0]));
+  expect(surface()).toHaveTextContent(`Peak demand${peak}`);
+  const chart = within(surface()).getByRole("region", {
+    name: "City demand by use",
+  });
+  expect(within(chart).queryByRole("heading")).not.toBeInTheDocument();
   expect(
-    within(surface()).getByRole("img", {
+    within(chart).getByRole("img", {
       name: /predicted electricity demand by customer or use type/,
     }),
   ).toHaveAccessibleName(/Residential:/);

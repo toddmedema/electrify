@@ -204,7 +204,7 @@ export default function Settings(props: Props): React.JSX.Element {
             boxSizing: "border-box",
           }}
         >
-          <SettingsGroup id="preferences-settings" title="Preferences">
+          <SettingsGroup id="display-settings" title="Display">
             <Stack divider={<Divider flexItem />}>
               <SettingRow
                 label="Appearance"
@@ -270,7 +270,67 @@ export default function Settings(props: Props): React.JSX.Element {
                     ))}
                 </Select>
               </SettingRow>
+            </Stack>
+            <Divider />
+            <Accordion
+              disableGutters
+              elevation={0}
+              sx={{ "&:before": { display: "none" } }}
+            >
+              <AccordionSummary
+                expandIcon={<ChevronDownGlyph />}
+                aria-controls="advanced-display-settings"
+                id="advanced-display-toggle"
+              >
+                <Typography sx={{ fontWeight: 600 }}>
+                  Advanced display
+                </Typography>
+              </AccordionSummary>
+              <AccordionDetails id="advanced-display-settings" sx={{ p: 0 }}>
+                <SettingRow
+                  label="Screen-edge padding"
+                  description="Moves the interface away from screen edges if your display crops them. Saved on this device."
+                  stackOnMobile
+                >
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    value={normalizeScreenEdgePadding(
+                      props.settings.screenEdgePadding,
+                    )}
+                    aria-label="Screen-edge padding"
+                    onChange={(_event, value: ScreenEdgePaddingType | null) =>
+                      value !== null && props.onScreenEdgePaddingChange(value)
+                    }
+                    sx={{
+                      width: { xs: "100%", sm: "auto" },
+                      "& .MuiToggleButton-root": { flex: 1 },
+                    }}
+                  >
+                    {SCREEN_EDGE_PADDINGS.map((padding) => (
+                      <ToggleButton key={padding} value={padding}>
+                        {padding}%
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                </SettingRow>
+              </AccordionDetails>
+            </Accordion>
+            {desktopApp && (
+              <React.Suspense
+                fallback={
+                  <Typography sx={{ p: 2 }}>
+                    Loading display settings…
+                  </Typography>
+                }
+              >
+                <DesktopDisplaySettings />
+              </React.Suspense>
+            )}
+          </SettingsGroup>
 
+          <SettingsGroup id="preferences-settings" title="Preferences">
+            <Stack divider={<Divider flexItem />}>
               <SettingRow label="Sound" description="Music and effects">
                 <Switch
                   color="primary"
@@ -375,63 +435,6 @@ export default function Settings(props: Props): React.JSX.Element {
             </Stack>
           </SettingsGroup>
 
-          <SettingsGroup id="display-settings" title="Display">
-            <Accordion
-              disableGutters
-              elevation={0}
-              sx={{ "&:before": { display: "none" } }}
-            >
-              <AccordionSummary
-                expandIcon={<ChevronDownGlyph />}
-                aria-controls="advanced-display-settings"
-                id="advanced-display-toggle"
-              >
-                <Typography sx={{ fontWeight: 600 }}>
-                  Advanced display
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails id="advanced-display-settings" sx={{ p: 0 }}>
-                <SettingRow
-                  label="Screen-edge padding"
-                  description="Moves the interface away from screen edges if your display crops them. Saved on this device."
-                  stackOnMobile
-                >
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={normalizeScreenEdgePadding(
-                      props.settings.screenEdgePadding,
-                    )}
-                    aria-label="Screen-edge padding"
-                    onChange={(_event, value: ScreenEdgePaddingType | null) =>
-                      value !== null && props.onScreenEdgePaddingChange(value)
-                    }
-                    sx={{
-                      width: { xs: "100%", sm: "auto" },
-                      "& .MuiToggleButton-root": { flex: 1 },
-                    }}
-                  >
-                    {SCREEN_EDGE_PADDINGS.map((padding) => (
-                      <ToggleButton key={padding} value={padding}>
-                        {padding}%
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                </SettingRow>
-              </AccordionDetails>
-            </Accordion>
-            {desktopApp && (
-              <React.Suspense
-                fallback={
-                  <Typography sx={{ p: 2 }}>
-                    Loading display settings…
-                  </Typography>
-                }
-              >
-                <DesktopDisplaySettings />
-              </React.Suspense>
-            )}
-          </SettingsGroup>
           <SettingsGroup
             id="leaderboard-settings"
             title={desktopApp ? "Steam" : "Leaderboard"}

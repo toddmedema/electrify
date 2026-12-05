@@ -278,7 +278,14 @@ describe("Settings", () => {
     // The browser suite checks visibility of each choice through the real accordion transition.
     // Here, exercise the callbacks and the settings that must remain independent.
     const padding = display.getByLabelText("Screen-edge padding");
-    const scale = screen.getByLabelText("Interface scale");
+    const scale = display.getByLabelText("Interface scale");
+    const appearance = display.getByRole("group", { name: "Appearance" });
+    expect(appearance.compareDocumentPosition(scale)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(scale.compareDocumentPosition(advanced)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(advanced).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");

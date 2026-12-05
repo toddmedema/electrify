@@ -28,7 +28,7 @@ import {
   TerritoryTileId,
   MapWorkspaceView,
 } from "../../Types";
-import Facilities, { fleetChartHeight } from "./Facilities";
+import Facilities from "./Facilities";
 import TransmissionPanel from "./TransmissionPanel";
 import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
@@ -2287,17 +2287,6 @@ describe("mouse facility selection", () => {
       [{ facilityId: 1, upgrade: "coldWeatherPackage" }],
       [{ facilityId: 2, upgrade: "coldWeatherPackage" }],
     ]);
-  });
-});
-
-describe("fleetChartHeight", () => {
-  it.each([
-    [360, 640, 207],
-    [768, 1024, 244],
-    [1024, 768, 196],
-    [1440, 900, 225],
-  ])("sizes a %ix%i window to %ipx", (width, height, expected) => {
-    expect(fleetChartHeight(width, height)).toBe(expected);
   });
 });
 

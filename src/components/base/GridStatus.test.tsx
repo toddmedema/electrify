@@ -98,7 +98,7 @@ it("closes before navigating from the diagnosis", () => {
   });
 });
 
-it("shows the estimated size and quarter-hour of a sampled shortfall while the long-range forecast updates", () => {
+it("shows the size and time of a forecast shortfall until a shortage begins", () => {
   const { props, rerender } = setup();
   const minute = 18 * 60 + 15;
   props.game.date = getDateFromMinute(minute, props.game.startingYear);
@@ -114,10 +114,17 @@ it("shows the estimated size and quarter-hour of a sampled shortfall while the l
   expect(screen.getByText("Short at 6:45 PM")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /^Current grid status/ }));
   const dialog = screen.getByRole("dialog", { name: "Grid status" });
-  expect(dialog).toHaveTextContent(
-    "About 50MW short at 6:45 PM in this month’s sample",
-  );
+  expect(dialog).toHaveTextContent("50MW short at 6:45 PM this month");
   expect(dialog).not.toHaveTextContent("Updating forecast…");
+  const now = { ...props.game.timeline[0], supplyW: 80e6 };
+  rerender(
+    <ThemeProvider theme={createAppTheme("light")}>
+      <GridStatus {...props} now={now} />
+    </ThemeProvider>,
+  );
+  expect(dialog).toHaveTextContent("Now · Shortage");
+  expect(dialog).toHaveTextContent("20MW short");
+  expect(dialog).not.toHaveTextContent("6:45 PM");
 });
 
 it("shows the unmet energy and sampled peak in the first month below the reliability threshold", () => {
@@ -165,7 +172,7 @@ it("shows the unmet energy and sampled peak in the first month below the reliabi
   expect(dialog).toHaveTextContent("About 5GWh unmet");
   expect(dialog).toHaveTextContent("30MW peak shortfall at 6 PM");
   expect(dialog).not.toHaveTextContent(
-    /in this month’s sample|Updating forecast/,
+    /short at .+ this month|Updating forecast/,
   );
 });
 

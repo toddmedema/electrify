@@ -210,10 +210,15 @@ for (const theme of ["light"] as const) {
       });
     }
     if (info.project.name === "desktop-chromium") {
-      for (const width of [1299, 1330, 1500]) {
+      const plot = chart.locator(".uplot");
+      const wideHeight = await plot.evaluate(
+        (node) => node.getBoundingClientRect().height,
+      );
+      for (const width of [390, 768, 1299, 1330, 1500]) {
         await page.setViewportSize({ width, height: 800 });
         await openFleet(page);
         await expect(aligned).toPass();
+        await expect(plot).toHaveCSS("height", `${wideHeight}px`);
       }
       const build = await openBuild(page);
       await expect(build).toBeVisible();

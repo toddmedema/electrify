@@ -83,7 +83,6 @@ import {
   constructionFraction,
   constructionStatus,
 } from "../base/ConstructionProgress";
-import { SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
 import ExpandedFacilityDetails from "../base/ExpandedFacilityDetails";
 import type { FacilityCapacityUpgradeActions } from "../base/FacilityCapacityUpgrade";
 import GameCard from "../base/GameCard";
@@ -723,6 +722,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   );
 }
 
+const FLEET_CHART_HEIGHT = 170;
+
 // Always drawn rather than behind a phone-only disclosure: on a phone the chart scrolls away
 // with the rest of the pane (see .facilitiesBody), the way Insights does
 function FacilitySupplyChart({
@@ -733,7 +734,15 @@ function FacilitySupplyChart({
   anchor: React.RefObject<HTMLDivElement>;
 }) {
   const fuelOrder = getDispatchOrderedFuels(game.facilities);
-  const height = useFleetChartHeight(anchor);
+  const scale = React.useSyncExternalStore(
+    subscribeInterfaceScale,
+    getInterfaceScale,
+    () => 1,
+  );
+  // Split-screen reserves part of the chart's space for the rest of each fleet.
+  const height = Math.round(
+    FLEET_CHART_HEIGHT * scale * (window.electrifyCouch ? 0.8 : 1),
+  );
   // A portrait tablet's sheet starts where this block ends.
   React.useLayoutEffect(() => {
     const element = anchor.current;
@@ -776,56 +785,6 @@ function FacilitySupplyChart({
       />
     </div>
   );
-}
-
-/** The fleet chart grows with its pane; narrow panes keep it 15% shorter. */
-export function fleetChartHeight(width: number, height: number): number {
-  const fit = (min: number, share: number, max: number) =>
-    Math.round(Math.max(min, Math.min(max, height * share)));
-  if (width >= SIDE_LAYOUT_MIN_WIDTH) return fit(180, 0.25, 260);
-  const compactHeight =
-    width < 600
-      ? fit(200, 0.38, 420)
-      : width > height
-        ? fit(180, 0.3, 260)
-        : fit(180, 0.28, 340);
-  return Math.round(compactHeight * 0.85);
-}
-
-/**
- * Keep chart height synchronized with its rendered pane and interface scale.
- * Couch panes reserve 20% of the usual plot height for the rest of each company's fleet.
- */
-function useFleetChartHeight(anchor: React.RefObject<HTMLDivElement>): number {
-  const measure = React.useCallback(() => {
-    const pane = anchor.current?.closest(".facilitiesBody");
-    const width =
-      anchor.current?.getBoundingClientRect().width || window.innerWidth;
-    const availableHeight =
-      pane?.getBoundingClientRect().height || window.innerHeight;
-    const scale = getInterfaceScale();
-    const height = Math.round(
-      fleetChartHeight(width / scale, availableHeight / scale) * scale,
-    );
-    // Split-screen keeps the daily plot 20% shorter to leave room for the fleet.
-    return window.electrifyCouch ? Math.round(height * 0.8) : height;
-  }, [anchor]);
-  const [height, setHeight] = React.useState(measure);
-  React.useLayoutEffect(() => {
-    const resize = () => setHeight(measure());
-    resize();
-    const observer = new ResizeObserver(resize);
-    const pane = anchor.current?.closest(".facilitiesBody");
-    if (pane) observer.observe(pane);
-    window.addEventListener("resize", resize);
-    const stop = subscribeInterfaceScale(resize);
-    return () => {
-      window.removeEventListener("resize", resize);
-      observer.disconnect();
-      stop();
-    };
-  }, [anchor, measure]);
-  return height;
 }
 
 export interface StateProps {

@@ -485,14 +485,14 @@ async function confirmTileBuild(
   await inspectTile(page, tile);
 }
 
-async function expectCityDemand(surface: Locator) {
+async function expectCityDemand(surface: Locator, showHeading = true) {
   const demand = surface.getByRole("region", {
     name: "City demand by use",
     exact: true,
   });
-  await expect(
-    demand.getByRole("heading", { name: "Demand by use" }),
-  ).toBeVisible();
+  const heading = demand.getByRole("heading", { name: "Demand by use" });
+  if (showHeading) await expect(heading).toBeVisible();
+  else await expect(heading).toHaveCount(0);
   await expect(demand).toContainText("Residential");
   await expect(demand).toContainText("Industrial");
   await expect(
@@ -1096,8 +1096,8 @@ for (const theme of ["dark"] as const) {
     )!.equityPrice;
     const ridge = getTerritoryTile("ridge-electric:city", initial)!;
     const surface = await inspectTile(page, ridge);
-    await expect(surface).toContainText("Estimated demand");
-    await expectCityDemand(surface);
+    await expect(surface).toContainText("Peak demand");
+    await expectCityDemand(surface, false);
     await expect(surface.getByText("Customers", { exact: true })).toBeVisible();
     const acquire = surface.getByRole("button", {
       name: `Acquire (${formatPurchasePrice(purchasePrice)})`,

@@ -3653,6 +3653,30 @@ $pane_header_height: 48px;
     text-align: center;
   }
 
+  .customSetupHeader {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+
+    .customSetupActions {
+      justify-self: end;
+      max-width: 100%;
+      padding: 0;
+
+      button {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+
+  .customSetupHeader + .coopFieldset .locationPicker {
+    margin-top: 8px;
+  }
+
   // Facility cards line up with the settings column at every width, not just side by side.
   .customSetupFacilities .build-list-item {
     margin-inline: 0;

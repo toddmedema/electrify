@@ -1663,6 +1663,21 @@ for (const width of [1280, 360]) {
     for (const page of campaign.players) {
       const setup = page.getByRole("heading", { name: "Custom setup" });
       await expect(setup).toBeVisible();
+      const action = page.getByRole("button", {
+        name: page === host ? "Waiting for players" : "I'm ready",
+        exact: true,
+      });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      const location = page.getByRole("heading", {
+        name: "Location",
+        exact: true,
+      });
+      const [actionBox, locationBox] = await Promise.all([
+        action.boundingBox(),
+        location.boundingBox(),
+      ]);
+      expect(actionBox!.x).toBeGreaterThan(locationBox!.x + locationBox!.width);
+      expect(actionBox!.y).toBeLessThanOrEqual(locationBox!.y);
       await expect(page.getByTestId("community-scenarios")).toHaveCount(0);
       await expect(page.getByTestId("mission-row-106")).toHaveCount(0);
       const roster = page.getByRole("list", { name: "Players", exact: true });

@@ -148,6 +148,24 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("button", { name: "View Custom Game details" })
         .click();
       await expectPageLayout(page, "Custom setup");
+      const start = page.getByRole("button", {
+        name: "Start game",
+        exact: true,
+      });
+      await expect(start).toBeInViewport({ ratio: 1 });
+      const location = page.getByRole("heading", {
+        name: "Location",
+        exact: true,
+      });
+      const [startBox, locationBox] = await Promise.all([
+        start.boundingBox(),
+        location.boundingBox(),
+      ]);
+      expect(startBox!.x).toBeGreaterThan(locationBox!.x + locationBox!.width);
+      expect(startBox!.y).toBeLessThanOrEqual(locationBox!.y);
+      expect(startBox!.y + startBox!.height).toBeGreaterThanOrEqual(
+        locationBox!.y + locationBox!.height,
+      );
       await expect(
         page.getByRole("combobox", {
           name: "Search playable cities",
