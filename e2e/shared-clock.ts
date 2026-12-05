@@ -70,35 +70,39 @@ export function observeRunningClocks(pages: Page[]) {
     );
 }
 
+/** Confirm the current running speed only while the clock is asking for it. */
+export function acknowledgeSharedClockRecovery(page: Page) {
+  return sharedClock(page).evaluate((clock) => {
+    const title = clock.getAttribute("title") ?? "";
+    const resume = clock.getAttribute("data-resume") === "true";
+    let resumed = false;
+    if (resume) {
+      // Read and confirm in the same browser task so a late clock update cannot
+      // turn this acknowledgment into a new speed selection.
+      const selected = clock.querySelectorAll<HTMLButtonElement>(
+        'button[aria-pressed="true"][aria-label$=" speed"]:enabled',
+      );
+      if (selected.length === 1) {
+        selected[0].click();
+        resumed = true;
+      }
+    }
+    const blocker = resume
+      ? title || "Select a speed to resume"
+      : /catch up|Synchronizing/.test(title)
+        ? title
+        : "";
+    return { blocker, resumed };
+  });
+}
+
 /** Wait for a catch-up hold to clear and acknowledge an explicit resync prompt. */
 export async function settleSharedClock(pages: Page[], timeout = 30000) {
   let resumed = 0;
   const blockedClocks = async () => {
-    const titles = await Promise.all(
-      pages.map(async (page) => {
-        const clock = sharedClock(page);
-        const selected = clock.getByRole("button", {
-          name: /^(slow|normal|fast|ultra) speed$/,
-          pressed: true,
-        });
-        // A pause cannot acknowledge readiness and can overwrite a speed still
-        // in flight. Only confirm a running speed already shown by the clock.
-        const resume =
-          (await clock.getAttribute("data-resume")) === "true" &&
-          (await selected.count()) === 1;
-        if (resume) {
-          await selected.click();
-          resumed++;
-        }
-        const title = (await clock.getAttribute("title")) ?? "";
-        return resume
-          ? title || "Select a speed to resume"
-          : /catch up|Synchronizing/.test(title)
-            ? title
-            : "";
-      }),
-    );
-    return titles.filter(Boolean);
+    const clocks = await Promise.all(pages.map(acknowledgeSharedClockRecovery));
+    resumed += clocks.filter((clock) => clock.resumed).length;
+    return clocks.map((clock) => clock.blocker).filter(Boolean);
   };
   try {
     await expect

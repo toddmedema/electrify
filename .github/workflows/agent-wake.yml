@@ -149,8 +149,9 @@ jobs:
             [[ "$PR_REPAIR_AGENT_ID" =~ ^agent_[A-Za-z0-9]+$ && -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" && -n "$PR_REPAIR_VAULT_IDS" ]] \
               || { echo "::error::Set PR_REPAIR_AGENT_ID, PR_REPAIR_ENVIRONMENT_TEMPLATE_ID and PR_REPAIR_VAULT_IDS."; exit 1; }
             if [[ "$PING" != true && "$PR_REPAIR_SCOPED_READY" != true ]]; then
-              echo "::error::PR-scoped repair is paused. Complete the vault and dispatch-state migration in docs/pr-repair-agent.md."
-              exit 1
+              echo 'paused=true' >> "$GITHUB_OUTPUT"
+              echo "::notice::PR-scoped repair is paused. Complete the vault and dispatch-state migration in docs/pr-repair-agent.md."
+              exit 0
             fi
             echo 'scoped=true' >> "$GITHUB_OUTPUT"
           else
@@ -167,14 +168,16 @@ jobs:
           lfs: false
 
       - name: Debounce
-        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        if: >-
+          steps.mode.outputs.paused != 'true'
+          && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         run: sleep 30
 
       # The most recent record of digest entries already sent to this session, so an unchanged PR never
       # wakes the agent twice, even when other PRs come and go from the digest. A replacement session
       # starts with an empty record.
       - name: Restore the sent record
-        if: steps.mode.outputs.scoped != 'true' && github.event.inputs.ping != 'true'
+        if: steps.mode.outputs.scoped == 'false' && github.event.inputs.ping != 'true'
         uses: actions/cache/restore@v6
         with:
           path: .agent-wake
@@ -183,6 +186,7 @@ jobs:
 
       - name: Build digest
         id: digest
+        if: steps.mode.outputs.paused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PING: ${{ github.event.inputs.ping }}

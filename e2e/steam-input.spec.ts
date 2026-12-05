@@ -1,4 +1,3 @@
-import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { expect, test, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
@@ -356,7 +355,6 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
 }
 
 test.beforeEach(async ({ page }, info) => {
-  await stubSteamReleaseMarker(page);
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
