@@ -59,6 +59,7 @@ interface TileScene {
   /** A submerged cable comes ashore here. */
   cabled: boolean;
   model?: MapModel;
+  structureTerrain?: MapModel;
   construction?: { stage: FacilityConstructionStage; model: MapModel };
   gridJunction?: MapInstance;
   structure?: MapInstance;
@@ -134,6 +135,7 @@ export interface ModelFactories {
     growth?: readonly CityGrowthSector[],
     size?: FacilitySize,
     stage?: FacilityConstructionStage,
+    terrain?: MapModel,
   ) => MapModel;
 }
 const fuelModels: Record<FuelNameType, StructureKind> = {
@@ -352,9 +354,17 @@ export class SceneBuilder {
         !!cell.terrain.wildfire !== burning ||
         cell.terrain.fog !== view.visibilityDistance
       ) {
-        const model = kind
-          ? this.factories.structure(kind, growth, size)
-          : undefined;
+        const followsTerrain =
+          (tile.terrain === "hills" || tile.terrain === "mountain") &&
+          (kind === "solar" ||
+            kind === "solar-hail-damaged" ||
+            kind === "wind" ||
+            kind === "airborne-wind");
+        const standardModel =
+          kind && !followsTerrain
+            ? this.factories.structure(kind, growth, size)
+            : undefined;
+        const footprint = standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
         const ports =
           tile.terrain === "river" || tile.terrain === "lake"
@@ -369,7 +379,7 @@ export class SceneBuilder {
             0,
           );
         const terrain = this.factories.terrain(tile.terrain, {
-          footprint: model?.footprint ?? 0,
+          footprint,
           weather,
           damShore: kind === "hydro",
           variant:
@@ -394,6 +404,9 @@ export class SceneBuilder {
               ? { adjacentEdges: neighborEdges(tile.terrain) }
               : {}),
         });
+        const model = followsTerrain
+          ? this.factories.structure(kind, growth, size, undefined, terrain)
+          : standardModel;
         // A river mouth keeps its open channel to the sea, and a lake keeps its
         // own shore ring. Mouths and the map's edge read as open water.
         const mouths = (ports ?? []).reduce(
@@ -416,7 +429,7 @@ export class SceneBuilder {
               coastStyle(
                 tile.terrain,
                 terrainArtHash(tile.q, tile.r),
-                model?.footprint ?? 0,
+                footprint,
                 cabled,
               ),
               shoreline,
@@ -429,6 +442,7 @@ export class SceneBuilder {
           offMapRiverEdge: view.offMapRiverEdge,
           weather,
           cabled,
+          structureTerrain: followsTerrain ? terrain : undefined,
           kind,
           size,
           growth,
@@ -447,7 +461,7 @@ export class SceneBuilder {
               wildfire: {
                 q: tile.q,
                 r: tile.r,
-                clearance: (model?.footprint ?? 0) / 2,
+                clearance: footprint / 2,
                 forest: tile.terrain === "forest",
               },
             }),
@@ -534,7 +548,15 @@ export class SceneBuilder {
       if (stage !== undefined && kind && cell.construction?.stage !== stage)
         cell.construction = {
           stage,
-          model: this.factories.structure(kind, undefined, size, stage),
+          model: cell.structureTerrain
+            ? this.factories.structure(
+                kind,
+                undefined,
+                size,
+                stage,
+                cell.structureTerrain,
+              )
+            : this.factories.structure(kind, undefined, size, stage),
         };
       else if (stage === undefined) cell.construction = undefined;
       const connection = view.connection;

@@ -1174,6 +1174,51 @@ test("frost follows the land surface as cold starts and ends, independently of s
   expect(thawed.model).toBe(ground.model);
 });
 
+const raisedTerrains = ["hills", "mountain"] as const;
+const landRenewables = [
+  { name: "Solar", fuel: "Sun", peakW: 25e6 },
+  { name: "Wind", fuel: "Wind", peakW: 100e6 },
+  { name: "Airborne Wind", fuel: "Airborne Wind", peakW: 100e6 },
+] as const;
+
+describe.each(raisedTerrains)("renewable sites on %s", (terrain) => {
+  test.each(landRenewables)(
+    "$name leaves the contours and neighboring saddle intact at every build stage",
+    (plant) => {
+      const site: TerritoryTileView = {
+        ...view(),
+        tile: { ...view().tile, terrain },
+        developed: false,
+      };
+      const neighbor: TerritoryTileView = {
+        ...view(1),
+        tile: { ...view(1).tile, terrain },
+        developed: false,
+      };
+      const board = [site.tile, neighbor.tile];
+      const builder = new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      });
+      const build = (current: TerritoryTileView) =>
+        builder.build([current, neighbor], board, [], 0, "run");
+      const [ground, adjacent] = build(site);
+      expect(ground.model.height).toBeGreaterThan(0.1);
+      for (const yearsToBuildLeft of [4, 3, 2, 1, 0]) {
+        const facility = { ...plant, yearsToBuildLeft, yearsToBuild: 4 };
+        const [occupied, structure, second] = build({
+          ...site,
+          developed: true,
+          facility,
+        });
+        expect(occupied.model).toBe(ground.model);
+        expect(second.model).toBe(adjacent.model);
+        expect(structure.id).toBe(`structure:${site.tile.id}`);
+      }
+    },
+  );
+});
+
 test("hail hits the ground and panels, then leaves only fractured panels during repairs", () => {
   const tile: TerritoryTileView = {
     ...view(),

@@ -95,12 +95,15 @@ for (const theme of ["light"] as const) {
     await target.press("Enter");
     const surface = page.locator(".tileWorkspaceSurface");
     await expect(surface).toBeVisible();
-    const windScene = (await sample(canvas, true)).scene!.find(
-      (instance) => instance.id === `structure:${wind.tileId}`,
+    const scene = (await sample(canvas, true)).scene!;
+    const ground = scene.find(({ id }) => id === `terrain:${wind.tileId}`)!;
+    expect(ground.modelKey).toMatch(/^terrain:hills:/);
+    const windScene = scene.find(
+      ({ id }) => id === `structure:${wind.tileId}`,
     )!;
     expect(windScene).toMatchObject({
       active: true,
-      modelKey: "structure:wind:small",
+      modelKey: `structure:wind:small:on:${ground.modelKey}`,
     });
     expect(windScene.triangles).toBeGreaterThan(0);
     const key = windScene.motionKey!;

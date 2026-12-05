@@ -1,5 +1,7 @@
 import { PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
+import { surfaceHeight } from "./SurfaceHeight";
+import { getTerrainModel } from "./TerrainModels";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -531,6 +533,42 @@ it.each(["small", "large"] as const)(
   },
 );
 
+it("keeps an off-center ridge turbine vertical and planted through commissioning", () => {
+  const terrain = getTerrainModel("mountain", { variant: 1 });
+  const finished = getStructureModel("wind", [], "medium", undefined, terrain);
+  const commissioning = getStructureModel("wind", [], "medium", 3, terrain);
+  const rotor = finished.parts.find((part) => part.motion === "rotor")!;
+  const [hubX, , hubZ] = rotor.position!;
+  for (const model of [commissioning, finished]) {
+    const mesh = model.parts[0].mesh;
+    const mastBottom = coloredVertices(mesh, [1, 1, 1], -1);
+    const mastY = Math.min(...mastBottom.map(([, y]) => y));
+    const footing = mastBottom.find(([, y]) => y === mastY)!;
+    const [x, , z] = footing;
+    expect(Math.hypot(x, z)).toBeGreaterThan(0.05);
+    expect(x).toBeCloseTo(hubX, 6);
+    expect(z).toBeCloseTo(hubZ - 0.045, 6);
+    expect(mastY).toBeGreaterThan(surfaceHeight(terrain, x, z));
+    const surfaces = verticalSurfaces(mesh, x, z);
+    expect(surfaces.some(({ y }) => y < surfaceHeight(terrain, x, z))).toBe(
+      true,
+    );
+    expect(
+      surfaces.some(
+        ({ y, normalY }) => Math.abs(y - mastY) < 0.000001 && normalY > 0.99,
+      ),
+    ).toBe(true);
+    expect(model.terminals).toEqual(finished.terminals);
+    for (const [px, py, pz] of model.terminals) {
+      const terrainY = surfaceHeight(terrain, px, pz);
+      expect(terrainY).toBeLessThan(py);
+      expect(
+        Math.min(...verticalSurfaces(mesh, px, pz).map(({ y }) => y)),
+      ).toBeLessThan(terrainY);
+    }
+  }
+});
+
 it("shares the same blade and hub geometry between land and offshore wind", () => {
   const rotor = (kind: "wind" | "offshore-wind") =>
     getStructureModel(kind).parts.find((p) => p.motion === "rotor")!;
@@ -631,6 +669,61 @@ it("builds three identical equally spaced tilted blue solar rows on grounded sup
     ).toBe(true);
   }
 });
+
+it.each(["hills", "mountain"] as const)(
+  "steps rigid solar panels across %s and keeps their mounts through repairs",
+  (type) => {
+    const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
+    const finished = getStructureModel(
+      "solar",
+      [],
+      "small",
+      undefined,
+      terrain,
+    );
+    const damaged = getStructureModel(
+      "solar-hail-damaged",
+      [],
+      "small",
+      undefined,
+      terrain,
+    );
+    const commissioned = getStructureModel("solar", [], "small", 3, terrain);
+    expect(damaged.terminals).toEqual(finished.terminals);
+    expect(commissioned.terminals).toEqual(finished.terminals);
+    const mesh = finished.parts[0].mesh;
+    const points = vertices(mesh);
+    const normals = new Set<string>();
+    const rackHeights: number[] = [];
+    for (let i = 0; i < points.length; i += 3) {
+      const index = i * 3;
+      const blue = PALETTE.solar.every(
+        (color, axis) => Math.abs(color - mesh.colors[index + axis]) < 0.000001,
+      );
+      if (!blue || mesh.normals[index + 1] < 0.6) continue;
+      const panel = points.slice(i, i + 3);
+      const center = panel.reduce(
+        ([x, y, z], [px, py, pz]) => [x + px / 3, y + py / 3, z + pz / 3],
+        [0, 0, 0],
+      );
+      const [, y] = center;
+      rackHeights.push(y);
+      normals.add(Array.from(mesh.normals.slice(index, index + 3)).join(","));
+      for (const [px, py, pz] of [...panel, center])
+        expect(py).toBeGreaterThan(surfaceHeight(terrain, px, pz) + 0.023);
+    }
+    expect(normals.size).toBeGreaterThan(2);
+    expect(Math.max(...rackHeights) - Math.min(...rackHeights)).toBeGreaterThan(
+      0.07,
+    );
+    expect(damaged.parts[0].mesh.positions).not.toEqual(mesh.positions);
+    expect(
+      coloredVertices(mesh, PALETTE.steelShade, -1).some(
+        ([x, y, z]) => y < surfaceHeight(terrain, x, z),
+      ),
+    ).toBe(true);
+  },
+);
 
 it("sets a hydro dam into the banks, with lake-level water and a side powerhouse", () => {
   const { parts } = getStructureModel("hydro");
