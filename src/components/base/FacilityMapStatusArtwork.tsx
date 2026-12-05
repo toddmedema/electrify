@@ -34,7 +34,7 @@ function ConstructionClock({ progress }: { progress?: number }) {
           stroke="color-mix(in srgb, var(--font-color-primary) 25%, transparent)"
           strokeDasharray={progress === undefined ? "7 8.4" : undefined}
         />
-        {progress !== undefined && progress > 0 && (
+        {progress !== undefined && (
           <circle
             r={49}
             pathLength={1}
