@@ -8,13 +8,19 @@ const {
   sessionIdPattern,
 } = require("./pr-repair-state");
 
+const {
+  delivery,
+  githubGitTransport,
+  githubPullRequest,
+  maxBundleBytes,
+} = require("./pr-repair-delivery");
+
 const sessionsPath = "/agents/sessions";
 const version = "electrify-pr-repair-v1";
 const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
-const maxBundleBytes = 1024 * 1024;
 const maxAttemptsPerHead = 2;
-const githubTools = ["pull_request_read", "add_issue_comment"];
+const githubTools = ["pull_request_read", "get_job_logs"];
 
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -144,11 +150,7 @@ async function readBundle(request, session, checkpoint) {
   );
   if (content.length !== artifact.size_bytes)
     throw new Error("Repair bundle size changed");
-  return {
-    type: "inline",
-    path: "/workspace/pr-repair.bundle",
-    data: content.toString("base64"),
-  };
+  return content;
 }
 
 function restrictedTools(savedTools) {
@@ -195,7 +197,7 @@ async function dispatchRepair({
   repository,
   agentId,
   templateId,
-  vaultIds,
+  deliver,
   instructions,
   records,
   ping = false,
@@ -256,17 +258,11 @@ async function dispatchRepair({
     }
 
     const previous = await knownSessions(request, scope, history, listed);
-    if (hasMore || previous.length >= maxAttemptsPerPr) {
-      log(`#${pr}: repair attempt limit reached.`);
-      return;
-    }
+    if (hasMore)
+      throw new Error("Too many sessions to verify the latest receipt");
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (headAttempts.length >= maxAttemptsPerHead) {
-      log(`#${pr}: repair attempt limit reached for this head.`);
-      return;
-    }
     if (
       previous.some(
         (session) =>
@@ -293,25 +289,49 @@ async function dispatchRepair({
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const resume =
+    if (
       checkpoint?.status === "validated" &&
       checkpoint.commit &&
-      latest.metadata.key === key &&
-      latest.metadata.base === base;
-    const bundle = resume
-      ? await readBundle(request, latest, checkpoint)
-      : null;
-    if (resume && !bundle) {
-      log(
-        `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect it before retrying.`,
-      );
+      latest.metadata.delivery === "runner" &&
+      history.sessions[0] === latest.id &&
+      latest.metadata.head === head &&
+      latest.metadata.base === base
+    ) {
+      if (!force && history.deliveryAttempt === latest.id) {
+        log(
+          `#${pr}: delivery was already attempted; inspect the previous run before retrying with force.`,
+        );
+        return;
+      }
+      const bundle = await readBundle(request, latest, checkpoint);
+      if (!bundle) {
+        log(
+          `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect the session.`,
+        );
+        return;
+      }
+      await state.write(pr, history, {
+        ...history,
+        deliveryAttempt: latest.id,
+      });
+      const pushed = await deliver({
+        pr,
+        head,
+        base,
+        commit: checkpoint.commit,
+        bundle,
+      });
+      log(`#${pr}: delivered and verified ${pushed}.`);
       return;
     }
     if (
-      !bundle &&
-      !force &&
-      previous.some((session) => session.metadata.key === key)
+      previous.length >= maxAttemptsPerPr ||
+      headAttempts.length >= maxAttemptsPerHead
     ) {
+      log(`#${pr}: repair attempt limit reached.`);
+      return;
+    }
+    if (!force && previous.some((session) => session.metadata.key === key)) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
       return;
     }
@@ -343,26 +363,23 @@ async function dispatchRepair({
         agent: {
           instructions,
           tools,
-          multi_agent:
-            complex && !bundle
-              ? { enabled: true, max_concurrent_subagents: 1 }
-              : { enabled: false },
+          multi_agent: complex
+            ? { enabled: true, max_concurrent_subagents: 1 }
+            : { enabled: false },
           text: { format: { type: "text" }, verbosity: "low" },
         },
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [safetyHelper, ...(bundle ? [bundle] : [])],
+          files: [safetyHelper],
         },
-        metadata: { ...scope, head, base, key, dispatch },
-        vault_ids: vaultIds,
+        metadata: { ...scope, head, base, key, dispatch, delivery: "runner" },
         input: JSON.stringify({
           repository,
           ...repair,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
-          resumeCommit: bundle ? checkpoint.commit : null,
         }),
       },
     });
@@ -372,9 +389,7 @@ async function dispatchRepair({
       pending: null,
       sessions: [session.id, ...history.sessions],
     });
-    log(
-      `#${pr}: started ${session.id}${bundle ? " to deliver the validated commit" : ""}.`,
-    );
+    log(`#${pr}: started ${session.id}.`);
   }
 
   const errors = [];
@@ -395,22 +410,18 @@ async function main(filename, env) {
   const {
     GITHUB_REPOSITORY: repository,
     PR_REPAIR_AGENT_ID: agentId,
-    PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: templateId,
-    PR_REPAIR_VAULT_IDS: vaultList,
+    PR_REPAIR_READ_ONLY_TEMPLATE_ID: templateId,
     OPENAI_API_KEY: apiKey,
   } = env;
-  const vaultIds = vaultList?.split(",").map((id) => id.trim()) ?? [];
+  const ping = env.PING === "true";
   if (
     !/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") ||
     !/^agent_[A-Za-z0-9]+$/.test(agentId ?? "") ||
-    !templateId ||
-    !vaultIds.length ||
-    vaultIds.some((id) => !/^[A-Za-z0-9_-]+$/.test(id))
+    (!ping && !templateId)
   )
     throw new Error(
-      "Missing or invalid repository, agent, template, or vault IDs",
+      "Missing or invalid repository, agent, or read-only template ID",
     );
-  const ping = env.PING === "true";
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
   if ((ping || records.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
@@ -430,7 +441,13 @@ async function main(filename, env) {
     repository,
     agentId,
     templateId,
-    vaultIds,
+    deliver: records.length
+      ? delivery(
+          repository,
+          githubPullRequest(repository, env.GH_TOKEN),
+          githubGitTransport(repository, env.GH_TOKEN),
+        )
+      : undefined,
     instructions: readFileSync(
       path.join(__dirname, "pr-repair-instructions.md"),
       "utf8",

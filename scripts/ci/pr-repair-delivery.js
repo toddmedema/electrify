@@ -1,0 +1,306 @@
+const { spawnSync } = require("node:child_process");
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { devNull, tmpdir } = require("node:os");
+const path = require("node:path");
+const { checkBundle, shaPattern } = require("./pr-repair-safety.cjs");
+const { githubRequest } = require("./pr-repair-state");
+
+const maxBundleBytes = 1024 * 1024;
+const canaryPrefix = "agent-repair-canary/";
+const repositoryPattern = /^[\w.-]+\/[\w.-]+$/;
+
+function githubPullRequest(repository, token) {
+  return async (pr) => {
+    const response = await fetch(
+      `https://api.github.com/repos/${repository}/pulls/${pr}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+    if (!response.ok)
+      throw new Error(`GitHub PR read failed (HTTP ${response.status})`);
+    return response.json();
+  };
+}
+
+function verifiedRefs(pull, repository, { pr, head, base }) {
+  const branch = pull.head?.ref;
+  if (
+    pull.number !== pr ||
+    pull.state !== "open" ||
+    pull.draft !== false ||
+    pull.head?.repo?.full_name !== repository ||
+    pull.base?.repo?.full_name !== repository ||
+    pull.head.sha !== head ||
+    pull.base.sha !== base ||
+    !branch ||
+    !pull.base.ref ||
+    !pull.base.repo.default_branch ||
+    ["master", pull.base.ref, pull.base.repo.default_branch].includes(branch) ||
+    branch.startsWith("agent-repair-state/") ||
+    branch.startsWith(canaryPrefix)
+  )
+    throw new Error("PR is ineligible or its head or base moved");
+  return {
+    headRef: `refs/heads/${branch}`,
+    baseRef: `refs/heads/${pull.base.ref}`,
+  };
+}
+
+function githubGitTransport(repository, token) {
+  if (!repositoryPattern.test(repository ?? "") || !token)
+    throw new Error(
+      "A repository and the hosted runner's GitHub token are required",
+    );
+  const url = `https://github.com/${repository}.git`;
+  return {
+    url,
+    pushEnv: {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `http.${url}.extraHeader`,
+      GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+    },
+  };
+}
+
+async function withBareRepository(work) {
+  const cwd = mkdtempSync(path.join(tmpdir(), "pr-repair-delivery-"));
+  // Do not inherit the workflow checkout's Git config, hooks, network settings,
+  // tracing, credentials, or environment config overrides.
+  const env = {
+    PATH: process.env.PATH,
+    ...(process.platform === "win32"
+      ? { SYSTEMROOT: process.env.SYSTEMROOT }
+      : {}),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  function git(args, extra = {}) {
+    const result = spawnSync(
+      "git",
+      [
+        "-c",
+        `core.hooksPath=${path.join(cwd, "no-hooks")}`,
+        "-c",
+        "http.followRedirects=false",
+        "-c",
+        "fetch.fsckObjects=true",
+        ...args,
+      ],
+      {
+        cwd,
+        env: { ...env, ...extra },
+        encoding: "utf8",
+        timeout: 120_000,
+        maxBuffer: 32 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    if (result.status !== 0)
+      throw new Error(
+        `Delivery git ${args[0]} failed (exit ${result.status ?? "unavailable"})`,
+      );
+    return result.stdout.trim();
+  }
+  try {
+    git(["init", "--bare", "--template="]);
+    return await work(git, cwd);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+function fetchSnapshot(git, url, { headRef, baseRef }, head, base) {
+  git(["check-ref-format", headRef]);
+  git(["check-ref-format", baseRef]);
+  git([
+    "fetch",
+    "--no-tags",
+    "--recurse-submodules=no",
+    url,
+    `${headRef}:refs/electrify-delivery/head`,
+    `${baseRef}:refs/electrify-delivery/base`,
+  ]);
+  if (
+    git(["rev-parse", "refs/electrify-delivery/head"]) !== head ||
+    git(["rev-parse", "refs/electrify-delivery/base"]) !== base
+  )
+    throw new Error("PR head or base changed during fetch");
+}
+
+async function publishBundle(
+  git,
+  cwd,
+  transport,
+  headRef,
+  { pr, head, base, commit, bundle },
+  recheck,
+) {
+  const file = path.join(cwd, "incoming.bundle");
+  const bundleRef = `refs/electrify-repair/pr-${pr}`;
+  writeFileSync(file, bundle, { flag: "wx", mode: 0o600 });
+  if (git(["bundle", "list-heads", file]) !== `${commit} ${bundleRef}`)
+    throw new Error(
+      "Bundle does not advertise the exact candidate for this PR",
+    );
+  git([
+    "fetch",
+    "--no-tags",
+    "--recurse-submodules=no",
+    file,
+    `${bundleRef}:refs/electrify-delivery/candidate`,
+  ]);
+  if (
+    git(["rev-parse", "refs/electrify-delivery/candidate^{commit}"]) !== commit
+  )
+    throw new Error("Imported candidate does not match the repair checkpoint");
+  checkBundle(head, base, commit, git);
+  await recheck();
+  git(
+    [
+      "push",
+      "--no-follow-tags",
+      "--recurse-submodules=no",
+      `--force-with-lease=${headRef}:${head}`,
+      transport.url,
+      `${commit}:${headRef}`,
+    ],
+    transport.pushEnv,
+  );
+  if (
+    git(["ls-remote", "--refs", transport.url, headRef]) !==
+    `${commit}\t${headRef}`
+  )
+    throw new Error("Remote ref could not be confirmed at the candidate SHA");
+  return commit;
+}
+
+function delivery(repository, readPull, transport) {
+  return async (candidate) => {
+    const { pr, head, base, commit, bundle } = candidate;
+    if (
+      !Number.isSafeInteger(pr) ||
+      pr < 1 ||
+      ![head, base, commit].every((sha) => shaPattern.test(sha)) ||
+      !Buffer.isBuffer(bundle) ||
+      bundle.length < 1 ||
+      bundle.length > maxBundleBytes
+    )
+      throw new Error("Invalid repair candidate");
+    const refs = verifiedRefs(await readPull(pr), repository, candidate);
+    return withBareRepository(async (git, cwd) => {
+      fetchSnapshot(git, transport.url, refs, head, base);
+      return publishBundle(
+        git,
+        cwd,
+        transport,
+        refs.headRef,
+        candidate,
+        async () => {
+          const current = verifiedRefs(
+            await readPull(pr),
+            repository,
+            candidate,
+          );
+          if (
+            current.headRef !== refs.headRef ||
+            current.baseRef !== refs.baseRef
+          )
+            throw new Error("PR refs changed before delivery");
+        },
+      );
+    });
+  };
+}
+
+async function canary(env) {
+  const {
+    GITHUB_REPOSITORY: repository,
+    GH_TOKEN: token,
+    GITHUB_SHA: head,
+    GITHUB_RUN_ID: run,
+    GITHUB_RUN_ATTEMPT: attempt,
+  } = env;
+  if (!shaPattern.test(head) || !/^\d+$/.test(run) || !/^\d+$/.test(attempt))
+    throw new Error("Canary requires a hosted workflow run and commit");
+  const transport = githubGitTransport(repository, token);
+  const headRef = `refs/heads/${canaryPrefix}${run}-${attempt}`;
+  const request = githubRequest(token, repository);
+  const created = await request("POST", "refs", { ref: headRef, sha: head });
+  if (created.ref !== headRef || created.object?.sha !== head)
+    throw new Error("Disposable branch was not created at the expected SHA");
+  const commit = await withBareRepository(async (git, cwd) => {
+    fetchSnapshot(
+      git,
+      transport.url,
+      { headRef, baseRef: headRef },
+      head,
+      head,
+    );
+    const tree = git(["rev-parse", `${head}^{tree}`]);
+    const fixture = git([
+      "-c",
+      "user.name=github-actions[bot]",
+      "-c",
+      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit-tree",
+      tree,
+      "-p",
+      head,
+      "-m",
+      "Verify trusted repair delivery",
+    ]);
+    const bundleRef = "refs/electrify-repair/pr-1";
+    git(["update-ref", bundleRef, fixture]);
+    const file = path.join(cwd, "canary.bundle");
+    git(["bundle", "create", file, bundleRef, `^${head}`]);
+    return { fixture, bundle: readFileSync(file) };
+  });
+  await withBareRepository(async (git, cwd) => {
+    fetchSnapshot(
+      git,
+      transport.url,
+      { headRef, baseRef: headRef },
+      head,
+      head,
+    );
+    await publishBundle(
+      git,
+      cwd,
+      transport,
+      headRef,
+      {
+        pr: 1,
+        head,
+        base: head,
+        commit: commit.fixture,
+        bundle: commit.bundle,
+      },
+      async () => {},
+    );
+  });
+  process.stdout.write(
+    `Verified ${headRef} advanced from ${head} to ${commit.fixture}\n`,
+  );
+}
+
+if (require.main === module) {
+  canary(process.env).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  delivery,
+  githubGitTransport,
+  githubPullRequest,
+  maxBundleBytes,
+};

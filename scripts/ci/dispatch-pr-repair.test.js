@@ -61,7 +61,11 @@ const savedTools = [
   {
     type: "mcp",
     server_label: "github",
-    allowed_tools: ["pull_request_read", "merge_pull_request"],
+    allowed_tools: [
+      "pull_request_read",
+      "merge_pull_request",
+      "add_issue_comment",
+    ],
   },
 ];
 
@@ -74,6 +78,7 @@ function fixture({
 } = {}) {
   const posts = [];
   const logs = [];
+  const deliveries = [];
   const state = mockGitState();
   const created = new Map();
   const request = async (route, options) => {
@@ -156,13 +161,16 @@ function fixture({
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
-      vaultIds: ["vault_test"],
+      deliver: async (candidate) => {
+        deliveries.push(candidate);
+        return candidate.commit;
+      },
       instructions: "Repair one pull request.",
       records: [record],
       log: (line) => logs.push(line),
       ...options,
     });
-  return { dispatch, posts, logs, sessions, state, created };
+  return { dispatch, posts, logs, deliveries, sessions, state, created };
 }
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
@@ -187,7 +195,7 @@ test("separate sessions for separate PRs with a single agent for routine repairs
     environment_template_id: "template_test",
     files: [safetyHelper],
   });
-  assert.deepEqual(routine.vault_ids, ["vault_test"]);
+  assert.equal(routine.vault_ids, undefined);
   assert.deepEqual(JSON.parse(routine.input).failed, [
     "CPU tests and static checks",
   ]);
@@ -352,11 +360,11 @@ test("only one racing wake can reserve a PR, both initially and after completion
   assert.equal(posts.length, 2);
 });
 
-test("retry delivers a verified candidate from an artifact without adding it to model input", async () => {
+test("an already validated bundle goes to the trusted writer without a second sandbox", async () => {
   const commit = "c".repeat(40);
   const bundle = Buffer.from("bundle bytes");
-  const { dispatch, posts, sessions } = fixture({
-    checkpoint: { status: "validated", commit, summary: "Push denied." },
+  const { dispatch, posts, sessions, deliveries } = fixture({
+    checkpoint: { status: "validated", commit, summary: "Checks passed." },
     bundle,
   });
   await dispatch();
@@ -365,27 +373,35 @@ test("retry delivers a verified candidate from an artifact without adding it to 
     status: "idle",
     metadata: posts[0].body.metadata,
   });
-  await dispatch();
-  const retry = posts[1].body;
-  assert.equal(JSON.parse(retry.input).resumeCommit, commit);
-  assert.equal(JSON.parse(retry.input).headAttempt, 2);
-  assert.deepEqual(retry.environment.files, [
-    safetyHelper,
-    {
-      type: "inline",
-      path: "/workspace/pr-repair.bundle",
-      data: bundle.toString("base64"),
-    },
+  await dispatch({ records: [{ ...record, failed: ["Lint"] }] });
+  assert.deepEqual(deliveries, [
+    { pr: record.pr, head: record.head, base: record.base, commit, bundle },
   ]);
-  assert.ok(!retry.input.includes(bundle.toString("base64")));
-  assert.notEqual(posts[0].key, posts[1].key);
-  sessions.unshift({
-    id: "sess_test2",
-    status: "failed",
-    metadata: retry.metadata,
-  });
+  await dispatch();
+  assert.equal(
+    deliveries.length,
+    1,
+    "a wake does not repeat a claimed delivery",
+  );
+  assert.equal(posts.length, 1);
   await dispatch({ force: true });
-  assert.equal(posts.length, 2, "manual runs respect the per-head limit");
+  assert.equal(deliveries.length, 2);
+  assert.equal(posts.length, 1);
+});
+
+test("a stale bundle is never delivered against a new base", async () => {
+  const { dispatch, posts, sessions, deliveries } = fixture({
+    checkpoint: { status: "validated", commit: "c".repeat(40) },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  assert.deepEqual(deliveries, []);
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
