@@ -12,7 +12,8 @@ import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import { GROUND_HEX_CORNERS } from "./Projection";
-import { surfaceHeight } from "./SurfaceHeight";
+import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
+import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
@@ -635,6 +636,122 @@ test("mountain pylons stand on the raised summit pad and lift nearby wire termin
   expect(wire.lowY).toBeGreaterThan(0.2);
 });
 
+function minimumWireClearance(
+  wire: MapInstance,
+  grounds: readonly MapInstance[],
+) {
+  const { positions } = wire.model.parts[0].mesh;
+  let clearance = Infinity;
+  const check = (x: number, y: number, z: number) => {
+    const worldX = x + wire.position[0],
+      worldZ = z + wire.position[2];
+    const groundY = Math.max(
+      ...grounds.map(
+        ({ model, position }) =>
+          position[1] +
+          surfaceHeight(model, worldX - position[0], worldZ - position[2]),
+      ),
+    );
+    clearance = Math.min(clearance, y + wire.position[1] - groundY);
+  };
+  for (let i = 0; i < positions.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = positions.subarray(i, i + 9);
+    check(ax, ay, az);
+    check(bx, by, bz);
+    check(cx, cy, cz);
+    check((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
+  }
+  return clearance;
+}
+
+describe.each([
+  { name: "Wind", fuel: "Wind", peakW: 120e6 },
+  { name: "Solar", fuel: "Sun", peakW: 60e6 },
+] as const)("mountain $name feeders", (facility) => {
+  test.each(HEX_NEIGHBORS)(
+    "land above surrounding rock and clear the terrain toward neighbor (%i, %i)",
+    (dq, dr) => {
+      const mountain = VALLEY_BOARD.find(
+        ({ id }) => id === "valley-electric:site-7",
+      )!;
+      const adjacent = VALLEY_BOARD.find(
+        ({ q, r }) => q === mountain.q + dq && r === mountain.r + dr,
+      )!;
+      const site: TerritoryTileView = {
+        ...view(),
+        tile: mountain,
+        facility: { ...facility, yearsToBuildLeft: 0 },
+      };
+      const neighbor: TerritoryTileView = {
+        ...view(1),
+        tile: adjacent,
+        ...(adjacent.terrain === "mountain" && { facility: site.facility }),
+      };
+      const builder = new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      });
+      const wires = hexWires([mountain, adjacent], () => true);
+      const build = (minute: number) =>
+        builder.build([site, neighbor], VALLEY_BOARD, wires, minute, "run");
+      const scene = build(0);
+      const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
+      const wire = scene.find(({ id }) => id === "wires:0")!;
+      const ground = grounds.find(({ id }) => id === `terrain:${mountain.id}`)!;
+      const [connection] = wire.model.connections!;
+      const [x, y, z] =
+        connection.from === mountain.id ? connection.start : connection.end;
+      const shoulder =
+        surfaceClearance(
+          ground.model,
+          x - ground.position[0],
+          z - ground.position[2],
+          0.025,
+          0.025,
+        ) + ground.position[1];
+      expect(y - shoulder).toBeGreaterThan(0.1);
+      expect(minimumWireClearance(wire, grounds)).toBeGreaterThan(0.009);
+      expect(wire.model.connections).toHaveLength(1);
+      expect(build(10).find(({ id }) => id === wire.id)).toBe(wire);
+    },
+  );
+});
+
+test("an overhead link uses an intermediate pole to cross a mountain between its grid endpoints", () => {
+  const west = view();
+  const east: TerritoryTileView = {
+    ...view(1),
+    tile: { ...view(1).tile, q: 2 },
+  };
+  const peak: TerritoryTileView = {
+    ...view(1),
+    developed: false,
+    tile: { ...view(1).tile, id: "green-uplands:site-3", terrain: "mountain" },
+  };
+  const views = [west, peak, east];
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build(
+    views,
+    views.map(({ tile }) => tile),
+    [
+      {
+        id: "intertie",
+        from: west.tile.id,
+        to: east.tile.id,
+        kind: "overhead",
+      },
+    ],
+    0,
+    "run",
+  );
+  const wire = scene.find(({ id }) => id === "wires:0")!;
+  const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
+  expect(minimumWireClearance(wire, grounds)).toBeGreaterThan(0.009);
+  expect(wire.model.parts[1].mesh.positions.length).toBeGreaterThan(0);
+});
+
 test("frontier conductors carry their actual origin and bounds for viewport culling", () => {
   const views = [view(40), view(41)];
   views[1] = {
@@ -1202,6 +1319,51 @@ test("frost follows the land surface as cold starts and ends, independently of s
   const [thawed] = builder.build([dry], tiles, [], 30, "run");
   expect(thawed).not.toMatchObject({ frost: true });
   expect(thawed.model).toBe(ground.model);
+});
+
+const raisedTerrains = ["hills", "mountain"] as const;
+const landRenewables = [
+  { name: "Solar", fuel: "Sun", peakW: 25e6 },
+  { name: "Wind", fuel: "Wind", peakW: 100e6 },
+  { name: "Airborne Wind", fuel: "Airborne Wind", peakW: 100e6 },
+] as const;
+
+describe.each(raisedTerrains)("renewable sites on %s", (terrain) => {
+  test.each(landRenewables)(
+    "$name leaves the contours and neighboring saddle intact at every build stage",
+    (plant) => {
+      const site: TerritoryTileView = {
+        ...view(),
+        tile: { ...view().tile, terrain },
+        developed: false,
+      };
+      const neighbor: TerritoryTileView = {
+        ...view(1),
+        tile: { ...view(1).tile, terrain },
+        developed: false,
+      };
+      const board = [site.tile, neighbor.tile];
+      const builder = new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      });
+      const build = (current: TerritoryTileView) =>
+        builder.build([current, neighbor], board, [], 0, "run");
+      const [ground, adjacent] = build(site);
+      expect(ground.model.height).toBeGreaterThan(0.1);
+      for (const yearsToBuildLeft of [4, 3, 2, 1, 0]) {
+        const facility = { ...plant, yearsToBuildLeft, yearsToBuild: 4 };
+        const [occupied, structure, second] = build({
+          ...site,
+          developed: true,
+          facility,
+        });
+        expect(occupied.model).toBe(ground.model);
+        expect(second.model).toBe(adjacent.model);
+        expect(structure.id).toBe(`structure:${site.tile.id}`);
+      }
+    },
+  );
 });
 
 test("hail hits the ground and panels, then leaves only fractured panels during repairs", () => {

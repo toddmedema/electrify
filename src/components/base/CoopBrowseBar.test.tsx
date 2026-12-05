@@ -304,7 +304,7 @@ test("a guest's one action marks Ready for the selection on screen, then clears 
   expect(onStart).not.toHaveBeenCalled();
 });
 
-test("choosing together drops the lessons and the personal recommendations", () => {
+test("choosing together drops the personal recommendations", () => {
   render(
     <NewGame
       game={{} as GameType}
@@ -312,13 +312,9 @@ test("choosing together drops the lessons and the personal recommendations", () 
       onBack={jest.fn()}
       onCustomGame={jest.fn()}
       onDetails={jest.fn()}
-      onTutorial={jest.fn()}
     />,
   );
   expect(screen.getByText("Choose a game together")).toBeInTheDocument();
-  expect(
-    screen.queryByRole("heading", { name: /^Tutorials/ }),
-  ).not.toBeInTheDocument();
   expect(screen.queryByText("For you")).not.toBeInTheDocument();
   expect(
     within(screen.getByTestId("challenge-list")).getAllByTestId(

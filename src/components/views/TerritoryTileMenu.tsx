@@ -27,6 +27,8 @@ export default function TerritoryTileMenu({
   actions,
   busy,
   canAcquire,
+  canBuyConnection,
+  canOperateFacility,
   projectSite,
   onClose,
   onChooseSite,
@@ -41,6 +43,8 @@ export default function TerritoryTileMenu({
   actions: FacilityDetailActions;
   busy: boolean;
   canAcquire: boolean;
+  canBuyConnection: boolean;
+  canOperateFacility: boolean;
   projectSite: boolean;
   onClose: () => void;
   onChooseSite: () => void;
@@ -52,11 +56,13 @@ export default function TerritoryTileMenu({
   const { formatMoneyConcise, formatPurchasePrice } = useMoney();
   const { availableCash, pendingIds, purchase } = useTerritoryTilePurchases();
   const tile = view?.tile;
-  const facility = view?.operatingFacility;
+  const facility = canOperateFacility ? view?.operatingFacility : undefined;
   const acquisitionId = view?.acquisitionId;
   const offer = acquisitionId ? utilityOffer(game, acquisitionId) : undefined;
   const quote =
-    tile && view?.connectable ? mapConnectionQuote(game, tile.id) : undefined;
+    canBuyConnection && tile && view?.connectable
+      ? mapConnectionQuote(game, tile.id)
+      : undefined;
   const limit =
     facility && actions.onExpand
       ? facilityExpansionQuote(

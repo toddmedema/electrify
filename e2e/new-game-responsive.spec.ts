@@ -1,6 +1,5 @@
 import { expect, test } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
-import { tutorialJournal } from "./tutorial-fixture";
 
 const REVIEW_VIEWPORTS = new Set([
   "desktop-chromium",
@@ -57,25 +56,22 @@ test("challenge details have a shareable URL and return to the catalog", async (
   ).toBeVisible();
 });
 
-test("game picker prioritizes one lesson and filters the challenge catalog", async ({
+test("game picker filters the challenge catalog", async ({
   page,
 }, testInfo) => {
   test.skip(!REVIEW_VIEWPORTS.has(testInfo.project.name));
-  await page.addInitScript(
-    ({ key, value }) => {
-      window.localStorage.clear();
-      window.localStorage.setItem(key, value);
-    },
-    tutorialJournal([0]),
-  );
+  await page.addInitScript(() => {
+    window.localStorage.clear();
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
 
   await expect(
     page.getByRole("heading", { name: "Choose a game" }),
   ).toBeVisible();
+  // The catalog leads with the campaign; lessons are reached from the main menu.
   await expect(
-    page.getByRole("button", { name: "Start Generators" }),
+    page.getByRole("heading", { name: "Campaign", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByTestId("challenge-list").getByRole("button"),

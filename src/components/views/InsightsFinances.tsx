@@ -65,12 +65,14 @@ interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
   selectedFacilityId: number | null;
+  reviewOpeningMonth?: boolean;
 }
 
 export default function InsightsFinances({
   game,
   projected,
   selectedFacilityId,
+  reviewOpeningMonth,
 }: Props) {
   const [mode, setMode] = React.useState<FinanceMode>("ledger");
   const [expensesOpen, setExpensesOpen] = React.useState(false);
@@ -94,7 +96,11 @@ export default function InsightsFinances({
   const current = projected[0];
   const currentForecast =
     current && monthKey(current) === currentMonth ? current : undefined;
-  const closed = recorded[0];
+  const closed = reviewOpeningMonth
+    ? recorded.find(
+        ({ month, year }) => month === 1 && year === game.startingYear,
+      )
+    : recorded[0];
   const months = React.useMemo(
     () => [
       ...[...recorded].reverse().map((date) => ({ date, projected: false })),
@@ -152,7 +158,7 @@ export default function InsightsFinances({
         ]
       : [
           {
-            label: "Last closed",
+            label: reviewOpeningMonth ? "Closed month" : "Last closed",
             date: closed,
             result: closed && deriveExpandedSummary(closed),
           },
