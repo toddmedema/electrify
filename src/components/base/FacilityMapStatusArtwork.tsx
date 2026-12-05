@@ -1,9 +1,7 @@
 import * as React from "react";
 import type { FacilityMapStatusKind } from "./FacilityMapStatus";
 
-// The lower center sits just below the project's ground anchor.
-const constructionRing = { x: 250, y: 380, radius: 51, strokeWidth: 14 };
-const operatingBadge = { x: 424, y: 345, radius: 42, strokeWidth: 12 };
+const CONSTRUCTION_RING_RADIUS = 51;
 
 type OperatingKind = Exclude<FacilityMapStatusKind, "construction" | "unknown">;
 
@@ -22,15 +20,15 @@ function glyph(kind: OperatingKind) {
 
 function ConstructionProgressRing({ progress }: { progress?: number }) {
   return (
-    <g fill="none" strokeWidth={constructionRing.strokeWidth}>
+    <g fill="none" strokeWidth={14}>
       <circle
-        r={constructionRing.radius}
+        r={CONSTRUCTION_RING_RADIUS}
         stroke="#d7dbe1"
         strokeOpacity={0.55}
       />
       {progress !== undefined && (
         <circle
-          r={constructionRing.radius}
+          r={CONSTRUCTION_RING_RADIUS}
           pathLength={1}
           transform="rotate(-90)"
           stroke="var(--warning-dot)"
@@ -50,27 +48,20 @@ export default function FacilityMapStatusArtwork({
   progress?: number;
 }) {
   if (kind === "unknown") return null;
-  const isConstruction = kind === "construction";
-  const { x, y } = isConstruction ? constructionRing : operatingBadge;
   return (
     <g
       className="facilityMapStatusArtwork"
-      transform={`translate(${x} ${y})`}
+      transform="translate(424 345)"
       pointerEvents="none"
       aria-hidden="true"
       fill="#000"
       stroke="none"
     >
-      {isConstruction ? (
+      {kind === "construction" ? (
         <ConstructionProgressRing progress={progress} />
       ) : (
         <>
-          <circle
-            r={operatingBadge.radius}
-            fill="#FFF8E1"
-            stroke="#000"
-            strokeWidth={operatingBadge.strokeWidth}
-          />
+          <circle r={42} fill="#FFF8E1" stroke="#000" strokeWidth={12} />
           {glyph(kind)}
         </>
       )}

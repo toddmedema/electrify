@@ -12,13 +12,14 @@ const knownKinds: Exclude<FacilityMapStatusKind, "unknown">[] = [
   "charging",
 ];
 
-it.each(knownKinds)("keeps %s artwork decorative and pointer-inert", (kind) => {
+it.each(knownKinds)("anchors %s artwork and keeps it inert", (kind) => {
   const { container } = render(
     <svg>
       <FacilityMapStatusArtwork kind={kind} />
     </svg>,
   );
   const marker = container.querySelector("g");
+  expect(marker).toHaveAttribute("transform", "translate(424 345)");
   expect(marker).toHaveAttribute("aria-hidden", "true");
   expect(marker).toHaveAttribute("pointer-events", "none");
   expect(
