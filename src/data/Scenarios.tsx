@@ -248,7 +248,7 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FLEET",
         target: "#yearProgressBar",
         hideUi: ["menu", "speed", "facilityActions"],
-        action: "Read the Year elapsed bar",
+        action: "Read the year progress bar",
         content: (
           <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
         ),

@@ -171,12 +171,6 @@ async function installSteamBridge(
   steamEdition: boolean,
   name = "Steam Engineer",
 ) {
-  await page.route("https://electrifygame.com/package.json", (route) =>
-    route.fulfill({
-      status: 404,
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
   await page.addInitScript(
     ({ steamEdition, name }) => {
       const display = {

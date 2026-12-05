@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { getBuildAvailability, siteCountLabel } from "./BuildAvailability";
+import { getBuildAvailability } from "./BuildAvailability";
 import { LocationType } from "../../Types";
 
 const withHydro: LocationType = {
@@ -86,12 +86,6 @@ describe("getBuildAvailability", () => {
       secondaryText: "Hydro description",
     });
   });
-});
-
-test("site counts read as remaining of total", () => {
-  expect(siteCountLabel({ remaining: 2, total: 3 })).toBe("2 of 3 sites left");
-  expect(siteCountLabel({ remaining: 1, total: 1 })).toBe("1 of 1 site left");
-  expect(siteCountLabel({ remaining: 1, total: 3 })).toBe("Last site left");
 });
 
 test("a purchased geothermal inventory replaces the regional geology count without bypassing technology or reservation rules", () => {

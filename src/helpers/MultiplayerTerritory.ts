@@ -28,7 +28,7 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import { HEX_NEIGHBORS } from "./HexNeighbors";
+import { HEX_NEIGHBORS, STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 import { cos } from "./Libm";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
@@ -154,22 +154,17 @@ function boardFor(
     return cell;
   });
 
+  const unclaimedTile = (cell: Cell): BoardTile => {
+    const offshore = cell.terrain === "ocean" && game.location.offshore;
+    return {
+      ...cell,
+      territoryId: cell.id,
+      siteKind: offshore ? "wind" : "general",
+      maxPeakW: offshore ? COMPACT_SITE_LIMIT_W : 0,
+    };
+  };
   const byId = new Map<FrontierTerritoryId, BoardTile>(
-    cells.map((cell) => [
-      cell.id,
-      {
-        ...cell,
-        territoryId: cell.id,
-        siteKind:
-          cell.terrain === "ocean" && game.location.offshore
-            ? "wind"
-            : "general",
-        maxPeakW:
-          cell.terrain === "ocean" && game.location.offshore
-            ? COMPACT_SITE_LIMIT_W
-            : 0,
-      },
-    ]),
+    cells.map((cell) => [cell.id, unclaimedTile(cell)]),
   );
   const cityFor = (cell: Cell) => ({
     ...cell,
@@ -317,6 +312,18 @@ function boardFor(
     }
   }
 
+  // Extra companies get more common frontier. Append it after siting headquarters, the
+  // inherited fleet and named resources so saved companies retain their exact opening layout.
+  const mapRadius = radius + STARTING_TERRITORY_BUFFER + (seatCount - 2);
+  for (const cell of regionalHexes(mapRadius)) {
+    if (hexRadius(cell) <= radius) continue;
+    const id = idAt(cell.q, cell.r);
+    byId.set(
+      id,
+      unclaimedTile({ ...cell, id, terrain: geography.terrainAt(cell) }),
+    );
+  }
+
   const board = { byId, homes: homes.map(({ id }) => id), starts };
   cachedBoards.set(game.location, { key, board });
   return board;
@@ -418,18 +425,21 @@ const claimPrice: Record<TerrainType, number> = {
   ocean: 3_500_000,
 };
 
+const canClaimTile = (
+  game: GameType,
+  tile: BoardTile,
+  owned: ReadonlySet<FrontierTerritoryId>,
+) =>
+  multiplayerTerritoryClaimable(tile) &&
+  !game.multiplayer?.tileOwners?.[tile.id] &&
+  !owned.has(tile.id) &&
+  neighbors(tile).some((neighbor) => owned.has(neighbor));
+
 export function multiplayerClaimQuote(game: GameType, id: unknown) {
   const tile = multiplayerTerritoryTile(game, id);
   if (
     !tile ||
-    !multiplayerTerritoryClaimable(tile) ||
-    game.multiplayer?.tileOwners?.[tile.id]
-  )
-    return undefined;
-  const own = new Set(multiplayerOwnedTileIds(game));
-  if (
-    own.has(tile.id) ||
-    !neighbors(tile).some((neighbor) => own.has(neighbor))
+    !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
   )
     return undefined;
   const price = claimPrice[tile.terrain];
@@ -564,7 +574,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         : (owner?.name ?? "Unclaimed territory"),
       owned,
       developed: owned || !!owner,
-      connectable: !owned && !owner && !!multiplayerClaimQuote(game, tile.id),
+      connectable: canClaimTile(game, tile, own),
       operatingFacility,
       facility,
       reserved: !!facility,

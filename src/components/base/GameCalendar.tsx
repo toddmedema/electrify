@@ -36,13 +36,10 @@ export function YearProgressBar({ date }: { date: DateType }) {
       aria-valuemax={100}
       aria-valuenow={Math.round(date.percentOfYear * 100)}
     >
-      <span aria-hidden="true">Year elapsed</span>
-      <div className="yearProgressTrack">
-        <div
-          className="yearProgressFill"
-          style={{ width: `${date.percentOfYear * 100}%` }}
-        />
-      </div>
+      <div
+        className="yearProgressFill"
+        style={{ width: `${date.percentOfYear * 100}%` }}
+      />
     </div>
   );
 }

@@ -39,7 +39,7 @@ The map stays visible while Fleet, Trade and the other dock icons open one
 inspection or tool panel; selecting the active icon closes that panel. There is no
 separate Map button. Acquiring land
 or connecting to a utility reveals up to three hexes farther into the fixed
-196-hex board, with progressively faded terrain and structures. Coordinate-based
+258-hex board, with progressively faded terrain and structures. Coordinate-based
 generation restores terrain recorded in older saves. The wires are visual and add
 no transmission management. Utility names
 float above their land, with the player labeled “You” and distinct ownership borders.
@@ -61,16 +61,19 @@ reconstruction of 2005 utility boundaries. The
 [Vermont biophysical regions map](https://efotg.sc.egov.usda.gov/references/public/VT/Bio_Region.pdf)
 and [Lake Champlain Basin Program topography](https://atlas.lcbp.org/nature-environment/geology/)
 provide its broad organizing pattern: western lake and lowlands rising toward the
-Green Mountains in the east. Existing river cells suggest the Winooski settlement
-corridor. They do not trace its course or establish real plant locations.
+Green Mountains in the east. The western lake stretches past Burlington into the lower valley. A schematic
+Winooski enters from the east through the existing city and hydro plant. A
+southern channel represents Otter Creek, and the Richelieu outlet continues
+north off the board. The [Lake Champlain Basin Atlas](https://atlas.lcbp.org/nature-environment/watersheds-and-tributaries/)
+shows the tributary basins and the northbound outlet.
 
 The authored override map in `src/data/TerritoryTiles.ts` makes Champlain sites
 1–7, 12 and 13 plains, together with green-uplands sites 2, 3 and 6. Valley sites
-3 and 8 and Ridge site 10 form additional mountain ground to the east. Existing
-forest pockets, both western lake cells, river cells and inherited wind terrain
-remain. No water cell consumes an existing land reservation, and no ocean, hydro
-claim or geothermal resource is added. A fixed border of versioned terrain
-cells rounds out the authored board.
+3 and 8 and Ridge site 10 form additional mountain ground to the east. The original Burlington lake tiles now share one shoreline, and inland
+reservoirs connect to channels. Added water occupies general frontier terrain.
+The board keeps the authored construction sites and any land already bought in
+older saves. Its boundary sits at least five hexes from every opening Champlain
+tile.
 
 The authored cities represent Burlington on the lake side of the board, Winooski
 on the river to its northeast, and Williston to the southeast. Vergennes and

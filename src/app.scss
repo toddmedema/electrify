@@ -8399,7 +8399,7 @@ img[src$="/transmission.svg"] {
     gap: $space-2 $space-3;
   }
 
-  // An empty status (the host's) takes no room, so the roster starts under the header's title.
+  // Only the starting message needs visible space in the roster row.
   .coopBrowseStatus {
     flex: 0 1 auto;
     min-width: 0;
@@ -8417,19 +8417,29 @@ img[src$="/transmission.svg"] {
 
   .coopBrowseRoster {
     flex: 1 1 auto;
+    min-inline-size: 0;
     display: flex;
     flex-wrap: wrap;
-    row-gap: $space-1;
+    gap: $space-1 $space-2;
     margin: 0;
     padding: 0;
     list-style: none;
 
+    > li,
+    .coopBrowsePlayer {
+      max-inline-size: 100%;
+    }
+
+    .MuiCollapse-wrapperInner {
+      min-inline-size: 0;
+    }
+
     .coopBrowsePlayer {
       display: inline-flex;
+      box-sizing: border-box;
       align-items: center;
       gap: $space-1;
       padding: $space-1 $space-2;
-      margin-inline-end: $space-2;
       border: 1px solid var(--border-tile);
       border-radius: var(--radius-sm);
       font-size: var(--font-size-caption);
@@ -8438,11 +8448,26 @@ img[src$="/transmission.svg"] {
     .coopBrowsePlayer:has(.coopBrowseKickTarget) {
       padding: 0;
     }
+
+    .coopBrowseName {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    // Match the map's city logo labels.
+    .coopBrowsePlayerLogo {
+      display: block;
+      flex: 0 0 auto;
+      width: 36px;
+      height: 36px;
+    }
   }
 
   .coopBrowseKickTarget {
     appearance: none;
     display: inline-flex;
+    box-sizing: border-box;
+    max-inline-size: 100%;
     align-items: center;
     gap: $space-1;
     min-height: 40px;
@@ -8468,6 +8493,7 @@ img[src$="/transmission.svg"] {
   }
 
   .coopBrowseState {
+    flex: 0 0 auto;
     font-size: 1rem;
     color: var(--font-color-faded);
   }
@@ -8505,19 +8531,26 @@ img[src$="/transmission.svg"] {
   }
 }
 
-// The host's way back into a multiplayer save, above the new-game choices.
-.coopSavesBar {
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border-subtle);
+// The host's way back into a multiplayer save, at the right of the screen header.
+.coopSavesTrailing.MuiButton-root {
+  margin-inline-start: auto;
+  white-space: nowrap;
 
-  .coopBarColumn {
-    display: flex;
-    justify-content: flex-end;
-    padding-block: $space-1;
-  }
+  &[data-compact] {
+    min-width: 2.5rem;
+    padding: 0.5rem;
 
-  .MuiButton-root {
-    min-height: 40px;
+    @media (pointer: coarse) {
+      min-width: 2.75rem;
+    }
+
+    .MuiButton-startIcon {
+      margin: 0;
+
+      > svg {
+        font-size: 1.5rem;
+      }
+    }
   }
 }
 
@@ -8567,8 +8600,7 @@ img[src$="/transmission.svg"] {
 
 @media (pointer: coarse) {
   .coopBrowseBar .MuiButton-root,
-  .coopBrowseBar .coopBrowseKickTarget,
-  .coopSavesBar .MuiButton-root {
+  .coopBrowseBar .coopBrowseKickTarget {
     min-height: 44px;
   }
 }

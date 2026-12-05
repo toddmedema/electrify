@@ -167,13 +167,17 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     name: "San Francisco",
     exact: true,
   });
-  await expect(cityDetails).toContainText("Illustrative grid");
+  await expect(
+    cityDetails.getByRole("heading", { name: "Demand by use" }),
+  ).toBeVisible();
   await expect(
     cityDetails.getByText("Grid demand", { exact: true }),
   ).toBeVisible();
   const closeTile = cityDetails.getByRole("button", { name: "Close tile" });
   const closeBox = (await closeTile.boundingBox())!;
-  const titleBox = (await cityDetails.getByRole("heading").boundingBox())!;
+  const titleBox = (await cityDetails
+    .getByRole("heading", { level: 3 })
+    .boundingBox())!;
   expect(closeBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
   expect(closeBox.y).toBeLessThan(titleBox.y + titleBox.height);
   await closeTile.click();
@@ -183,7 +187,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await city.press("Enter");
   await expect(cityDetails).toBeVisible();
   const stacked = (await cityDetails.getAttribute("data-game-tool")) === "TILE";
-  await cityDetails.getByRole("heading").press("Escape");
+  await cityDetails.getByRole("heading", { level: 3 }).press("Escape");
   await expect(cityDetails).toHaveCount(0);
   await expect(city).toHaveAttribute("aria-pressed", "false");
   // Escape returns to the map's entry control, the same one the Valley uses.
@@ -225,7 +229,9 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const plots = vacantSites(map);
   await expect.poll(() => plots.count()).toBeGreaterThanOrEqual(2);
   await plots.first().press("Enter");
-  const site = page.getByRole("dialog").filter({ hasText: "Connected site" });
+  const site = page.getByRole("dialog").filter({
+    has: page.getByRole("button", { name: "Build here", exact: true }),
+  });
   await expect(site).toBeVisible();
   await reviewScreenshot(page, {
     path: info.outputPath("connected-opening-site.png"),

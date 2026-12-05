@@ -369,6 +369,7 @@ import {
   advanceTerritoryWeather,
   FIRE_REPAIR_MINUTES,
   wildfireContacts,
+  type RetainedWildfireTerrain,
 } from "../helpers/TerritoryWildfire";
 import {
   getHydroConditions,
@@ -1163,12 +1164,12 @@ function recordWildfireDamage(
 
 function updateTerritoryWeather(
   state: GameType,
-  sharedFirebreaks?: ReadonlySet<string>,
+  sharedWildfireTerrain?: RetainedWildfireTerrain,
 ) {
   const authored = authoredWildfire(state);
   const weather = authored
     ? advanceAuthoredWildfire(state)
-    : advanceTerritoryWeather(state, sharedFirebreaks);
+    : advanceTerritoryWeather(state, sharedWildfireTerrain);
   if (!weather) return;
   state.territoryWeather = weather;
   const fire = weather.fires.at(-1);
@@ -4744,7 +4745,7 @@ export function* tickStatePhases(
   saveEffects?: RunSaveEffects,
   onCompletedMonth?: CompletedMonthObserver,
   sharedImportRounds?: SharedImportClearing[],
-  sharedFirebreaks?: ReadonlySet<string>,
+  sharedWildfireTerrain?: RetainedWildfireTerrain,
 ): Generator<SharedTickPhase, void, PeerSettlement | undefined> {
   if (isDraft(state)) {
     const snapshot = current(state);
@@ -4917,7 +4918,7 @@ export function* tickStatePhases(
       recordExpansionMilestones(state);
       // Resolve recurring regional hazards after the authored story effects.
       updateWeatherHazards(state).forEach((fuel) => storyPriceFuels.add(fuel));
-      updateTerritoryWeather(state, sharedFirebreaks);
+      updateTerritoryWeather(state, sharedWildfireTerrain);
       const activatedPrograms = advanceGamePolicies(
         state,
         state.date.monthsElapsed,

@@ -1,6 +1,7 @@
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import path from "path";
 import { expect, test, type Page } from "./fixtures";
+import { pauseBrowserClock } from "./browser-clock";
 import {
   openPane,
   openBuild,
@@ -262,6 +263,7 @@ for (const theme of ["dark"] as const) {
     page,
   }, info) => {
     test.skip(!reviewProjects.has(info.project.name));
+    await page.clock.install();
     await page.addInitScript((mode) => {
       if (!sessionStorage.getItem("mission-evidence")) {
         localStorage.clear();
@@ -324,8 +326,12 @@ for (const theme of ["dark"] as const) {
     await page
       .getByRole("button", { name: "Inspect Coal", exact: true })
       .click();
+    // Step through a real blackout without letting three short months elapse
+    // during the layout and focus checks.
+    await pauseBrowserClock(page);
     await page.getByRole("button", { name: "Pause Coal", exact: true }).click();
     await page.getByRole("button", { name: "fast speed", exact: true }).click();
+    await page.clock.runFor(150);
     await expect(page.locator(".gridHealth-blackout:visible")).toBeVisible();
     await page.getByRole("button", { name: "pause", exact: true }).click();
     await expect(page.locator(".missionRiskButton:visible")).toHaveCount(0);
@@ -335,10 +341,15 @@ for (const theme of ["dark"] as const) {
     }
     await expect(page.locator("#chartSupplyDemand")).toBeVisible();
     for (const speed of ["normal speed", "fast speed", "pause"]) {
-      await page.getByRole("button", { name: speed, exact: true }).click();
+      const control = page.getByRole("button", { name: speed, exact: true });
+      await control.click();
+      await expect(control).toHaveAttribute("aria-pressed", "true");
+      await page.clock.runFor(150);
       await expect(page.locator("#chartSupplyDemand")).toBeVisible();
     }
     if (info.project.name.startsWith("mobile")) {
+      // The clock is in Pause, so release Playwright's clock for panel transitions.
+      await page.clock.resume();
       // Closing the open tool returns to the selected Fleet view.
       for (const nav of ["Insights", "Events", "Fleet"]) {
         if (nav === "Fleet") await openFleet(page);

@@ -113,6 +113,10 @@
     border-color: var(--border-selected);
     background: var(--bg-selected);
   }
+  .gameDockConnection .MuiBadge-badge {
+    color: inherit;
+    background-color: currentColor;
+  }
   .gameDockEmergency .MuiBadge-badge {
     min-width: 16px;
     height: 16px;
@@ -401,6 +405,10 @@ html:has(
     height: auto;
     display: flex;
     z-index: 5;
+
+    &[hidden] {
+      display: none;
+    }
   }
   // Floating windows need the tray dimensions on their first render.
   &:not([data-map-windows="true"])
