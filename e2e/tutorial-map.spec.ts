@@ -15,6 +15,7 @@ import {
   dragFleetRowAbove,
   openFleet,
   openMapProjectCatalogue,
+  openPane,
   reviewBuildProject,
   selectOwnedProjectSite,
 } from "./layout";
@@ -433,8 +434,10 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
     name: "Monthly profit comparison",
   });
   await expect(
-    comparison.getByRole("row", { name: /^Last closed/ }),
-  ).toHaveText(/Last closed[\s—]+$/);
+    comparison.getByRole("columnheader", { name: /^Last closed/ }),
+  ).toHaveText(/Last closed[\s—]*$/);
+  const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
+  await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
@@ -459,11 +462,9 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(hud(page)).toContainText("The opening forecast for January");
   await expect(hud(page)).toContainText("closed with");
   await expect(
-    comparison
-      .getByRole("row", { name: /^Feb forecast/ })
-      .getByRole("cell")
-      .last(),
-  ).toHaveText(/^\$[0-9]/);
+    comparison.getByRole("columnheader", { name: /^Current forecast/ }),
+  ).toContainText(/Feb \d{4}/);
+  await expect(netProfit.getByRole("cell").last()).toHaveText(/^\$[0-9]/);
   await expect(
     page.getByRole("dialog", { name: /Tutorial complete!/ }),
   ).toHaveCount(0);
@@ -471,11 +472,9 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await expect(pause).toBeDisabled();
   await expect(
-    comparison
-      .getByRole("row", { name: /^Jan closed/ })
-      .getByRole("cell")
-      .last(),
-  ).toHaveText(/^\$[0-9]/);
+    comparison.getByRole("columnheader", { name: /^Closed month/ }),
+  ).toContainText(/Jan \d{4}/);
+  await expect(netProfit.getByRole("cell").first()).toHaveText(/^\$[0-9]/);
   await next(page, "Back");
   await goal(page, "Finish the month with a profit");
   await next(page, "Resume");
@@ -524,11 +523,14 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   const size = catalogue.getByRole("slider", { name: "Generator capacity" });
   await size.fill("14");
   await size.press("ArrowRight");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   const quote = await reviewBuildProject(catalogue, "Oil");
   const loan = quote.getByRole("button", { name: "Loan", exact: true });
   await expect(loan).toBeEnabled();
-  const terms = await loan.innerText();
+  const comparison = quote.getByRole("table", {
+    name: "Cash and loan comparison",
+  });
+  const terms = await comparison.innerText();
   const selectedSite = tutorialMap(page).locator(
     '[data-map-target][aria-pressed="true"]',
   );
@@ -549,11 +551,11 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   await goal(page, "Set Power to 70 MW");
   await expect(catalogue).toBeVisible();
   await next(page, "Resume");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await expect(selectedSite).toHaveAttribute("data-map-target", site);
   await expect(quote.getByRole("heading", { name: /Oil.*70/ })).toBeVisible();
   await expect(loan).toBeEnabled();
-  await expect(loan).toHaveText(terms, { useInnerText: true });
+  await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
 
 test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
@@ -571,7 +573,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   const size = rail.getByRole("slider", { name: "Generator capacity" });
   await size.fill("14");
   await size.press("ArrowRight");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await page.keyboard.press("Escape");
   await rail
     .getByRole("button", { name: "Choose sites for Oil", exact: true })
@@ -606,7 +608,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
       await goal(page, "Set Power to 70 MW");
       await run();
       await next(page, "Resume");
-      await goal(page, "Order a plant that can finish before August");
+      await goal(page, "Get Oil online before August");
       await expect(
         quote.getByRole("heading", { name: /Oil.*70/ }),
       ).toBeVisible();
@@ -635,7 +637,17 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toHaveAttribute("data-renderer", "ready");
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
-  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  const forecast = page.getByRole("note", {
+    name: "August heat wave forecast",
+  });
+  await expect(
+    page.getByRole("button", { name: "Expected Aug 2020: August heat wave" }),
+  ).toBeVisible();
+  await expect(forecast).toHaveText(
+    /Full August forecast · About \d+\s*MW short at peak/,
+  );
+  await expect(page.locator("#chartForecastSupplyDemand canvas")).toBeVisible();
+  await expect(forecast).toBeInViewport();
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
@@ -657,18 +669,32 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toHaveClass(/tutorialTarget/);
   await size.fill("14");
   await size.press("ArrowRight");
-  await goal(page, "Order a plant that can finish before August");
+  await goal(page, "Get Oil online before August");
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
-    checkProjectDetails: true,
+    checkProjectDetails: { heading: "Oil · 70MW" },
     guidedSite: "champlain:site-1",
   });
   await goal(page, "Keep the lights on through August");
-  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
+  await expect(forecast).toHaveText(
+    "Full August forecast · Enough supply for the heat wave",
+  );
+  await action(page, "Insights");
+  await expect(page.locator("#insightsPane")).toBeHidden();
+  const fast = page.getByRole("button", { name: "fast speed", exact: true });
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await fast.click();
   await page
     .getByRole("region", { name: "Construction complete" })
     .getByRole("button", { name: "Resume", exact: true })
     .click();
+  await expect(page.locator("#appbar [data-game-minute]")).toContainText(
+    "Aug 2020",
+    { timeout: 35000 },
+  );
+  await expect(pause).toHaveAttribute("data-thumb", "true");
+  await fast.click();
   await goal(page, "Find your plant’s opening in Events", 35000);
   await expect(
     page.getByRole("button", { name: "Filter event history, Blackouts" }),

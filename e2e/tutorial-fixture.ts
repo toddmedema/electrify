@@ -230,7 +230,7 @@ export async function buildTutorialProject(
     openMap?: Locator;
     openCatalogue?: Locator;
     paymentCue?: "visible" | "absent";
-    checkProjectDetails?: boolean;
+    checkProjectDetails?: { heading: string };
     siteCue?: "visible" | "absent";
     guidedSite?: string;
   } = {},
@@ -282,6 +282,9 @@ export async function buildTutorialProject(
   );
   const picker = map.locator(".tileWorkspaceProject");
   if (checkProjectDetails) {
+    await expect(picker.getByRole("heading")).toHaveText(
+      checkProjectDetails.heading,
+    );
     await expect(
       picker.getByText(/^Estimated construction: \d/),
     ).toBeInViewport({ ratio: 1 });
@@ -329,10 +332,20 @@ export async function buildTutorialProject(
       await expect(fact.locator("dd")).toHaveText(value);
       await expect(fact.locator("dd")).toBeInViewport({ ratio: 1 });
     }
-    await expect(loan.getByText(/%\/yr · \d+ yr/)).toBeInViewport({ ratio: 1 });
-    await expect(loan.getByText(/.+ now \+ .+\/mo/)).toBeInViewport({
+    const comparison = picker.getByRole("table", {
+      name: "Cash and loan comparison",
+    });
+    await expect(
+      comparison.getByRole("rowheader", { name: "Due now" }),
+    ).toBeInViewport({
       ratio: 1,
     });
+    await expect(
+      comparison.getByRole("row", { name: /^Loan terms/ }),
+    ).toContainText(/%\/yr · \d+ yr/);
+    await expect(
+      comparison.getByRole("rowheader", { name: "Monthly payment" }),
+    ).toBeInViewport({ ratio: 0.95 });
     expect(
       await picker.evaluate((panel) => ({
         panel: panel.scrollTop,

@@ -25,6 +25,7 @@ import {
   changeTutorialStep,
   restartTutorialAtStep,
   reviewTutorialStep,
+  selectPresentedTutorialStep,
   selectTutorialHiddenUi,
   selectTutorialActions,
   tutorialGateMiddleware,
@@ -523,8 +524,11 @@ describe("tutorialGateMiddleware", () => {
     store
       .getState()
       .ui.dialog.action?.({} as React.MouseEvent<HTMLButtonElement>);
-    expect(store.getState().game.tutorialStep).toBe(capstone - 1);
-    expect(steps[capstone - 1].action).toContain("Order a plant");
+    const retried = store.getState();
+    expect(retried.game.tutorialStep).toBe(capstone - 1);
+    expect(selectPresentedTutorialStep(retried)?.phase).toBe(
+      "FORECASTING_BUILD",
+    );
   });
 });
 

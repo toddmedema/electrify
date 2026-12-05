@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitForElementToBeRemoved,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createGame } from "../../testing/Simulator";
 import { GameType, isStorage } from "../../Types";
 import BuildStorage from "./BuildStorage";
@@ -245,35 +238,49 @@ it("submits a storage purchase only once on a double-click", () => {
   expect(onBuildStorage).toHaveBeenCalledTimes(1);
 });
 
-it("deduplicates storage purchase impact and shows loan terms below the payment", async () => {
-  render(
-    <BuildStorage
-      game={game()}
-      onBuildStorage={jest.fn()}
-      onBack={jest.fn()}
-    />,
-  );
+it("shows a single cash and loan comparison for storage purchases", async () => {
+  const state = game();
+  jest.useFakeTimers();
+  try {
+    render(
+      <BuildStorage
+        game={state}
+        onBuildStorage={jest.fn()}
+        onBack={jest.fn()}
+      />,
+    );
 
-  fireEvent.click(
-    screen.getAllByRole("button", { name: /^Review purchase of/ })[0],
-  );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Review purchase of/ })[0],
+    );
 
-  const impact = screen.getByRole("region", { name: "Expected impact" });
-  expect(impact).toHaveTextContent("Cash purchase");
-  expect(impact).toHaveTextContent(/Loan option.* \+ .*\/mo/);
-  expect(impact).toHaveTextContent("Estimated upkeep");
-  expect(impact).toHaveTextContent("Online in");
-  expect(impact).toHaveTextContent(/New loan: \d+\.\d+% for 30 years\./);
-  expect(impact).not.toHaveTextContent("Loan:");
-  expect(screen.queryByText("Cash cost")).not.toBeInTheDocument();
-  expect(screen.queryByText("Time to build")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("table", { name: "Financing terms" }),
-  ).not.toBeInTheDocument();
+    const impact = screen.getByRole("region", { name: "Expected impact" });
+    const comparison = within(
+      screen.getByRole("table", { name: "Cash and loan comparison" }),
+    );
+    expect(comparison.getByRole("row", { name: /^Due now/ })).toBeVisible();
+    expect(
+      comparison.getByRole("row", { name: /^Monthly payment/ }),
+    ).toBeVisible();
+    expect(impact).toHaveTextContent("Estimated upkeep");
+    expect(impact).toHaveTextContent("Online in");
+    expect(
+      comparison.getByRole("row", { name: /^Loan terms/ }),
+    ).toHaveTextContent(/\d+\.\d+%\/yr · 30 yr/);
+    expect(impact).not.toHaveTextContent("Loan:");
+    expect(screen.queryByText("Cash cost")).not.toBeInTheDocument();
+    expect(screen.queryByText("Time to build")).not.toBeInTheDocument();
 
-  const dialog = screen.getByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "close" }));
-  await waitForElementToBeRemoved(dialog);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "close" }));
+    // Finish the dialog's exit without waiting on the runner's wall clock.
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(dialog).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("offers an oversized storage project its max size", () => {
