@@ -579,6 +579,163 @@ function sitePost(mesh: MeshBuilder, terrain: MapModel, terminal: Vec3) {
   feederPosts(mesh, [terminal], surfaceHeight(terrain, x, z) - 0.006);
 }
 
+const trackerCrossSlope = -0.32;
+
+function trackerPoint([x, y, z]: Vec3, across: number, up = 0): Vec3 {
+  return [x, y + across * trackerCrossSlope + up, z + across];
+}
+
+function trackerCenterline(
+  terrain: MapModel,
+  z: number,
+  width: number,
+  halfDepth: number,
+): Vec3[] {
+  const moduleCount = 2 * Math.round(width / 0.116);
+  const step = width / moduleCount;
+  const clearance = 0.035;
+  const heights = Array.from({ length: moduleCount + 1 }, (_, index) =>
+    surfaceClearance(
+      terrain,
+      index * step - width / 2,
+      z,
+      step / 8,
+      halfDepth,
+      0,
+      trackerCrossSlope,
+    ),
+  );
+  // Smooth the faceted ground over several modules so bearings trace one gradual curve.
+  const weights = [1, 6, 15, 20, 15, 6, 1];
+  const curve = heights.map(
+    (_, index) =>
+      weights.reduce(
+        (sum, weight, offset) =>
+          sum +
+          weight *
+            heights[Math.max(0, Math.min(moduleCount, index + offset - 3))],
+        0,
+      ) / 64,
+  );
+
+  // Clear any remaining crest by lifting the whole curve, leaving its bearings aligned.
+  let lift = 0;
+  for (let index = 0; index < moduleCount; index++) {
+    const start = curve[index];
+    const end = curve[index + 1];
+    const required = surfaceClearance(
+      terrain,
+      (index + 0.5) * step - width / 2,
+      z,
+      step / 2,
+      halfDepth,
+      (end - start) / step,
+      trackerCrossSlope,
+    );
+    lift = Math.max(lift, required - (start + end) / 2);
+  }
+  return curve.map((height, index) => [
+    index * step - width / 2,
+    height + lift + clearance,
+    z,
+  ]);
+}
+
+function addTrackerRow(
+  body: MeshBuilder,
+  glints: MeshBuilder,
+  terrain: MapModel,
+  line: readonly Vec3[],
+  halfDepth: number,
+  paneled: boolean,
+  damaged: boolean,
+  stage?: FacilityConstructionStage,
+) {
+  for (let index = 1; index < line.length - 1; index += 2) {
+    const [x, y, z] = line[index];
+    const ground = surfaceHeight(terrain, x, z) - 0.009;
+    const top = y - 0.021;
+    if (stage !== undefined && stage < 3)
+      body.box([x, ground + 0.011, z], [0.021, 0.022, 0.023], P.rock);
+    if (stage !== 0)
+      body.box(
+        [x, (top + ground) / 2, z],
+        [0.011, top - ground, 0.011],
+        P.steelShade,
+      );
+  }
+  if (stage === 0) return;
+
+  for (let index = 0; index < line.length - 1; index++) {
+    const start = line[index];
+    const end = line[index + 1];
+    const strip = (half: number, top: number, bottom: number, color: RGB) => {
+      const a = trackerPoint(start, -half, top);
+      const b = trackerPoint(start, half, top);
+      const c = trackerPoint(end, half, top);
+      const d = trackerPoint(end, -half, top);
+      const e = trackerPoint(start, -half, bottom);
+      const f = trackerPoint(start, half, bottom);
+      const g = trackerPoint(end, half, bottom);
+      const h = trackerPoint(end, -half, bottom);
+      body
+        .quad(a, b, c, d, color)
+        .quad(f, e, h, g, P.steelShade)
+        .quad(d, h, e, a, P.steel)
+        .quad(b, f, g, c, P.steel);
+      if (index === 0) body.quad(a, e, f, b, P.steelShade);
+      if (index === line.length - 2) body.quad(c, g, h, d, P.steelShade);
+    };
+    // The spine bends at the same bearings as the glass and is visible before panel install.
+    strip(0.007, -0.008, -0.022, P.steel);
+    if (!paneled) continue;
+
+    const cracked = damaged && index === Math.floor((line.length - 1) * 0.58);
+    strip(halfDepth, 0, -0.009, cracked ? shatteredBacking : P.solar);
+    if (cracked) {
+      const center: Vec3 = [
+        (start[0] + end[0]) / 2,
+        (start[1] + end[1]) / 2,
+        start[2],
+      ];
+      body
+        .triangle(
+          trackerPoint(start, -halfDepth * 0.82, 0.0015),
+          trackerPoint(start, halfDepth * 0.65, 0.0015),
+          trackerPoint(center, -halfDepth * 0.5, 0.0015),
+          fracturedGlass,
+        )
+        .triangle(
+          trackerPoint(center, halfDepth * 0.74, 0.0015),
+          trackerPoint(end, halfDepth * 0.83, 0.0015),
+          trackerPoint(end, -halfDepth * 0.42, 0.0015),
+          P.steel,
+        );
+    } else if (stage === undefined) {
+      glints.quad(
+        trackerPoint(start, -halfDepth * 0.84, 0.001),
+        trackerPoint(start, -halfDepth * 0.69, 0.001),
+        trackerPoint(end, -halfDepth * 0.69, 0.001),
+        trackerPoint(end, -halfDepth * 0.84, 0.001),
+        P.solar,
+      );
+    }
+    // A thin cell divider makes the panels distinct without opening a gap.
+    const seam: Vec3 = [
+      end[0] - (end[0] - start[0]) * 0.03,
+      end[1] - (end[1] - start[1]) * 0.03,
+      end[2],
+    ];
+    body.quad(
+      trackerPoint(seam, -halfDepth, 0.0016),
+      trackerPoint(seam, halfDepth, 0.0016),
+      trackerPoint(end, halfDepth, 0.0016),
+      trackerPoint(end, -halfDepth, 0.0016),
+      P.steel,
+    );
+  }
+}
+
 function slopeSolar(
   terrain: MapModel,
   damaged: boolean,
@@ -586,96 +743,25 @@ function slopeSolar(
   stage?: FacilityConstructionStage,
 ): MapModel {
   const { rows, width, feederX, feederZ } = solarLayouts[size];
-  const rackCount = size === "small" ? 3 : 4;
-  const spacing = width / rackCount;
-  const rackWidth = spacing - 0.014;
-  const depth = size === "large" ? 0.11 : 0.145;
   const racks = new MeshBuilder();
-  const glass = new MeshBuilder()
-    .box([0, 0, 0], [rackWidth, 0.012, depth], P.steel)
-    .box([0, 0.008, 0], [rackWidth - 0.005, 0.004, depth - 0.009], P.solar)
-    .box([0, 0.011, 0], [0.003, 0.002, depth - 0.009], P.steel)
-    .build();
-  const broken = new MeshBuilder().box(
-    [0, 0, 0],
-    [rackWidth, 0.012, depth],
-    P.steel,
-  );
-  if (damaged) {
-    const shards = new MeshBuilder();
-    shatteredPanel(shards, 0);
-    broken.merge(
-      shards.build(),
-      [0, 0, 0],
-      [0, 0, 0],
-      [(rackWidth - 0.007) / 0.212, 1, (depth - 0.009) / 0.14],
-    );
-  }
-  const brokenGlass = broken.build();
-  const rail = new MeshBuilder();
-  rail.box([0, -0.003, 0], [rackWidth, 0.016, 0.014], P.steel);
-  for (const x of [-rackWidth * 0.27, rackWidth * 0.27])
-    rail.box([x, -0.003, 0], [0.012, 0.016, depth], P.steelShade);
-  const rails = rail.build();
   const glints = new MeshBuilder();
-  const highlight = new MeshBuilder()
-    .box([0, 0.012, -depth * 0.21], [rackWidth - 0.015, 0.002, 0.009], P.solar)
-    .build();
+  const halfDepth = size === "small" ? 0.032 : 0.041;
   for (const [row, z] of rows.entries()) {
-    for (let rack = 0; rack < rackCount; rack++) {
-      const x = (rack + 0.5) * spacing - width / 2;
-      const left = surfaceHeight(terrain, x - spacing / 2, z);
-      const right = surfaceHeight(terrain, x + spacing / 2, z);
-      const back = surfaceHeight(terrain, x, z - depth / 2);
-      const front = surfaceHeight(terrain, x, z + depth / 2);
-      // Short, rigid racks pitch and step over the changing grade.
-      const roll = Math.atan(
-        Math.max(-0.85, Math.min(0.85, (right - left) / spacing)),
-      );
-      const tilt = Math.atan(
-        Math.max(-0.65, Math.min(0.9, 0.38 - (front - back) / depth)),
-      );
-      const slopeX = Math.tan(roll);
-      const slopeZ = -Math.tan(tilt) / Math.cos(roll);
-      const y =
-        surfaceClearance(
-          terrain,
-          x,
-          z,
-          rackWidth / 2 + 0.02,
-          depth / 2 + 0.004,
-          slopeX,
-          slopeZ,
-        ) + 0.051;
-      const rotation: Vec3 = [tilt, 0, roll];
-      const position: Vec3 = [x, y, z];
-      const paneled =
-        stage === undefined ||
-        stage === 3 ||
-        (stage === 2 && row < Math.ceil(rows.length / 2));
-      const cracked = damaged && row > 0 && rack === row % rackCount;
-      for (const dx of [-rackWidth * 0.27, rackWidth * 0.27]) {
-        const postX = x + dx * Math.cos(roll);
-        const ground = surfaceHeight(terrain, postX, z) - 0.01;
-        const top = y + (postX - x) * slopeX - 0.007;
-        if (stage !== undefined && stage < 3)
-          racks.box([postX, ground + 0.012, z], [0.022, 0.024, 0.022], P.rock);
-        if (stage !== 0)
-          racks.box(
-            [postX, (top + ground) / 2, z],
-            [0.009, top - ground, 0.009],
-            P.steelShade,
-          );
-      }
-      if (stage === 0) continue;
-      racks.merge(
-        paneled ? (cracked ? brokenGlass : glass) : rails,
-        position,
-        rotation,
-      );
-      if (stage === undefined && !cracked)
-        glints.merge(highlight, position, rotation);
-    }
+    const line = trackerCenterline(terrain, z, width + 0.036, halfDepth);
+    const paneled =
+      stage === undefined ||
+      stage === 3 ||
+      (stage === 2 && row < Math.ceil(rows.length / 2));
+    addTrackerRow(
+      racks,
+      glints,
+      terrain,
+      line,
+      halfDepth,
+      paneled,
+      damaged && row % 2 === 1,
+      stage,
+    );
   }
   const kind = damaged ? "solar-hail-damaged" : "solar";
   if (stage !== undefined && stage < 3) return facilityModel(kind, racks, []);

@@ -671,7 +671,7 @@ it("builds three identical equally spaced tilted blue solar rows on grounded sup
 });
 
 it.each(["hills", "mountain"] as const)(
-  "steps rigid solar panels across %s and keeps their mounts through repairs",
+  "joins solar modules into terrain-following rows on %s and keeps their mounts through repairs",
   (type) => {
     const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
     const finished = getStructureModel(
@@ -694,28 +694,51 @@ it.each(["hills", "mountain"] as const)(
     const mesh = finished.parts[0].mesh;
     const points = vertices(mesh);
     const normals = new Set<string>();
-    const rackHeights: number[] = [];
+    const panelHeights: number[] = [];
+    const terrainHeights: number[] = [];
+    const crossEdges = new Map<string, number>();
+    let crossSlope: number | undefined;
     for (let i = 0; i < points.length; i += 3) {
       const index = i * 3;
       const blue = PALETTE.solar.every(
         (color, axis) => Math.abs(color - mesh.colors[index + axis]) < 0.000001,
       );
-      if (!blue || mesh.normals[index + 1] < 0.6) continue;
+      if (!blue || mesh.normals[index + 1] < 0.2) continue;
       const panel = points.slice(i, i + 3);
       const center = panel.reduce(
         ([x, y, z], [px, py, pz]) => [x + px / 3, y + py / 3, z + pz / 3],
         [0, 0, 0],
       );
-      const [, y] = center;
-      rackHeights.push(y);
+      const [x, y, z] = center;
+      panelHeights.push(y);
+      terrainHeights.push(surfaceHeight(terrain, x, z));
+      for (const [a, b] of [
+        [panel[0], panel[1]],
+        [panel[1], panel[2]],
+        [panel[2], panel[0]],
+      ]) {
+        if (a[0] !== b[0] || Math.abs(a[2] - b[2]) < 0.04) continue;
+        const tilt = (a[1] - b[1]) / (a[2] - b[2]);
+        crossSlope ??= tilt;
+        expect(tilt).toBeCloseTo(crossSlope, 5);
+        const key = a[2] < b[2] ? `${a},${b}` : `${b},${a}`;
+        crossEdges.set(key, (crossEdges.get(key) ?? 0) + 1);
+      }
       normals.add(Array.from(mesh.normals.slice(index, index + 3)).join(","));
       for (const [px, py, pz] of [...panel, center])
         expect(py).toBeGreaterThan(surfaceHeight(terrain, px, pz) + 0.023);
     }
+    // The two rows have two exposed ends each. Every interior edge is shared.
+    const edgeUses = [...crossEdges.values()];
+    expect(edgeUses.filter((uses) => uses === 1)).toHaveLength(4);
+    expect(edgeUses.filter((uses) => uses === 2).length).toBeGreaterThan(4);
+    expect(edgeUses.every((uses) => uses <= 2)).toBe(true);
     expect(normals.size).toBeGreaterThan(2);
-    expect(Math.max(...rackHeights) - Math.min(...rackHeights)).toBeGreaterThan(
-      0.07,
-    );
+    const terrainRelief =
+      Math.max(...terrainHeights) - Math.min(...terrainHeights);
+    expect(
+      Math.max(...panelHeights) - Math.min(...panelHeights),
+    ).toBeGreaterThan(terrainRelief * 0.7);
     expect(damaged.parts[0].mesh.positions).not.toEqual(mesh.positions);
     expect(
       coloredVertices(mesh, PALETTE.steelShade, -1).some(

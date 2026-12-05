@@ -24,6 +24,7 @@ import type { HexWire } from "../TerritoryHexGeometry";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
+import { overheadWire } from "./OverheadWires";
 import { PALETTE } from "./Palette";
 import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
@@ -614,21 +615,35 @@ export class SceneBuilder {
         ? (endpoint?.gridJunction ?? endpoint)
         : endpoint;
     };
+    const raisedWireGround = (from: string, to: string) => {
+      const a = this.cells.get(from),
+        b = this.cells.get(to);
+      if (a?.tile.terrain !== "mountain" && b?.tile.terrain !== "mountain")
+        return [];
+      return [a, b].flatMap((cell) =>
+        cell &&
+        (cell.tile.terrain === "mountain" || cell.tile.terrain === "hills")
+          ? [cell.terrain]
+          : [],
+      );
+    };
     const key = wires
       .map(({ id, kind, from, to }) => {
         const a = wireEndpoint(from, kind);
         const b = wireEndpoint(to, kind);
-        return `${id}:${kind}:${a?.model?.key}:${b?.model?.key}:${a?.position[1]}:${b?.position[1]}:${byId.get(from)?.visibilityDistance}:${byId.get(to)?.visibilityDistance}`;
+        const relief =
+          kind === "overhead"
+            ? raisedWireGround(from, to)
+                .map(({ model }) => model.key)
+                .join(",")
+            : "";
+        return `${id}:${kind}:${a?.model?.key}:${b?.model?.key}:${a?.position[1]}:${b?.position[1]}:${byId.get(from)?.visibilityDistance}:${byId.get(to)?.visibilityDistance}:${relief}`;
       })
       .join("|");
     if (key !== this.wireKey) {
       this.wireKey = key;
-      const groups = [
-        new MeshBuilder(),
-        new MeshBuilder(),
-        new MeshBuilder(),
-        new MeshBuilder(),
-      ];
+      const groups = Array.from({ length: 4 }, () => new MeshBuilder());
+      const poles = groups.map(() => new MeshBuilder());
       const connections: MapWireConnection[][] = [[], [], [], []];
       for (const wire of wires) {
         const from = wireEndpoint(wire.from, wire.kind),
@@ -640,32 +655,63 @@ export class SceneBuilder {
           byId.get(wire.from)!.visibilityDistance,
           byId.get(wire.to)!.visibilityDistance,
         );
-        const builder = groups[fog],
-          submerged = wire.kind === "submerged";
-        const sag = Math.min(
-          0.12,
-          Math.max(0.003, Math.min(a[1], b[1]) * 0.35),
-        );
-        const point = (t: number): Vec3 => [
-          a[0] + (b[0] - a[0]) * t,
-          submerged
-            ? t < 0.15
+        const builder = groups[fog];
+        const submerged = wire.kind === "submerged";
+        let lowY = Infinity;
+        let midY: number;
+        if (submerged) {
+          const point = (t: number): Vec3 => [
+            a[0] + (b[0] - a[0]) * t,
+            t < 0.15
               ? a[1] + ((0.006 - a[1]) * t) / 0.15
               : t > 0.85
                 ? 0.006 + ((b[1] - 0.006) * (t - 0.85)) / 0.15
-                : 0.006
-            : a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
-          a[2] + (b[2] - a[2]) * t,
-        ];
-        let lowY = Infinity;
-        const segments = 12;
-        for (let i = 0; i < segments; i++) {
-          if (submerged && i % 2 && i < segments - 1) continue;
-          const start = point(i / segments),
-            end = point((i + 1) / segments);
-          lowY = Math.min(lowY, start[1], end[1]);
-          builder.beam(start, end, submerged ? 0.004 : 0.006, PALETTE.steel, 3);
-          if (!submerged) builder.beam(start, end, 0.003, PALETTE.ink, 3);
+                : 0.006,
+            a[2] + (b[2] - a[2]) * t,
+          ];
+          const segments = 12;
+          for (let i = 0; i < segments; i++) {
+            if (i % 2 && i < segments - 1) continue;
+            const start = point(i / segments),
+              end = point((i + 1) / segments);
+            lowY = Math.min(lowY, start[1], end[1]);
+            builder.beam(start, end, 0.004, PALETTE.steel, 3);
+          }
+          midY = point(0.5)[1];
+        } else {
+          const route = overheadWire(
+            a,
+            b,
+            raisedWireGround(wire.from, wire.to),
+          );
+          for (const { base, tip } of route.poles) {
+            poles[fog].cylinder(
+              base,
+              0.016,
+              0.009,
+              tip[1] - base[1],
+              PALETTE.steelShade,
+              6,
+            );
+            poles[fog].cylinder(
+              [tip[0], tip[1] - 0.015, tip[2]],
+              0.012,
+              0.012,
+              0.015,
+              PALETTE.cream,
+              6,
+            );
+          }
+          for (const span of route.spans) {
+            for (let i = 1; i < span.length; i++) {
+              const start = span[i - 1],
+                end = span[i];
+              lowY = Math.min(lowY, start[1], end[1]);
+              builder.beam(start, end, 0.006, PALETTE.steel, 3);
+              builder.beam(start, end, 0.003, PALETTE.ink, 3);
+            }
+          }
+          midY = route.midY;
         }
         connections[fog].push({
           from: wire.from,
@@ -673,7 +719,7 @@ export class SceneBuilder {
           kind: wire.kind,
           start: a,
           end: b,
-          midY: point(0.5)[1],
+          midY,
           lowY,
         });
       }
@@ -694,16 +740,21 @@ export class SceneBuilder {
         }
         // The renderer culls by instance origin and model extent, including frontier wire groups.
         const position: Vec3 = [(minX + maxX) / 2, 0, (minZ + maxZ) / 2];
-        for (let i = 0; i < mesh.positions.length; i += 3) {
-          mesh.positions[i] -= position[0];
-          mesh.positions[i + 2] -= position[2];
+        const supports = poles[fog].build();
+        for (const { positions } of [mesh, supports]) {
+          for (let i = 0; i < positions.length; i += 3) {
+            positions[i] -= position[0];
+            positions[i + 2] -= position[2];
+          }
         }
         return [
           {
             id: `wires:${fog}`,
             model: {
               key: `wires:${fog}`,
-              parts: [{ mesh }],
+              parts: supports.positions.length
+                ? [{ mesh }, { mesh: supports, castsShadow: true }]
+                : [{ mesh }],
               terminals: [],
               footprint: Math.max(maxX - minX, maxZ - minZ),
               height,
