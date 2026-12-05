@@ -649,6 +649,30 @@ for (const count of [2, 4]) {
           ),
         ).toEqual([]);
       }
+      if (count === 2) {
+        const hostGame = (await projection(host))!.game!;
+        const hostHome = hostGame.multiplayer!.territorial!.homeTileId;
+        const guestHome = (await projection(buyer))!.game!.multiplayer!
+          .territorial!.homeTileId;
+        const tiles = multiplayerTerritoryTiles(hostGame);
+        const map = territorialMap(host);
+        for (const home of [hostHome, guestHome]) {
+          const tile = tiles.find(({ id, city }) => id === home && city)!;
+          await selectTerritoryMapTile(host, tile, map);
+          const city = host.getByRole("dialog").filter({
+            has: host.getByRole("button", { name: "Close tile", exact: true }),
+          });
+          await expect(city).toBeVisible();
+          const demand = city.getByRole("region", {
+            name: "City demand by use",
+          });
+          if (home === hostHome) await expect(demand).toBeVisible();
+          else await expect(demand).toHaveCount(0);
+          await city
+            .getByRole("button", { name: "Close tile", exact: true })
+            .click();
+        }
+      }
       // Leave the match paused while rendering four maps and completing the build.
       if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
         const fleet = await openFleet(buyer);
@@ -1483,8 +1507,8 @@ test(
     const responses: {
       company: string;
       input: string;
-      hostMs: number;
-      guestReplayMs: number;
+      hostObservedMs: number;
+      guestObservedMs: number;
     }[] = [];
     const frames = () =>
       host.evaluate(() =>
@@ -1498,28 +1522,22 @@ test(
       act: () => Promise<void>,
     ) => {
       await test.step(`${company} selects ${label} with ${input}`, async () => {
-        const started = performance.now();
-        await act();
-        // Time host acceptance separately from the guest's replay of the
-        // accepted selection. The safety hold can override the running speed.
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        await expect(
-          clock(host),
-          "the host accepts the speed selection",
-        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
-        const accepted = performance.now();
-        await expect(
-          clock(guest),
-          "the guest replays the accepted speed selection",
-        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
-        responses.push({
-          company,
-          input,
-          hostMs: accepted - started,
-          guestReplayMs: performance.now() - accepted,
-        });
+        const started = performance.now();
+        await act();
+        // Give both renderers the same response window once Playwright has sent
+        // the input. Its locator and actionability checks have their own timeout.
+        const [hostObservedMs, guestObservedMs] = await Promise.all([
+          expect(clock(host), "the host accepts the speed selection")
+            .toHaveAccessibleDescription(selection, { timeout: 3000 })
+            .then(() => performance.now() - started),
+          expect(clock(guest), "the guest replays the accepted speed selection")
+            .toHaveAccessibleDescription(selection, { timeout: 3000 })
+            .then(() => performance.now() - started),
+        ]);
+        responses.push({ company, input, hostObservedMs, guestObservedMs });
         // A player who deliberately paused cannot acknowledge readiness until
         // their next running selection. Verify the pause before that selection.
         if (activeSpeed !== "PAUSED") {
@@ -1683,6 +1701,23 @@ for (const width of [1280, 360]) {
         ),
       ).toBeLessThanOrEqual(1);
     }
+    const status = guest
+      .getByRole("region", { name: "Playing together" })
+      .getByRole("status");
+    await expect(status).toContainText("Custom game on");
+    const difficulty = host.getByRole("combobox", {
+      name: "Difficulty",
+      exact: true,
+    });
+    const nextDifficulty =
+      (await difficulty.innerText()).trim() === "Beginner"
+        ? "Easy"
+        : "Beginner";
+    await difficulty.click();
+    await host
+      .getByRole("option", { name: nextDifficulty, exact: true })
+      .click();
+    await expect(status).toHaveText(`Custom game on ${nextDifficulty}`);
     await campaign.start();
     expect((await campaign.fixture.checkpoint())?.spec.scenarioId).toBe(999);
     expect(campaign.errors).toEqual([]);

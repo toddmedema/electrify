@@ -401,7 +401,18 @@ test("the host resends current logo claims when a guest misses the join update",
 
   f.failSends(undefined);
   const firstSend = f.requests.length;
-  jest.advanceTimersByTime(BROWSE_RESEND_MS + SESSION_PUMP_MS);
+  for (
+    let elapsed = 0;
+    elapsed <= BROWSE_RESEND_MS;
+    elapsed += SESSION_PUMP_MS
+  ) {
+    f.session.publishBrowse({
+      phase: "browsing",
+      card: "NEW_GAME",
+      difficulty: elapsed % (2 * SESSION_PUMP_MS) === 0 ? "Intern" : "Employee",
+    });
+    jest.advanceTimersByTime(SESSION_PUMP_MS);
+  }
   expect(f.requests.slice(firstSend)).toContainEqual(update);
 });
 

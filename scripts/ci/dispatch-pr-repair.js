@@ -20,6 +20,13 @@ function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+class OpenAIHttpError extends Error {
+  constructor(status, route) {
+    super(`OpenAI ${status} for ${route.split("?")[0]}`);
+    this.status = status;
+  }
+}
+
 function openaiRequest(apiKey, fetchImpl = fetch) {
   return async (route, { body, key, binary = false } = {}) => {
     const response = await fetchImpl(`https://api.openai.com/v1${route}`, {
@@ -33,8 +40,7 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok)
-      throw new Error(`OpenAI ${response.status} for ${route.split("?")[0]}`);
+    if (!response.ok) throw new OpenAIHttpError(response.status, route);
     if (!binary) return response.json();
 
     // Bound the payload even if the server omits or misreports Content-Length.
@@ -256,18 +262,17 @@ async function dispatchRepair({
     }
 
     const previous = await knownSessions(request, scope, history, listed);
-    if (hasMore || previous.length >= maxAttemptsPerPr) {
-      log(`#${pr}: repair attempt limit reached.`);
-      return;
-    }
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (headAttempts.length >= maxAttemptsPerHead) {
-      log(`#${pr}: repair attempt limit reached for this head.`);
-      return;
-    }
+    const attemptLimit =
+      hasMore || previous.length >= maxAttemptsPerPr
+        ? "repair attempt limit reached."
+        : headAttempts.length >= maxAttemptsPerHead
+          ? "repair attempt limit reached for this head."
+          : undefined;
     if (
+      !attemptLimit &&
       previous.some(
         (session) =>
           !["idle", "failed", "budget_reached"].includes(session.status),
@@ -277,8 +282,11 @@ async function dispatchRepair({
       return;
     }
     const latest = previous[0];
+    const staleSnapshot =
+      latest?.metadata.key === key && latest.metadata.base !== base;
     let checkpoint = null;
-    if (latest?.status === "idle") {
+    // A capped attempt may still have a validated commit that someone can recover.
+    if (latest?.status === "idle" && (!attemptLimit || staleSnapshot)) {
       // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
       const {
         data: [turn],
@@ -287,17 +295,25 @@ async function dispatchRepair({
         !turn ||
         !["completed", "failed", "cancelled"].includes(turn.status)
       ) {
-        log(`#${pr}: a repair turn is still pending.`);
+        log(`#${pr}: ${attemptLimit ?? "a repair turn is still pending."}`);
         return;
       }
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const resume =
+    const validatedSnapshot =
       checkpoint?.status === "validated" &&
       checkpoint.commit &&
-      latest.metadata.key === key &&
-      latest.metadata.base === base;
+      latest.metadata.key === key;
+    const staleNotice =
+      validatedSnapshot && staleSnapshot
+        ? `Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
+        : undefined;
+    if (attemptLimit) {
+      log(`#${pr}: ${attemptLimit}${staleNotice ? ` ${staleNotice}` : ""}`);
+      return;
+    }
+    const resume = validatedSnapshot && latest.metadata.base === base;
     const bundle = resume
       ? await readBundle(request, latest, checkpoint)
       : null;
@@ -312,7 +328,9 @@ async function dispatchRepair({
       !force &&
       previous.some((session) => session.metadata.key === key)
     ) {
-      log(`#${pr}: this repair snapshot was already dispatched.`);
+      log(
+        `#${pr}: ${staleNotice ?? "this repair snapshot was already dispatched."}`,
+      );
       return;
     }
 
@@ -365,6 +383,26 @@ async function dispatchRepair({
           resumeCommit: bundle ? checkpoint.commit : null,
         }),
       },
+    }).catch(async (error) => {
+      // These responses reject the request before a session can be created. An
+      // unknown transport outcome must still be reconciled against a receipt.
+      if (
+        error instanceof OpenAIHttpError &&
+        [400, 401, 403, 404].includes(error.status)
+      ) {
+        try {
+          await state.write(pr, history, {
+            pending: null,
+            sessions: history.sessions,
+          });
+        } catch (releaseError) {
+          throw new Error(
+            `${error.message}; reservation could not be cleared: ${releaseError.message}`,
+            { cause: releaseError },
+          );
+        }
+      }
+      throw error;
     });
     if (!sessionIdPattern.test(session.id))
       throw new Error(`Invalid session receipt for #${pr}; reservation kept`);

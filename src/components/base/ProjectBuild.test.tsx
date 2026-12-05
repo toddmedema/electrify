@@ -64,7 +64,7 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
       defaults({ serializableCheck: false, immutableCheck: false }),
   });
   const close = jest.fn();
-  const onConnectedBuild = jest.fn();
+  const onBuilt = jest.fn();
   const onSelection = jest.fn();
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
@@ -105,7 +105,7 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
             setCatalogue(false);
           }}
           onClose={close}
-          onConnectedBuild={onConnectedBuild}
+          onBuilt={onBuilt}
           onBusy={() => undefined}
         />
       </TerritoryTilePurchasesProvider>
@@ -136,7 +136,7 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
     choose,
     adjacent,
     onSelection,
-    onConnectedBuild,
+    onBuilt,
   };
 }
 function runtime(submit: (command: Command) => Promise<void>) {
@@ -149,7 +149,7 @@ function runtime(submit: (command: Command) => Promise<void>) {
 }
 
 it("explores two sites with the selected size and spends with one cash action after selecting a site", async () => {
-  const { store, choose, close, game, onSelection } = show();
+  const { store, choose, game, onBuilt, onSelection } = show();
   const cash = currentTick(game)!.cash;
   expect(screen.getByRole("heading", { name: "Build" })).toBeVisible();
   choose();
@@ -194,14 +194,19 @@ it("explores two sites with the selected size and spends with one cash action af
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
   fireEvent.click(screen.getByRole("button", { name: "Cash" }));
-  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  expect(
-    store
-      .getState()
-      .game.facilities.find(
-        (facility) => facility.tileId === "champlain:site-13",
-      ),
-  ).toMatchObject({ name: "Wind", peakW: 20e6 });
+  await waitFor(() => expect(onBuilt).toHaveBeenCalledTimes(1));
+  const built = store
+    .getState()
+    .game.facilities.find(
+      (facility) => facility.tileId === "champlain:site-13",
+    );
+  expect(built).toMatchObject({ name: "Wind", peakW: 20e6 });
+  expect(onBuilt).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tile: expect.objectContaining({ id: built!.tileId }),
+    }),
+    built!.id,
+  );
 });
 it("rejects a payment when cash changed after the displayed quote", () => {
   const { store, choose } = show();
@@ -224,7 +229,7 @@ it("rejects a payment when cash changed after the displayed quote", () => {
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 it("locks repeated confirmation and starts both jobs with one host command", async () => {
-  const { store, adjacent, onConnectedBuild, game } = show(true);
+  const { store, adjacent, onBuilt, game } = show(true);
   const commands: Command[] = [];
   runtime(async (command) => {
     commands.push(command);
@@ -237,7 +242,7 @@ it("locks repeated confirmation and starts both jobs with one host command", asy
   const confirm = screen.getByRole("button", { name: /^Connect & build ·/ });
   fireEvent.click(confirm);
   fireEvent.click(confirm);
-  await waitFor(() => expect(onConnectedBuild).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(onBuilt).toHaveBeenCalledTimes(1));
   expect(commands).toHaveLength(1);
   const current = store.getState().game;
   expect(current.facilities).toHaveLength(game.facilities.length + 1);

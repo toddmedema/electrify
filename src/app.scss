@@ -1492,10 +1492,9 @@ $topbar_height: 56px;
   color: var(--delta-bad);
 }
 
-// Abbreviate the months and hour together before the wide bar gets crowded.
+// Abbreviate the months before the wide bar gets crowded.
 @container appbar (max-width: 1320px) {
-  .missionSummaryMonthsTail,
-  .gameStatusHour {
+  .missionSummaryMonthsTail {
     display: none;
   }
 }

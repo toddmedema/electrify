@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import * as desktop from "../Desktop";
@@ -13,8 +13,16 @@ import { MultiplayerSession, SessionState } from "./Session";
 import { showMultiplayerLobby } from "./Registry";
 import MultiplayerRoot from "./Root";
 import { CrossplayApiError } from "./CrossplayApi";
+import { clearDesktopUpdateInvite } from "./CrossplayInvite";
+import * as publishedVersion from "./PublishedVersion";
 import type { RoomView } from "./Types";
+import { slotClaim } from "./Slots";
 
+jest.mock("../AppVersion", () => ({
+  get APP_VERSION() {
+    return process.env.REACT_APP_VERSION || "dev";
+  },
+}));
 jest.mock("../DesktopState", () => ({ useDesktopState: jest.fn() }));
 jest.mock("./WorkerClient", () => ({}));
 jest.mock("./Session", () => ({
@@ -37,6 +45,7 @@ jest.mock("../SaveSession", () => ({
 
 afterEach(() => {
   sessionStorage.clear();
+  clearDesktopUpdateInvite();
   jest.mocked(useDesktopState).mockReset();
   jest.restoreAllMocks();
   store.dispatch(quit());
@@ -70,6 +79,8 @@ function renderRoot(
     save: jest.fn().mockResolvedValue(undefined),
     setActivity: () => {},
     join: jest.fn().mockResolvedValue(undefined),
+    resumeBlocker: () => undefined,
+    claimSlot: jest.fn().mockResolvedValue(undefined),
   };
   jest
     .mocked(MultiplayerSession)
@@ -212,6 +223,7 @@ function renderWithSteamInvites(online = true) {
     | "crossplayRequest"
     | "onCrossplayInvite"
     | "takeCrossplayInvite"
+    | "quit"
   > = {
     apiVersion: 1,
     steamEdition: true,
@@ -221,6 +233,7 @@ function renderWithSteamInvites(online = true) {
       receive = callback;
       return () => {};
     },
+    quit: jest.fn().mockResolvedValue(undefined),
     takeCrossplayInvite: async () => {
       const pending = token;
       token = undefined;
@@ -230,12 +243,12 @@ function renderWithSteamInvites(online = true) {
   jest
     .spyOn(desktop, "getDesktop")
     .mockReturnValue(bridge as desktop.DesktopBridge);
-  const { session } = renderRoot();
+  const { session, unmount } = renderRoot();
   const invite = async (value: string) => {
     token = value;
     await act(async () => receive?.());
   };
-  return { join: session.join, invite };
+  return { join: session.join, invite, quit: bridge.quit, unmount };
 }
 
 test("an incoming Steam link opens a join prompt without exposing its token", async () => {
@@ -249,6 +262,96 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
   expect(dialog.outerHTML).not.toContain(invitation);
   await userEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(invitation);
+});
+
+test("a web invite can open in Steam while the browser requires an update", async () => {
+  const build = process.env.REACT_APP_VERSION;
+  const app = process.env.REACT_APP_STEAM_APP_ID;
+  process.env.REACT_APP_VERSION = "01jan26-0000";
+  process.env.REACT_APP_STEAM_APP_ID = "123456";
+  jest
+    .spyOn(publishedVersion, "multiplayerUpdateRequired")
+    .mockResolvedValue(true);
+  try {
+    window.history.replaceState(null, "", `/#invite=${invitation}`);
+    renderRoot();
+    expect(
+      await screen.findByRole("dialog", { name: "Update required" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open in Steam" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Refresh to update" }),
+    ).toBeEnabled();
+  } finally {
+    if (build === undefined) delete process.env.REACT_APP_VERSION;
+    else process.env.REACT_APP_VERSION = build;
+    if (app === undefined) delete process.env.REACT_APP_STEAM_APP_ID;
+    else process.env.REACT_APP_STEAM_APP_ID = app;
+  }
+});
+
+test("quit to update reopens the consumed Steam invitation and joining clears it", async () => {
+  const build = process.env.REACT_APP_VERSION;
+  process.env.REACT_APP_VERSION = "01jan26-0000";
+  const check = jest
+    .spyOn(publishedVersion, "multiplayerUpdateRequired")
+    .mockResolvedValue(true);
+  const user = userEvent.setup();
+  try {
+    const { invite, quit, unmount } = renderWithSteamInvites();
+    await invite(invitation);
+    await user.click(
+      await screen.findByRole("button", { name: "Quit to update" }),
+    );
+    expect(quit).toHaveBeenCalledTimes(1);
+    unmount();
+    sessionStorage.clear();
+    check.mockResolvedValue(false);
+    const { join, unmount: unmountUpdated } = renderWithSteamInvites();
+    await user.click(await screen.findByRole("button", { name: "Join" }));
+    await waitFor(() => expect(join).toHaveBeenCalledWith(invitation));
+    unmountUpdated();
+    renderWithSteamInvites();
+    expect(
+      screen.queryByRole("dialog", { name: "Play with friends" }),
+    ).not.toBeInTheDocument();
+  } finally {
+    if (build === undefined) delete process.env.REACT_APP_VERSION;
+    else process.env.REACT_APP_VERSION = build;
+  }
+});
+
+test("the campaign assignment identifies a saved company that I take over", async () => {
+  const { notify, session } = renderRoot();
+  const saved = { id: "saved-player", name: "Ada" };
+  const entrant = { id: "host", name: "Bea" };
+  const campaign = {
+    id: "campaign",
+    name: "Co-op save",
+    players: [saved],
+    requiredPlayerIds: [saved.id],
+  };
+  const lobby = {
+    available: true,
+    lobbyId: "room",
+    hostId: entrant.id,
+    selfId: entrant.id,
+    members: [entrant],
+    connected: [],
+  };
+  await notify({ lobby, pendingCampaign: campaign });
+  const company = screen.getByRole("listitem", { name: "Ada's company" });
+  await userEvent.click(
+    within(company).getByRole("button", { name: "Take Ada's company" }),
+  );
+  expect(session.claimSlot).toHaveBeenCalledWith(saved.id);
+  await notify({
+    lobby: {
+      ...lobby,
+      members: [{ ...entrant, slot: slotClaim(campaign.id, saved.id) }],
+    },
+  });
+  expect(within(company).getByText("You", { exact: true })).toBeVisible();
 });
 
 test("an invalid link can be replaced with a manual code", async () => {

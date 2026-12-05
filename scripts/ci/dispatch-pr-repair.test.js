@@ -71,19 +71,29 @@ function fixture({
   bundle,
   sessions = [],
   loseFirstResponse = false,
+  rejectFirstResponse,
 } = {}) {
   const posts = [];
   const logs = [];
+  const requests = [];
   const state = mockGitState();
   const created = new Map();
   const request = async (route, options) => {
     const url = new URL(route, "https://api.openai.com");
+    requests.push(url.pathname);
     switch (url.pathname) {
       case "/agents/agent_test":
         return { tools: savedTools };
       case "/agents/sessions":
         if (options?.body) {
           posts.push(options);
+          if (rejectFirstResponse && posts.length === 1) {
+            const rejected = openaiRequest(
+              "test-key",
+              async () => new Response(null, { status: rejectFirstResponse }),
+            );
+            return rejected(route, options);
+          }
           const id = `sess_test${posts.length}`;
           created.set(id, {
             id,
@@ -162,7 +172,7 @@ function fixture({
       log: (line) => logs.push(line),
       ...options,
     });
-  return { dispatch, posts, logs, sessions, state, created };
+  return { dispatch, posts, logs, requests, sessions, state, created };
 }
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
@@ -282,6 +292,21 @@ test("a changed snapshot and force cannot outrun an empty filtered list", async 
   assert.equal(JSON.parse(posts[1].body.input).prAttempt, 2);
 });
 
+test("a failed create clears its reservation only for known non-creation", async () => {
+  for (const status of [400, 422, 503]) {
+    const { dispatch, posts, state } = fixture({ rejectFirstResponse: status });
+    await assert.rejects(dispatch(), new RegExp(`OpenAI ${status}`));
+    const canRetry = status === 400;
+    assert.equal(
+      Boolean((await state.read(27)).pending),
+      !canRetry,
+      `${status}`,
+    );
+    await dispatch({ force: true });
+    assert.equal(posts.length, canRetry ? 2 : 1, `${status}`);
+  }
+});
+
 test("a lost session creation response keeps the reservation until a matching receipt appears", async () => {
   const { dispatch, posts, logs, sessions, created } = fixture({
     loseFirstResponse: true,
@@ -386,6 +411,42 @@ test("retry delivers a verified candidate from an artifact without adding it to 
   });
   await dispatch({ force: true });
   assert.equal(posts.length, 2, "manual runs respect the per-head limit");
+});
+
+test("a validated candidate on a stale base keeps its commit and session recoverable", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, logs, created } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  assert.equal(posts.length, 1);
+  assert.match(
+    logs.at(-1),
+    new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
+  );
+});
+
+test("a capped snapshot still reports its latest validated commit on a stale base", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, logs, requests, created, sessions } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  const latest = created.get("sess_test1");
+  latest.status = "idle";
+  sessions.push({ ...latest, id: "sess_test0", status: "failed" });
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  assert.match(logs.at(-1), /repair attempt limit reached for this head/);
+  assert.match(
+    logs.at(-1),
+    new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
+  );
+  assert.equal(posts.length, 1);
+  assert.ok(requests.every((route) => !route.includes("/artifacts")));
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
