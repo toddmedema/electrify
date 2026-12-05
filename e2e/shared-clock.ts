@@ -3,48 +3,55 @@ import { expect, test, type Page } from "./fixtures";
 export const sharedClock = (page: Page) =>
   page.locator(".multiplayerSpeedToggles:visible").last();
 
-/** Wait for a catch-up hold to clear and acknowledge an explicit resync prompt. */
-export async function settleSharedClock(pages: Page[], timeout = 30000) {
-  let resumed = 0;
-  const blockedClocks = async () => {
-    const titles = await Promise.all(
+/** Observe each seat's effective speed and acknowledge a live recovery prompt. */
+export function observeRunningClocks(pages: Page[]) {
+  return () =>
+    Promise.all(
       pages.map(async (page) => {
-        const clock = sharedClock(page);
-        const selected = clock.getByRole("button", {
-          name: /^(slow|normal|fast|ultra) speed$/,
-          pressed: true,
+        const state = await sharedClock(page).evaluateAll(([clock]) => {
+          if (!clock) return { speed: "Waiting for the shared clock" };
+          const title = clock.getAttribute("title") ?? "";
+          const resume = clock.getAttribute("data-resume") === "true";
+          const blocked =
+            !!document
+              .querySelector("#multiplayer-interruption-title")
+              ?.getClientRects().length || /disconnected|catch up/i.test(title);
+          if (blocked) return { speed: title };
+          if (!resume)
+            return { speed: clock.getAttribute("data-active-speed") };
+          const selected = clock.querySelectorAll<HTMLButtonElement>(
+            'button[aria-pressed="true"][aria-label$=" speed"]:enabled',
+          );
+          // The same selected speed can require consent after several successive
+          // baselines. Read the current prompt and act in the same browser task.
+          if (selected.length === 1) {
+            selected[0].click();
+            return {
+              speed: title,
+              confirmed: selected[0].getAttribute("aria-label"),
+            };
+          }
+          return { speed: title || "Select a speed to resume" };
         });
-        // A pause cannot acknowledge readiness and can overwrite a speed still
-        // in flight. Only confirm a running speed already shown by the clock.
-        const resume =
-          (await clock.getAttribute("data-resume")) === "true" &&
-          (await selected.count()) === 1;
-        if (resume) {
-          await selected.click();
-          resumed++;
-        }
-        const title = (await clock.getAttribute("title")) ?? "";
-        return resume
-          ? title || "Select a speed to resume"
-          : /catch up|Synchronizing/.test(title)
-            ? title
-            : "";
+        if (state.confirmed)
+          test.info().annotations.push({
+            type: "shared-clock-resume",
+            description: state.confirmed,
+          });
+        return state.speed;
       }),
     );
-    return titles.filter(Boolean);
-  };
-  try {
-    await expect
-      .poll(blockedClocks, {
-        message: "the shared clock settles after a catch-up hold or resync",
-        timeout,
-      })
-      .toEqual([]);
-  } finally {
-    if (resumed)
-      test.info().annotations.push({
-        type: "shared-clock-resume",
-        description: `${resumed} speed confirmations sent after resynchronization`,
-      });
-  }
+}
+
+export async function settleSharedClock(
+  pages: Page[],
+  speed: string,
+  timeout = 30000,
+) {
+  await expect
+    .poll(observeRunningClocks(pages), {
+      message: `all players show effective ${speed} after synchronization`,
+      timeout,
+    })
+    .toEqual(pages.map(() => speed));
 }

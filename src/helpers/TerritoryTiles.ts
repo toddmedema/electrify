@@ -17,6 +17,7 @@ import {
 import {
   TERRITORY_TILES,
   VALLEY_BOARD,
+  isValleyWaterScenery,
   getAuthoredTerritoryTile,
   getGeneratedTerritoryTile,
   territoryTileAt,
@@ -268,9 +269,19 @@ export function getTerritoryTile(
   const legacy = [...retained].reverse().find((tile) => tile.id === id);
   if (legacy) return legacy;
   const generated = getGeneratedTerritoryTile(id);
-  return generated &&
-    !retained.some((tile) => tile.q === generated.q && tile.r === generated.r)
-    ? generated
+  // Existing connections keep their paid footprint when the new shoreline crosses it.
+  const receipts = game?.territoryNetwork?.tilePurchases;
+  const tile =
+    generated &&
+    isValleyWaterScenery(generated) &&
+    ((Array.isArray(receipts) &&
+      receipts.some((entry) => entry?.tileId === id)) ||
+      game?.multiplayer?.tileOwners?.[generated.id])
+      ? getGeneratedTerritoryTile(id, true)
+      : generated;
+  return tile &&
+    !retained.some((other) => other.q === tile.q && other.r === tile.r)
+    ? tile
     : undefined;
 }
 
@@ -531,7 +542,14 @@ export function scenarioMapTiles(
     game.territoryNetwork?.tutorialStarter && guidedTutorial
       ? TUTORIAL_BOARD
       : VALLEY_BOARD;
-  const mapped = new Map(board.map((tile) => [key(tile), tile]));
+  const mapped = new Map(
+    board.map((tile) => [
+      key(tile),
+      isValleyWaterScenery(tile) && game.multiplayer?.tileOwners?.[tile.id]
+        ? (getTerritoryTile(tile.id, game) ?? tile)
+        : tile,
+    ]),
+  );
   for (const tile of retainedTerritoryTiles(game)) mapped.set(key(tile), tile);
   for (const tile of connectedPeerTerritoryTiles(game))
     mapped.set(key(tile), tile);

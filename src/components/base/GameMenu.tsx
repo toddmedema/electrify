@@ -2,8 +2,7 @@ import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MouseEventHandler, ReactNode } from "react";
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import AppIcon from "./AppIcon";
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
+import { OverflowMenuGlyph } from "./Glyphs";
 
 /** Keep the solo menu trigger, offline notice and actions within one accessible popup. */
 export default function GameMenu({
@@ -45,7 +44,7 @@ export default function GameMenu({
         color="primary"
         size="large"
       >
-        <AppIcon glyph={DotsThreeVerticalIcon} weight="fill" />
+        <OverflowMenuGlyph />
         {!online && (
           <span id={descriptionId} className="srOnly">
             Offline: saving to this device only

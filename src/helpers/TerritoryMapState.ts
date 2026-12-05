@@ -9,6 +9,7 @@ import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { isLandTerritoryId } from "../data/Territories";
 import {
   VALLEY_BOARD,
+  valleyRiverExit,
   type TerritoryTileDefinition,
 } from "../data/TerritoryTiles";
 import {
@@ -183,6 +184,8 @@ export function territoryTileViews(
     return {
       tile,
       visibilityDistance,
+      offMapRiverEdge:
+        tile.terrain === "river" ? valleyRiverExit(tile) : undefined,
       ownerKey,
       ownerName,
       owned: isOwned,

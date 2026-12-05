@@ -215,6 +215,7 @@ it("does not grant neighboring authored sites, duplicate cash or customer credit
   expect(reducer(purchased, acquireUtility(payload))).toBe(purchased);
 });
 function generatedTarget(benefit: string) {
+  if (benefit === "general") return getTerritoryTile("frontier:-5:-3")!;
   const tile = VALLEY_BOARD.find(
     (candidate) =>
       candidate.id.startsWith("frontier:") &&

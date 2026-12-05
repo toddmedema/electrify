@@ -150,11 +150,24 @@ export async function completeTutorialSolarDemonstration(
     "720",
   );
   await activate(resume);
-  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(hud).toContainText("Read the year progress bar");
   const calendar = page.getByRole("progressbar", {
     name: "Year 2019 elapsed",
   });
-  await expect(calendar).toHaveText("Year elapsed");
+  await expect(calendar).toBeVisible();
+  await expect(calendar).toHaveText("");
+  await expect(calendar).toHaveCSS("height", "3px");
+  await expect(calendar).not.toHaveCSS("box-shadow", "none");
+  const insets = await calendar.evaluate((bar) => {
+    const bounds = bar.getBoundingClientRect();
+    const header = bar.parentElement!.getBoundingClientRect();
+    return [
+      bounds.left - header.left,
+      header.right - bounds.right,
+      header.bottom - bounds.bottom,
+    ];
+  });
+  expect(insets).toEqual([0, 0, 0]);
   await expect(calendar).toHaveClass(/tutorialTarget/);
   await activate(hud.getByRole("button", { name: "Next", exact: true }));
   await expect(hud).toContainText("Reach midnight without a blackout");

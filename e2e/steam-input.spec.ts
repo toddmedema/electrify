@@ -5,6 +5,8 @@ import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
+import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
+import { TUTORIAL_BOARD } from "../src/data/TutorialMap";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 import type {
   DesktopInputAction as InputAction,
@@ -309,17 +311,27 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
     await input(page, "up");
     await expect(page.locator('[data-map-target][tabindex="0"]')).toBeFocused();
   }
+  const game = await readSavedGame(page);
+  expect(game).toBeDefined();
+  await navigateMapTiles(
+    page,
+    id,
+    territoryTileViews(game!).map(({ tile }) => tile),
+  );
+  return target;
+}
+
+async function navigateMapTiles(
+  page: Page,
+  id: TerritoryTileId,
+  tiles: readonly Pick<TerritoryTileDefinition, "id" | "q" | "r">[],
+) {
   const currentId = (await page
     .locator("[data-map-target]:focus")
     .getAttribute("data-map-target")) as TerritoryTileId;
-  const game = await readSavedGame(page);
-  expect(game).toBeDefined();
   // Plan over revealed geography, including cells outside the mounted viewport.
   // The map's flattened hexes can make vertical movement skip a staggered row.
-  const points = territoryTileViews(game!).map(({ tile }) => ({
-    id: tile.id,
-    ...hexCenter(tile),
-  }));
+  const points = tiles.map((tile) => ({ id: tile.id, ...hexCenter(tile) }));
   const directions = [
     ["left", -1, 0],
     ["right", 1, 0],
@@ -350,8 +362,10 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
     true,
   );
   for (const action of routes.get(id)!) await input(page, action);
-  await expect(target, "reachable through map geography").toBeFocused();
-  return target;
+  await expect(
+    page.locator(`[data-map-target="${id}"]`),
+    "reachable through map geography",
+  ).toBeFocused();
 }
 
 test.beforeEach(async ({ page }, info) => {
@@ -759,9 +773,7 @@ test("controller text entry searches the manual, cancels and restores field focu
   await expect(search).not.toBeFocused();
 });
 
-test("semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale", async ({
-  page,
-}, testInfo) => {
+async function startControllerCarbonFee(page: Page) {
   await page.addInitScript(() =>
     localStorage.setItem("interfaceScale", "1.25"),
   );
@@ -791,6 +803,12 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
     "data-mock-input-context",
     "Gameplay",
   );
+}
+
+test("semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale", async ({
+  page,
+}, testInfo) => {
+  await startControllerCarbonFee(page);
   await expect.poll(async () => (await readSaveRecords(page)).length).toBe(1);
   const original = decodeSave(
     (await readSaveRecords(page))[0].save,
@@ -839,20 +857,8 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(0);
   await expect(rows.nth(1)).toHaveAttribute("data-rfd-draggable-id", firstId);
 
-  // Leaving the map opens Fleet and closes the planner. Build remembers the tab.
   await input(page, "build");
   await expect(build).toBeVisible();
-  for (const category of ["Storage", "Interties"]) {
-    await page.getByRole("tab", { name: category, exact: true }).click();
-    await input(page, "nextPane");
-    await expect(build).toHaveCount(0);
-    await input(page, "previousPane");
-    await input(page, "build");
-    await expect(build).toBeVisible();
-    await expect(
-      page.getByRole("tab", { name: category, exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-  }
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   for (const destination of ["Fleet", "Trade", "Events", "Programs"]) {
     await input(page, "nextPane");
@@ -971,6 +977,34 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(
     page.getByRole("article", { name: "Deck renamed save", exact: true }),
   ).toBeVisible();
+});
+
+test("controller Build remembers Storage and Interties when reopened at 125% interface scale", async ({
+  page,
+}) => {
+  await startControllerCarbonFee(page);
+  const fleetNav = page
+    .getByRole("navigation", { name: "Game actions" })
+    .getByRole("button", { name: "Fleet", exact: true });
+  await fleetNav.focus();
+  await input(page, "confirm");
+  await expect(
+    page.getByRole("region", { name: "Fleet", exact: true }),
+  ).toBeVisible();
+  await input(page, "build");
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  await expect(build).toBeVisible();
+  for (const category of ["Storage", "Interties"]) {
+    await page.getByRole("tab", { name: category, exact: true }).click();
+    await input(page, "nextPane");
+    await expect(build).toHaveCount(0);
+    await input(page, "previousPane");
+    await input(page, "build");
+    await expect(build).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: category, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+  }
 });
 
 test("controller hints follow the active device without blocking keyboard navigation @controller-touch", async ({
@@ -1222,10 +1256,14 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
-  await select(
-    page,
-    page.locator('[data-map-facility="Coal"][data-owned="true"]'),
-  );
+  const coal = page.locator('[data-map-facility="Coal"][data-owned="true"]');
+  await expect(coal).toBeVisible();
+  const coalId = (await coal.getAttribute(
+    "data-map-target",
+  )) as TerritoryTileId;
+  // Menu-launched tutorials use the authored teaching grid before a saved game is available.
+  await select(page, page.locator('[data-map-target][tabindex="0"]'));
+  await navigateMapTiles(page, coalId, TUTORIAL_BOARD);
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();

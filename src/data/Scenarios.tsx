@@ -359,9 +359,9 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FLEET",
         target: "#yearProgressBar",
         hideUi: MISSION_ONE_DEMO_CONTROLS_HIDDEN,
-        action: "Read the Year elapsed bar",
+        action: "Read the year progress bar",
         content: (
-          <TutorialPrompt text="January is halfway over. The Year elapsed bar fills as the months pass and reaches the end in December." />
+          <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
         ),
       },
       {

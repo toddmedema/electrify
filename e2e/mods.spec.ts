@@ -1,5 +1,6 @@
 import { unlockAllDifficulties } from "./difficulty-fixture";
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { pauseBrowserClock } from "./browser-clock";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { packageDigest, validateMod } from "../src/mods/ModSchema";
@@ -1106,6 +1107,7 @@ for (const [theme, requiredBills] of [
     page,
   }) => {
     test.setTimeout(120000);
+    if (!requiredBills) await page.clock.install();
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
     const entry: InstalledMod = {
       key: "local:objective-grid",
@@ -1184,12 +1186,30 @@ for (const [theme, requiredBills] of [
     expect(await noHorizontalScroll(page)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(scenarioButton).toBeFocused();
-    await appbar
-      .getByRole("button", { name: "fast speed", exact: true })
-      .click();
+    const fast = appbar.getByRole("button", {
+      name: "fast speed",
+      exact: true,
+    });
+    const pause = appbar.getByRole("button", { name: "pause", exact: true });
     if (!requiredBills) {
-      await expect(appbar).toContainText("Feb 2020", { timeout: 30000 });
-      await appbar.getByRole("button", { name: "pause", exact: true }).click();
+      // Inspect each saved result before the next month can close, even if
+      // a Playwright action is delayed by rendering.
+      await pauseBrowserClock(page);
+      const playThrough = async (month: string) => {
+        await fast.click();
+        await expect
+          .poll(
+            async () => {
+              await page.clock.runFor(250);
+              return appbar.textContent();
+            },
+            { timeout: 30000 },
+          )
+          .toContain(month);
+        await pause.click();
+      };
+      await playThrough("Feb 2020");
+      await page.clock.resume();
       await openPane(panel, scenarioButton);
       await expect(rules).not.toContainText(
         /months completed|At least one completed month/,
@@ -1219,11 +1239,8 @@ for (const [theme, requiredBills] of [
         `mod-objective-progress-${page.viewportSize()!.width}-${theme}.png`,
       );
       await page.keyboard.press("Escape");
-      await appbar
-        .getByRole("button", { name: "fast speed", exact: true })
-        .click();
-      await expect(appbar).toContainText("Mar 2020", { timeout: 30000 });
-      await appbar.getByRole("button", { name: "pause", exact: true }).click();
+      await pauseBrowserClock(page);
+      await playThrough("Mar 2020");
       const recorded = (await readSavedGame(page))!;
       expect(recorded.date.monthsElapsed).toBe(2);
       expect(gameObjectiveResults(recorded)).toEqual(
@@ -1244,10 +1261,9 @@ for (const [theme, requiredBills] of [
           }),
         ]),
       );
-      await appbar
-        .getByRole("button", { name: "fast speed", exact: true })
-        .click();
+      await page.clock.resume();
     }
+    await fast.click();
     const result = page.getByRole("dialog", {
       name: requiredBills ? "Mission objective missed" : "Mission complete",
       exact: true,
