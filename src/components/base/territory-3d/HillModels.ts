@@ -1,14 +1,14 @@
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
+import { RELIEF_EDGE_STEPS, reliefGrid, reliefNormal } from "./ReliefMesh";
 import type { HillSite, Vec3 } from "./Types";
 
 export const FOOTHILL_RIM_ELEVATION = 0.222;
 const FOOTHILL_CORNER_ELEVATION = 0.155;
 const APPROACH_WIDTH = 0.72;
 const APRON_WIDTH = 0.28;
-const APRON_SLOPE = 0.27;
-const STEPS = 6;
+export const FOOTHILL_APPROACH_SLOPE = 0.27;
 const EDGES = GROUND_HEX_CORNERS.map(([ax, az], edge) => {
   const [bx, bz] = GROUND_HEX_CORNERS[(edge + 1) % HEX_NEIGHBORS.length];
   const [q, r] = HEX_NEIGHBORS[edge];
@@ -54,7 +54,12 @@ function hillSurface(site: HillSite | undefined, variant: number) {
   const r = site?.r ?? 0;
   const [worldX, , worldZ] = tilePosition3D({ q, r });
   const grades: (GroundEdge & { width: number })[] = [];
-  const foothills: (GroundEdge & { start: number; end: number })[] = [];
+  const foothills: (GroundEdge & {
+    nx: number;
+    nz: number;
+    start: number;
+    end: number;
+  })[] = [];
   for (const [dq, dr] of HILL_NEIGHBORHOOD) {
     if ((dq || dr) && site?.terrainAt.get(`${q + dq},${r + dr}`) !== "hills")
       continue;
@@ -70,11 +75,13 @@ function hillSurface(site: HillSite | undefined, variant: number) {
         reliefEdges |= 1 << index;
     }
     for (const [index, neighbor] of neighbors.entries()) {
-      const { ax, az, dx, dz } = EDGES[index];
+      const { ax, az, dx, dz, nx, nz } = EDGES[index];
       const edge = { ax: x + ax, az: z + az, dx, dz };
       if (neighbor === "mountain") {
         foothills.push({
           ...edge,
+          nx,
+          nz,
           start: foothillCorner(index, reliefEdges, mountainEdges),
           end: foothillCorner((index + 1) % 6, reliefEdges, mountainEdges),
         });
@@ -114,7 +121,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
     let turfShare = 1;
     let sum = 0;
     let totalWeight = 0;
-    for (const { ax, az, dx, dz, start, end } of foothills) {
+    for (const { ax, az, dx, dz, nx, nz, start, end } of foothills) {
       const px = x - ax;
       const pz = z - az;
       const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
@@ -132,6 +139,10 @@ function hillSurface(site: HillSite | undefined, variant: number) {
         ((end - start) / 2) * along -
         (FOOTHILL_RIM_ELEVATION - (start + end) / 2) * roundedOffset;
       if (distance < 1e-8) return rim;
+      // The lighting sample just beyond the join should continue uphill.
+      const beyond = px * nx + pz * nz;
+      if (distance < 0.003 && t > 0 && t < 1 && beyond > 0)
+        return rim + FOOTHILL_APPROACH_SLOPE * beyond;
       const proximity =
         1 - smooth((distance - APRON_WIDTH) / (APPROACH_WIDTH - APRON_WIDTH));
       // Give the near apron a continuous climb, while tapering to grade
@@ -139,7 +150,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
       const shore = smooth(flatDistance / Math.min(0.24, 0.7 * distance));
       const weight = proximity / (distance * distance);
       turfShare *= 1 - proximity * shore;
-      sum += Math.max(0, rim - APRON_SLOPE * distance) * weight;
+      sum += Math.max(0, rim - FOOTHILL_APPROACH_SLOPE * distance) * weight;
       totalWeight += weight;
     }
     return totalWeight
@@ -165,13 +176,16 @@ export function buildHillRelief(
     const runout = Math.min(0.19, Math.max(1e-8, inset * 1.15));
     return naturalHeight(x, z) * smooth(distance / runout);
   };
-  for (const { ax, az, dx, dz } of EDGES) {
-    if (hexPad) {
-      for (let col = 0; col < STEPS; col++) {
-        const x = ax + dx * (col / STEPS);
-        const z = az + dz * (col / STEPS);
-        const bx = ax + dx * ((col + 1) / STEPS);
-        const bz = az + dz * ((col + 1) / STEPS);
+  if (!hexPad) {
+    reliefGrid(height, (a, b, c) => face([a, c, b]));
+  } else {
+    const steps = RELIEF_EDGE_STEPS;
+    for (const { ax, az, dx, dz } of EDGES) {
+      for (let col = 0; col < steps; col++) {
+        const x = ax + dx * (col / steps);
+        const z = az + dz * (col / steps);
+        const bx = ax + dx * ((col + 1) / steps);
+        const bz = az + dz * ((col + 1) / steps);
         const a: Vec3 = [x, height(x, z), z];
         const b: Vec3 = [bx, height(bx, bz), bz];
         const pad = 2 * hexPad;
@@ -180,29 +194,7 @@ export function buildHillRelief(
         face([a, b, c]);
         face([b, d, c]);
       }
-      continue;
-    }
-    const rows = Array.from({ length: STEPS + 1 }, (_, row) =>
-      Array.from({ length: row + 1 }, (_, col): Vec3 => {
-        const x = (ax * row + dx * col) / STEPS;
-        const z = (az * row + dz * col) / STEPS;
-        return [x, height(x, z), z];
-      }),
-    );
-    for (let row = 1; row <= STEPS; row++) {
-      const inner = rows[row - 1];
-      const outer = rows[row];
-      for (let col = 0; col < row; col++) {
-        face([outer[col], outer[col + 1], inner[col]]);
-        if (col < row - 1) face([outer[col + 1], inner[col + 1], inner[col]]);
-      }
     }
   }
-  return (x: number, z: number): Vec3 => {
-    const step = 0.002;
-    const dx = (height(x + step, z) - height(x - step, z)) / (2 * step);
-    const dz = (height(x, z + step) - height(x, z - step)) / (2 * step);
-    const length = Math.hypot(dx, 1, dz);
-    return [-dx / length, 1 / length, -dz / length];
-  };
+  return reliefNormal(height);
 }

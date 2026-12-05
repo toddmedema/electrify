@@ -238,7 +238,7 @@ it("keeps every terrain mesh finite and inside its own ground hex", () => {
           Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]),
         ).toBeCloseTo(1, 5);
       }
-      if (terrain === "hills") continue;
+      if (terrain === "hills" || terrain === "mountain") continue;
       for (let i = 0; i < mesh.normals.length; i += 9) {
         expect(Array.from(mesh.normals.slice(i, i + 3))).toEqual(
           Array.from(mesh.normals.slice(i + 3, i + 6)),
@@ -462,23 +462,69 @@ it.each([0.7, 0.9])(
   },
 );
 
-it("joins all six mountain edges at the same rise across natural and graded slopes", () => {
+it("continues the mountain ridge through a shared corner", () => {
+  const sites = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ];
+  const heights = sites.map(([q, r]) => {
+    const adjacentEdges = HEX_NEIGHBORS.reduce(
+      (mask, [dq, dr], edge) =>
+        sites.some(([x, z]) => q + dq === x && r + dr === z)
+          ? mask | (1 << edge)
+          : mask,
+      0,
+    );
+    const [x, , z] = tilePosition3D({ q, r });
+    const model = getTerrainModel("mountain", { adjacentEdges });
+    return surfaceHeight(model, 0.5 - x, GROUND_RADIUS / 2 - z);
+  });
+  expect(heights[0]).toBeGreaterThan(0.22);
+  for (const height of heights) expect(height).toBeCloseTo(heights[0], 6);
+});
+
+it("shades the natural mountain flanks continuously across triangle edges", () => {
+  const { positions, normals } = getTerrainModel("mountain").parts[1].mesh;
+  const vertices = new Map<string, readonly number[]>();
+  for (let i = 0; i < positions.length; i += 3) {
+    const point = Array.from(positions.slice(i, i + 3));
+    const normal = Array.from(normals.slice(i, i + 3));
+    const key = point.map((value) => value.toFixed(6)).join(",");
+    const other = vertices.get(key) ?? normal;
+    normal.forEach((value, axis) => expect(value).toBeCloseTo(other[axis], 5));
+    vertices.set(key, normal);
+  }
+  expect(vertices.size).toBeLessThan(positions.length / 3);
+  expect(
+    new Set([...vertices.values()].map((normal) => normal.join(","))).size,
+  ).toBeGreaterThan(4);
+});
+
+it("joins all six mountain edges with matching height and rock color", () => {
   const edgeProfile = (model: MapModel, edge: number, offset: Vec3) => {
     const a = CORNERS[edge],
       b = CORNERS[(edge + 1) % CORNERS.length];
-    return new Set(
-      triangles(model.parts[1].mesh)
-        .flat()
-        .filter(
-          (p) =>
-            Math.abs(
-              (b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]),
-            ) < EPSILON,
-        )
-        .map((p) =>
-          p.map((value, axis) => (value + offset[axis]).toFixed(6)).join(","),
-        ),
-    );
+    const { positions, colors } = model.parts[1].mesh;
+    const profile = new Map<string, string>();
+    const rounded = (value: number) =>
+      value.toFixed(6).replace("-0.000000", "0.000000");
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = positions.subarray(i, i + 3);
+      if (
+        Math.abs((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) >
+        EPSILON
+      )
+        continue;
+      const point = [x + offset[0], y + offset[1], z + offset[2]]
+        .map(rounded)
+        .join(",");
+      const color = Array.from(colors.subarray(i, i + 3))
+        .map(rounded)
+        .join(",");
+      profile.set(point, color);
+    }
+    return profile;
   };
 
   for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
@@ -489,18 +535,14 @@ it("joins all six mountain edges at the same rise across natural and graded slop
       adjacentEdges: 1 << opposite,
     });
     const naturalEdge = edgeProfile(natural, edge, [0, 0, 0]);
-    expect(naturalEdge.size).toBe(3);
+    expect(naturalEdge.size).toBeGreaterThanOrEqual(3);
     const offset = tilePosition3D({ q, r });
-    const rounded = (profile: Set<string>) =>
-      [...profile]
-        .map((point) => point.replaceAll("-0.000000", "0.000000"))
-        .sort();
-    expect(rounded(naturalEdge)).toEqual(
-      rounded(edgeProfile(developed, opposite, offset)),
-    );
-    expect([...naturalEdge].some((p) => Number(p.split(",")[1]) > 0.25)).toBe(
-      true,
-    );
+    expect(naturalEdge).toEqual(edgeProfile(developed, opposite, offset));
+    expect(
+      [...naturalEdge.keys()].some(
+        (point) => Number(point.split(",")[1]) > 0.25,
+      ),
+    ).toBe(true);
     expect(natural.parts[0].mesh).toBe(developed.parts[0].mesh);
   }
 });

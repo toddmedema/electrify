@@ -42,8 +42,7 @@ const cache: Record<
 /** Hydro shore lakes must not reuse a normal lake slot. */
 const damShoreLakes: (MapModel | undefined)[] = [];
 
-let mountainFloor: MapMesh | undefined;
-let hillFloor: MapMesh | undefined;
+let reliefFloor: MapMesh | undefined;
 const hillModels = new WeakMap<HillSite["terrainAt"], Map<string, MapModel>>();
 /** Shore radius at each corner, per closed-lake art variant. */
 const LAKE_CORNERS = [
@@ -1124,13 +1123,9 @@ function build(
   const relief = new MeshBuilder();
   const water = new MeshBuilder();
   let supportY: number | undefined;
-  let hillNormal: ((x: number, z: number) => Vec3) | undefined;
+  let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
-    terrain === "mountain"
-      ? mountainFloor
-      : terrain === "hills"
-        ? hillFloor
-        : undefined;
+    terrain === "mountain" || terrain === "hills" ? reliefFloor : undefined;
   if (!sharedFloor)
     substrate(
       floor,
@@ -1149,16 +1144,19 @@ function build(
       // The ocean shader derives depth, texture and foam from nearby land.
       ground(water, PALETTE.oceanDeep);
       break;
-    case "mountain":
-      if (!sharedFloor) ground(floor, PALETTE.rock);
-      supportY = buildMountainRelief(
+    case "mountain": {
+      if (!sharedFloor) ground(floor, PALETTE.grass);
+      const mountain = buildMountainRelief(
         relief,
         bucket,
         mask,
         variant,
         foothillEdges,
       );
+      supportY = mountain.supportY;
+      slopeNormal = mountain.normal;
       break;
+    }
     case "hills": {
       if (!sharedFloor) ground(floor, PALETTE.grass);
       supportY = 0;
@@ -1180,7 +1178,7 @@ function build(
         hexPad,
         hexPad ? 0 : clear,
       );
-      if (!hexPad) hillNormal = normal;
+      if (!hexPad) slopeNormal = normal;
       break;
     }
     case "plains":
@@ -1189,7 +1187,7 @@ function build(
       break;
   }
   const raised = relief.build();
-  if (hillNormal) {
+  if (slopeNormal) {
     const normals = new Map<string, Vec3>();
     for (let i = 0; i < raised.positions.length; i += 3) {
       const x = raised.positions[i];
@@ -1197,7 +1195,7 @@ function build(
       const key = `${x},${z}`;
       let normal = normals.get(key);
       if (!normal) {
-        normal = hillNormal(x, z);
+        normal = slopeNormal(x, z);
         normals.set(key, normal);
       }
       raised.normals.set(normal, i);
@@ -1219,8 +1217,7 @@ function build(
   for (let i = 1; i < raised.positions.length; i += 3)
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
-  if (terrain === "mountain") mountainFloor = floorMesh;
-  if (terrain === "hills") hillFloor = floorMesh;
+  if (terrain === "mountain" || terrain === "hills") reliefFloor = floorMesh;
   return {
     key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}`,
     parts: [

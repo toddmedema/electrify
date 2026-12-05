@@ -236,11 +236,12 @@ ${
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
     }
-    if (vMaterial.z == ${HILL_MATERIAL}.0) {
-      // Match the surrounding ground on level turf. Shade the rolling slopes
-      // continuously so daylight doesn't turn a shallow ridge into hard bands.
+    if (vMaterial.z == 3.0 || vMaterial.z == ${HILL_MATERIAL}.0) {
+      // Continuous lighting carries the relief through a rocky ridge or a grassy slope.
       float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
       band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
+    }
+    if (vMaterial.z == ${HILL_MATERIAL}.0) {
       float rise = smoothstep(0.0, 0.24, vSurfacePosition.y);
       base *= mix(vec3(1.0), vec3(1.045, 1.015, 0.975), rise);
     }
