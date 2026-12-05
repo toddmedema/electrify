@@ -1,4 +1,5 @@
 import type { AppDispatch } from "../../Store";
+import { getTutorialStep } from "../../data/Scenarios";
 import { acquireUtility } from "../../reducers/GameActions";
 import { connectToStore } from "../base/ConnectToStore";
 import { navigate } from "../../reducers/Card";
@@ -45,6 +46,10 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     game: state.game,
     selectedFacilityId: state.ui.selectedFacilityId,
     arrivingFacilityId: state.ui.arrivingFacilityId,
+    tutorialPauseFacilityAssetId:
+      state.game.inGame && !state.ui.tutorialReview
+        ? getTutorialStep(state.game)?.facilityPauseAssetId
+        : undefined,
   };
 };
 

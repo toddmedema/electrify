@@ -15,10 +15,13 @@ export interface TutorialHudProps {
   onBack: () => void;
   onExitTour?: () => void;
   onNext: () => void;
+  onPractice?: () => void;
+  onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
   step: TutorialStepType;
   stepIndex: number;
+  chapter?: string;
   totalSteps: number;
   canGoBack: boolean;
   reviewNextLabel?: string;
@@ -260,6 +263,197 @@ function applyTargetRing(ring: HTMLElement, box: RingBox | null) {
   ring.style.borderRadius = box.borderRadius;
 }
 
+type PromptPlacement = {
+  side: "top" | "bottom" | "left" | "right";
+  left: number;
+  top: number;
+  arrow: number;
+};
+
+const PROMPT_GAP = 12;
+const PROMPT_EDGE = 12;
+const TOOL_WINDOW = ".gameToolPanel, .tileWorkspaceInspector";
+
+function isActiveTarget(element: Element) {
+  return (
+    !element.closest('[inert], [aria-hidden="true"]') &&
+    !/^(hidden|collapse)$/.test(window.getComputedStyle(element).visibility)
+  );
+}
+
+function isCoveredByToolWindow(element: Element, ring: RingBox) {
+  const hit = document
+    .elementsFromPoint?.(ring.left + ring.width / 2, ring.top + ring.height / 2)
+    .find((candidate) => !candidate.closest(".tutorialHud"));
+  const panel = hit?.closest(TOOL_WINDOW);
+  return !!panel && !panel.contains(element);
+}
+
+function singlePromptAnchor(
+  groups: {
+    elements: Element[];
+    box: RingBox | null;
+    visibleBox: RingBox | null;
+  }[],
+  line: number,
+) {
+  let anchor: { element: Element; ring: RingBox } | undefined;
+  for (const { elements, box, visibleBox } of groups) {
+    if (!box) continue;
+    for (const element of elements) {
+      // Modal steps keep their target ring in the dialog and their prompt in the header.
+      if (element.closest('[aria-modal="true"]')) continue;
+      const ring =
+        elements.length === 1 ? visibleBox : measureTargetRing([element], line);
+      if (
+        !ring ||
+        (elements.length > 1 && isCoveredByToolWindow(element, ring))
+      )
+        continue;
+      if (anchor) return undefined;
+      anchor = { element, ring };
+    }
+  }
+  return anchor;
+}
+
+/** Fit the box beside the ring, keeping the game bar and action dock clear. */
+function placePrompt(
+  prompt: HTMLElement,
+  target: RingBox,
+  element: Element,
+): PromptPlacement | undefined {
+  const { width, height } = prompt.getBoundingClientRect();
+  const container = prompt.closest(".app_container");
+  const frame = container?.getBoundingClientRect();
+  const workspace = container?.querySelector(".base_main:not([inert])");
+  const appBar = workspace?.querySelector("#appbar");
+  const dock = workspace?.querySelector("#navfooter.gameActionDock");
+  const rail = workspace?.querySelector(".desktopBuildRail");
+  const dockRect = dock?.getBoundingClientRect();
+  const railRect = rail?.getBoundingClientRect();
+  const bounds = {
+    left:
+      Math.max(0, frame?.left ?? 0, railRect?.width ? railRect.right : 0) +
+      PROMPT_EDGE,
+    right:
+      Math.min(window.innerWidth, frame?.right ?? window.innerWidth) -
+      PROMPT_EDGE,
+    top:
+      Math.max(
+        0,
+        frame?.top ?? 0,
+        appBar?.getBoundingClientRect().bottom ?? 0,
+      ) + PROMPT_EDGE,
+    bottom:
+      Math.min(
+        window.innerHeight,
+        frame?.bottom ?? window.innerHeight,
+        dockRect?.height ? dockRect.top : window.innerHeight,
+      ) - PROMPT_EDGE,
+  };
+  if (
+    !width ||
+    !height ||
+    width > bounds.right - bounds.left ||
+    height > bounds.bottom - bounds.top
+  )
+    return;
+
+  // Leave the tool’s neighboring controls reachable when the target is a readout or chart.
+  const targetWindow = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
+  const coveredWindows = workspace
+    ? Array.from(workspace.querySelectorAll(TOOL_WINDOW))
+        .filter((panel) => !panel.contains(element) && isActiveTarget(panel))
+        .map((panel) => panel.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+    : [];
+  const targetLeft = targetWindow?.left ?? target.left;
+  const targetRight = targetWindow?.right ?? target.left + target.width;
+  const targetTop = targetWindow?.top ?? target.top;
+  const targetBottom = targetWindow?.bottom ?? target.top + target.height;
+
+  const centerX = target.left + target.width / 2;
+  const centerY = target.top + target.height / 2;
+  const clamp = (value: number, min: number, max: number) =>
+    Math.max(min, Math.min(value, max));
+  const alignedLeft = clamp(
+    centerX - width / 2,
+    bounds.left,
+    bounds.right - width,
+  );
+  const alignedTop = clamp(
+    centerY - height / 2,
+    bounds.top,
+    bounds.bottom - height,
+  );
+  const horizontalArrow = clamp(centerX - alignedLeft, 16, width - 16);
+  const verticalArrow = clamp(centerY - alignedTop, 16, height - 16);
+  const above = {
+    side: "top",
+    left: alignedLeft,
+    top: targetTop - PROMPT_GAP - height,
+    arrow: horizontalArrow,
+  } as const;
+  const below = {
+    side: "bottom",
+    left: alignedLeft,
+    top: targetBottom + PROMPT_GAP,
+    arrow: horizontalArrow,
+  } as const;
+  const left = {
+    side: "left",
+    left: targetLeft - PROMPT_GAP - width,
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  const right = {
+    side: "right",
+    left: Math.max(targetRight + PROMPT_GAP, bounds.left),
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  // Charts and wide panels read better alongside their explanation. Small controls use
+  // the space above (the dock) or below (the app bar) first.
+  const candidates =
+    targetWindow ||
+    centerX < bounds.left ||
+    (target.width >= width * 0.8 && target.height >= 80)
+      ? [left, right, above, below]
+      : [above, below, left, right];
+  return candidates.find(
+    (candidate) =>
+      candidate.left >= bounds.left &&
+      candidate.left + width <= bounds.right &&
+      candidate.top >= bounds.top &&
+      candidate.top + height <= bounds.bottom &&
+      coveredWindows.every(
+        (panel) =>
+          candidate.left + width <= panel.left ||
+          candidate.left >= panel.right ||
+          candidate.top + height <= panel.top ||
+          candidate.top >= panel.bottom,
+      ),
+  );
+}
+
+function applyPromptPlacement(
+  prompt: HTMLElement,
+  placement?: PromptPlacement,
+) {
+  if (!placement) {
+    delete prompt.dataset.placement;
+    prompt.style.removeProperty("--tutorial-left");
+    prompt.style.removeProperty("--tutorial-top");
+    prompt.style.removeProperty("--tutorial-arrow");
+    return;
+  }
+  prompt.dataset.placement = placement.side;
+  prompt.style.setProperty("--tutorial-left", `${placement.left}px`);
+  prompt.style.setProperty("--tutorial-top", `${placement.top}px`);
+  prompt.style.setProperty("--tutorial-arrow", `${placement.arrow}px`);
+}
+
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
   const buildOption = element.closest("[data-build-option]");
@@ -318,9 +512,12 @@ export default function TutorialHud({
   onBack,
   onExitTour,
   onNext,
+  onPractice,
+  onInspectResult,
   onAutoAdvance,
   step,
   stepIndex,
+  chapter,
   totalSteps,
   canGoBack,
   reviewNextLabel,
@@ -339,6 +536,8 @@ export default function TutorialHud({
   // thing on screen asking to be tapped
   const requiresNext =
     reviewing || (!gated && !step.continueOn && !step.continueOnClick);
+  const inspectFirst = Boolean(onInspectResult);
+  const emphasizeNext = requiresNext && !inspectFirst;
   const cue = requiresNext
     ? EyeIcon
     : controllerInput
@@ -348,15 +547,18 @@ export default function TutorialHud({
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!requiresNext || reviewing) return;
+    if (!emphasizeNext || reviewing) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, requiresNext, reviewing]);
-  const showBarSweep = requiresNext && desktop && attentionReady;
-  const nextLabel = reviewNextLabel ?? step.nextLabel ?? "Next";
+  }, [step, stepIndex, emphasizeNext, reviewing]);
+  const showBarSweep = emphasizeNext && desktop && attentionReady;
+  const nextLabel =
+    reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
+  const showActionIcons = desktop || !onPractice;
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
+  const prompt = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
     if (!controllerInput || !requiresNext || reviewing) return;
@@ -381,7 +583,7 @@ export default function TutorialHud({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [controllerInput, requiresNext, reviewing, stepIndex]);
+  }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
 
   React.useEffect(() => {
     if (!step.continueOnClick || gated || reviewing) {
@@ -413,7 +615,7 @@ export default function TutorialHud({
     };
   }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!target) {
       return;
     }
@@ -441,8 +643,12 @@ export default function TutorialHud({
     // Targets are looked up again on every pass, not just when the step starts: a control can
     // mount after the step begins (a list that is still loading) or be replaced by a new node
     // (the layout switching between phone and panes), and the cue must follow it there.
+    const promptElement = desktop ? prompt.current : null;
+    let placement: PromptPlacement | undefined;
     const sync = () => {
-      const current = new Set(document.querySelectorAll(target));
+      const current = new Set(
+        Array.from(document.querySelectorAll(target)).filter(isActiveTarget),
+      );
       rings.forEach((ring, element) => {
         if (!current.has(element)) {
           release(element, ring);
@@ -495,19 +701,39 @@ export default function TutorialHud({
       // Measure every ring before moving any, so one ring's write does not force a fresh
       // layout for the next one's read. Touching targets share the first one's ring.
       const first = rings.values().next();
-      if (first.done) {
-        return;
-      }
       const line =
-        parseFloat(window.getComputedStyle(first.value).borderTopWidth) || 3;
-      const boxes = groupTouchingTargets(Array.from(rings.keys())).flatMap(
-        (group) =>
-          group.map((element, index) => ({
-            ring: rings.get(element)!,
-            box: index === 0 ? measureTargetRing(group, line) : null,
-          })),
+        (!first.done &&
+          parseFloat(window.getComputedStyle(first.value).borderTopWidth)) ||
+        3;
+      const groups = groupTouchingTargets(Array.from(rings.keys())).map(
+        (elements) => {
+          const box = measureTargetRing(elements, line);
+          const visibleBox =
+            box && !isCoveredByToolWindow(elements[0], box) ? box : null;
+          return { elements, box, visibleBox };
+        },
       );
-      boxes.forEach(({ ring, box }) => applyTargetRing(ring, box));
+      if (promptElement) {
+        const anchor = singlePromptAnchor(groups, line);
+        const next = anchor
+          ? placePrompt(promptElement, anchor.ring, anchor.element)
+          : undefined;
+
+        if (
+          next?.side !== placement?.side ||
+          next?.left !== placement?.left ||
+          next?.top !== placement?.top ||
+          next?.arrow !== placement?.arrow
+        ) {
+          applyPromptPlacement(promptElement, next);
+          placement = next;
+        }
+      }
+      groups.forEach(({ elements, visibleBox }) =>
+        elements.forEach((element, index) =>
+          applyTargetRing(rings.get(element)!, index === 0 ? visibleBox : null),
+        ),
+      );
     };
 
     // Follow scrolling, pane drags and animated layout on every paint. Throttling these
@@ -548,12 +774,14 @@ export default function TutorialHud({
         window.cancelAnimationFrame(frame);
       }
       rings.forEach((ring, element) => release(element, ring));
+      if (promptElement) applyPromptPlacement(promptElement);
     };
-  }, [step, target, requiresNext]);
+  }, [step, target, requiresNext, desktop]);
 
   return (
     <section
-      className={`tutorialHud${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
+      ref={prompt}
+      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
     >
       {showBarSweep && (
@@ -566,7 +794,12 @@ export default function TutorialHud({
       )}
       <div className="tutorialHudHeader">
         <Typography id="tutorial-step-title" component="h2" variant="subtitle2">
-          {reviewing ? "Reviewing" : step.capstone ? "Your turn" : "Step"}{" "}
+          {chapter ||
+            (reviewing
+              ? "Reviewing"
+              : step.capstone
+                ? "Your turn"
+                : "Step")}{" "}
           {/* aria-label is ignored on a plain span, so the spoken form is real hidden text */}
           <span className="tutorialHudStepCount">
             <span aria-hidden="true">
@@ -586,19 +819,33 @@ export default function TutorialHud({
               {cue && <AppIcon glyph={cue} fontSize="small" aria-hidden />}
               <span>{action}</span>
             </p>
+            {onInspectResult && (
+              <Button
+                ref={nextControl}
+                size="small"
+                variant="contained"
+                sx={{
+                  minHeight: 40,
+                  "@media (pointer: coarse)": { minHeight: 44 },
+                }}
+                onClick={onInspectResult}
+              >
+                Show results
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       <div className="tutorialHudFooter">
-        {onExitTour && (
+        {(onPractice || onExitTour) && (
           <Button
             className="tutorialHudDismiss"
             color="primary"
             size="small"
-            onClick={onExitTour}
+            onClick={onPractice ?? onExitTour}
           >
-            Exit tour
+            {onPractice ? "Practice" : "Exit tour"}
           </Button>
         )}
         <span className="tutorialHudFooterSpacer" />
@@ -608,7 +855,9 @@ export default function TutorialHud({
             color="primary"
             size="small"
             variant="outlined"
-            startIcon={<AppIcon glyph={ArrowLeftIcon} />}
+            startIcon={
+              showActionIcons ? <AppIcon glyph={ArrowLeftIcon} /> : undefined
+            }
             onClick={onBack}
           >
             Back
@@ -616,20 +865,20 @@ export default function TutorialHud({
         )}
         {(reviewing || !gated) && (
           <Button
-            ref={nextControl}
+            ref={inspectFirst ? undefined : nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"
-            variant={requiresNext ? "contained" : "text"}
+            variant={emphasizeNext ? "contained" : "text"}
             endIcon={
-              requiresNext ? (
+              requiresNext && showActionIcons ? (
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : undefined
             }
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}
-            {requiresNext && !desktop && attentionReady && (
+            {emphasizeNext && !desktop && attentionReady && (
               <span
                 key={stepIndex}
                 className="tutorialHudNextPulse"

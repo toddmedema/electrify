@@ -71,35 +71,6 @@ for (const theme of ["light", "dark"] as const) {
     expect(type.numeric).toContain("tabular-nums");
   });
 
-  test(`tutorial action label meets small-text contrast in ${theme}`, async ({
-    page,
-  }, testInfo) => {
-    await page.addInitScript((mode) => {
-      localStorage.clear();
-      localStorage.setItem("theme", mode);
-      localStorage.setItem("audioEnabled", "false");
-      localStorage.setItem(
-        "plays",
-        JSON.stringify({
-          plays: [{ scenarioId: 0, timesPlayed: 1, date: "2026-10-20" }],
-        }),
-      );
-    }, theme);
-    await page.goto("/");
-    await page.getByRole("button", { name: "Play", exact: true }).click();
-    const action = page.locator(".tutorialSpotlightAction");
-    await expect(action).toBeVisible();
-    expect(await foregroundContrast(action)).toBeGreaterThanOrEqual(
-      filledLabelContrast,
-    );
-    const shots = process.env.REVIEW_SCREENSHOT_DIR;
-    if (shots && theme === "light" && testInfo.project.name === "mobile-390px")
-      await page.screenshot({
-        path: path.join(shots, "tutorial-action-mobile-light.png"),
-        animations: "disabled",
-      });
-  });
-
   test(`upcoming event numbers meet small-text contrast in ${theme}`, async ({
     page,
   }, testInfo) => {

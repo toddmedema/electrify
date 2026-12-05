@@ -32,3 +32,32 @@ export default function TutorialPrompt({
     <p className="tutorialPrompt">{tutorialInputText(text, controllerInput)}</p>
   );
 }
+
+const coarsePointerQuery = "(pointer: coarse)";
+const readCoarsePointer = () =>
+  window.matchMedia?.(coarsePointerQuery).matches ?? false;
+const subscribeCoarsePointer = (notify: () => void) => {
+  const media = window.matchMedia?.(coarsePointerQuery);
+  media?.addEventListener("change", notify);
+  return () => media?.removeEventListener("change", notify);
+};
+
+/** Orient players with the controls their current device supports. */
+export function TutorialMapOrientationPrompt(): React.JSX.Element {
+  const controller = useControllerInput();
+  const coarsePointer = React.useSyncExternalStore(
+    subscribeCoarsePointer,
+    readCoarsePointer,
+    () => false,
+  );
+  const controls = controller
+    ? "Use the direction controls to move between tiles."
+    : coarsePointer
+      ? "Swipe to move the map. Pinch to zoom."
+      : "Drag to move the map and scroll to zoom. Arrow keys move between focused tiles.";
+  return (
+    <TutorialPrompt
+      text={`${controls} Open Map layers to show Facility status or Names.`}
+    />
+  );
+}

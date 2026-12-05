@@ -105,7 +105,7 @@ for (const theme of ["dark"] as const) {
     const headings = await page
       .getByRole("heading", { level: 2 })
       .allTextContents();
-    expect(headings.slice(0, 2)).toEqual(["Tutorials", "Campaign"]);
+    expect(headings.slice(0, 2)).toEqual(["Campaign", "Challenges"]);
     expect(headings.indexOf("Campaign")).toBeLessThan(
       headings.indexOf("Challenges"),
     );

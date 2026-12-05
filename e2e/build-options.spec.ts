@@ -550,9 +550,12 @@ for (const theme of ["light"] as const) {
         await expect(
           maxProject.getByRole("button", { name: "Loan", exact: true }),
         ).toBeDisabled();
-        await expect(maxProject.getByRole("status")).toContainText(
-          "more cash needed",
-        );
+        const comparison = maxProject.getByRole("table", {
+          name: "Cash and loan comparison",
+        });
+        await expect(
+          comparison.getByRole("row", { name: /^Cash left/ }),
+        ).toContainText("more cash needed");
         await maxProject
           .getByRole("button", { name: "Cancel", exact: true })
           .click();
@@ -931,14 +934,18 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         details.getByText("Build cost", { exact: true }),
       ).toBeVisible();
+      const comparison = project.getByRole("table", {
+        name: "Cash and loan comparison",
+      });
       await expect(
-        details.getByText(/^\$[\d,.]+[kMBT]? now$/, { exact: false }).first(),
-      ).toBeVisible();
+        comparison
+          .getByRole("row", { name: /^Due now/ })
+          .getByRole("cell")
+          .first(),
+      ).toHaveText(/^\$[\d,.]+[kMBT]?$/);
       await expect(
         project.getByRole("button", { name: "Loan", exact: true }),
-      ).toHaveAccessibleDescription(
-        /^\d+\.\d+%\/yr · \d+ yr.*\$[\d,.]+[kMBT]? now \+ \$[\d,.]+[kMBT]?\/mo$/,
-      );
+      ).toHaveAccessibleDescription(/^\d+\.\d+%\/yr · \d+ yr/);
       await expect(
         project.getByRole("button", { name: "What is interest rate?" }),
       ).toBeVisible();

@@ -1,0 +1,74 @@
+.buildPaymentComparison {
+  margin: 4px 0 8px;
+
+  table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: 5px 4px;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: right;
+    vertical-align: top;
+  }
+
+  th:first-child,
+  td:first-child {
+    width: 35%;
+    padding-left: 0;
+    text-align: left;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tbody th {
+    color: var(--font-color-secondary);
+    font-weight: 400;
+  }
+
+  td > span:not(.buildPaymentShortfall) {
+    white-space: nowrap;
+  }
+
+  .buildPaymentTerms {
+    font-size: 0.75rem;
+  }
+
+  tr.buildPaymentTotal th,
+  tr.buildPaymentTotal td {
+    border-top: 1px solid var(--border-subtle);
+    color: var(--font-color-primary);
+    font-weight: 700;
+  }
+}
+
+.buildPaymentShortfall {
+  color: var(--warning-icon);
+}
+
+.buildPaymentHelp {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .buildPaymentHelp {
+    min-height: 44px;
+  }
+}
+
+.purchaseReviewContent > .buildPaymentComparison {
+  margin-inline: 16px;
+}

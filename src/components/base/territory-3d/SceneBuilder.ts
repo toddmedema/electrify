@@ -333,9 +333,10 @@ export class SceneBuilder {
         growth = tile.city ? cityGrowth?.get(tile.territoryId) : undefined,
         burning = view.disaster?.ground === "burning" && combustibleTile(tile),
         weather =
-          view.disaster?.ground === "burning"
+          view.disaster?.ground === "burning" ||
+          view.disaster?.ground === "scorched"
             ? "scorched"
-            : view.disaster?.ground;
+            : undefined;
       const frost = view.disaster?.frost !== undefined;
       const cabled = this.cableLandings.has(tileKey);
       let cell = this.cells.get(tileKey);

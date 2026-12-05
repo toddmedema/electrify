@@ -22,6 +22,7 @@ import {
 import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import { projectSiteCapitalCost } from "../../helpers/ProjectBuild";
+import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -164,7 +165,11 @@ interface Props {
   dismissInspectionOnBlank?: boolean;
   projectPlanning?: boolean;
   projectPending?: boolean;
+  previewConnections?: boolean;
+  canBuyConnection?: boolean;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
+  guidedSite?: TerritoryMapTileKey;
+  guidedSitePrompt?: HTMLParagraphElement | null;
   onProjectDrop?: (key: TerritoryMapTileKey) => void;
   projectWindOutput?: Partial<Record<TerrainType, number>>;
 }
@@ -184,7 +189,11 @@ export default function TerritoryHexMap({
   dismissInspectionOnBlank,
   projectPlanning = false,
   projectPending = false,
+  previewConnections = false,
+  canBuyConnection = true,
   projectSites,
+  guidedSite,
+  guidedSitePrompt,
   onProjectDrop,
   projectWindOutput,
 }: Props) {
@@ -215,7 +224,23 @@ export default function TerritoryHexMap({
   const { formatPurchasePrice: money } = useMoney();
   const { pendingIds, availableCash, message, purchase } =
     useTerritoryTilePurchases(!regional);
-  const [buyMode, setBuyMode] = React.useState(false);
+  const [buying, setBuying] = React.useState(false);
+  const [previewing, setPreviewing] = React.useState(false);
+  const pricePreview = previewConnections && previewing;
+  const buyMode = previewConnections
+    ? pricePreview
+    : canBuyConnection && buying;
+  const toggleBuyMode = previewConnections ? setPreviewing : setBuying;
+  const closeBuyMode = React.useCallback(() => {
+    setBuying(false);
+    setPreviewing(false);
+  }, []);
+  const connectionControlDisabled =
+    projectPending || (!previewConnections && !canBuyConnection);
+  React.useEffect(() => {
+    if (!previewConnections) setPreviewing(false);
+    if (!canBuyConnection) setBuying(false);
+  }, [canBuyConnection, previewConnections]);
   const [showStatusLayer, setShowStatusLayer] = useToolState(
     "network.showStatusLayer",
     false,
@@ -277,10 +302,10 @@ export default function TerritoryHexMap({
     [buyMode, showingProjectSites, game, views],
   );
   const showCityLabels =
-    showNames && !projectSites?.size && !purchaseQuotes?.size;
+    showNames && !pricePreview && !projectSites?.size && !purchaseQuotes?.size;
   React.useEffect(() => {
-    if (projectPlanning) setBuyMode(false);
-  }, [projectPlanning]);
+    if (projectPlanning) closeBuyMode();
+  }, [closeBuyMode, projectPlanning]);
   const activeSelected = selected && byKey.has(selected) ? selected : undefined;
   React.useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -330,7 +355,7 @@ export default function TerritoryHexMap({
       // Own one dismissal before the game's document-level navigation sees Escape.
       event.preventDefault();
       event.stopPropagation();
-      setBuyMode(false);
+      closeBuyMode();
       if (onCloseProject) {
         onCloseProject(event);
         return;
@@ -347,6 +372,7 @@ export default function TerritoryHexMap({
   }, [
     activeSelected,
     buyMode,
+    closeBuyMode,
     inspectionWindow,
     onCloseInspection,
     onCloseProject,
@@ -412,10 +438,11 @@ export default function TerritoryHexMap({
       const panX = -x * scale;
       const panY = -y * scale;
       node.style.transform = `translate(${panX}px, ${panY}px)`;
-      // Rain and snow are a screen overlay. Shift the pattern with the ground.
+      // Weather textures are drawn in the same projected ground units as the tiles.
       const viewport = node.parentElement;
-      viewport?.style.setProperty("--map-weather-pan-x", `${panX}px`);
-      viewport?.style.setProperty("--map-weather-pan-y", `${panY}px`);
+      viewport?.style.setProperty("--map-weather-offset-x", `${-x}px`);
+      viewport?.style.setProperty("--map-weather-offset-y", `${-y}px`);
+      viewport?.style.setProperty("--map-weather-scale", `${scale}`);
     },
     [scale],
   );
@@ -557,12 +584,14 @@ export default function TerritoryHexMap({
     : undefined;
   const legacyTermStart =
     (game.campaign?.termStartMonth ?? 0) * MINUTES_PER_MONTH;
-  // One company and scene across terms. Keep the renderer mounted during the handover.
-  const sceneRunKey = `${runId}:${game.seed}:${legacyGeneration === undefined ? game.scenarioId : game.startingYear}`;
+  // A compatible tutorial chapter keeps the same run and camera. Isolated exercises load a
+  // new run, so their authored opening still gets its own framing.
+  const sceneId = game.tutorialCampaign ? "tutorial-campaign" : game.scenarioId;
+  const sceneRunKey = `${runId}:${game.seed}:${legacyGeneration === undefined ? sceneId : game.startingYear}`;
   const framedRun = React.useRef<{
     runId?: number;
     seed: number;
-    scenarioId: number;
+    sceneId: number | string;
     legacyGeneration?: number;
   }>();
   React.useLayoutEffect(() => {
@@ -571,13 +600,13 @@ export default function TerritoryHexMap({
     if (
       !size.width ||
       !size.height ||
-      (sameRun && previous?.scenarioId === game.scenarioId)
+      (sameRun && previous?.sceneId === sceneId)
     )
       return;
     framedRun.current = {
       runId,
       seed: game.seed,
-      scenarioId: game.scenarioId,
+      sceneId,
       legacyGeneration,
     };
     const legacy = legacyGeneration ?? 0;
@@ -587,6 +616,14 @@ export default function TerritoryHexMap({
         ? homeTile
         : byKey.get(activeSelected ?? activeRoving!)?.tile) ?? { q: 0, r: 0 },
     );
+    if (game.territoryNetwork?.tutorialStarter) {
+      setCamera({
+        ...hexCenter(TUTORIAL_MAP_FOCUS),
+        zoom: Math.max(minZoom, 1),
+      });
+      closeBuyMode();
+      return;
+    }
     const openingZoom = Math.max(minZoom, 1 - legacy * LEGACY_ZOOM_STEP);
     const bounds = views.reduce(
       (bounds, { tile, owned, operatingFacility }) => {
@@ -632,11 +669,13 @@ export default function TerritoryHexMap({
       handover && motion.allowed,
       HANDOVER_CAMERA_SHIFT_MS,
     );
-    setBuyMode(false);
+    closeBuyMode();
   }, [
     runId,
     game.seed,
-    game.scenarioId,
+    game.territoryNetwork?.tutorialStarter,
+    closeBuyMode,
+    sceneId,
     legacyGeneration,
     legacyTermStart,
     homeTile,
@@ -651,6 +690,31 @@ export default function TerritoryHexMap({
     views,
     setCamera,
   ]);
+  const narrowMap = (workspace?.effectiveWidth ?? size.width) <= 740;
+  const guidedProjectTile = guidedSite && projectSites?.get(guidedSite)?.tile;
+  React.useLayoutEffect(() => {
+    const map = viewport.current;
+    const quote = guidedSitePrompt?.closest(".tileWorkspaceProject");
+    if (!narrowMap || !map || !quote || !guidedProjectTile) return;
+
+    const point = hexCenter(guidedProjectTile);
+    const reveal = () => {
+      const bounds = map.getBoundingClientRect();
+      const freeHeight =
+        Math.min(bounds.bottom, quote.getBoundingClientRect().top) - bounds.top;
+      if (freeHeight <= 0) return;
+      // Center this single taught site in the map above the project sheet.
+      setCamera({
+        x: point.x,
+        y: point.y + (bounds.height - freeHeight) / (2 * scale),
+      });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(map);
+    observer.observe(quote);
+    return () => observer.disconnect();
+  }, [guidedProjectTile, guidedSitePrompt, narrowMap, scale, setCamera]);
   React.useLayoutEffect(() => {
     if (!mapFocus || !size.width || !size.height || !homeTile) return;
     // Let an old inspector restore its focus before moving the camera to the news.
@@ -695,7 +759,7 @@ export default function TerritoryHexMap({
 
     dispatch(setMapFocus(undefined));
     clearHover();
-    setBuyMode(false);
+    closeBuyMode();
     setCamera({
       x: (left + right) / 2,
       y: (top + bottom) / 2,
@@ -708,6 +772,7 @@ export default function TerritoryHexMap({
     baseScale,
     camera,
     clearHover,
+    closeBuyMode,
     dispatch,
     homeTile,
     inspected,
@@ -1067,7 +1132,11 @@ export default function TerritoryHexMap({
       expectedQuote =
         started?.tileKey === key ? started.quoteKey : quote?.quoteKey;
     onSelect(key);
-    if (pendingIds.has(tile.id)) return;
+    if (
+      pendingIds.has(tile.id) ||
+      (quote && (!canBuyConnection || pricePreview))
+    )
+      return;
     if (
       expectedQuote &&
       quote &&
@@ -1226,12 +1295,15 @@ export default function TerritoryHexMap({
             ref={buyingControl}
             aria-label="Rapid connection mode"
             aria-pressed={buyMode}
-            aria-disabled={projectPending || undefined}
+            aria-disabled={connectionControlDisabled || undefined}
             aria-describedby={`${mapId}-buy-status`}
             onClick={() => {
-              if (projectPending) return;
+              if (connectionControlDisabled) return;
               if (projectPlanning) onDeselect?.();
-              setBuyMode((value) => !value);
+              if (previewConnections && !buyMode) {
+                setCamera({ ...hexCenter(TUTORIAL_MAP_FOCUS), zoom: minZoom });
+              }
+              toggleBuyMode((value) => !value);
             }}
             onKeyDown={(event) => {
               if (event.key !== "ArrowUp") return;
@@ -1254,9 +1326,11 @@ export default function TerritoryHexMap({
           aria-live="polite"
           aria-atomic="true"
         >
-          {buyMode
-            ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
-            : ""}
+          {pricePreview
+            ? "Previewing connection prices. Pan the map to compare sites."
+            : buyMode
+              ? "Rapid connection mode is on. Select a priced site to pay the displayed connection cost."
+              : ""}
         </span>
         <span
           className="srOnly"
@@ -1498,6 +1572,7 @@ export default function TerritoryHexMap({
                   cityService,
                   visible: !covered && size.width > 0 && size.height > 0,
                   motionAllowed: motion.allowed,
+                  prefersReducedMotion: motion.prefersReducedMotion,
                   playbackRate: motion.rate,
                   weather,
                 }}
@@ -1506,7 +1581,12 @@ export default function TerritoryHexMap({
             </React.Suspense>
           </MapSceneBoundary>
         )}
-        <WeatherAtmosphere weather={weather} motion={motion} dark={dark} />
+        <WeatherAtmosphere
+          weather={weather}
+          motion={motion}
+          dark={dark}
+          tutorialFocus={game.tutorialStep >= 0}
+        />
         <div className="territoryMapStage" ref={stage}>
           {!threeDReady && activeInterties.length > 0 && (
             <svg className="territoryFacilityStatusLayer" aria-hidden="true">
@@ -1710,9 +1790,11 @@ export default function TerritoryHexMap({
                       : facility || tile.city
                         ? label
                         : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
-                    : quote
-                      ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
-                      : label
+                    : quote && pricePreview
+                      ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
+                      : quote
+                        ? `${unaffordable ? "Inspect" : "Connect"} ${territoryTileLabel(tile)} · ${money(quote.price)} · ${tilePurchaseBenefitLabel(quote)}${"buildMonths" in quote ? ` · ${formatConnectionDuration(quote.buildMonths)}` : ""}${unaffordable ? "; not enough available cash" : ""}`
+                        : label
                 }
                 aria-pressed={key === activeSelected}
                 aria-describedby={descriptionId}

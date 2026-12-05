@@ -1,5 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
 import { getStore } from "../StoreRegistry";
+import { TICK_MINUTES } from "../Constants";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
   buildFacility,
@@ -7,16 +8,30 @@ import gameReducer, {
   initGame,
   reprioritizeFacility,
   sellFacility,
+  setSpeed,
   start,
+  tick,
   tickState,
   togglePauseFacility,
 } from "../reducers/Game";
-import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  deriveExpandedSummary,
+  getTimeFromTimeline,
+  MINUTES_PER_MONTH,
+} from "../helpers/DateTime";
+import { parseSave, serializeSave } from "../SaveGame";
+import { nextFacilityId } from "../helpers/FacilityIds";
+import {
+  firstShortfallMinute,
+  forecastShortfalls,
+} from "../helpers/ForecastShortfalls";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
+import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelectors";
+import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement } from "../reducers/GameActions";
+import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -50,6 +65,74 @@ describe("authored tutorial capstones", () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it("shows a safe, reversible change in live dispatch when Solar pauses at noon", () => {
+    const steps = tutorial(0).tutorialSteps!;
+    const noon = steps.find(
+      ({ action }) => action === "Watch the grid until noon",
+    )!;
+    const pause = steps.find(({ action }) => action === "Pause Solar")!;
+    const resume = steps.find(({ action }) => action === "Resume Solar")!;
+    const game = cloneDeep(createGame({ scenarioId: 0 }));
+    const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
+    const coal = game.facilities.find(({ fuel }) => fuel === "Coal")!;
+    const read = (state: GameType) =>
+      getTimeFromTimeline(state.date.minute, state.timeline)!;
+
+    expect(noon.pauseAtMinute).toBe(720);
+    expect(
+      game.timeline.some(({ supplyW, demandW }) => supplyW > demandW),
+    ).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 720)).toBe(true);
+    expect(game.date.minute).toBe(720);
+    const before = read(game);
+    expect(before.supplyByFuel.Sun).toBeGreaterThan(0);
+    expect(pause.advanceOn!(appState(game))).toBe(false);
+    expect(
+      pause.advanceOn!(
+        appState(gameReducer(game, togglePauseFacility(coal.id))),
+      ),
+    ).toBe(false);
+
+    const paused = gameReducer(game, togglePauseFacility(solar.id));
+    const during = read(paused);
+    expect(pause.advanceOn!(appState(paused))).toBe(true);
+    expect(resume.advanceOn!(appState(paused))).toBe(false);
+    expect(during.supplyByFuel.Sun ?? 0).toBe(0);
+    expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
+    expect(during.supplyW).toBeGreaterThanOrEqual(during.demandW);
+    expect(during.reserveW).toBeGreaterThan(0);
+    expect(paused.date.minute).toBe(game.date.minute);
+
+    const resumed = gameReducer(paused, togglePauseFacility(solar.id));
+    expect(resume.advanceOn!(appState(resumed))).toBe(true);
+    expect(read(resumed).supplyByFuel).toEqual(before.supplyByFuel);
+    expect(read(resumed).reserveW).toBe(before.reserveW);
+    expect(tickUntil(cloneDeep(resumed), capstone(0).success, 96)).toBe(true);
+  });
+
+  it("holds Mission 1 at noon when a running clock owes several ticks", () => {
+    const game = createGame({ scenarioId: 0 });
+    const observation = tutorial(0).tutorialSteps!.findIndex(
+      ({ pauseAtMinute }) => pauseAtMinute === 720,
+    );
+    expect(tickUntil(game, ({ game }) => game.date.minute === 705)).toBe(true);
+    const ready = gameReducer(
+      { ...game, inGame: true, speed: "PAUSED", tutorialStep: observation },
+      tick(),
+    );
+    const wallClock = jest.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const running = gameReducer(ready, setSpeed("FAST"));
+      expect(running.speed).toBe("FAST");
+      wallClock.mockReturnValue(90);
+      const atNoon = gameReducer(running, tick());
+      expect(atNoon.date.minute).toBe(720);
+      expect(atNoon.speed).toBe("PAUSED");
+    } finally {
+      wallClock.mockRestore();
+    }
   });
 
   it.each([
@@ -113,6 +196,44 @@ describe("authored tutorial capstones", () => {
       }
     },
   );
+
+  it("counts only Chapter 2 purchases on a carried grid", () => {
+    const electricity = createGame({
+      scenarioId: 0,
+      initialBuild: {
+        name: "Natural Gas Peaker",
+        peakW: 20e6,
+        financed: true,
+      },
+    });
+    let generators = gameReducer(
+      electricity,
+      delta({
+        scenarioId: 1,
+        tutorialCampaign: true,
+        tutorialChapterFirstFacilityId: nextFacilityId(electricity),
+      }),
+    );
+    const hasNewPeaker = tutorial(1).tutorialSteps!.find(
+      ({ advanceOn }) => advanceOn,
+    )!.advanceOn!;
+    const objective = capstone(1);
+    expect(generators.facilities).toHaveLength(3);
+    expect(hasNewPeaker(appState(generators))).toBe(false);
+    expect(objective.success(appState(generators))).toBe(false);
+
+    for (const name of ["Natural Gas Peaker", "Solar"]) {
+      const facility = GENERATORS(generators, 20e6, [20], [500]).find(
+        (generator) => generator.available && generator.name === name,
+      )!;
+      generators = gameReducer(
+        generators,
+        buildFacility({ facility, financed: true }),
+      );
+      expect(hasNewPeaker(appState(generators))).toBe(true);
+      expect(objective.success(appState(generators))).toBe(name === "Solar");
+    }
+  });
 
   it("does not count repeated purchases of one type toward Mission 2", () => {
     let game = createGame({
@@ -276,6 +397,41 @@ describe("authored tutorial capstones", () => {
     expect(objective.success(appState(lossMaking))).toBe(false);
   });
 
+  it("retains the Finances opening forecast alongside the profitable closed month", () => {
+    const game = createGame({ scenarioId: 4, dollarsPerkWh: 0.06 });
+    const opening = game.tutorialFinanceOpeningProfit;
+    expect(opening).toBeLessThan(0);
+    expect(tickUntil(game, capstone(4).success, 120)).toBe(true);
+    expect(
+      deriveExpandedSummary(game.monthlyHistory[0]).profit,
+    ).toBeGreaterThan(0);
+    expect(game.tutorialFinanceOpeningProfit).toBe(opening);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialFinanceOpeningProfit,
+    ).toBe(opening);
+  });
+
+  it("records only the first settled generation from a new Forecasting plant", () => {
+    const game = createGame({
+      scenarioId: 5,
+      initialBuild: { name: "Oil", peakW: 70000000, financed: false },
+    });
+    expect(game.tutorialForecastFirstSupply).toBeUndefined();
+    expect(
+      tickUntil(game, ({ game }) => !!game.tutorialForecastFirstSupply, 800),
+    ).toBe(true);
+    const oil = game.facilities.find(({ fuel }) => fuel === "Oil")!;
+    const firstSupply = game.tutorialForecastFirstSupply;
+    expect(firstSupply?.facilityName).toBe("Oil");
+    expect(firstSupply?.minute).toBeGreaterThanOrEqual(oil.minuteOperational!);
+    expect(oil.lifetimeWh).toBeGreaterThan(0);
+    expect(tickUntil(game, capstone(5).success, 800)).toBe(true);
+    expect(game.tutorialForecastFirstSupply).toEqual(firstSupply);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialForecastFirstSupply,
+    ).toEqual(firstSupply);
+  });
+
   it("rewards profitable customer growth and explains why different rates fail", () => {
     const objective = capstone(3);
     const balanced = createGame({ scenarioId: 3, dollarsPerkWh: 0.06 });
@@ -300,7 +456,7 @@ describe("authored tutorial capstones", () => {
     const objective = capstone(5);
     const prepared = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 100000000, financed: false },
+      initialBuild: { name: "Oil", peakW: 70e6, financed: false },
     });
     const unprepared = createGame({ scenarioId: 5 });
 
@@ -317,6 +473,95 @@ describe("authored tutorial capstones", () => {
     // Pausing the only plant used to flatten the supply forecast to zero. A supply line has to
     // stand clear of the axis to read as a curve, so a few percent of demand would not count.
     const VISIBLE_SHARE_OF_DEMAND = 0.05;
+
+    it("forecasts a visible August gap before purchase and none with timely Oil", () => {
+      const augustStart = 7 * MINUTES_PER_MONTH;
+      const augustEnd = 8 * MINUTES_PER_MONTH;
+      const projection = (game: GameType) =>
+        selectProjection(
+          game,
+          getTimeFromTimeline(game.date.minute, game.timeline)!,
+        );
+      const augustPeakShortfall = ({
+        forecast,
+        projectionStepMinutes,
+      }: ReturnType<typeof projection>) =>
+        forecastShortfalls(
+          forecast.filter(
+            ({ minute }) => minute >= augustStart && minute < augustEnd,
+          ),
+          projectionStepMinutes,
+          0,
+        ).peakW;
+      const game = createGame({ scenarioId: 5 });
+      expect(selectUpcomingStoryEvents(appState(game))).toContainEqual(
+        expect.objectContaining({
+          key: FORECASTING_HEAT_WAVE_KEY,
+          startsMinute: augustStart,
+          endsMinute: augustEnd,
+        }),
+      );
+      const opening = projection(game);
+      expect(augustPeakShortfall(opening)).toBeGreaterThan(20e6);
+      expect(firstShortfallMinute(opening.forecast)).toBeGreaterThanOrEqual(
+        augustStart,
+      );
+      const withOil = projection(
+        createGame({
+          scenarioId: 5,
+          initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+        }),
+      );
+      expect(augustPeakShortfall(withOil)).toBe(0);
+    });
+
+    it("announces a heat wave when resuming a save from before the event was added", () => {
+      const game = createGame({ scenarioId: 5, storyEffectsEnabled: false });
+      const midAugust = 7.5 * MINUTES_PER_MONTH;
+      expect(
+        tickUntil(game, ({ game }) => game.date.minute === midAugust),
+      ).toBe(true);
+      delete game.storyEffectsDisabled;
+      const load = (saved: GameType) => {
+        const parsed = parseSave(
+          JSON.parse(JSON.stringify(serializeSave(saved))),
+        );
+        expect(parsed).not.toBeNull();
+        return parsed!.game;
+      };
+      const saved = load(game);
+      const restored = gameReducer(
+        gameReducer(undefined, resume(saved)),
+        loaded(),
+      );
+      const past = (state: GameType) =>
+        state.timeline.filter(({ minute }) => minute <= midAugust);
+      expect(past(restored)).toEqual(past(saved));
+      expect(restored.monthlyHistory).toEqual(saved.monthlyHistory);
+      expect(restored.objectiveProgress).toEqual(saved.objectiveProgress);
+      expect(restored.facilities).toEqual(saved.facilities);
+      expect(restored.worldEvents.active).toContainEqual(
+        expect.objectContaining({ key: FORECASTING_HEAT_WAVE_KEY }),
+      );
+      const next = (state: GameType) =>
+        getTimeFromTimeline(midAugust + TICK_MINUTES, state.timeline)!;
+      expect(next(restored).demandW).toBeGreaterThan(next(saved).demandW);
+      const running = cloneDeep(restored);
+      tickState(running);
+      expect(running.date.minute).toBe(midAugust + TICK_MINUTES);
+      expect(next(running).demandW).toBe(next(restored).demandW);
+
+      const reloaded = gameReducer(
+        gameReducer(undefined, resume(load(restored))),
+        loaded(),
+      );
+      expect(
+        reloaded.eventLog.filter(
+          ({ storyPhaseKey }) => storyPhaseKey === FORECASTING_HEAT_WAVE_KEY,
+        ),
+      ).toHaveLength(1);
+      expect(reloaded.timeline).toEqual(restored.timeline);
+    });
 
     it("keeps forecast supply visible, and short of demand, with the coal plant paused", () => {
       const game = createGame({ scenarioId: 5 });
@@ -353,9 +598,11 @@ describe("authored tutorial capstones", () => {
     it("blacks out the unprepared grid on August's heat wave, and not before", () => {
       const game = createGame({ scenarioId: 5 });
       expect(tickUntil(game, hasBlackout, 96 * 9)).toBe(true);
-      // The summer shortage the final challenge teaches: a fleet that rode out every earlier
-      // month, then came up a few megawatts short on the hottest afternoon.
+      // The fleet covers the load until the announced heat wave raises demand.
       expect(game.date.monthsElapsed).toBe(7);
+      expect(game.eventLog).toContainEqual(
+        expect.objectContaining({ storyPhaseKey: FORECASTING_HEAT_WAVE_KEY }),
+      );
     });
 
     it("credits only an acknowledgment of the completed new generator, including one made before the Events step", () => {
