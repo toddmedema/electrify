@@ -415,7 +415,7 @@ for (const theme of ["light", "dark"] as const) {
         0,
       );
       await reviewScreenshot(preview, {
-        path: info.outputPath(`build-rail-preview-${theme}.png`),
+        path: info.outputPath(`left-bar-preview-${theme}.png`),
       });
       await wind.focus();
       await expect(wind).toHaveAttribute("aria-keyshortcuts", "ArrowRight");
@@ -636,7 +636,7 @@ for (const theme of ["light", "dark"] as const) {
     const advanced = battery.getByRole("button", { name: "Advanced" });
     await expect(advanced).toHaveAttribute("aria-expanded", "false");
     await reviewScreenshot(battery, {
-      path: info.outputPath(`build-rail-battery-${theme}.png`),
+      path: info.outputPath(`left-bar-battery-${theme}.png`),
     });
     await advanced.click();
     await expect(advanced).toHaveAttribute("aria-expanded", "true");
@@ -652,15 +652,15 @@ for (const theme of ["light", "dark"] as const) {
       "Construction emissions",
     ]);
     await reviewScreenshot(battery, {
-      path: info.outputPath(`build-rail-battery-advanced-${theme}.png`),
+      path: info.outputPath(`left-bar-battery-advanced-${theme}.png`),
     });
   });
 
-  test(`short build rail keeps keyboard previews reachable while scrolling · ${theme}`, async ({
+  test(`short left bar keeps keyboard previews reachable while scrolling · ${theme}`, async ({
     page,
   }) => {
     const width = page.viewportSize()!.width;
-    test.skip(width < 1024, "The short build rail is a desktop layout");
+    test.skip(width < 1024, "The short left bar is a desktop layout");
     await page.setViewportSize({ width, height: 560 });
     const network = await startMap(page, theme);
     const rail = network.getByRole("complementary", {
