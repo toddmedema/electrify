@@ -4489,14 +4489,12 @@ export function tutorialCompleteDialog({
   message?: string;
   nextTutorial?: ScenarioType;
 }) {
-  // The sequence position already lives in the mission name ("Mission 2: Generators"); fold the
-  // total into it so the handoff says where the player is without a separate progress line.
   const nextName = nextTutorial?.name.replace(
-    /^(Mission \d+):/,
-    `$1 of ${TUTORIALS.length}:`,
+    /^Mission (\d+):/,
+    `Tutorial $1 of ${TUTORIALS.length}:`,
   );
   return dialogOpen({
-    title: `🎉 ${title}`,
+    title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
     message: (
       <div className="tutorialCompleteContent">
         {message && <p>{message}</p>}

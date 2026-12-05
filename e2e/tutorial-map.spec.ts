@@ -27,7 +27,7 @@ const gameAction = (page: Page, name: string) =>
     .getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
 const complete = (page: Page) =>
-  expect(page.getByRole("dialog", { name: /Mission complete!/ })).toBeVisible({
+  expect(page.getByRole("dialog", { name: /Tutorial complete!/ })).toBeVisible({
     timeout: 35000,
   });
 
@@ -98,6 +98,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  await expect(coalCard).toHaveCount(0);
   const back = hud(page).getByRole("button", { name: "Back", exact: true });
   await back.click();
   await goal(page, "Open Fleet");
@@ -107,7 +108,10 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);
   await next(page, "Resume");
+  await goal(page, "Find the supply and demand chart");
   await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Find the supply and demand chart");
+  await next(page);
   await goal(page, "Read the year progress bar");
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(calendar).toBeVisible();

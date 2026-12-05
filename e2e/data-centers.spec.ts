@@ -350,6 +350,9 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
       tour.getByRole("heading", { name: `Step ${number} of 8`, exact: true }),
     ).toBeVisible();
     await expectDialogToFit(tour);
+    await expect(
+      tour.getByRole("button", { name: "Exit tour", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
   };
   await step(1);
   await expect(tour).toContainText("100MW");
@@ -362,7 +365,7 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
     build.getByRole("tab", { name: "Generators", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   if (reviewDir && testInfo.project.name === "desktop-chromium") {
-    await page.screenshot({
+    await tour.screenshot({
       path: path.join(reviewDir, "data-center-guide-desktop.png"),
       animations: "disabled",
     });
@@ -399,7 +402,7 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
     programs.getByRole("region", { name: "Customer programs" }),
   ).toBeVisible();
   if (reviewDir && testInfo.project.name === "mobile-390px") {
-    await page.screenshot({
+    await tour.screenshot({
       path: path.join(reviewDir, "data-center-guide-mobile.png"),
       animations: "disabled",
     });

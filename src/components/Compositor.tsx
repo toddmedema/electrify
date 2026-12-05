@@ -338,7 +338,6 @@ export interface DispatchProps {
   closeSnackbar: () => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
   onTutorialReview: (step: number) => void;
-  onTutorialEnd: (tutorialSteps: TutorialStepType[] | undefined) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -762,7 +761,6 @@ export default class Compositor extends React.Component<Props, {}> {
                   ? this.props.onTutorialReview(shownStepIndex + 1)
                   : this.moveTutorial(tutorialStep + 1)
               }
-              onExit={() => this.props.onTutorialEnd(tutorialSteps)}
             />
           )}
         <DataCenterGuide />

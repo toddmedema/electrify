@@ -62,7 +62,6 @@ it("keeps focus in feedback when the tutorial completion dialog finishes opening
     closeSnackbar: jest.fn(),
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
-    onTutorialEnd: jest.fn(),
   };
   const view = render(
     <Provider store={store}>
@@ -108,7 +107,6 @@ it.each(["screen", "help"])(
       closeSnackbar: jest.fn(),
       onTutorialStep: jest.fn(),
       onTutorialReview: jest.fn(),
-      onTutorialEnd: jest.fn(),
     };
     const compositor = React.createRef<Compositor>();
     const view = render(
@@ -195,7 +193,6 @@ it("starts a fresh loader when retry occurs before the previous loader exits", (
     closeSnackbar: jest.fn(),
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
-    onTutorialEnd: jest.fn(),
   };
   const view = render(<Compositor {...props} />);
   try {
@@ -256,7 +253,6 @@ it("keeps toast results visible through page clicks while allowing timeout and e
     closeSnackbar,
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
-    onTutorialEnd: jest.fn(),
   };
   const view = render(<Compositor {...props} />);
   try {
@@ -291,7 +287,6 @@ it("opens Saved games at once, with no loading message, while its code arrives",
         closeSnackbar={jest.fn()}
         onTutorialStep={jest.fn()}
         onTutorialReview={jest.fn()}
-        onTutorialEnd={jest.fn()}
       />
     </Provider>,
   );

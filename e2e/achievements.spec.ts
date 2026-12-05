@@ -176,7 +176,7 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   await readTutorialSupplyChart(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: /Mission complete!/ }),
+    page.getByRole("heading", { name: /Tutorial complete!/ }),
   ).toBeVisible({ timeout: 60000 });
   const popups = page.locator(".achievementToastPanel");
   await expect(popups).toHaveCount(2);
