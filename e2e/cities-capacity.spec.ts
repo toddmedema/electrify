@@ -282,7 +282,7 @@ for (const theme of ["light", "dark"] as const) {
     const cityTarget = await selectTerritoryMapTile(page, city);
     const capitalLabel = cityTarget.getByText("Burlington", { exact: true });
     const selectedCapital = map.getByRole("button", {
-      name: "Inspect You territory · Burlington",
+      name: "Inspect territory · Burlington",
       exact: true,
       pressed: true,
     });

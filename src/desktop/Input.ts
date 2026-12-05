@@ -386,7 +386,7 @@ export function startDesktopInput(
       ) ?? frame.actions[0];
     const entering = !getInputPresentation().active;
     // Confirm belongs to the control the player focused. Entering controller
-    // layout can unmount it (for example, the floating Build rail).
+    // layout can unmount it (for example, the floating left bar).
     if (entering && action === "confirm") {
       act(action);
       present({ active: true });

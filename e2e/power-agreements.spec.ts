@@ -49,7 +49,7 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: "Show Regional nuclear details" })
       .click();
     await expect(inherited.getByText(/Market now/)).toBeVisible();
-    await expect(inherited.getByText("Paid even if unused")).toBeVisible();
+    await expect(inherited.getByText("Paid even if unused")).toHaveCount(0);
     await inherited
       .getByRole("button", { name: "Hide Regional nuclear details" })
       .click();
@@ -160,9 +160,6 @@ for (const theme of ["light"] as const) {
     await expect(
       dialog.getByRole("row", { name: /Min payment/ }),
     ).toContainText("MWh/month");
-    await expect(
-      dialog.getByRole("row", { name: /Min payment/ }),
-    ).toContainText("Paid even if unused");
     await expect(
       dialog.getByRole("row", { name: /Maximum supply/ }),
     ).toContainText("57 MW");
