@@ -209,6 +209,8 @@ export default function ProjectBuild({
     getTutorialStep(game)?.phase === "FORECASTING_BUILD"
       ? facility
       : undefined;
+  const emitsWhenOperating =
+    facility && !isStorage(facility) && directEmissionsPerMWh(facility) > 0;
   const loanLeads =
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
@@ -365,6 +367,13 @@ export default function ProjectBuild({
                     <dd>{output}</dd>
                   </div>
                 </dl>
+                {emitsWhenOperating && (
+                  <p className="projectLocation">
+                    Greenhouse gases from this plant count toward your utility’s
+                    grid-wide emissions total. Terrain and grid access can
+                    change project cost, timing, and output.
+                  </p>
+                )}
                 {connection && (
                   <p className="projectLoanTerms">
                     Both start together. The facility comes online when both are

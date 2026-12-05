@@ -214,6 +214,7 @@ export default function DesktopBuildRail({
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
 }) {
   const rail = React.useRef<HTMLElement>(null);
+  const technologyList = React.useRef<HTMLDivElement>(null);
   const origin = React.useRef<HTMLButtonElement>();
   const previewPanel = React.useRef<HTMLElement>(null);
   const dismissTimer = React.useRef<ReturnType<typeof setTimeout>>();
@@ -343,7 +344,8 @@ export default function DesktopBuildRail({
     if (busy) return;
     const generator = generatorSizeButton.current;
     const storage = storageSizeButton.current;
-    const adjustSize = (event: WheelEvent) => {
+    const technologies = technologyList.current;
+    const adjustSize = (event: WheelEvent, isStorageSize: boolean) => {
       if (event.ctrlKey || event.metaKey) return;
       const delta =
         Math.abs(event.deltaX) > Math.abs(event.deltaY)
@@ -353,7 +355,6 @@ export default function DesktopBuildRail({
 
       event.preventDefault();
       event.stopPropagation();
-      const isStorageSize = event.currentTarget === storage;
       const { min, max } = isStorageSize
         ? storageBounds
         : { min: generatorMin, max: generatorMax };
@@ -369,12 +370,30 @@ export default function DesktopBuildRail({
         );
       }
     };
+    const adjustPower = (event: WheelEvent) => adjustSize(event, false);
+    const adjustEnergy = (event: WheelEvent) => adjustSize(event, true);
+    const adjustTechnologySize = (event: WheelEvent) => {
+      if (
+        !event.shiftKey ||
+        !event.cancelable ||
+        !(event.target instanceof Element)
+      )
+        return;
+      const icon = event.target.closest<HTMLButtonElement>(
+        "button[data-build-size]",
+      );
+      if (icon) adjustSize(event, icon.dataset.buildSize === "storage");
+    };
     // Cancel the native scroll before the list can scroll or dismiss the popover.
-    generator?.addEventListener("wheel", adjustSize, { passive: false });
-    storage?.addEventListener("wheel", adjustSize, { passive: false });
+    generator?.addEventListener("wheel", adjustPower, { passive: false });
+    storage?.addEventListener("wheel", adjustEnergy, { passive: false });
+    technologies?.addEventListener("wheel", adjustTechnologySize, {
+      passive: false,
+    });
     return () => {
-      generator?.removeEventListener("wheel", adjustSize);
-      storage?.removeEventListener("wheel", adjustSize);
+      generator?.removeEventListener("wheel", adjustPower);
+      storage?.removeEventListener("wheel", adjustEnergy);
+      technologies?.removeEventListener("wheel", adjustTechnologySize);
       clearTimeout(wheelCommitTimer.current);
     };
   }, [
@@ -638,6 +657,7 @@ export default function DesktopBuildRail({
       </span>
       <div
         className="desktopBuildTechnologies"
+        ref={technologyList}
         role="group"
         aria-label="Construction technology list"
         onWheel={() => {
@@ -690,6 +710,7 @@ export default function DesktopBuildRail({
                   <button
                     type="button"
                     className="desktopBuildTechnology"
+                    data-build-size={storage ? "storage" : "generator"}
                     aria-disabled={!canChoose(item)}
                     draggable={
                       !!onProjectDrag &&
@@ -710,11 +731,14 @@ export default function DesktopBuildRail({
                       onProjectDrag(selectProject(item));
                     }}
                     onDragEnd={() => onProjectDrag?.(undefined)}
-                    title={
-                      disabledReason(item)
-                        ? `${item.name} · ${disabledReason(item)}`
-                        : item.name
-                    }
+                    title={[
+                      item.name,
+                      disabledReason(item),
+                      !busy &&
+                        `Shift + scroll to adjust ${storage ? "Energy" : "Power"}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     aria-label={`Choose sites for ${item.name}`}
                     aria-pressed={project?.name === item.name}
                     aria-keyshortcuts="ArrowRight"
