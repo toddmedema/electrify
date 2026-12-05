@@ -37,7 +37,7 @@ import { getBuildFacilityQuote } from "../data/Facilities";
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { availableTerritoryTiles } from "../helpers/TerritoryTiles";
 import { currentTick } from "../helpers/GameSelectors";
-import { SESSION_PUMP_MS } from "./Timing";
+import { BROWSE_RESEND_MS, SESSION_PUMP_MS } from "./Timing";
 
 const host = "host",
   guest = "guest";
@@ -369,6 +369,40 @@ test("first player to claim a logo keeps it until releasing it or leaving", asyn
     },
   });
   expect(f.session.getSnapshot().utilityLogos).toEqual({});
+});
+
+test("the host resends current logo claims when a guest misses the join update", async () => {
+  const f = fixture(true);
+  await f.session.initialize();
+  const lobby = f.session.getSnapshot().lobby;
+  f.event({
+    kind: "state",
+    state: {
+      ...lobby,
+      connected: [],
+      members: lobby.members.filter(({ id }) => id !== guest),
+    },
+  });
+  f.session.publishBrowse({
+    phase: "browsing",
+    card: "NEW_GAME",
+    difficulty: "Employee",
+  });
+  await f.session.selectUtilityLogo("sunburst");
+
+  const update = {
+    kind: "send",
+    to: guest,
+    payload: { kind: "utility-logo-claims", claims: { [host]: "sunburst" } },
+  };
+  f.failSends("Player is disconnected");
+  f.event({ kind: "state", state: lobby });
+  expect(f.requests).toContainEqual(update);
+
+  f.failSends(undefined);
+  const firstSend = f.requests.length;
+  jest.advanceTimersByTime(BROWSE_RESEND_MS + SESSION_PUMP_MS);
+  expect(f.requests.slice(firstSend)).toContainEqual(update);
 });
 
 test("guests wait for the host to acknowledge their logo before marking Ready", async () => {

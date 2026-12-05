@@ -18,7 +18,11 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
-import { settleSharedClock, sharedClock as clock } from "./shared-clock";
+import {
+  acknowledgeSharedClockRecovery,
+  settleSharedClock,
+  sharedClock as clock,
+} from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -523,11 +527,14 @@ test(
     await expect(
       guest.getByRole("option", { name: "Random", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await reviewScreenshot(guest, {
-      path: test.info().outputPath("company-logo-taken.png"),
-      animations: "disabled",
-      scale: "css",
-    });
+    await reviewScreenshot(
+      guest.getByRole("listbox", { name: "Company logo" }),
+      {
+        path: test.info().outputPath("company-logo-taken.png"),
+        animations: "disabled",
+        scale: "css",
+      },
+    );
     await guest.getByRole("option", { name: "Pylon", exact: true }).click();
     await expect(picker(guest)).toHaveAccessibleName("Company logo: Pylon");
     await picker(host).click();
@@ -1520,28 +1527,31 @@ test(
         await expect.poll(frames).toBeGreaterThan(10);
       });
       await test.step("Reach month 12 under video load", async () => {
-        // Exercise input under CPU contention after the video call is established.
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
         for (const page of pages) await selectSpeed(page, "slow speed");
-        for (const page of pages)
-          await clock(page)
-            .getByRole("button", { name: "fast speed", exact: true })
-            .click();
-        await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
+        for (const page of pages) await selectSpeed(page, "fast speed");
+        const acknowledgeResync = () =>
+          Promise.all(pages.map(acknowledgeSharedClockRecovery));
         await expect
           .poll(
-            () =>
-              pages[1].evaluate(
-                () =>
-                  (window as MultiplayerWindow).observedRoomView?.game?.date
-                    .monthsElapsed,
-              ),
-            {
-              timeout: 60000,
+            async () => {
+              await acknowledgeResync();
+              return clock(host).getAttribute("data-active-speed");
             },
+            { timeout: 20000 },
+          )
+          .toBe("FAST");
+        await expect
+          .poll(
+            async () => {
+              await acknowledgeResync();
+              return (await captureState(guest)).month;
+            },
+            { timeout: 60000 },
           )
           .toBeGreaterThanOrEqual(12);
       });
+      // The speed interactions run under both video encoding and CPU contention.
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
         if (mobile) {
