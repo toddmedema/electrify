@@ -150,7 +150,7 @@ it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
     expect(within(agreement).getByText(/Market now/)).toBeVisible();
     expect(
       within(agreement).queryAllByText("Paid even if unused"),
-    ).toHaveLength(version === 1 ? 0 : 1);
+    ).toHaveLength(0);
     expect(
       within(agreement).getByRole("table", { name: "Trade details" }),
     ).toBeVisible();
@@ -359,9 +359,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
   expect(max).not.toHaveTextContent("60 MW");
   expect(
     within(table).getByRole("row", { name: /Min payment/ }),
-  ).toHaveTextContent(
-    `${formatNumber(quote.minimumMWhPerMonth)} MWh/monthPaid even if unused`,
-  );
+  ).toHaveTextContent(`${formatNumber(quote.minimumMWhPerMonth)} MWh/month`);
   expect(
     within(table).getByRole("row", { name: /Duration/ }),
   ).toHaveTextContent("10 years");

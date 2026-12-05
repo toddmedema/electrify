@@ -421,7 +421,7 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker, select the marked site, then choose Cash or Loan." />
+            <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in the left bar. Select the marked site, then choose Cash or Loan." />
           ),
         },
         advanceOn: ({ game }) =>
@@ -523,7 +523,7 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery, then pick the marked site." />
+            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery in the left bar, then pick the marked site." />
           ),
         },
         advanceOn: (s) =>

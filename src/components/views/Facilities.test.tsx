@@ -2365,7 +2365,7 @@ it("distinguishes facility inspection actions by territory and opens them from t
     { ...wind, id: 999, territoryId: "valley-electric" },
   ];
   renderFacilities(game, null);
-  const home = screen.getByRole("button", { name: "Inspect Wind, You" });
+  const home = screen.getByRole("button", { name: "Inspect Wind" });
   const valley = screen.getByRole("button", {
     name: "Inspect Wind, Valley Electric",
   });

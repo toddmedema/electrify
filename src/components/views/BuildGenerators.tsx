@@ -406,6 +406,12 @@ export function GeneratorBuildItem(
   const constructionKgco2eTotal =
     (generator.constructionKgco2ePerW || 0) * generator.peakW;
   const buildTileId = props.tileId ?? props.territoryAvailability?.tileId;
+  const buildLocation = [
+    props.territoryId && territoryName(props.territoryId),
+    buildTileId && territoryBuildTileName(buildTileId, props.game, generator),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const outputShape =
     props.outputShape ||
     expectedMonthlyOutputShape(
@@ -926,11 +932,8 @@ export function GeneratorBuildItem(
           <>
             {props.territoryId && !props.lockedTile && (
               <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
-                Build in {territoryName(props.territoryId)}
-                {buildTileId
-                  ? ` · ${territoryBuildTileName(buildTileId, props.game, generator)}`
-                  : ""}
-                . Output serves your company power pool.
+                {buildLocation ? `Build in ${buildLocation}. ` : ""}Output
+                serves your company power pool.
               </Typography>
             )}
             {props.hydroAvailability?.selected && (

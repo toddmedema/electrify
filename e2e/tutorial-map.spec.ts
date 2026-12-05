@@ -102,9 +102,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   });
   await inspectCoal(page);
   const coalCard = page.getByRole("dialog", { name: "Coal", exact: true });
-  await expect(
-    coalCard.getByText("Your utility", { exact: true }),
-  ).toBeVisible();
+  await expect(coalCard.getByText("Your utility", { exact: true })).toHaveCount(
+    0,
+  );
   await goal(page, "Read Current output");
   const currentOutput = coalCard.getByText(/Current output:/);
   await expect(currentOutput).toBeVisible();
@@ -549,7 +549,7 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
 test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
   page,
 }, info) => {
-  test.skip(!!info.project.use.hasTouch, "Uses the desktop Build rail");
+  test.skip(!!info.project.use.hasTouch, "Uses the desktop left bar");
   await startMission(page, 5);
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");

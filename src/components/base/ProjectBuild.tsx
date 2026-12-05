@@ -295,7 +295,9 @@ export default function ProjectBuild({
             {ready && !regionalTileCoordinates(ready.tile.id) && (
               <p className="projectLocation">
                 {territoryTileLabel(ready.tile)}
-                {network && ` · ${territoryMapLabel(ready.tile.territoryId)}`}
+                {network && territoryMapLabel(ready.tile.territoryId)
+                  ? ` · ${territoryMapLabel(ready.tile.territoryId)}`
+                  : ""}
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
