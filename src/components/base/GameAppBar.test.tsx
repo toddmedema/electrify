@@ -84,12 +84,12 @@ describe("GameAppBar", () => {
         ...game,
         inGame: true,
         date: getDateFromMinute(735, game.startingYear),
-        speed: "PAUSED",
       },
     });
     const clock = screen.getByRole("group", { name: "Game clock" });
     expect(clock).toHaveTextContent("12:15 PM");
-    expect(clock).toHaveTextContent("Day · Paused");
+    expect(clock).toHaveAttribute("data-clock-light", "day");
+    expect(clock).not.toHaveTextContent("·");
   });
 
   it("keeps the digital date and time when the player selects Digital", () => {

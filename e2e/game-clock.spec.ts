@@ -18,7 +18,7 @@ test("the analog clock shows the game time and leaves every speed reachable @min
   const dial = clock.locator(".gameClockFace");
   const speeds = bar.locator("#speedChangeButtons");
   await expect(dial).toBeVisible();
-  await expect(clock.getByText("Night · Paused")).toBeVisible();
+  await expect(clock).toHaveAttribute("data-clock-light", "night");
   await expect(clock).toContainText("12 AM");
   await expect(clock.locator(".gameClockDate")).toBeVisible();
 
@@ -34,11 +34,6 @@ test("the analog clock shows the game time and leaves every speed reachable @min
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
   }
-  expect(
-    await clock
-      .locator(".gameClockState")
-      .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
-  ).toBe(true);
   expect(face!.height).toBeGreaterThanOrEqual(40);
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(56.5);
   expect(readout!.x + readout!.width).toBeLessThanOrEqual(controls!.x);
@@ -54,11 +49,11 @@ test("the analog clock shows the game time and leaves every speed reachable @min
   if (info.project.use.hasTouch) await fast.click();
   else await page.keyboard.press("3");
   await expect(fast).toHaveAttribute("aria-pressed", "true");
-  await expect(clock.getByText("Day · 12×")).toBeVisible();
+  await expect(clock).toHaveAttribute("data-clock-light", "day");
   const pause = speeds.getByRole("button", { name: "pause", exact: true });
   if (info.project.use.hasTouch) await pause.click();
   else await page.keyboard.press("0");
-  await expect(clock.getByText(/(?:Day|Night) · Paused/)).toBeVisible();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
 
   const visibleMonth = await clock.locator(".gameClockDate").innerText();
   await bar.getByRole("button", { name: "menu", exact: true }).click();

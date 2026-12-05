@@ -56,7 +56,7 @@ it("shows one shared calendar while speed controls stay in the player panes", ()
       exact: false,
     }),
   ).toBeVisible();
-  expect(screen.getByText(/(?:Day|Night) · 3×/)).toBeVisible();
+  expect(screen.getByRole("group", { name: "Game clock" })).toBeVisible();
   expect(screen.queryAllByRole("group", { name: /speed/ })).toHaveLength(0);
   expect(screen.queryByRole("group", { name: "Shared clock" })).toBeNull();
   expect(screen.queryByText(/Local Co-op|Unranked|Last local save/)).toBeNull();

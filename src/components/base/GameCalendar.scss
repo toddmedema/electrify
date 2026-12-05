@@ -48,17 +48,22 @@
 }
 
 .gameClockFace {
+  // The dial always reads as a physical clock — black on white by day, white on
+  // black by night — instead of tracking the app theme.
+  --clock-ink: #000;
   position: relative;
   flex: none;
   box-sizing: border-box;
   inline-size: var(--clock-face-size, 48px);
   block-size: var(--clock-face-size, 48px);
-  border: 1px solid var(--font-color-faded);
+  border: 1px solid var(--clock-ink);
   border-radius: 50%;
-  background: var(--daylight-fill);
+  background: #fff;
+  color: var(--clock-ink);
 
   .gameAnalogClock[data-clock-light="night"] & {
-    background: var(--night-fill);
+    --clock-ink: #fff;
+    background: #000;
   }
 
   &::after {
@@ -76,7 +81,7 @@
 .gameClockMark {
   position: absolute;
   inset: 2px;
-  color: var(--font-color-faded);
+  color: inherit;
 
   &::before {
     position: absolute;
@@ -91,7 +96,7 @@
   &:nth-child(3n + 1)::before {
     inline-size: 2px;
     block-size: 4px;
-    background: var(--font-color-primary);
+    background: currentColor;
   }
 }
 
@@ -124,11 +129,6 @@
 
 .gameClockDate {
   font-weight: 600;
-}
-
-.gameClockState {
-  color: var(--font-color-faded);
-  font-variant-numeric: tabular-nums;
 }
 
 // Give the dial a full column and stack its readout with the balance on narrow screens.
@@ -182,8 +182,8 @@
   }
 }
 
-// The minimum-width bar needs the extra space for “Night · Paused”. The speed
-// controls still meet the 44px touch target.
+// The narrowest bar leaves the least row for the clock readout, so the speed
+// segments sit at the 44px touch minimum there.
 @container game-topbar (max-width: 23rem) {
   #appbar #topbar:has(.gameAnalogClock) .speedToggles {
     --speed-segment: 44px;

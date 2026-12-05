@@ -119,7 +119,6 @@ export default function CouchToolbar({
               <GameDate
                 date={game.date}
                 location={game.location}
-                speed={clock.speed}
                 clockType={clockType}
                 showTime
               />

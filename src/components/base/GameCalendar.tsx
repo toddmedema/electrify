@@ -1,11 +1,10 @@
-import type { ClockType, DateType, LocationType, SpeedType } from "../../Types";
+import type { ClockType, DateType, LocationType } from "../../Types";
 import {
   formatClockTime,
   formatHour,
   getSunriseSunset,
 } from "../../helpers/DateTime";
 import { isDaylightAt } from "./DayNightRibbon";
-import { speedSelectionLabel } from "./SpeedControls";
 import "./GameCalendar.scss";
 
 const dialMarks = Array.from({ length: 12 }, (_, hour) => (
@@ -20,13 +19,11 @@ const dialMarks = Array.from({ length: 12 }, (_, hour) => (
 export function GameDate({
   date,
   location,
-  speed,
   clockType = "analog",
   showTime,
 }: {
   date: DateType;
   location: LocationType;
-  speed: SpeedType;
   clockType?: ClockType;
   showTime: boolean;
 }) {
@@ -55,7 +52,6 @@ export function GameDate({
   }
 
   const day = isDaylightAt(date.minuteOfDay, getSunriseSunset(date, location));
-  const state = `${day ? "Day" : "Night"} · ${speedSelectionLabel(speed)}`;
   return (
     <span
       className="gameAnalogClock gameStatusValue weak"
@@ -63,7 +59,7 @@ export function GameDate({
       aria-label="Game clock"
       data-game-minute={date.minute}
       data-clock-light={day ? "day" : "night"}
-      title={`${calendar}, ${clockTime} · ${state}`}
+      title={`${calendar}, ${clockTime}`}
     >
       <span className="gameClockFace" aria-hidden="true">
         {dialMarks}
@@ -79,7 +75,6 @@ export function GameDate({
       <span className="gameClockReadout">
         <span className="gameClockDate">{calendar}</span>
         <span className="srOnly">{clockTime}</span>
-        <span className="gameClockState">{state}</span>
       </span>
     </span>
   );

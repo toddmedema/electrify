@@ -434,7 +434,6 @@ export function GameAppBar(props: Props) {
               <GameDate
                 date={date}
                 location={game.location}
-                speed={clock?.activeSpeed ?? game.speed}
                 clockType={props.clockType}
                 showTime={bigScreen}
               />
