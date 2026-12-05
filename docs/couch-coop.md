@@ -1,12 +1,12 @@
 # Local couch co-op
 
 Choose **Local Co-op** in the desktop game to play with two
-controllers. Steam Input and installed controller bindings are required. Local
-play works in Steam Offline Mode.
+controllers. Steam Input and installed controller bindings are required. You can
+play in Steam Offline Mode without an internet connection.
 
-Hold the controller’s Confirm button for one second, then pick a logo for
-each company. When both logos are selected, **Co-op game** opens. Set up a
-custom game or **Browse scenarios**, then select **Start**.
+On **Co-op game**, hold each controller’s Confirm button for one second, then
+pick a logo for each company. After both players pick a logo, set up the game
+below the player logos and select **Start**.
 In a custom game, both companies get the same regional customers and starting
 fleet, with starting cash adjusted to the selected year.
 

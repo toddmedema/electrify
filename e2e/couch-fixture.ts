@@ -1,5 +1,9 @@
 import { BrowserContext, Frame, Page, errors, expect } from "@playwright/test";
-import type { DesktopInputAction, DesktopInputFrame } from "../src/Desktop";
+import type {
+  DesktopBridge,
+  DesktopInputAction,
+  DesktopInputFrame,
+} from "../src/Desktop";
 import type { RoomView, World } from "../src/multiplayer/Types";
 import type { SeatEvent } from "../src/couch/Protocol";
 
@@ -801,9 +805,8 @@ export async function createCouchFixture(
         },
       };
     }
-    window.electrifyDesktop = {
+    const inputBridge = {
       apiVersion: 1,
-      steamEdition: true,
       getState: async () => ({
         display,
         steam: {
@@ -814,6 +817,32 @@ export async function createCouchFixture(
           cloudEnabled: false,
         },
       }),
+      setInputContext: async () => frame,
+      onInput: (callback) => subscribe("couchControllerInput", callback),
+      showTextInput: async () => ({ status: "cancelled" }),
+      onGameFocusChanged: noop,
+      onBeforeQuit: noop,
+      onPowerStateChanged: noop,
+    } satisfies Pick<
+      DesktopBridge,
+      | "apiVersion"
+      | "getState"
+      | "setInputContext"
+      | "onInput"
+      | "showTextInput"
+      | "onGameFocusChanged"
+      | "onBeforeQuit"
+      | "onPowerStateChanged"
+    >;
+    // Match the actual seat preload. Exposing shell-only methods here can hide
+    // a crash that only appears once a native company renders the game.
+    if (seatId) {
+      Object.defineProperty(window, "electrifyDesktop", { value: inputBridge });
+      return;
+    }
+    window.electrifyDesktop = {
+      ...inputBridge,
+      steamEdition: true,
       setDisplay: async () => display,
       quit: async () => {},
       readSaveLibrary: async () => ({
@@ -835,20 +864,11 @@ export async function createCouchFixture(
       crossplayRequest: async () => ({ ok: false, code: "unavailable" }),
       setActivity: async () => {},
       addTimelineEvent: async () => {},
-      setInputContext: async () => frame,
-      onInput: (callback) => subscribe("couchControllerInput", callback),
-      showTextInput: async () => ({ status: "cancelled" }),
       onStateChanged: noop,
-      onGameFocusChanged: noop,
-      onBeforeQuit: noop,
       readyToQuit: () => {},
-      ...(seatId
-        ? {}
-        : {
-            couchRequest: native,
-            onCouchEvent: (callback: (value: unknown) => void) =>
-              subscribe("couchNativeEvent", callback),
-          }),
+      couchRequest: native,
+      onCouchEvent: (callback: (value: unknown) => void) =>
+        subscribe("couchNativeEvent", callback),
     };
   }, inputState);
   return {

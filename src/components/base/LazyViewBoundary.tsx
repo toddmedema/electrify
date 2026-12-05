@@ -47,6 +47,7 @@ export default class LazyViewBoundary extends React.Component<
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
+    const localCompany = window.electrifyCouch?.role === "seat";
     return (
       <Dialog
         open
@@ -54,7 +55,11 @@ export default class LazyViewBoundary extends React.Component<
         aria-label="This screen couldn't load"
       >
         <DialogTitle>This screen couldn't load</DialogTitle>
-        <DialogContent>Check your connection and try again.</DialogContent>
+        <DialogContent>
+          {localCompany
+            ? "Try loading this company again to rejoin the local game."
+            : "Check your connection and try again."}
+        </DialogContent>
         <DialogActions>
           <Button onClick={this.props.onClose}>{this.props.closeLabel}</Button>
           {error instanceof ViewDownloadError ? (
@@ -72,7 +77,7 @@ export default class LazyViewBoundary extends React.Component<
               variant="contained"
               onClick={() => window.location.reload()}
             >
-              Reload Electrify
+              {localCompany ? "Reload this company" : "Reload Electrify"}
             </Button>
           )}
         </DialogActions>

@@ -1,4 +1,7 @@
 import { expect, test, Page } from "@playwright/test";
+import { createWorld, roomViewBuilder } from "../src/multiplayer/World";
+import { COOP_TEST_SPEC } from "../src/testing/MultiplayerFixtures";
+import { loadSimData } from "../src/testing/SimData";
 import {
   closeDesktop,
   createDesktopProfile,
@@ -66,6 +69,69 @@ test.afterEach(async ({}, info) => {
       });
   } finally {
     if (profile) await removeDesktopProfile(profile);
+  }
+});
+
+test("both native couch views render an active local match offline", async () => {
+  const seats = [
+    { id: "local-p1", name: "North Power" },
+    { id: "local-p2", name: "South Power" },
+  ];
+  loadSimData("SF");
+  const viewFor = roomViewBuilder(
+    createWorld(
+      { ...COOP_TEST_SPEC, territorialVersion: 2 },
+      seats,
+      "native-offline",
+      "opening",
+    ),
+  );
+  await desktop.page.evaluate(
+    (seats) => window.electrifyDesktop!.couchRequest!({ kind: "open", seats }),
+    seats,
+  );
+
+  const pages = await Promise.all(seats.map(({ id }) => seatPage(id)));
+  const external: string[] = [];
+  const trackExternal = (url: string) => {
+    if (/^(https?|wss?):/i.test(url)) external.push(url);
+  };
+  for (const page of pages) {
+    page.on("request", (request) => trackExternal(request.url()));
+    page.on("websocket", (socket) => trackExternal(socket.url()));
+  }
+
+  await desktop.app.context().setOffline(true);
+  try {
+    for (const page of pages)
+      await expect
+        .poll(() => page.evaluate(() => navigator.onLine))
+        .toBe(false);
+    for (const [index, { id }] of seats.entries()) {
+      const generation = await pages[index].evaluate(() =>
+        window.electrifyCouch!.getGeneration(),
+      );
+      expect(
+        await desktop.page.evaluate(
+          ({ id, generation, view }) =>
+            window.electrifyDesktop!.couchRequest!({
+              kind: "send",
+              seatId: id,
+              generation,
+              message: { kind: "view", generation, delivery: 1, view },
+            }),
+          { id, generation, view: viewFor(id) },
+        ),
+      ).toBe(true);
+    }
+
+    for (const page of pages) {
+      await expect(page.locator(".gameWorkspace")).toBeVisible();
+      await expect(page.locator("#appbar")).toBeVisible();
+    }
+    expect(external).toEqual([]);
+  } finally {
+    await desktop.app.context().setOffline(false);
   }
 });
 
