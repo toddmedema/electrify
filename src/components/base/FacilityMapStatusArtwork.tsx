@@ -1,15 +1,12 @@
 import * as React from "react";
 import type { FacilityMapStatusKind } from "./FacilityMapStatus";
 
-function glyph(kind: Exclude<FacilityMapStatusKind, "unknown">) {
+const CONSTRUCTION_RING_RADIUS = 51;
+
+type OperatingKind = Exclude<FacilityMapStatusKind, "construction" | "unknown">;
+
+function glyph(kind: OperatingKind) {
   switch (kind) {
-    case "construction":
-      return (
-        <>
-          <path d="M-22 10V2A22 22 0 0 1 22 2V10H28V20H-28V10Z" />
-          <path d="M0-18V3" fill="none" stroke="#FFF8E1" strokeWidth={6} />
-        </>
-      );
     case "paused":
       return <path d="M-20-24H-7V24H-20ZM7-24H20V24H7Z" />;
     case "producing":
@@ -21,6 +18,27 @@ function glyph(kind: Exclude<FacilityMapStatusKind, "unknown">) {
   }
 }
 
+function ConstructionProgressRing({ progress }: { progress?: number }) {
+  return (
+    <g fill="none" strokeWidth={14}>
+      <circle
+        r={CONSTRUCTION_RING_RADIUS}
+        stroke="#d7dbe1"
+        strokeOpacity={0.55}
+      />
+      {progress !== undefined && (
+        <circle
+          r={CONSTRUCTION_RING_RADIUS}
+          pathLength={1}
+          transform="rotate(-90)"
+          stroke="var(--warning-dot)"
+          strokeDasharray={`${progress} 1`}
+        />
+      )}
+    </g>
+  );
+}
+
 /** Decorative map badge in a uniformly scaled 500-unit canvas. */
 export default function FacilityMapStatusArtwork({
   kind,
@@ -30,7 +48,6 @@ export default function FacilityMapStatusArtwork({
   progress?: number;
 }) {
   if (kind === "unknown") return null;
-  const construction = kind === "construction";
   return (
     <g
       className="facilityMapStatusArtwork"
@@ -40,27 +57,14 @@ export default function FacilityMapStatusArtwork({
       fill="#000"
       stroke="none"
     >
-      <circle
-        r={42}
-        fill="#FFF8E1"
-        stroke={construction && progress !== undefined ? "#BDB6A3" : "#000"}
-        strokeWidth={12}
-        strokeDasharray={
-          construction && progress === undefined ? "6 8" : undefined
-        }
-      />
-      {construction && progress !== undefined && (
-        <circle
-          r={42}
-          pathLength={1}
-          transform="rotate(-90)"
-          fill="none"
-          stroke="#000"
-          strokeWidth={12}
-          strokeDasharray={`${progress} 1`}
-        />
+      {kind === "construction" ? (
+        <ConstructionProgressRing progress={progress} />
+      ) : (
+        <>
+          <circle r={42} fill="#FFF8E1" stroke="#000" strokeWidth={12} />
+          {glyph(kind)}
+        </>
       )}
-      {glyph(kind)}
     </g>
   );
 }
