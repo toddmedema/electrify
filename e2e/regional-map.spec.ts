@@ -44,16 +44,33 @@ test("the facility card balances its actions and aligns expanded sections", asyn
     exact: true,
   });
   const body = inspector.locator(".tileWorkspaceBody");
-  const pause = inspector.getByRole("button", { name: "Pause Natural Gas CC" });
+  const pauseName = "Pause Natural Gas CC";
+  const pause = inspector.getByRole("button", { name: pauseName, exact: true });
   const details = inspector.getByRole("button", {
     name: "Details",
     exact: true,
   });
   await expect(pause).toBeInViewport({ ratio: 1 });
   await expect(details).toBeInViewport({ ratio: 1 });
-  const bodyBox = (await body.boundingBox())!;
-  const pauseBox = (await pause.boundingBox())!;
-  const detailsBox = (await details.boundingBox())!;
+  // The inspector can move in the viewport between Playwright calls.
+  const { bodyBox, pauseBox, detailsBox } = await body.evaluate(
+    (element, label) => {
+      const measure = (node: Element) => {
+        const { x, y, height } = node.getBoundingClientRect();
+        return { x, y, height };
+      };
+      return {
+        bodyBox: measure(element),
+        pauseBox: measure(
+          element.querySelector(`button[aria-label="${label}"]`)!,
+        ),
+        detailsBox: measure(
+          element.querySelector("button.tileFacilityDetailToggle")!,
+        ),
+      };
+    },
+    pauseName,
+  );
   const spaceAbove = pauseBox.y - bodyBox.y;
   const spaceBelow = bodyBox.y + bodyBox.height - pauseBox.y - pauseBox.height;
   expect(spaceAbove).toBeGreaterThanOrEqual(8);
