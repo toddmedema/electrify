@@ -24,7 +24,7 @@ import type { HexWire } from "../TerritoryHexGeometry";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
-import { overheadWire } from "./OverheadWires";
+import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE } from "./Palette";
 import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
@@ -33,7 +33,7 @@ import {
   getCoastModel,
   scorchedCoast,
 } from "./CoastModels";
-import { tilePosition3D } from "./Projection";
+import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import type {
@@ -615,31 +615,26 @@ export class SceneBuilder {
         ? (endpoint?.gridJunction ?? endpoint)
         : endpoint;
     };
-    const raisedWireGround = (from: string, to: string) => {
-      const a = this.cells.get(from),
-        b = this.cells.get(to);
-      if (a?.tile.terrain !== "mountain" && b?.tile.terrain !== "mountain")
-        return [];
-      return [a, b].flatMap((cell) =>
-        cell &&
-        (cell.tile.terrain === "mountain" || cell.tile.terrain === "hills")
-          ? [cell.terrain]
-          : [],
-      );
-    };
-    const key = wires
-      .map(({ id, kind, from, to }) => {
-        const a = wireEndpoint(from, kind);
-        const b = wireEndpoint(to, kind);
-        const relief =
-          kind === "overhead"
-            ? raisedWireGround(from, to)
-                .map(({ model }) => model.key)
-                .join(",")
-            : "";
-        return `${id}:${kind}:${a?.model?.key}:${b?.model?.key}:${a?.position[1]}:${b?.position[1]}:${byId.get(from)?.visibilityDistance}:${byId.get(to)?.visibilityDistance}:${relief}`;
-      })
-      .join("|");
+    const raisedTerrain = [...this.cells.values()].filter(
+      ({ tile }) => tile.terrain === "mountain" || tile.terrain === "hills",
+    );
+    const hasMountain = raisedTerrain.some(
+      ({ tile }) => tile.terrain === "mountain",
+    );
+    const reliefKey =
+      hasMountain && wires.length
+        ? raisedTerrain
+            .map(({ terrain }) => `${terrain.id}:${terrain.model.key}`)
+            .join("|")
+        : "";
+    const key =
+      wires
+        .map(({ id, kind, from, to }) => {
+          const a = wireEndpoint(from, kind);
+          const b = wireEndpoint(to, kind);
+          return `${id}:${kind}:${a?.model?.key}:${b?.model?.key}:${a?.position[1]}:${b?.position[1]}:${byId.get(from)?.visibilityDistance}:${byId.get(to)?.visibilityDistance}`;
+        })
+        .join("|") + reliefKey;
     if (key !== this.wireKey) {
       this.wireKey = key;
       const groups = Array.from({ length: 4 }, () => new MeshBuilder());
@@ -679,11 +674,27 @@ export class SceneBuilder {
           }
           midY = point(0.5)[1];
         } else {
-          const route = overheadWire(
-            a,
-            b,
-            raisedWireGround(wire.from, wire.to),
-          );
+          // The projected span can graze an adjoining cell or cross a ridge between intertie endpoints.
+          const reach = GROUND_RADIUS + OVERHEAD_WIRE_RADIUS;
+          const corridor = hasMountain
+            ? raisedTerrain.filter(
+                ({
+                  terrain: {
+                    position: [x, , z],
+                  },
+                }) =>
+                  x >= Math.min(a[0], b[0]) - reach &&
+                  x <= Math.max(a[0], b[0]) + reach &&
+                  z >= Math.min(a[2], b[2]) - reach &&
+                  z <= Math.max(a[2], b[2]) + reach,
+              )
+            : [];
+          const ground = corridor.some(
+            ({ tile }) => tile.terrain === "mountain",
+          )
+            ? corridor.map(({ terrain }) => terrain)
+            : [];
+          const route = overheadWire(a, b, ground);
           for (const { base, tip } of route.poles) {
             poles[fog].cylinder(
               base,
@@ -707,7 +718,7 @@ export class SceneBuilder {
               const start = span[i - 1],
                 end = span[i];
               lowY = Math.min(lowY, start[1], end[1]);
-              builder.beam(start, end, 0.006, PALETTE.steel, 3);
+              builder.beam(start, end, OVERHEAD_WIRE_RADIUS, PALETTE.steel, 3);
               builder.beam(start, end, 0.003, PALETTE.ink, 3);
             }
           }

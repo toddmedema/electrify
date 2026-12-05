@@ -574,9 +574,40 @@ function solar(
   );
 }
 
-function sitePost(mesh: MeshBuilder, terrain: MapModel, terminal: Vec3) {
-  const [x, , z] = terminal;
-  feederPosts(mesh, [terminal], surfaceHeight(terrain, x, z) - 0.006);
+function slopeFeeders(
+  mesh: MeshBuilder,
+  terrain: MapModel,
+  locations: readonly (readonly [number, number])[],
+  lowPostHeight: number,
+): readonly Vec3[] {
+  const mountain = terrain.parts.some(
+    ({ material }) => material === "mountain",
+  );
+  return locations.map(([x, z]): Vec3 => {
+    const ground = surfaceHeight(terrain, x, z);
+    if (!mountain) {
+      const terminal: Vec3 = [x, ground + lowPostHeight, z];
+      feederPosts(mesh, [terminal], ground - 0.006);
+      return terminal;
+    }
+    // Give mountain spans a legible take-off point above the rock around the pole.
+    const shoulder = surfaceClearance(terrain, x, z, 0.025, 0.025);
+    const cap = shoulder + 0.12;
+    const foot = ground - 0.025;
+    mesh
+      .cylinder([x, foot, z], 0.022, 0.016, shoulder + 0.008 - foot, P.rock, 6)
+      .cylinder(
+        [x, shoulder + 0.008, z],
+        0.013,
+        0.009,
+        cap - shoulder - 0.018,
+        P.steelShade,
+        6,
+      )
+      .box([x, cap - 0.016, z], [0.039, 0.008, 0.016], P.steel)
+      .cylinder([x, cap - 0.01, z], 0.012, 0.01, 0.01, P.cream, 6);
+    return [x, cap, z];
+  });
 }
 
 const trackerCrossSlope = -0.32;
@@ -585,27 +616,42 @@ function trackerPoint([x, y, z]: Vec3, across: number, up = 0): Vec3 {
   return [x, y + across * trackerCrossSlope + up, z + across];
 }
 
-function trackerCenterline(
+function trackerCenterlines(
   terrain: MapModel,
-  z: number,
+  rows: readonly number[],
   width: number,
   halfDepth: number,
-): Vec3[] {
+): Vec3[][] {
   const moduleCount = 2 * Math.round(width / 0.116);
   const step = width / moduleCount;
   const clearance = 0.035;
-  const heights = Array.from({ length: moduleCount + 1 }, (_, index) =>
-    surfaceClearance(
-      terrain,
-      index * step - width / 2,
-      z,
-      step / 8,
-      halfDepth,
-      0,
-      trackerCrossSlope,
+  const ground = rows.map((z) =>
+    Array.from({ length: moduleCount + 1 }, (_, index) =>
+      surfaceClearance(
+        terrain,
+        index * step - width / 2,
+        z,
+        step / 8,
+        halfDepth,
+        0,
+        trackerCrossSlope,
+      ),
     ),
   );
-  // Smooth the faceted ground over several modules so bearings trace one gradual curve.
+  // Step the rows evenly up the site's cross grade. A steep forward rise would
+  // stack their silhouettes in the map view.
+  const mean = (samples: number[]) =>
+    samples.reduce((sum, sample) => sum + sample, 0) / samples.length;
+  const end = rows.length - 1;
+  const crossGrade =
+    (mean(ground[end]) - mean(ground[0])) / (rows[end] - rows[0]);
+  const crossStep = Math.max(-0.65, Math.min(0.18, crossGrade));
+  const offsets = rows.map((z) => z * crossStep);
+  const heights = ground[0].map((_, station) =>
+    Math.max(...ground.map((heights, row) => heights[station] - offsets[row])),
+  );
+
+  // Smooth the highest ground beneath the array into one curve shared by all rows.
   const weights = [1, 6, 15, 20, 15, 6, 1];
   const curve = heights.map(
     (_, index) =>
@@ -618,27 +664,31 @@ function trackerCenterline(
       ) / 64,
   );
 
-  // Clear any remaining crest by lifting the whole curve, leaving its bearings aligned.
+  // Clear any remaining crest while keeping the height changes identical across the rows.
   let lift = 0;
-  for (let index = 0; index < moduleCount; index++) {
-    const start = curve[index];
-    const end = curve[index + 1];
-    const required = surfaceClearance(
-      terrain,
-      (index + 0.5) * step - width / 2,
-      z,
-      step / 2,
-      halfDepth,
-      (end - start) / step,
-      trackerCrossSlope,
-    );
-    lift = Math.max(lift, required - (start + end) / 2);
+  for (const [row, z] of rows.entries()) {
+    for (let index = 0; index < moduleCount; index++) {
+      const start = curve[index];
+      const end = curve[index + 1];
+      const required = surfaceClearance(
+        terrain,
+        (index + 0.5) * step - width / 2,
+        z,
+        step / 2,
+        halfDepth,
+        (end - start) / step,
+        trackerCrossSlope,
+      );
+      lift = Math.max(lift, required - offsets[row] - (start + end) / 2);
+    }
   }
-  return curve.map((height, index) => [
-    index * step - width / 2,
-    height + lift + clearance,
-    z,
-  ]);
+  return rows.map((z, row) =>
+    curve.map((height, index) => [
+      index * step - width / 2,
+      height + offsets[row] + lift + clearance,
+      z,
+    ]),
+  );
 }
 
 function addTrackerRow(
@@ -746,8 +796,13 @@ function slopeSolar(
   const racks = new MeshBuilder();
   const glints = new MeshBuilder();
   const halfDepth = size === "small" ? 0.032 : 0.041;
-  for (const [row, z] of rows.entries()) {
-    const line = trackerCenterline(terrain, z, width + 0.036, halfDepth);
+  const centerlines = trackerCenterlines(
+    terrain,
+    rows,
+    width + 0.036,
+    halfDepth,
+  );
+  for (const [row, line] of centerlines.entries()) {
     const paneled =
       stage === undefined ||
       stage === 3 ||
@@ -766,14 +821,18 @@ function slopeSolar(
   const kind = damaged ? "solar-hail-damaged" : "solar";
   if (stage !== undefined && stage < 3) return facilityModel(kind, racks, []);
 
-  // Each edge feeder has its own sunk post; the collectors run below ground.
-  const terminals = [
-    [-feederX, 0],
-    [feederX, 0],
-    [0, -feederZ],
-    [0, feederZ],
-  ].map(([x, z]): Vec3 => [x, surfaceHeight(terrain, x, z) + 0.049, z]);
-  for (const terminal of terminals) sitePost(racks, terrain, terminal);
+  // The collectors run below ground between the array and its overhead feeder posts.
+  const terminals = slopeFeeders(
+    racks,
+    terrain,
+    [
+      [-feederX, 0],
+      [feederX, 0],
+      [0, -feederZ],
+      [0, feederZ],
+    ],
+    0.049,
+  );
   const cabinetX = feederX + 0.012;
   const cabinetZ = 0.053;
   const cabinetY = surfaceClearance(terrain, cabinetX, cabinetZ, 0.024, 0.025);
@@ -937,14 +996,17 @@ function slopeWindTerminals(
   size: FacilitySize,
 ): readonly Vec3[] {
   const span = size === "large" ? 0.25 : 0.21;
-  const terminals = [
-    [-span, 0],
-    [span, 0],
-    [0, -span],
-    [0, span],
-  ].map(([x, z]): Vec3 => [x, surfaceHeight(terrain, x, z) + 0.055, z]);
-  for (const terminal of terminals) sitePost(body, terrain, terminal);
-  return terminals;
+  return slopeFeeders(
+    body,
+    terrain,
+    [
+      [-span, 0],
+      [span, 0],
+      [0, -span],
+      [0, span],
+    ],
+    0.055,
+  );
 }
 
 function onshoreWindConstruction(

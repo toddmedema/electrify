@@ -12,7 +12,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import { GROUND_HEX_CORNERS } from "./Projection";
-import { surfaceHeight } from "./SurfaceHeight";
+import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
@@ -606,61 +606,121 @@ test("mountain pylons stand on the raised summit pad and lift nearby wire termin
   expect(wire.lowY).toBeGreaterThan(0.2);
 });
 
-test.each(HEX_NEIGHBORS)(
-  "mountain wind conductors clear the natural relief toward neighbor (%i, %i)",
-  (dq, dr) => {
-    const mountain = VALLEY_BOARD.find(
-      ({ id }) => id === "valley-electric:site-7",
-    )!;
-    const adjacent = VALLEY_BOARD.find(
-      ({ q, r }) => q === mountain.q + dq && r === mountain.r + dr,
-    )!;
-    const site: TerritoryTileView = {
-      ...view(),
-      tile: mountain,
-      facility: {
-        name: "Wind",
-        fuel: "Wind",
-        peakW: 120e6,
-        yearsToBuildLeft: 0,
+function minimumWireClearance(
+  wire: MapInstance,
+  grounds: readonly MapInstance[],
+) {
+  const { positions } = wire.model.parts[0].mesh;
+  let clearance = Infinity;
+  const check = (x: number, y: number, z: number) => {
+    const worldX = x + wire.position[0],
+      worldZ = z + wire.position[2];
+    const groundY = Math.max(
+      ...grounds.map(
+        ({ model, position }) =>
+          position[1] +
+          surfaceHeight(model, worldX - position[0], worldZ - position[2]),
+      ),
+    );
+    clearance = Math.min(clearance, y + wire.position[1] - groundY);
+  };
+  for (let i = 0; i < positions.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = positions.subarray(i, i + 9);
+    check(ax, ay, az);
+    check(bx, by, bz);
+    check(cx, cy, cz);
+    check((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
+  }
+  return clearance;
+}
+
+describe.each([
+  { name: "Wind", fuel: "Wind", peakW: 120e6 },
+  { name: "Solar", fuel: "Sun", peakW: 60e6 },
+] as const)("mountain $name feeders", (facility) => {
+  test.each(HEX_NEIGHBORS)(
+    "land above surrounding rock and clear the terrain toward neighbor (%i, %i)",
+    (dq, dr) => {
+      const mountain = VALLEY_BOARD.find(
+        ({ id }) => id === "valley-electric:site-7",
+      )!;
+      const adjacent = VALLEY_BOARD.find(
+        ({ q, r }) => q === mountain.q + dq && r === mountain.r + dr,
+      )!;
+      const site: TerritoryTileView = {
+        ...view(),
+        tile: mountain,
+        facility: { ...facility, yearsToBuildLeft: 0 },
+      };
+      const neighbor: TerritoryTileView = {
+        ...view(1),
+        tile: adjacent,
+        ...(adjacent.terrain === "mountain" && { facility: site.facility }),
+      };
+      const builder = new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: getStructureModel,
+      });
+      const wires = hexWires([mountain, adjacent], () => true);
+      const build = (minute: number) =>
+        builder.build([site, neighbor], VALLEY_BOARD, wires, minute, "run");
+      const scene = build(0);
+      const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
+      const wire = scene.find(({ id }) => id === "wires:0")!;
+      const ground = grounds.find(({ id }) => id === `terrain:${mountain.id}`)!;
+      const [connection] = wire.model.connections!;
+      const [x, y, z] =
+        connection.from === mountain.id ? connection.start : connection.end;
+      const shoulder =
+        surfaceClearance(
+          ground.model,
+          x - ground.position[0],
+          z - ground.position[2],
+          0.025,
+          0.025,
+        ) + ground.position[1];
+      expect(y - shoulder).toBeGreaterThan(0.1);
+      expect(minimumWireClearance(wire, grounds)).toBeGreaterThan(0.009);
+      expect(wire.model.connections).toHaveLength(1);
+      expect(build(10).find(({ id }) => id === wire.id)).toBe(wire);
+    },
+  );
+});
+
+test("an overhead link uses an intermediate pole to cross a mountain between its grid endpoints", () => {
+  const west = view();
+  const east: TerritoryTileView = {
+    ...view(1),
+    tile: { ...view(1).tile, q: 2 },
+  };
+  const peak: TerritoryTileView = {
+    ...view(1),
+    developed: false,
+    tile: { ...view(1).tile, id: "green-uplands:site-3", terrain: "mountain" },
+  };
+  const views = [west, peak, east];
+  const scene = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build(
+    views,
+    views.map(({ tile }) => tile),
+    [
+      {
+        id: "intertie",
+        from: west.tile.id,
+        to: east.tile.id,
+        kind: "overhead",
       },
-    };
-    const neighbor: TerritoryTileView = {
-      ...view(1),
-      tile: adjacent,
-      ...(adjacent.terrain === "mountain" && { facility: site.facility }),
-    };
-    const tiles = [site.tile, neighbor.tile];
-    const builder = new SceneBuilder({
-      terrain: getTerrainModel,
-      structure: getStructureModel,
-    });
-    const wires = hexWires(tiles, () => true);
-    const build = (minute: number) =>
-      builder.build([site, neighbor], VALLEY_BOARD, wires, minute, "run");
-    const scene = build(0);
-    const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
-    const wire = scene.find(({ id }) => id === "wires:0")!;
-    const { positions } = wire.model.parts[0].mesh;
-    let clearance = Infinity;
-    for (let i = 0; i < positions.length; i += 3) {
-      const x = positions[i] + wire.position[0];
-      const y = positions[i + 1] + wire.position[1];
-      const z = positions[i + 2] + wire.position[2];
-      const groundY = Math.max(
-        ...grounds.map(
-          ({ model, position }) =>
-            position[1] +
-            surfaceHeight(model, x - position[0], z - position[2]),
-        ),
-      );
-      clearance = Math.min(clearance, y - groundY);
-    }
-    expect(clearance).toBeGreaterThan(0.009);
-    expect(wire.model.connections).toHaveLength(1);
-    expect(build(10).find(({ id }) => id === wire.id)).toBe(wire);
-  },
-);
+    ],
+    0,
+    "run",
+  );
+  const wire = scene.find(({ id }) => id === "wires:0")!;
+  const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
+  expect(minimumWireClearance(wire, grounds)).toBeGreaterThan(0.009);
+  expect(wire.model.parts[1].mesh.positions.length).toBeGreaterThan(0);
+});
 
 test("frontier conductors carry their actual origin and bounds for viewport culling", () => {
   const views = [view(40), view(41)];

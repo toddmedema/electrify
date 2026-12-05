@@ -1,7 +1,9 @@
+import { clipSurfaceFace, surfaceHeight } from "./SurfaceHeight";
 import type { MapInstance, Vec3 } from "./Types";
 
 const SEGMENTS = 12;
-const CLEARANCE = 0.024;
+export const OVERHEAD_WIRE_RADIUS = 0.006;
+const CLEARANCE = 0.034;
 const POLE_HEIGHT = 0.105;
 const EDGE_EPSILON = 1e-7;
 
@@ -24,50 +26,54 @@ function elevationAt([a, b]: GroundSpan, fraction: number) {
   );
 }
 
-/** Project the wire onto each rendered face, retaining every slope break along its path. */
+/** Project ground beneath the whole conductor width, including ridges offset from its center. */
 function groundSpans(terrain: MapInstance, a: Vec3, b: Vec3): GroundSpan[] {
+  const dx = b[0] - a[0],
+    dz = b[2] - a[2];
+  const length = Math.hypot(dx, dz);
+  if (length < EDGE_EPSILON) return [];
+  const alongX = dx / (length * length),
+    alongZ = dz / (length * length);
+  const acrossX = -dz / length,
+    acrossZ = dx / length;
+  const bounds = [
+    [2, -OVERHEAD_WIRE_RADIUS, -1],
+    [2, OVERHEAD_WIRE_RADIUS, 1],
+    [0, 0, -1],
+    [0, 1, 1],
+  ] as const;
   const result: GroundSpan[] = [];
   for (const part of terrain.model.parts) {
     const { positions, normals } = part.mesh;
-    const origin = terrain.position;
-    const offset = part.position ?? [0, 0, 0];
-    const ax = a[0] - origin[0] - offset[0];
-    const az = a[2] - origin[2] - offset[2];
-    const bx = b[0] - origin[0] - offset[0];
-    const bz = b[2] - origin[2] - offset[2];
+    const [offsetX, offsetY, offsetZ] = part.position ?? [0, 0, 0];
+    const originX = terrain.position[0] + offsetX - a[0];
+    const originY = terrain.position[1] + offsetY;
+    const originZ = terrain.position[2] + offsetZ - a[2];
     for (let i = 0; i < positions.length; i += 9) {
       if (normals[i + 1] <= 0.001) continue;
-      const [x0, y0, z0, x1, y1, z1, x2, y2, z2] = positions.subarray(i, i + 9);
-      const area = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
-      if (Math.abs(area) < 1e-8) continue;
-      const weights = (px: number, pz: number) => {
-        const first = ((z1 - z2) * (px - x2) + (x2 - x1) * (pz - z2)) / area;
-        const second = ((z2 - z0) * (px - x2) + (x0 - x2) * (pz - z2)) / area;
-        return [first, second, 1 - first - second];
-      };
-      const start = weights(ax, az);
-      const end = weights(bx, bz);
-      let first = 0;
-      let last = 1;
-      // Inside each edge means its barycentric coordinate is nonnegative.
-      for (let edge = 0; edge < 3; edge++) {
-        const from = start[edge];
-        const to = end[edge];
-        if (from < -EDGE_EPSILON && to < -EDGE_EPSILON) {
-          last = -1;
-          break;
-        }
-        if (from < -EDGE_EPSILON) first = Math.max(first, from / (from - to));
-        else if (to < -EDGE_EPSILON) last = Math.min(last, from / (from - to));
+      let face: Vec3[] = [];
+      for (let v = i; v < i + 9; v += 3) {
+        const x = positions[v] + originX;
+        const z = positions[v + 2] + originZ;
+        face.push([
+          x * alongX + z * alongZ,
+          positions[v + 1] + originY,
+          x * acrossX + z * acrossZ,
+        ]);
       }
-      if (last - first <= EDGE_EPSILON) continue;
-      const yStart = start[0] * y0 + start[1] * y1 + start[2] * y2;
-      const yEnd = end[0] * y0 + end[1] * y1 + end[2] * y2;
-      const at = (fraction: number): Elevation => ({
-        fraction,
-        height: origin[1] + offset[1] + lerp(yStart, yEnd, fraction),
-      });
-      result.push([at(first), at(last)]);
+      for (const [axis, boundary, sign] of bounds) {
+        face = clipSurfaceFace(face, axis, boundary, sign);
+        if (!face.length) break;
+      }
+      // A planar face reaches its maximum against each straight wire segment at a polygon edge.
+      for (let index = 0; index < face.length; index++) {
+        const [aFraction, aY] = face[index];
+        const [bFraction, bY] = face[(index + 1) % face.length];
+        if (Math.abs(aFraction - bFraction) <= EDGE_EPSILON) continue;
+        const left = { fraction: aFraction, height: aY };
+        const right = { fraction: bFraction, height: bY };
+        result.push(aFraction < bFraction ? [left, right] : [right, left]);
+      }
     }
   }
   return result;
@@ -151,9 +157,17 @@ export function overheadWire(
       const { fraction, height } = obstruction;
       const tip = height + POLE_HEIGHT;
       anchors.splice(index + 1, 0, { fraction, height: tip });
+      const [x, , z] = point(fraction, tip);
+      const foot = Math.max(
+        ...terrain.map(
+          ({ position, model }) =>
+            position[1] +
+            surfaceHeight(model, x - position[0], z - position[2]),
+        ),
+      );
       poles.push({
-        base: point(fraction, height - 0.035),
-        tip: point(fraction, tip),
+        base: [x, foot - 0.025, z],
+        tip: [x, tip, z],
       });
       continue;
     }

@@ -70,7 +70,7 @@ export function surfaceClearance(
         ]);
       let overlap = face;
       for (const [axis, boundary, sign] of bounds) {
-        overlap = clipFace(overlap, axis, boundary, sign);
+        overlap = clipSurfaceFace(overlap, axis, boundary, sign);
         if (!overlap.length) break;
       }
       for (const [px, py, pz] of overlap)
@@ -80,7 +80,8 @@ export function surfaceClearance(
   return height;
 }
 
-function clipFace(
+/** Keep the side of a convex face whose signed distance to the plane is nonpositive. */
+export function clipSurfaceFace(
   face: readonly Vec3[],
   axis: 0 | 2,
   boundary: number,

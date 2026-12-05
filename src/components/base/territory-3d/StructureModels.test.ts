@@ -694,9 +694,8 @@ it.each(["hills", "mountain"] as const)(
     const mesh = finished.parts[0].mesh;
     const points = vertices(mesh);
     const normals = new Set<string>();
-    const panelHeights: number[] = [];
-    const terrainHeights: number[] = [];
     const crossEdges = new Map<string, number>();
+    const rowProfiles = new Map<number, Map<number, number>>();
     let crossSlope: number | undefined;
     for (let i = 0; i < points.length; i += 3) {
       const index = i * 3;
@@ -709,9 +708,6 @@ it.each(["hills", "mountain"] as const)(
         ([x, y, z], [px, py, pz]) => [x + px / 3, y + py / 3, z + pz / 3],
         [0, 0, 0],
       );
-      const [x, y, z] = center;
-      panelHeights.push(y);
-      terrainHeights.push(surfaceHeight(terrain, x, z));
       for (const [a, b] of [
         [panel[0], panel[1]],
         [panel[1], panel[2]],
@@ -723,6 +719,10 @@ it.each(["hills", "mountain"] as const)(
         expect(tilt).toBeCloseTo(crossSlope, 5);
         const key = a[2] < b[2] ? `${a},${b}` : `${b},${a}`;
         crossEdges.set(key, (crossEdges.get(key) ?? 0) + 1);
+        const rowZ = (a[2] + b[2]) / 2;
+        const profile = rowProfiles.get(rowZ) ?? new Map();
+        profile.set(a[0], (a[1] + b[1]) / 2);
+        rowProfiles.set(rowZ, profile);
       }
       normals.add(Array.from(mesh.normals.slice(index, index + 3)).join(","));
       for (const [px, py, pz] of [...panel, center])
@@ -733,12 +733,29 @@ it.each(["hills", "mountain"] as const)(
     expect(edgeUses.filter((uses) => uses === 1)).toHaveLength(4);
     expect(edgeUses.filter((uses) => uses === 2).length).toBeGreaterThan(4);
     expect(edgeUses.every((uses) => uses <= 2)).toBe(true);
+    expect(rowProfiles.size).toBe(2);
+    const [[backZ, back], [frontZ, front]] = rowProfiles;
+    expect([...front.keys()]).toEqual([...back.keys()]);
+    const groundCeilings: number[] = [];
+    const gaps: number[] = [];
+    let rowOffset: number | undefined;
+    for (const [x, y] of back) {
+      const offset = front.get(x)! - y;
+      rowOffset ??= offset;
+      expect(offset).toBeCloseTo(rowOffset, 5);
+      const ground = Math.max(
+        surfaceHeight(terrain, x, backZ),
+        surfaceHeight(terrain, x, frontZ) - offset,
+      );
+      groundCeilings.push(ground);
+      gaps.push(y - ground);
+    }
     expect(normals.size).toBeGreaterThan(2);
-    const terrainRelief =
-      Math.max(...terrainHeights) - Math.min(...terrainHeights);
-    expect(
-      Math.max(...panelHeights) - Math.min(...panelHeights),
-    ).toBeGreaterThan(terrainRelief * 0.7);
+    // Compare the average lift to a level assembly clearing the same high point.
+    const flatHeight = Math.max(...groundCeilings) + Math.min(...gaps);
+    const averageHeight =
+      [...back.values()].reduce((sum, y) => sum + y, 0) / back.size;
+    expect(averageHeight).toBeLessThan(flatHeight);
     expect(damaged.parts[0].mesh.positions).not.toEqual(mesh.positions);
     expect(
       coloredVertices(mesh, PALETTE.steelShade, -1).some(
