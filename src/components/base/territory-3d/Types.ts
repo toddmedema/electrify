@@ -57,12 +57,14 @@ export interface TerrainModelOptions {
   weather?: "scorched";
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;
-  /** Stable tile artwork choice for plains and natural mountain relief. */
+  /** Stable tile artwork choice for terrain with art variants. */
   variant?: number;
   /** Open water edges, in HEX_NEIGHBORS order. */
   ports?: readonly number[];
   /** Bits for edges shared with the same terrain, in HEX_NEIGHBORS order. */
   adjacentEdges?: number;
+  /** Shared edges between hill and mountain terrain, in HEX_NEIGHBORS order. */
+  foothillEdges?: number;
   /** Clip lake water to the far side of a dam. +Z, toward the camera, stays shore. */
   damShore?: boolean;
 }
@@ -109,6 +111,8 @@ export interface MapInstance {
   motionKey?: string;
   /** Ocean tiles: bits for land within two rings, in SHORE_RING_OFFSETS order. */
   shore?: number;
+  /** Connected lake water uses shared fog samples in ground-corner order. */
+  lakeFog?: number;
   /** Active wildfire on this terrain. The renderer joins only neighboring burning cells. */
   wildfire?: { q: number; r: number; clearance: number; forest: boolean };
 }

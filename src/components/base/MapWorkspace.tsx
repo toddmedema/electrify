@@ -58,6 +58,7 @@ export default function MapWorkspace({
   const tray = React.useRef<HTMLDivElement>(null);
   const area = useMapWindowArea(tray);
   const retainFocus = React.useRef(false);
+  const retainWindows = React.useRef(false);
 
   const [programBack, setProgramBack] = React.useState<() => void>();
   const presentation = useWorkspaceLayout(workspace, settings.interfaceScale);
@@ -69,12 +70,16 @@ export default function MapWorkspace({
   const requestedPanel = building ? undefined : candidate;
   const destination = projectBusy ? undefined : requestedPanel;
   const tileClose = React.useRef<() => void>();
-  const projectClose = React.useRef<() => void>();
+  const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
   const [projectOpen, setProjectOpen] = React.useState(false);
-  const showProject = React.useCallback((close: () => void) => {
-    projectClose.current = close;
-    setProjectOpen(true);
-  }, []);
+  const projectCoversTool = !floating && projectOpen;
+  const showProject = React.useCallback(
+    (close: (dismissedBy?: KeyboardEvent) => void) => {
+      projectClose.current = close;
+      setProjectOpen(true);
+    },
+    [],
+  );
   const hideProject = React.useCallback(() => {
     projectClose.current = undefined;
     setProjectOpen(false);
@@ -87,7 +92,8 @@ export default function MapWorkspace({
   }>(() => ({ card, destination, windows: destination ? [destination] : [] }));
   const windows = floating ? stack.windows : stack.windows.slice(-1);
   const openPanels = windows.filter(isDockTool);
-  const active = windows.at(-1);
+  const visiblePanels = projectCoversTool ? [] : openPanels;
+  const active = projectCoversTool ? undefined : windows.at(-1);
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
   const viewed = stack.raisedToClose ? undefined : active;
@@ -96,11 +102,12 @@ export default function MapWorkspace({
       dispatch(tutorialViewedMapTool(viewed));
   }, [dispatch, tutorialStep, viewed]);
   // Selecting a destination brings it forward. Closing a window can also change
-  // the card, but the remaining windows keep their order.
+  // the card. Build uses the same navigation to reach the map without replacing its windows.
   if (card !== stack.card || destination !== stack.destination) {
+    const keepWindows = building || projectBusy || retainWindows.current;
     const retained =
-      floating && retainFocus.current
-        ? windows
+      keepWindows || (floating && retainFocus.current)
+        ? stack.windows
         : destination
           ? [
               ...(floating
@@ -140,11 +147,18 @@ export default function MapWorkspace({
   }, [desktopMap, settings.screenEdgePadding]);
   useToolFocusMemory(workspace, memory, active ?? "map");
   const returnToMap = React.useCallback(
-    () => dispatch(navigate("FACILITIES")),
-    [dispatch],
+    (keepWindows = false) => {
+      if (keepWindows && card.name === "FACILITIES") return;
+      retainWindows.current = keepWindows;
+      dispatch(navigate("FACILITIES"));
+    },
+    [card.name, dispatch],
   );
   React.useLayoutEffect(() => {
-    if (projectBusy && (requestedPanel || building)) returnToMap();
+    retainWindows.current = false;
+  }, [card]);
+  React.useLayoutEffect(() => {
+    if (projectBusy && (requestedPanel || building)) returnToMap(true);
   }, [projectBusy, requestedPanel, building, returnToMap]);
   const close = React.useCallback(
     (tool: GameTool, focusTrigger = true, dismissedBy?: KeyboardEvent) => {
@@ -196,6 +210,11 @@ export default function MapWorkspace({
         projectClose.current();
         return;
       }
+      if (projectCoversTool) {
+        projectClose.current?.();
+        dispatch(navigate(tool));
+        return;
+      }
       if (openPanels.includes(tool)) {
         if (floating && tool !== active) {
           raise(tool);
@@ -213,6 +232,7 @@ export default function MapWorkspace({
       focusHeading,
       openPanels,
       projectBusy,
+      projectCoversTool,
       raise,
     ],
   );
@@ -254,21 +274,29 @@ export default function MapWorkspace({
         event.key !== "Escape" ||
         event.repeat ||
         event.defaultPrevented ||
-        !active ||
+        (!active && !projectClose.current) ||
         (active === "TILE" && !floating) ||
         hasVisibleEscapeOverlay()
       )
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (active === "TILE") tileClose.current?.();
+      const target = event.target;
+      if (
+        projectClose.current &&
+        (!floating ||
+          !(target instanceof Element && tray.current?.contains(target)))
+      )
+        projectClose.current(event);
+      else if (active === "TILE") tileClose.current?.();
       else if (active === "PROGRAMS" && programBack) programBack();
-      else close(active, true, event);
+      else if (active) close(active, true, event);
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [active, close, floating, programBack]);
   const panelOpen = openPanels.length > 0;
+  const projectBlocked = !floating && destination !== undefined;
   const inspectionIndex = windows.indexOf("TILE");
   const inspectionFront = active === "TILE";
   const panel = React.useMemo(
@@ -286,6 +314,7 @@ export default function MapWorkspace({
           }
         : undefined,
       projectRequested: !projectBusy && building,
+      projectBlocked,
       buildCategory,
       setBuildCategory,
       showProject,
@@ -300,6 +329,7 @@ export default function MapWorkspace({
       inspectionIndex,
       panelOpen,
       projectBusy,
+      projectBlocked,
       raise,
       building,
       returnToMap,
@@ -313,7 +343,7 @@ export default function MapWorkspace({
       <GameWorkspaceLayoutContext.Provider
         value={{
           ...presentation,
-          fleetVisible: openPanels.includes("FLEET"),
+          fleetVisible: visiblePanels.includes("FLEET"),
         }}
       >
         <MapWorkspacePanelContext.Provider value={panel}>
@@ -338,12 +368,12 @@ export default function MapWorkspace({
               }}
             >
               <GameAppBar
-                scenarioOpen={openPanels.includes("SCENARIO")}
+                scenarioOpen={visiblePanels.includes("SCENARIO")}
                 onCloseScenario={() => close("SCENARIO", false)}
                 eventStatus={
                   desktopMap && (
                     <MapEventStatus
-                      open={openPanels.includes("EVENTS")}
+                      open={visiblePanels.includes("EVENTS")}
                       onToggle={toggleTool}
                     />
                   )
@@ -367,7 +397,11 @@ export default function MapWorkspace({
                     }}
                   />
                 </div>
-                <div className="gameToolTray" ref={tray}>
+                <div
+                  className="gameToolTray"
+                  ref={tray}
+                  hidden={projectCoversTool}
+                >
                   <TransitionGroup component={null}>
                     {MAP_PANELS.map((tool, slot) => {
                       const stackingIndex = windows.indexOf(tool.id);
@@ -431,7 +465,7 @@ export default function MapWorkspace({
                 showEventStatus={!desktopMap}
                 buildDestination={undefined}
                 openTools={[
-                  ...openPanels,
+                  ...visiblePanels,
                   ...(projectOpen ? (["BUILD_GENERATORS"] as const) : []),
                 ]}
                 onToggle={toggleTool}

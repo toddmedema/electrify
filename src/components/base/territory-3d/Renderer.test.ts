@@ -1393,12 +1393,34 @@ it("uses high-precision integers for the full 18-bit ocean shoreline mask", () =
 });
 
 it.each([
-  ["llvmpipe (LLVM 15.0.0, 256 bits)", false],
-  ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))", false],
-  ["ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", true],
+  ["llvmpipe (LLVM 15.0.0, 256 bits)", 1920, 1080, false, 1074, 604],
+  [
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))",
+    1920,
+    1080,
+    false,
+    1074,
+    604,
+  ],
+  [
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))",
+    7680,
+    4320,
+    false,
+    1074,
+    604,
+  ],
+  [
+    "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    1920,
+    1080,
+    true,
+    1920,
+    1080,
+  ],
 ])(
-  "compiles shoreline shading for %s only on a hardware renderer",
-  (rendererName, shoreline) => {
+  "selects shoreline detail and physical resolution for %s at %i×%i",
+  (rendererName, width, height, shoreline, drawWidth, drawHeight) => {
     const gl = mockContext();
     const sources: string[] = [];
     gl.shaderSource.mockImplementation((_shader: unknown, source: string) => {
@@ -1412,9 +1434,16 @@ it.each([
       ),
       getParameter: jest.fn(() => rendererName),
     });
-    const { renderer } = setup(gl);
+    const { renderer, canvas } = setup(gl);
     const ocean = sources.find((source) => source.includes("oceanLit"));
     expect(ocean?.includes("float shoreDistance(")).toBe(shoreline);
+    renderer.update(scene(), { ...frame, width, height, dpr: 1 });
+    flush(0);
+    expect(gl.viewport).toHaveBeenLastCalledWith(0, 0, drawWidth, drawHeight);
+    expect([canvas.style.width, canvas.style.height]).toEqual([
+      `${width}px`,
+      `${height}px`,
+    ]);
     renderer.dispose();
   },
 );

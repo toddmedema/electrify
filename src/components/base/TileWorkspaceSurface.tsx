@@ -20,6 +20,7 @@ type SurfaceProps = {
   id?: string;
   closeLabel?: string;
   showClose?: boolean;
+  hidden?: boolean;
   title: string;
   titleIconSrc?: string;
   /** Inline glyph (for example a MUI icon) shown before the title instead of `titleIconSrc`. */
@@ -53,6 +54,7 @@ export default function TileWorkspaceSurface({
   id,
   closeLabel = "Close tile",
   showClose = false,
+  hidden,
   title,
   titleIconSrc,
   titleIcon,
@@ -91,6 +93,7 @@ export default function TileWorkspaceSurface({
   const mapRef = inspector?.map;
   const front = window?.front;
   React.useLayoutEffect(() => {
+    if (hidden) return;
     if (
       stacked &&
       lastFocus.current?.key === focusKey &&
@@ -105,10 +108,11 @@ export default function TileWorkspaceSurface({
       ? map?.querySelector<HTMLElement>(initialFocusSelector)
       : undefined;
     (target ?? heading.current)?.focus({ preventScroll: true });
-  }, [focusKey, front, initialFocusSelector, mapRef, stacked]);
+  }, [focusKey, front, hidden, initialFocusSelector, mapRef, stacked]);
   return (
     <section
       role="dialog"
+      hidden={hidden}
       aria-labelledby={titleId}
       id={stacked ? "tool-TILE" : id}
       className={`tileWorkspaceSurface${inspector ? " tileWorkspaceInspector" : ""}${wide ? " tileWorkspaceWide" : ""}`}

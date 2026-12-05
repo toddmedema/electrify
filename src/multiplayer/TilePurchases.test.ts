@@ -244,8 +244,8 @@ function buyToward(world: World, seat: string, target: TerritoryTileId) {
 }
 it("reveals connected peer land but requires each company's own physical path for new purchases and resume", () => {
   const world = ready();
-  const peerTile = "frontier:-8:3";
-  const target = getTerritoryTile("frontier:-8:6")!;
+  const peerTile = "frontier:2:5";
+  const target = getTerritoryTile("frontier:4:-1")!;
   expect(
     territoryVisibilityDistance(roomView(world, "1").game!, target),
   ).toBeUndefined();

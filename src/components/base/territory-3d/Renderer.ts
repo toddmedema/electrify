@@ -19,6 +19,7 @@ import { FacilityMotionClock, MOTION_CYCLE } from "./MotionClock";
 import {
   CAMERA_COS,
   CAMERA_SIN,
+  GROUND_HEX_CORNERS,
   projectPoint,
   projectionMatrix,
 } from "./Projection";
@@ -41,7 +42,6 @@ const INSTANCE_FLOATS = 24;
 const SOFTWARE_RENDERER =
   /swiftshader|llvmpipe|softpipe|lavapipe|microsoft basic render/i;
 
-/** Software WebGL draws the full shoreline shader too slowly to stay interactive. */
 function softwareWebGL(gl: WebGL2RenderingContext): boolean {
   if (typeof gl.getExtension !== "function") return false;
   const debug = gl.getExtension("WEBGL_debug_renderer_info") as {
@@ -53,6 +53,8 @@ function softwareWebGL(gl: WebGL2RenderingContext): boolean {
 }
 const RETAINED_MESHES = 64;
 const MAX_PIXELS = 2500000;
+// Software rasterization shares CPU time with input, co-op and forecast workers.
+const SOFTWARE_MAX_PIXELS = 650000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.15, 0.35, 0.6];
 const FOG_SATURATION = [1, 0.8, 0.45, 0.15];
@@ -62,8 +64,16 @@ const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
+const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
+  ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
+).join(", ");
+const LAKE_FOG_STYLES = FOG_MIX.map(
+  (fog, index) =>
+    `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
+).join(", ");
 const vertex = (hasOcean: boolean) => `#version 300 es
 precision highp float;
+precision highp int;
 layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
@@ -81,7 +91,30 @@ out vec3 vColor;
 out vec4 vStyle;
 flat out vec4 vMaterial;
 out vec3 vSurfacePosition;
-${hasOcean ? "out vec2 vLocal;\n" : ""}void main() {
+${hasOcean ? "out vec2 vLocal;\n" : ""}
+const vec2 lakeCorners[6] = vec2[6](${LAKE_FOG_CORNERS});
+const vec2 fogStyles[4] = vec2[4](${LAKE_FOG_STYLES});
+vec2 lakeCornerStyle(uint samples, int corner) {
+  float level = float((samples >> uint(corner * 4)) & 15u) / 5.0;
+  int lower = int(level);
+  return mix(fogStyles[lower], fogStyles[min(3, lower + 1)], fract(level));
+}
+float crossGround(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
+  if (dot(local, local) < 1e-8) return center;
+  float diagonal = abs(local.x) * 0.577350269;
+  int a = local.x >= 0.0
+    ? (local.y <= -diagonal ? 0 : local.y < diagonal ? 1 : 2)
+    : (local.y >= diagonal ? 3 : local.y > -diagonal ? 4 : 5);
+  int b = (a + 1) % 6;
+  vec2 p = lakeCorners[a], q = lakeCorners[b];
+  // The weights on a shared edge depend only on its two shared corners.
+  vec2 weights = vec2(crossGround(local, q), crossGround(p, local)) / crossGround(p, q);
+  return center * (1.0 - weights.x - weights.y)
+    + lakeCornerStyle(samples, a) * weights.x
+    + lakeCornerStyle(samples, b) * weights.y;
+}
+void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
   if (aMaterial.z == 2.0 || aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
@@ -121,6 +154,8 @@ ${
     vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
   }
   vStyle = aStyle;
+  if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.w > 0.0)
+    vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
   vMaterial = aMaterial;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
@@ -200,7 +235,7 @@ ${
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
     }
-    if (vMaterial.w > 0.0 && normal.y > 0.08) {
+    if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
       // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
       vec2 surface = vSurfacePosition.xz + vSurfacePosition.y * vec2(0.22, -0.37);
       float exposure = smoothstep(0.08, 0.76, normal.y);
@@ -381,6 +416,7 @@ interface PaintedAtmosphere {
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
+  private maxPixels = MAX_PIXELS;
   private program: MapShader | undefined;
   // Link on the first land batch. Null caches a rejection until restoration.
   private landProgram: MapShader | null | undefined;
@@ -671,7 +707,9 @@ export class MapRenderer {
       const gl = this.gl;
       if (!gl || gl.getContextAttributes()?.stencil === false)
         throw new Error("Map requires WebGL2 with a stencil buffer");
-      this.program = this.createProgram(gl);
+      const software = softwareWebGL(gl);
+      this.maxPixels = software ? SOFTWARE_MAX_PIXELS : MAX_PIXELS;
+      this.program = this.createProgram(gl, software);
       this.wildfire.prepareProgram(gl);
     } catch (_error) {
       this.fail();
@@ -683,14 +721,17 @@ export class MapRenderer {
     this.schedule();
   }
 
-  private createProgram(gl: WebGL2RenderingContext): MapShader {
+  private createProgram(
+    gl: WebGL2RenderingContext,
+    software: boolean,
+  ): MapShader {
     // Even an unused ocean branch slows land draws on software WebGL.
     if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     // A software renderer can compile the shoreline shader and then stall every
     // frame at TV resolution. Draw the flat sea there, and fall back to it if a
     // GPU rejects the full shader.
-    const ocean = softwareWebGL(gl) ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
+    const ocean = software ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
     try {
       return linkMapShader(gl, coastalVertex, fragment(ocean));
     } catch (error) {
@@ -922,6 +963,7 @@ export class MapRenderer {
         previous.onPlayerGrid !== next.onPlayerGrid ||
         previous.motionKey !== next.motionKey ||
         previous.shore !== next.shore ||
+        previous.lakeFog !== next.lakeFog ||
         previous.wildfire !== next.wildfire
       )
         return false;
@@ -1175,16 +1217,15 @@ export class MapRenderer {
                       : part.material === "forest-canopy"
                         ? FOREST_CANOPY_MATERIAL
                         : 0;
-    // Ocean water reads its shore mask here; other water never takes frost.
+    // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
-        : instance.frost &&
-            pose[22] !== 1 &&
-            pose[22] !== 2 &&
-            pose[22] !== RIVER_WATER_MATERIAL
-          ? 1
-          : 0;
+        : pose[22] === RIVER_WATER_MATERIAL
+          ? (instance.lakeFog ?? 0)
+          : instance.frost && pose[22] !== 1 && pose[22] !== 2
+            ? 1
+            : 0;
   }
 
   private draw(moving: boolean, atmosphere: PaintedAtmosphere): void {
@@ -1198,16 +1239,14 @@ export class MapRenderer {
       for (const item of this.motionItems) this.pose(item);
       this.poseRevision++;
     }
-    const dpr = Math.max(
+    const deviceDpr = Math.max(
       0.25,
-      Math.min(
-        frame.dpr || 1,
-        frame.width <= 600 ? 1.5 : 2,
-        Math.sqrt(MAX_PIXELS / (frame.width * frame.height)),
-      ),
+      Math.min(frame.dpr || 1, frame.width <= 600 ? 1.5 : 2),
     );
-    const width = Math.max(1, Math.round(frame.width * dpr)),
-      height = Math.max(1, Math.round(frame.height * dpr));
+    const budgetDpr = Math.sqrt(this.maxPixels / (frame.width * frame.height));
+    const dpr = Math.min(deviceDpr, budgetDpr);
+    const width = Math.max(1, Math.floor(frame.width * dpr)),
+      height = Math.max(1, Math.floor(frame.height * dpr));
     if (this.canvas.width !== width || this.canvas.height !== height) {
       if (this.canvas.width !== width) this.canvas.width = width;
       if (this.canvas.height !== height) this.canvas.height = height;

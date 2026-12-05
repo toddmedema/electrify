@@ -978,17 +978,17 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           return { top: box.top - map.top, right: map.right - box.right };
         });
         expect(corner).toEqual({ top: 8, right: 8 });
-        const distanceFromCenter = await capital.evaluate((element) => {
+        const distanceFromFocus = await capital.evaluate((element) => {
           const tile = element.getBoundingClientRect();
           const map = element
             .closest(".territoryMapViewport")!
             .getBoundingClientRect();
           return Math.hypot(
             tile.x + tile.width / 2 - map.x - map.width / 2,
-            tile.y + tile.height / 2 - window.innerHeight / 2,
+            tile.y + tile.height / 2 - map.y - map.height * 0.35,
           );
         });
-        expect(distanceFromCenter).toBeLessThan(1);
+        expect(distanceFromFocus).toBeLessThan(1);
         const [start, ...movement] = await positions.evaluate((p) =>
           p.finish(),
         );
@@ -1098,7 +1098,7 @@ test("clicking projected mountain relief follows the hex under the pointer", asy
   page,
 }) => {
   const { map, canvas } = await startPausedMap(page);
-  const tile = getTerritoryTile("frontier:0:-5")!;
+  const tile = getTerritoryTile("frontier:1:-5")!;
   const mountain = map.locator(`[data-map-target="${tile.id}"]`);
   const groundId = "frontier:1:-6";
   const ground = map.locator(`[data-map-target="${groundId}"]`);
@@ -1889,9 +1889,11 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   await target.focus();
   await expect(target).toHaveAccessibleDescription(/Under construction/);
   await expect(target).toBeInViewport({ ratio: 0.75 });
-  const readPlant = async () =>
-    (await readyDiagnostics(canvas, true)).scene!.find(
-      ({ id }) => id === `structure:${site}`,
+  const readPlant = () =>
+    canvas.evaluate(
+      (element: MapCanvas, id) =>
+        element.map3DDiagnostics?.(true).scene?.find((item) => item.id === id),
+      `structure:${site}`,
     );
   const rails = await readPlant();
   expect(rails).toMatchObject({
@@ -1915,11 +1917,14 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   });
 
   await page.getByRole("button", { name: "slow speed", exact: true }).click();
+  let panels: Awaited<ReturnType<typeof readPlant>>;
   await expect
-    .poll(async () => (await readPlant())?.modelKey)
+    .poll(async () => {
+      panels = await readPlant();
+      return panels?.modelKey;
+    })
     .toBe("structure:solar:small:construction:2");
   await page.getByRole("button", { name: "pause", exact: true }).click();
-  const panels = await readPlant();
   expect(panels).toMatchObject({ active: false, producing: false });
   expect(panels!.triangles).toBeGreaterThan(rails!.triangles);
   await expect(target).toHaveAccessibleDescription(/Under construction/);

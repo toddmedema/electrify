@@ -396,16 +396,15 @@ it("builds on the activated tile and shows the project in the shared facility co
   const tile = freeTile(game);
   const { store } = show(game);
   inspect(tile.id);
+  const inspector = surface();
   await openProjectPlanner(
-    within(surface()).getByRole("button", { name: "Build here" }),
+    within(inspector).getByRole("button", { name: "Build here" }),
   );
   fireEvent.click(
     within(catalogue()).getByRole("button", { name: "Select site for Wind" }),
   );
   fireEvent.click(within(surface()).getByRole("button", { name: "Cash" }));
-  await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-  );
+  await waitFor(() => expect(surface()).toBe(inspector));
   expect(
     store.getState().game.facilities.find((item) => item.tileId === tile.id),
   ).toMatchObject({ name: "Wind" });
@@ -762,6 +761,7 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   );
   const id = freeTile(game).id;
   inspect(id);
+  const inspector = surface();
   expect(
     within(surface()).queryByRole("tab", { name: "Generators" }),
   ).not.toBeInTheDocument();
@@ -781,10 +781,10 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
   fireEvent.click(wind);
   expect(wind).toHaveAttribute("aria-pressed", "false");
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(surface()).toBe(inspector);
   expect(screen.getByRole("button", { name: `Inspect ${id}` })).toHaveAttribute(
     "aria-pressed",
-    "false",
+    "true",
   );
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");

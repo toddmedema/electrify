@@ -1,9 +1,13 @@
 import { acquisitionQuote } from "../src/helpers/Expansion";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import type { Locator, Page } from "@playwright/test";
-import type { GameType } from "../src/Types";
+import type { GameType, TerritoryTileId } from "../src/Types";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
-import { TERRITORY_TILES } from "../src/data/TerritoryTiles";
+import {
+  TERRITORY_TILES,
+  VALLEY_BOARD,
+  isValleyWaterScenery,
+} from "../src/data/TerritoryTiles";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
 import { GENERATORS, getBuildFacilityQuote } from "../src/data/Facilities";
 import { TICK_MINUTES } from "../src/Constants";
@@ -16,18 +20,18 @@ import {
   formatPurchasePrice,
   formatWattHours,
 } from "../src/helpers/Format";
-import {
-  purchaseTile,
-  tilePurchaseQuote,
-  tilePurchaseQuotes,
-} from "../src/helpers/Territories";
+import { purchaseTile, tilePurchaseQuote } from "../src/helpers/Territories";
 import {
   availableTerritoryTiles,
   getTerritoryTile,
   isAdjacentToOwnedTerritoryTile,
+  ownedTerritoryTiles,
   ownsTerritoryTile,
   territoryHexDistance,
 } from "../src/helpers/TerritoryTiles";
+import { isLandTerritoryId } from "../src/data/Territories";
+import { municipalUtilityAt } from "../src/data/MunicipalUtilities";
+import { HEX_NEIGHBORS } from "../src/helpers/HexNeighbors";
 import { getTerrainModifiers } from "../src/helpers/TerrainModifiers";
 import { loadSimData } from "../src/testing/SimData";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
@@ -49,7 +53,7 @@ import {
 } from "./layout";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 
-const tileSurface = (page: Page) => page.locator(".tileWorkspaceSurface");
+const tileSurface = (page: Page) => page.locator(".tileWorkspaceInspector");
 const mapWorkspace = (page: Page) =>
   page.getByRole("region", { name: "Territory map workspace", exact: true });
 const buildRail = (page: Page) =>
@@ -126,7 +130,7 @@ async function panToTile(
 }
 
 async function inspectTile(page: Page, tile: TerritoryTileDefinition) {
-  if (await tileSurface(page).count())
+  if (await tileSurface(page).isVisible())
     await closeTileSurface(tileSurface(page));
   await panToTile(page, tile);
   const target = mapWorkspace(page).locator(`[data-map-target="${tile.id}"]`);
@@ -151,29 +155,57 @@ async function inspectTile(page: Page, tile: TerritoryTileDefinition) {
 
 /** Build the paid approach in the save so the browser can exercise the final connection. */
 function connectFrontierToSite(game: GameType, tile: TerritoryTileDefinition) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const quotes = tilePurchaseQuotes(game);
-    if (quotes.has(tile.id)) return;
-    const next = Array.from(quotes.values())
-      .filter((quote) => quote.benefit === "general")
-      .map((quote) => ({ quote, tile: getTerritoryTile(quote.tileId)! }))
-      .sort(
-        (a, b) =>
-          territoryHexDistance(a.tile, tile) -
-          territoryHexDistance(b.tile, tile),
-      )[0];
-    expect(next, `a purchasable frontier towards ${tile.id}`).toBeDefined();
-    expect(isAdjacentToOwnedTerritoryTile(game, next.tile)).toBe(true);
+  const owned = ownedTerritoryTiles(game);
+  const board = new Map(
+    VALLEY_BOARD.map((site) => [`${site.q},${site.r}`, site]),
+  );
+  // The closest plot can be a dead end. Trace a connected approach around water
+  // and the neighbors' territories before buying any of the fixture's land.
+  const visited = new Set(owned.map(({ id }) => id));
+  const queue = owned.map((site) => ({
+    site,
+    path: [] as TerritoryTileId[],
+  }));
+  let approach: TerritoryTileId[] | undefined;
+  for (const { site, path } of queue) {
+    if (territoryHexDistance(site, tile) === 1) {
+      approach = path;
+      break;
+    }
+    for (const [dq, dr] of HEX_NEIGHBORS) {
+      const next = board.get(`${site.q + dq},${site.r + dr}`);
+      if (
+        !next ||
+        visited.has(next.id) ||
+        isValleyWaterScenery(next) ||
+        next.city ||
+        municipalUtilityAt(next)?.plant ||
+        game.multiplayer?.tileOwners?.[next.id] ||
+        !isLandTerritoryId(next.territoryId) ||
+        game.multiplayer?.landOwners?.[next.territoryId]
+      )
+        continue;
+      visited.add(next.id);
+      queue.push({ site: next, path: [...path, next.id] });
+    }
+  }
+  expect(approach, `a purchasable frontier towards ${tile.id}`).toBeDefined();
+  for (const tileId of approach!) {
+    const next = getTerritoryTile(tileId, game)!;
+    const quote = tilePurchaseQuote(game, tileId);
+    expect(
+      quote,
+      `a quote for the connected approach at ${tileId}`,
+    ).toBeDefined();
+    expect(isAdjacentToOwnedTerritoryTile(game, next)).toBe(true);
     expect(
       purchaseTile(game, {
-        tileId: next.tile.id,
-        quoteKey: next.quote.quoteKey,
+        tileId,
+        quoteKey: quote!.quoteKey,
       }),
     ).toBe(true);
   }
-  throw new Error(
-    `Could not connect ${tile.id} through the owned map frontier`,
-  );
+  expect(tilePurchaseQuote(game, tile.id)).toBeDefined();
 }
 
 /** Every mounted tile is a truthful subset of the discovered map; offscreen cells are culled. */
@@ -381,9 +413,13 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
   return scene;
 }
 
-async function openLockedBuild(surface: Locator) {
-  const rail = buildRail(surface.page());
-  if (await rail.isVisible()) {
+async function openLockedBuild(page: Page) {
+  const rail = buildRail(page);
+  const desktop = await rail.isVisible();
+  const build = desktop
+    ? rail
+    : page.getByRole("region", { name: "Build", exact: true });
+  if (desktop) {
     await expect(
       rail.getByRole("region", { name: "Generator technologies", exact: true }),
     ).toBeVisible();
@@ -391,55 +427,49 @@ async function openLockedBuild(surface: Locator) {
       rail.getByRole("region", { name: "Storage technologies", exact: true }),
     ).toBeVisible();
   } else {
-    const buildHere = surface.getByRole("button", {
+    const buildHere = tileSurface(page).getByRole("button", {
       name: "Build here",
       exact: true,
     });
-    const generators = surface.getByRole("tab", {
+    const generators = build.getByRole("tab", {
       name: "Generators",
       exact: true,
     });
     await expect(buildHere.or(generators)).toBeVisible();
-    if (await buildHere.isVisible()) {
-      await expect(surface).toHaveClass(/tileWorkspaceInspector/);
-      await buildHere.click();
-    }
+    if (await buildHere.isVisible()) await buildHere.click();
     await expect(generators).toBeVisible();
     await expect(
-      surface.getByRole("tab", { name: "Storage", exact: true }),
+      build.getByRole("tab", { name: "Storage", exact: true }),
     ).toBeVisible();
   }
   await expect(
-    surface.getByRole("combobox", { name: /^Build (destination|tile)$/ }),
+    build.getByRole("combobox", { name: /^Build (destination|tile)$/ }),
   ).toHaveCount(0);
-  await expect(surface).not.toContainText(
-    /One building slot|company power pool/,
-  );
+  await expect(build).not.toContainText(/One building slot|company power pool/);
+  return build;
 }
 
 /** Keep tile-first purchases on their exact inspected site in both build interfaces. */
 async function reviewTileBuild(page: Page, name: string) {
-  const surface = tileSurface(page);
-  if (await buildRail(page).isVisible()) {
-    await buildRail(page)
+  const project = page.locator(".tileWorkspaceProject");
+  const rail = buildRail(page);
+  if (await rail.isVisible()) {
+    await rail
       .getByRole("button", { name: `Choose sites for ${name}`, exact: true })
       .click();
-    await expect(
-      surface.getByRole("button", { name: "Cash", exact: true }),
-    ).toBeVisible();
-    return surface;
+  } else {
+    const build = await openLockedBuild(page);
+    await build
+      .getByRole("button", {
+        name: `Select site for ${name === "Battery" ? "Lithium Battery" : name}`,
+        exact: true,
+      })
+      .click();
   }
-  await openLockedBuild(surface);
-  await surface
-    .getByRole("button", {
-      name: `Select site for ${name === "Battery" ? "Lithium Battery" : name}`,
-      exact: true,
-    })
-    .click();
   await expect(
-    surface.getByRole("button", { name: "Cash", exact: true }),
+    project.getByRole("button", { name: "Cash", exact: true }),
   ).toBeVisible();
-  return surface;
+  return project;
 }
 
 async function confirmTileBuild(
@@ -1217,21 +1247,16 @@ for (const theme of ["dark"] as const) {
     } else {
       await inspectTile(page, windTile);
     }
-    await openLockedBuild(surface);
-    const windChoice = desktop
-      ? rail.getByRole("button", {
-          name: "Choose sites for Wind",
-          exact: true,
-        })
-      : surface.getByRole("button", {
-          name: "Select site for Wind",
-          exact: true,
-        });
+    const build = await openLockedBuild(page);
+    const windChoice = build.getByRole("button", {
+      name: desktop ? "Choose sites for Wind" : "Select site for Wind",
+      exact: true,
+    });
     await expect(windChoice).toBeEnabled();
     await expect(
       page.getByRole("tab", { name: "Interties", exact: true }),
     ).toHaveCount(0);
-    await closeTileSurface(surface);
+    await closeTileSurface(desktop ? surface : build);
     await reviewScreenshot(network, {
       path: info.outputPath(`map-after-acquisition-${theme}.png`),
       animations: "disabled",
@@ -1260,7 +1285,7 @@ for (const theme of ["dark"] as const) {
     )!;
     const tile = availableTerritoryTiles(game, wind, "champlain")[0];
     const surface = await inspectTile(page, tile);
-    await openLockedBuild(surface);
+    const build = await openLockedBuild(page);
     const desktop = await buildRail(page).isVisible();
     if (desktop) {
       const rail = buildRail(page);
@@ -1285,16 +1310,13 @@ for (const theme of ["dark"] as const) {
         preview.getByRole("button", { name: "Choose sites", exact: true }),
       ).toHaveCount(0);
     } else {
-      const catalogue = page.getByRole("region", {
-        name: "Build",
-        exact: true,
-      });
-      const list = catalogue.getByRole("list", {
+      await expect(surface).toBeHidden();
+      const list = build.getByRole("list", {
         name: "Generator options",
         exact: true,
       });
       const windCard = list.locator('[data-build-option="Wind"]');
-      const capacity = catalogue.locator(".constructionControls");
+      const capacity = build.locator(".constructionControls");
       await expect(capacity).toBeInViewport({ ratio: 1 });
       const capacityBox = await capacity.boundingBox();
       await list.evaluate((element) => {
@@ -1304,9 +1326,9 @@ for (const theme of ["dark"] as const) {
         .poll(() => list.evaluate((element) => element.scrollTop))
         .toBeGreaterThan(100);
       expect(await capacity.boundingBox()).toEqual(capacityBox);
-      await expect(
-        catalogue.locator(".constructionCapacitySlider"),
-      ).toBeInViewport({ ratio: 1 });
+      await expect(build.locator(".constructionCapacitySlider")).toBeInViewport(
+        { ratio: 1 },
+      );
       await windCard.evaluate((element) => {
         const list = element.parentElement!;
         list.scrollTop +=
@@ -1381,11 +1403,14 @@ for (const theme of ["dark"] as const) {
     expect(currentTick((await readSavedGame(page))!)!.cash).toBe(
       currentTick(game)!.cash,
     );
+    await expect(surface).toBeVisible();
+    await expect(surface).toHaveAccessibleName(TERRAIN_LABELS[tile.terrain]);
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
     await expect(
-      network.locator('[data-map-target][aria-pressed="true"]'),
-    ).toHaveCount(0);
-    await expect(
-      desktop ? buildRail(page) : page.locator("#buildNav"),
+      surface.getByRole("heading", {
+        name: TERRAIN_LABELS[tile.terrain],
+        exact: true,
+      }),
     ).toBeFocused();
   });
 
@@ -1477,7 +1502,7 @@ for (const theme of ["dark"] as const) {
     await inspectTile(page, tile);
     await waitForTileConnection(page, tile.id);
     const commissioned = (await readSavedGame(page))!;
-    await openLockedBuild(surface);
+    await openLockedBuild(page);
     const review = await reviewTileBuild(page, "Wind");
     await expectDialogToFit(review);
     await confirmTileBuild(page, review, tile);
@@ -1550,13 +1575,13 @@ for (const theme of ["dark"] as const) {
     const tile = view!.tile;
     await openMap(page);
     const surface = await inspectTile(page, tile);
-    await openLockedBuild(surface);
+    const build = await openLockedBuild(page);
     if (await buildRail(page).isVisible()) {
       await setMapProjectCapacity(buildRail(page), true, "4");
     } else {
-      await surface.getByRole("tab", { name: "Storage", exact: true }).click();
-      await openLockedBuild(surface);
-      await surface
+      await build.getByRole("tab", { name: "Storage", exact: true }).click();
+      await openLockedBuild(page);
+      await build
         .getByRole("slider", { name: "Storage capacity" })
         .press("Home");
     }
@@ -1946,7 +1971,7 @@ for (const theme of ["dark"] as const) {
       const surface = await inspectTile(page, tile);
       await surface.getByRole("button", { name: /^Connect / }).click();
       await waitForTileConnection(page, tile.id);
-      await openLockedBuild(surface);
+      await openLockedBuild(page);
       const plant = await reviewTileBuild(page, resource.name);
       await expectDialogToFit(plant);
       await confirmTileBuild(page, plant, tile, true);

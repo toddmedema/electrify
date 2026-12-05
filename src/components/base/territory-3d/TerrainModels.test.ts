@@ -2,6 +2,7 @@ import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { PALETTE } from "./Palette";
+import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
@@ -253,7 +254,10 @@ it.each([0, 0.6, 1.01])(
   "reserves the entire central square for a %s-wide occupant",
   (footprint) => {
     for (const terrain of TERRAINS) {
-      if (!footprint && ["mountain", "forest", "plains"].includes(terrain))
+      if (
+        !footprint &&
+        ["mountain", "forest", "plains", "hills"].includes(terrain)
+      )
         continue;
       const model = getTerrainModel(terrain, { footprint });
       const halfWidth = Math.max(0.55, footprint) / 2;
@@ -291,6 +295,91 @@ it("retains recognizable forest, hill and mountain volume beside a wide building
       .length,
   ).toBeLessThan(getTerrainModel("forest").parts[1].mesh.positions.length);
 });
+
+it("connects the hill slopes across every neighbor edge and descends to open land", () => {
+  const plainNeighbor = getTerrainModel("hills");
+  for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+    const [x, , z] = tilePosition3D({ q, r });
+    const opposite = 1 << ((edge + 3) % 6);
+    const same = getTerrainModel("hills", { adjacentEdges: 1 << edge });
+    const foothill = getTerrainModel("hills", { foothillEdges: 1 << edge });
+    const hillNeighbor = getTerrainModel("hills", {
+      adjacentEdges: opposite,
+      variant: 3,
+      footprint: 0.6,
+    });
+    const mountainNeighbor = getTerrainModel("mountain", {
+      foothillEdges: opposite,
+      variant: 2,
+    });
+    for (const along of [-0.18, 0, 0.18]) {
+      const a = x / 2 - z * along;
+      const b = z / 2 + x * along;
+      const low = surfaceHeight(plainNeighbor, a, b);
+      const hill = surfaceHeight(same, a, b);
+      const mountain = surfaceHeight(foothill, a, b);
+      expect(low).toBeCloseTo(0, 6);
+      expect(hill).toBeGreaterThan(0.02);
+      expect(hill).toBeCloseTo(surfaceHeight(hillNeighbor, a - x, b - z), 6);
+      expect(mountain).toBeGreaterThan(hill);
+      expect(mountain).toBeCloseTo(
+        surfaceHeight(mountainNeighbor, a - x, b - z),
+        6,
+      );
+    }
+  }
+});
+
+it("gives the four natural hill variants different hilltops above their graded building pads", () => {
+  const variants = [0, 1, 2, 3].map((variant) =>
+    getTerrainModel("hills", { variant }),
+  );
+  expect(new Set(variants.map((model) => model.height)).size).toBe(4);
+  for (const [variant, natural] of variants.entries()) {
+    const graded = getTerrainModel("hills", { variant, footprint: 0.6 });
+    expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.1);
+    expect(surfaceHeight(graded, 0, 0)).toBe(0);
+  }
+});
+
+it.each([0.7, 0.9])(
+  "keeps the shared hill and mountain rims beside a %s-wide building pad",
+  (footprint) => {
+    for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+      const [x, , z] = tilePosition3D({ q, r });
+      const opposite = 1 << ((edge + 3) % 6);
+      for (const terrain of ["hills", "mountain"] as const) {
+        const graded = getTerrainModel("hills", {
+          footprint,
+          ...(terrain === "hills"
+            ? { adjacentEdges: 1 << edge }
+            : { foothillEdges: 1 << edge }),
+        });
+        const neighbor = getTerrainModel(terrain, {
+          ...(terrain === "hills"
+            ? { adjacentEdges: opposite }
+            : { foothillEdges: opposite }),
+        });
+        for (const along of [-0.18, 0, 0.18]) {
+          const a = x / 2 - z * along;
+          const b = z / 2 + x * along;
+          const shared = surfaceHeight(neighbor, a - x, b - z);
+          expect(shared).toBeGreaterThan(0.02);
+          expect(surfaceHeight(graded, a, b)).toBeCloseTo(shared, 6);
+        }
+        for (const [px, pz] of [
+          [0, 0],
+          [footprint / 2, 0],
+          [0, -footprint / 2],
+        ])
+          expect(surfaceHeight(graded, px, pz)).toBeCloseTo(
+            graded.supportY!,
+            6,
+          );
+      }
+    }
+  },
+);
 
 it("joins all six mountain edges at the same rise across natural and graded slopes", () => {
   const edgeProfile = (model: MapModel, edge: number, offset: Vec3) => {
@@ -569,17 +658,111 @@ it("gives neighboring lake tiles a shared basin and retains the narrower river m
   const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
   const westShore = edgeWater(west, 1)
     .map(([, y, z]) => [y, z])
-    .sort();
+    .sort((a, b) => a[1] - b[1]);
   const eastShore = edgeWater(east, 4)
     .map(([, y, z]) => [y, z])
-    .sort();
+    .sort((a, b) => a[1] - b[1]);
   expect(westShore).toEqual(eastShore);
-  expect(westShore).toHaveLength(2);
-  expect(Math.abs(westShore[0][1] - westShore[1][1])).toBeGreaterThan(
+  expect(Math.abs(westShore[0][1] - westShore.at(-1)![1])).toBeGreaterThan(
     GROUND_RADIUS * 0.8,
   );
   const [[, , a], [, , b]] = edgeWater(west, 4);
   expect(Math.abs(a - b)).toBeCloseTo(0.29, 6);
+});
+
+it("fills a shared corner where three lake tiles meet and keeps shoreline elsewhere", () => {
+  const key = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
+  for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+    const next = (edge + 1) % HEX_NEIGHBORS.length;
+    const [thirdQ, thirdR] = HEX_NEIGHBORS[next];
+    const center = { q: 0, r: 0 };
+    const neighbor = { q, r };
+    const lake = new Set([center, neighbor, { q: thirdQ, r: thirdR }].map(key));
+    const modelAt = (cell: typeof center) =>
+      getTerrainModel("lake", {
+        adjacentEdges: HEX_NEIGHBORS.reduce(
+          (mask, [dq, dr], side) =>
+            lake.has(key({ q: cell.q + dq, r: cell.r + dr }))
+              ? mask | (1 << side)
+              : mask,
+          0,
+        ),
+      });
+    const across = (edge + 3) % HEX_NEIGHBORS.length;
+    const offset = tilePosition3D(neighbor);
+    const worldPoints = (points: Vec3[], origin: Vec3) =>
+      points
+        .map((point) =>
+          point
+            .map((value, axis) => Math.round((value + origin[axis]) * 1e6))
+            .join(","),
+        )
+        .sort();
+    const shore = edgeWater(modelAt(center), edge);
+    const positions = worldPoints(shore, [0, 0, 0]);
+    expect(positions).toEqual(
+      worldPoints(edgeWater(modelAt(neighbor), across), offset),
+    );
+    expect(positions).toContain(worldPoints([CORNERS[next]], [0, 0, 0])[0]);
+    expect(positions).not.toContain(worldPoints([CORNERS[edge]], [0, 0, 0])[0]);
+  }
+  const interior = getTerrainModel("lake", { adjacentEdges: 63 });
+  const openWater = waterTriangles(interior);
+  expect(
+    Math.max(...interior.parts[0].mesh.positions.filter((_, i) => i % 3 === 1)),
+  ).toBeLessThan(WATERSHED_LEVEL_OFFSETS[0]);
+  expect(
+    openWater.reduce((sum, triangle) => sum + projectedArea(triangle), 0),
+  ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+});
+
+it("continues the lake shallows and their colors through a shared boundary", () => {
+  const west = getTerrainModel("lake", { adjacentEdges: 1 << 1, variant: 1 });
+  const east = getTerrainModel("lake", { adjacentEdges: 1 << 4, variant: 2 });
+  const waterEdge = (model: MapModel, x: number) => {
+    const { positions, colors } = model.parts.find(isWater)!.mesh;
+    const samples = new Map<number, number[]>();
+    for (let i = 0; i < positions.length; i += 3) {
+      if (Math.abs(positions[i] - x) < EPSILON)
+        samples.set(positions[i + 2], Array.from(colors.slice(i, i + 3)));
+    }
+    return [...samples.entries()].sort(([a], [b]) => a - b);
+  };
+  const shore = waterEdge(west, 0.5);
+  expect(shore).toEqual(waterEdge(east, -0.5));
+  expect(shore.length).toBeGreaterThan(2);
+  const shoreAndOffshore = shore.slice(0, 2).map(([, color]) => color);
+  expect(shoreAndOffshore[0]).not.toEqual(shoreAndOffshore[1]);
+});
+
+it("rounds connected lake banks without gaps or overlapping the surrounding dry ground", () => {
+  for (const adjacentEdges of [1, 3, 10, 15, 31, 63]) {
+    for (let variant = 0; variant < 4; variant++) {
+      const model = getTerrainModel("lake", { adjacentEdges, variant });
+      const dryLand = triangles(model.parts[0].mesh).filter((face) =>
+        face.every(([, y]) => y === 0),
+      );
+      const water = waterTriangles(model);
+      expect(
+        [...dryLand, ...water].reduce(
+          (area, face) => area + projectedArea(face),
+          0,
+        ),
+      ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+      // A single lake join leaves one curved bank circling the rest of the tile.
+      if (adjacentEdges !== 1) continue;
+      const lakeVertices = new Set(
+        water.flat().map((point) => point.join(",")),
+      );
+      const bankVertices = new Set(
+        dryLand
+          .flat()
+          .filter((p) => lakeVertices.has(p.join(",")))
+          .map((p) => p.join(",")),
+      );
+      expect(bankVertices.size).toBeGreaterThan(20);
+    }
+  }
 });
 
 it("gives isolated lakes distinct shore shapes for each art variant", () => {
@@ -681,7 +864,7 @@ it("canonicalizes repeated options into a bounded cache without leaking tile var
         const ports = [0, 1, 2, 3, 4, 5].filter((edge) => mask & (1 << edge));
         models.add(getTerrainModel(terrain, { footprint, ports }));
       }
-  expect(models.size).toBe(534);
+  expect(models.size).toBe(535);
   expect(
     getTerrainModel("mountain", { adjacentEdges: 65, footprint: 0.27 }),
   ).toBe(getTerrainModel("mountain", { adjacentEdges: 1, footprint: 0.67 }));

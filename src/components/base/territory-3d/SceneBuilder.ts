@@ -25,7 +25,7 @@ import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
-import { coastEdges, oceanShoreMask } from "./Shoreline";
+import { coastEdges, lakeCornerFog, oceanShoreMask } from "./Shoreline";
 import {
   coastStyle,
   coastTop,
@@ -317,6 +317,10 @@ export class SceneBuilder {
     const byId = new Map<string, TerritoryTileView>(
       views.map((view) => [territoryMapTileKey(view.tile), view]),
     );
+    const lakeVisibility = new Map<string, number>();
+    for (const { tile, visibilityDistance } of views)
+      if (tile.terrain === "lake")
+        lakeVisibility.set(`${tile.q},${tile.r}`, visibilityDistance);
     const instances: MapInstance[] = [];
     for (const view of views) {
       const { tile } = view,
@@ -356,6 +360,14 @@ export class SceneBuilder {
           tile.terrain === "river" || tile.terrain === "lake"
             ? waterPorts(tile, this.terrainAt, view.offMapRiverEdge)
             : undefined;
+        const neighborEdges = (terrain: TerrainType) =>
+          HEX_NEIGHBORS.reduce(
+            (edges, [dq, dr], edge) =>
+              this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`) === terrain
+                ? edges | (1 << edge)
+                : edges,
+            0,
+          );
         const terrain = this.factories.terrain(tile.terrain, {
           footprint: model?.footprint ?? 0,
           weather,
@@ -363,27 +375,24 @@ export class SceneBuilder {
           variant:
             tile.terrain === "plains"
               ? farmLayout(tile.q, tile.r, this.farms)
-              : tile.terrain === "mountain" ||
+              : tile.terrain === "hills" ||
+                  tile.terrain === "mountain" ||
                   tile.terrain === "forest" ||
                   tile.terrain === "river" ||
                   tile.terrain === "lake"
                 ? terrainArtHash(tile.q, tile.r) >>> 30
                 : undefined,
           ports,
-          ...(tile.terrain === "mountain" ||
-          tile.terrain === "forest" ||
-          tile.terrain === "lake"
+          ...(tile.terrain === "hills" || tile.terrain === "mountain"
             ? {
-                adjacentEdges: HEX_NEIGHBORS.reduce(
-                  (edges, [dq, dr], edge) =>
-                    this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`) ===
-                    tile.terrain
-                      ? edges | (1 << edge)
-                      : edges,
-                  0,
+                adjacentEdges: neighborEdges(tile.terrain),
+                foothillEdges: neighborEdges(
+                  tile.terrain === "hills" ? "mountain" : "hills",
                 ),
               }
-            : {}),
+            : tile.terrain === "forest" || tile.terrain === "lake"
+              ? { adjacentEdges: neighborEdges(tile.terrain) }
+              : {}),
         });
         // A river mouth keeps its open channel to the sea, and a lake keeps its
         // own shore ring. Mouths and the map's edge read as open water.
@@ -468,8 +477,17 @@ export class SceneBuilder {
         };
         this.cells.set(tileKey, cell);
       }
-      if (cell.terrain.frost !== frost)
-        cell.terrain = { ...cell.terrain, frost };
+      const lakeFog =
+        tile.terrain === "lake" && kind !== "hydro"
+          ? lakeCornerFog(
+              tile.q,
+              tile.r,
+              view.visibilityDistance,
+              lakeVisibility,
+            )
+          : undefined;
+      if (cell.terrain.frost !== frost || cell.terrain.lakeFog !== lakeFog)
+        cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
       // A hydro tile's lake follows the dam's reservoir while the plant operates.

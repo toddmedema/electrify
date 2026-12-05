@@ -50,7 +50,7 @@ async function start(host: Page, guest: Page) {
       .getByRole("button", { name: "slow speed", exact: true })
       .click({ timeout: 20_000 });
   }
-  await settleSharedClock([host, guest], 20_000);
+  await settleSharedClock([host, guest], "SLOW", 20_000);
   for (const player of [host, guest])
     await expect(clock(player)).toHaveAttribute("data-active-speed", "SLOW");
 }

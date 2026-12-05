@@ -866,7 +866,7 @@ test("TV couch intertie construction requires approval from both company owners"
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
   });
-  await startCouch(page, couch);
+  await startCouch(page, couch, { seed: 1 });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   const readP1 = () => readCouchRoomView(p1).then((view) => view!.game!);
@@ -1681,6 +1681,39 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   await expect(gameMenu).toHaveCount(0);
   for (const seat of [p1, p2])
     await expect(clock(seat)).toHaveAttribute("data-active-speed", "NORMAL");
+});
+
+test("TV couch Settings pause both companies and preserve their live views", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(
+    !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
+    "Full two-company presentation at the 1080p couch preset in both palettes",
+  );
+  const couch = await createCouchFixture(context, page, { embedded: true });
+  await startCouch(page, couch);
+  const p1 = couch.seats.get("local-p1")!.page;
+  const p2 = couch.seats.get("local-p2")!.page;
+  await runNormally(p1, p2);
+  for (const seat of [p1, p2]) {
+    await seat.getByRole("button", { name: "Fleet", exact: true }).click();
+    await expect(
+      seat.locator(".facilitySupplyChart .accessibleChart"),
+    ).toBeVisible();
+  }
+  await p2.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(p2.locator(".insights:visible .uplot").first()).toBeVisible();
+  await p2.locator(".insights:visible .uplot").first().scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  for (const seat of [p1, p2]) {
+    await seat.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
+    await expect(seat.getByRole("tooltip")).toHaveCount(0);
+  }
+  const gameMenu = page.getByRole("dialog", { name: "Game menu", exact: true });
   await couch.input({ "202": ["menu"] });
   await gameMenu.getByRole("button", { name: "Settings", exact: true }).click();
   const globalSettings = page.getByRole("dialog", {

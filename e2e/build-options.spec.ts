@@ -925,9 +925,7 @@ for (const theme of ["light", "dark"] as const) {
       const project = await selectOwnedProjectSite(page);
       const output = project.locator(".projectOutput");
       await expect(output).toContainText(
-        kind === "Generator"
-          ? /inflow potential/
-          : /Stores .*requires charging/,
+        kind === "Generator" ? /inflow potential/ : /Stores .*h at full power/,
       );
       const details = project.locator(".projectCandidateScroll .projectFacts");
       await expect(project.locator(".projectQuoteTiming")).toContainText(

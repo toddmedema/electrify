@@ -27,10 +27,13 @@ import {
 import AppIcon from "../base/AppIcon";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
-import { ChevronLeftGlyph, ChevronRightGlyph } from "../base/Glyphs";
+import {
+  ChevronLeftGlyph,
+  ChevronRightGlyph,
+  OverflowMenuGlyph,
+} from "../base/Glyphs";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
 import { CornersOutIcon } from "@phosphor-icons/react/dist/csr/CornersOut";
 import { CornersInIcon } from "@phosphor-icons/react/dist/csr/CornersIn";
 import { FloppyDiskIcon } from "@phosphor-icons/react/dist/csr/FloppyDisk";
@@ -2466,11 +2469,7 @@ export default class Insights extends React.Component<Props, State> {
                         this.setState({ presetMenuAnchor: event.currentTarget })
                       }
                     >
-                      <AppIcon
-                        glyph={DotsThreeVerticalIcon}
-                        weight="fill"
-                        fontSize="small"
-                      />
+                      <OverflowMenuGlyph fontSize="small" />
                     </IconButton>
                   </Tooltip>
                 </div>
