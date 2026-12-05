@@ -316,7 +316,7 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Choose a Natural Gas Peaker in the build rail, select a site, then choose Cash or Loan." />
+            <TutorialPrompt text="Choose a Natural Gas Peaker in the left bar, select a site, then choose Cash or Loan." />
           ),
         },
         advanceOn: (s) =>
@@ -398,7 +398,7 @@ export const SCENARIOS: ScenarioType[] = [
         desktop: {
           target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
           content: (
-            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose Battery in the build rail, then pick a connected site." />
+            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose Battery in the left bar, then pick a connected site." />
           ),
         },
         advanceOn: (s) =>

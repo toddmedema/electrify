@@ -134,7 +134,15 @@ export default function OperationsPriorities({
                 className={`status-${goal.status}${goal.status === "failed" ? " importance-CRITICAL" : ""}`}
                 icon={<ConceptIcon concept="goal" fontSize="small" />}
                 heading={`${goal.label}${goal.required === false ? " · Optional" : ""}`}
-                meta={GOAL_STATUS[goal.status]}
+                // The always-on system goals never complete, so their "In progress"
+                // and "Not yet verified" states add nothing; only a failure is news.
+                meta={
+                  goal.id === "cash" || goal.id === "survival"
+                    ? goal.status === "failed"
+                      ? GOAL_STATUS[goal.status]
+                      : undefined
+                    : GOAL_STATUS[goal.status]
+                }
                 onActivate={() => onEvidence(goalEvidence(id))}
                 tooltip={`${goal.target}. ${goal.timing}`}
               >

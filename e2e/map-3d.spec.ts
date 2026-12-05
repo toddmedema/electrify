@@ -1307,7 +1307,7 @@ test("explains when WebGL2 cannot start and keeps the tile controls usable", asy
     "The 3D map is unavailable. WebGL2 is required.",
   );
   const capital = map.getByRole("button", {
-    name: "Inspect You territory · Burlington",
+    name: "Inspect territory · Burlington",
   });
   await expect(map.getByRole("button", { name: "Reload page" })).toHaveCount(0);
   const tile = map.locator('[data-map-target="champlain:site-13"]');
