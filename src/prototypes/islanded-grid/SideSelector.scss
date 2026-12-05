@@ -1,0 +1,209 @@
+.island-side-selector {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+
+  .selector-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .selector-views {
+    display: inline-grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    background: var(--island-surface);
+    border: 1px solid var(--island-border);
+    border-radius: 10px;
+
+    button {
+      border-color: transparent;
+      background: transparent;
+      white-space: nowrap;
+    }
+
+    button[aria-pressed="true"] {
+      color: var(--island-text);
+      border-color: color-mix(
+        in srgb,
+        var(--interactive-blue) 48%,
+        transparent
+      );
+      background: color-mix(
+        in srgb,
+        var(--interactive-blue) 15%,
+        var(--island-surface)
+      );
+    }
+  }
+
+  .selector-context {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin: 0;
+    color: var(--island-muted);
+    font-size: 0.875rem;
+
+    span {
+      color: var(--island-text);
+    }
+  }
+
+  .selector-context[data-shortage="true"] strong,
+  .selector-dispatch-heading [data-shortage="true"],
+  .selector-summary [data-shortage="true"] span {
+    color: var(--island-outage);
+  }
+
+  .selector-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+    align-items: start;
+    gap: 12px;
+  }
+
+  .selector-map {
+    height: clamp(420px, calc(100dvh - 200px), 680px);
+    min-width: 0;
+  }
+
+  .selector-tools {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .selector-dispatch-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+
+    span {
+      color: var(--island-muted);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+  }
+
+  .selector-dispatch h2,
+  .selector-crossings h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .selector-dispatch dl {
+    display: grid;
+    gap: 12px;
+    margin: 16px 0 0;
+  }
+
+  .selector-chart-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    font-size: 0.875rem;
+
+    dd {
+      margin: 0;
+      color: var(--island-text);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+  }
+
+  .selector-chart-track {
+    grid-column: 1 / -1;
+    height: 6px;
+    background: color-mix(in srgb, var(--island-muted) 18%, transparent);
+    border-radius: 3px;
+
+    span {
+      display: block;
+      height: 100%;
+      background: var(--island-muted);
+      border-radius: inherit;
+    }
+  }
+
+  .selector-chart-row:first-child .selector-chart-track span {
+    background: color-mix(in srgb, var(--island-text) 80%, var(--island-muted));
+  }
+
+  .selector-crossings {
+    display: grid;
+    gap: 8px;
+
+    h2 {
+      margin-bottom: 4px;
+    }
+  }
+
+  .selector-crossing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+
+    span:nth-child(2) {
+      color: var(--island-muted);
+      font-size: 0.8125rem;
+    }
+
+    &[data-route-status="down"] span:nth-child(2) {
+      color: var(--island-outage);
+    }
+  }
+
+  .selector-summary {
+    display: grid;
+    gap: 12px;
+    font-size: 0.875rem;
+
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 8px;
+    }
+
+    span {
+      color: var(--island-muted);
+    }
+  }
+
+  @media (max-width: 840px) {
+    .selector-workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .selector-map {
+      height: clamp(280px, 42dvh, 420px);
+    }
+
+    [data-inspecting-crossing="true"] .selector-tools {
+      grid-row: 1;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .selector-controls {
+      display: grid;
+      gap: 8px;
+    }
+
+    .selector-views button {
+      min-width: 0;
+      padding-inline: 4px;
+    }
+  }
+}
