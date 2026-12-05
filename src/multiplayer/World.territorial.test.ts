@@ -118,6 +118,7 @@ test("loads the published territorial board and routes rivers only for new match
       "river",
     );
     const published = save(v2);
+    published.gameSchema = 32;
     published.rules =
       "coop-2-b7d45265d297f8febbae5da0c7dc7c76581fb81683cc487aadbafa5e92b67f2d";
     expect(hydrateWorld(published).grids[3].multiplayer?.territorial).toEqual(
