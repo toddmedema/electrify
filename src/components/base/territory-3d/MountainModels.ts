@@ -1,3 +1,4 @@
+import { FOOTHILL_SADDLE_ELEVATION } from "./HillModels";
 import type { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import { GROUND_RADIUS } from "./Projection";
@@ -33,14 +34,19 @@ export function mountainProfile(footprint: number) {
   return footprint <= MOUNTAIN_PROFILES[2].pad ? 2 : 3;
 }
 
-function perimeter(adjacentEdges: number) {
+function perimeter(adjacentEdges: number, foothillEdges: number) {
   return CORNERS.flatMap((corner, edge): Vec3[] => {
     const next = CORNERS[(edge + 1) % CORNERS.length];
+    const mask = 1 << edge;
     return [
       corner,
       [
         (corner[0] + next[0]) / 2,
-        adjacentEdges & (1 << edge) ? SADDLE_ELEVATION : 0,
+        adjacentEdges & mask
+          ? SADDLE_ELEVATION
+          : foothillEdges & mask
+            ? FOOTHILL_SADDLE_ELEVATION
+            : 0,
         (corner[2] + next[2]) / 2,
       ],
     ];
@@ -132,9 +138,10 @@ export function buildMountainRelief(
   profile: number,
   adjacentEdges: number,
   variant: number,
+  foothillEdges: number,
 ): number {
   const { pad, elevation } = MOUNTAIN_PROFILES[profile];
-  const rim = perimeter(adjacentEdges);
+  const rim = perimeter(adjacentEdges, foothillEdges);
   if (pad) {
     const shoulders = rim.map(([x, y, z], i): Vec3 => {
       const rib = STRATA[(i + adjacentEdges) % STRATA.length];
@@ -148,7 +155,7 @@ export function buildMountainRelief(
     return elevation;
   }
 
-  const turn = ridgeTurn(adjacentEdges, variant);
+  const turn = ridgeTurn(adjacentEdges || foothillEdges, variant);
   const angle = (turn * Math.PI) / 3;
   const crest = CRESTS[variant].map(([x, y, z]): Vec3 => [
     x * Math.cos(angle) - z * Math.sin(angle),

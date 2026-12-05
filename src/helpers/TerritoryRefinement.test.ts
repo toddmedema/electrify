@@ -33,7 +33,7 @@ function ready() {
 
 it("quotes only neutral cells touching physical owned land, while sight extends three rings", () => {
   const game = ready();
-  const distant = getTerritoryTile("frontier:-7:-3")!;
+  const distant = getTerritoryTile("frontier:-7:-2")!;
   expect(territoryVisibilityDistance(game, distant)).toBe(3);
   expect(tilePurchaseQuote(game, distant.id)).toBeUndefined();
   expect(tilePurchaseQuotes(game).has(distant.id)).toBe(false);
@@ -52,7 +52,14 @@ it("quotes only neutral cells touching physical owned land, while sight extends 
       acquireTile({ tileId: adjacent.tileId, quoteKey: adjacent.quoteKey }),
     ),
   );
-  expect(tilePurchaseQuote(expanded, "frontier:-6:-3")).toBeDefined();
+  expect(tilePurchaseQuote(expanded, distant.id)).toBeUndefined();
+  const next = tilePurchaseQuote(expanded, "frontier:-6:-3")!;
+  expect(next).toBeDefined();
+  const reached = reducer(
+    expanded,
+    acquireTile({ tileId: next.tileId, quoteKey: next.quoteKey }),
+  );
+  expect(tilePurchaseQuote(reached, distant.id)).toBeDefined();
 });
 
 it("does not turn a PPA visibility anchor into physical purchase adjacency", () => {

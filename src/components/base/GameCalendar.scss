@@ -1,19 +1,8 @@
 .gameYearProgressBar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 max(8px, env(safe-area-inset-right)) 4px
-    max(8px, env(safe-area-inset-left));
-  color: var(--font-color-faded);
-  font-size: var(--font-size-caption-sm);
-  line-height: 1.2;
+  height: 3px;
+  background: var(--border-subtle);
+  box-shadow: 0 0 4px var(--tutorial-glow);
   pointer-events: none;
-
-  .yearProgressTrack {
-    flex: 1;
-    height: 2px;
-    background: var(--border-subtle);
-  }
 
   .yearProgressFill {
     position: relative;

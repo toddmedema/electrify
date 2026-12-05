@@ -62,6 +62,7 @@ import { pendingTileConnections } from "../helpers/TerritoryConnections";
 import { MINUTES_PER_MONTH, summarizeHistory } from "../helpers/DateTime";
 import {
   retainedWildfireFirebreaks,
+  retainedWildfireTerrain,
   validTerritoryWeather,
 } from "../helpers/TerritoryWildfire";
 import { publicRateCap } from "../helpers/Customers";
@@ -853,10 +854,10 @@ export function stepWorld(world: World): void {
   );
   const sharedImportRounds: SharedImportClearing[] | undefined =
     world.grids.some((grid) => grid.utilityExpansion) ? [] : undefined;
-  // Frozen legacy footprints are physical firebreaks for every seat. Only the monthly check uses them.
-  const firebreaks =
+  // The monthly fire draw uses the same physical terrain for every seat.
+  const wildfireTerrain =
     sharedImportRounds && (minute + TICK_MINUTES) % MINUTES_PER_MONTH === 0
-      ? retainedWildfireFirebreaks(world.grids)
+      ? retainedWildfireTerrain(world.grids)
       : undefined;
   const tradingPlan = (plan: PeerPlan, i: number) => {
     plan = { ...plan };
@@ -889,7 +890,7 @@ export function stepWorld(world: World): void {
       undefined,
       undefined,
       sharedImportRounds,
-      firebreaks,
+      wildfireTerrain,
     );
     const planned = phase.next();
     if (

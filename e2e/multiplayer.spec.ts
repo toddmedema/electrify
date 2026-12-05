@@ -18,7 +18,11 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
-import { settleSharedClock, sharedClock as clock } from "./shared-clock";
+import {
+  observeRunningClocks,
+  settleSharedClock,
+  sharedClock as clock,
+} from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -427,12 +431,22 @@ async function leaveMatch(page: Page) {
 }
 
 /** Saves are reached from the custom setup of a lobby that this player hosts. */
-async function openCampaignSaves(page: Page) {
+async function openCampaignSaves(page: Page, resizeToPhone = false) {
   await entry(page).click();
   await lobby(page).getByRole("button", { name: "Host a game" }).click();
-  await page
-    .getByRole("button", { name: "Load multiplayer save", exact: true })
-    .click();
+  const saves = page.getByRole("button", {
+    name: "Load multiplayer save",
+    exact: true,
+  });
+  if (resizeToPhone) {
+    await saves.focus();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await expect(saves).toHaveText("");
+    await expect(saves).toBeFocused();
+    await page.keyboard.press("Enter");
+  } else {
+    await saves.click();
+  }
   return page.getByRole("dialog", { name: "Multiplayer saves", exact: true });
 }
 
@@ -513,11 +527,14 @@ test(
     await expect(
       guest.getByRole("option", { name: "Random", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await reviewScreenshot(guest, {
-      path: test.info().outputPath("company-logo-taken.png"),
-      animations: "disabled",
-      scale: "css",
-    });
+    await reviewScreenshot(
+      guest.getByRole("listbox", { name: "Company logo" }),
+      {
+        path: test.info().outputPath("company-logo-taken.png"),
+        animations: "disabled",
+        scale: "css",
+      },
+    );
     await guest.getByRole("option", { name: "Pylon", exact: true }).click();
     await expect(picker(guest)).toHaveAccessibleName("Company logo: Pylon");
     await picker(host).click();
@@ -648,12 +665,12 @@ for (const count of [2, 4]) {
         await trigger.click();
         const build = buyer.getByRole("region", { name: "Build", exact: true });
         await expect(build).toBeVisible();
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await build
           .getByRole("button", { name: "Close Build", exact: true })
           .click();
         await expect(build).toHaveCount(0);
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await expect(trigger).toBeFocused();
       } else if (count === 2) {
         const dockBuild = buyer
@@ -745,9 +762,7 @@ for (const count of [2, 4]) {
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
       );
-      await settleSharedClock(campaign.players);
-      for (const page of campaign.players)
-        await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
+      await settleSharedClock(campaign.players, "SLOW", 20000);
       await selectSpeed(host, "pause");
       await selectSpeed(buyer, "normal speed");
       for (const page of campaign.players)
@@ -756,10 +771,10 @@ for (const count of [2, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
-      await settleSharedClock(campaign.players);
-      await expect(clock(buyer)).toHaveAttribute(
-        "data-active-speed",
+      await settleSharedClock(
+        campaign.players,
         count === 2 ? "NORMAL" : "SLOW",
+        20000,
       );
       await leaveMatch(buyer);
       await leaveMatch(host);
@@ -858,6 +873,27 @@ test(
             .connectionRequestedBy,
       )
       .toBeTruthy();
+    const guestTrade = guest.getByRole("button", {
+      name: "Trade",
+      exact: true,
+    });
+    await expect(guestTrade).toHaveAccessibleDescription(
+      "A connection to review",
+    );
+    const dot = guestTrade.locator(".MuiBadge-dot");
+    await expect(dot).not.toHaveClass(/MuiBadge-invisible/);
+    await expect
+      .poll(() =>
+        dot.evaluate(
+          (node) =>
+            getComputedStyle(node).backgroundColor !==
+            getComputedStyle(node.closest("button")!).backgroundColor,
+        ),
+      )
+      .toBe(true);
+    await expect(
+      host.getByRole("button", { name: "Trade", exact: true }),
+    ).not.toHaveAccessibleDescription("A connection to review");
     expect((await hostGame()).transmission!.lines).toEqual([]);
     await guest
       .getByRole("button", {
@@ -868,6 +904,10 @@ test(
     await guest
       .getByRole("button", { name: "Accept connection", exact: true })
       .click();
+    await expect(guestTrade).not.toHaveAccessibleDescription(
+      "A connection to review",
+    );
+    await expect(dot).toHaveClass(/MuiBadge-invisible/);
     for (const page of [host, guest]) {
       await expect
         .poll(
@@ -932,8 +972,7 @@ test("V2 saves are named for their players and Delete removes one at once", asyn
   await leaveMatch(guest);
   await leaveMatch(host);
   const confirmed = await campaign.fixture.checkpoint();
-  await guest.setViewportSize({ width: 360, height: 640 });
-  const library = await openCampaignSaves(guest);
+  const library = await openCampaignSaves(guest, true);
   // Every multiplayer save is the same scenario, so a save is named for who played it.
   // (The dialog's own title is also a level-2 heading, so match the save's name.)
   await expect(
@@ -1459,7 +1498,6 @@ test(
       act: () => Promise<void>,
     ) => {
       await test.step(`${company} selects ${label} with ${input}`, async () => {
-        await settleSharedClock(pages);
         const started = performance.now();
         await act();
         // Time host acceptance separately from the guest's replay of the
@@ -1482,7 +1520,12 @@ test(
           hostMs: accepted - started,
           guestReplayMs: performance.now() - accepted,
         });
-        await settleSharedClock(pages);
+        // A player who deliberately paused cannot acknowledge readiness until
+        // their next running selection. Verify the pause before that selection.
+        if (activeSpeed !== "PAUSED") {
+          await settleSharedClock(pages, activeSpeed);
+          return;
+        }
         await Promise.all(
           pages.map((peer) =>
             expect(clock(peer)).toHaveAttribute(
@@ -1502,28 +1545,39 @@ test(
         await expect.poll(frames).toBeGreaterThan(10);
       });
       await test.step("Reach month 12 under video load", async () => {
-        // Exercise input under CPU contention after the video call is established.
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
         for (const page of pages) await selectSpeed(page, "slow speed");
-        for (const page of pages)
-          await clock(page)
-            .getByRole("button", { name: "fast speed", exact: true })
-            .click();
-        await expect(clock(host)).toHaveAttribute("data-active-speed", "FAST");
+        for (const page of pages) await selectSpeed(page, "fast speed");
+        const observeClocks = observeRunningClocks(pages);
+        await expect
+          .poll(async () => (await observeClocks())[0], { timeout: 20000 })
+          .toBe("FAST");
         await expect
           .poll(
-            () =>
-              pages[1].evaluate(
-                () =>
-                  (window as MultiplayerWindow).observedRoomView?.game?.date
-                    .monthsElapsed,
-              ),
+            async () => {
+              const [speeds, month] = await Promise.all([
+                observeClocks(),
+                guest.evaluate(
+                  () =>
+                    (window as MultiplayerWindow).observedRoomView?.game?.date
+                      .monthsElapsed,
+                ),
+              ]);
+              return {
+                speeds,
+                month,
+                reachedMonth12: month !== undefined && month >= 12,
+              };
+            },
             {
               timeout: 60000,
+              message:
+                "the guest reaches month 12 with both clocks running at FAST under video load",
             },
           )
-          .toBeGreaterThanOrEqual(12);
+          .toMatchObject({ speeds: ["FAST", "FAST"], reachedMonth12: true });
       });
+      // The speed interactions run under both video encoding and CPU contention.
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
         if (mobile) {
@@ -1587,16 +1641,24 @@ for (const width of [1280, 360]) {
   test(`online co-op opens custom setup without a catalog at ${width}px`, async ({
     newIsolatedContext,
   }) => {
-    const names = ["W".repeat(18), "M".repeat(18)];
+    const names = ["W".repeat(20), "M".repeat(20)];
     const campaign = new V2Campaign(
       newIsolatedContext,
       [[cooperativeMod(width === 1280)], []],
       names,
     );
-    const [host, guest] = await campaign.addPlayers([width, width]);
+    const [host, guest] = await campaign.addPlayers([width, width], {
+      beforeLoad: async (page) => {
+        await page.addInitScript(() =>
+          localStorage.setItem("interfaceScale", "1.25"),
+        );
+      },
+    });
     const invite = await campaign.create(host);
     await campaign.requestJoin(guest, invite);
     await campaign.waitForGuest(host, guest);
+    await host.getByRole("combobox", { name: "Company logo: Random" }).click();
+    await host.getByRole("option", { name: "Sunburst", exact: true }).click();
 
     for (const page of campaign.players) {
       const setup = page.getByRole("heading", { name: "Custom setup" });
@@ -1606,8 +1668,19 @@ for (const width of [1280, 360]) {
       const roster = page.getByRole("list", { name: "Players", exact: true });
       await expect(roster).toContainText(names[0]);
       await expect(roster).toContainText(names[1]);
+      const hostChip = roster
+        .getByRole("listitem")
+        .filter({ hasText: names[0] });
+      await expect(
+        hostChip.locator('[data-utility-logo="sunburst"]'),
+      ).toBeVisible();
       expect(
         await roster.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await roster.evaluate(
+          (node) => node.getBoundingClientRect().right - window.innerWidth,
+        ),
       ).toBeLessThanOrEqual(1);
     }
     await campaign.start();

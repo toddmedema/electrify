@@ -301,13 +301,15 @@ export class MultiplayerSession {
       }
       if (this.pending && Date.now() - this.lastSend > COMMAND_RESEND_MS)
         this.transmit();
-      // The unchanged selection is resent now and then, so a guest that missed one catches up.
+      // A guest can miss the initial selection or logo claims as its connection opens.
       if (
         this.isHost() &&
         this.state.browse &&
         Date.now() - this.lastBrowseSend > BROWSE_RESEND_MS
-      )
+      ) {
         this.sendBrowse();
+        this.sendUtilityLogoClaims(this.state.lobby.connected);
+      }
       if (
         this.isHost() &&
         this.state.pendingCampaign &&
