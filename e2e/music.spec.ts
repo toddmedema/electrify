@@ -308,6 +308,6 @@ test("first tutorial keeps its sources through the real native song boundary", a
   for (const stem of playback.active)
     expect(stem.position).toBeGreaterThan(durations[0] + 0.3);
   await tutorialCoal(page).click();
-  await expect(action).toHaveText("Read Current output");
+  await expect(action).toHaveText("Read the plant’s output");
   await expectContinuousMusic(page, playback);
 });
