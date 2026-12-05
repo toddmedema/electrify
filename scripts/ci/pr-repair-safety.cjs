@@ -20,9 +20,10 @@ function git(args, options = {}) {
 }
 
 function deliver(branch, expectedHead, dryRun, env = process.env) {
-  const auth = env.GITHUB_GIT_AUTHORIZATION;
+  const basic = env.GITHUB_GIT_BASIC;
+  const auth = basic ? `Basic ${basic}` : env.GITHUB_GIT_AUTHORIZATION;
   if (!auth || /[\r\n]/.test(auth))
-    throw new Error("Configure the GITHUB_GIT_AUTHORIZATION vault credential");
+    throw new Error("Configure the GITHUB_GIT_BASIC vault credential");
   if (
     !branch ||
     branch === "master" ||
@@ -52,6 +53,7 @@ function deliver(branch, expectedHead, dryRun, env = process.env) {
     cleanEnv[`GIT_CONFIG_KEY_${i}`] = name;
     cleanEnv[`GIT_CONFIG_VALUE_${i}`] = value;
   }
+  delete cleanEnv.GITHUB_GIT_BASIC;
   delete cleanEnv.GITHUB_GIT_AUTHORIZATION;
   delete cleanEnv.GITHUB_TOKEN;
   cleanEnv.GIT_CONFIG_COUNT = String(config.length);
