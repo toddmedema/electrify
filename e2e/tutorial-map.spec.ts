@@ -630,7 +630,11 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Open Build");
   await action(page, "Build");
   await goal(page, "Set Power to 70 MW");
-  const catalogue = await openMapProjectCatalogue(page);
+  // The lesson advances before the Build panel can finish opening.
+  const catalogue = tutorialMap(page).locator(
+    ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
+  );
+  await expect(catalogue).toBeVisible();
   const sizing = catalogue.getByRole("button", { name: /^Power:/ });
   const desktop = await sizing.isVisible();
   if (desktop) {
@@ -645,6 +649,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await size.press("ArrowRight");
   await goal(page, "Order a plant that can finish before August");
   await buildTutorialProject(page, "Oil", {
+    openCatalogue: catalogue,
     checkProjectDetails: true,
     guidedSite: "champlain:site-1",
   });

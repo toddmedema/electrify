@@ -211,6 +211,7 @@ export async function buildTutorialProject(
     storage = false,
     size,
     openMap,
+    openCatalogue,
     paymentCue,
     checkProjectDetails,
     siteCue,
@@ -219,13 +220,15 @@ export async function buildTutorialProject(
     storage?: boolean;
     size?: string;
     openMap?: Locator;
+    openCatalogue?: Locator;
     paymentCue?: "visible" | "absent";
     checkProjectDetails?: boolean;
     siteCue?: "visible" | "absent";
     guidedSite?: string;
   } = {},
 ) {
-  const catalogue = await openMapProjectCatalogue(page, openMap);
+  const catalogue =
+    openCatalogue ?? (await openMapProjectCatalogue(page, openMap));
   const desktop = await catalogue
     .and(page.locator(".desktopBuildRail"))
     .isVisible();
