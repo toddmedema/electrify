@@ -92,9 +92,11 @@ describe("NewGameDetails briefing", () => {
     const watchOut = screen.getByRole("note");
     expect(watchOut).toHaveTextContent(`Watch out${scenario.threat}`);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Goals and scoring" }),
+    const goals = screen.getByRole("button", { name: "Goals and scoring" });
+    expect(watchOut.compareDocumentPosition(goals)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    await userEvent.click(goals);
     const dialog = await screen.findByRole("dialog", { name: "Goals" });
     expect(
       within(dialog).getByRole("region", { name: "Requirements" }),

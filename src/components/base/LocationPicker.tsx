@@ -619,7 +619,8 @@ export default function LocationPicker({
             disableClearable={!!value}
             autoHighlight
             blurOnSelect
-            openOnFocus
+            // Controller focus can pass through search on the way to Start game.
+            openOnFocus={!controllerInput}
             renderInput={(params) => (
               <TextField {...params} label={searchLabel} size="small" />
             )}

@@ -63,6 +63,7 @@ const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
+const HILL_MATERIAL = 10;
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
 const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
   ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
@@ -234,6 +235,15 @@ ${
       // Snow clings more strongly to shoulders than to steep rock faces.
       base = mix(base, vec3(0.88, 0.93, 0.98),
         cap * smoothstep(0.0, 0.18, uWeather.w) * (0.52 + 0.48 * normal.y));
+    }
+    if (vMaterial.z == 3.0 || vMaterial.z == ${HILL_MATERIAL}.0) {
+      // Continuous lighting carries the relief through a rocky ridge or a grassy slope.
+      float flatBand = uLight.y < 0.25 ? 0.48 : (uLight.y < 0.7 ? 0.76 : 1.0);
+      band = max(0.38, flatBand + 0.92 * (incidence - uLight.y));
+    }
+    if (vMaterial.z == ${HILL_MATERIAL}.0) {
+      float rise = smoothstep(0.0, 0.24, vSurfacePosition.y);
+      base *= mix(vec3(1.0), vec3(1.045, 1.015, 0.975), rise);
     }
     if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
       // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
@@ -1216,7 +1226,9 @@ export class MapRenderer {
                       ? OCEAN_WATER_MATERIAL
                       : part.material === "forest-canopy"
                         ? FOREST_CANOPY_MATERIAL
-                        : 0;
+                        : part.material === "hill"
+                          ? HILL_MATERIAL
+                          : 0;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL

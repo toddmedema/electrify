@@ -1099,12 +1099,13 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await expect(
     page.getByRole("group", { name: "Map zoom controls" }).locator(":focus"),
   ).toHaveCount(1);
-  await select(
-    page,
-    page
-      .locator(".customSetupActions")
-      .getByRole("button", { name: "Start game", exact: true }),
-  );
+  await input(page, "up");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  const start = page.getByRole("button", { name: "Start game", exact: true });
+  await expect(start).toBeEnabled();
+  await input(page, "up");
+  await expect(start).toBeFocused();
   await input(page, "confirm");
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect.poll(async () => (await readSaveRecords(page)).length).toBe(1);
