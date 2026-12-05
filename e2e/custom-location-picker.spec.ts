@@ -139,8 +139,7 @@ test("world map location picker works with pointer, touch, search, and keyboard"
   ).toHaveAttribute("aria-pressed", "true");
 
   const overflow = await page
-    .getByRole("main")
-    .locator(".scrollable")
+    .locator(".base_main:not([inert]) > .screenPage > .scrollable")
     .evaluate((element) =>
       Math.max(0, element.scrollWidth - element.clientWidth),
     );
