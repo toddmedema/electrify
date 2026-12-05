@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createNextState } from "@reduxjs/toolkit";
 import {
   getRegionalGeography,
@@ -9,7 +11,7 @@ import { getBuildFacilityQuote } from "../data/Facilities";
 import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
-import type { GameType, ScenarioType } from "../Types";
+import type { GameType, LocationType, ScenarioType } from "../Types";
 import { currentTick } from "./GameSelectors";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
@@ -213,6 +215,69 @@ describe("connecting tiles in every scenario", () => {
     expect(next).toBeDefined();
     const chained = buy(bought, next!);
     expect(chained.regionalConnections).toHaveLength(2);
+  });
+
+  function regionalBoundary(radius: 18 | 19) {
+    const game = richGame(createGame({ scenarioId: 111, seed: 4 }));
+    const plant = {
+      ...game.facilities[0],
+      id: Math.max(...game.facilities.map(({ id }) => id)) + 1,
+      tileId: `frontier:${radius - 1}:0` as const,
+    };
+    const { cities } = JSON.parse(
+      readFileSync(
+        resolve(__dirname, "../../public/data/weather/index.json"),
+        "utf8",
+      ),
+    ) as { cities: Record<string, LocationType> };
+    const expanded = {
+      ...game,
+      location: cities.Riyadh,
+      facilities: [...game.facilities, plant],
+    };
+    const views = regionalMapViews(expanded);
+    expect(views.find(({ tile }) => tile.id === plant.tileId)).toMatchObject({
+      owned: true,
+      operatingFacility: { id: plant.id },
+    });
+    const tileId = `frontier:${radius}:0` as const;
+    const adjacent = views.find(({ tile }) => tile.id === tileId)!;
+    expect(adjacent).toMatchObject({ owned: false, reserved: false });
+    expect(adjacent.tile.city).toBeFalsy();
+    expect(["ocean", "lake", "river"]).not.toContain(adjacent.tile.terrain);
+    const quote = mapConnectionQuotes(expanded, views).get(tileId);
+    return { expanded, adjacent, quote, tileId };
+  }
+
+  it("offers a purchasable connection at regional radius 18", () => {
+    const { expanded, adjacent, quote, tileId } = regionalBoundary(18);
+    expect(adjacent.connectable).toBe(true);
+    expect(quote).toBeDefined();
+    expect(ownsMapTile(buy(expanded, quote!), tileId)).toBe(true);
+  });
+
+  it("keeps regional radius 19 visible and unavailable for connection", () => {
+    const { expanded, adjacent, quote, tileId } = regionalBoundary(19);
+    expect(quote).toBeUndefined();
+    expect(mapConnectionQuote(expanded, tileId)).toBeUndefined();
+    const facility = getBuildFacilityQuote(expanded, {
+      name: "Solar",
+      peakW: 5e6,
+    })!;
+    expect(facility).toBeDefined();
+    expect(
+      gameReducer(
+        expanded,
+        buildFacility({ facility, financed: true, tileId }),
+      ),
+    ).toBe(expanded);
+    expect({
+      eligible: !!adjacent.connectable,
+      reason: unavailableMapConnectionReason(expanded, adjacent),
+    }).toEqual({
+      eligible: false,
+      reason: "This tile cannot be connected.",
+    });
   });
 
   it("keeps a purchased outer-ring site when the fleet no longer needs that ring", () => {

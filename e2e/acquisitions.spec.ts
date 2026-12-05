@@ -1,9 +1,13 @@
 import { acquisitionQuote } from "../src/helpers/Expansion";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import type { Locator, Page } from "@playwright/test";
-import type { GameType } from "../src/Types";
+import type { GameType, TerritoryTileId } from "../src/Types";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
-import { TERRITORY_TILES } from "../src/data/TerritoryTiles";
+import {
+  TERRITORY_TILES,
+  VALLEY_BOARD,
+  isValleyWaterScenery,
+} from "../src/data/TerritoryTiles";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
 import { GENERATORS, getBuildFacilityQuote } from "../src/data/Facilities";
 import { TICK_MINUTES } from "../src/Constants";
@@ -16,18 +20,18 @@ import {
   formatPurchasePrice,
   formatWattHours,
 } from "../src/helpers/Format";
-import {
-  purchaseTile,
-  tilePurchaseQuote,
-  tilePurchaseQuotes,
-} from "../src/helpers/Territories";
+import { purchaseTile, tilePurchaseQuote } from "../src/helpers/Territories";
 import {
   availableTerritoryTiles,
   getTerritoryTile,
   isAdjacentToOwnedTerritoryTile,
+  ownedTerritoryTiles,
   ownsTerritoryTile,
   territoryHexDistance,
 } from "../src/helpers/TerritoryTiles";
+import { isLandTerritoryId } from "../src/data/Territories";
+import { municipalUtilityAt } from "../src/data/MunicipalUtilities";
+import { HEX_NEIGHBORS } from "../src/helpers/HexNeighbors";
 import { getTerrainModifiers } from "../src/helpers/TerrainModifiers";
 import { loadSimData } from "../src/testing/SimData";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
@@ -151,29 +155,57 @@ async function inspectTile(page: Page, tile: TerritoryTileDefinition) {
 
 /** Build the paid approach in the save so the browser can exercise the final connection. */
 function connectFrontierToSite(game: GameType, tile: TerritoryTileDefinition) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const quotes = tilePurchaseQuotes(game);
-    if (quotes.has(tile.id)) return;
-    const next = Array.from(quotes.values())
-      .filter((quote) => quote.benefit === "general")
-      .map((quote) => ({ quote, tile: getTerritoryTile(quote.tileId)! }))
-      .sort(
-        (a, b) =>
-          territoryHexDistance(a.tile, tile) -
-          territoryHexDistance(b.tile, tile),
-      )[0];
-    expect(next, `a purchasable frontier towards ${tile.id}`).toBeDefined();
-    expect(isAdjacentToOwnedTerritoryTile(game, next.tile)).toBe(true);
+  const owned = ownedTerritoryTiles(game);
+  const board = new Map(
+    VALLEY_BOARD.map((site) => [`${site.q},${site.r}`, site]),
+  );
+  // The closest plot can be a dead end. Trace a connected approach around water
+  // and the neighbors' territories before buying any of the fixture's land.
+  const visited = new Set(owned.map(({ id }) => id));
+  const queue = owned.map((site) => ({
+    site,
+    path: [] as TerritoryTileId[],
+  }));
+  let approach: TerritoryTileId[] | undefined;
+  for (const { site, path } of queue) {
+    if (territoryHexDistance(site, tile) === 1) {
+      approach = path;
+      break;
+    }
+    for (const [dq, dr] of HEX_NEIGHBORS) {
+      const next = board.get(`${site.q + dq},${site.r + dr}`);
+      if (
+        !next ||
+        visited.has(next.id) ||
+        isValleyWaterScenery(next) ||
+        next.city ||
+        municipalUtilityAt(next)?.plant ||
+        game.multiplayer?.tileOwners?.[next.id] ||
+        !isLandTerritoryId(next.territoryId) ||
+        game.multiplayer?.landOwners?.[next.territoryId]
+      )
+        continue;
+      visited.add(next.id);
+      queue.push({ site: next, path: [...path, next.id] });
+    }
+  }
+  expect(approach, `a purchasable frontier towards ${tile.id}`).toBeDefined();
+  for (const tileId of approach!) {
+    const next = getTerritoryTile(tileId, game)!;
+    const quote = tilePurchaseQuote(game, tileId);
+    expect(
+      quote,
+      `a quote for the connected approach at ${tileId}`,
+    ).toBeDefined();
+    expect(isAdjacentToOwnedTerritoryTile(game, next)).toBe(true);
     expect(
       purchaseTile(game, {
-        tileId: next.tile.id,
-        quoteKey: next.quote.quoteKey,
+        tileId,
+        quoteKey: quote!.quoteKey,
       }),
     ).toBe(true);
   }
-  throw new Error(
-    `Could not connect ${tile.id} through the owned map frontier`,
-  );
+  expect(tilePurchaseQuote(game, tile.id)).toBeDefined();
 }
 
 /** Every mounted tile is a truthful subset of the discovered map; offscreen cells are culled. */
