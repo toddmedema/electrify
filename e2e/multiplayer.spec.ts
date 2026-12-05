@@ -20,6 +20,7 @@ import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import {
   acknowledgeSharedClockRecovery,
+  observeRunningClocks,
   settleSharedClock,
   sharedClock as clock,
 } from "./shared-clock";
@@ -665,12 +666,12 @@ for (const count of [2, 4]) {
         await trigger.click();
         const build = buyer.getByRole("region", { name: "Build", exact: true });
         await expect(build).toBeVisible();
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await build
           .getByRole("button", { name: "Close Build", exact: true })
           .click();
         await expect(build).toHaveCount(0);
-        await expect(fleet).toHaveCount(0);
+        await expect(fleet).toBeVisible();
         await expect(trigger).toBeFocused();
       } else if (count === 2) {
         const dockBuild = buyer
@@ -762,9 +763,12 @@ for (const count of [2, 4]) {
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
       );
-      await settleSharedClock(campaign.players);
-      for (const page of campaign.players)
-        await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
+      await expect
+        .poll(observeRunningClocks(campaign.players), {
+          message: "all players show effective SLOW after synchronization",
+          timeout: 20000,
+        })
+        .toEqual(campaign.players.map(() => "SLOW"));
       await selectSpeed(host, "pause");
       await selectSpeed(buyer, "normal speed");
       for (const page of campaign.players)

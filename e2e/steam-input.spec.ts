@@ -1255,7 +1255,7 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "nextChart");
   await expect(chart).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(hud).toContainText("Read the year progress bar");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
