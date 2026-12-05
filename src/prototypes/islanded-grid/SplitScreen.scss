@@ -1,0 +1,230 @@
+.split-island {
+  background: var(--island-surface);
+  border: 1px solid var(--island-border);
+  border-radius: 12px;
+  color: var(--island-text);
+  overflow: hidden;
+}
+
+.split-island-crossings {
+  align-items: center;
+  border-bottom: 1px solid var(--island-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  padding: 8px 16px;
+}
+
+.split-island-routes {
+  display: flex;
+  gap: 8px;
+}
+
+.split-island .split-island-route {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px;
+
+  &[aria-pressed="true"] {
+    outline: 2px solid var(--interactive-blue);
+    outline-offset: -2px;
+  }
+}
+
+.split-island-route-status {
+  color: var(--island-muted);
+  font-size: 0.75rem;
+
+  &[data-status="down"] {
+    color: var(--island-outage);
+  }
+
+  &[data-status="available"] {
+    color: var(--island-positive);
+  }
+}
+
+.split-island-switch {
+  display: none;
+}
+
+.split-island-stage {
+  position: relative;
+}
+
+.split-island-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.split-island-pane {
+  min-width: 0;
+
+  + .split-island-pane {
+    border-inline-start: 2px solid var(--island-border);
+  }
+}
+
+.split-island-pane-header {
+  align-items: center;
+  border-bottom: 1px solid var(--island-border);
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 16px;
+}
+
+.split-island-area {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+
+  h2 {
+    font-size: 1.125rem;
+    line-height: 1.3;
+    margin: 0;
+  }
+}
+
+.split-island-service {
+  color: var(--island-muted);
+  font-size: 0.875rem;
+
+  &[data-shortage="true"] {
+    color: var(--island-outage);
+    font-weight: 600;
+  }
+}
+
+.split-island-fleet-toggle {
+  min-height: 40px;
+}
+
+.split-island-metrics {
+  display: grid;
+  gap: 8px 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+
+  dt {
+    color: var(--island-muted);
+    font-size: 0.75rem;
+  }
+
+  dd {
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    margin: 0;
+  }
+}
+
+.split-island-map {
+  height: clamp(340px, 57svh, 600px);
+  position: relative;
+}
+
+.split-island-fleet {
+  background: var(--island-surface);
+  inset: auto 12px 12px auto;
+  max-height: calc(100% - 60px);
+  overflow: auto;
+  position: absolute;
+  width: min(320px, calc(100% - 24px));
+  z-index: 3;
+}
+
+.split-island-inspector {
+  inset: 12px auto auto 50%;
+  max-width: calc(100% - 24px);
+  position: absolute;
+  transform: translateX(-50%);
+  width: 380px;
+  z-index: 5;
+}
+
+@media (max-width: 719px) {
+  .split-island-crossings {
+    align-items: stretch;
+    flex-direction: column;
+    padding-inline: 8px;
+  }
+
+  .split-island-routes,
+  .split-island-switch {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .split-island-switch {
+    border-bottom: 1px solid var(--island-border);
+    padding: 8px;
+  }
+
+  .split-island .split-island-route {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+
+  .split-island .split-island-side-toggle {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    min-height: 44px;
+    padding: 4px 8px;
+    text-align: start;
+
+    &[aria-pressed="true"] {
+      outline: 2px solid var(--interactive-blue);
+      outline-offset: -2px;
+    }
+  }
+
+  .split-island-panes {
+    display: block;
+  }
+
+  .split-island-pane {
+    &[data-mobile-active="false"] {
+      display: none;
+    }
+
+    + .split-island-pane {
+      border-inline-start: 0;
+    }
+  }
+
+  .split-island-pane-header {
+    padding: 8px 12px;
+  }
+
+  .split-island-area {
+    .split-island-service {
+      display: none;
+    }
+  }
+
+  .split-island-fleet-toggle {
+    min-height: 44px;
+  }
+
+  .split-island-map {
+    height: clamp(284px, 44svh, 440px);
+  }
+}
+
+@media (pointer: coarse) {
+  .split-island .split-island-route,
+  .split-island-fleet-toggle {
+    min-height: 44px;
+  }
+}
