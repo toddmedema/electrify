@@ -650,13 +650,15 @@ for (const count of [2, 4]) {
         ).toEqual([]);
       }
       if (count === 2) {
-        const hostHome = (await projection(host))!.game!.multiplayer!
-          .territorial!.homeTileId;
+        const hostGame = (await projection(host))!.game!;
+        const hostHome = hostGame.multiplayer!.territorial!.homeTileId;
         const guestHome = (await projection(buyer))!.game!.multiplayer!
           .territorial!.homeTileId;
+        const tiles = multiplayerTerritoryTiles(hostGame);
         const map = territorialMap(host);
         for (const home of [hostHome, guestHome]) {
-          await map.locator(`[data-map-target="${home}"]`).press("Enter");
+          const tile = tiles.find(({ id, city }) => id === home && city)!;
+          await selectTerritoryMapTile(host, tile, map);
           const city = host.getByRole("dialog").filter({
             has: host.getByRole("button", { name: "Close tile", exact: true }),
           });
