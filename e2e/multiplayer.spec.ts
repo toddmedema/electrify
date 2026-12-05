@@ -1511,6 +1511,50 @@ test(
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
       );
+    // Only sample on a failed assertion. Reading the worker view or DOM on
+    // the success path would add work to the response window being measured.
+    const clockDiagnostic = async (page: Page) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          clock(page)
+            .evaluateAll(([element]) => {
+              const target = window as MultiplayerWindow;
+              const view = target.observedRoomView;
+              return {
+                observed: view && {
+                  revision: view.revision,
+                  viewSequence: target.viewSequence,
+                  lastSequence: view.lastSequence,
+                  effectiveSpeed: view.speed,
+                  selections: view.grids.map(
+                    ({ seat, selectedSpeed, pauseReason }) => ({
+                      name: seat.name,
+                      selectedSpeed,
+                      pauseReason,
+                    }),
+                  ),
+                  readyRequired: view.readyRequired,
+                  reason: view.reason,
+                },
+                displayed: element && {
+                  effectiveSpeed: element.getAttribute("data-active-speed"),
+                  summary: element.getAttribute("title"),
+                },
+              };
+            })
+            .catch(() => ({ unavailable: "page read failed" })),
+          new Promise<{ unavailable: string }>((resolve) => {
+            timer = setTimeout(
+              () => resolve({ unavailable: "page did not respond" }),
+              750,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const changeSpeed = async (
       company: string,
       label: string,
@@ -1526,15 +1570,40 @@ test(
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        await expect(
-          clock(host),
-          "the host accepts the speed selection",
-        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
-        const accepted = performance.now();
-        await expect(
-          clock(guest),
-          "the guest replays the accepted speed selection",
-        ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        let accepted: number | undefined;
+        try {
+          await expect(
+            clock(host),
+            "the host accepts the speed selection",
+          ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+          accepted = performance.now();
+          await expect(
+            clock(guest),
+            "the guest replays the accepted speed selection",
+          ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+        } catch (error) {
+          const failedAfterMs = performance.now() - started;
+          const [hostClock, guestClock] = await Promise.all(
+            pages.map(clockDiagnostic),
+          );
+          await test
+            .info()
+            .attach("clock-view-on-failure", {
+              body: JSON.stringify({
+                company,
+                input,
+                expectedSelection: label,
+                failedAfterMs,
+                hostAcceptedAfterMs:
+                  accepted === undefined ? null : accepted - started,
+                hostClock,
+                guestClock,
+              }),
+              contentType: "application/json",
+            })
+            .catch(() => undefined);
+          throw error;
+        }
         responses.push({
           company,
           input,
