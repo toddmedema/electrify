@@ -18,7 +18,11 @@ import type { GameType } from "../src/Types";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
-import { settleSharedClock, sharedClock as clock } from "./shared-clock";
+import {
+  observeRunningClocks,
+  settleSharedClock,
+  sharedClock as clock,
+} from "./shared-clock";
 
 const companies = ["SolarSam", "WindyWren", "HydroHal", "VoltVera"];
 // Stagger parallel app boots so a slow runner does not parse and mount every player's
@@ -755,9 +759,12 @@ for (const count of [2, 4]) {
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
       );
-      await settleSharedClock(campaign.players);
-      for (const page of campaign.players)
-        await expect(clock(page)).toHaveAttribute("data-active-speed", "SLOW");
+      await expect
+        .poll(observeRunningClocks(campaign.players), {
+          message: "all players show effective SLOW after synchronization",
+          timeout: 20000,
+        })
+        .toEqual(campaign.players.map(() => "SLOW"));
       await selectSpeed(host, "pause");
       await selectSpeed(buyer, "normal speed");
       for (const page of campaign.players)
