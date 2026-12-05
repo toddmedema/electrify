@@ -166,8 +166,16 @@ it("explores two sites with the selected size and spends with one cash action af
     const table = screen.getByRole("table", {
       name: "Cash and loan comparison",
     });
-    const cells = (name: RegExp) =>
-      within(within(table).getByRole("row", { name })).getAllByRole("cell");
+    const rows = within(table).getAllByRole("row");
+    const cells = (name: RegExp) => {
+      const matchingRows = rows.filter((candidate) =>
+        name.test(candidate.textContent ?? ""),
+      );
+      expect(matchingRows).toHaveLength(1);
+      const [row] = matchingRows;
+      expect(row).toHaveAccessibleName(name);
+      return within(row).getAllByRole("cell");
+    };
     expect(cells(/^Due now/)[0]).toHaveTextContent(
       formatPurchasePrice(cashReview.required),
     );
@@ -193,8 +201,11 @@ it("explores two sites with the selected size and spends with one cash action af
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
-  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
-  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  const cashButton = screen.getByRole("button", { name: "Cash" });
+  await act(async () => {
+    cashButton.click();
+  });
+  expect(close).toHaveBeenCalledTimes(1);
   expect(
     store
       .getState()

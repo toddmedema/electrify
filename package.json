@@ -44,6 +44,7 @@
     "typescript": "^5.9.3"
   },
   "scripts": {
+    "postinstall": "node scripts/dev/patch-jest-selectors.js",
     "start": "node scripts/dev/run.js start",
     "build": "node scripts/dev/run.js build",
     "test": "node scripts/dev/run.js jest test",
