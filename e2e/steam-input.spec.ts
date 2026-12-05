@@ -574,6 +574,8 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
     );
   });
   const play = page.getByRole("button", { name: "Play", exact: true });
+  // Tutorials sits directly below Play, ahead of the friends and settings group.
+  const tutorials = page.getByRole("button", { name: /Tutorials/ });
   const friends = page.getByRole("button", {
     name: "Play with friends",
     exact: true,
@@ -584,6 +586,8 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   await friends.hover();
   await expect(friends).toBeFocused();
   await play.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(tutorials).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(friends).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -1872,10 +1876,8 @@ test("TV maximum tutorial keeps instruction and explanation on separate readable
     true,
     info.project.use.colorScheme === "dark" ? "dark" : "light",
   );
-  await page.getByRole("button", { name: "Play", exact: true }).press("Enter");
-  await page
-    .getByRole("button", { name: "Start Electricity", exact: true })
-    .press("Enter");
+  // The home Tutorials button starts the single campaign; the game chooser no longer lists lessons.
+  await page.getByRole("button", { name: /Tutorials/ }).press("Enter");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
   await input(page, "down");
