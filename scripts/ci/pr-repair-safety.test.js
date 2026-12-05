@@ -8,7 +8,7 @@ const { test } = require("node:test");
 const helper = path.join(__dirname, "pr-repair-safety.cjs");
 
 test(
-  "Git dry run and delivery pass the vault placeholder byte-for-byte without tracing or config writes",
+  "Git dry run and delivery supply the Basic scheme without modifying the vault placeholder",
   {
     skip: process.platform === "win32",
   },
@@ -34,9 +34,11 @@ test(
       { mode: 0o700 },
     );
     const placeholder = "vlt_fixture_placeholder==";
+    const legacyPlaceholder = "vlt_legacy_fixture==";
     const env = {
       PATH: `${tmp}:${process.env.PATH}`,
-      GITHUB_GIT_AUTHORIZATION: placeholder,
+      GITHUB_GIT_BASIC: placeholder,
+      GITHUB_GIT_AUTHORIZATION: legacyPlaceholder,
       GITHUB_TOKEN: "fake-cli-token",
       GIT_TRACE_CURL: "1",
       GIT_CURL_VERBOSE: "1",
@@ -62,7 +64,7 @@ test(
       const gitEnv = fs.readFileSync(envOutput, "utf8");
       assert.match(
         gitEnv,
-        /^GIT_CONFIG_VALUE_2=Authorization: vlt_fixture_placeholder==$/m,
+        /^GIT_CONFIG_VALUE_2=Authorization: Basic vlt_fixture_placeholder==$/m,
       );
       assert.match(
         gitEnv,
@@ -70,7 +72,7 @@ test(
       );
       assert.doesNotMatch(
         gitEnv,
-        /GIT_TRACE[^=]*=1|GIT_CURL_VERBOSE|GIT_TRANSFER_TRACE|GITHUB_GIT_AUTHORIZATION|fake-cli-token|obsolete/,
+        /GIT_TRACE[^=]*=1|GIT_CURL_VERBOSE|GIT_TRANSFER_TRACE|GITHUB_GIT_BASIC|GITHUB_GIT_AUTHORIZATION|vlt_legacy_fixture|fake-cli-token|obsolete/,
       );
       assert.equal(gitEnv.includes("GIT_LFS_SKIP_PUSH=1"), dryRun);
       assert.deepEqual(fs.readFileSync(argsOutput, "utf8").trim().split("\n"), [
@@ -84,6 +86,21 @@ test(
       ]);
       assert.equal(fs.existsSync(path.join(tmp, ".git")), false);
     }
+    const legacy = spawnSync(
+      process.execPath,
+      [helper, "push", "--dry-run", "fix/pr-27", head],
+      {
+        cwd: tmp,
+        env: { ...env, GITHUB_GIT_BASIC: "" },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(legacy.status, 0, legacy.stderr);
+    assert.match(
+      fs.readFileSync(envOutput, "utf8"),
+      /^GIT_CONFIG_VALUE_2=Authorization: vlt_legacy_fixture==$/m,
+    );
+
     const denied = spawnSync(
       process.execPath,
       [helper, "push", "fix/pr-27", head],
@@ -105,7 +122,7 @@ test(
         [helper, "push", branch, head],
         {
           cwd: tmp,
-          env: { ...env, GITHUB_GIT_AUTHORIZATION: auth },
+          env: { ...env, GITHUB_GIT_BASIC: auth, GITHUB_GIT_AUTHORIZATION: "" },
           encoding: "utf8",
         },
       );
@@ -155,7 +172,7 @@ test("delivery requires a fast-forward from the exact remote PR head", (t) => {
   const deliver = (expectedHead = head) =>
     spawnSync(process.execPath, [helper, "push", branch, expectedHead], {
       cwd,
-      env: { ...process.env, GITHUB_GIT_AUTHORIZATION: "test-placeholder" },
+      env: { ...process.env, GITHUB_GIT_BASIC: "test-placeholder" },
       encoding: "utf8",
     });
 

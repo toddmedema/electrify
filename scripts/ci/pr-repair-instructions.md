@@ -50,8 +50,8 @@ node /workspace/pr-repair-safety.cjs push --dry-run "$pr_branch" "$input_head"
 
 Once validation passes and the PR head is rechecked, omit `--dry-run` and keep the original
 `input_head` to deliver the candidate. The helper requires a fast-forward from that exact remote
-head. The helper passes the `GITHUB_GIT_AUTHORIZATION` vault placeholder unchanged to GitHub.
-Keep `GITHUB_TOKEN` for `gh`. If the dry run fails, stop before editing and report the preflight
+head. The helper supplies the `Basic` scheme and passes the `GITHUB_GIT_BASIC` vault placeholder
+unchanged. Keep `GITHUB_TOKEN` for `gh`. If the dry run fails, stop before editing and report the preflight
 failure. Never turn on Git HTTP tracing, print either credential or retry by weakening auth.
 
 Return one JSON object without fences with keys `status`, `commit` and `summary`. Use `repaired` for

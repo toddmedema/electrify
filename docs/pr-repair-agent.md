@@ -18,7 +18,7 @@ fails clearly if only some are set. With scoped mode configured, normal wakes ar
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | OpenAI  | Reuse the existing saved repair agent in the project that owns `OPENAI_API_KEY`. The workflow overrides instructions, tools, verbosity and delegation per session.                                                                                                                                                                                                                                   |
 | OpenAI  | Reuse or create an OpenAI-hosted **environment template** that bootstraps `/workspace/electrify` from `master`, keeps the existing GitHub access and prepares Node 26, `gh`, Git LFS, assets and `npm ci`. The session instructions provide the authenticated dry-run and delivery command. A retry supplies its bundle among the create-session files, so required bootstrap files belong in setup. |
-| OpenAI  | Keep the existing `GITHUB_TOKEN` environment credential for `gh` and the saved MCP credential. Add a separate environment credential named `GITHUB_GIT_AUTHORIZATION` to a vault attached to repair sessions.                                                                                                                                                                                        |
+| OpenAI  | Keep the existing `GITHUB_TOKEN` environment credential for `gh` and the saved MCP credential. Add a separate environment credential named `GITHUB_GIT_BASIC` to a vault attached to repair sessions.                                                                                                                                                                                                |
 | GitHub  | Set `PR_REPAIR_AGENT_ID` to the saved agent ID, `PR_REPAIR_ENVIRONMENT_TEMPLATE_ID` to the template ID, and `PR_REPAIR_VAULT_IDS` to the comma-separated vault IDs. Keep `OPENAI_API_KEY` and the `AGENT_SESSION_ID` rollback target. Set `PR_REPAIR_SCOPED_READY=true` only after completing the migration below.                                                                                   |
 
 The environment template needs Git LFS 3.2 or newer for the bundle helper's JSON pointer scan.
@@ -29,14 +29,15 @@ The environment template needs Git LFS 3.2 or newer for the bundle helper's JSON
    PR-scoped repair sessions to finish. Inspect the OpenAI project directly; a metadata-filtered
    session list alone can lag. The dispatcher can only guarantee exclusive creation for sessions
    created through its new reservation.
-2. In a trusted admin context outside the sandbox, provision `GITHUB_GIT_AUTHORIZATION` with the
-   complete header **value**: `Basic ` followed by the base64 of `x-access-token:<token>` (no
-   newline). Keep the credential secret: do not print it or put it in workflow variables. Restrict
-   that credential's vault `allowed_hosts` to `github.com`, allow `github.com` in the template's
-   network access, and attach the vault in `PR_REPAIR_VAULT_IDS`. Keep the separate raw token for
-   `gh` on `api.github.com`. Rotate both vault entries together when that token changes.
-   [OpenAI's vault documentation](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults)
-   explains why the sandbox must send placeholders unchanged.
+2. In a trusted admin context outside the sandbox, provision `GITHUB_GIT_BASIC` with the base64
+   of `x-access-token:<token>`, with no prefix or newline. The helper writes the `Basic` scheme
+   into the header and passes the placeholder unchanged for Vault substitution. Keep the
+   credential in the vault. Restrict its `allowed_hosts` to `github.com`, allow `github.com` in the
+   template's network access, and attach the vault in `PR_REPAIR_VAULT_IDS`. Keep the separate raw
+   token for `gh` on `api.github.com`. Rotate both vault entries together when that token changes.
+   The helper prefers `GITHUB_GIT_BASIC` when both credentials are attached and accepts the older
+   complete-header `GITHUB_GIT_AUTHORIZATION` value when the new entry is absent.
+   [OpenAI's Vault documentation](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults)
 3. Let the default-branch wake job use its built-in GitHub token to create and advance
    `agent-repair-state/pr-*` refs. If repo rules restrict the reserved namespace, review access
    before rollout; don't bypass protections on actual PR or default branches. No new Actions
