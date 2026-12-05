@@ -561,7 +561,7 @@ function CampaignSlots({
                   >
                     {occupant
                       ? [
-                          mine ? "" : occupant.name,
+                          mine ? "You" : occupant.name,
                           connected(occupant.id) ? "" : "Connecting…",
                         ]
                           .filter(Boolean)
