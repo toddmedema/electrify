@@ -1103,7 +1103,9 @@ test(
     });
 
     campaign.fixture.expireHost();
-    campaign.fixture.restoreAuthority(guest);
+    // Keep the background room/state requests unavailable until the explicit
+    // reconnect learns the lease expired. A poll can otherwise close the dialog first.
+    const reconnectStart = campaign.fixture.operations.length;
     await interrupted
       .getByRole("button", { name: "Reconnect", exact: true })
       .click();
@@ -1117,6 +1119,13 @@ test(
     );
     await expect(ended).toHaveAccessibleDescription(
       /Wait for the host to continue it/,
+    );
+    expect(campaign.fixture.operations.slice(reconnectStart)).toContainEqual(
+      expect.objectContaining({
+        page: guest,
+        operation: "room/reconnect",
+        status: 200,
+      }),
     );
     await expect(guest.getByRole("dialog")).toHaveCount(1);
     await expect(ended.getByRole("button")).toHaveCount(1);
@@ -1137,6 +1146,18 @@ test(
     await guest.keyboard.press("Escape");
     await expect(ended).toBeVisible();
 
+    const restoredStart = campaign.fixture.operations.length;
+    campaign.fixture.restoreAuthority(guest);
+    await expect
+      .poll(() =>
+        campaign.fixture.operations
+          .slice(restoredStart)
+          .some(
+            ({ page, operation, status }) =>
+              page === guest && operation === "room/state" && status === 200,
+          ),
+      )
+      .toBe(true);
     const renewedOutageStart = campaign.fixture.operations.length;
     campaign.fixture.loseAuthority(guest);
     await expect
