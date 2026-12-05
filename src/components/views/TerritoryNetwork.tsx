@@ -505,12 +505,13 @@ function TileNetwork(props: Props) {
     const previous = previousPanels.current;
     previousPanels.current = openPanels;
     // Closing or raising an existing dock window leaves the inspection in place.
+    // Opening a dock tool dismisses the inspection and preserves floating Build.
     if (
       !retainingProject &&
       openPanels?.some((tool) => !previous?.includes(tool))
     )
-      close();
-  }, [close, openPanels, retainingProject]);
+      closeTileWindow(false);
+  }, [closeTileWindow, openPanels, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {
