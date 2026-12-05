@@ -98,6 +98,13 @@
   padding: 0;
   background: var(--bg-raised);
 }
+
+// A desktop tutorial prompt can shorten the map above the dock.
+.app_container:has(> .tutorialHud-desktop)
+  .tileWorkspaceSurface.tileWorkspaceProject {
+  max-height: calc(100% - var(--game-dock-clearance) - 16px);
+}
+
 @media (max-width: 740px) {
   .tileWorkspaceSurface.tileWorkspaceProject {
     // Keep a map target within reach while choosing a site. Once payments appear,

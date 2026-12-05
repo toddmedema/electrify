@@ -3,6 +3,22 @@ import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute } from "./DateTime";
 import { facilityLoanMonths, purchaseTerms } from "./Financials";
 
+export function estimatedFacilityOnlineDate(
+  game: Pick<GameType, "date" | "startingYear">,
+  yearsOfWorkLeft: number,
+  connectionMinute = -Infinity,
+) {
+  // A month-boundary pre-roll can commission a project just before its estimated month.
+  return getDateFromMinute(
+    Math.max(
+      game.date.minute +
+        Math.ceil(yearsOfWorkLeft / YEARS_PER_TICK) * TICK_MINUTES,
+      connectionMinute,
+    ),
+    game.startingYear,
+  );
+}
+
 /** Compare the terms a player approved with the quote the host can actually execute. */
 export function facilityConstructionReview(
   game: GameType,
@@ -19,12 +35,7 @@ export function facilityConstructionReview(
     0,
     loanMonths,
   );
-  // A month-boundary pre-roll can commission a project just before its estimated month.
-  const online = getDateFromMinute(
-    game.date.minute +
-      Math.ceil(facility.yearsToBuild / YEARS_PER_TICK) * TICK_MINUTES,
-    game.startingYear,
-  );
+  const online = estimatedFacilityOnlineDate(game, facility.yearsToBuild);
   const key = JSON.stringify([
     tileId,
     facility.name,

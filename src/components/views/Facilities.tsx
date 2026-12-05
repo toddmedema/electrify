@@ -1,4 +1,3 @@
-import { facilityIconSrc } from "../../helpers/FacilityIcon";
 import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
@@ -20,22 +19,17 @@ import RemovableDraggable, {
   RemovableDragList,
 } from "../base/RemovableDraggable";
 import {
-  Avatar,
   Button,
   Checkbox,
   Chip,
   List,
   ListItem,
-  ListItemAvatar,
   Tooltip,
   Typography,
 } from "@mui/material";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
-import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
-import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
-import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   DragDropContext,
@@ -52,7 +46,6 @@ import {
   activeScenario,
   currentGenerationW,
 } from "../../helpers/GameSelectors";
-import { chartPalette, facilityColor } from "../../Theme";
 import {
   AcquireUtilityAction,
   FacilityOperatingType,
@@ -78,6 +71,10 @@ import {
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
 import FlowBar from "../base/FlowBar";
+import FacilityRowIcon, {
+  type FacilityActivityType,
+  facilityStoredFraction,
+} from "../base/FacilityRowIcon";
 import FacilityRowText from "../base/FacilityRowText";
 import {
   constructionFraction,
@@ -87,7 +84,6 @@ import { SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
 import ExpandedFacilityDetails from "../base/ExpandedFacilityDetails";
 import type { FacilityCapacityUpgradeActions } from "../base/FacilityCapacityUpgrade";
 import GameCard from "../base/GameCard";
-import ConceptIcon from "../base/ConceptIcon";
 import { combineStoryEffects } from "../../data/WorldEvents";
 import {
   COLD_DEFINITION_ID,
@@ -115,6 +111,7 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   in?: boolean;
   onExited?: React.ComponentProps<typeof RemovableDraggable>["onExited"];
   arriving: boolean;
+  tutorialPauseAvailable?: boolean;
   onArrivalShown?: (id: number) => void;
   facility: FacilityOperatingType;
   spotInList: number;
@@ -199,49 +196,6 @@ const getDraggableStyle = (
   userSelect: "none",
   ...draggableStyle,
 });
-
-// The one-glance answer to "what is this thing doing right now", so the fleet can be read down
-// the left edge without parsing any of the numbers next to it.
-type FacilityActivityType =
-  | "BUILDING"
-  | "UPGRADING"
-  | "PAUSED"
-  | "IDLE"
-  | "RUNNING"
-  | "CHARGING"
-  | "DISCHARGING";
-
-function activityIcon(activity: FacilityActivityType, color: string) {
-  const style = { color };
-  switch (activity) {
-    case "BUILDING":
-    case "UPGRADING":
-      return <ConceptIcon concept="construction" style={style} />;
-    case "PAUSED":
-      return <ConceptIcon concept="pause" style={style} />;
-    case "IDLE":
-      return (
-        <AppIcon
-          glyph={MinusIcon}
-          weight="bold"
-          style={{ color: "var(--delta-bad)" }}
-        />
-      );
-    case "CHARGING":
-      return <AppIcon glyph={ArrowUpIcon} weight="bold" style={style} />;
-    case "DISCHARGING":
-    case "RUNNING":
-      return (
-        <AppIcon
-          glyph={PlusIcon}
-          weight="bold"
-          style={{ color: "var(--delta-good)" }}
-        />
-      );
-    default:
-      return <ConceptIcon concept="supply" style={style} />;
-  }
-}
 
 // Spoken form of the same thing, since the glyph is the only place some of these states are
 // reported and a screen reader can't see a lightning bolt
@@ -348,12 +302,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   }
 
   const fuel = facility.fuel;
-  const accentColor = facilityColor(fuel);
-  const capacityFraction = storage
-    ? storage.currentWh / storage.peakWh
-    : fuel === "Hydro" && facility.reservoirCapacityWh
-      ? (facility.reservoirWh || 0) / facility.reservoirCapacityWh
-      : null;
+  const capacityFraction = facilityStoredFraction(facility);
   // Signed: storage sets a negative currentW while it charges, which used to scaleX the row
   // bar backwards off its own left edge and read as an idle battery.
   const outputFraction =
@@ -485,57 +434,12 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     );
 
   const icon = (
-    <ListItemAvatar
-      className="facilityRowIcon"
-      sx={
-        offlineForWork
-          ? { opacity: (theme) => theme.palette.action.disabledOpacity }
-          : undefined
-      }
-    >
-      <div>
-        <Avatar
-          className={activity === "IDLE" ? "facilityIconIdle" : ""}
-          alt={facility.name}
-          src={facilityIconSrc(facility)}
-        />
-        {capacityFraction !== null && !underConstruction && (
-          <div
-            className="capacityProgressBar"
-            role={storage ? "meter" : undefined}
-            aria-label={storage ? "Stored energy" : undefined}
-            aria-valuemin={storage ? 0 : undefined}
-            aria-valuemax={storage ? 100 : undefined}
-            aria-valuenow={
-              storage
-                ? Math.round(Math.max(0, Math.min(1, capacityFraction)) * 100)
-                : undefined
-            }
-            aria-valuetext={
-              storage
-                ? formatWattHoursOfPeak(storage.currentWh, storage.peakWh)
-                : undefined
-            }
-            aria-hidden={storage ? undefined : true}
-          >
-            <div
-              className="capacityProgressBarFill"
-              style={{
-                transform: `scaleY(${capacityFraction})`,
-                backgroundColor: storage ? chartPalette().storage : undefined,
-              }}
-            />
-          </div>
-        )}
-        <div
-          className="facilityActivity"
-          role="img"
-          aria-label={`${facility.name} ${activityLabel ?? ACTIVITY_LABELS[activity]}`}
-        >
-          {activityIcon(activity, accentColor)}
-        </div>
-      </div>
-    </ListItemAvatar>
+    <FacilityRowIcon
+      facility={facility}
+      activity={activity}
+      activityLabel={activityLabel ?? ACTIVITY_LABELS[activity]}
+      dimmed={offlineForWork}
+    />
   );
 
   return (
@@ -679,6 +583,22 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 <ChevronDownGlyph className="facilityChevron" aria-hidden />
               </ListItem>
             </button>
+            {props.tutorialPauseAvailable && (
+              <Button
+                type="button"
+                variant="outlined"
+                aria-label={`${facility.paused ? "Resume" : "Pause"} ${facility.name}`}
+                onClick={() => onTogglePause(facility.id)}
+                sx={{
+                  alignSelf: "center",
+                  flexShrink: 0,
+                  minHeight: 44,
+                  mr: 1,
+                }}
+              >
+                {facility.paused ? "Resume" : "Pause"}
+              </Button>
+            )}
             {repowering && (
               <span id={repowerProgressId} className="srOnly">
                 {activityLabel}
@@ -829,6 +749,7 @@ function useFleetChartHeight(anchor: React.RefObject<HTMLDivElement>): number {
 }
 
 export interface StateProps {
+  tutorialPauseFacilityAssetId?: string;
   arrivingFacilityId?: number;
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
@@ -1502,7 +1423,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           )}
           {showFleet && (
             <div className="scrollable facilitiesBody" ref={this.setScrollBody}>
-              <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              {!this.props.tutorialPauseFacilityAssetId && (
+                <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              )}
               {/* Each dispatch list has its own drop targets inside the Fleet scroller. */}
               <List
                 dense
@@ -1579,6 +1502,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                               arriving={this.props.arrivingFacilityId === g.id}
                               onArrivalShown={this.props.onArrivalShown}
                               facility={g}
+                              tutorialPauseAvailable={
+                                !!g.startingAssetId &&
+                                g.startingAssetId ===
+                                  this.props.tutorialPauseFacilityAssetId
+                              }
                               game={game}
                               key={g.id}
                               onSell={this.sellFacility}
@@ -1686,6 +1614,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     )}
                 </TransitionGroup>
               </List>
+              {this.props.tutorialPauseFacilityAssetId && (
+                <FacilitySupplyChart game={game} anchor={this.evidenceAnchor} />
+              )}
             </div>
           )}
           <FacilityContextMenu

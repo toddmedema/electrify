@@ -2,7 +2,7 @@
 
 exports[`keeps every scenario's golden output 1`] = `
 Object {
-  "0 Mission 1: Electricity": "c38f5a265d7cde6dad7552eb384e6c7c95dcaebbf072305d93b0f2c90012e2a3",
+  "0 Mission 1: Electricity": "28dba00fba1e6c826a5da7cd2b2915cb85253102fa164acbf20e66b7f7243965",
   "1 Mission 2: Generators": "a13e96fe072fb1184ec56bf7d6ed95dce73e04855d4c3c3bbebcb1e680ff6aaf",
   "100 Carbon Fee": "88549e9cfcbad89aa62002f24b3762fb85be57c54159f022fabe9fcc398da778",
   "101 Rise of Renewables": "3928bab5b93d4f700a2cb94d0a7442cc42c73452ab5d81ba0751349f618dad50",
