@@ -30,8 +30,10 @@ const gameAction = (page: Page, name: string) =>
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
+// The final chapter celebrates the whole campaign ("Tutorial campaign complete!") instead of
+// a chapter, so match on the shared tail.
 const complete = (page: Page) =>
-  expect(page.getByRole("dialog", { name: /Mission complete!/ })).toBeVisible({
+  expect(page.getByRole("dialog", { name: /complete!/ })).toBeVisible({
     timeout: 35000,
   });
 
@@ -79,7 +81,8 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(layers).toBeHidden();
   await expect(rapid).toBeHidden();
-  await expect(page.locator("#topbar")).toBeHidden();
+  // The campaign keeps the game menu, so the top bar stays with just its menu button.
+  await expect(page.locator("#topbar .gameMenuButton")).toBeVisible();
   await expect(date).toBeHidden();
   await expect(gridStatus).toBeHidden();
   await expect(calendar).toBeHidden();
@@ -166,9 +169,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
-  await page
-    .getByRole("button", { name: "Next tutorial", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Next chapter", exact: true }).click();
   await goal(page, "Open Build");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -455,7 +456,7 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
       .last(),
   ).toHaveText(/^\$[0-9]/);
   await expect(
-    page.getByRole("dialog", { name: /Mission complete!/ }),
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
   ).toHaveCount(0);
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toHaveAttribute("aria-pressed", "true");
@@ -1080,7 +1081,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   await next(page, "Finish tutorial");
   await complete(page);
   await expect(
-    page.getByRole("dialog").getByRole("button", { name: "Next tutorial" }),
+    page.getByRole("dialog").getByRole("button", { name: "Next chapter" }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Install for later" }),

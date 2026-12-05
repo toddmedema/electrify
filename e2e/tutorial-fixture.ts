@@ -15,23 +15,13 @@ export function tutorialJournal(tutorials: number[]) {
   };
 }
 
+// The catalog no longer lists lessons: the campaign is one game, reached from the main
+// menu. The journal the caller pre-records makes the requested lesson the next one, so the
+// button starts it; a stored checkpoint instead resumes, which the label names.
 export async function selectTutorialLesson(page: Page, id: number) {
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Choose a game" }),
-  ).toBeVisible();
-  const spotlight = page.getByTestId(`tutorial-spotlight-${id}`);
-  if (await spotlight.isVisible()) {
-    await spotlight.getByRole("button").click();
-  } else {
-    await page
-      .getByRole("button", {
-        name: `View all ${TUTORIALS.length}`,
-        exact: true,
-      })
-      .click();
-    await page.getByTestId(`mission-row-${id}`).getByRole("button").click();
-  }
+  void id;
+  await page.getByRole("button", { name: /^(Resume )?tutorials$/i }).click();
+  await expect(page.locator(".tutorialHud")).toBeVisible();
 }
 
 export async function startTutorialMission(

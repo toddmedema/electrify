@@ -5,7 +5,6 @@ import { AppStateType, SaveMetadata } from "../../Types";
 import { store } from "../../Store";
 import { TUTORIALS } from "../../data/Scenarios";
 import { achievementJournal } from "../../achievements/Journal";
-import { useAchievements } from "../../achievements/useAchievements";
 import { navigate } from "../../reducers/Card";
 import {
   hasTutorialCampaign,
@@ -16,21 +15,16 @@ import { feedbackOpen } from "../../reducers/UI";
 import { selectContinueSave } from "../../SaveModel";
 import { showMultiplayerLobby } from "../../multiplayer/Registry";
 import { resumeSavedGame } from "../../SaveSession";
-import MainMenu, { DispatchProps, Props, StateProps } from "./MainMenu";
+import MainMenu, { DispatchProps, StateProps } from "./MainMenu";
 import { loadSavedGames } from "./SavedGamesLoader";
 
-function getNextTutorial(completed: readonly number[]) {
-  return TUTORIALS.find((tutorial) => !completed.includes(tutorial.id));
-}
-
-type MenuStateProps = Omit<StateProps, "hasUnfinishedTutorials">;
-
-const mapStateToProps = (state: AppStateType): MenuStateProps => {
+const mapStateToProps = (state: AppStateType): StateProps => {
   const saved = selectContinueSave(state.saves?.entries || []);
   return {
     audioEnabled: state.settings.audioEnabled,
     hasSavedGame: !!saved,
     hasSavedGames: !!state.saves?.entries.length,
+    resumeTutorials: hasTutorialCampaign(),
   };
 };
 
@@ -74,26 +68,18 @@ export const mapDispatchToProps = (
       dispatch(navigate("NEW_GAME"));
     },
     onTutorials: () => {
-      const tutorial = getNextTutorial(
-        achievementJournal.getSnapshot().progress.tutorials,
+      const completed = achievementJournal.getSnapshot().progress.tutorials;
+      const next = TUTORIALS.find(
+        (tutorial) => !completed.includes(tutorial.id),
       );
-      void openTutorialCampaign(dispatch, tutorial?.id ?? TUTORIALS[0].id);
+      // A stored checkpoint wins over the journal; the id only starts a new campaign.
+      void openTutorialCampaign(dispatch, next?.id ?? TUTORIALS[0].id);
     },
   };
 };
 
 const MainMenuContainer = connect(mapStateToProps, (dispatch: AppDispatch) =>
   mapDispatchToProps(dispatch),
-)(function MainMenuWithTutorials(props: Omit<Props, "hasUnfinishedTutorials">) {
-  const { tutorials } = useAchievements().progress;
-  const hasCampaign = hasTutorialCampaign();
-  return (
-    <MainMenu
-      {...props}
-      hasUnfinishedTutorials={hasCampaign || !!getNextTutorial(tutorials)}
-      resumeTutorials={hasCampaign}
-    />
-  );
-});
+)(MainMenu);
 
 export default MainMenuContainer;

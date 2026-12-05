@@ -392,8 +392,8 @@ test("the first offline walkthrough leads to a mission that saves, resumes after
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(page.getByText("Watch the grid until noon")).toBeVisible();
   await page.getByRole("button", { name: "pause", exact: true }).click();
-  // Walkthroughs deliberately do not create resumable games. A normal mission
-  // exercises persistence after the first-launch guidance has been checked.
+  // The tutorial checkpoint lives outside the saves library, which stays empty until a
+  // normal mission is started.
   expect(await readSaveRecords(page)).toHaveLength(0);
   await page.goto("electrify://app/index.html?scenario=101");
   await page.getByRole("button", { name: "Start game", exact: true }).click();

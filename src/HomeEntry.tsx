@@ -147,7 +147,6 @@ export function Home() {
                     }
                     hasSavedGame={false}
                     hasSavedGames={false}
-                    hasUnfinishedTutorials
                     onStart={() => void run("onStart")}
                     onContinue={() => void run("onContinue")}
                     onPlayWithFriends={() => void run("onPlayWithFriends")}

@@ -276,7 +276,7 @@ for (const theme of ["dark"] as const) {
     await expect(invitation).toBeHidden();
     const originalId = (await readSaveRecords(page))[0].metadata.id;
     const primary = page.getByRole("region", { name: "Primary actions" });
-    const expectedActions = ["Continue", "Tutorials", "Play", "Saves"];
+    const expectedActions = ["Continue", "Play", "Tutorials", "Saves"];
     if (
       await primary
         .getByRole("button", { name: "Play with friends", exact: true })

@@ -1,7 +1,6 @@
 import type { AppDispatch } from "../../Store";
 import { connect } from "react-redux";
-import { startTutorial } from "../../reducers/Game";
-import { quitSavedGame, runSaveTransition } from "../../SaveSession";
+import { quitSavedGame } from "../../SaveSession";
 import { delta as uiDelta } from "../../reducers/UI";
 import { navigate } from "../../reducers/Card";
 import { campaignSetupUrl, scenarioDetailsUrl } from "../../ScenarioUrl";
@@ -52,13 +51,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           }),
         );
       }
-    },
-    onTutorial: (scenarioId: number) => {
-      if (coop()) return;
-      void runSaveTransition(() => {
-        const continueMusic = store.getState().ui.musicContinuation?.pending;
-        startTutorial(dispatch, scenarioId, continueMusic);
-      });
     },
   };
 };

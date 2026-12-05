@@ -1,7 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { achievementJournal } from "../../achievements/Journal";
-import { emptyRecord } from "../../achievements/Progress";
-import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "../../data/Scenarios";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../../data/Scenarios";
 import { GameType } from "../../Types";
 import NewGame, { Props } from "./NewGame";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
@@ -13,7 +11,6 @@ function props(overrides: Partial<Props> = {}): Props {
     onCustomGame: jest.fn(),
     onCampaign: jest.fn(),
     onDetails: jest.fn(),
-    onTutorial: jest.fn(),
     ...overrides,
   };
 }
@@ -37,15 +34,12 @@ function challengeRows(): HTMLElement[] {
   );
 }
 
-const viewAllTutorialsName = `View all ${TUTORIALS.length}`;
-
 describe("NewGame", () => {
   beforeEach(() => {
     localStorage.clear();
-    achievementJournal.refresh();
   });
 
-  it("opens the campaign between lessons and challenges without listing its generations as challenges", () => {
+  it("opens the campaign between the menu and the challenges, without listing its generations as challenges", () => {
     const onCampaign = jest.fn();
     render(<NewGame {...props({ onCampaign })} />);
 
@@ -53,7 +47,7 @@ describe("NewGame", () => {
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Tutorials", "Campaign", "Challenges", "Custom game"]);
+    ).toEqual(["Campaign", "Challenges", "Custom game"]);
     fireEvent.click(
       screen.getByRole("button", { name: "View legacy campaign" }),
     );
@@ -82,13 +76,9 @@ describe("NewGame", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("starts with one next lesson and three varied challenge recommendations", () => {
+  it("starts with three varied challenge recommendations", () => {
     render(<NewGame {...props()} />);
 
-    expect(
-      screen.getByTestId(`tutorial-spotlight-${TUTORIALS[0].id}`),
-    ).toHaveTextContent(TUTORIALS[0].summary as string);
-    expect(screen.queryByTestId(`mission-row-${TUTORIALS[0].id}`)).toBeNull();
     expect(challengeRows().map((row) => row.textContent)).toEqual([
       expect.stringContaining("Deep Freeze"),
       expect.stringContaining("Data Center Boom"),
@@ -105,9 +95,6 @@ describe("NewGame", () => {
       "true",
     );
     expect(screen.queryByLabelText("Deep Freeze themes")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: viewAllTutorialsName }),
-    ).toHaveAttribute("aria-expanded", "false");
     expect(
       screen.getByTestId(`mission-row-${CUSTOM_SCENARIO_ID}`),
     ).toHaveTextContent("Custom Game");
@@ -144,20 +131,8 @@ describe("NewGame", () => {
     expect(screen.queryByTestId("community-scenarios")).toBeNull();
   });
 
-  it("expands tutorials in authored order and shows all challenges by latest timeframe", () => {
+  it("shows all challenges by latest timeframe", () => {
     render(<NewGame {...props()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: viewAllTutorialsName }));
-    const tutorialCatalog = screen.getByRole("group", {
-      name: "All tutorials",
-    });
-    const tutorialRows =
-      within(tutorialCatalog).getAllByTestId(/^mission-row-/);
-    TUTORIALS.forEach((tutorial, index) =>
-      expect(tutorialRows[index]).toHaveTextContent(
-        tutorial.name.replace(/^Mission \d+:\s*/, ""),
-      ),
-    );
 
     fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
     const scenariosNewestFirst = SCENARIOS.filter(
@@ -311,36 +286,12 @@ describe("NewGame", () => {
     ]);
   });
 
-  it("turns the first incomplete tutorial into an explicit continuation", () => {
+  it("marks a played challenge with a solid contrast-colour check", () => {
+    recordPlayed(107);
     render(<NewGame {...props()} />);
-    act(() => {
-      achievementJournal.merge({
-        ...emptyRecord(),
-        tutorials: [TUTORIALS[0].id],
-      });
-    });
+    fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
 
-    const next = screen.getByTestId(`tutorial-spotlight-${TUTORIALS[1].id}`);
-    expect(next).toHaveTextContent(TUTORIALS[1].summary as string);
-    expect(
-      within(next).getByLabelText(
-        `Tutorials: 1 of ${TUTORIALS.length} complete`,
-      ),
-    ).toBeInTheDocument();
-    expect(within(next).getByRole("button")).toHaveAccessibleName(
-      `Start ${TUTORIALS[1].name.replace(/^Mission \d+:\s*/, "")}`,
-    );
-  });
-
-  it("marks completed lessons with a solid contrast-colour check", () => {
-    achievementJournal.merge({
-      ...emptyRecord(),
-      tutorials: [TUTORIALS[0].id],
-    });
-    render(<NewGame {...props()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: viewAllTutorialsName }));
-    const badge = screen.getByTestId(`mission-complete-${TUTORIALS[0].id}`);
+    const badge = screen.getByTestId("mission-complete-107");
     // eslint-disable-next-line testing-library/no-node-access -- Verify the badge's paint order and colours.
     const [backing, disc] = badge.querySelectorAll("circle, path");
     expect(backing).toHaveAttribute("fill", "var(--interactive-contrast)");
@@ -348,18 +299,10 @@ describe("NewGame", () => {
     expect(disc).toHaveAttribute("d");
   });
 
-  it("starts the recommended tutorial and opens challenge and custom details", () => {
-    const onTutorial = jest.fn();
+  it("opens challenge and custom details from the catalog rows", () => {
     const onDetails = jest.fn();
     const onCustomGame = jest.fn();
-    render(<NewGame {...props({ onTutorial, onDetails, onCustomGame })} />);
-
-    fireEvent.click(
-      within(
-        screen.getByTestId(`tutorial-spotlight-${TUTORIALS[0].id}`),
-      ).getByRole("button"),
-    );
-    expect(onTutorial).toHaveBeenCalledWith(TUTORIALS[0].id);
+    render(<NewGame {...props({ onDetails, onCustomGame })} />);
 
     fireEvent.click(
       within(screen.getByTestId("mission-row-107")).getByRole("button"),

@@ -11,7 +11,6 @@ import { getNextTutorial } from "../../data/Scenarios";
 import { delta as uiDelta, victoryOpen } from "../../reducers/UI";
 import { VictoryType } from "../../Types";
 import { mapDispatchToProps } from "./VictoryDialogContainer";
-import { mapDispatchToProps as newGame } from "../views/NewGameContainer";
 import { mapDispatchToProps as newGameDetails } from "../views/NewGameDetailsContainer";
 import { mapStateToProps as audioProps } from "./AudioContainer";
 
@@ -165,27 +164,6 @@ it("keeps music through victory's New Game chooser and stops carrying it when le
     store.dispatch(navigateBack());
     expect(store.getState().card.name).toBe("MAIN_MENU");
     expect(audioProps(store.getState()).musicRunId).toBeUndefined();
-  } finally {
-    unsubscribe();
-  }
-});
-
-it("keeps music when the player picks a tutorial from the results chooser", () => {
-  store.dispatch(delta({ inGame: true, scenarioId: 101 }));
-  const playing = audioProps(store.getState()).musicRunId;
-  expect(playing).toBeDefined();
-  const seen = new Set<string | undefined>();
-  const unsubscribe = store.subscribe(() => {
-    seen.add(audioProps(store.getState()).musicRunId);
-  });
-  try {
-    mapDispatchToProps(store.dispatch).onQuit();
-    expect(store.getState().card.name).toBe("NEW_GAME");
-    newGame(store.dispatch).onTutorial(0);
-    expect(store.getState().game.scenarioId).toBe(0);
-    expect(store.getState().card.name).toBe("LOADING");
-    store.dispatch(loaded());
-    expect(seen).toEqual(new Set([playing]));
   } finally {
     unsubscribe();
   }

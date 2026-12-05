@@ -3748,55 +3748,6 @@ $pane_header_height: 48px;
     }
   }
 
-  // The recommended lesson gets static emphasis: the selected surface and border, with the
-  // "Start lesson" pill as its only accent. The travelling glint belongs to live tutorial
-  // targets, not to a catalog row.
-  .tutorialSpotlight {
-    margin: 0 12px 8px;
-    border: 1px solid var(--border-selected);
-    border-radius: var(--radius-lg);
-    background: var(--bg-selected);
-    box-shadow: none;
-
-    .MuiCardHeader-root {
-      padding: 12px 12px 8px;
-    }
-
-    .MuiCardHeader-action {
-      align-self: center;
-      margin: 0 0 0 12px;
-    }
-  }
-
-  .tutorialSpotlightTitle {
-    display: block;
-    color: $font_color_primary;
-    font-weight: 600;
-  }
-
-  .tutorialSpotlightAction {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 8px 8px;
-    border-radius: var(--radius-md);
-    background: var(--interactive-blue);
-    color: var(--interactive-contrast);
-    font-size: var(--font-size-caption);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .tutorialSpotlightProgress {
-    height: 4px !important;
-    margin: 0 12px 12px;
-    border-radius: var(--radius-sm);
-  }
-
-  .tutorialCatalog {
-    padding-top: 4px;
-  }
-
   .challengeFilters {
     display: flex !important;
     gap: 8px;
@@ -3822,26 +3773,6 @@ $pane_header_height: 48px;
         border-color: $interactive_blue !important;
         color: var(--font-color-primary);
         font-weight: 600;
-      }
-    }
-  }
-
-  @media (max-width: $compact_width) {
-    .tutorialSpotlight {
-      .MuiCardHeader-root {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-      }
-
-      .MuiCardHeader-content {
-        min-width: 0;
-      }
-
-      .MuiCardHeader-action {
-        grid-row: 2;
-        grid-column: 2;
-        justify-self: start;
-        margin: 8px 0 0 !important;
       }
     }
   }
@@ -7324,10 +7255,6 @@ $programs_column: 800px;
 
   .missionSectionHeader {
     background: transparent;
-  }
-
-  .tutorialSpotlight {
-    margin: 0 0 $space-2;
   }
 
   .challengeFilters {

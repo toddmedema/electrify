@@ -182,7 +182,7 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: /Mission complete!/ }),
+    page.getByRole("heading", { name: /Chapter complete!/ }),
   ).toBeVisible({ timeout: 60000 });
   const popups = page.locator(".achievementToastPanel");
   await expect(popups).toHaveCount(2);
@@ -266,11 +266,11 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   await expect(popups).toHaveCount(1);
   await expect(popup).toBeVisible();
   await page.setViewportSize(viewportBeforeResize);
-  await page
-    .getByRole("button", { name: "Next tutorial", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Next chapter", exact: true }).click();
   await page.clock.runFor(1000);
-  await expect(page.getByRole("dialog")).toBeHidden();
+  // The chapter handoff keeps the scenario mounted, so the open tile inspector (also a
+  // dialog) stays; only the completion dialog closes.
+  await expect(page.getByRole("dialog", { name: /complete!/ })).toBeHidden();
   await popup.getByText("First Spark", { exact: true }).click();
   await expect(popups).toHaveCount(0);
   await page.clock.resume();

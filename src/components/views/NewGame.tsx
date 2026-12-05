@@ -3,11 +3,7 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
-  CardActionArea,
-  CardHeader,
   Chip,
-  LinearProgress,
   List,
   ListSubheader,
   Menu,
@@ -16,11 +12,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import {
-  ChevronDownGlyph,
-  ChevronRightGlyph,
-  ChevronUpGlyph,
-} from "../base/Glyphs";
+import { ChevronDownGlyph } from "../base/Glyphs";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import AppIcon from "../base/AppIcon";
 import { SortDescendingIcon } from "@phosphor-icons/react/dist/csr/SortDescending";
@@ -28,13 +20,11 @@ import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/csr/PuzzlePiece";
 import NavigableCardRow from "../base/NavigableCardRow";
 import ScreenPage from "../base/ScreenPage";
 import { getScenarioPlayCounts } from "../../LocalStorage";
-import { useAchievements } from "../../achievements/useAchievements";
 import { getScenarioLocation } from "../../helpers/Locations";
 import {
   CUSTOM_SCENARIO_ID,
   DEFAULT_CUSTOM_SCENARIO,
   SCENARIOS,
-  TUTORIALS,
 } from "../../data/Scenarios";
 import {
   CoopSelectionType,
@@ -58,7 +48,6 @@ export interface DispatchProps {
   /** Desktop builds with mod support: open the installed community scenarios. */
   onCommunityScenarios?: () => void;
   onDetails: (delta: Partial<GameType>) => void;
-  onTutorial: (scenarioId: number) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -128,15 +117,15 @@ function MissionSectionHeader(
   );
 }
 
-// One row for everything: tutorial missions, scenarios, and the custom game all share the
-// list now - the only differences are the action control and what the subheader shows
+// One row for everything: scenarios and the custom game share the list - the only
+// differences are the action control and what the subheader shows. Tutorials are a single
+// campaign reached from the main menu, so the catalog never lists their lessons.
 function MissionListItem(props: MissionListItemProps): React.JSX.Element {
   const { s, completed, onSelect, showThemes = false, readOnly } = props;
-  const isTutorial = !!s.tutorialSteps;
   const name = displayName(s);
   const location = getScenarioLocation(s) || { name: "UNKNOWN" };
   const summary =
-    isTutorial || s.id === CUSTOM_SCENARIO_ID ? (
+    s.id === CUSTOM_SCENARIO_ID ? (
       s.summary
     ) : (
       <>
@@ -165,11 +154,7 @@ function MissionListItem(props: MissionListItemProps): React.JSX.Element {
       testId={`mission-row-${s.id}`}
       className="missionCatalogItem"
       onOpen={readOnly ? undefined : onSelect}
-      ariaLabel={
-        isTutorial
-          ? `${completed ? "Review" : "Start"} ${name}`
-          : `View ${name} details`
-      }
+      ariaLabel={`View ${name} details`}
       avatar={
         <Badge
           overlap="circular"
@@ -208,49 +193,7 @@ function MissionListItem(props: MissionListItemProps): React.JSX.Element {
   );
 }
 
-interface TutorialSpotlightProps {
-  completedTutorials: number;
-  onSelect: () => void;
-  tutorial: ScenarioType;
-}
-
-function TutorialSpotlight(props: TutorialSpotlightProps): React.JSX.Element {
-  const { completedTutorials, onSelect, tutorial } = props;
-  const name = displayName(tutorial);
-  return (
-    <Card
-      data-testid={`tutorial-spotlight-${tutorial.id}`}
-      className="tutorialSpotlight"
-    >
-      <CardActionArea onClick={onSelect} aria-label={`Start ${name}`}>
-        <CardHeader
-          avatar={
-            <Avatar
-              src={`/images/${tutorial.icon.toLowerCase()}.svg`}
-              alt={`${name} icon`}
-            />
-          }
-          title={<span className="tutorialSpotlightTitle">{name}</span>}
-          subheader={tutorial.summary}
-          action={
-            <span className="tutorialSpotlightAction" aria-hidden>
-              Start lesson <ChevronRightGlyph fontSize="small" />
-            </span>
-          }
-        />
-        <LinearProgress
-          variant="determinate"
-          value={(completedTutorials / TUTORIALS.length) * 100}
-          className="tutorialSpotlightProgress"
-          aria-label={`Tutorials: ${completedTutorials} of ${TUTORIALS.length} complete`}
-        />
-      </CardActionArea>
-    </Card>
-  );
-}
-
 export default function NewGame(props: Props): React.JSX.Element {
-  const [showAllTutorials, setShowAllTutorials] = React.useState(false);
   // "For you" ranks by this player's own history, which a co-op lobby doesn't share.
   const [challengeFilter, setChallengeFilter] =
     React.useState<ChallengeFilterType>(
@@ -263,11 +206,6 @@ export default function NewGame(props: Props): React.JSX.Element {
     React.useState<HTMLElement | null>(null);
   const playCounts = getScenarioPlayCounts();
   const ids = Object.keys(playCounts).map(Number);
-  const { tutorials } = useAchievements().progress;
-  const completedTutorials = TUTORIALS.filter((s) =>
-    tutorials.includes(s.id),
-  ).length;
-  const nextTutorial = TUTORIALS.find((s) => !tutorials.includes(s.id));
   const scenarios = SCENARIOS.filter(
     (s) => !s.tutorialSteps && !isLegacyCampaignScenario(s.id),
   ).sort(
@@ -358,53 +296,6 @@ export default function NewGame(props: Props): React.JSX.Element {
         className="scrollable cardList missionList"
         aria-label="Available games"
       >
-        {!props.coop && (
-          <>
-            <MissionSectionHeader
-              action={
-                <Button
-                  size="small"
-                  onClick={() => setShowAllTutorials(!showAllTutorials)}
-                  aria-expanded={showAllTutorials}
-                  aria-controls="tutorial-catalog"
-                  endIcon={
-                    showAllTutorials ? <ChevronUpGlyph /> : <ChevronDownGlyph />
-                  }
-                >
-                  {showAllTutorials
-                    ? "Hide lessons"
-                    : `View all ${TUTORIALS.length}`}
-                </Button>
-              }
-            >
-              {nextTutorial ? "Tutorials" : "Tutorials (Completed)"}
-            </MissionSectionHeader>
-            {nextTutorial && (
-              <TutorialSpotlight
-                tutorial={nextTutorial}
-                completedTutorials={completedTutorials}
-                onSelect={() => props.onTutorial(nextTutorial.id)}
-              />
-            )}
-            {showAllTutorials && (
-              <div
-                id="tutorial-catalog"
-                className="tutorialCatalog groupedList"
-                role="group"
-                aria-label="All tutorials"
-              >
-                {TUTORIALS.map((s) => (
-                  <MissionListItem
-                    key={s.id}
-                    s={s}
-                    completed={tutorials.includes(s.id)}
-                    onSelect={() => props.onTutorial(s.id)}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
         {!props.coop && (
           <>
             <MissionSectionHeader>Campaign</MissionSectionHeader>

@@ -43,9 +43,10 @@ test("Exit returns directly to the main menu and leaves the unfinished tutorial 
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".snackbarContent")).toBeHidden();
+  // The campaign resumes its checkpoint, not the lesson's first step.
   await selectTutorialLesson(page, 0);
   await expect(
-    page.getByText("Inspect the coal plant on the map", { exact: true }),
+    page.getByText("Start the clock", { exact: true }),
   ).toBeVisible();
 });
 
@@ -71,9 +72,10 @@ for (const explicitlyExit of [false, true]) {
         .getByRole("menuitem", { name: "Main menu", exact: true })
         .click();
     }
+    // The campaign resumes at the capstone it was left on, still incomplete.
     await selectTutorialLesson(page, 0);
     await expect(
-      page.getByText("Inspect the coal plant on the map", { exact: true }),
+      page.getByText("Reach midnight without a blackout", { exact: true }),
     ).toBeVisible();
   });
 }

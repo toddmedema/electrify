@@ -9,7 +9,8 @@ import {
 } from "./layout";
 import { selectManualText } from "./manual-selection";
 import { reviewScreenshot } from "./review-screenshot";
-import { tutorialJournal } from "./tutorial-fixture";
+import { FINANCES_TUTORIAL_ID } from "../src/data/Scenarios";
+import { selectTutorialLesson, tutorialJournal } from "./tutorial-fixture";
 
 async function clickValue(region: Locator, value: Locator) {
   await value.scrollIntoViewIfNeeded();
@@ -340,10 +341,9 @@ test("reading help preserves the current tutorial objective", async ({
     tutorialJournal([0, 1, 2]),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Start Finances", exact: true })
-    .click();
+  // The catalog no longer lists individual lessons: the home's Tutorials button starts the
+  // campaign at the first uncompleted mission, which the journal above makes Finances.
+  await selectTutorialLesson(page, FINANCES_TUTORIAL_ID);
   const objective = page.locator(".tutorialHud");
   await expect(objective).toBeVisible();
   await page.getByRole("button", { name: "Insights", exact: true }).click();

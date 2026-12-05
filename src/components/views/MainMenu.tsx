@@ -24,7 +24,6 @@ export interface StateProps {
   deferServices?: boolean;
   hasSavedGame: boolean;
   hasSavedGames: boolean;
-  hasUnfinishedTutorials: boolean;
   resumeTutorials?: boolean;
 }
 
@@ -199,11 +198,6 @@ const MainMenu = (props: Props): React.JSX.Element => {
               Continue
             </Button>
           )}
-          {props.hasUnfinishedTutorials && (
-            <Button size="large" color="primary" onClick={props.onTutorials}>
-              {props.resumeTutorials ? "Resume tutorials" : "Tutorials"}
-            </Button>
-          )}
           <Button
             data-main-action={props.hasSavedGame ? undefined : true}
             size="large"
@@ -211,6 +205,10 @@ const MainMenu = (props: Props): React.JSX.Element => {
             onClick={props.onStart}
           >
             Play
+          </Button>
+          {/* One campaign, not a lesson list: always on offer, resuming wherever the player left it. */}
+          <Button size="large" color="primary" onClick={props.onTutorials}>
+            {props.resumeTutorials ? "Resume tutorials" : "Tutorials"}
           </Button>
           {props.hasSavedGames && (
             <Button

@@ -1,18 +1,14 @@
 import { expect, test, Locator, Page } from "./fixtures";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { TUTORIALS } from "../src/data/Scenarios";
+import { tutorialChapterName } from "../src/TutorialCampaign";
 import { readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { tutorialJournal } from "./tutorial-fixture";
 
-async function actionAfterPlay(page: Page) {
-  const friends = page.getByRole("button", {
-    name: "Play with friends",
-    exact: true,
-  });
-  return (await friends.isVisible())
-    ? friends
-    : page.getByRole("button", { name: "Settings", exact: true });
+function actionAfterPlay(page: Page) {
+  // Tutorials always sits directly after Play, so it is the first control ArrowDown reaches.
+  return page.getByRole("button", { name: /^(Resume )?tutorials$/i });
 }
 
 async function expectFooterTooltip(page: Page, action: Locator) {
@@ -129,9 +125,9 @@ test("loading hands off to a smooth logo rise and individually staggered control
   ).toBeFocused();
 });
 
-test("finishing every tutorial leaves a compact heading and replayable lessons", async ({
+test("a finished player keeps the tutorial on the home screen, and it replays from the start", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.addInitScript(
     ({ key, value }) => {
       localStorage.setItem(key, value);
@@ -141,50 +137,33 @@ test("finishing every tutorial leaves a compact heading and replayable lessons",
   await page.goto("/");
   const play = page.getByRole("button", { name: "Play", exact: true });
   await expect(play).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Tutorials", exact: true }),
-  ).toHaveCount(0);
+  const tutorials = page.getByRole("button", {
+    name: "Tutorials",
+    exact: true,
+  });
+  await expect(tutorials).toBeVisible();
+
   await play.click();
   await expect(
     page.getByRole("heading", { name: "Choose a game", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Tutorials (Completed)", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Tutorials complete", { exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("progressbar")).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "All tutorials" })).toHaveCount(
+  // The catalog no longer lists lessons, finished or not.
+  await expect(page.getByRole("heading", { name: /Tutorials/i })).toHaveCount(
     0,
   );
-  if (
-    testInfo.project.name === "desktop-chromium" ||
-    testInfo.project.name === "mobile-390px"
-  ) {
-    await reviewScreenshot(page, {
-      path: testInfo.outputPath(
-        `tutorials-completed-${testInfo.project.name}.png`,
-      ),
-      animations: "disabled",
-    });
-  }
-  await page
-    .getByRole("button", { name: `View all ${TUTORIALS.length}`, exact: true })
-    .click();
-  await expect(
-    page.getByRole("group", { name: "All tutorials" }).getByRole("button"),
-  ).toHaveCount(TUTORIALS.length);
-  await page
-    .getByRole("button", { name: "Review Electricity", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(play).toBeVisible();
+
+  // With no stored checkpoint, the completed journal still starts the campaign, which
+  // replays the first chapter.
+  await tutorials.click();
   const electricity = TUTORIALS[0];
   await expect(
     page.getByRole("heading", {
-      name: `Step 1 of ${electricity.tutorialSteps!.length}`,
+      name: `${tutorialChapterName(electricity.id)} 1 of ${electricity.tutorialSteps!.length}`,
       exact: true,
     }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 60000 });
   await expect(
     page.getByText("Inspect the coal plant on the map", { exact: true }),
   ).toBeVisible();
@@ -284,6 +263,11 @@ test("hovering a home control makes it the active button, and keyboard continues
     await expect(previous).toBeFocused();
     await page.keyboard.press("ArrowUp");
   }
+  // Tutorials always sits between Play and the friends/settings group.
+  await expect(
+    page.getByRole("button", { name: /^(Resume )?tutorials$/i }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowUp");
   await expect(play).toBeFocused();
 });
 
@@ -438,8 +422,8 @@ test("waits for saved games before revealing the returning menu in order", async
   await expect(page.locator("html")).toHaveAttribute(
     "data-opening-actions",
     (await friends.isVisible())
-      ? "Continue,Tutorials,Play,Saves,Play with friends"
-      : "Continue,Tutorials,Play,Saves",
+      ? "Continue,Play,Tutorials,Saves,Play with friends"
+      : "Continue,Play,Tutorials,Saves",
   );
 });
 
@@ -905,6 +889,10 @@ for (const theme of ["light", "dark"]) {
 
       // A physical keyboard on a touch device immediately restores selection feedback.
       await page.keyboard.press("ArrowDown");
+      await expect(
+        page.getByRole("button", { name: /^(Resume )?tutorials$/i }),
+      ).toBeFocused();
+      await page.keyboard.press("ArrowDown");
       const friends = page.getByRole("button", {
         name: "Play with friends",
         exact: true,
@@ -936,13 +924,9 @@ for (const theme of ["light", "dark"]) {
 test("catalog and manual preserve spacing across responsive scales", async ({
   page,
 }) => {
-  await page.addInitScript(
-    ({ key, value }) => {
-      localStorage.clear();
-      localStorage.setItem(key, value);
-    },
-    tutorialJournal([0]),
-  );
+  await page.addInitScript(() => {
+    localStorage.clear();
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(
@@ -963,7 +947,7 @@ test("catalog and manual preserve spacing across responsive scales", async ({
     await page.setViewportSize(viewport);
     await expect(page.locator(".missionList")).toHaveCSS("padding-top", "0px");
     await page
-      .getByRole("button", { name: "Start Generators" })
+      .getByRole("button", { name: "View Deep Freeze details" })
       .click({ trial: true });
   }
   await page.setViewportSize(originalViewport);
@@ -1019,8 +1003,8 @@ for (const theme of ["light", "dark"]) {
       );
     }
     const play = page.getByRole("button", { name: "Play", exact: true });
+    // Play is the first home control, so it is the loop's starting point.
     await expect(play).toBeFocused();
-    await page.keyboard.press("ArrowUp");
     await expect(actions.first()).toBeFocused();
     for (const key of ["ArrowDown", "ArrowRight"]) {
       for (let index = 1; index <= count; index++) {
@@ -1242,7 +1226,7 @@ for (const theme of ["light", "dark"]) {
     }
     await page.keyboard.press("ArrowDown");
     await expect(
-      page.getByRole("button", { name: "Tutorials", exact: true }),
+      page.getByRole("button", { name: "Play", exact: true }),
     ).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     for (let index = (await exploreLinks.count()) - 1; index >= 0; index--) {
