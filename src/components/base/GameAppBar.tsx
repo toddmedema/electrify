@@ -13,11 +13,7 @@ import {
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import {
-  isBigScreen,
-  SIDE_LAYOUT_MEDIA,
-  SIDE_LAYOUT_MIN_WIDTH,
-} from "../../Globals";
+import { SIDE_LAYOUT_MEDIA, SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
 import { getNextTutorial, getScenario } from "../../data/Scenarios";
 import { setSpeed, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
@@ -184,7 +180,6 @@ export function GameAppBar(props: Props) {
     }
   }, [evidenceRequest, facilityDragActive, onEvidenceAcknowledged]);
 
-  const bigScreen = isBigScreen();
   // Tracks resizes even while paused, when the bar otherwise has no reason to re-render.
   const workspace = useGameWorkspaceLayout();
   const wideRow = useMediaQuery(`(min-width:${SINGLE_ROW_MIN_WIDTH}px)`, {
@@ -435,7 +430,6 @@ export function GameAppBar(props: Props) {
                 date={date}
                 location={game.location}
                 clockType={props.clockType}
-                showTime={bigScreen}
               />
             )}
           </Typography>

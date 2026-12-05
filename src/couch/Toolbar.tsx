@@ -120,7 +120,6 @@ export default function CouchToolbar({
                 date={game.date}
                 location={game.location}
                 clockType={clockType}
-                showTime
               />
             </Typography>
             <div className="gameStatusBar couchSharedMission">
