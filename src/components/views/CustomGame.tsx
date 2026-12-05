@@ -39,7 +39,10 @@ import ConceptIcon from "../base/ConceptIcon";
 import InfoDialog from "../base/InfoDialog";
 import VictoryConditionsDialog from "../base/VictoryConditionsDialog";
 import DifficultyPicker from "../base/DifficultyPicker";
-import CoopBrowseBar, { CoopStartButton } from "../base/CoopBrowseBar";
+import CoopBrowseBar, {
+  CoopSavesButton,
+  CoopStartButton,
+} from "../base/CoopBrowseBar";
 import { CityType, getCities, initCities } from "../../data/Cities";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
 import { getViableLocationsRemaining } from "../../data/FacilitySites";
@@ -641,8 +644,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
   };
 
   return (
-    <ScreenPage id="listCard" title="Custom setup" onBack={onBack}>
-      <CoopBrowseBar coop={props.coop} offerSaves />
+    <ScreenPage
+      id="listCard"
+      title="Custom setup"
+      onBack={onBack}
+      trailing={<CoopSavesButton coop={props.coop} />}
+    >
+      <CoopBrowseBar coop={props.coop} />
       <div className="scrollable">
         <fieldset className="coopFieldset" disabled={guest}>
           <LocationPicker

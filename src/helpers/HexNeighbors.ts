@@ -1,3 +1,6 @@
+// Five visible rings beyond the outermost opening property.
+export const STARTING_TERRITORY_BUFFER = 5;
+
 export const HEX_NEIGHBORS = [
   [1, -1],
   [1, 0],

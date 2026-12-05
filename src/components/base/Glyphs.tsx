@@ -3,6 +3,7 @@ import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
 import AppIcon from "./AppIcon";
 
 // Use one chevron family for disclosure and navigation throughout the app.
@@ -20,4 +21,8 @@ export function ChevronDownGlyph(props: SvgIconProps) {
 
 export function ChevronUpGlyph(props: SvgIconProps) {
   return <AppIcon glyph={CaretUpIcon} weight="bold" {...props} />;
+}
+
+export function OverflowMenuGlyph(props: SvgIconProps) {
+  return <AppIcon glyph={DotsThreeVerticalIcon} weight="regular" {...props} />;
 }

@@ -24,8 +24,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import AppIcon from "../components/base/AppIcon";
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
+import { OverflowMenuGlyph } from "../components/base/Glyphs";
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { crossplayFailure } from "./CrossplayApi";
 import type { MultiplayerSession } from "./Session";
@@ -215,10 +214,7 @@ export default function SavesDialog({
                               })
                             }
                           >
-                            <AppIcon
-                              glyph={DotsThreeVerticalIcon}
-                              weight="fill"
-                            />
+                            <OverflowMenuGlyph />
                           </IconButton>
                         </Box>
                         <Typography

@@ -280,6 +280,43 @@ describe("worker forecasts", () => {
     unsubscribe();
   });
 
+  it("continues a partial decode before the next animation frame", () => {
+    const projection = { ready: true };
+    const decode = jest
+      .fn()
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(projection);
+    mockDecodeProjection.mockReturnValueOnce(decode);
+    const changed = jest.fn();
+    const unsubscribe = subscribeProjection(changed);
+    const game = makeGame(14);
+    requestProjection(game, now);
+    jest.runAllTimers();
+    const request = worker.postMessage.mock.calls[0][0];
+    worker.onmessage?.({
+      data: { requestId: request.requestId, transport: {} },
+    });
+    expect(decode).not.toHaveBeenCalled();
+    const time = jest.spyOn(performance, "now").mockReturnValue(100);
+    try {
+      jest.runOnlyPendingTimers();
+      jest.runOnlyPendingTimers();
+      expect(decode.mock.calls).toEqual([[103]]);
+      expect(changed).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      expect(decode.mock.calls).toEqual([[103], [103]]);
+    } finally {
+      time.mockRestore();
+    }
+    expect(mockCacheProjection).toHaveBeenCalledWith(
+      game,
+      projection,
+      "planning",
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it("cancels partial decoding when a same-calendar imported run replaces the source", () => {
     const decode = jest.fn().mockReturnValue(undefined);
     mockDecodeProjection.mockReturnValueOnce(decode);
@@ -337,24 +374,32 @@ describe("worker forecasts", () => {
     unsubscribe();
   });
 
-  it("cancels partial decoding when the last reader unmounts", () => {
-    const decode = jest.fn().mockReturnValue(undefined);
-    mockDecodeProjection.mockReturnValueOnce(decode);
-    const changed = jest.fn();
-    const unsubscribe = subscribeProjection(changed);
-    requestProjection(makeGame(14), now);
-    jest.runAllTimers();
-    const request = worker.postMessage.mock.calls[0][0];
-    worker.onmessage?.({
-      data: { requestId: request.requestId, transport: {} },
-    });
-    jest.runOnlyPendingTimers();
-    jest.runOnlyPendingTimers();
-    expect(decode).toHaveBeenCalledTimes(1);
-    unsubscribe();
-    jest.runAllTimers();
-    expect(decode).toHaveBeenCalledTimes(1);
-    expect(changed).not.toHaveBeenCalled();
-    expect(worker.terminate).toHaveBeenCalledTimes(1);
-  });
+  it.each([
+    ["before", 0],
+    ["after", 1],
+  ] as const)(
+    "cancels decoding %s its first slice when the last reader unmounts",
+    (_, slices) => {
+      const decode = jest.fn().mockReturnValue(undefined);
+      mockDecodeProjection.mockReturnValueOnce(decode);
+      const changed = jest.fn();
+      const unsubscribe = subscribeProjection(changed);
+      requestProjection(makeGame(14), now);
+      jest.runAllTimers();
+      const request = worker.postMessage.mock.calls[0][0];
+      worker.onmessage?.({
+        data: { requestId: request.requestId, transport: {} },
+      });
+      if (slices) {
+        jest.runOnlyPendingTimers();
+        jest.runOnlyPendingTimers();
+      }
+      expect(decode).toHaveBeenCalledTimes(slices);
+      unsubscribe();
+      jest.runAllTimers();
+      expect(decode).toHaveBeenCalledTimes(slices);
+      expect(changed).not.toHaveBeenCalled();
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+    },
+  );
 });

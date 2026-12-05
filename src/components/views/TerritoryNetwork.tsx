@@ -335,7 +335,7 @@ function TileNetwork(props: Props) {
     return territoryMapBoard(game);
   }, [game, network, sources, territorial]);
   const view =
-    inspected && (!panel?.open || tileWindow) && !planning
+    inspected && (!panel?.open || tileWindow || planning)
       ? views.find(
           ({ tile, operatingFacility: plant }) =>
             territoryMapTileKey(tile) === inspected &&
@@ -343,6 +343,7 @@ function TileNetwork(props: Props) {
         )
       : undefined;
   const tile = view?.tile;
+  const inspectionHidden = planning && !tileWindow;
   // Let the purchase dialog finish before moving focus to the updated inspector.
   const inspectorOwner = review ? tile?.territoryId : view?.ownerKey;
   const operatingFacility = view?.operatingFacility;
@@ -439,30 +440,40 @@ function TileNetwork(props: Props) {
     tileHasConstructionTechnology(tile)
       ? view.connection
       : undefined;
-  const close = React.useCallback(() => {
-    if (projectBusy.current) return;
+  const clearInspection = React.useCallback(() => {
     soldMapFacility.current = undefined;
-    setPlanning(false);
-    setCandidate(undefined);
     setInspected(undefined);
-    setSelected(undefined);
-    setRailSite(undefined);
     setExpandRequest(undefined);
     setMenu(null);
-  }, [setSelected]);
+  }, []);
+  const clearProject = React.useCallback(() => {
+    setPlanning(false);
+    setCandidate(undefined);
+    setRailSite(undefined);
+  }, []);
+  const close = React.useCallback(() => {
+    if (projectBusy.current) return;
+    clearInspection();
+    clearProject();
+    setSelected(undefined);
+  }, [clearInspection, clearProject, setSelected]);
   const closeTileWindow = React.useCallback(
     (restoreTileFocus = true) => {
+      if (projectBusy.current) return;
       focusAfterClose.current = restoreTileFocus ? lastTile.current : undefined;
-      close();
+      if (planning) clearInspection();
+      else close();
     },
-    [close],
+    [clearInspection, close, planning],
   );
   const inspecting = !!view;
   React.useLayoutEffect(() => {
-    if (!inspecting || !showTile) return;
-    showTile(closeTileWindow);
-    return hideTile;
-  }, [closeTileWindow, hideTile, inspecting, showTile]);
+    if (inspecting) showTile?.(closeTileWindow);
+  }, [closeTileWindow, inspecting, showTile]);
+  React.useLayoutEffect(
+    () => (inspecting ? hideTile : undefined),
+    [hideTile, inspecting],
+  );
   React.useLayoutEffect(() => {
     const previous = focusAfterClose.current;
     if (inspected || !previous || !map.current) return;
@@ -483,14 +494,15 @@ function TileNetwork(props: Props) {
     target?.focus({ preventScroll: true });
     restoringFocus.current = false;
   }, [inspected, regional, territorial]);
-  const blocksInspection = panel?.open && (!tileWindow || planning);
+  const blocksInspection =
+    panel?.open && !tileWindow && (!planning || panel.projectBlocked);
   React.useEffect(() => {
     if (blocksInspection && !retainingProject) close();
   }, [blocksInspection, close, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {
-        returnToMap?.();
+        returnToMap?.(true);
         return;
       }
       // A connection or purchase already in flight should not dismiss Build.
@@ -499,7 +511,7 @@ function TileNetwork(props: Props) {
         dispatch(reviewTutorialStep(reviewedStep + 1));
         return;
       }
-      returnToMap?.();
+      returnToMap?.(true);
       if (reviewingBuildPower) {
         if (desktopRail) setRailFocusRequest((value) => value + 1);
         else setReviewCatalogueDismissed(false);
@@ -507,7 +519,6 @@ function TileNetwork(props: Props) {
       }
       retryFailedProjectLoad();
       projectOpenedFromRail.current = false;
-      setInspected(undefined);
       setSelected(site && territoryMapTileKey(site.tile));
       setCandidate(site?.tile.id);
       setCatalogue(true);
@@ -546,12 +557,15 @@ function TileNetwork(props: Props) {
   const projectVisible =
     (showingLiveProject ||
       (reviewingPowerCatalogue && !reviewCatalogueDismissed)) &&
-    (!panel?.open || projectPending);
+    (!panel?.projectBlocked || projectPending);
   const closeProject = React.useCallback(
     (dismissedBy?: KeyboardEvent) => {
       if (projectBusy.current) return;
       if (reviewingPowerCatalogue) setReviewCatalogueDismissed(true);
-      else close();
+      else {
+        clearProject();
+        setSelected(inspected);
+      }
       const rail = projectOpenedFromRail.current
         ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
         : undefined;
@@ -562,7 +576,7 @@ function TileNetwork(props: Props) {
           ?.querySelector<HTMLElement>("#buildNav");
       restoreToolTriggerFocus(trigger ?? null, dismissedBy);
     },
-    [close, reviewingPowerCatalogue],
+    [clearProject, inspected, reviewingPowerCatalogue, setSelected],
   );
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;
@@ -684,26 +698,25 @@ function TileNetwork(props: Props) {
       pendingIds.size > 0
     )
       return;
-    panel?.returnToMap();
+    panel?.returnToMap(true);
     setProject(selection);
     if (!selection) {
-      close();
+      clearProject();
+      setSelected(inspected);
       return;
     }
     retryFailedProjectLoad();
     projectOpenedFromRail.current = fromRail;
     setCatalogue(false);
     setPlanning(true);
-    setInspected(undefined);
     if (tutorialActions) dispatch(tutorialViewedMapTool("BUILD_GENERATORS"));
+    const siteId = fromRail ? preferredSite : candidate;
     const preferred =
       dropSite ??
-      (preferredSite
-        ? projectSiteQuote(game, selection, preferredSite)
-        : undefined);
+      (siteId ? projectSiteQuote(game, selection, siteId) : undefined);
     const pendingTile =
       preferred?.pendingConnection &&
-      views.find(({ tile }) => tile.id === preferredSite)?.tile;
+      views.find(({ tile }) => tile.id === siteId)?.tile;
     const preferredTile = preferred?.facility
       ? preferred.tile
       : pendingTile && tileFitsFacility(pendingTile, selection)
@@ -716,7 +729,7 @@ function TileNetwork(props: Props) {
     <section
       ref={map}
       className={`territoryNetwork${regional ? " regionalMapWorkspace" : territorial ? " multiplayerTerritoryMap" : ""}`}
-      data-tile-inspection={view ? "open" : undefined}
+      data-tile-inspection={view && !inspectionHidden ? "open" : undefined}
       data-desktop-build-rail={desktopRail || undefined}
       aria-label={
         regional
@@ -748,9 +761,7 @@ function TileNetwork(props: Props) {
         <TerritoryHexMap
           regional={!network}
           onCloseInspection={view ? closeTileWindow : undefined}
-          onCloseProject={
-            showingLiveProject && !view ? closeProject : undefined
-          }
+          onCloseProject={showingLiveProject ? closeProject : undefined}
           inspectionWindow={
             view && tileWindow
               ? tileWindow.front
@@ -758,7 +769,7 @@ function TileNetwork(props: Props) {
                 : "background"
               : undefined
           }
-          dismissInspectionOnBlank={!!view}
+          dismissInspectionOnBlank={!!view && !planning}
           projectPlanning={showingLiveProject}
           projectPending={projectPending}
           projectSites={projectSites}
@@ -772,12 +783,14 @@ function TileNetwork(props: Props) {
               : undefined
           }
           projectWindOutput={projectWindOutput}
-          onDeselect={retainingProject ? undefined : close}
+          onDeselect={
+            retainingProject ? undefined : planning ? closeProject : close
+          }
           game={game}
           views={views}
           authoredInland={authoredInland}
           selected={selected}
-          inspected={view ? inspected : undefined}
+          inspected={view && !planning ? inspected : undefined}
           onSelect={inspect}
           onTileMenu={(target) => {
             if (!projectBusy.current) setMenu(target);
@@ -842,8 +855,12 @@ function TileNetwork(props: Props) {
                   }}
                   onClose={closeProject}
                   onConnectedBuild={({ tile }) => {
+                    clearProject();
+                    if (inspected) {
+                      setSelected(inspected);
+                      return;
+                    }
                     const key = territoryMapTileKey(tile);
-                    close();
                     lastTile.current = key;
                     setSelected(key);
                     setInspected(key);
@@ -863,18 +880,15 @@ function TileNetwork(props: Props) {
         <TileInspectionSurface
           map={map}
           showClose
+          hidden={inspectionHidden}
           title={title}
           titleIconSrc={operatingFacility && facilityIconSrc(operatingFacility)}
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
             regional && !view.facility
-              ? tile.city
-                ? `${view.ownerName} · Illustrative grid`
-                : view.buildSite
-                  ? "Connected site"
-                  : view.owned
-                    ? undefined
-                    : "Unconnected"
+              ? tile.city || view.owned
+                ? undefined
+                : "Unconnected"
               : (view.facility || view.ownerKey || territorial) && (
                   <CouchPlayerText
                     seatId={
@@ -1018,6 +1032,13 @@ function TileNetwork(props: Props) {
                     <strong>{formatWatts(tick.demandW)}</strong>
                   </div>
                 </div>
+              )}
+              {regional && tile.city && (
+                <CityDemand
+                  game={game}
+                  territoryId="champlain"
+                  owned={view.owned && view.developed}
+                />
               )}
               {building && buildAllowed && (
                 <Button variant="contained" onClick={() => startProject(view)}>

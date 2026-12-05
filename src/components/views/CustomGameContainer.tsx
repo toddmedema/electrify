@@ -20,7 +20,7 @@ import { store } from "../../Store";
 import { delta as uiDelta } from "../../reducers/UI";
 import { startWithSaveGuard } from "./StartGame";
 import type { AppStateType, GameType, ScenarioType } from "../../Types";
-import CoopBrowseBar from "../base/CoopBrowseBar";
+import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
 import ScreenPage from "../base/ScreenPage";
 import CustomGame, { DispatchProps, StateProps } from "./CustomGame";
 import { coopControls } from "../../multiplayer/Registry";
@@ -130,8 +130,13 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
 function CustomGameView({ scenario, ...props }: SetupProps & DispatchProps) {
   if (scenario) return <CustomGame {...props} scenario={scenario} />;
   return (
-    <ScreenPage id="listCard" title="Custom setup" onBack={props.onBack}>
-      <CoopBrowseBar coop={props.coop} offerSaves />
+    <ScreenPage
+      id="listCard"
+      title="Custom setup"
+      onBack={props.onBack}
+      trailing={<CoopSavesButton coop={props.coop} />}
+    >
+      <CoopBrowseBar coop={props.coop} />
       <div className="scrollable">
         <p className="customSetupActions" role="status">
           Receiving scenario…

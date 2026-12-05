@@ -62,7 +62,7 @@ export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
   await page.locator("#chartSupplyDemand").click();
   const hud = page.locator(".tutorialHud");
-  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(hud).toContainText("Read the year progress bar");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),

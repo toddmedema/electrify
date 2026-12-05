@@ -306,6 +306,21 @@ it("retains other dam placements when a crowded regional hydro fleet sells a pla
   );
 });
 
+it.each([...SCENARIOS, ...LEGACY_SCENARIOS].filter(({ id }) => id !== 116))(
+  "$name has five rings past the entire starting territory",
+  (scenario) => {
+    const views = regionalMapViews(
+      createGame({ scenarioId: scenario.id, scenario, seed: 931 }),
+    );
+    const board = new Set(views.map(({ tile }) => `${tile.q},${tile.r}`));
+    for (const { tile, owned } of views) {
+      if (!owned) continue;
+      for (const { q, r } of regionalHexes(5))
+        expect(board.has(`${tile.q + q},${tile.r + r}`)).toBe(true);
+    }
+  },
+);
+
 it("projects real facilities, reserves their cells and connects them to the city", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   const views = regionalMapViews(game);

@@ -29,7 +29,14 @@ export class MeshBuilder {
   private normals: number[] = [];
   private colors: number[] = [];
 
-  triangle(a: Vec3, b: Vec3, c: Vec3, color: RGB): this {
+  triangle(
+    a: Vec3,
+    b: Vec3,
+    c: Vec3,
+    color: RGB,
+    colorB = color,
+    colorC = color,
+  ): this {
     const normal = unit(
       cross(
         [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
@@ -39,8 +46,8 @@ export class MeshBuilder {
     for (const point of [a, b, c]) {
       this.positions.push(...point);
       this.normals.push(...normal);
-      this.colors.push(...color);
     }
+    this.colors.push(...color, ...colorB, ...colorC);
     return this;
   }
 

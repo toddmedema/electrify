@@ -113,7 +113,7 @@ describe("GameAppBar", () => {
     const progress = screen.getByRole("progressbar", {
       name: `Year ${game.date.year} elapsed`,
     });
-    expect(progress).toHaveTextContent("Year elapsed");
+    expect(progress).not.toHaveTextContent("Year elapsed");
     expect(progress).toHaveAttribute("aria-valuenow", "45");
   });
 

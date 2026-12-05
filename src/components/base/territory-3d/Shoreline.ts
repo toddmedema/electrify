@@ -58,3 +58,23 @@ export function coastEdges(
     0,
   );
 }
+
+/** Pack six averaged fog values as four-bit samples. The two or three lake
+ * tiles at a corner all use the same contributors. Zero means no lake fog. */
+export function lakeCornerFog(
+  q: number,
+  r: number,
+  ownFog: number,
+  lakeFog: ReadonlyMap<string, number>,
+): number {
+  let packed = 0;
+  for (const [corner, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+    const [prevQ, prevR] = HEX_NEIGHBORS[(corner + 5) % 6];
+    const a = lakeFog.get(`${q + dq},${r + dr}`);
+    const b = lakeFog.get(`${q + prevQ},${r + prevR}`);
+    const count = 1 + Number(a !== undefined) + Number(b !== undefined);
+    const average = (ownFog + (a ?? 0) + (b ?? 0)) / count;
+    packed |= Math.round(average * 5) << (corner * 4);
+  }
+  return packed + 1;
+}
