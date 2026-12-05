@@ -23,6 +23,7 @@ import { crossplayFailure } from "./CrossplayApi";
 import {
   parseCrossplayInvite,
   rememberCrossplayInvite,
+  rememberDesktopUpdateInvite,
 } from "./CrossplayInvite";
 import { multiplayerUpdateRequired } from "./PublishedVersion";
 import CoopInviteCode from "../components/base/CoopInviteCode";
@@ -169,6 +170,11 @@ export default function Lobby({
     !checkingRelease;
   const canJoin = canConnect && invite;
   const joinFailed = entryAttempt === "join" && !!failure;
+  const openInSteam = steamInvite && (
+    <Button onClick={() => window.location.assign(steamInvite)}>
+      Open in Steam
+    </Button>
+  );
   if (mode === "entry" && needsUpdate)
     return (
       <Dialog
@@ -189,6 +195,7 @@ export default function Lobby({
         </DialogContent>
         <DialogActions disableSpacing sx={{ flexWrap: "wrap", gap: 1 }}>
           <Button onClick={dismissEntry}>Back</Button>
+          {openInSteam}
           {onLocalPlay && !initialInviteCode && (
             <Button onClick={onLocalPlay}>Local Co-op</Button>
           )}
@@ -197,6 +204,7 @@ export default function Lobby({
             autoFocus
             onClick={() => {
               if (steam) {
+                if (invite) rememberDesktopUpdateInvite(invite);
                 void desktop.quit();
               } else {
                 if (invite) rememberCrossplayInvite(invite);
@@ -364,11 +372,7 @@ export default function Lobby({
                   Join
                 </Button>
               </form>
-              {steamInvite && (
-                <Button onClick={() => window.location.assign(steamInvite)}>
-                  Open in Steam
-                </Button>
-              )}
+              {openInSteam}
               {initialInviteCode && joinFailed && (
                 <Button
                   onClick={() => {

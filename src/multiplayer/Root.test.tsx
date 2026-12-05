@@ -13,8 +13,15 @@ import { MultiplayerSession, SessionState } from "./Session";
 import { showMultiplayerLobby } from "./Registry";
 import MultiplayerRoot from "./Root";
 import { CrossplayApiError } from "./CrossplayApi";
+import { clearDesktopUpdateInvite } from "./CrossplayInvite";
+import * as publishedVersion from "./PublishedVersion";
 import type { RoomView } from "./Types";
 
+jest.mock("../AppVersion", () => ({
+  get APP_VERSION() {
+    return process.env.REACT_APP_VERSION || "dev";
+  },
+}));
 jest.mock("../DesktopState", () => ({ useDesktopState: jest.fn() }));
 jest.mock("./WorkerClient", () => ({}));
 jest.mock("./Session", () => ({
@@ -37,6 +44,7 @@ jest.mock("../SaveSession", () => ({
 
 afterEach(() => {
   sessionStorage.clear();
+  clearDesktopUpdateInvite();
   jest.mocked(useDesktopState).mockReset();
   jest.restoreAllMocks();
   store.dispatch(quit());
@@ -212,6 +220,7 @@ function renderWithSteamInvites(online = true) {
     | "crossplayRequest"
     | "onCrossplayInvite"
     | "takeCrossplayInvite"
+    | "quit"
   > = {
     apiVersion: 1,
     steamEdition: true,
@@ -221,6 +230,7 @@ function renderWithSteamInvites(online = true) {
       receive = callback;
       return () => {};
     },
+    quit: jest.fn().mockResolvedValue(undefined),
     takeCrossplayInvite: async () => {
       const pending = token;
       token = undefined;
@@ -230,12 +240,12 @@ function renderWithSteamInvites(online = true) {
   jest
     .spyOn(desktop, "getDesktop")
     .mockReturnValue(bridge as desktop.DesktopBridge);
-  const { session } = renderRoot();
+  const { session, unmount } = renderRoot();
   const invite = async (value: string) => {
     token = value;
     await act(async () => receive?.());
   };
-  return { join: session.join, invite };
+  return { join: session.join, invite, quit: bridge.quit, unmount };
 }
 
 test("an incoming Steam link opens a join prompt without exposing its token", async () => {
@@ -249,6 +259,63 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
   expect(dialog.outerHTML).not.toContain(invitation);
   await userEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(invitation);
+});
+
+test("a web invite can open in Steam while the browser requires an update", async () => {
+  const build = process.env.REACT_APP_VERSION;
+  const app = process.env.REACT_APP_STEAM_APP_ID;
+  process.env.REACT_APP_VERSION = "01jan26-0000";
+  process.env.REACT_APP_STEAM_APP_ID = "123456";
+  jest
+    .spyOn(publishedVersion, "multiplayerUpdateRequired")
+    .mockResolvedValue(true);
+  try {
+    window.history.replaceState(null, "", `/#invite=${invitation}`);
+    renderRoot();
+    expect(
+      await screen.findByRole("dialog", { name: "Update required" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open in Steam" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Refresh to update" }),
+    ).toBeEnabled();
+  } finally {
+    if (build === undefined) delete process.env.REACT_APP_VERSION;
+    else process.env.REACT_APP_VERSION = build;
+    if (app === undefined) delete process.env.REACT_APP_STEAM_APP_ID;
+    else process.env.REACT_APP_STEAM_APP_ID = app;
+  }
+});
+
+test("quit to update reopens the consumed Steam invitation and joining clears it", async () => {
+  const build = process.env.REACT_APP_VERSION;
+  process.env.REACT_APP_VERSION = "01jan26-0000";
+  const check = jest
+    .spyOn(publishedVersion, "multiplayerUpdateRequired")
+    .mockResolvedValue(true);
+  const user = userEvent.setup();
+  try {
+    const before = renderWithSteamInvites();
+    await before.invite(invitation);
+    await user.click(
+      await screen.findByRole("button", { name: "Quit to update" }),
+    );
+    expect(before.quit).toHaveBeenCalledTimes(1);
+    before.unmount();
+    sessionStorage.clear();
+    check.mockResolvedValue(false);
+    const after = renderWithSteamInvites();
+    await user.click(await screen.findByRole("button", { name: "Join" }));
+    await waitFor(() => expect(after.join).toHaveBeenCalledWith(invitation));
+    after.unmount();
+    renderWithSteamInvites();
+    expect(
+      screen.queryByRole("dialog", { name: "Play with friends" }),
+    ).not.toBeInTheDocument();
+  } finally {
+    if (build === undefined) delete process.env.REACT_APP_VERSION;
+    else process.env.REACT_APP_VERSION = build;
+  }
 });
 
 test("an invalid link can be replaced with a manual code", async () => {
