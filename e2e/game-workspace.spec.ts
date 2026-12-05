@@ -1406,6 +1406,25 @@ for (const theme of ["light"] as const) {
     await expect(
       page.locator('.insights [data-layer="financeDetails"]'),
     ).toBeInViewport();
+    await expect(
+      page.getByRole("region", { name: "Finance details evidence" }),
+    ).toBeFocused();
+  });
+
+  test(`desktop profit opens the finance details in ${theme}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop-chromium");
+    await startGame(page, theme, 111);
+    await page
+      .locator("#appbar")
+      .getByLabel(/^Monthly profit forecast/)
+      .click();
+    const details = page.getByRole("region", {
+      name: "Finance details evidence",
+    });
+    await expect(details).toBeFocused();
+    await expect(details).toBeInViewport();
   });
 }
 

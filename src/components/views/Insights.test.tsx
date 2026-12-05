@@ -476,9 +476,11 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   expect(table.getByRole("rowheader", { name: "Revenue" })).toBeVisible();
   expect(table.queryByRole("rowheader", { name: "Demand" })).toBeNull();
   expect(table.queryByRole("rowheader", { name: "Customers" })).toBeNull();
-  expect(props.onEvidenceReady).toHaveBeenCalledWith(
-    request,
-    screen.getByLabelText("Finance details evidence"),
+  await waitFor(() =>
+    expect(props.onEvidenceReady).toHaveBeenCalledWith(
+      request,
+      screen.getByLabelText("Finance details evidence"),
+    ),
   );
   expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toEqual(
     configured,

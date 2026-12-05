@@ -841,6 +841,8 @@ export default class Insights extends React.Component<Props, State> {
   public componentWillUnmount() {
     this.paneObserver?.disconnect();
     this.unsubscribeProjection?.();
+    if (this.layerEvidenceFrame !== undefined)
+      cancelAnimationFrame(this.layerEvidenceFrame);
   }
 
   public componentDidMount() {
@@ -918,8 +920,13 @@ export default class Insights extends React.Component<Props, State> {
   }
 
   private selectedEventRequest?: import("../../Types").EvidenceRequestType;
+  private layerEvidenceFrame?: number;
 
   private resolveEvidence() {
+    if (this.layerEvidenceFrame !== undefined) {
+      cancelAnimationFrame(this.layerEvidenceFrame);
+      this.layerEvidenceFrame = undefined;
+    }
     const request = this.props.evidenceRequest;
     if (!request || this.props.facilityDragActive) return;
     const target = request.target;
@@ -977,10 +984,22 @@ export default class Insights extends React.Component<Props, State> {
       this.setState({ temporaryLayer: layer });
       return;
     }
-    this.props.onEvidenceReady?.(
-      request,
-      document.querySelector<HTMLElement>(`[data-layer="${layer}"]`),
-    );
+    // The plots above the target can finish sizing after this commit and move
+    // the evidence below the viewport. Focus once their initial layout is ready.
+    this.layerEvidenceFrame = requestAnimationFrame(() => {
+      this.layerEvidenceFrame = undefined;
+      if (
+        this.props.facilityDragActive ||
+        this.props.evidenceRequest !== request
+      )
+        return;
+      this.props.onEvidenceReady?.(
+        request,
+        this.paneRef.current?.querySelector<HTMLElement>(
+          `[data-layer="${layer}"]`,
+        ) ?? null,
+      );
+    });
   }
 
   private setLayers(
