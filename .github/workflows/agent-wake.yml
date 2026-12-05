@@ -114,6 +114,7 @@ jobs:
     permissions:
       # The default-branch dispatcher owns repair state and delivers to verified PR refs.
       contents: write
+      actions: read
       pull-requests: read
       checks: read
       statuses: read

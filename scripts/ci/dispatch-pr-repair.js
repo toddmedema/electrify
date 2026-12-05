@@ -1,6 +1,9 @@
+const { execFile } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
+const { promisify } = require("node:util");
+const { summarize } = require("./failures");
 const {
   dispatchState,
   githubRequest,
@@ -13,6 +16,7 @@ const {
   githubGitTransport,
   githubPullRequest,
   maxBundleBytes,
+  verifiedRefs,
 } = require("./pr-repair-delivery");
 
 const sessionsPath = "/agents/sessions";
@@ -21,6 +25,75 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxAttemptsPerHead = 2;
 const githubTools = ["pull_request_read", "get_job_logs"];
+
+function ciEvidenceReader(repository, readPullRequest, runGh) {
+  return async (repair) => {
+    const { head, pr, failed } = repair;
+    const { headRef } = verifiedRefs(
+      await readPullRequest(pr),
+      repository,
+      repair,
+    );
+    const branch = headRef.slice("refs/heads/".length);
+    const [run] = JSON.parse(
+      await runGh([
+        "run",
+        "list",
+        "--repo",
+        repository,
+        "--workflow",
+        "workflow.yml",
+        "--event",
+        "pull_request",
+        "--branch",
+        branch,
+        "--commit",
+        head,
+        "--limit",
+        "1",
+        "--json",
+        "databaseId,attempt,headSha,headBranch,status,conclusion",
+      ]),
+    );
+    if (
+      run?.headSha !== head ||
+      run.headBranch !== branch ||
+      run.status !== "completed" ||
+      run.conclusion !== "failure" ||
+      !Number.isSafeInteger(run.databaseId) ||
+      run.databaseId < 1 ||
+      !Number.isSafeInteger(run.attempt) ||
+      run.attempt < 1
+    )
+      return;
+
+    const log = await runGh([
+      "run",
+      "view",
+      String(run.databaseId),
+      "--repo",
+      repository,
+      "--attempt",
+      String(run.attempt),
+      "--log-failed",
+    ]);
+    const lines = [];
+    for (const [job, { gates, tests, errors }] of summarize(log)) {
+      if (!failed.includes(job)) continue;
+      lines.push(job, ...gates, ...tests, ...errors);
+    }
+    // Forward only parsed diagnostics, stripping URLs that may carry signed credentials.
+    const summary = lines
+      .join("\n")
+      .replace(/https?:\/\/[^\s<>"'`]+/gi, "[URL omitted]")
+      .replace(
+        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
+        "[token omitted]",
+      )
+      .slice(0, 6_000);
+    if (summary) return { run: run.databaseId, attempt: run.attempt, summary };
+  };
+}
 
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -198,6 +271,7 @@ async function dispatchRepair({
   agentId,
   templateId,
   deliver,
+  readCiEvidence,
   instructions,
   records,
   ping = false,
@@ -351,6 +425,14 @@ async function dispatchRepair({
           summary: checkpoint?.summary ?? "",
         }
       : null;
+    let ciEvidence;
+    if (failed.length && readCiEvidence) {
+      try {
+        ciEvidence = await readCiEvidence(repair);
+      } catch {
+        log(`#${pr}: failed CI diagnostics were unavailable.`);
+      }
+    }
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
@@ -377,6 +459,7 @@ async function dispatchRepair({
         input: JSON.stringify({
           repository,
           ...repair,
+          ciEvidence,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
@@ -425,6 +508,20 @@ async function main(filename, env) {
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
   if ((ping || records.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
+  const readPullRequest = githubPullRequest(repository, env.GH_TOKEN);
+  const runGh = async (args) => {
+    const { stdout } = await promisify(execFile)("gh", args, {
+      env: {
+        PATH: env.PATH,
+        GH_TOKEN: env.GH_TOKEN,
+        GH_PROMPT_DISABLED: "1",
+        GH_NO_UPDATE_NOTIFIER: "1",
+      },
+      timeout: 60_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    return stdout;
+  };
   await dispatchRepair({
     request: openaiRequest(apiKey),
     state: dispatchState(
@@ -444,10 +541,11 @@ async function main(filename, env) {
     deliver: records.length
       ? delivery(
           repository,
-          githubPullRequest(repository, env.GH_TOKEN),
+          readPullRequest,
           githubGitTransport(repository, env.GH_TOKEN),
         )
       : undefined,
+    readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
     instructions: readFileSync(
       path.join(__dirname, "pr-repair-instructions.md"),
       "utf8",
@@ -466,4 +564,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { dispatchRepair, openaiRequest };
+module.exports = { ciEvidenceReader, dispatchRepair, openaiRequest };

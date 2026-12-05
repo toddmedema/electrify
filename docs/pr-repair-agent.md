@@ -17,7 +17,8 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
    3.2 or newer, public assets, and dependencies. Bootstrap from the public repository without a Git
    credential helper or authenticated clone. Give the template no GitHub tokens, SSH or deploy keys,
    Vault attachments, or other repository write access. The agent uses public GitHub endpoints and
-   the saved GitHub MCP connector's read-only PR and CI tools where available.
+   the saved GitHub MCP connector's read-only PR and CI tools where available. The wake runner
+   supplies bounded excerpts from failed Test Code jobs on the exact PR head when logs are available.
 3. Set `PR_REPAIR_AGENT_ID` to the saved agent ID and `PR_REPAIR_READ_ONLY_TEMPLATE_ID` to the new
    template ID. Keep the `OPENAI_API_KEY` Actions secret. Confirm the key can read the agent and
    read, list, and create sessions. Old template and Vault settings have no effect on this workflow.

@@ -1,6 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { dispatchRepair, openaiRequest } = require("./dispatch-pr-repair");
+const {
+  ciEvidenceReader,
+  dispatchRepair,
+  openaiRequest,
+} = require("./dispatch-pr-repair");
 const { dispatchState } = require("./pr-repair-state");
 
 const safetyHelper = {
@@ -202,6 +206,92 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.equal(JSON.parse(routine.input).pr, 27);
   assert.equal(JSON.parse(complex.input).pr, 28);
   assert.notEqual(posts[0].key, posts[1].key);
+});
+
+test("dispatch passes exact-head CI evidence only to sessions with failures", async () => {
+  const { dispatch, posts } = fixture();
+  const seen = [];
+  const ciEvidence = { run: 103, attempt: 2, summary: "Failed assertion" };
+  await dispatch({
+    records: [record, { ...record, pr: 28, failed: [], conflict: true }],
+    readCiEvidence: async (repair) => {
+      seen.push(repair);
+      return ciEvidence;
+    },
+  });
+  assert.deepEqual(
+    seen.map(({ pr, head }) => ({ pr, head })),
+    [{ pr: record.pr, head: record.head }],
+  );
+  assert.deepEqual(JSON.parse(posts[0].body.input).ciEvidence, ciEvidence);
+  assert.equal(posts[0].body.vault_ids, undefined);
+  assert.equal(JSON.parse(posts[1].body.input).ciEvidence, undefined);
+});
+
+test("CI evidence is tied to the failed head and attempt and omits raw logs", async () => {
+  const repository = "toddmedema/electrify";
+  const branch = "codex/change";
+  const repo = { full_name: repository, default_branch: "master" };
+  const run = {
+    databaseId: 103,
+    attempt: 2,
+    headSha: record.head,
+    headBranch: branch,
+    status: "completed",
+    conclusion: "failure",
+  };
+  const calls = [];
+  const evidence = ciEvidenceReader(
+    repository,
+    async () => ({
+      number: record.pr,
+      state: "open",
+      draft: false,
+      head: { ref: branch, repo, sha: record.head },
+      base: { ref: "master", repo, sha: record.base },
+    }),
+    async (args) => {
+      calls.push(args);
+      if (args[1] === "list") return JSON.stringify([run]);
+      return [
+        "CPU tests and static checks\tTest\tordinary log output",
+        "CPU tests and static checks\tTest\tFAIL src/Example.test.tsx",
+        "CPU tests and static checks\tTest\tError: https://example.test/?signature=private",
+        "Unrelated job\tTest\tFAIL src/Unrelated.test.tsx",
+      ].join("\n");
+    },
+  );
+  assert.deepEqual(await evidence(record), {
+    run: 103,
+    attempt: 2,
+    summary:
+      "CPU tests and static checks\nsrc/Example.test.tsx\nError: [URL omitted]",
+  });
+  assert.deepEqual(calls[0].slice(4, 14), [
+    "--workflow",
+    "workflow.yml",
+    "--event",
+    "pull_request",
+    "--branch",
+    branch,
+    "--commit",
+    record.head,
+    "--limit",
+    "1",
+  ]);
+  assert.deepEqual(calls[1], [
+    "run",
+    "view",
+    "103",
+    "--repo",
+    repository,
+    "--attempt",
+    "2",
+    "--log-failed",
+  ]);
+  run.headSha = "d".repeat(40);
+  assert.equal(await evidence(record), undefined);
+  assert.equal(calls.length, 3, "a stale head must not download its job logs");
 });
 
 test("dispatch skips unchanged snapshots and reads the compact checkpoint when the head changes", async () => {

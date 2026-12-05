@@ -303,4 +303,5 @@ module.exports = {
   githubGitTransport,
   githubPullRequest,
   maxBundleBytes,
+  verifiedRefs,
 };
