@@ -48,7 +48,6 @@ export const FINANCES_TUTORIAL_ID = 4;
 const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
   ...MISSION_ONE_LESSON,
-  "menu",
   "speed",
   "facilityActions",
 ];
@@ -64,7 +63,6 @@ const MISSION_ONE_OPENING: TutorialUiIdType[] = [
 ];
 const MISSION_ONE_WATCH: TutorialUiIdType[] = [
   ...MISSION_ONE_LESSON,
-  "menu",
   "facilityActions",
   "yearProgress",
   "gridStatus",
@@ -291,15 +289,14 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet",
         content: (
-          <TutorialPrompt text="You’ve seen one plant’s output. Now check how the whole grid is doing." />
+          <TutorialPrompt text="The map shows where your power plants are. Fleet puts their output and the grid’s demand in one place." />
         ),
       },
       {
         card: "FLEET",
         target: "#chartSupplyDemand",
         hideUi: MISSION_ONE_OPENING,
-        continueOnClick: "#chartSupplyDemand",
-        action: "Select the supply and demand chart",
+        action: "Find the supply and demand chart",
         content: (
           <TutorialPrompt text="The blue bracket marks unused power the plants already generated. Spare capacity is extra power they could still generate. Red shading marks demand the grid couldn’t meet." />
         ),
@@ -1861,6 +1858,13 @@ for (const scenario of SCENARIOS) {
 
 // The opening missions, in the order a new player should work through them.
 export const TUTORIALS = SCENARIOS.filter((s) => s.tutorialSteps);
+
+/** The first tutorial teaches with a minimal coal-and-sun fleet. */
+export function isFirstTutorialGame(
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+): boolean {
+  return !game.customScenario && game.scenarioId === TUTORIALS[0].id;
+}
 
 /**
  * The tutorial that follows this one in the authored sequence, so that finishing one can hand

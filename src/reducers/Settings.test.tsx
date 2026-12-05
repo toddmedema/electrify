@@ -31,6 +31,13 @@ it("preserves the browser's first-run sound permission and omits desktop default
   expect(initialSettings.steamTimelineEnabled).toBeUndefined();
 });
 
+it("defaults to pausing on commissioning and persists the choice to keep playing", () => {
+  const { default: reducer, initialSettings, change } = settings();
+  expect(initialSettings.autoPauseOnFacilityCompletion).toBe(true);
+  reducer(initialSettings, change({ autoPauseOnFacilityCompletion: false }));
+  expect(settings().initialSettings.autoPauseOnFacilityCompletion).toBe(false);
+});
+
 it("defaults Electron sound on and independent vibration/highlights off", () => {
   window.electrifyDesktop = { apiVersion: 1 } as DesktopBridge;
   const { initialSettings } = settings();
@@ -181,4 +188,12 @@ it("projects zero padding to seats without overwriting shared shell preferences"
     interfaceScale: 1.5,
     audioEnabled: true,
   });
+});
+
+it("defaults the clock to analog and restores an explicit digital choice", () => {
+  localStorage.setItem("clockType", "24-hour");
+  const { default: reducer, initialSettings, change } = settings();
+  expect(initialSettings.clockType).toBe("analog");
+  reducer(initialSettings, change({ clockType: "digital" }));
+  expect(settings().initialSettings.clockType).toBe("digital");
 });

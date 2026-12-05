@@ -38,7 +38,7 @@ import {
   formatPurchasePrice,
   formatWatts,
 } from "../../helpers/Format";
-import type { GameType, TerritoryTileId } from "../../Types";
+import type { GameToolType, GameType, TerritoryTileId } from "../../Types";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import {
   MapWorkspacePanelContext,
@@ -183,7 +183,13 @@ function show(
   }
   const onInspect = jest.fn();
   let requestProject: () => void;
-  function Workspace({ open }: { open: boolean }) {
+  function Workspace({
+    open,
+    openPanels = [],
+  }: {
+    open: boolean;
+    openPanels?: GameToolType[];
+  }) {
     const [projectRequested, setProjectRequested] = React.useState(false);
     const returnToMap = React.useCallback(() => {
       onInspect();
@@ -192,7 +198,7 @@ function show(
     requestProject = () => setProjectRequested(true);
     return (
       <MapWorkspacePanelContext.Provider
-        value={{ open, returnToMap, projectRequested }}
+        value={{ open, returnToMap, projectRequested, openPanels }}
       >
         <GameWorkspaceLayoutContext.Provider
           value={
@@ -210,10 +216,10 @@ function show(
       </MapWorkspacePanelContext.Provider>
     );
   }
-  const content = (open = false) => (
+  const content = (open = false, openPanels: GameToolType[] = []) => (
     <Provider store={store}>
       <GameToolMemoryContext.Provider value={memory}>
-        <Workspace open={open} />
+        <Workspace open={open} openPanels={openPanels} />
       </GameToolMemoryContext.Provider>
     </Provider>
   );
@@ -224,6 +230,10 @@ function show(
     onAcquire,
     onInspect,
     showPanel: (open: boolean) => utils.rerender(content(open)),
+    // open stays false so this exercises the nav-bar edge detection, not the
+    // non-floating blocksInspection path that panel.open already covers.
+    setOpenPanels: (openPanels: GameToolType[]) =>
+      utils.rerender(content(false, openPanels)),
     requestProject: () => act(() => requestProject()),
     ...utils,
   };
@@ -740,6 +750,28 @@ it("replaces tile inspection with a dock panel, without resurrecting the old ins
   inspect("champlain:city");
   expect(surface()).toBeVisible();
   expect(app.onInspect).toHaveBeenCalledTimes(2);
+});
+
+it("deselects the current tile when a page opens from the nav bar", () => {
+  const app = show();
+  inspect("champlain:city");
+  expect(surface()).toBeVisible();
+  app.setOpenPanels(["FLEET"]);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Inspect champlain:city" }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+it("keeps the selected tile when closing one of several already-open pages", () => {
+  const app = show();
+  app.setOpenPanels(["FLEET", "AGREEMENTS"]);
+  inspect("champlain:city");
+  expect(surface()).toBeVisible();
+  // Closing the front page reveals another already-open page; no new page opened,
+  // so the selection survives.
+  app.setOpenPanels(["FLEET"]);
+  expect(surface()).toBeVisible();
 });
 
 it.each([undefined, 1280])(

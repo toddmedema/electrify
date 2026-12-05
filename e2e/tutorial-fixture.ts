@@ -105,8 +105,9 @@ export async function openTutorialFleet(page: Page) {
 
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
-  await page.locator("#chartSupplyDemand").click();
   const hud = page.locator(".tutorialHud");
+  await expect(hud).toContainText("Find the supply and demand chart");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(hud).toContainText("Explore Map layers");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
@@ -167,13 +168,20 @@ async function reachableTutorialSite(tiles: Locator) {
   const findReachable = () =>
     tiles.evaluateAll((elements) => {
       const reachable = elements.flatMap((node) => {
-        const bounds = node.getBoundingClientRect();
-        const x = Math.round(bounds.left + bounds.width / 2);
-        const y = Math.round(bounds.top + bounds.height / 2);
         const id = node.getAttribute("data-map-target");
-        return id && node.contains(document.elementFromPoint(x, y))
-          ? [{ id, x, y, terrain: node.getAttribute("data-terrain") }]
-          : [];
+        if (!id) return [];
+        const { left, top, width, height } = node.getBoundingClientRect();
+        // A hex can still be touchable when its center sits under the quote.
+        const fractions = [0.5, 0.25, 0.75];
+        for (const row of fractions) {
+          for (const column of fractions) {
+            const x = Math.round(left + width * column);
+            const y = Math.round(top + height * row);
+            if (node.contains(document.elementFromPoint(x, y)))
+              return [{ id, x, y, terrain: node.getAttribute("data-terrain") }];
+          }
+        }
+        return [];
       });
       return (
         reachable.find(({ terrain }) => terrain === "plains") ?? reachable[0]
@@ -201,6 +209,7 @@ export async function buildTutorialProject(
     storage = false,
     size,
     openMap,
+    openCatalogue,
     paymentCue,
     checkProjectDetails,
     siteCue,
@@ -209,13 +218,15 @@ export async function buildTutorialProject(
     storage?: boolean;
     size?: string;
     openMap?: Locator;
+    openCatalogue?: Locator;
     paymentCue?: "visible" | "absent";
     checkProjectDetails?: boolean;
     siteCue?: "visible" | "absent";
     guidedSite?: string;
   } = {},
 ) {
-  const catalogue = await openMapProjectCatalogue(page, openMap);
+  const catalogue =
+    openCatalogue ?? (await openMapProjectCatalogue(page, openMap));
   const desktop = await catalogue
     .and(page.locator(".desktopBuildRail"))
     .isVisible();
@@ -275,8 +286,7 @@ export async function buildTutorialProject(
     ).toBeInViewport({ ratio: 1 });
   }
   if (touch) {
-    // The site may sit partly behind the quote. Tap the point that actually hit
-    // the hex so Playwright does not scroll its full bounding box under the quote.
+    // Tap the hit-tested point without scrolling the whole hex under the quote.
     const { x, y } = await reachableTutorialSite(sites);
     await page.touchscreen.tap(x, y);
   } else {

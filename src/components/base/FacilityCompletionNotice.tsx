@@ -1,0 +1,164 @@
+import * as React from "react";
+import { Box, Button, Paper, Snackbar, Typography } from "@mui/material";
+import { useAppDispatch, useAppSelector } from "../../Store";
+import { openEvidence } from "../../helpers/Evidence";
+import { formatFacilitySize } from "../../helpers/Format";
+import { getFacilityTile } from "../../helpers/TerritoryTiles";
+import { setSpeed } from "../../reducers/Game";
+import { dismissFacilityCompletionPause } from "../../reducers/UI";
+import type { AppStateType } from "../../Types";
+import { territoryTileLabel } from "./TerritoryMapLayout";
+
+export function facilityCompletionVisible({
+  game,
+  ui,
+  user,
+}: Pick<AppStateType, "game" | "ui" | "user">): boolean {
+  const notice = ui.facilityCompletionPause;
+  return Boolean(
+    notice &&
+    game.inGame &&
+    !game.multiplayer &&
+    game.speed === "PAUSED" &&
+    game.date.minute === notice.minute &&
+    !ui.dialog.open &&
+    !ui.victory &&
+    !ui.feedback &&
+    !ui.manualHelpEntry &&
+    !user.needsDisplayName &&
+    !(ui.snackbar.open && (ui.snackbar.action || ui.snackbar.overModal)) &&
+    game.facilities.some(({ id }) => notice.facilityIds.includes(id)),
+  );
+}
+
+export default function FacilityCompletionNotice() {
+  const dispatch = useAppDispatch();
+  const notice = useAppSelector((state) => state.ui.facilityCompletionPause);
+  const game = useAppSelector((state) =>
+    state.ui.facilityCompletionPause ? state.game : undefined,
+  );
+  const visible = useAppSelector(facilityCompletionVisible);
+  const titleId = React.useId();
+  const active =
+    notice &&
+    game?.inGame &&
+    !game.multiplayer &&
+    game.speed === "PAUSED" &&
+    game.date.minute === notice.minute;
+  const facilities =
+    active && game
+      ? notice.facilityIds.flatMap((id) => {
+          const facility = game.facilities.find((entry) => entry.id === id);
+          return facility ? [facility] : [];
+        })
+      : [];
+  const hasFacilities = facilities.length > 0;
+
+  React.useEffect(() => {
+    if (notice && !hasFacilities) dispatch(dismissFacilityCompletionPause());
+  }, [hasFacilities, dispatch, notice]);
+
+  if (!active || !game || !hasFacilities || !visible) return null;
+
+  return (
+    <Snackbar
+      open
+      anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      className="snackbar-above-nav snackbar-above-map-controls"
+      sx={{ zIndex: (theme) => theme.zIndex.modal - 40 }}
+    >
+      <Paper
+        component="section"
+        aria-labelledby={titleId}
+        variant="outlined"
+        sx={{
+          width: { xs: "100%", sm: 360 },
+          p: 2,
+          borderColor: "var(--border-strong)",
+          boxShadow: 4,
+        }}
+      >
+        <Box role="status">
+          <Typography component="h2" variant="subtitle1" id={titleId}>
+            Construction complete
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {facilities.length > 1 ? (
+              `${facilities.length} facilities · `
+            ) : (
+              <span className="srOnly">{facilities[0].name} · </span>
+            )}
+            Clock paused
+          </Typography>
+        </Box>
+        <Box
+          component="ul"
+          sx={{
+            listStyle: "none",
+            p: 0,
+            my: 1,
+            maxHeight: "min(36dvh, 224px)",
+            overflowY: "auto",
+            "& > li + li": { borderTop: "1px solid var(--border-subtle)" },
+          }}
+        >
+          {facilities.map((facility) => {
+            const site = getFacilityTile(facility, game);
+            return (
+              <Box
+                component="li"
+                key={facility.id}
+                sx={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 1,
+                  py: 0.5,
+                }}
+              >
+                <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {facility.name}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {formatFacilitySize(facility)}
+                    {` · ${site ? territoryTileLabel(site) : game.location.name}`}
+                  </Typography>
+                </Box>
+                <Button
+                  aria-label={`Show ${facility.name} on map`}
+                  sx={{ flexShrink: 0, minHeight: 44 }}
+                  onClick={() => {
+                    dispatch(
+                      openEvidence({
+                        card: "FACILITIES",
+                        facilityId: facility.id,
+                      }),
+                    );
+                  }}
+                >
+                  Show on map
+                </Button>
+              </Box>
+            );
+          })}
+        </Box>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
+          <Button
+            onClick={() => dispatch(dismissFacilityCompletionPause())}
+            sx={{ minHeight: 44 }}
+          >
+            Stay paused
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => dispatch(setSpeed(notice.resumeSpeed))}
+            sx={{ minHeight: 44 }}
+          >
+            Resume
+          </Button>
+        </Box>
+      </Paper>
+    </Snackbar>
+  );
+}

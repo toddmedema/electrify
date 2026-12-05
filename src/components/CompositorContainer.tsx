@@ -1,12 +1,7 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
-import { quit } from "../reducers/Game";
-import {
-  leaveTutorialCampaign,
-  tutorialChapterName,
-} from "../TutorialCampaign";
-import { getStore } from "../StoreRegistry";
+import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
 import { dialogClose, snackbarClose } from "../reducers/UI";
 import {
@@ -14,9 +9,9 @@ import {
   ScenarioType,
   TransitionClassType,
   TutorialStepChangeType,
-  TutorialStepType,
 } from "../Types";
 import Compositor, { DispatchProps, isNavCard, StateProps } from "./Compositor";
+import { facilityCompletionVisible } from "./base/FacilityCompletionNotice";
 
 const mapStateToProps = (state: AppStateType): StateProps => {
   let transition: TransitionClassType = "next";
@@ -39,6 +34,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     card: state.card,
     settings: state.settings,
     ui: state.ui,
+    showFacilityCompletion: facilityCompletionVisible(state),
     transition,
     scenarioId: state.game.scenarioId,
     tutorialStep: state.game.tutorialStep,
@@ -65,11 +61,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onTutorialReview(step: number): void {
       dispatch(reviewTutorialStep(step));
-    },
-    onTutorialEnd(_tutorialSteps: TutorialStepType[] | undefined): void {
-      if (getStore().getState().game.tutorialCampaign)
-        leaveTutorialCampaign(dispatch);
-      else dispatch(quit());
     },
   };
 };

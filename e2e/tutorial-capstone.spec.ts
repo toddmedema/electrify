@@ -58,7 +58,7 @@ async function completeMission(
     "Inspect the coal plant on the map",
   );
   await expect(page.locator("#navfooter")).toBeHidden();
-  // The campaign keeps the game menu for chapter navigation; the clock hides instead.
+  // The game menu stays reachable during the walkthrough: it is the way out now.
   await expect(page.locator(".gameMenuButton")).toBeVisible();
   await expect(page.locator("#speedChangeButtons")).toBeHidden();
   const expectObjectiveDocked = async () => {

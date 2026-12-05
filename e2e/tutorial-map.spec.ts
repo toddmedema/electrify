@@ -82,7 +82,9 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(layers).toBeHidden();
   await expect(rapid).toBeHidden();
   // The campaign keeps the game menu, so the top bar stays with just its menu button.
-  await expect(page.locator("#topbar .gameMenuButton")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "menu", exact: true }),
+  ).toBeVisible();
   await expect(date).toBeHidden();
   await expect(gridStatus).toBeHidden();
   await expect(calendar).toBeHidden();
@@ -120,6 +122,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  await expect(coalCard).toHaveCount(0);
   const back = hud(page).getByRole("button", { name: "Back", exact: true });
   await back.click();
   await goal(page, "Open Fleet");
@@ -129,7 +132,10 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);
   await next(page, "Resume");
+  await goal(page, "Find the supply and demand chart");
   await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Find the supply and demand chart");
+  await next(page);
   await goal(page, "Explore Map layers");
   await expect(hud(page)).toContainText(
     info.project.use.hasTouch ? "Pinch to zoom" : "scroll to zoom",
@@ -149,7 +155,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await next(page);
   await goal(page, "Start the clock");
   await expect(date).toBeVisible();
-  await expect(date.locator(".gameStatusHour")).toBeVisible();
+  await expect(date.locator(".gameClockFace")).toBeVisible();
   await expect(calendar).toBeHidden();
   if (info.project.use.hasTouch) await slow.click();
   else await page.keyboard.press("1");
@@ -391,6 +397,10 @@ for (const theme of ["dark"] as const) {
     if (touch) await fast.click();
     else await page.keyboard.press("3");
     await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("region", { name: "Construction complete" })
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
     await complete(page);
   });
 
@@ -631,7 +641,11 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Open Build");
   await action(page, "Build");
   await goal(page, "Set Power to 70 MW");
-  const catalogue = await openMapProjectCatalogue(page);
+  // The lesson advances before the Build panel can finish opening.
+  const catalogue = tutorialMap(page).locator(
+    ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
+  );
+  await expect(catalogue).toBeVisible();
   const sizing = catalogue.getByRole("button", { name: /^Power:/ });
   const desktop = await sizing.isVisible();
   if (desktop) {
@@ -646,11 +660,16 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await size.press("ArrowRight");
   await goal(page, "Order a plant that can finish before August");
   await buildTutorialProject(page, "Oil", {
+    openCatalogue: catalogue,
     checkProjectDetails: true,
     guidedSite: "champlain:site-1",
   });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Construction complete" })
+    .getByRole("button", { name: "Resume", exact: true })
+    .click();
   await goal(page, "Find your plant’s opening in Events", 35000);
   await expect(
     page.getByRole("button", { name: "Filter event history, Blackouts" }),

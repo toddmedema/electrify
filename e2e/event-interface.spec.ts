@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures";
 import { openPane, openFleet } from "./layout";
+import { reviewScreenshot } from "./review-screenshot";
+import { editSavedGame, waitForSavedGame } from "./save-fixture";
 
 for (const theme of ["light", "dark"] as const) {
   test(`event selection and history filters in ${theme}`, async ({
@@ -118,4 +120,64 @@ test("the full-screen chart names its numbered events and each badge names itsel
   // Moving down onto the data takes the badge's name away.
   await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
   await expect(tooltip).toBeHidden();
+});
+
+test("fast-forward groups repeat blackouts and keeps their history inspectable", async ({
+  page,
+}, info) => {
+  await page.addInitScript(
+    (theme) => {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("audioEnabled", "false");
+    },
+    info.project.use.hasTouch ? "dark" : "light",
+  );
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await waitForSavedGame(page, () => true, "Carbon Fee opening is saved");
+  await editSavedGame(page, (save) => {
+    // The fleet can still serve quieter hours, so the real dispatch produces repeat episodes.
+    for (const facility of save.game.facilities) facility.peakW *= 0.78;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+
+  const summary = page.getByRole("region", {
+    name: "Blackouts during fast-forward",
+  });
+  await expect(summary).toBeVisible();
+  const warning = summary.getByText(/^First shortage/);
+  const firstShortage = await warning.innerText();
+  await expect(
+    summary.getByText(/^(?:[2-9]|[1-9]\d+) blackouts ·/),
+  ).toBeVisible();
+  await expect(warning).toHaveText(firstShortage);
+  await expect(summary.getByText(/peak shortage/)).toBeVisible();
+  await expect(
+    summary.getByRole("status").filter({ hasText: /^Power restored$/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await expect(summary).toBeVisible();
+  await reviewScreenshot(summary, {
+    path: info.outputPath("fast-forward-blackouts.png"),
+  });
+  await reviewScreenshot(page, {
+    path: info.outputPath("fast-forward-blackouts-map.png"),
+  });
+  for (const name of ["Map layers", "Rapid connection mode"]) {
+    const control = page.getByRole("button", { name, exact: true });
+    await control.click({ trial: true });
+  }
+
+  await summary
+    .getByRole("button", { name: "View events", exact: true })
+    .click();
+  await expect(summary).toHaveCount(0);
+  const history = page.getByRole("region", { name: "Event history" });
+  await expect(history).toBeVisible();
+  await expect
+    .poll(() => history.locator(".kind-BLACKOUT").count())
+    .toBeGreaterThanOrEqual(2);
+  await expect(history.locator(".kind-BLACKOUT_OVER").first()).toBeVisible();
 });
