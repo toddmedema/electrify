@@ -1,6 +1,14 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { dispatchRepair, openaiRequest } = require("./dispatch-pr-repair");
+const {
+  dispatchRepair,
+  openaiRequest,
+  pinnedTriage,
+} = require("./dispatch-pr-repair");
+const { execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { dispatchState } = require("./pr-repair-state");
 
 const safetyHelper = {
@@ -8,6 +16,13 @@ const safetyHelper = {
   path: "/workspace/pr-repair-safety.cjs",
   data: "dGVzdA==",
 };
+
+const triageHelper = {
+  type: "inline",
+  path: "/workspace/pr-repair-triage/failures.cjs",
+  data: "dGVzdA==",
+};
+const trustedRevision = "7".repeat(40);
 
 function mockGitState() {
   const commits = new Map();
@@ -153,6 +168,8 @@ function fixture({
       request,
       state,
       safetyHelper,
+      triageHelper,
+      trustedRevision,
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
@@ -185,7 +202,7 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
-    files: [safetyHelper],
+    files: [safetyHelper, triageHelper],
   });
   assert.deepEqual(routine.vault_ids, ["vault_test"]);
   assert.deepEqual(JSON.parse(routine.input).failed, [
@@ -402,6 +419,138 @@ test("missing validated bundle does not cause the model to redo the repair", asy
   assert.equal(posts.length, 1);
   assert.match(logs.at(-1), /no usable bundle/);
 });
+
+test("owner threads stay scoped IDs and distinguish a new repair snapshot", async () => {
+  const { dispatch, posts, created } = fixture();
+  await dispatch();
+  assert.equal(
+    JSON.parse(posts[0].body.input).trustedRevision,
+    trustedRevision,
+  );
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [
+      { ...record, ownerThreadIds: ["PRRT_Owner"], threadIds: ["PRRT_Bot"] },
+    ],
+  });
+  const message = JSON.parse(posts[1].body.input);
+  assert.deepEqual(message.ownerThreadIds, ["PRRT_Owner"]);
+  assert.deepEqual(message.threadIds, ["PRRT_Bot"]);
+  assert.notEqual(posts[0].body.metadata.key, posts[1].body.metadata.key);
+  await assert.rejects(
+    dispatch({
+      records: [
+        {
+          ...record,
+          ownerThreadIds: Array.from({ length: 31 }, (_, i) => `PRRT_${i}`),
+        },
+      ],
+    }),
+    /Invalid repair record/,
+  );
+  assert.equal(posts.length, 2);
+});
+
+test(
+  "pinned triage runs the Git blob, not the feature file or npm script",
+  {
+    skip: process.platform === "win32",
+  },
+  (t) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trusted-triage-"));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const git = (...args) =>
+      execFileSync("git", args, {
+        cwd: tmp,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    const program = path.join(tmp, "scripts/ci/failures.js");
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "failures.js"), program);
+    git("init", "-b", "master");
+    git("add", "scripts/ci/failures.js");
+    git(
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-m",
+      "trusted",
+    );
+    const revision = git("rev-parse", "HEAD");
+    const source = {
+      root: tmp,
+      revision,
+      ref: "refs/heads/master",
+      branch: "master",
+    };
+    fs.writeFileSync(
+      program,
+      'throw new Error("feature branch override executed");',
+    );
+    fs.writeFileSync(
+      path.join(tmp, "package.json"),
+      JSON.stringify({ scripts: { "ci:failures": "exit 77" } }),
+    );
+    const file = pinnedTriage(source);
+    assert.equal(file.path, triageHelper.path);
+    assert.throws(
+      () => pinnedTriage({ ...source, ref: "refs/heads/Master" }),
+      /pinned default branch/,
+    );
+    assert.throws(
+      () => pinnedTriage({ ...source, revision: "1".repeat(40) }),
+      /not at the pinned revision/,
+    );
+    const entry = path.join(tmp, "outside-feature", "failures.cjs");
+    fs.mkdirSync(path.dirname(entry));
+    fs.writeFileSync(entry, Buffer.from(file.data, "base64"));
+    const head = "a".repeat(40);
+    const other = "b".repeat(40);
+    const gh = path.join(tmp, "gh");
+    fs.writeFileSync(
+      gh,
+      [
+        "#!/bin/sh",
+        'case "$1 $2" in',
+        `"pr view") echo '{"state":"OPEN","isDraft":false,"isCrossRepository":false,"headRefName":"fix/pr","headRefOid":"${head}"}' ;;`,
+        `"run list") case "$*" in *"--event pull_request --commit ${head} --branch fix/pr"*) echo 55 ;; *) exit 43 ;; esac ;;`,
+        '"run view") echo "$MOCK_RUN_JSON" ;;',
+        "*) exit 44 ;;",
+        "esac",
+      ].join("\n"),
+      { mode: 0o700 },
+    );
+    const run = (sha) =>
+      spawnSync(process.execPath, [entry, "--snapshot", "17", head], {
+        cwd: tmp,
+        env: {
+          PATH: `${tmp}:${process.env.PATH}`,
+          GH_REPO: "toddmedema/electrify",
+          MOCK_RUN_JSON: JSON.stringify({
+            headSha: sha,
+            headBranch: "fix/pr",
+            attempt: 1,
+            status: "completed",
+            conclusion: "success",
+            url: "https://example.invalid/run/55",
+          }),
+        },
+        encoding: "utf8",
+      });
+    const ok = run(head);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /Test Code run 55/);
+    const wrong = run(other);
+    assert.equal(wrong.status, 1);
+    assert.equal(wrong.stdout, "");
+    assert.match(wrong.stderr, /does not match the supplied PR head/);
+  },
+);
 
 test("connection tests use a tool-free disposable session with no repair metadata", async () => {
   const { dispatch, posts, sessions } = fixture();

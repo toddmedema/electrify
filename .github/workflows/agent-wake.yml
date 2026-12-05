@@ -62,7 +62,7 @@ env:
   BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
   BOT_CHECK_WAIT_S: "1200" # a CodeRabbit check running longer than this is treated as stuck, not reviewing
   CI_STUCK_AFTER_S: "21600" # a CI check pending longer than this (GitHub's 6 hour job limit) is stuck
-  SELF_CHECK: "^wake-repair-agent$" # this job's own check run, which may sit on a PR head while it runs
+  SELF_CHECK: "^(wake-repair-agent|Report delivered repair status)$" # infrastructure, not required PR CI
 
 jobs:
   # Outside the wake job's concurrency group, so a burst of events cannot drop a rerun.
@@ -217,7 +217,10 @@ jobs:
           }
           GQL
           read -r -d '' THREAD_FRAGMENT <<'GQL' || true
-          fragment Thread on PullRequestReviewThread { id isResolved comments(first: 1) { nodes { author { login } } } }
+          fragment Thread on PullRequestReviewThread {
+            id isResolved
+            comments(first: 1) { nodes { author { __typename login ... on User { id } } } }
+          }
           GQL
 
           # Every open PR, with the first page of its checks and review threads. Ordered by creation so
@@ -229,6 +232,7 @@ jobs:
                 pageInfo { hasNextPage endCursor }
                 nodes {
                   number isDraft isCrossRepository headRefOid baseRefOid mergeable
+                  repository { owner { __typename ... on User { id } } }
                   commits(last: 1) { nodes { commit { statusCheckRollup {
                     contexts(first: 100) { pageInfo { hasNextPage } nodes { ...Ctx } }
                   } } } }
@@ -307,6 +311,10 @@ jobs:
           def lbl: (.name // .context // "");
           def is_bot: (lbl | test($bot_check; "i"));
           def is_self: (lbl | test($self_check));
+          def reviewer: (.comments.nodes[0].author // {});
+          def coderabbit: (reviewer | .__typename == "Bot" and ((.login // "") | test($bot_login; "i")));
+          def repository_owner($owner): ($owner.__typename == "User" and $owner.id != null
+              and (reviewer | .__typename == "User" and .id == $owner.id));
           # A queued check can have no startedAt, so fall back to when its suite was created. A check with
           # no usable time at all cannot prove it is recent and counts as stuck, so the limit always ends the wait.
           def started_within($limit): ((.startedAt // .checkSuite.createdAt // .createdAt // null) as $s
@@ -321,8 +329,10 @@ jobs:
           map(
               (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $ctx
               | ($ctx | map(select((is_bot or is_self) | not))) as $ci
-              | (.reviewThreads.nodes | map(select((.isResolved | not)
-                  and ((.comments.nodes[0].author.login // "") | test($bot_login))))) as $threads
+              | .repository.owner as $owner
+              | (.reviewThreads.nodes | map(select(.isResolved | not))) as $unresolved
+              | ($unresolved | map(select(coderabbit))) as $threads
+              | ($unresolved | map(select(repository_owner($owner)))) as $owner_threads
               | {
                   pr: .number,
                   sha: .headRefOid[0:7],
@@ -335,6 +345,7 @@ jobs:
                   conflict: (.mergeable == "CONFLICTING"),
                   unknown: (.mergeable == "UNKNOWN"),
                   threadIds: ($threads | map(.id) | unique),
+                  ownerThreadIds: ($owner_threads | map(.id) | unique),
                   threads: ($threads | length)
                 })
           JQ
@@ -356,7 +367,8 @@ jobs:
           # A PR-scoped worker skips pending checks. Wait here so a conflict becomes eligible when CI settles.
           read -r -d '' SCOPED_ACTIONABLE <<'JQ' || true
           [.[] | select(.running == 0 and .reviewing == 0 and (.unknown | not))
-               | select(.conflict or (.failed | length) > 0 or (.threadIds | length) > 0)] | sort_by(.pr)
+               | select(.conflict or (.failed | length) > 0
+                 or ((.threadIds + .ownerThreadIds) | length) > 0)] | sort_by(.pr)
           JQ
 
           # Each entry's key is its whole reported state, so a new head, a new failure, a new conflict or a
@@ -441,14 +453,22 @@ jobs:
           echo "send=true" >> "$GITHUB_OUTPUT"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
+      - name: Recheck scoped snapshots and honor CodeRabbit cooldown
+        if: steps.mode.outputs.scoped == 'true' && github.event.inputs.ping != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ci/pr-repair-feedback.js "$RUNNER_TEMP/actionable.json" "$RUNNER_TEMP/ready.json"
+
       - name: Start PR-scoped repair sessions
         if: steps.mode.outputs.scoped == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_REPAIR_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PING: ${{ github.event.inputs.ping }}
           FORCE: ${{ github.event.inputs.force }}
-        run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/actionable.json"
+        run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/ready.json"
 
       - name: Wake the agent
         id: wake
@@ -483,3 +503,40 @@ jobs:
         with:
           path: .agent-wake
           key: agent-wake-seen-${{ env.SESSION_ID }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  repair-follow-through:
+    name: Report delivered repair status
+    # This read-only job never starts a session or waits for checks/review/merge.
+    if: >-
+      vars.PR_REPAIR_SCOPED_READY == 'true'
+      && vars.PR_REPAIR_AGENT_ID != ''
+      && vars.PR_REPAIR_ENVIRONMENT_TEMPLATE_ID != ''
+      && vars.PR_REPAIR_VAULT_IDS != ''
+      && github.event.inputs.ping != 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && (github.event_name != 'workflow_run'
+        || (github.event.workflow_run.event == 'pull_request'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+      actions: read
+    steps:
+      - name: Verify the trusted ref
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: false
+      - name: Report hosted CI and merge status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node scripts/ci/pr-repair-follow-through.js

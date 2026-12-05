@@ -1,4 +1,5 @@
 const { createHash, randomUUID } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const {
@@ -11,6 +12,7 @@ const {
 const sessionsPath = "/agents/sessions";
 const version = "electrify-pr-repair-v1";
 const shaPattern = /^[a-f0-9]{40}$/;
+const triagePath = "/workspace/pr-repair-triage/failures.cjs";
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxBundleBytes = 1024 * 1024;
 const maxAttemptsPerHead = 2;
@@ -49,6 +51,33 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
   };
 }
 
+function pinnedTriage({ revision, ref, branch, root }) {
+  if (
+    !shaPattern.test(revision ?? "") ||
+    !branch ||
+    ref !== `refs/heads/${branch}`
+  )
+    throw new Error(
+      "PR repair triage must come from the pinned default branch",
+    );
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  if (git(["rev-parse", "--verify", "HEAD"]).toString().trim() !== revision)
+    throw new Error("PR repair dispatcher is not at the pinned revision");
+  // failures.js only imports Node built-ins. Add any future repository imports
+  // here as fixed paths loaded from this same tree, never from the feature checkout.
+  return {
+    type: "inline",
+    path: triagePath,
+    data: git(["show", `${revision}:scripts/ci/failures.js`]).toString(
+      "base64",
+    ),
+  };
+}
+
 function listParams(metadata) {
   return new URLSearchParams({
     limit: String(maxAttemptsPerPr + 1),
@@ -63,7 +92,15 @@ function listParams(metadata) {
 }
 
 function repairRequest(record) {
-  const { pr, head, base, conflict, failed, threadIds } = record;
+  const {
+    pr,
+    head,
+    base,
+    conflict,
+    failed,
+    threadIds,
+    ownerThreadIds = [],
+  } = record;
   if (
     !Number.isSafeInteger(pr) ||
     pr < 1 ||
@@ -73,7 +110,11 @@ function repairRequest(record) {
     !Array.isArray(failed) ||
     !failed.every((name) => /^[A-Za-z0-9 ._/()#-]{1,60}$/.test(name)) ||
     !Array.isArray(threadIds) ||
-    !threadIds.every((id) => /^[A-Za-z0-9_=-]{1,128}$/.test(id))
+    !Array.isArray(ownerThreadIds) ||
+    threadIds.length + ownerThreadIds.length > 30 ||
+    ![...threadIds, ...ownerThreadIds].every((id) =>
+      /^[A-Za-z0-9_=-]{1,128}$/.test(id),
+    )
   )
     throw new Error(`Invalid repair record for PR ${Number(pr) || "unknown"}`);
   return {
@@ -86,6 +127,7 @@ function repairRequest(record) {
       .sort()
       .filter((name) => name !== "check" || failed.length === 1),
     threadIds: [...new Set(threadIds)].sort(),
+    ownerThreadIds: [...new Set(ownerThreadIds)].sort(),
   };
 }
 
@@ -192,6 +234,8 @@ async function dispatchRepair({
   request,
   state,
   safetyHelper,
+  triageHelper,
+  trustedRevision,
   repository,
   agentId,
   templateId,
@@ -228,9 +272,16 @@ async function dispatchRepair({
   }
   let tools;
   async function dispatchOne(repair) {
-    const { pr, head, base, conflict, failed, threadIds } = repair;
+    const { pr, head, base, conflict, failed, threadIds, ownerThreadIds } =
+      repair;
     const scope = { workflow: version, repository, pr: String(pr) };
-    const key = hash([head, conflict ? base : null, failed, threadIds]);
+    const key = hash([
+      head,
+      conflict ? base : null,
+      failed,
+      threadIds,
+      ...(ownerThreadIds.length ? [ownerThreadIds] : []),
+    ]);
     let history = await state.read(pr);
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
@@ -320,8 +371,11 @@ async function dispatchRepair({
       (await request(`/agents/${agentId}`)).tools ?? [],
     );
     const complex =
-      [conflict, failed.length > 0, threadIds.length > 0].filter(Boolean)
-        .length > 1 || failed.length > 1;
+      [
+        conflict,
+        failed.length > 0,
+        threadIds.length + ownerThreadIds.length > 0,
+      ].filter(Boolean).length > 1 || failed.length > 1;
     const prior = latest
       ? {
           head: latest.metadata.head,
@@ -352,13 +406,18 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [safetyHelper, ...(bundle ? [bundle] : [])],
+          files: [
+            safetyHelper,
+            ...(failed.length && !bundle ? [triageHelper] : []),
+            ...(bundle ? [bundle] : []),
+          ],
         },
         metadata: { ...scope, head, base, key, dispatch },
         vault_ids: vaultIds,
         input: JSON.stringify({
           repository,
           ...repair,
+          trustedRevision,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
@@ -427,6 +486,15 @@ async function main(filename, env) {
         "base64",
       ),
     },
+    triageHelper: records.length
+      ? pinnedTriage({
+          revision: env.GITHUB_SHA,
+          ref: env.GITHUB_REF,
+          branch: env.PR_REPAIR_DEFAULT_BRANCH,
+          root: path.resolve(__dirname, "../.."),
+        })
+      : undefined,
+    trustedRevision: env.GITHUB_SHA,
     repository,
     agentId,
     templateId,
@@ -449,4 +517,9 @@ if (require.main === module) {
   });
 }
 
-module.exports = { dispatchRepair, openaiRequest };
+module.exports = {
+  dispatchRepair,
+  openaiRequest,
+  pinnedTriage,
+  readCheckpoint,
+};

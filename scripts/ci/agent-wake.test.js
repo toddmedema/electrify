@@ -92,7 +92,9 @@ const pr = (
     nodes: Array.from({ length: threads }, (_, index) => ({
       id: `PRRT_${index}`,
       isResolved: false,
-      comments: { nodes: [{ author: { login: "coderabbitai" } }] },
+      comments: {
+        nodes: [{ author: { __typename: "Bot", login: "coderabbitai" } }],
+      },
     })),
   },
   commits: {
@@ -129,6 +131,59 @@ test(
 );
 
 test(
+  "scoped mode accepts only verified unresolved owner and CodeRabbit threads",
+  { skip: skipJq },
+  () => {
+    const owner = { __typename: "User", id: "U_Todd", login: "toddmedema" };
+    const fixture = pr(7, { contexts: [passed()] });
+    fixture.repository = { owner };
+    const thread = (id, author, isResolved = false) => ({
+      id,
+      isResolved,
+      comments: { nodes: [{ author }] },
+    });
+    fixture.reviewThreads.nodes = [
+      thread("PRRT_owner", owner),
+      thread("PRRT_bot", { __typename: "Bot", login: "coderabbitai[bot]" }),
+      thread("PRRT_resolved", owner, true),
+      thread("PRRT_impersonated_owner", { ...owner, id: "U_other" }),
+      thread("PRRT_human_named_bot", {
+        __typename: "User",
+        id: "U_other",
+        login: "coderabbitai",
+      }),
+      thread("PRRT_other_bot", { __typename: "Bot", login: "anything-else" }),
+      thread("PRRT_deleted_actor", null),
+    ];
+    const entry = only(
+      jqJson(program("SCOPED_ACTIONABLE"), records([fixture])),
+    );
+    assert.deepEqual(entry.ownerThreadIds, ["PRRT_owner"]);
+    assert.deepEqual(entry.threadIds, ["PRRT_bot"]);
+    fixture.reviewThreads.nodes = [thread("PRRT_owner", owner)];
+    assert.equal(jqJson(program("ACTIONABLE"), records([fixture])).length, 0);
+    assert.equal(
+      jqJson(program("SCOPED_ACTIONABLE"), records([fixture])).length,
+      1,
+    );
+  },
+);
+
+test("follow-through has only a read token and no paid dispatcher or rerun step", () => {
+  const job = workflow.jobs["repair-follow-through"];
+  assert.equal(job.timeoutMinutes ?? job["timeout-minutes"], 5);
+  assert.ok(Object.values(job.permissions).every((value) => value === "read"));
+  assert.match(job.if, /PR_REPAIR_SCOPED_READY/);
+  assert.match(job.if, /inputs\.ping != 'true'/);
+  const commands = job.steps.map((step) => step.run).filter(Boolean);
+  assert.equal(commands.at(-1), "node scripts/ci/pr-repair-follow-through.js");
+  assert.doesNotMatch(
+    commands.join("\n"),
+    /dispatcher|rerun|enable-auto-merge|--auto|gh pr merge/,
+  );
+});
+
+test(
   "a queued check holds the wake while it is recent and stops once it is stuck",
   { skip: skipJq },
   () => {
@@ -148,7 +203,7 @@ test(
 );
 
 test(
-  "CodeRabbit's check and the job's own check never count as CI",
+  "CodeRabbit and the wake/report jobs do not count as PR CI",
   { skip: skipJq },
   () => {
     const entry = only(
@@ -157,12 +212,21 @@ test(
           contexts: [
             check("CodeRabbit", "IN_PROGRESS", null, ago(60), ago(60)),
             check("wake-repair-agent", "IN_PROGRESS", null, ago(60), ago(60)),
+            check(
+              "Report delivered repair status",
+              "IN_PROGRESS",
+              null,
+              ago(60),
+              ago(60),
+            ),
+            failedCheck("Report delivered repair status"),
             passed(),
           ],
         }),
       ]),
     );
     assert.equal(entry.running, 0);
+    assert.deepEqual(entry.failed, []);
     assert.equal(entry.reviewing, 1);
   },
 );
