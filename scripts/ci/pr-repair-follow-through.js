@@ -42,6 +42,21 @@ const deliveryQuery = `query($owner: String!, $name: String!, $pr: Int!, $sha: S
   }
 }`;
 
+function testCodeCheck(node) {
+  const suite = node.checkSuite;
+  return (
+    node.__typename === "CheckRun" &&
+    suite?.app?.slug === "github-actions" &&
+    suite.workflowRun?.event === "pull_request" &&
+    suite.workflowRun?.file?.path === ".github/workflows/workflow.yml"
+  );
+}
+
+const pendingCheck = (node) =>
+  ["QUEUED", "IN_PROGRESS", "PENDING", "REQUESTED", "WAITING"].includes(
+    node.status,
+  );
+
 function requiredStatus(commit, delivered) {
   if (commit?.oid !== delivered) return "unknown";
   const connection = commit.statusCheckRollup?.contexts;
@@ -56,14 +71,15 @@ function requiredStatus(commit, delivered) {
   // The repository's Test Code aggregate waits for every required worker.
   // A subset of other successful checks does not prove that gate ran.
   const aggregate = required.filter(
-    (node) =>
-      node.__typename === "CheckRun" &&
-      node.name === "check" &&
-      node.checkSuite?.app?.slug === "github-actions" &&
-      node.checkSuite.workflowRun?.event === "pull_request" &&
-      node.checkSuite.workflowRun?.file?.path ===
-        ".github/workflows/workflow.yml",
+    (node) => node.name === "check" && testCodeCheck(node),
   );
+  // GitHub may not create the aggregate job until its workers finish.
+  if (!aggregate.length)
+    return connection.nodes.some(
+      (node) => testCodeCheck(node) && pendingCheck(node),
+    )
+      ? "pending"
+      : "unknown";
   if (aggregate.length !== 1) return "unknown";
   const outcomes = required.map((node) => {
     if (node.__typename === "StatusContext") {
@@ -71,9 +87,9 @@ function requiredStatus(commit, delivered) {
       if (["FAILURE", "ERROR"].includes(node.state)) return "red";
       return node.state === "SUCCESS" ? "green" : "unknown";
     }
-    if (node.__typename !== "CheckRun" || typeof node.status !== "string")
-      return "unknown";
-    if (node.status !== "COMPLETED") return "pending";
+    if (node.__typename !== "CheckRun") return "unknown";
+    if (pendingCheck(node)) return "pending";
+    if (node.status !== "COMPLETED") return "unknown";
     if (
       node.conclusion === "SUCCESS" ||
       (node !== aggregate[0] &&
@@ -167,6 +183,7 @@ async function followThrough({
   openai,
   repository,
   now = Date.now(),
+  signal,
 }) {
   const [owner, name] = repository.split("/");
   const list = github([
@@ -187,6 +204,10 @@ async function followThrough({
     throw new Error("Invalid recent pull request response");
   const lines = [];
   for (const pr of list.slice(0, limit)) {
+    if (signal?.aborted) {
+      lines.push("The report reached its time limit before checking every PR.");
+      break;
+    }
     const number = pr.number;
     if (
       !Number.isSafeInteger(number) ||
@@ -261,16 +282,26 @@ async function main(env = process.env) {
     !env.OPENAI_API_KEY
   )
     throw new Error("Missing repository or read credentials");
+  // Leave time to write a partial summary before the Actions job can time out.
+  const budgetMs = 240_000;
+  const deadline = Date.now() + budgetMs;
+  const signal = AbortSignal.timeout(budgetMs);
+  const boundedFetch = (url, options) =>
+    fetch(url, {
+      ...options,
+      signal: AbortSignal.any([signal, options.signal]),
+    });
   const summary = await followThrough({
+    signal,
     repository,
-    state: dispatchState(githubRequest(env.GH_TOKEN, repository)),
-    openai: openaiRequest(env.OPENAI_API_KEY),
+    state: dispatchState(githubRequest(env.GH_TOKEN, repository, boundedFetch)),
+    openai: openaiRequest(env.OPENAI_API_KEY, boundedFetch),
     github: (args) =>
       JSON.parse(
         execFileSync("gh", args, {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
-          timeout: 20_000,
+          timeout: Math.max(1, Math.min(20_000, deadline - Date.now())),
           maxBuffer: 4 * 1024 * 1024,
           env: { GH_TOKEN: env.GH_TOKEN, PATH: env.PATH },
         }),

@@ -86,7 +86,8 @@ const pr = (
 ) => ({
   number,
   headRefOid: String(number).padEnd(40, "a"),
-  baseRefOid: "b".repeat(40),
+  baseRefOid: "a".repeat(40),
+  baseRef: { target: { oid: "b".repeat(40) } },
   mergeable,
   reviewThreads: {
     nodes: Array.from({ length: threads }, (_, index) => ({
@@ -121,6 +122,7 @@ test(
         contexts: [check("CodeRabbit", "IN_PROGRESS", null, ago(30))],
       }),
       pr(4, { ...snapshot, mergeable: "UNKNOWN" }),
+      { ...pr(5, snapshot), baseRef: null },
     ]);
     const entry = only(jqJson(program("SCOPED_ACTIONABLE"), entries));
     assert.equal(entry.pr, 2);

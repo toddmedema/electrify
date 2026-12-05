@@ -70,6 +70,21 @@ test("only a complete exact-head required check rollup with the Actions aggregat
     ),
     "red",
   );
+  assert.equal(
+    requiredStatus(
+      githubCommit([
+        {
+          ...aggregate,
+          name: "Shared production builds",
+          isRequired: false,
+          status: "IN_PROGRESS",
+          conclusion: null,
+        },
+      ]),
+      delivered,
+    ),
+    "pending",
+  );
   const requiredBot = {
     __typename: "StatusContext",
     context: "Review",
@@ -257,4 +272,20 @@ test("a cross-PR receipt cannot cause a check lookup or expose API error details
   assert.match(summary, /#7: could not verify repair follow-through/);
   assert.doesNotMatch(summary, /sess_pending|123/);
   assert.equal(githubReads.length, 1);
+});
+
+test("keeps completed entries when the reporting budget expires", async () => {
+  const { args, stateReads } = fixture();
+  const controller = new AbortController();
+  const github = args.github;
+  args.signal = controller.signal;
+  args.github = (params) => {
+    const result = github(params);
+    if (params[1] === "graphql") controller.abort();
+    return result;
+  };
+  const summary = await followThrough(args);
+  assert.match(summary, /#7 delivered .*required CI \*\*green/);
+  assert.match(summary, /time limit before checking every PR/);
+  assert.deepEqual(stateReads, [7]);
 });

@@ -5,11 +5,19 @@ const bot = /^coderabbitai(?:\[bot\])?$/i;
 const marker =
   "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->";
 const limit = 60 * 60 * 1000;
-const query = `query($owner:String!,$repo:String!,$number:Int!) {
+const query = `query($owner:String!,$repo:String!,$number:Int!,$threads:[ID!]!) {
   repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
-    state isDraft isCrossRepository headRefOid baseRefOid
-    comments(last:12) { nodes { author { __typename login } updatedAt body } }
-    reviews(last:12) { nodes { author { __typename login } submittedAt commit { oid } } }
+    id state isDraft isCrossRepository headRefOid
+    baseRef { target { oid } }
+    comments(first:25,orderBy:{field:UPDATED_AT,direction:DESC}) {
+      nodes { author { __typename login } updatedAt body }
+    }
+    reviews(last:12,author:"coderabbitai",states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]) {
+      nodes { author { __typename login } submittedAt commit { oid } }
+    }
+  } }
+  nodes(ids:$threads) { ... on PullRequestReviewThread {
+    id isResolved pullRequest { id }
   } }
 }`;
 
@@ -23,7 +31,7 @@ function cooldown(pull, head, now) {
     ...(pull.reviews?.nodes ?? [])
       .filter(({ author, commit }) => fromBot(author) && commit?.oid === head)
       .map(({ submittedAt }) => date(submittedAt))
-      .filter(Number.isFinite),
+      .filter((stamp) => Number.isFinite(stamp) && stamp <= now),
   );
   let until = 0;
   for (const { author, body, updatedAt } of pull.comments?.nodes ?? []) {
@@ -59,27 +67,63 @@ function readyRepairs(
   readPull,
   { now = Date.now(), log = notice } = {},
 ) {
-  return records.filter(({ pr, head, base }) => {
+  return records.flatMap((record) => {
+    const { pr, head, base, threadIds = [], ownerThreadIds = [] } = record;
+    const ids = [...threadIds, ...ownerThreadIds];
     if (!Number.isSafeInteger(pr) || pr < 1)
       throw new Error("Invalid repair PR number");
-    const pull = readPull(pr);
+    if (ids.length > 30) {
+      log(
+        `#${pr}: more than 30 scoped review threads; manual triage required.`,
+      );
+      return [];
+    }
+    const pull = readPull(pr, ids);
+    if (!pull) {
+      log(
+        `#${pr}: GitHub feedback state unavailable; reevaluate on the next wake.`,
+      );
+      return [];
+    }
     if (
-      !pull ||
       pull.state !== "OPEN" ||
-      pull.isDraft ||
-      pull.isCrossRepository ||
+      pull.isDraft !== false ||
+      pull.isCrossRepository !== false ||
       pull.headRefOid !== head ||
-      pull.baseRefOid !== base
+      pull.baseRef?.target?.oid !== base
     ) {
       log(`#${pr}: scope changed; reevaluate on the next wake.`);
-      return false;
+      return [];
+    }
+    const unresolved = new Set(
+      (pull.reviewThreads ?? [])
+        .filter(
+          (thread) =>
+            thread?.isResolved === false && thread.pullRequest?.id === pull.id,
+        )
+        .map(({ id }) => id),
+    );
+    const remaining = threadIds.filter((id) => unresolved.has(id));
+    const ownerRemaining = ownerThreadIds.filter((id) => unresolved.has(id));
+    if (
+      !record.conflict &&
+      !record.failed?.length &&
+      !remaining.length &&
+      !ownerRemaining.length
+    ) {
+      log(`#${pr}: no scoped repair remains.`);
+      return [];
     }
     const until = cooldown(pull, head, now);
-    if (!until) return true;
-    log(
-      `#${pr}: CodeRabbit cooldown until ${new Date(until).toISOString()}; no repair session started.`,
-    );
-    return false;
+    if (until) {
+      log(
+        `#${pr}: CodeRabbit cooldown until ${new Date(until).toISOString()}; no repair session started.`,
+      );
+      return [];
+    }
+    return [
+      { ...record, threadIds: remaining, ownerThreadIds: ownerRemaining },
+    ];
   });
 }
 
@@ -88,7 +132,7 @@ function main([filename, output], repository) {
     throw new Error("Missing repository or repair snapshot paths");
   const [owner, repo] = repository.split("/");
   const records = JSON.parse(readFileSync(filename, "utf8"));
-  const ready = readyRepairs(records, (pr) => {
+  const ready = readyRepairs(records, (pr, ids) => {
     try {
       const result = JSON.parse(
         execFileSync(
@@ -104,19 +148,28 @@ function main([filename, output], repository) {
             `repo=${repo}`,
             "-F",
             `number=${pr}`,
+            ...(ids.length
+              ? ids.flatMap((id) => ["-F", `threads[]=${id}`])
+              : ["-F", "threads[]"]),
           ],
           {
             encoding: "utf8",
             timeout: 20_000,
+            maxBuffer: 4 * 1024 * 1024,
             stdio: ["ignore", "pipe", "ignore"],
           },
         ),
       );
-      if (result.errors?.length || !result.data?.repository) throw new Error();
-      return result.data.repository.pullRequest;
+      const pull = result.data?.repository?.pullRequest;
+      if (
+        result.errors?.length ||
+        !pull?.id ||
+        !Array.isArray(result.data.nodes)
+      )
+        return null;
+      return { ...pull, reviewThreads: result.data.nodes };
     } catch {
       // One unavailable snapshot shouldn't dispatch stale work or block other PRs.
-      notice(`#${pr}: GitHub feedback state unavailable.`);
       return null;
     }
   });

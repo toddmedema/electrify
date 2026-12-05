@@ -21,9 +21,11 @@ const pull = (comments = [], reviews = []) => ({
   isDraft: false,
   isCrossRepository: false,
   headRefOid: head,
-  baseRefOid: base,
+  baseRefOid: "c".repeat(40),
+  baseRef: { target: { oid: base } },
   comments: { nodes: comments },
   reviews: { nodes: reviews },
+  id: "pr_node",
 });
 
 test("honors a bounded authenticated CodeRabbit cooldown; no generic skipped/review comment counts", () => {
@@ -77,13 +79,19 @@ test("a newer verified CodeRabbit review clears cooldown only for the exact head
 });
 
 test("a cooldown or changed scope prevents its dispatch without blocking unrelated PRs", () => {
-  const records = [1, 2, 3, 4].map((pr) => ({ pr, head, base }));
+  const records = [1, 2, 3, 4, 5].map((pr) => ({
+    pr,
+    head,
+    base,
+    failed: ["check"],
+  }));
   const logs = [];
   const pulls = {
     1: pull([notice()]),
     2: { ...pull(), headRefOid: base },
     3: pull(),
     4: null,
+    5: { ...pull(), baseRef: { target: { oid: "d".repeat(40) } } },
   };
   const ready = readyRepairs(records, (pr) => pulls[pr], {
     now,
@@ -95,6 +103,48 @@ test("a cooldown or changed scope prevents its dispatch without blocking unrelat
   );
   assert.match(logs.join("\n"), /#1: CodeRabbit cooldown until/);
   assert.match(logs.join("\n"), /#2: scope changed/);
-  assert.match(logs.join("\n"), /#4: scope changed/);
+  assert.match(logs.join("\n"), /#4: GitHub feedback state unavailable/);
   assert.doesNotMatch(logs.join("\n"), /<!--|Please wait/);
+});
+
+test("passes through only still-unresolved in-scope thread IDs and drops a feedback-only no-op", () => {
+  const reviewThreads = [
+    { id: "resolved", isResolved: true, pullRequest: { id: "pr_node" } },
+    { id: "unresolved", isResolved: false, pullRequest: { id: "pr_node" } },
+    { id: "otherPr", isResolved: false, pullRequest: { id: "other" } },
+  ];
+  const records = [
+    {
+      pr: 1,
+      head,
+      base,
+      failed: [],
+      threadIds: ["resolved"],
+      ownerThreadIds: ["otherPr"],
+    },
+    { pr: 2, head, base, failed: ["check"], threadIds: ["resolved"] },
+    {
+      pr: 3,
+      head,
+      base,
+      failed: [],
+      threadIds: ["otherPr"],
+      ownerThreadIds: ["unresolved"],
+    },
+  ];
+  const ready = readyRepairs(records, () => ({ ...pull(), reviewThreads }), {
+    now,
+    log() {},
+  });
+  assert.deepEqual(
+    ready.map(({ pr, threadIds, ownerThreadIds }) => ({
+      pr,
+      threadIds,
+      ownerThreadIds,
+    })),
+    [
+      { pr: 2, threadIds: [], ownerThreadIds: [] },
+      { pr: 3, threadIds: [], ownerThreadIds: ["unresolved"] },
+    ],
+  );
 });

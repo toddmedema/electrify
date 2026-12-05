@@ -231,7 +231,8 @@ jobs:
               pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  number isDraft isCrossRepository headRefOid baseRefOid mergeable
+                  number isDraft isCrossRepository headRefOid mergeable
+                  baseRef { target { oid } }
                   repository { owner { __typename ... on User { id } } }
                   commits(last: 1) { nodes { commit { statusCheckRollup {
                     contexts(first: 100) { pageInfo { hasNextPage } nodes { ...Ctx } }
@@ -337,7 +338,7 @@ jobs:
                   pr: .number,
                   sha: .headRefOid[0:7],
                   head: .headRefOid,
-                  base: .baseRefOid,
+                  base: .baseRef.target.oid,
                   running: ($ci | map(running | select(started_within($ci_stuck))) | length),
                   reviewing: ($ctx | map(select(is_bot) | running | select(started_within($bot_wait))) | length),
                   failed: ($ci | map(broken | lbl | gsub("[^A-Za-z0-9 ._/()#-]"; "") | .[0:60]
@@ -366,7 +367,7 @@ jobs:
 
           # A PR-scoped worker skips pending checks. Wait here so a conflict becomes eligible when CI settles.
           read -r -d '' SCOPED_ACTIONABLE <<'JQ' || true
-          [.[] | select(.running == 0 and .reviewing == 0 and (.unknown | not))
+          [.[] | select(.base != null and .running == 0 and .reviewing == 0 and (.unknown | not))
                | select(.conflict or (.failed | length) > 0
                  or ((.threadIds + .ownerThreadIds) | length) > 0)] | sort_by(.pr)
           JQ

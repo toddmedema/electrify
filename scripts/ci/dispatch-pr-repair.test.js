@@ -250,6 +250,24 @@ test("dispatch skips unchanged snapshots and reads the compact checkpoint when t
   });
 });
 
+test("reconsiders a skipped snapshot when the target base has changed", async () => {
+  const { dispatch, posts, sessions } = fixture({
+    checkpoint: { status: "skipped", commit: null, summary: "Base moved" },
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await dispatch();
+  assert.equal(posts.length, 1);
+  const base = "c".repeat(40);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.equal(posts.length, 2);
+  assert.equal(JSON.parse(posts[1].body.input).base, base);
+});
+
 test("keeps a PR locked during provisioning, even when the head changes", async () => {
   const { dispatch, posts, sessions } = fixture({ status: "queued" });
   await dispatch();
@@ -518,7 +536,7 @@ test(
         "#!/bin/sh",
         'case "$1 $2" in',
         `"pr view") echo '{"state":"OPEN","isDraft":false,"isCrossRepository":false,"headRefName":"fix/pr","headRefOid":"${head}"}' ;;`,
-        `"run list") case "$*" in *"--event pull_request --commit ${head} --branch fix/pr"*) echo 55 ;; *) exit 43 ;; esac ;;`,
+        `"api --method") case "$*" in *"head_sha=${head} -f branch=fix/pr"*) echo '{"workflow_runs":[{"id":55,"event":"pull_request","head_sha":"${head}","pull_requests":[{"number":17,"head":{"sha":"${head}"}}]}]}' ;; *) exit 43 ;; esac ;;`,
         '"run view") echo "$MOCK_RUN_JSON" ;;',
         "*) exit 44 ;;",
         "esac",
@@ -546,7 +564,7 @@ test(
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /Test Code run 55/);
     const wrong = run(other);
-    assert.equal(wrong.status, 1);
+    assert.equal(wrong.status, 3);
     assert.equal(wrong.stdout, "");
     assert.match(wrong.stderr, /does not match the supplied PR head/);
   },

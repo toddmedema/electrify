@@ -12,6 +12,7 @@
 const { execFileSync } = require("node:child_process");
 
 const workflow = "Test Code";
+const repository = "toddmedema/electrify";
 
 function print(line = "") {
   process.stdout.write(`${line}\n`);
@@ -167,7 +168,7 @@ function snapshotRun(argv) {
     argv.length !== 3 ||
     !/^[1-9][0-9]*$/.test(pr) ||
     !/^[a-f0-9]{40}$/.test(head) ||
-    process.env.GH_REPO !== "toddmedema/electrify"
+    process.env.GH_REPO !== repository
   )
     throw new Error(
       "Scoped CI triage requires Electrify, a PR number and its full head SHA",
@@ -184,33 +185,41 @@ function snapshotRun(argv) {
   if (
     pull.headRefOid !== head ||
     pull.state !== "OPEN" ||
-    pull.isCrossRepository ||
-    pull.isDraft ||
+    pull.isCrossRepository !== false ||
+    pull.isDraft !== false ||
     typeof pull.headRefName !== "string" ||
     !pull.headRefName
   )
     throw new Error("Scoped CI triage snapshot changed");
-  const id = gh([
-    "run",
-    "list",
-    "--workflow",
-    workflow,
-    "--event",
-    "pull_request",
-    "--commit",
-    head,
-    "--branch",
-    pull.headRefName,
-    "--limit",
-    "1",
-    "--json",
-    "databaseId",
-    "--jq",
-    ".[0].databaseId",
-  ]).trim();
-  if (!/^[1-9][0-9]*$/.test(id))
-    throw new Error(`No ${workflow} run found for the supplied PR head`);
-  return { id, head };
+  const { workflow_runs: runs } = JSON.parse(
+    gh([
+      "api",
+      "--method",
+      "GET",
+      `repos/${repository}/actions/workflows/workflow.yml/runs`,
+      "-f",
+      "event=pull_request",
+      "-f",
+      `head_sha=${head}`,
+      "-f",
+      `branch=${pull.headRefName}`,
+      "-F",
+      "per_page=100",
+    ]),
+  );
+  const match = runs.find(
+    (run) =>
+      run.head_sha === head &&
+      run.event === "pull_request" &&
+      run.pull_requests?.some(
+        (linked) => String(linked.number) === pr && linked.head?.sha === head,
+      ),
+  );
+  if (!Number.isSafeInteger(match?.id) || match.id < 1)
+    throw new Error(
+      `No ${workflow} run linked to PR #${pr} at the supplied head`,
+    );
+  return { id: String(match.id), head };
 }
 
 function findRun(argv) {
@@ -506,6 +515,11 @@ function main(argv = process.argv.slice(2)) {
   } catch {
     // Not in a checkout; the summary still applies.
   }
+  if (pinned && run.status !== "completed") {
+    print("Scoped Test Code run is still pending.");
+    process.exitCode = 2;
+    return;
+  }
   if (run.conclusion === "success") return;
   const unsuccessfulJobs = run.jobs.filter(
     (job) => job.status === "completed" && job.conclusion !== "success",
@@ -579,6 +593,6 @@ if (require.main === module)
     main();
   } catch (error) {
     console.error(error.message);
-    process.exitCode = 1;
+    process.exitCode = process.argv[2] === "--snapshot" ? 3 : 1;
   }
 module.exports = { main, summarize, reproduce, parseLine, summarizeHistory };

@@ -358,10 +358,15 @@ async function dispatchRepair({
       );
       return;
     }
+    const retrySkippedBase =
+      checkpoint?.status === "skipped" && latest.metadata.key === key;
     if (
       !bundle &&
       !force &&
-      previous.some((session) => session.metadata.key === key)
+      previous.some(
+        ({ metadata }) =>
+          metadata.key === key && (!retrySkippedBase || metadata.base === base),
+      )
     ) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
       return;
