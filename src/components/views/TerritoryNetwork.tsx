@@ -224,11 +224,9 @@ function TileNetwork(props: Props) {
   const layout = React.useContext(GameWorkspaceLayoutContext);
   const desktopRail = (layout?.effectiveWidth ?? 0) >= SIDE_TOOL_MIN_WIDTH;
   const tutorialActions = tutorialActionsForGame(game);
-  const buildAllowed =
-    !companyEnded &&
-    (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS"));
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const guidedMap = !!tutorialStep;
   const reviewedStep = useAppSelector(
     (state) => state.ui?.tutorialReview?.step,
   );
@@ -240,6 +238,25 @@ function TileNetwork(props: Props) {
           customScenario: game.customScenario,
           tutorialStep: reviewedStep,
         })?.phase;
+  const previewConnections =
+    tutorialStep?.phase === "CONNECTION_PRICES" ||
+    reviewedPhase === "CONNECTION_PRICES";
+  const canBuyConnection =
+    !previewConnections &&
+    reviewedStep === undefined &&
+    !tutorialStep?.hideUi?.includes("rapidConnection");
+  const canOperateFacility =
+    reviewedStep === undefined &&
+    !tutorialStep?.hideUi?.includes("facilityActions");
+  const buildGuide =
+    reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
+      ? tutorialStep?.buildGuide
+      : undefined;
+  const guidedBuildHidden = tutorialStep?.hideUi?.includes("build");
+  const buildAllowed =
+    !companyEnded &&
+    (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS")) &&
+    (!guidedBuildHidden || reviewedStep !== undefined);
   const reviewingBuildOpening = reviewedPhase === "OPEN_BUILD";
   const reviewingBuildPower = reviewedPhase === "GENERATOR_POWER";
   const showBuildRail =
@@ -247,7 +264,7 @@ function TileNetwork(props: Props) {
     buildAllowed &&
     !openingTutorialBuild &&
     !reviewingBuildOpening &&
-    !tutorialStep?.hideUi?.includes("build");
+    !guidedBuildHidden;
   const [railFocusRequest, setRailFocusRequest] = React.useState(0);
   const [railSite, setRailSite] = React.useState<TerritoryTileId>();
   const [projectPending, setProjectPending] = React.useState(false);
@@ -302,6 +319,8 @@ function TileNetwork(props: Props) {
     [regional, windSpeeds],
   );
   const [candidate, setCandidate] = React.useState<TerritoryTileId>();
+  const [guidedSitePrompt, setGuidedSitePrompt] =
+    React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
   const projectOpenedFromRail = React.useRef(false);
   const [inspected, setInspected] = React.useState<TerritoryMapTileKey>();
@@ -333,8 +352,8 @@ function TileNetwork(props: Props) {
         views: regionalMapViews(game, sources),
         authoredInland: undefined,
       };
-    return territoryMapBoard(game);
-  }, [game, network, sources, territorial]);
+    return territoryMapBoard(game, guidedMap);
+  }, [game, guidedMap, network, sources, territorial]);
   const view =
     inspected && (!panel?.open || tileWindow || planning)
       ? views.find(
@@ -425,6 +444,8 @@ function TileNetwork(props: Props) {
       ? view.buildSite
       : view.developed && tileHasConstructionTechnology(tile))
   );
+  const canConnectHere =
+    canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
   const canPlanHere = !!(
     network &&
     buildAllowed &&
@@ -604,10 +625,18 @@ function TileNetwork(props: Props) {
     ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
   const projectSites = React.useMemo(
-    () => mapProject && projectMapSites(game, mapProject, views),
+    () =>
+      mapProject &&
+      projectMapSites(
+        game,
+        mapProject,
+        buildGuide
+          ? views.filter(({ tile }) => tile.id === buildGuide.site)
+          : views,
+      ),
     // The planning signature tracks changes that affect site pricing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mapProject, projectPricingKey],
+    [buildGuide, mapProject, projectPricingKey],
   );
   const siteConstructionMonths = React.useMemo(() => {
     if (!projectSites?.size) return undefined;
@@ -633,7 +662,11 @@ function TileNetwork(props: Props) {
       const offered = views.find(
         ({ tile }) => territoryMapTileKey(tile) === key,
       );
-      if (!offered || !(projectSites?.has(key) || offered.connection)) return;
+      if (
+        !offered ||
+        !(projectSites?.has(key) || (!buildGuide && offered.connection))
+      )
+        return;
     }
     setSelected(key);
     if (!activate) return;
@@ -727,7 +760,9 @@ function TileNetwork(props: Props) {
     const siteId = fromRail ? preferredSite : candidate;
     const preferred =
       dropSite ??
-      (siteId ? projectSiteQuote(game, selection, siteId) : undefined);
+      (!buildGuide && siteId
+        ? projectSiteQuote(game, selection, siteId)
+        : undefined);
     const pendingTile =
       preferred?.pendingConnection &&
       views.find(({ tile }) => tile.id === siteId)?.tile;
@@ -757,7 +792,8 @@ function TileNetwork(props: Props) {
         <DesktopBuildRail
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
-          siteId={preferredSite}
+          siteId={buildGuide ? undefined : preferredSite}
+          buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
           focusRequest={railFocusRequest}
           onGeneratorPowerCommit={
@@ -786,6 +822,8 @@ function TileNetwork(props: Props) {
           dismissInspectionOnBlank={!!view && !planning}
           projectPlanning={showingLiveProject}
           projectPending={projectPending}
+          previewConnections={previewConnections}
+          canBuyConnection={canBuyConnection}
           projectSites={projectSites}
           onProjectDrop={
             dragProject && !projectPending && pendingIds.size === 0
@@ -796,6 +834,8 @@ function TileNetwork(props: Props) {
                 }
               : undefined
           }
+          guidedSite={buildGuide?.site}
+          guidedSitePrompt={guidedSitePrompt}
           projectWindOutput={projectWindOutput}
           onDeselect={
             retainingProject ? undefined : planning ? closeProject : close
@@ -807,7 +847,13 @@ function TileNetwork(props: Props) {
           inspected={view && !planning ? inspected : undefined}
           onSelect={inspect}
           onTileMenu={(target) => {
-            if (!projectBusy.current) setMenu(target);
+            if (projectBusy.current) return;
+            const targetView = views.find(
+              ({ tile }) => territoryMapTileKey(tile) === target.key,
+            );
+            if (targetView?.operatingFacility && !canOperateFacility) return;
+            if (targetView?.connectable && !canBuyConnection) return;
+            setMenu(target);
           }}
         />
       )}
@@ -822,6 +868,8 @@ function TileNetwork(props: Props) {
         actions={{ ...props.facilityActions, onSell: sellMapFacility }}
         busy={projectPending}
         canAcquire={!!props.onAcquire}
+        canBuyConnection={canBuyConnection}
+        canOperateFacility={canOperateFacility}
         projectSite={!!menu && !!projectSites?.has(menu.key)}
         onClose={() => setMenu(null)}
         onChooseSite={() => menu && inspect(menu.key, true)}
@@ -859,6 +907,8 @@ function TileNetwork(props: Props) {
                   compatibleSites={projectSites?.size ?? 0}
                   siteConstructionMonths={siteConstructionMonths}
                   catalogue={showingCatalogue}
+                  buildGuide={buildGuide}
+                  sitePromptRef={buildGuide ? setGuidedSitePrompt : undefined}
                   buildCategory={panel?.buildCategory}
                   onCategoryChange={panel?.setBuildCategory}
                   onProject={(selection) =>
@@ -928,7 +978,7 @@ function TileNetwork(props: Props) {
           {connectionBlocked && (
             <Typography variant="body2">{connectionBlocked}</Typography>
           )}
-          {!view.owned && !view.acquisitionId && quote && !companyEnded && (
+          {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
               <Button
                 variant="contained"

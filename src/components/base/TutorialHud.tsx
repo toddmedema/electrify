@@ -15,10 +15,13 @@ export interface TutorialHudProps {
   onBack: () => void;
   onExitTour?: () => void;
   onNext: () => void;
+  onPractice?: () => void;
+  onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
   step: TutorialStepType;
   stepIndex: number;
+  chapter?: string;
   totalSteps: number;
   canGoBack: boolean;
   reviewNextLabel?: string;
@@ -509,9 +512,12 @@ export default function TutorialHud({
   onBack,
   onExitTour,
   onNext,
+  onPractice,
+  onInspectResult,
   onAutoAdvance,
   step,
   stepIndex,
+  chapter,
   totalSteps,
   canGoBack,
   reviewNextLabel,
@@ -530,6 +536,8 @@ export default function TutorialHud({
   // thing on screen asking to be tapped
   const requiresNext =
     reviewing || (!gated && !step.continueOn && !step.continueOnClick);
+  const inspectFirst = Boolean(onInspectResult);
+  const emphasizeNext = requiresNext && !inspectFirst;
   const cue = requiresNext
     ? EyeIcon
     : controllerInput
@@ -539,12 +547,14 @@ export default function TutorialHud({
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!requiresNext || reviewing) return;
+    if (!emphasizeNext || reviewing) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, requiresNext, reviewing]);
-  const showBarSweep = requiresNext && desktop && attentionReady;
-  const nextLabel = reviewNextLabel ?? step.nextLabel ?? "Next";
+  }, [step, stepIndex, emphasizeNext, reviewing]);
+  const showBarSweep = emphasizeNext && desktop && attentionReady;
+  const nextLabel =
+    reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
+  const showActionIcons = desktop || !onPractice;
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
@@ -573,7 +583,7 @@ export default function TutorialHud({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [controllerInput, requiresNext, reviewing, stepIndex]);
+  }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
 
   React.useEffect(() => {
     if (!step.continueOnClick || gated || reviewing) {
@@ -784,7 +794,12 @@ export default function TutorialHud({
       )}
       <div className="tutorialHudHeader">
         <Typography id="tutorial-step-title" component="h2" variant="subtitle2">
-          {reviewing ? "Reviewing" : step.capstone ? "Your turn" : "Step"}{" "}
+          {chapter ||
+            (reviewing
+              ? "Reviewing"
+              : step.capstone
+                ? "Your turn"
+                : "Step")}{" "}
           {/* aria-label is ignored on a plain span, so the spoken form is real hidden text */}
           <span className="tutorialHudStepCount">
             <span aria-hidden="true">
@@ -804,19 +819,33 @@ export default function TutorialHud({
               {cue && <AppIcon glyph={cue} fontSize="small" aria-hidden />}
               <span>{action}</span>
             </p>
+            {onInspectResult && (
+              <Button
+                ref={nextControl}
+                size="small"
+                variant="contained"
+                sx={{
+                  minHeight: 40,
+                  "@media (pointer: coarse)": { minHeight: 44 },
+                }}
+                onClick={onInspectResult}
+              >
+                Show results
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       <div className="tutorialHudFooter">
-        {onExitTour && (
+        {(onPractice || onExitTour) && (
           <Button
             className="tutorialHudDismiss"
             color="primary"
             size="small"
-            onClick={onExitTour}
+            onClick={onPractice ?? onExitTour}
           >
-            Exit tour
+            {onPractice ? "Practice" : "Exit tour"}
           </Button>
         )}
         <span className="tutorialHudFooterSpacer" />
@@ -826,7 +855,9 @@ export default function TutorialHud({
             color="primary"
             size="small"
             variant="outlined"
-            startIcon={<AppIcon glyph={ArrowLeftIcon} />}
+            startIcon={
+              showActionIcons ? <AppIcon glyph={ArrowLeftIcon} /> : undefined
+            }
             onClick={onBack}
           >
             Back
@@ -834,20 +865,20 @@ export default function TutorialHud({
         )}
         {(reviewing || !gated) && (
           <Button
-            ref={nextControl}
+            ref={inspectFirst ? undefined : nextControl}
             className="tutorialHudNav"
             color="primary"
             size="small"
-            variant={requiresNext ? "contained" : "text"}
+            variant={emphasizeNext ? "contained" : "text"}
             endIcon={
-              requiresNext ? (
+              requiresNext && showActionIcons ? (
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : undefined
             }
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}
-            {requiresNext && !desktop && attentionReady && (
+            {emphasizeNext && !desktop && attentionReady && (
               <span
                 key={stepIndex}
                 className="tutorialHudNextPulse"

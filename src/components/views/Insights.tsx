@@ -334,6 +334,7 @@ export interface StateProps {
   selectedFacilityId: number | null;
   facilityDragActive: boolean;
   focusLayer?: InsightLayerId;
+  tutorialResultLayer?: InsightLayerId;
   upcomingEvents?: UpcomingStoryEventType[];
 }
 
@@ -832,6 +833,7 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.game.feePerKgCO2e !== this.props.game.feePerKgCO2e ||
       nextProps.selectedFacilityId !== this.props.selectedFacilityId ||
       nextProps.focusLayer !== this.props.focusLayer ||
+      nextProps.tutorialResultLayer !== this.props.tutorialResultLayer ||
       nextProps.upcomingEvents !== this.props.upcomingEvents ||
       nextProps.game.monthlyHistory !== this.props.game.monthlyHistory ||
       projectionSignature(nextProps.game) !==
@@ -1690,6 +1692,13 @@ export default class Insights extends React.Component<Props, State> {
           );
           break;
         case "supplyDemand": {
+          const augustMargin =
+            this.props.tutorialResultLayer === "supplyDemand"
+              ? game.monthlyHistory.find(
+                  (month) =>
+                    month.year === game.startingYear && month.month === 8,
+                )?.minimumSupplyMarginW
+              : undefined;
           const augustPeakShortfallW =
             this.augustHeatWavePeakShortfall(projection);
           // Beyond two years the chart aggregates to monthly ranges, whose shortfall markers
@@ -1733,7 +1742,13 @@ export default class Insights extends React.Component<Props, State> {
                     : []),
                 ]}
               />
-              {augustPeakShortfallW !== undefined && (
+              {augustMargin !== undefined ? (
+                <Typography component="p" variant="body2" sx={{ mx: 1 }}>
+                  <strong>August recorded</strong> ·{" "}
+                  {formatForecastWatts(Math.abs(augustMargin))}{" "}
+                  {augustMargin < 0 ? "peak shortage" : "minimum reserve"}
+                </Typography>
+              ) : augustPeakShortfallW !== undefined ? (
                 <Typography
                   variant="body2"
                   role="note"
@@ -1753,7 +1768,7 @@ export default class Insights extends React.Component<Props, State> {
                     ? `About ${formatForecastWatts(augustPeakShortfallW)} short at peak`
                     : "Enough supply for the heat wave"}
                 </Typography>
-              )}
+              ) : null}
               {rangedSupplyDemand ? (
                 <ChartSupplyDemandRanges
                   height={160}
@@ -1989,6 +2004,9 @@ export default class Insights extends React.Component<Props, State> {
               game={game}
               projected={projection.financeProjected}
               selectedFacilityId={this.props.selectedFacilityId}
+              reviewOpeningMonth={
+                this.props.tutorialResultLayer === "financeDetails"
+              }
             />
           );
           break;

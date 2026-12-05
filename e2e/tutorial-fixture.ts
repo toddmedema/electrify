@@ -15,6 +15,15 @@ export function tutorialJournal(tutorials: number[]) {
   };
 }
 
+// The catalog no longer lists lessons: the campaign is one game, reached from the main
+// menu. The journal the caller pre-records makes the requested lesson the next one, so the
+// button starts it; a stored checkpoint instead resumes, which the label names.
+export async function selectTutorialLesson(page: Page, id: number) {
+  void id;
+  await page.getByRole("button", { name: /^(Resume )?tutorials$/i }).click();
+  await expect(page.locator(".tutorialHud")).toBeVisible();
+}
+
 export async function startTutorialMission(
   page: Page,
   id: number,
@@ -30,8 +39,44 @@ export async function startTutorialMission(
     { journal: tutorialJournal(ids.slice(0, ids.indexOf(id))), theme },
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, id);
   await expect(page.locator(".tutorialHud")).toBeVisible();
+}
+
+export async function openTutorialChapterMenu(page: Page, action: string) {
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+export async function skipTutorialChapter(page: Page) {
+  await openTutorialChapterMenu(page, "Skip chapter");
+  await page
+    .getByRole("dialog", { name: "Skip this chapter?" })
+    .getByRole("button", { name: "Skip chapter" })
+    .click();
+}
+
+export async function startTutorialCampaignChapter(
+  page: Page,
+  scenarioId: number,
+  theme: "light" | "dark",
+) {
+  await page.addInitScript((theme) => {
+    localStorage.setItem("audioEnabled", "false");
+    localStorage.setItem("theme", theme);
+  }, theme);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  for (const mission of TUTORIALS) {
+    await expect(page.locator(".tutorialHud")).toContainText(
+      mission.name.replace(/^Mission /, "Chapter "),
+    );
+    if (mission.id === scenarioId) return;
+    await skipTutorialChapter(page);
+  }
+  throw new Error(
+    `Tutorial campaign has no chapter for scenario ${scenarioId}`,
+  );
 }
 
 export const tutorialMap = (page: Page) =>
@@ -61,12 +106,62 @@ export async function openTutorialFleet(page: Page) {
 export async function readTutorialSupplyChart(page: Page) {
   await openTutorialFleet(page);
   const hud = page.locator(".tutorialHud");
+  await expect(hud).toContainText("Find the supply and demand chart");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(hud).toContainText("Read the year progress bar");
+  await expect(hud).toContainText("Explore Map layers");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeVisible();
+}
+
+export async function completeTutorialSolarDemonstration(
+  page: Page,
+  activate: (button: Locator) => Promise<void> = (button) => button.click(),
+) {
+  const hud = page.locator(".tutorialHud");
+  const solar = page.locator('.facilityRow[data-facility="Solar"]');
+  const pause = solar.getByRole("button", { name: "Pause Solar", exact: true });
+  const resume = solar.getByRole("button", {
+    name: "Resume Solar",
+    exact: true,
+  });
+  await expect(pause).toBeVisible();
+  await expect(pause).toHaveClass(/tutorialTarget/);
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "720",
+  );
+  await activate(pause);
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveClass(/tutorialTarget/);
+  await expect(hud).toContainText("Coal picked up the load");
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "720",
+  );
+  await activate(resume);
+  await expect(hud).toContainText("Read the year progress bar");
+  const calendar = page.getByRole("progressbar", {
+    name: "Year 2019 elapsed",
+  });
+  await expect(calendar).toBeVisible();
+  await expect(calendar).toHaveText("");
+  await expect(calendar).toHaveCSS("height", "3px");
+  await expect(calendar).not.toHaveCSS("box-shadow", "none");
+  const insets = await calendar.evaluate((bar) => {
+    const bounds = bar.getBoundingClientRect();
+    const header = bar.parentElement!.getBoundingClientRect();
+    return [
+      bounds.left - header.left,
+      header.right - bounds.right,
+      header.bottom - bounds.bottom,
+    ];
+  });
+  expect(insets).toEqual([0, 0, 0]);
+  await expect(calendar).toHaveClass(/tutorialTarget/);
+  await activate(hud.getByRole("button", { name: "Next", exact: true }));
+  await expect(hud).toContainText("Reach midnight without a blackout");
 }
 
 async function reachableTutorialSite(tiles: Locator) {
@@ -114,24 +209,37 @@ export async function buildTutorialProject(
     storage = false,
     size,
     openMap,
+    openCatalogue,
     paymentCue,
     checkProjectDetails,
     siteCue,
+    guidedSite,
   }: {
     storage?: boolean;
     size?: string;
     openMap?: Locator;
+    openCatalogue?: Locator;
     paymentCue?: "visible" | "absent";
-    checkProjectDetails?: boolean;
+    checkProjectDetails?: { heading: string };
     siteCue?: "visible" | "absent";
+    guidedSite?: string;
   } = {},
 ) {
-  const catalogue = await openMapProjectCatalogue(page, openMap);
+  const catalogue =
+    openCatalogue ?? (await openMapProjectCatalogue(page, openMap));
   const desktop = await catalogue
     .and(page.locator(".desktopBuildRail"))
     .isVisible();
   if (!desktop && storage) {
     await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
+  }
+  if (guidedSite) {
+    await expect(
+      catalogue.getByRole("button", {
+        name: /^(Choose sites|Select site) for /,
+      }),
+    ).toHaveCount(1);
+    await expect(catalogue.getByRole("slider")).toHaveCount(0);
   }
   if (size) await setMapProjectCapacity(catalogue, storage, size);
   const choose = catalogue.getByRole("button", {
@@ -143,6 +251,10 @@ export async function buildTutorialProject(
   else await choose.click();
   const map = openMap ?? tutorialMap(page);
   const sites = map.locator('[data-project-site="owned"]:visible');
+  if (guidedSite) {
+    await expect(sites).toHaveCount(1);
+    await expect(sites.first()).toHaveAttribute("data-map-target", guidedSite);
+  }
   if (storage || siteCue === "absent") {
     // These steps leave the map unringed: compatible sites stay visible, but no
     // tutorial frame may sit on them.
@@ -160,6 +272,9 @@ export async function buildTutorialProject(
   );
   const picker = map.locator(".tileWorkspaceProject");
   if (checkProjectDetails) {
+    await expect(picker.getByRole("heading")).toHaveText(
+      checkProjectDetails.heading,
+    );
     await expect(
       picker.getByText(/^Estimated construction: \d/),
     ).toBeInViewport({ ratio: 1 });

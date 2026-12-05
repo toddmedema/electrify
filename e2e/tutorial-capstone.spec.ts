@@ -1,5 +1,11 @@
-import { readTutorialSupplyChart, tutorialCoal } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+  selectTutorialLesson,
+  tutorialCoal,
+} from "./tutorial-fixture";
 import { TUTORIALS } from "../src/data/Scenarios";
+import { tutorialChapterName } from "../src/TutorialCampaign";
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogActionsOnOneRow } from "./dialog-layout";
 import {
@@ -42,10 +48,12 @@ async function completeMission(
     },
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
 
   await expect(
-    page.getByRole("heading", { name: "Step 1 of 7" }),
+    page.getByRole("heading", {
+      name: `${tutorialChapterName(TUTORIALS[0].id)} 1 of ${TUTORIALS[0].tutorialSteps!.length}`,
+    }),
   ).toBeVisible();
   const objective = page.locator(".tutorialHud");
   await expect(objective).toContainText("Inspect the coal plant on the map");
@@ -102,11 +110,7 @@ async function completeMission(
   ).toBeVisible();
 
   await activate(page.getByRole("button", { name: "normal speed" }));
-  await expect(
-    page.getByText("Reach midnight without a blackout"),
-  ).toBeVisible();
-  // The clock keeps running into the capstone, so stop it while the setup below is arranged
-  await activate(page.getByRole("button", { name: "pause", exact: true }));
+  await completeTutorialSolarDemonstration(page, activate);
   await expect(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
   ).toBeVisible();
@@ -147,7 +151,7 @@ async function completeMission(
 
   await activate(page.getByRole("button", { name: "fast speed" }));
   await expect(
-    page.getByRole("heading", { name: /Tutorial complete!/ }),
+    page.getByRole("heading", { name: /Chapter complete!/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Install for later" }),
@@ -156,16 +160,16 @@ async function completeMission(
     path: testInfo.outputPath("mission-complete.png"),
     animations: "disabled",
   });
-  // The handoff names the next tutorial, its place in the sequence, and what it covers
+  // The handoff names the next chapter, its place in the sequence, and what it covers
   const completionDialog = page.getByRole("dialog");
   await expect(
-    completionDialog.getByText("Up next: Tutorial 2 of 7: Generators"),
+    completionDialog.getByText("Up next: Chapter 2 of 7: Generators"),
   ).toBeVisible();
   await expect(
     completionDialog.getByText("Build a generator", { exact: true }),
   ).toBeVisible();
   const primary = completionDialog.getByRole("button", {
-    name: "Next tutorial",
+    name: "Next chapter",
     exact: true,
   });
   const secondary = completionDialog.getByRole("button", {
@@ -254,7 +258,10 @@ async function completeMission(
   await expect(shareFeedback).toBeFocused();
   await primary.click();
   await expect(
-    page.getByRole("region", { name: "Step 1 of 4", exact: true }),
+    page.getByRole("region", {
+      name: `${tutorialChapterName(TUTORIALS[1].id)} 1 of ${TUTORIALS[1].tutorialSteps!.length}`,
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.locator(".tutorialHudAction")).toHaveText("Open Build");
 }

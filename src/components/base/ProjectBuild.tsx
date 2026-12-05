@@ -45,6 +45,7 @@ import { useBuildForecast } from "./BuildForecast";
 import { useMoney } from "./CurrencyContext";
 import { useUnits } from "./UnitsContext";
 import { formatMass } from "../../helpers/Units";
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
@@ -63,6 +64,8 @@ export default function ProjectBuild({
   compatibleSites,
   siteConstructionMonths,
   catalogue,
+  buildGuide,
+  sitePromptRef,
   buildCategory,
   onCategoryChange,
   onProject,
@@ -77,6 +80,8 @@ export default function ProjectBuild({
   compatibleSites: number;
   siteConstructionMonths?: string;
   catalogue: boolean;
+  buildGuide?: TutorialBuildGuide;
+  sitePromptRef?: React.Ref<HTMLParagraphElement>;
   buildCategory?: CardNameType;
   onCategoryChange?: (category: CardNameType) => void;
   onProject: (project: ProjectSelection) => void;
@@ -227,6 +232,7 @@ export default function ProjectBuild({
       {catalogue ? (
         <BuildFacilities
           category={buildCategory}
+          buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
           onPickSite={(option) => onProject(selectProject(option))}
         />
@@ -296,6 +302,7 @@ export default function ProjectBuild({
             {!candidate && compatibleSites > 0 && (
               <p
                 className="projectSitePrompt"
+                ref={sitePromptRef}
                 data-storage={project?.peakWh !== undefined || undefined}
               >
                 Choose a highlighted site.

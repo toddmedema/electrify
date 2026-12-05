@@ -301,6 +301,14 @@
   bottom: calc(var(--game-dock-clearance) + 8px) !important;
 }
 
+// The construction notice stays available while the next lesson points to a map control.
+.app_container:has(.snackbar-above-nav)
+  .gameWorkspace:not([data-desktop-map="true"])
+  .territoryMapBuyToggle.tutorialTarget {
+  top: 8px;
+  bottom: auto;
+}
+
 .app_container:has(.gameWorkspace:not([data-desktop-map]) .territoryMapControl)
   .snackbar-above-map-controls {
   bottom: calc(
