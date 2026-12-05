@@ -3,7 +3,7 @@ import { waterPorts } from "../components/base/TerritoryHexGeometry";
 import { regionalHexes } from "../data/RegionalGeography";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { tileConnectionDuration } from "./TerritoryConnections";
-import { MINUTES_PER_MONTH } from "./DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { ordinaryTileConnectionPrice } from "./Territories";
 import { runMonths } from "../testing/SimulationTestHelpers";
 import {
@@ -31,7 +31,13 @@ import { acquisitionQuote, utilityAcquisitions } from "./Expansion";
 import { gameObjectiveResults } from "./ObjectiveRules";
 import { acquireTile, acquireUtility } from "../reducers/GameActions";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import type { TerritoryTileId } from "../Types";
+import {
+  advanceTerritoryWeather,
+  FIRE_SPREAD_MINUTES,
+  retainedWildfireTerrain,
+  type RetainedWildfireTerrain,
+} from "./TerritoryWildfire";
+import type { GameType, TerritoryTileId } from "../Types";
 
 function ready() {
   const game = createGame({ scenarioId: 116, seed: 7 });
@@ -141,14 +147,10 @@ it("joins the inherited lakes, tributaries, and north outlet across shared water
   }
 });
 
-it("resumes a paid shoreline plot with its published terrain and blocks new lake purchases", () => {
-  const game = ready();
-  const tileId = "frontier:-5:-2";
+function buyBeforeShoreline(game: GameType, tileId: TerritoryTileId) {
   const water = getTerritoryTile(tileId)!;
   const oldTerrain = territoryTileAt(water.q, water.r)!.terrain;
-  expect(water.terrain).toBe("lake");
-  expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
-
+  const mappedTerrain = water.terrain;
   // Publish a receipt using the terrain that occupied this cell before the shore was mapped.
   water.terrain = oldTerrain;
   try {
@@ -156,8 +158,17 @@ it("resumes a paid shoreline plot with its published terrain and blocks new lake
     expect(quote).toBeDefined();
     expect(purchaseTile(game, { tileId, quoteKey: quote.quoteKey })).toBe(true);
   } finally {
-    water.terrain = "lake";
+    water.terrain = mappedTerrain;
   }
+  return oldTerrain;
+}
+
+it("resumes a paid shoreline plot with its published terrain and blocks new lake purchases", () => {
+  const game = ready();
+  const tileId = "frontier:-5:-2";
+  expect(getTerritoryTile(tileId)!.terrain).toBe("lake");
+  expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
+  const oldTerrain = buyBeforeShoreline(game, tileId);
 
   game.territoryWeather = {
     dryness: 0.8,
@@ -174,6 +185,38 @@ it("resumes a paid shoreline plot with its published terrain and blocks new lake
     tile: { terrain: oldTerrain },
     disaster: { ground: "burning" },
   });
+});
+
+it("lets a new fire spread onto a paid shoreline plot after restoring a save", () => {
+  const game = ready();
+  const tileId = "frontier:-5:-2";
+  buyBeforeShoreline(game, tileId);
+  const restored = parseSave(serializeSave(game))?.game;
+  expect(restored).toBeDefined();
+
+  const minute = 163 * MINUTES_PER_MONTH;
+  const burnedTiles = (
+    grid: GameType,
+    sharedTerrain?: RetainedWildfireTerrain,
+  ) =>
+    advanceTerritoryWeather(
+      {
+        ...grid,
+        date: getDateFromMinute(minute, grid.startingYear),
+        territoryWeather: { dryness: 0.8, fires: [] },
+      },
+      sharedTerrain,
+    )!.fires.flatMap(({ tiles }) => tiles);
+  const peer = ready();
+  expect(burnedTiles(peer).map((tile) => tile.tileId)).not.toContain(tileId);
+  const burned = burnedTiles(restored!);
+  expect(burned).toContainEqual({
+    tileId,
+    ignitesMinute: minute + FIRE_SPREAD_MINUTES,
+  });
+  expect(burnedTiles(peer, retainedWildfireTerrain([peer, restored!]))).toEqual(
+    burned,
+  );
 });
 
 it("requires an authored scenario even when it projects the same inland tiles", () => {

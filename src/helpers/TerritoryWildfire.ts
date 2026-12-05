@@ -11,6 +11,7 @@ import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { randomAt, RANDOM_STREAM } from "./Math";
 import {
   getFacilityTile,
+  getTerritoryTile,
   hasTerritoryNetwork,
   legacyTerritoryTiles,
 } from "./TerritoryTiles";
@@ -72,13 +73,34 @@ export function retainedWildfireFirebreaks(
 const fuelTiles = VALLEY_BOARD.filter(combustibleTile);
 const fuelAt = new Map(fuelTiles.map((tile) => [tileCoordinate(tile), tile]));
 // A saved fire can still have a footprint where the old board showed dry land.
-const recordedFuel = VALLEY_BOARD.map((tile) =>
-  isValleyWaterScenery(tile) ? territoryTileAt(tile.q, tile.r)! : tile,
-).filter(combustibleTile);
+const shorelineFuel = VALLEY_BOARD.filter(isValleyWaterScenery)
+  .map(({ q, r }) => territoryTileAt(q, r)!)
+  .filter(combustibleTile);
+const recordedFuel = [...fuelTiles, ...shorelineFuel];
 const recordedFuelAt = new Map(
   recordedFuel.map((tile) => [tileCoordinate(tile), tile]),
 );
 const fuelById = new Map(recordedFuel.map((tile) => [tile.id, tile]));
+
+export interface RetainedWildfireTerrain {
+  restoredFuel: readonly TerritoryTileDefinition[];
+  firebreaks: ReadonlySet<string>;
+}
+
+/** Every grid in a shared Valley world sees the same paid shoreline and firebreaks. */
+export function retainedWildfireTerrain(
+  grids: readonly GameType[],
+): RetainedWildfireTerrain {
+  return {
+    restoredFuel: shorelineFuel.filter((tile) =>
+      grids.some((grid) => {
+        const restored = getTerritoryTile(tile.id, grid);
+        return restored && combustibleTile(restored);
+      }),
+    ),
+    firebreaks: retainedWildfireFirebreaks(grids),
+  };
+}
 
 /** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
 export function regionalFireCoordinates(
@@ -180,7 +202,7 @@ export function monthlyDryness(
 
 export function advanceTerritoryWeather(
   game: GameType,
-  sharedFirebreaks?: ReadonlySet<string>,
+  sharedTerrain?: RetainedWildfireTerrain,
 ): TerritoryWeatherState | undefined {
   if (
     !hasTerritoryNetwork(game) ||
@@ -209,15 +231,18 @@ export function advanceTerritoryWeather(
     dryness >= 0.54 &&
     draw(game.seed, month, "ignition") < 0.12 + (dryness - 0.54) * 0.4
   ) {
+    const { restoredFuel, firebreaks } =
+      sharedTerrain ?? retainedWildfireTerrain([game]);
+    const fuels = restoredFuel.length
+      ? [...fuelTiles, ...restoredFuel]
+      : fuelTiles;
     const ignition =
-      fuelTiles[
-        Math.floor(draw(game.seed, month, "origin") * fuelTiles.length)
-      ];
-    const firebreaks = sharedFirebreaks ?? retainedWildfireFirebreaks([game]);
+      fuels[Math.floor(draw(game.seed, month, "origin") * fuels.length)];
     if (ignition && !firebreaks.has(tileCoordinate(ignition))) {
-      const board = firebreaks.size
-        ? fuelTiles.filter((tile) => !firebreaks.has(tileCoordinate(tile)))
-        : VALLEY_BOARD;
+      const board =
+        firebreaks.size || restoredFuel.length
+          ? fuels.filter((tile) => !firebreaks.has(tileCoordinate(tile)))
+          : VALLEY_BOARD;
       fires.push({
         startsMinute,
         tiles: wildfireFront(board, ignition, startsMinute, game.seed),

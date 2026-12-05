@@ -1171,16 +1171,14 @@ export class MapRenderer {
       for (const item of this.motionItems) this.pose(item);
       this.poseRevision++;
     }
-    const dpr = Math.max(
+    const deviceDpr = Math.max(
       0.25,
-      Math.min(
-        frame.dpr || 1,
-        frame.width <= 600 ? 1.5 : 2,
-        Math.sqrt(this.maxPixels / (frame.width * frame.height)),
-      ),
+      Math.min(frame.dpr || 1, frame.width <= 600 ? 1.5 : 2),
     );
-    const width = Math.max(1, Math.round(frame.width * dpr)),
-      height = Math.max(1, Math.round(frame.height * dpr));
+    const budgetDpr = Math.sqrt(this.maxPixels / (frame.width * frame.height));
+    const dpr = Math.min(deviceDpr, budgetDpr);
+    const width = Math.max(1, Math.floor(frame.width * dpr)),
+      height = Math.max(1, Math.floor(frame.height * dpr));
     if (this.canvas.width !== width || this.canvas.height !== height) {
       if (this.canvas.width !== width) this.canvas.width = width;
       if (this.canvas.height !== height) this.canvas.height = height;
