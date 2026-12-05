@@ -1,0 +1,101 @@
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { test } = require("node:test");
+const { delivery } = require("./pr-repair-delivery");
+
+const repository = "fixture/electrify";
+
+test("trusted delivery imports the exact bundle and advances only the verified PR branch", async (t) => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "repair-delivery-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const remote = path.join(cwd, "remote.git");
+  const bundleFile = path.join(cwd, "candidate.bundle");
+  git("init", "-b", "master");
+  git("init", "--bare", remote);
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "Repair fixture");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.hooksPath", path.join(cwd, "no-hooks"));
+  const commit = (message) => {
+    git("commit", "--allow-empty", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("base");
+  const head = commit("PR head");
+  const candidate = commit("validated repair");
+  const bundleRef = "refs/electrify-repair/pr-27";
+  git("update-ref", bundleRef, candidate);
+  git("bundle", "create", bundleFile, bundleRef, `^${head}`);
+  git("push", remote, `${base}:refs/heads/master`, `${head}:refs/heads/pr`);
+  const update = {
+    pr: 27,
+    head,
+    base,
+    commit: candidate,
+    bundle: readFileSync(bundleFile),
+  };
+  const repo = { full_name: repository, default_branch: "master" };
+  const pull = {
+    number: 27,
+    state: "open",
+    draft: false,
+    head: { ref: "pr", sha: head, repo },
+    base: { ref: "master", sha: base, repo },
+  };
+  const send = (readPull = async () => pull) =>
+    delivery(repository, readPull, { url: remote });
+  await assert.rejects(send()({ ...update, commit: base }), /exact candidate/);
+  for (const changed of [
+    { state: "closed" },
+    { draft: true },
+    { head: { ...pull.head, ref: "master" } },
+    { head: { ...pull.head, ref: "agent-repair-state/pr-27" } },
+    { head: { ...pull.head, repo: { full_name: "fork/electrify" } } },
+    { base: { ...pull.base, sha: head } },
+  ])
+    await assert.rejects(
+      send(async () => ({ ...pull, ...changed }))(update),
+      /ineligible/,
+    );
+
+  let reads = 0;
+  await assert.rejects(
+    send(async () => (++reads === 1 ? pull : { ...pull, state: "closed" }))(
+      update,
+    ),
+    /ineligible/,
+  );
+  const remoteHead = () =>
+    git("--git-dir", remote, "rev-parse", "refs/heads/pr");
+  assert.equal(remoteHead(), head);
+
+  reads = 0;
+  await assert.rejects(
+    send(async () => {
+      if (++reads === 2)
+        git("--git-dir", remote, "update-ref", "refs/heads/pr", base);
+      return pull;
+    })(update),
+    /git push failed/,
+  );
+  assert.equal(
+    remoteHead(),
+    base,
+    "the lease leaves a concurrent change untouched",
+  );
+  git("--git-dir", remote, "update-ref", "refs/heads/pr", head);
+  assert.equal(await send()(update), candidate);
+  assert.equal(
+    git("--git-dir", remote, "show-ref"),
+    `${base} refs/heads/master\n${candidate} refs/heads/pr`,
+  );
+});
