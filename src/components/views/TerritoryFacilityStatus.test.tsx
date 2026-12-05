@@ -47,15 +47,15 @@ function show(
     preloadedState: { game },
     middleware: (defaults) => defaults({ serializableCheck: false }),
   });
-  render(
+  const memory = new Map([
+    ["network.tile", tileId],
+    ...Object.entries(layers ?? {}),
+  ]);
+  const network = (updatedGame: GameType) => (
     <Provider store={store}>
-      <GameToolMemoryContext.Provider
-        value={
-          new Map([["network.tile", tileId], ...Object.entries(layers ?? {})])
-        }
-      >
+      <GameToolMemoryContext.Provider value={memory}>
         <TerritoryNetwork
-          game={game}
+          game={updatedGame}
           facilityActions={{
             onSell: jest.fn(),
             onPause: jest.fn(),
@@ -64,8 +64,9 @@ function show(
           onAcquire={jest.fn()}
         />
       </GameToolMemoryContext.Provider>
-    </Provider>,
+    </Provider>
   );
+  const { rerender } = render(network(game));
   const target = screen
     .getAllByRole<HTMLButtonElement>("button")
     .find((button) => button.dataset.mapTarget === tileId)!;
@@ -73,7 +74,11 @@ function show(
     "Terrain, structures and utility ownership",
   );
   const badge = () => decorativeChild(map, `[data-status-tile="${tileId}"]`);
-  return { target, badge };
+  return {
+    target,
+    badge,
+    updateGame: (game: GameType) => rerender(network(game)),
+  };
 }
 
 it.each([
@@ -108,14 +113,92 @@ it.each([
       expect.stringContaining(years ? `${label} · 75% complete` : label),
     );
     fireEvent.click(target);
+    const inspector = within(screen.getByRole("dialog"));
+    expect(inspector.getByText(label, { exact: true })).toBeVisible();
     expect(
-      within(screen.getByRole("dialog")).getByText(new RegExp(`^${label} ·`)),
-    ).toBeInTheDocument();
+      inspector.queryByText(/^(Your utility|You)$/),
+    ).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("dialog")).getByText(new RegExp(`^${label} ·`)),
-    ).toHaveTextContent(years ? /left$/ : "20/");
+      inspector.getByText(years ? "Expected online" : /^20\/.*MW · \d+%$/),
+    ).toBeVisible();
+    expect(
+      inspector.getByRole("button", {
+        name: years
+          ? /^Cancel construction of /
+          : paused
+            ? /^Resume /
+            : /^Pause /,
+      }),
+    ).toBeVisible();
   },
 );
+
+it("keeps economics and sale in the secondary facility layer", () => {
+  const { game, facility } = ready();
+  const { target } = show(game, facility.tileId!);
+  fireEvent.click(target);
+  const inspector = within(screen.getByRole("dialog"));
+  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
+  expect(
+    inspector.queryByRole("region", { name: "Economics" }),
+  ).not.toBeInTheDocument();
+  expect(
+    inspector.queryByRole("button", { name: /^Sell / }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(inspector.getByRole("button", { name: "Details" }));
+  expect(inspector.getByRole("region", { name: "Economics" })).toBeVisible();
+  expect(inspector.getByRole("button", { name: /^Sell / })).toBeVisible();
+});
+
+it("closes a cancellation review when the project finishes and restores inspector focus", () => {
+  const { game, facility } = ready();
+  facility.yearsToBuildLeft = 0.25;
+  const { target, updateGame } = show(game, facility.tileId!);
+  fireEvent.click(target);
+  const inspector = screen.getByRole("dialog", { name: facility.name });
+  fireEvent.click(
+    within(inspector).getByRole("button", { name: /^Cancel construction of/ }),
+  );
+  expect(
+    screen.getByRole("dialog", { name: /^Cancel construction of/ }),
+  ).toBeVisible();
+
+  updateGame({
+    ...game,
+    facilities: game.facilities.map((candidate) =>
+      candidate.id === facility.id
+        ? { ...candidate, yearsToBuildLeft: 0 }
+        : candidate,
+    ),
+  });
+  expect(
+    screen.queryByRole("dialog", { name: /^(Cancel construction of|Sell)/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(inspector).getByRole("button", { name: "Details" }),
+  ).toHaveFocus();
+});
+
+it("separates stored energy from charging power in the storage inspector", () => {
+  const game = createGame({ scenarioId: 2 });
+  const storage = game.facilities.find(isStorage)!;
+  storage.currentWh = storage.peakWh / 2;
+  storage.currentW = -10e6;
+  const { target } = show(game, storage.tileId!);
+  fireEvent.click(target);
+
+  const inspector = within(screen.getByRole("dialog", { name: storage.name }));
+  expect(inspector.getByText("Charging", { exact: true })).toBeVisible();
+  const energy = inspector.getByRole("meter", { name: "Stored energy" });
+  expect(energy).toBeVisible();
+  expect(energy).toHaveAttribute("aria-valuenow", "50");
+  expect(energy).toHaveAttribute("aria-valuetext", "250/500MWh");
+  expect(inspector.getByText("250/500MWh stored")).toBeVisible();
+  expect(inspector.getByText(/^10\/.*MW$/)).toBeVisible();
+  expect(
+    inspector.getByRole("button", { name: `Pause ${storage.name}` }),
+  ).toBeVisible();
+});
 
 it("shows a new construction ring alongside neighboring operating badges", () => {
   const { game } = ready();
@@ -182,11 +265,9 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
     expect.stringContaining("Generating; retrofit in progress"),
   );
   fireEvent.click(target);
-  expect(
-    within(screen.getByRole("dialog")).getByText(
-      /^Generating; retrofit in progress ·/,
-    ),
-  ).toHaveTextContent("20/");
+  const inspector = within(screen.getByRole("dialog"));
+  expect(inspector.getByText("Generating; retrofit in progress")).toBeVisible();
+  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
 });
 
 it("shows the foreign facility without an unavailable status", () => {
@@ -203,8 +284,17 @@ it("shows the foreign facility without an unavailable status", () => {
   );
   expect(badge()).toBeNull();
   fireEvent.click(target);
-  const inspector = within(screen.getByRole("dialog"));
-  expect(inspector.getByText(view.facility!.name)).toBeVisible();
+  const inspector = within(
+    screen.getByRole("dialog", { name: view.facility!.name }),
+  );
+  expect(
+    inspector.getByRole("heading", { name: view.facility!.name }),
+  ).toBeVisible();
+  expect(inspector.getByText(view.ownerName)).toBeVisible();
+  expect(inspector.getByText("Capacity")).toBeVisible();
+  expect(
+    inspector.queryByRole("button", { name: /^(Pause|Resume) / }),
+  ).not.toBeInTheDocument();
   expect(
     inspector.queryByText("Operating status unavailable"),
   ).not.toBeInTheDocument();

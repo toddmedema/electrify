@@ -39,11 +39,7 @@ async function expectPageLayout(page: Page, title: string) {
     };
   });
   const contentSelectors: Record<string, string[]> = {
-    "Choose a game": [
-      ".groupedList",
-      ".tutorialSpotlight",
-      ".challengeFilters",
-    ],
+    "Choose a game": [".groupedList", ".challengeFilters"],
     "Custom setup": [".locationPicker", ".customSetupColumns"],
     "Game details": [".scenarioDossier", ".leaderboard"],
     "Challenge unavailable": [],

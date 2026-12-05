@@ -1,6 +1,7 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
+import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
 import { dialogClose, snackbarClose } from "../reducers/UI";
 import {
@@ -37,6 +38,9 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     transition,
     scenarioId: state.game.scenarioId,
     tutorialStep: state.game.tutorialStep,
+    tutorialChapter: state.game.tutorialCampaign
+      ? tutorialChapterName(state.game.scenarioId)
+      : undefined,
     tutorialSteps: (activeScenario(state.game) || ({} as Partial<ScenarioType>))
       .tutorialSteps,
   };

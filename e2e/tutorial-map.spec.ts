@@ -2,6 +2,10 @@ import { expect, test, type Locator, type Page } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
 import {
   buildTutorialProject,
+  completeTutorialSolarDemonstration,
+  openTutorialChapterMenu,
+  reachableTutorialTile,
+  startTutorialCampaignChapter,
   startTutorialMission,
   tutorialCoal,
   tutorialMap,
@@ -27,8 +31,10 @@ const gameAction = (page: Page, name: string) =>
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
+// The final chapter celebrates the whole campaign ("Tutorial campaign complete!") instead of
+// a chapter, so match on the shared tail.
 const complete = (page: Page) =>
-  expect(page.getByRole("dialog", { name: /Tutorial complete!/ })).toBeVisible({
+  expect(page.getByRole("dialog", { name: /complete!/ })).toBeVisible({
     timeout: 35000,
   });
 
@@ -66,6 +72,24 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
 }, info) => {
   await startMission(page, 0);
   await goal(page, "Inspect the coal plant on the map");
+  const layers = page.getByRole("button", { name: "Map layers", exact: true });
+  const rapid = page.getByRole("button", {
+    name: "Rapid connection mode",
+    exact: true,
+  });
+  const date = page.locator("#appbar [data-game-minute]");
+  const gridStatus = page.getByRole("button", { name: /^Current grid status/ });
+  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
+  await expect(layers).toBeHidden();
+  await expect(rapid).toBeHidden();
+  // The campaign keeps the game menu, so the top bar stays with just its menu button.
+  await expect(
+    page.getByRole("button", { name: "menu", exact: true }),
+  ).toBeVisible();
+  await expect(date).toBeHidden();
+  await expect(gridStatus).toBeHidden();
+  await expect(calendar).toBeHidden();
+  await expect(page.locator("#appbar .gameBalance")).toBeHidden();
   await expect(tutorialCoal(page)).toHaveClass(/tutorialTarget/);
   await tutorialMap(page).evaluate((map) => {
     new MutationObserver((records) => {
@@ -87,8 +111,8 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(coalCard.getByText("Your utility", { exact: true })).toHaveCount(
     0,
   );
-  await goal(page, "Read Current output");
-  const currentOutput = coalCard.getByText(/Current output:/);
+  await goal(page, "Read the plant’s output");
+  const currentOutput = coalCard.getByText(/^\S+\/\S+MW · \d+%$/);
   await expect(currentOutput).toBeVisible();
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await expect(tutorialMap(page)).not.toHaveAttribute(
@@ -104,7 +128,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await back.click();
   await goal(page, "Open Fleet");
   await back.click();
-  await goal(page, "Read Current output");
+  await goal(page, "Read the plant’s output");
   await expect(currentOutput).toBeVisible();
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);
@@ -113,34 +137,46 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await page.locator("#chartSupplyDemand").click();
   await goal(page, "Find the supply and demand chart");
   await next(page);
-  await goal(page, "Read the year progress bar");
-  const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
-  await expect(calendar).toBeVisible();
-  await expect(calendar).toHaveText("");
-  await expect(calendar).toHaveCSS("height", "3px");
-  await expect(calendar).not.toHaveCSS("box-shadow", "none");
-  const insets = await calendar.evaluate((bar) => {
-    const bounds = bar.getBoundingClientRect();
-    const header = bar.parentElement!.getBoundingClientRect();
-    return [
-      bounds.left - header.left,
-      header.right - bounds.right,
-      header.bottom - bounds.bottom,
-    ];
-  });
-  expect(insets).toEqual([0, 0, 0]);
-  await expect(calendar).toHaveClass(/tutorialTarget/);
+  await goal(page, "Explore Map layers");
+  await expect(hud(page)).toContainText(
+    info.project.use.hasTouch ? "Pinch to zoom" : "scroll to zoom",
+  );
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toBeHidden();
+  await expect(rapid).toBeHidden();
+  await expect(layers).toHaveClass(/tutorialTarget/);
+  await layers.click();
+  const layerMenu = page.getByRole("dialog", { name: "Map layers" });
+  await expect(
+    layerMenu.getByRole("checkbox", { name: "Names" }),
+  ).toBeChecked();
+  await layerMenu.getByRole("checkbox", { name: "Facility status" }).check();
+  await page.keyboard.press("Escape");
+  await expect(layerMenu).toBeHidden();
   await next(page);
   await goal(page, "Start the clock");
-  await slow.click();
-  await goal(page, "Reach midnight without a blackout");
+  await expect(date).toBeVisible();
+  await expect(date.locator(".gameClockFace")).toBeVisible();
+  await expect(calendar).toBeHidden();
+  if (info.project.use.hasTouch) await slow.click();
+  else await page.keyboard.press("1");
+  await goal(page, "Watch the grid until noon");
+  const pauseSolar = page.getByRole("button", {
+    name: "Pause Solar",
+    exact: true,
+  });
+  await expect(pauseSolar).toHaveClass(/tutorialTarget/);
+  await expect(pauseSolar).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.locator('.facilityRow[data-facility="Coal"]'),
+  ).toBeInViewport();
+  await expect(gridStatus).toBeVisible();
+  await expect(calendar).toBeHidden();
+  await reviewScreenshot(page, { path: info.outputPath("tutorial-noon.png") });
+  await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
-  await page
-    .getByRole("button", { name: "Next tutorial", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Next chapter", exact: true }).click();
   await goal(page, "Open Build");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -154,6 +190,11 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   await startMission(page, 1);
   await goal(page, "Open Build");
   const build = gameAction(page, "Build");
+  const rapid = page.getByRole("button", {
+    name: "Rapid connection mode",
+    exact: true,
+  });
+  await expect(rapid).toBeHidden();
   await expect(build).toHaveAttribute("aria-expanded", "false");
   await expect(
     tutorialMap(page).locator(".desktopBuildRail, .tileWorkspaceProject"),
@@ -178,8 +219,27 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   }
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
+    guidedSite: "champlain:site-9",
   });
+  await goal(page, "Check connection prices");
+  await expect(build).toBeHidden();
+  await expect(rapid).toHaveClass(/tutorialTarget/);
+  await rapid.click();
+  await expect(rapid).toHaveAttribute("aria-pressed", "true");
+  const pricedSite = await reachableTutorialTile(
+    page,
+    page.getByRole("button", { name: /^Connection price for / }),
+  );
+  await expect(pricedSite).toHaveAttribute("data-owned", "false");
+  await pricedSite.click();
+  await expect(pricedSite).toHaveAttribute("data-owned", "false");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-connection-prices.png"),
+  });
+  await rapid.click();
+  await next(page);
   await goal(page, "Select 1× to watch construction advance");
+  await expect(build).toBeHidden();
   const speed = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(speed).toHaveClass(/tutorialTarget/);
   await reviewScreenshot(page, {
@@ -206,8 +266,19 @@ test("Mission 2 · buy two generators on the map and find construction", async (
       .evaluate((icon) => getComputedStyle(icon).color),
   );
   await pause.click();
-  await buildTutorialProject(page, "Solar");
+  await buildTutorialProject(page, "Solar", {
+    guidedSite: "champlain:site-1",
+  });
   await complete(page);
+  await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
+  const practice = await openMapProjectCatalogue(page);
+  await expect
+    .poll(() =>
+      practice
+        .getByRole("button", { name: /^(Choose sites|Select site) for / })
+        .count(),
+    )
+    .toBeGreaterThan(1);
 });
 
 for (const theme of ["dark"] as const) {
@@ -348,6 +419,7 @@ for (const theme of ["dark"] as const) {
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
       paymentCue: "visible",
+      guidedSite: "champlain:site-8",
     });
     await goal(page, "Open Fleet to see how storage works");
   });
@@ -388,15 +460,32 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Finish the month with a profit");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await goal(page, "Review the closed month", 35000);
+  await expect(hud(page)).toContainText("The opening forecast for January");
+  await expect(hud(page)).toContainText("closed with");
   await expect(
-    page.getByRole("button", { name: "pause", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    comparison.getByRole("columnheader", { name: /^Current forecast/ }),
+  ).toContainText(/Feb \d{4}/);
+  await expect(netProfit.getByRole("cell").last()).toHaveText(/^\$[0-9]/);
+  await expect(
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
+  ).toHaveCount(0);
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await expect(pause).toBeDisabled();
+  await expect(
+    comparison.getByRole("columnheader", { name: /^Closed month/ }),
+  ).toContainText(/Jan \d{4}/);
   await expect(netProfit.getByRole("cell").first()).toHaveText(/^\$[0-9]/);
-  await reviewScreenshot(comparison, {
-    path: test.info().outputPath("finance-month-comparison.png"),
-    animations: "disabled",
+  await next(page, "Back");
+  await goal(page, "Finish the month with a profit");
+  await next(page, "Resume");
+  await goal(page, "Review the closed month");
+  await expect(comparison).toBeVisible();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-closed-month.png"),
   });
-  await next(page);
+  await next(page, "Continue");
   await complete(page);
 });
 
@@ -541,11 +630,18 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({
   page,
 }) => {
-  test.setTimeout(75000);
+  test.setTimeout(90000);
   await page.addInitScript(() => {
     localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
   });
-  await startMission(page, 5);
+  await startTutorialCampaignChapter(
+    page,
+    5,
+    test.info().project.use.hasTouch ? "dark" : "light",
+  );
+  await expect(
+    tutorialMap(page).locator("canvas.territory3DCanvas"),
+  ).toHaveAttribute("data-renderer", "ready");
   await action(page, "Insights");
   await goal(page, "Find the summer shortage");
   const forecast = page.getByRole("note", {
@@ -563,7 +659,11 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await goal(page, "Open Build");
   await action(page, "Build");
   await goal(page, "Set Power to 70 MW");
-  const catalogue = await openMapProjectCatalogue(page);
+  // The lesson advances before the Build panel can finish opening.
+  const catalogue = tutorialMap(page).locator(
+    ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
+  );
+  await expect(catalogue).toBeVisible();
   const sizing = catalogue.getByRole("button", { name: /^Power:/ });
   const desktop = await sizing.isVisible();
   if (desktop) {
@@ -576,9 +676,12 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toHaveClass(/tutorialTarget/);
   await size.fill("14");
   await size.press("ArrowRight");
-  await expect(size).toHaveAttribute("aria-valuetext", "70MW");
   await goal(page, "Get Oil online before August");
-  await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
+  await buildTutorialProject(page, "Oil", {
+    openCatalogue: catalogue,
+    checkProjectDetails: { heading: "Oil · 70MW" },
+    guidedSite: "champlain:site-1",
+  });
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
   await expect(forecast).toHaveText(
@@ -610,14 +713,65 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(opening).toHaveClass(/tutorialTarget/);
   await expect(nextButton(page)).toHaveCount(0);
   await opening.click();
-  await complete(page);
-  expect(
-    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
-  ).toBe('["BLACKOUTS"]');
-  await page.getByRole("button", { name: /^(Practice|Keep playing)$/ }).click();
+  await goal(page, "Review the August result");
+  await expect(hud(page)).toContainText("Oil first supplied power in");
   await expect(
     page.getByRole("dialog", { name: "Oil", exact: true }),
   ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
+  ).toBe('["BLACKOUTS"]');
+  await expect(nextButton(page, "Show results")).toHaveClass(
+    /MuiButton-contained/,
+  );
+  await expect(nextButton(page, "Continue")).not.toHaveClass(
+    /MuiButton-contained/,
+  );
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-august-inspection.png"),
+  });
+  await next(page, "Show results");
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(
+    page.getByText(/^August recorded · .* minimum reserve$/),
+  ).toBeInViewport({ ratio: 1 });
+  if (test.info().project.use.hasTouch) {
+    const [progress, practice, back] = await Promise.all([
+      hud(page)
+        .getByRole("heading", { name: /Chapter 6: Forecasting/ })
+        .boundingBox(),
+      nextButton(page, "Practice").boundingBox(),
+      nextButton(page, "Back").boundingBox(),
+    ]);
+    expect(progress!.x).toBeGreaterThanOrEqual(practice!.x + practice!.width);
+    expect(progress!.x + progress!.width).toBeLessThanOrEqual(back!.x);
+  }
+  await expect(nextButton(page, "Continue")).toHaveClass(/MuiButton-contained/);
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await reviewScreenshot(page, {
+    path: test.info().outputPath("tutorial-august-result.png"),
+  });
+  await next(page, "Practice");
+  await expect(hud(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: /Chapter complete!/ }),
+  ).toHaveCount(0);
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "slow speed", exact: true }),
+  ).toBeEnabled();
+  await openTutorialChapterMenu(page, "Next chapter");
+  const handoff = page.getByRole("dialog", { name: "Start the next chapter?" });
+  await expect(handoff).toContainText("The next chapter uses its own grid.");
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await reviewScreenshot(handoff, {
+    path: test.info().outputPath("campaign-practice-handoff.png"),
+    animations: "disabled",
+  });
+  await handoff.getByRole("button", { name: "Next chapter" }).click();
+  await expect(hud(page)).toContainText("Chapter 7: Trade");
 });
 
 async function signValleyAgreement(page: Page) {
@@ -978,7 +1132,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   await next(page, "Finish tutorial");
   await complete(page);
   await expect(
-    page.getByRole("dialog").getByRole("button", { name: "Next tutorial" }),
+    page.getByRole("dialog").getByRole("button", { name: "Next chapter" }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Install for later" }),

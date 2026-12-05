@@ -72,6 +72,7 @@ import {
 import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
 import { store } from "../Store";
+import { openEvidence } from "../helpers/Evidence";
 import LazyViewBoundary, { lazyView } from "./base/LazyViewBoundary";
 import { loadSavedGames } from "./views/SavedGamesLoader";
 import SavedGamesShell from "./views/SavedGamesShell";
@@ -329,6 +330,7 @@ export interface StateProps {
   transition: TransitionClassType;
   scenarioId: number;
   tutorialStep: number;
+  tutorialChapter?: string;
   tutorialSteps?: TutorialStepType[];
 }
 
@@ -478,13 +480,14 @@ export default class Compositor extends React.Component<Props, {}> {
     clearTimeout(this.snackbarDismissTimeout);
   }
 
-  public moveTutorial = (toStep: number) => {
+  public moveTutorial = (toStep: number, practice?: boolean) => {
     this.props.onTutorialStep({
       fromStep: this.props.tutorialStep,
       toStep,
       tutorialSteps: this.props.tutorialSteps,
       scenarioId: this.props.scenarioId,
       currentCard: this.props.card.name,
+      practice,
     });
   };
 
@@ -625,6 +628,7 @@ export default class Compositor extends React.Component<Props, {}> {
   public shouldComponentUpdate(nextProps: Props) {
     if (
       this.props.tutorialStep !== nextProps.tutorialStep ||
+      this.props.tutorialChapter !== nextProps.tutorialChapter ||
       this.props.settings !== nextProps.settings
     ) {
       return true;
@@ -661,6 +665,9 @@ export default class Compositor extends React.Component<Props, {}> {
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
     const shownStepIndex = ui.tutorialReview?.step ?? tutorialStep;
     const shownTutorialStep = tutorialSteps?.[shownStepIndex];
+    const resultReview = ui.tutorialReview
+      ? undefined
+      : shownTutorialStep?.resultReview;
 
     // Keep shared panes mounted when their navigation changes, so the pinned fleet stays visible.
     // A quick retry may start before the previous loading view finishes exiting.
@@ -751,6 +758,7 @@ export default class Compositor extends React.Component<Props, {}> {
               settings={this.props.settings}
               step={shownTutorialStep}
               stepIndex={shownStepIndex}
+              chapter={this.props.tutorialChapter}
               totalSteps={tutorialSteps.length}
               canGoBack={shownStepIndex > 0}
               reviewNextLabel={
@@ -765,6 +773,20 @@ export default class Compositor extends React.Component<Props, {}> {
                 ui.tutorialReview
                   ? this.props.onTutorialReview(shownStepIndex + 1)
                   : this.moveTutorial(tutorialStep + 1)
+              }
+              onPractice={
+                resultReview
+                  ? () => this.moveTutorial(tutorialStep + 1, true)
+                  : undefined
+              }
+              onInspectResult={
+                resultReview && resultReview.name !== this.props.card.name
+                  ? () => {
+                      const target = resultReview.storyTarget;
+                      if (target) store.dispatch(openEvidence(target));
+                      else store.dispatch(navigate(resultReview));
+                    }
+                  : undefined
               }
             />
           )}

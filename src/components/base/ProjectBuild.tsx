@@ -45,6 +45,7 @@ import { useBuildForecast } from "./BuildForecast";
 import { useMoney } from "./CurrencyContext";
 import { useUnits } from "./UnitsContext";
 import { formatMass } from "../../helpers/Units";
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
@@ -63,6 +64,8 @@ export default function ProjectBuild({
   compatibleSites,
   siteConstructionMonths,
   catalogue,
+  buildGuide,
+  sitePromptRef,
   buildCategory,
   onCategoryChange,
   onProject,
@@ -77,6 +80,8 @@ export default function ProjectBuild({
   compatibleSites: number;
   siteConstructionMonths?: string;
   catalogue: boolean;
+  buildGuide?: TutorialBuildGuide;
+  sitePromptRef?: React.Ref<HTMLParagraphElement>;
   buildCategory?: CardNameType;
   onCategoryChange?: (category: CardNameType) => void;
   onProject: (project: ProjectSelection) => void;
@@ -208,6 +213,8 @@ export default function ProjectBuild({
     getTutorialStep(game)?.phase === "FORECASTING_BUILD"
       ? facility
       : undefined;
+  const emitsWhenOperating =
+    facility && !isStorage(facility) && directEmissionsPerMWh(facility) > 0;
   const loanLeads =
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
@@ -224,6 +231,7 @@ export default function ProjectBuild({
       {catalogue ? (
         <BuildFacilities
           category={buildCategory}
+          buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
           onPickSite={(option) => onProject(selectProject(option))}
         />
@@ -293,6 +301,7 @@ export default function ProjectBuild({
             {!candidate && compatibleSites > 0 && (
               <p
                 className="projectSitePrompt"
+                ref={sitePromptRef}
                 data-storage={project?.peakWh !== undefined || undefined}
               >
                 Choose a highlighted site.
@@ -364,6 +373,13 @@ export default function ProjectBuild({
                     <dd>{output}</dd>
                   </div>
                 </dl>
+                {emitsWhenOperating && (
+                  <p className="projectLocation">
+                    Greenhouse gases from this plant count toward your utility’s
+                    grid-wide emissions total. Terrain and grid access can
+                    change project cost, timing, and output.
+                  </p>
+                )}
                 {connection && (
                   <p className="projectLoanTerms">
                     Both start together. The facility comes online when both are

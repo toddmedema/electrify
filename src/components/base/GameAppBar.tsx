@@ -14,7 +14,24 @@ import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { SIDE_LAYOUT_MEDIA, SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
-import { getNextTutorial, getScenario } from "../../data/Scenarios";
+import {
+  getNextTutorial,
+  getScenario,
+  getTutorialStep,
+  TUTORIALS,
+} from "../../data/Scenarios";
+import {
+  confirmTutorialChapterRestart,
+  confirmTutorialChapterSkip,
+  confirmTutorialChapterAdvance,
+  hasTutorialPracticeGrid,
+  isActiveTutorialCampaign,
+  leaveTutorialCampaign,
+  practiceTutorialGrid,
+  tutorialChapterName,
+  TUTORIAL_PRACTICE_STEP,
+} from "../../TutorialCampaign";
+import { getStore } from "../../StoreRegistry";
 import { setSpeed, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
@@ -33,6 +50,7 @@ import MissionSummary from "./MissionSummary";
 import { EvidenceRequestType, EvidenceTargetType } from "../../Types";
 import {
   acknowledgeEvidence,
+  dialogOpen,
   feedbackOpen,
   manualHelpOpen,
 } from "../../reducers/UI";
@@ -52,8 +70,20 @@ import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
 import { getGridHealth } from "../../helpers/GridStatus";
-import { selectTutorialActions } from "../../reducers/Tutorial";
+import {
+  reviewTutorialStep,
+  selectTutorialActions,
+} from "../../reducers/Tutorial";
+import TutorialPrompt from "./TutorialPrompt";
 import "./GameAppBar.scss";
+
+function staticTutorialPrompts(content: React.JSX.Element): React.ReactNode {
+  if (content.type === TutorialPrompt) return content;
+  if (content.type !== React.Fragment) return null;
+  return React.Children.map(content.props.children, (child) =>
+    React.isValidElement(child) && child.type === TutorialPrompt ? child : null,
+  );
+}
 
 export {
   getGridHealth,
@@ -91,6 +121,9 @@ export interface StateProps {
   saveError?: string;
 }
 
+type TutorialCampaignMenuAction =
+  "restart" | "review" | "earlier" | "next" | "practice";
+
 export interface DispatchProps {
   onEvidence?: (target: EvidenceTargetType) => void;
   onEvidenceAcknowledged?: (request: EvidenceRequestType) => void;
@@ -102,6 +135,7 @@ export interface DispatchProps {
   onSavedGames?: () => void;
   onSpeedChange: (speed: SpeedType) => void;
   onNextTutorial: (scenarioId: number) => void;
+  onCampaignAction?: (action: TutorialCampaignMenuAction) => void;
   onFeedback?: (scenarioId: number) => void;
   onQuit: () => void;
 }
@@ -220,9 +254,31 @@ export function GameAppBar(props: Props) {
   const speed = clock?.selectedSpeed ?? game.speed;
   // Undefined outside a tutorial, and on the last one - so this doubles as "is there a next
   // tutorial to offer?" for the menu item below.
-  const nextTutorial = getNextTutorial(game.scenarioId);
-  const isTutorial = !!getScenario(game.scenarioId, game.customScenario)
-    ?.tutorialSteps;
+  const tutorialSteps = getScenario(
+    game.scenarioId,
+    game.customScenario,
+  )?.tutorialSteps;
+  const isTutorial = !!tutorialSteps;
+  const inCampaign = game.tutorialCampaign === true;
+  const chapterIndex = inCampaign
+    ? TUTORIALS.findIndex(({ id }) => id === game.scenarioId)
+    : -1;
+  const canReview = inCampaign && game.tutorialStep > 0;
+  const chapterComplete =
+    inCampaign && !!tutorialSteps && game.tutorialStep >= tutorialSteps.length;
+  const hasPracticeGrid = inCampaign && hasTutorialPracticeGrid();
+  const nextTutorial =
+    game.tutorialStep === TUTORIAL_PRACTICE_STEP
+      ? undefined
+      : getNextTutorial(game.scenarioId);
+  const { onCampaignAction } = props;
+  const campaignAction = React.useCallback(
+    (action: TutorialCampaignMenuAction) => {
+      setMenuAnchorEl(null);
+      onCampaignAction?.(action);
+    },
+    [onCampaignAction],
+  );
   const handleMenuClick = (event: React.MouseEvent<HTMLElement>) =>
     setMenuAnchorEl(event.currentTarget);
   const handleMenuClose = () => setMenuAnchorEl(null);
@@ -243,7 +299,11 @@ export function GameAppBar(props: Props) {
     ? workspace.effectiveWidth >= SIDE_LAYOUT_MIN_WIDTH ||
       !!window.electrifyCouch
     : wideSpeedControls;
-  const speedDisabled = !!(multiplayer?.ending || props.tutorialReviewing);
+  const speedDisabled = !!(
+    multiplayer?.ending ||
+    props.tutorialReviewing ||
+    getTutorialStep(game)?.resultReview
+  );
   const speedOptions = React.useMemo(
     () =>
       buildSpeedOptions({
@@ -305,9 +365,38 @@ export function GameAppBar(props: Props) {
         )}
         {/* Mid-tutorial, the thing a player who has seen enough wants is the next tutorial,
               not the scenario list they would have to go back through to reach it */}
+        {inCampaign && canReview && (
+          <MenuItem onClick={() => campaignAction("review")}>
+            Review this chapter
+          </MenuItem>
+        )}
+        {inCampaign && chapterIndex > 0 && (
+          <MenuItem onClick={() => campaignAction("earlier")}>
+            Earlier chapters
+          </MenuItem>
+        )}
         {nextTutorial && (
-          <MenuItem onClick={() => onNextTutorial(nextTutorial.id)}>
-            Next tutorial
+          <MenuItem
+            onClick={() => {
+              if (inCampaign) campaignAction("next");
+              else onNextTutorial(nextTutorial.id);
+            }}
+          >
+            {inCampaign
+              ? chapterComplete
+                ? "Next chapter"
+                : "Skip chapter"
+              : "Next tutorial"}
+          </MenuItem>
+        )}
+        {inCampaign && (
+          <MenuItem onClick={() => campaignAction("restart")}>
+            Restart chapter
+          </MenuItem>
+        )}
+        {hasPracticeGrid && (
+          <MenuItem onClick={() => campaignAction("practice")}>
+            Practice on your grid
           </MenuItem>
         )}
         <MenuItem onClick={handleQuit}>
@@ -343,6 +432,12 @@ export function GameAppBar(props: Props) {
       handleQuit,
       nextTutorial,
       isTutorial,
+      inCampaign,
+      chapterIndex,
+      canReview,
+      chapterComplete,
+      hasPracticeGrid,
+      campaignAction,
     ],
   );
 
@@ -557,8 +652,65 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onNextTutorial: (scenarioId: number) => {
       void runSaveTransition(() => startTutorial(dispatch, scenarioId));
     },
+    onCampaignAction: (action) => {
+      const { game } = getStore().getState();
+      if (!isActiveTutorialCampaign()) return;
+      switch (action) {
+        case "restart":
+          confirmTutorialChapterRestart(dispatch);
+          break;
+        case "review":
+          dispatch(reviewTutorialStep(0));
+          break;
+        case "earlier":
+          dispatch(
+            dialogOpen({
+              title: "Earlier chapters",
+              message: (
+                <div>
+                  {TUTORIALS.slice(
+                    0,
+                    TUTORIALS.findIndex(({ id }) => id === game.scenarioId),
+                  ).map(({ id, tutorialSteps }) => (
+                    <details key={id}>
+                      <summary>{tutorialChapterName(id)}</summary>
+                      <ol>
+                        {tutorialSteps?.map((step) => (
+                          <li key={step.action}>
+                            <strong>{step.action}</strong>
+                            {step.reviewText ? (
+                              <TutorialPrompt text={step.reviewText} />
+                            ) : (
+                              staticTutorialPrompts(step.content)
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  ))}
+                </div>
+              ),
+              open: true,
+            }),
+          );
+          break;
+        case "next": {
+          const next = getNextTutorial(game.scenarioId);
+          const steps = getScenario(game.scenarioId)?.tutorialSteps;
+          if (!next || !steps) break;
+          if (game.tutorialStep >= steps.length)
+            confirmTutorialChapterAdvance(dispatch, game.scenarioId, next.id);
+          else confirmTutorialChapterSkip(dispatch, game.scenarioId, next.id);
+          break;
+        }
+        case "practice":
+          practiceTutorialGrid(dispatch);
+          break;
+      }
+    },
     onQuit: () => {
-      void quitSavedGame();
+      if (isActiveTutorialCampaign()) leaveTutorialCampaign(dispatch);
+      else void quitSavedGame();
     },
   };
 };

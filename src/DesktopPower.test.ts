@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { startDesktopSaves } from "./DesktopSaves";
 import type { DesktopBridge, DesktopPowerState } from "./Desktop";
 import type { AppStore } from "./Store";
@@ -101,10 +102,11 @@ test("sleep checkpoints solo and co-op progress without releasing the writer; wa
     expect(releaseDesktopSaveWriter).not.toHaveBeenCalled();
     disk.resolve();
     shared.resolve();
-    await settle();
+    await waitFor(() =>
+      expect(f.desktop.readyAfterResume).toHaveBeenCalledWith(2),
+    );
     expect(renewDesktopSaveWriter).toHaveBeenCalledTimes(1);
     expect(checkpointForDesktopExit).toHaveBeenCalledTimes(2);
-    expect(f.desktop.readyAfterResume).toHaveBeenCalledWith(2);
     expect(releaseDesktopSaveWriter).not.toHaveBeenCalled();
   } finally {
     stopParticipant();
@@ -124,9 +126,10 @@ test("a second sleep prevents an old asynchronous wake from enabling native inpu
     await settle();
     expect(f.desktop.readyAfterResume).not.toHaveBeenCalled();
     f.changed({ phase: "resuming", generation: 4 });
-    await settle();
+    await waitFor(() =>
+      expect(f.desktop.readyAfterResume).toHaveBeenCalledWith(4),
+    );
     expect(f.desktop.readyAfterResume).toHaveBeenCalledTimes(1);
-    expect(f.desktop.readyAfterResume).toHaveBeenCalledWith(4);
   } finally {
     f.stop();
   }
