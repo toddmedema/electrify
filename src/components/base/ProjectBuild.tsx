@@ -69,7 +69,7 @@ export default function ProjectBuild({
   onUpdateProject,
   onClose,
   onBusy,
-  onConnectedBuild,
+  onBuilt,
 }: {
   game: GameType;
   project?: ProjectSelection;
@@ -84,7 +84,7 @@ export default function ProjectBuild({
   onUpdateProject?: (project: ProjectSelection) => void;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
-  onConnectedBuild: (site: ReadyProjectSite) => void;
+  onBuilt: (site: ReadyProjectSite, facilityId: number) => void;
 }) {
   const dispatch = useAppDispatch();
   const network = hasTerritoryNetwork(game);
@@ -175,8 +175,7 @@ export default function ProjectBuild({
       if (!sameRun()) return;
       if (result.status === "accepted") {
         onBusy(false);
-        if (latest.connection) onConnectedBuild(latest);
-        else onClose();
+        onBuilt(latest, result.facilityId);
       } else setMessage(result.message);
     } finally {
       lock.current = false;

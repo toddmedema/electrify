@@ -264,9 +264,7 @@ function TileNetwork(props: Props) {
   }, [reviewingBuildPower]);
   // Review swaps only the visible controls. Resume brings back the live project and quote.
   const retainingProject =
-    planning &&
-    !projectPending &&
-    (reviewingBuildOpening || reviewingBuildPower);
+    planning && !projectPending && reviewedStep !== undefined;
   const showingLiveProject = planning && !retainingProject;
   const reviewingPowerCatalogue =
     reviewingBuildPower && !desktopRail && !projectPending;
@@ -867,13 +865,19 @@ function TileNetwork(props: Props) {
                     if (!projectBusy.current) setProject(selection);
                   }}
                   onClose={closeProject}
-                  onConnectedBuild={({ tile }) => {
+                  onBuilt={({ tile, connection }, facilityId) => {
+                    const key = territoryMapTileKey(tile);
+                    if (regional && inspected === key)
+                      setInspectedFacilityId(facilityId);
+                    if (!connection) {
+                      closeProject();
+                      return;
+                    }
                     clearProject();
                     if (inspected) {
                       setSelected(inspected);
                       return;
                     }
-                    const key = territoryMapTileKey(tile);
                     lastTile.current = key;
                     setSelected(key);
                     setInspected(key);
@@ -1049,9 +1053,14 @@ function TileNetwork(props: Props) {
               {regional && tile.city && (
                 <CityDemand
                   game={game}
-                  territoryId="champlain"
-                  owned={view.owned && view.developed}
+                  city={{
+                    territoryId: "champlain",
+                    owned: view.owned && view.developed,
+                  }}
                 />
+              )}
+              {territorial && tile.city && view.owned && (
+                <CityDemand game={game} />
               )}
               {building && buildAllowed && (
                 <Button variant="contained" onClick={() => startProject(view)}>
@@ -1151,8 +1160,10 @@ function TileNetwork(props: Props) {
               {tile.city && (
                 <CityDemand
                   game={game}
-                  territoryId={tile.territoryId}
-                  owned={view.owned && view.developed}
+                  city={{
+                    territoryId: tile.territoryId,
+                    owned: view.owned && view.developed,
+                  }}
                 />
               )}
             </>
@@ -1173,13 +1184,13 @@ function TileNetwork(props: Props) {
 
 function CityDemand({
   game,
-  territoryId,
-  owned,
+  city,
 }: {
   game: Props["game"];
-  territoryId: TerritoryId;
-  owned: boolean;
+  city?: { territoryId: TerritoryId; owned: boolean };
 }) {
+  const territoryId = city?.territoryId;
+  const owned = city?.owned ?? false;
   const compact = useMediaQuery("(max-width: 599px) and (max-height: 720px)");
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
   const forecastKey = signature(game);
@@ -1188,7 +1199,9 @@ function CityDemand({
   const { timeline, domain, types } = React.useMemo(() => {
     const timeline = game.timeline.map((tick) => ({
       minute: tick.minute,
-      demandByType: cityDemandByType(game, tick, territoryId, owned),
+      demandByType: territoryId
+        ? cityDemandByType(game, tick, territoryId, owned)
+        : tick.demandByType,
     }));
     return {
       timeline,

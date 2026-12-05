@@ -649,6 +649,28 @@ for (const count of [2, 4]) {
           ),
         ).toEqual([]);
       }
+      if (count === 2) {
+        const hostHome = (await projection(host))!.game!.multiplayer!
+          .territorial!.homeTileId;
+        const guestHome = (await projection(buyer))!.game!.multiplayer!
+          .territorial!.homeTileId;
+        const map = territorialMap(host);
+        for (const home of [hostHome, guestHome]) {
+          await map.locator(`[data-map-target="${home}"]`).press("Enter");
+          const city = host.getByRole("dialog").filter({
+            has: host.getByRole("button", { name: "Close tile", exact: true }),
+          });
+          await expect(city).toBeVisible();
+          const demand = city.getByRole("region", {
+            name: "City demand by use",
+          });
+          if (home === hostHome) await expect(demand).toBeVisible();
+          else await expect(demand).toHaveCount(0);
+          await city
+            .getByRole("button", { name: "Close tile", exact: true })
+            .click();
+        }
+      }
       // Leave the match paused while rendering four maps and completing the build.
       if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
         const fleet = await openFleet(buyer);
