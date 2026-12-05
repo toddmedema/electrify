@@ -36,6 +36,7 @@ import {
   formatWatts,
 } from "../../helpers/Format";
 import type {
+  DemandByTypeType,
   TerritoryId,
   TerritoryTileId,
   UtilityAcquisitionId,
@@ -422,16 +423,34 @@ function TileNetwork(props: Props) {
             game.date.minute,
           ))
       : 0;
-  const demandW =
-    tick && tile?.city && network
-      ? Object.values(
-          cityDemandByType(
-            game,
-            tick,
-            tile.territoryId,
-            !!(view?.owned && view.developed),
-          ),
-        ).reduce((sum, watts) => sum + watts, 0)
+  const ownedCity = !!(view?.owned && view.developed);
+  const localTerritorialCity = territorial && !!(tile?.city && view?.owned);
+  const acquirableCity = !!(tile?.city && view?.acquisitionId && !ownedCity);
+  const cityTimeline = useCityDemandTimeline(
+    game,
+    tile?.city && (network || regional)
+      ? network
+        ? tile.territoryId
+        : "champlain"
+      : undefined,
+    ownedCity,
+    localTerritorialCity,
+  );
+  const peakDemandW = React.useMemo(
+    () =>
+      acquirableCity
+        ? cityTimeline.reduce(
+            (peak, { demandByType }) =>
+              Math.max(peak, sumCityDemand(demandByType)),
+            0,
+          )
+        : 0,
+    [acquirableCity, cityTimeline],
+  );
+  const demandW = acquirableCity
+    ? peakDemandW
+    : tick && tile?.city && network
+      ? sumCityDemand(cityDemandByType(game, tick, tile.territoryId, ownedCity))
       : 0;
   const building = !!(
     view?.owned &&
@@ -1108,17 +1127,8 @@ function TileNetwork(props: Props) {
                   </div>
                 </div>
               )}
-              {regional && tile.city && (
-                <CityDemand
-                  game={game}
-                  city={{
-                    territoryId: "champlain",
-                    owned: view.owned && view.developed,
-                  }}
-                />
-              )}
-              {territorial && tile.city && view.owned && (
-                <CityDemand game={game} />
+              {((regional && tile.city) || localTerritorialCity) && (
+                <CityDemand game={game} timeline={cityTimeline} />
               )}
               {building && buildAllowed && (
                 <Button variant="contained" onClick={() => startProject(view)}>
@@ -1177,9 +1187,11 @@ function TileNetwork(props: Props) {
                   </div>
                   <div>
                     <span>
-                      {view.owned && view.developed
+                      {ownedCity
                         ? "Current demand"
-                        : "Estimated demand"}
+                        : acquirableCity
+                          ? "Peak demand"
+                          : "Estimated demand"}
                     </span>
                     <strong>{formatWatts(demandW)}</strong>
                   </div>
@@ -1206,10 +1218,8 @@ function TileNetwork(props: Props) {
               {tile.city && (
                 <CityDemand
                   game={game}
-                  city={{
-                    territoryId: tile.territoryId,
-                    owned: view.owned && view.developed,
-                  }}
+                  timeline={cityTimeline}
+                  showHeading={!acquirableCity}
                 />
               )}
             </>
@@ -1228,40 +1238,62 @@ function TileNetwork(props: Props) {
   );
 }
 
-function CityDemand({
-  game,
-  city,
-}: {
-  game: Props["game"];
-  city?: { territoryId: TerritoryId; owned: boolean };
-}) {
-  const territoryId = city?.territoryId;
-  const owned = city?.owned ?? false;
-  const compact = useMediaQuery("(max-width: 599px) and (max-height: 720px)");
+function sumCityDemand(demandByType: DemandByTypeType) {
+  return Object.values(demandByType).reduce((sum, watts) => sum + watts, 0);
+}
+
+function useCityDemandTimeline(
+  game: Props["game"],
+  territoryId: TerritoryId | undefined,
+  owned: boolean,
+  localTerritorialCity: boolean,
+) {
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
-  const forecastKey = signature(game);
-  const first = game.timeline[0]?.minute ?? game.date.minute;
-  const last = game.timeline.at(-1)?.minute ?? first + 1;
-  const { timeline, domain, types } = React.useMemo(() => {
-    const timeline = game.timeline.map((tick) => ({
-      minute: tick.minute,
-      demandByType: territoryId
-        ? cityDemandByType(game, tick, territoryId, owned)
-        : tick.demandByType,
-    }));
-    return {
-      timeline,
-      domain: { x: [first, Math.max(first + 1, last)] as [number, number] },
-      types: demandTypesBySizeAtStart(timeline, first),
-    };
+  const forecastKey = (territoryId || localTerritorialCity) && signature(game);
+  const first = game.timeline[0]?.minute;
+  const last = game.timeline.at(-1)?.minute;
+  return React.useMemo(
+    () =>
+      territoryId || localTerritorialCity
+        ? game.timeline.map((tick) => ({
+            minute: tick.minute,
+            demandByType: territoryId
+              ? cityDemandByType(game, tick, territoryId, owned)
+              : tick.demandByType,
+          }))
+        : [],
     // The forecast signature and minute bounds track the chart inputs across live ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forecastKey, runId, first, last, territoryId, owned]);
+    [forecastKey, runId, first, last, territoryId, owned, localTerritorialCity],
+  );
+}
+
+function CityDemand({
+  game,
+  timeline,
+  showHeading = true,
+}: {
+  game: Props["game"];
+  timeline: ReturnType<typeof useCityDemandTimeline>;
+  showHeading?: boolean;
+}) {
+  const compact = useMediaQuery("(max-width: 599px) and (max-height: 720px)");
+  const first = timeline[0]?.minute ?? game.date.minute;
+  const last = timeline.at(-1)?.minute ?? first + 1;
+  const { domain, types } = React.useMemo(
+    () => ({
+      domain: { x: [first, Math.max(first + 1, last)] as [number, number] },
+      types: demandTypesBySizeAtStart(timeline, first),
+    }),
+    [first, last, timeline],
+  );
   return (
     <section className="tileCityDemand" aria-label="City demand by use">
-      <Typography component="h4" variant="subtitle2">
-        Demand by use
-      </Typography>
+      {showHeading && (
+        <Typography component="h4" variant="subtitle2">
+          Demand by use
+        </Typography>
+      )}
       <ChartLegend
         items={types.map((type) => ({
           name: type,

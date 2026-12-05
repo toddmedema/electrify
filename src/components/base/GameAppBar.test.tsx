@@ -585,7 +585,7 @@ describe("GameAppBar", () => {
     fireEvent.click(status);
     expect(
       await screen.findByRole("dialog", { name: "Grid status" }),
-    ).toHaveTextContent("About 120MW short");
+    ).toHaveTextContent(/120MW short at .* this month/);
     mockPaneLayout = true;
   });
 

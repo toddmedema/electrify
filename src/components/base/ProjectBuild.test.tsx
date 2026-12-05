@@ -166,41 +166,50 @@ it("explores two sites with the selected size and spends with one cash action af
     const table = screen.getByRole("table", {
       name: "Cash and loan comparison",
     });
-    const cells = (name: RegExp) =>
-      within(within(table).getByRole("row", { name })).getAllByRole("cell");
-    expect(cells(/^Due now/)[0]).toHaveTextContent(
-      formatPurchasePrice(cashReview.required),
-    );
-    expect(cells(/^Due now/)[1]).toHaveTextContent(
-      formatPurchasePrice(loanReview.required),
-    );
-    expect(cells(/^Cash left/)[1]).toHaveTextContent(
+    const rows = within(table).getAllByRole("row", {
+      name: /^(Due now|Cash left|Monthly payment|Quoted total)\b/,
+    });
+    expect(rows).toHaveLength(4);
+    const [dueNow, cashLeft, monthlyPayment, quotedTotal] = rows;
+    const cells = (row: HTMLElement, name: RegExp) => {
+      expect(row).toHaveAccessibleName(name);
+      return within(row).getAllByRole("cell");
+    };
+    const [cashDue, loanDue] = cells(dueNow, /^Due now\b/);
+    expect(cashDue).toHaveTextContent(formatPurchasePrice(cashReview.required));
+    expect(loanDue).toHaveTextContent(formatPurchasePrice(loanReview.required));
+    expect(cells(cashLeft, /^Cash left\b/)[1]).toHaveTextContent(
       formatMoneyConcise(loanReview.remaining),
     );
-    expect(cells(/^Monthly payment/)[1]).toHaveTextContent(
+    expect(cells(monthlyPayment, /^Monthly payment\b/)[1]).toHaveTextContent(
       formatMoneyConcise(loanReview.terms.monthlyPayment),
     );
-    expect(cells(/^Quoted total/)[1]).toHaveTextContent(
+    expect(cells(quotedTotal, /^Quoted total\b/)[1]).toHaveTextContent(
       formatPurchasePrice(
         loanReview.required +
           loanReview.loanMonths * loanReview.terms.monthlyPayment,
       ),
     );
+    return cashReview.required;
   };
   compareSite("green-uplands:site-1");
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  compareSite("champlain:site-13");
+  const ownedSiteCost = compareSite("champlain:site-13");
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
-  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
-  await waitFor(() => expect(onBuilt).toHaveBeenCalledTimes(1));
-  const built = store
-    .getState()
-    .game.facilities.find(
-      (facility) => facility.tileId === "champlain:site-13",
-    );
+  const cashButton = screen.getByRole("button", { name: "Cash" });
+  await act(async () => {
+    cashButton.click();
+  });
+  const purchasedGame = store.getState().game;
+  expect(currentTick(purchasedGame)!.cash).toBeCloseTo(cash - ownedSiteCost, 2);
+  expect(purchasedGame.facilities).toHaveLength(game.facilities.length + 1);
+  const built = purchasedGame.facilities.find(
+    (facility) => facility.tileId === "champlain:site-13",
+  );
   expect(built).toMatchObject({ name: "Wind", peakW: 20e6 });
+  expect(onBuilt).toHaveBeenCalledTimes(1);
   expect(onBuilt).toHaveBeenCalledWith(
     expect.objectContaining({
       tile: expect.objectContaining({ id: built!.tileId }),
