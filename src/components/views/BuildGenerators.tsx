@@ -911,7 +911,6 @@ export function GeneratorBuildItem(
         loanMonths={facilityLoanMonths(quote.lifespanYears)}
         cashDisabled={!buildable}
         loanDisabled={!buildable}
-        cashLabel="Cash option"
         upkeepLabel="Maintenance"
         upkeepPerMonth={estimatedAnnualOperatingCost(quote) / 12}
         onlineInMonths={Math.round(generator.yearsToBuild * 12)}

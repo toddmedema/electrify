@@ -1,5 +1,7 @@
 import cloneDeep from "lodash.clonedeep";
 import { getStore } from "../StoreRegistry";
+import { parseSave, serializeSave } from "../SaveGame";
+import { TICK_MINUTES } from "../Constants";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
   buildFacility,
@@ -12,11 +14,17 @@ import gameReducer, {
   togglePauseFacility,
 } from "../reducers/Game";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  firstShortfallMinute,
+  forecastShortfalls,
+} from "../helpers/ForecastShortfalls";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { selectProjection } from "../helpers/Projection";
+import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelectors";
+import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement } from "../reducers/GameActions";
+import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -300,7 +308,7 @@ describe("authored tutorial capstones", () => {
     const objective = capstone(5);
     const prepared = createGame({
       scenarioId: 5,
-      initialBuild: { name: "Oil", peakW: 100000000, financed: false },
+      initialBuild: { name: "Oil", peakW: 70e6, financed: false },
     });
     const unprepared = createGame({ scenarioId: 5 });
 
@@ -317,6 +325,95 @@ describe("authored tutorial capstones", () => {
     // Pausing the only plant used to flatten the supply forecast to zero. A supply line has to
     // stand clear of the axis to read as a curve, so a few percent of demand would not count.
     const VISIBLE_SHARE_OF_DEMAND = 0.05;
+
+    it("forecasts a visible August gap before purchase and none with timely Oil", () => {
+      const augustStart = 7 * MINUTES_PER_MONTH;
+      const augustEnd = 8 * MINUTES_PER_MONTH;
+      const projection = (game: GameType) =>
+        selectProjection(
+          game,
+          getTimeFromTimeline(game.date.minute, game.timeline)!,
+        );
+      const augustPeakShortfall = ({
+        forecast,
+        projectionStepMinutes,
+      }: ReturnType<typeof projection>) =>
+        forecastShortfalls(
+          forecast.filter(
+            ({ minute }) => minute >= augustStart && minute < augustEnd,
+          ),
+          projectionStepMinutes,
+          0,
+        ).peakW;
+      const game = createGame({ scenarioId: 5 });
+      expect(selectUpcomingStoryEvents(appState(game))).toContainEqual(
+        expect.objectContaining({
+          key: FORECASTING_HEAT_WAVE_KEY,
+          startsMinute: augustStart,
+          endsMinute: augustEnd,
+        }),
+      );
+      const opening = projection(game);
+      expect(augustPeakShortfall(opening)).toBeGreaterThan(20e6);
+      expect(firstShortfallMinute(opening.forecast)).toBeGreaterThanOrEqual(
+        augustStart,
+      );
+      const withOil = projection(
+        createGame({
+          scenarioId: 5,
+          initialBuild: { name: "Oil", peakW: 70e6, financed: false },
+        }),
+      );
+      expect(augustPeakShortfall(withOil)).toBe(0);
+    });
+
+    it("announces a heat wave when resuming a save from before the event was added", () => {
+      const game = createGame({ scenarioId: 5, storyEffectsEnabled: false });
+      const midAugust = 7.5 * MINUTES_PER_MONTH;
+      expect(
+        tickUntil(game, ({ game }) => game.date.minute === midAugust),
+      ).toBe(true);
+      delete game.storyEffectsDisabled;
+      const load = (saved: GameType) => {
+        const parsed = parseSave(
+          JSON.parse(JSON.stringify(serializeSave(saved))),
+        );
+        expect(parsed).not.toBeNull();
+        return parsed!.game;
+      };
+      const saved = load(game);
+      const restored = gameReducer(
+        gameReducer(undefined, resume(saved)),
+        loaded(),
+      );
+      const past = (state: GameType) =>
+        state.timeline.filter(({ minute }) => minute <= midAugust);
+      expect(past(restored)).toEqual(past(saved));
+      expect(restored.monthlyHistory).toEqual(saved.monthlyHistory);
+      expect(restored.objectiveProgress).toEqual(saved.objectiveProgress);
+      expect(restored.facilities).toEqual(saved.facilities);
+      expect(restored.worldEvents.active).toContainEqual(
+        expect.objectContaining({ key: FORECASTING_HEAT_WAVE_KEY }),
+      );
+      const next = (state: GameType) =>
+        getTimeFromTimeline(midAugust + TICK_MINUTES, state.timeline)!;
+      expect(next(restored).demandW).toBeGreaterThan(next(saved).demandW);
+      const running = cloneDeep(restored);
+      tickState(running);
+      expect(running.date.minute).toBe(midAugust + TICK_MINUTES);
+      expect(next(running).demandW).toBe(next(restored).demandW);
+
+      const reloaded = gameReducer(
+        gameReducer(undefined, resume(load(restored))),
+        loaded(),
+      );
+      expect(
+        reloaded.eventLog.filter(
+          ({ storyPhaseKey }) => storyPhaseKey === FORECASTING_HEAT_WAVE_KEY,
+        ),
+      ).toHaveLength(1);
+      expect(reloaded.timeline).toEqual(restored.timeline);
+    });
 
     it("keeps forecast supply visible, and short of demand, with the coal plant paused", () => {
       const game = createGame({ scenarioId: 5 });
@@ -353,9 +450,11 @@ describe("authored tutorial capstones", () => {
     it("blacks out the unprepared grid on August's heat wave, and not before", () => {
       const game = createGame({ scenarioId: 5 });
       expect(tickUntil(game, hasBlackout, 96 * 9)).toBe(true);
-      // The summer shortage the final challenge teaches: a fleet that rode out every earlier
-      // month, then came up a few megawatts short on the hottest afternoon.
+      // The fleet covers the load until the announced heat wave raises demand.
       expect(game.date.monthsElapsed).toBe(7);
+      expect(game.eventLog).toContainEqual(
+        expect.objectContaining({ storyPhaseKey: FORECASTING_HEAT_WAVE_KEY }),
+      );
     });
 
     it("credits only an acknowledgment of the completed new generator, including one made before the Events step", () => {

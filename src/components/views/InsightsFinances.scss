@@ -1,0 +1,147 @@
+.insightsFinances {
+  padding: 0 12px 8px;
+}
+
+.insightsFinanceViews.MuiToggleButtonGroup-root {
+  display: flex;
+  width: 100%;
+  margin-bottom: 12px;
+
+  .MuiToggleButton-root {
+    flex: 1;
+    min-height: var(--control-size);
+    padding: 4px 12px;
+    line-height: 1.25;
+    text-transform: none;
+
+    &.Mui-selected {
+      background: var(--bg-selected);
+      border-color: var(--border-selected);
+      color: var(--font-color-primary);
+      font-weight: 650;
+    }
+  }
+}
+
+.insightsFinanceLedger {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  line-height: 1.35;
+
+  th,
+  td {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  thead {
+    background: var(--bg-raised);
+
+    th {
+      font-size: 0.8125rem;
+    }
+  }
+
+  thead + tbody {
+    tr {
+      // Fit the Expenses button and the shared divider in every monthly row.
+      height: calc(var(--control-size) + 1px);
+    }
+
+    th,
+    td {
+      padding-block: 0;
+    }
+  }
+
+  th {
+    text-align: left;
+    font-weight: 550;
+  }
+
+  thead th,
+  tbody td {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  tr > :first-child {
+    width: 37%;
+  }
+
+  .insightsFinanceExpenseToggle.MuiButton-root {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-size);
+    padding: 0;
+    text-align: left;
+    line-height: 1.25;
+    font-weight: inherit;
+  }
+
+  .insightsFinanceExpense > th {
+    padding-left: 14px;
+    font-weight: 400;
+    color: var(--font-color-faded);
+  }
+
+  .insightsFinanceNet {
+    background: var(--bg-raised);
+    border-top: 1px solid var(--border-strong);
+
+    > * {
+      font-weight: 700;
+    }
+  }
+
+  .insightsFinanceLoss {
+    color: var(--delta-bad);
+  }
+}
+
+.insightsFinancePeriod {
+  display: block;
+  margin-top: 2px;
+  color: var(--font-color-faded);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.insightsFinanceTrend {
+  margin-bottom: 12px;
+
+  .chartLegend {
+    margin-inline: 0;
+  }
+}
+
+.insightsFinanceTrendControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+
+  > .MuiInputBase-root {
+    min-height: var(--control-size);
+    font-size: 0.875rem;
+  }
+}
+
+.insightsFinanceRunTotals.MuiButton-root {
+  min-height: var(--control-size);
+  margin-top: 4px;
+  padding-inline: 6px;
+}
+
+.insightsFinances .MuiButton-root[aria-expanded="true"] .MuiButton-endIcon {
+  transform: rotate(180deg);
+}
+
+.insightsFinanceEmpty {
+  margin: 8px 0;
+  color: var(--font-color-faded);
+}

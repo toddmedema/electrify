@@ -7,6 +7,7 @@ import type {
 import { officialPresentation } from "./ScenarioRulePresentation";
 import { isOfficialCatalogRules, scenarioRules } from "./ScenarioRules";
 import { getScenario } from "../data/Scenarios";
+import { FORECASTING_HEAT_WAVE_KEY } from "../data/OfficialScenarioRules";
 import {
   ruleConditionMet,
   officialRuleOccurrence,
@@ -588,8 +589,15 @@ export function validScenarioRuleState(game: GameType): boolean {
       return false;
   }
   for (const event of definitions) {
+    // Saves from before Mission 6 gained this event have no activation to validate.
+    // An in-progress August picks up the rule on load, after its last played frame.
+    const predatesHeatWave =
+      event.key === FORECASTING_HEAT_WAVE_KEY &&
+      !game.worldEvents.checkedKeys.includes(event.key) &&
+      !game.reportedEventKeys.includes(event.key);
     if (
       !game.storyEffectsDisabled &&
+      !predatesHeatWave &&
       event.startMonth <= game.date.monthsElapsed &&
       !(
         rules.namespace.kind === "official" &&

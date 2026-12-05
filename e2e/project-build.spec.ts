@@ -102,6 +102,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       network.locator('[data-project-site="connection"]').first(),
     ).toBeVisible();
+    if (page.viewportSize()!.width < 741) {
+      const sheet = (await surface.boundingBox())!;
+      const map = (await network.locator(".territoryMap").boundingBox())!;
+      expect(sheet.height).toBeLessThanOrEqual(map.height * 0.55 + 1);
+      expect(sheet.y - map.y).toBeGreaterThanOrEqual(160);
+    }
     loadSimData(before.location);
     const project = selectProject(
       projectCatalogue(before, peakW, false).find(
@@ -129,8 +135,27 @@ for (const theme of ["light", "dark"] as const) {
       exact: true,
     });
     await expect(loanButton).toHaveAccessibleDescription(
-      /\d+\.\d+%\/yr · \d+ yr.*now \+ .*\/mo/,
+      /\d+\.\d+%\/yr · \d+ yr/,
     );
+    const comparison = surface.getByRole("table", {
+      name: "Cash and loan comparison",
+    });
+    const cashColumn = comparison.getByRole("columnheader", { name: "Cash" });
+    const loanColumn = comparison.getByRole("columnheader", { name: "Loan" });
+    await expect(cashColumn).toBeInViewport();
+    await expect(loanColumn).toBeInViewport();
+    const cashHead = (await cashColumn.boundingBox())!;
+    const loanHead = (await loanColumn.boundingBox())!;
+    expect(Math.abs(cashHead.y - loanHead.y)).toBeLessThanOrEqual(1);
+    expect(cashHead.x + cashHead.width).toBeLessThanOrEqual(loanHead.x + 1);
+    await expect(
+      comparison.getByRole("rowheader", { name: "Quoted total" }),
+    ).toBeInViewport({ ratio: 0.95 });
+    await reviewScreenshot(surface, {
+      path: testInfo.outputPath(`project-payments-${theme}.png`),
+      animations: "disabled",
+    });
+
     const target = await selectTerritoryMapTile(
       page,
       getTerritoryTile("green-uplands:site-1")!,
@@ -179,10 +204,8 @@ for (const theme of ["light", "dark"] as const) {
     if (page.viewportSize()!.width < 741) {
       const sheet = (await surface.boundingBox())!;
       const map = (await network.locator(".territoryMap").boundingBox())!;
-      const tile = (await target.boundingBox())!;
-      expect(sheet.height).toBeLessThanOrEqual(map.height * 0.55 + 1);
-      expect(sheet.y - map.y).toBeGreaterThanOrEqual(160);
-      expect(tile.y + tile.height).toBeLessThanOrEqual(sheet.y + 1);
+      expect(sheet.y - map.y).toBeGreaterThanOrEqual(88);
+      await target.click({ trial: true });
       expect(
         await confirm.evaluate((button) => {
           const text = Array.from(button.childNodes).find(
@@ -218,11 +241,39 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveCount(0);
     const review = projectReview(before, connectionQuote, true);
     const loan = surface.getByRole("radio", { name: "Loan", exact: true });
+    if (page.viewportSize()!.width === 360) {
+      await expect
+        .poll(async () => {
+          const [methods, action] = await Promise.all([
+            surface
+              .getByRole("radiogroup", { name: "Project payment" })
+              .boundingBox(),
+            confirm.boundingBox(),
+          ]);
+          return Boolean(
+            methods &&
+            action &&
+            Math.abs(methods.y - action.y) < 2 &&
+            methods.height >= 44 &&
+            action.height >= 44,
+          );
+        })
+        .toBe(true);
+      await expect(
+        comparison.getByRole("rowheader", { name: "Due now" }),
+      ).toBeInViewport({ ratio: 0.95 });
+    }
     await expect(loan).toBeInViewport();
     await loan.check();
     await expect(confirm).toHaveAccessibleName(
       `Connect & build · ${formatPurchasePrice(review.required)}`,
     );
+    await expect(
+      comparison
+        .getByRole("row", { name: /^Due now/ })
+        .getByRole("cell")
+        .last(),
+    ).toHaveText(formatPurchasePrice(review.required));
     await confirm.click();
     const inspector = page.locator(".tileWorkspaceInspector").filter({
       has: page.getByRole("heading", { name: /^Wind/ }),

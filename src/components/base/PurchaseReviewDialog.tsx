@@ -3,6 +3,7 @@ import { useCurrency, useMoney } from "./CurrencyContext";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 import DecisionDialog from "./DecisionDialog";
+import BuildPaymentComparison from "./BuildPaymentComparison";
 import ConceptIcon from "./ConceptIcon";
 import { MANUAL_ENTRY } from "./ManualEntries";
 import DecisionImpactPreview, {
@@ -63,6 +64,8 @@ export interface PurchaseReviewDialogProps {
   loanDisabled?: boolean;
   cashOnly?: boolean;
   cashButtonLabel?: string;
+  /** Facility builds compare both quotes in aligned columns. */
+  comparePayments?: boolean;
   /** Shown above the facts: a site note, build options, a mission deadline */
   preface?: React.ReactNode;
   /** Facts that lead the list, before the money */
@@ -152,6 +155,7 @@ export default function PurchaseReviewDialog(
   const cashShort = !props.cashDisabled && cash < cashDue;
   const cashDisabled = submitting || !!props.cashDisabled || cash < cashDue;
   const cashDetailId = React.useId();
+  const loanTermsId = React.useId();
   const loanDisabled =
     submitting || !!props.loanDisabled || cash < financedCashDue;
   // The loan takes the emphasis only when it is the one way forward; ignoring `submitting`
@@ -178,8 +182,8 @@ export default function PurchaseReviewDialog(
     }
   };
 
-  const facts: DecisionImpactFactType[] = [
-    ...(props.leadingFacts ?? []),
+  const comparePayments = props.comparePayments && !props.cashOnly;
+  const paymentFacts: DecisionImpactFactType[] = [
     {
       concept: "money",
       label: props.cashLabel ?? "Cash purchase",
@@ -220,6 +224,10 @@ export default function PurchaseReviewDialog(
           },
         ]
       : []),
+  ];
+  const facts: DecisionImpactFactType[] = [
+    ...(props.leadingFacts ?? []),
+    ...(!comparePayments ? paymentFacts : []),
     ...(props.paymentSummary !== undefined
       ? []
       : [
@@ -295,6 +303,9 @@ export default function PurchaseReviewDialog(
               color="primary"
               variant={loanLeads ? "contained" : "outlined"}
               disabled={loanDisabled}
+              aria-describedby={
+                comparePayments && !props.hideFacts ? loanTermsId : undefined
+              }
               onClick={(event) => submit(true, event)}
               startIcon={<ConceptIcon concept="finances" fontSize="small" />}
             >
@@ -310,6 +321,18 @@ export default function PurchaseReviewDialog(
         </Typography>
       )}
       {props.preface}
+      {comparePayments && !props.hideFacts && (
+        <BuildPaymentComparison
+          availableCash={cash}
+          cashDue={cashDue}
+          loanDue={financedCashDue}
+          monthlyPayment={loan.monthlyPayment}
+          interestRate={interestRate}
+          loanMonths={loanMonths}
+          cashLeftId={cashDetailId}
+          loanTermsId={loanTermsId}
+        />
+      )}
       {!props.hideFacts && <DecisionImpactPreview facts={facts} />}
       {props.afterFacts}
     </DecisionDialog>

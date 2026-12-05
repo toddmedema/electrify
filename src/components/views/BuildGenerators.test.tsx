@@ -662,9 +662,14 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   );
   const impact = screen.getByRole("region", { name: "Expected impact" });
   expect(impact).not.toHaveTextContent("What changes");
-  expect(impact).toHaveTextContent("Cash option");
-  expect(impact).not.toHaveTextContent("Cash purchase");
-  expect(impact).toHaveTextContent(/Loan option.* \+ .*\/mo/);
+  const comparison = within(
+    screen.getByRole("table", { name: "Cash and loan comparison" }),
+  );
+  expect(comparison.getByRole("columnheader", { name: "Cash" })).toBeVisible();
+  expect(comparison.getByRole("columnheader", { name: "Loan" })).toBeVisible();
+  expect(
+    comparison.getByRole("row", { name: /^Monthly payment/ }),
+  ).toBeVisible();
   expect(impact).toHaveTextContent("Maintenance");
   expect(impact).not.toHaveTextContent("Estimated upkeep");
   expect(impact).not.toHaveTextContent("loan payments");
@@ -673,7 +678,9 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
   expect(impact).not.toHaveTextContent("Typical output");
   expect(impact).not.toHaveTextContent("weather may limit it");
   expect(impact).not.toHaveTextContent("largest forecast shortage");
-  expect(impact).toHaveTextContent(/New loan: \d+\.\d+% for 30 years\./);
+  expect(
+    comparison.getByRole("row", { name: /^Loan terms/ }),
+  ).toHaveTextContent(/\d+\.\d+%\/yr · 30 yr/);
   expect(impact).not.toHaveTextContent("Loan:");
   expect(
     screen.queryByRole("table", { name: "Financing terms" }),
@@ -1493,12 +1500,13 @@ describe("weather hardening in the purchase dialog", () => {
     expect(option).toHaveAccessibleDescription(
       "Rated to \u221230°C instead of \u22128°C; halves losses from cold and freezes. Recommended here: winters often drop below \u22128°C.",
     );
-    const impact = within(dialog).getByRole("region", {
-      name: "Expected impact",
+    const comparison = within(dialog).getByRole("table", {
+      name: "Cash and loan comparison",
     });
-    const withPackage = impact.textContent;
+    const due = within(comparison).getByRole("row", { name: /^Due now/ });
+    const withPackage = due.textContent;
     fireEvent.click(option);
-    expect(impact.textContent).not.toEqual(withPackage);
+    expect(due.textContent).not.toEqual(withPackage);
     fireEvent.click(within(dialog).getByRole("button", { name: "Pay cash" }));
     const [quote, financed] = onBuild.mock.calls[0];
     expect(financed).toBe(false);
@@ -1635,23 +1643,21 @@ describe("weather hardening in the purchase dialog", () => {
       }),
     );
     const dialog = screen.getByRole("dialog");
-    const impact = within(dialog).getByRole("region", {
-      name: "Expected impact",
+    const comparison = within(dialog).getByRole("table", {
+      name: "Cash and loan comparison",
     });
-    expect(impact).toHaveTextContent(
-      `${formatPurchasePrice(DOWNPAYMENT_PERCENT * packaged.buildCost)} now +`,
-    );
-    expect(impact).toHaveTextContent(
-      `${formatPurchasePrice(packaged.buildCost)} now`,
+    const due = within(comparison).getByRole("row", { name: /^Due now/ });
+    const [cashDue, loanDue] = within(due).getAllByRole("cell");
+    expect(cashDue).toHaveTextContent(formatPurchasePrice(packaged.buildCost));
+    expect(loanDue).toHaveTextContent(
+      formatPurchasePrice(DOWNPAYMENT_PERCENT * packaged.buildCost),
     );
     fireEvent.click(
       within(dialog).getByRole("checkbox", { name: /^Cold-weather package/ }),
     );
-    expect(impact).toHaveTextContent(
-      `${formatPurchasePrice(plain.buildCost)} now`,
-    );
-    expect(impact).toHaveTextContent(
-      `${formatPurchasePrice(DOWNPAYMENT_PERCENT * plain.buildCost)} now +`,
+    expect(cashDue).toHaveTextContent(formatPurchasePrice(plain.buildCost));
+    expect(loanDue).toHaveTextContent(
+      formatPurchasePrice(DOWNPAYMENT_PERCENT * plain.buildCost),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Take loan" }));
     expect(onBuild).toHaveBeenCalledWith(true, {

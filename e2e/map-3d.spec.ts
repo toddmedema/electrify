@@ -679,6 +679,89 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   }
 });
 
+test("weather textures stay anchored to the terrain through zoom and pan", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Across the Valley opens under Burlington's recorded January cloud cover.
+  const { map } = await startPausedMap(
+    page,
+    info.project.use.hasTouch ? "dark" : "light",
+  );
+  const viewport = map.locator(".territoryMapViewport");
+  const clouds = viewport.locator(".mapWeatherClouds");
+  await expect(clouds).toBeVisible();
+  await expect(map.locator("canvas.territory3DCanvas")).toHaveAttribute(
+    "data-renderer",
+    "ready",
+  );
+
+  // Project a point of the painted cloud pattern back through the tile overlay's
+  // camera. Disabled weather motion makes it the same point between gestures.
+  const readPatternPoint = () =>
+    viewport.evaluate((element) => {
+      const layer = element.querySelector(".mapWeatherClouds")!;
+      const stage = element.querySelector<HTMLElement>(".territoryMapStage")!;
+      const scale = Number(element.getAttribute("data-camera-scale"));
+      const { e, f } = new DOMMatrix(stage.style.transform);
+      const viewport = element.getBoundingClientRect();
+      const background = getComputedStyle(layer);
+      const mark = document.createElement("span");
+      Object.assign(mark.style, {
+        position: "absolute",
+        left: background.backgroundPositionX.split(",")[0],
+        top: background.backgroundPositionY.split(",")[0],
+      });
+      // CSS positions the centered repeat cell by applying the percentage to
+      // the free space around it. A zero-sized mark lands at the cell center.
+      layer.appendChild(mark);
+      const { x, y } = mark.getBoundingClientRect();
+      mark.remove();
+      return {
+        x: (x - viewport.left - viewport.width / 2 - e) / scale,
+        y: (y - viewport.top - viewport.height / 2 - f) / scale,
+        scale,
+      };
+    });
+
+  const opening = await readPatternPoint();
+  const expectSamePoint = async () => {
+    const point = await readPatternPoint();
+    expect(
+      Math.hypot(point.x - opening.x, point.y - opening.y) * point.scale,
+      "weather drift in CSS pixels",
+    ).toBeLessThan(1);
+  };
+  const frame = (await viewport.boundingBox())!;
+  const x = Math.round(frame.x + frame.width / 2) - 44;
+  const y = Math.round(frame.y + frame.height / 2) + 32;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -240);
+  await expect
+    .poll(async () => (await readTerritoryMapCamera(viewport)).scale)
+    .toBeGreaterThan(opening.scale);
+  await expectSamePoint();
+
+  const camera = await readTerritoryMapCamera(viewport);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, 72);
+  await page.keyboard.up("Shift");
+  await expect
+    .poll(async () => (await readTerritoryMapCamera(viewport)).x)
+    .not.toBe(camera.x);
+  await expectSamePoint();
+
+  await page.mouse.wheel(0, 190);
+  await expect
+    .poll(async () => (await readTerritoryMapCamera(viewport)).scale)
+    .toBeLessThan(camera.scale);
+  await expectSamePoint();
+  await reviewScreenshot(map, {
+    path: info.outputPath("terrain-anchored-weather.png"),
+    animations: "disabled",
+  });
+});
+
 test("minimum zoom keeps clicks aligned to the painted hex boundary", async ({
   page,
   isMobile,

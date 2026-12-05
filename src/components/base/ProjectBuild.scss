@@ -53,26 +53,6 @@
   }
 }
 
-.projectLoanLabel {
-  display: grid;
-  line-height: 1.2;
-
-  > span {
-    font-size: 11px;
-    font-weight: 400;
-    > span {
-      display: block;
-    }
-  }
-}
-
-.projectLoanHelp {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-block: 0;
-}
-
 .projectSiteEstimate {
   margin: 4px 0;
   color: var(--font-color-secondary);
@@ -123,23 +103,28 @@
     // Keep a map target within reach while choosing a site. Once payments appear,
     // reserve space for both the actions and a scrollable quote.
     --project-panel-min: 88px;
+    --project-panel-share: 55%;
     --project-map-clearance: 176px;
     &:has(.projectSitePrompt[data-storage], .projectSiteEstimate) {
       --project-panel-min: 112px;
     }
     &:has(.projectCandidateActions) {
-      --project-panel-min: 200px;
-      --project-map-clearance: 8px;
+      --project-panel-min: 266px;
+      --project-panel-share: 68%;
+      --project-map-clearance: 96px;
     }
     &:has(.projectQuoteTradeoff) {
-      --project-panel-min: 232px;
+      // The Forecasting lesson reserves its own space above the map. Keep its
+      // selected Oil quote readable while the site picker stays compact.
+      --project-panel-min: 296px;
+      --project-map-clearance: 8px;
     }
     max-height: clamp(
       min(
         var(--project-panel-min),
         calc(100% - var(--game-dock-clearance, 80px) - 8px)
       ),
-      55%,
+      var(--project-panel-share),
       calc(
         100% - var(--game-dock-clearance, 80px) - var(--project-map-clearance)
       )
@@ -161,21 +146,38 @@
   .projectCandidateActions button {
     flex: 1;
   }
-  .projectCandidateActions button.projectLoanPayment {
-    flex: 1 0 auto;
-    padding-block: 2px;
-
-    .MuiButton-startIcon {
-      display: none;
-    }
-
-    .projectLoanLabel {
-      white-space: nowrap;
-    }
-  }
   .projectConnectActions button {
     flex: 1 0 auto;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 420px) {
+  .tileWorkspaceSurface.tileWorkspaceProject:has(.projectCandidateActions) {
+    > .gameToolHeader {
+      align-items: center;
+      padding-block: 0;
+    }
+
+    .projectQuoteTiming,
+    .projectCandidateActions {
+      padding-block: 4px;
+    }
+
+    .buildPaymentComparison :is(th, td) {
+      padding-block: 4px;
+    }
+
+    &:has(.projectQuoteTradeoff) {
+      .projectQuoteTiming {
+        gap: 4px 8px;
+        padding-block: 3px;
+      }
+
+      .buildPaymentComparison :is(th, td) {
+        padding-block: 3px;
+      }
+    }
   }
 }
 
