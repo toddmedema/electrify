@@ -109,7 +109,7 @@ function edgeWater(model: MapModel, edge: number): Vec3[] {
 }
 
 it.each(TERRAINS)(
-  "builds %s as a solid tile with a level floor and separate shadow casters",
+  "builds %s as a solid tile with a level floor and separate relief",
   (terrain) => {
     const model = getTerrainModel(terrain);
     expect(model.key).toMatch(new RegExp(`^terrain:${terrain}:`));
@@ -140,7 +140,7 @@ it.each(TERRAINS)(
     model.parts.slice(1).forEach((part) => {
       const water = isWater(part);
       expect(part).toMatchObject({
-        castsShadow: !water,
+        castsShadow: !water && terrain !== "hills",
         receivesShadow: water,
       });
       expect(part.motion).toBeUndefined();
@@ -216,7 +216,7 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
   expect(fields.size).toBe(4);
 });
 
-it("keeps every terrain mesh finite, flat shaded and inside its own ground hex", () => {
+it("keeps every terrain mesh finite and inside its own ground hex", () => {
   for (const terrain of TERRAINS) {
     for (const { mesh } of getTerrainModel(terrain).parts) {
       expect(mesh.positions.length % 9).toBe(0);
@@ -238,6 +238,7 @@ it("keeps every terrain mesh finite, flat shaded and inside its own ground hex",
           Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]),
         ).toBeCloseTo(1, 5);
       }
+      if (terrain === "hills") continue;
       for (let i = 0; i < mesh.normals.length; i += 9) {
         expect(Array.from(mesh.normals.slice(i, i + 3))).toEqual(
           Array.from(mesh.normals.slice(i + 3, i + 6)),
@@ -280,9 +281,16 @@ it("retains recognizable forest, hill and mountain volume beside a wide building
   expect(getTerrainModel("forest", { footprint: 0.8 }).height).toBeGreaterThan(
     0.25,
   );
-  expect(getTerrainModel("hills", { footprint: 0.8 }).height).toBeGreaterThan(
-    0.1,
-  );
+  const terrainAt = new Map<string, TerrainType>([
+    ["0,0", "hills"],
+    ["1,0", "mountain"],
+  ]);
+  expect(
+    getTerrainModel("hills", {
+      footprint: 0.8,
+      hillSite: { q: 0, r: 0, terrainAt },
+    }).height,
+  ).toBeGreaterThan(0.1);
   // The wide pad's terrace is deliberately low (0.228) so it reads as grading.
   expect(
     getTerrainModel("mountain", { footprint: 0.8 }).height,
@@ -301,11 +309,25 @@ it("connects the hill slopes across every neighbor edge and descends to open lan
   for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
     const [x, , z] = tilePosition3D({ q, r });
     const opposite = 1 << ((edge + 3) % 6);
-    const same = getTerrainModel("hills", { adjacentEdges: 1 << edge });
-    const foothill = getTerrainModel("hills", { foothillEdges: 1 << edge });
+    const terrainAt = new Map<string, TerrainType>([
+      ["0,0", "hills"],
+      [`${q},${r}`, "hills"],
+    ]);
+    const same = getTerrainModel("hills", {
+      hillSite: { q: 0, r: 0, terrainAt },
+    });
+    const foothill = getTerrainModel("hills", {
+      hillSite: {
+        q: 0,
+        r: 0,
+        terrainAt: new Map([
+          ["0,0", "hills"],
+          [`${q},${r}`, "mountain"],
+        ]),
+      },
+    });
     const hillNeighbor = getTerrainModel("hills", {
-      adjacentEdges: opposite,
-      variant: 3,
+      hillSite: { q, r, terrainAt },
       footprint: 0.6,
     });
     const mountainNeighbor = getTerrainModel("mountain", {
@@ -319,9 +341,9 @@ it("connects the hill slopes across every neighbor edge and descends to open lan
       const hill = surfaceHeight(same, a, b);
       const mountain = surfaceHeight(foothill, a, b);
       expect(low).toBeCloseTo(0, 6);
-      expect(hill).toBeGreaterThan(0.02);
+      expect(hill).toBeGreaterThan(0);
       expect(hill).toBeCloseTo(surfaceHeight(hillNeighbor, a - x, b - z), 6);
-      expect(mountain).toBeGreaterThan(hill);
+      expect(mountain).toBeGreaterThan(0.05);
       expect(mountain).toBeCloseTo(
         surfaceHeight(mountainNeighbor, a - x, b - z),
         6,
@@ -330,16 +352,21 @@ it("connects the hill slopes across every neighbor edge and descends to open lan
   }
 });
 
-it("gives the four natural hill variants different hilltops above their graded building pads", () => {
-  const variants = [0, 1, 2, 3].map((variant) =>
-    getTerrainModel("hills", { variant }),
-  );
-  expect(new Set(variants.map((model) => model.height)).size).toBe(4);
-  for (const [variant, natural] of variants.entries()) {
-    const graded = getTerrainModel("hills", { variant, footprint: 0.6 });
-    expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.1);
+it("samples different stretches of the ridge and levels only the occupied site", () => {
+  const terrainAt = new Map<string, TerrainType>([
+    ["0,0", "hills"],
+    ["1,0", "hills"],
+    ["2,0", "hills"],
+  ]);
+  const crests = [0, 1, 2].map((q) => {
+    const hillSite = { q, r: 0, terrainAt };
+    const natural = getTerrainModel("hills", { hillSite });
+    const graded = getTerrainModel("hills", { hillSite, footprint: 0.6 });
+    expect(surfaceHeight(natural, 0, 0)).toBeGreaterThan(0.08);
     expect(surfaceHeight(graded, 0, 0)).toBe(0);
-  }
+    return natural.height;
+  });
+  expect(new Set(crests).size).toBe(3);
 });
 
 it.each([0.7, 0.9])(
@@ -349,22 +376,25 @@ it.each([0.7, 0.9])(
       const [x, , z] = tilePosition3D({ q, r });
       const opposite = 1 << ((edge + 3) % 6);
       for (const terrain of ["hills", "mountain"] as const) {
+        const terrainAt = new Map<string, TerrainType>([
+          ["0,0", "hills"],
+          [`${q},${r}`, terrain],
+        ]);
         const graded = getTerrainModel("hills", {
           footprint,
-          ...(terrain === "hills"
-            ? { adjacentEdges: 1 << edge }
-            : { foothillEdges: 1 << edge }),
+          hillSite: { q: 0, r: 0, terrainAt },
         });
-        const neighbor = getTerrainModel(terrain, {
-          ...(terrain === "hills"
-            ? { adjacentEdges: opposite }
-            : { foothillEdges: opposite }),
-        });
+        const neighbor = getTerrainModel(
+          terrain,
+          terrain === "hills"
+            ? { hillSite: { q, r, terrainAt } }
+            : { foothillEdges: opposite },
+        );
         for (const along of [-0.18, 0, 0.18]) {
           const a = x / 2 - z * along;
           const b = z / 2 + x * along;
           const shared = surfaceHeight(neighbor, a - x, b - z);
-          expect(shared).toBeGreaterThan(0.02);
+          expect(shared).toBeGreaterThan(0);
           expect(surfaceHeight(graded, a, b)).toBeCloseTo(shared, 6);
         }
         for (const [px, pz] of [

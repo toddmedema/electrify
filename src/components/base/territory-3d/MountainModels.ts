@@ -58,11 +58,15 @@ function slope(
   low: readonly Vec3[],
   high: readonly Vec3[],
   palette: readonly RGB[],
+  turf?: readonly (RGB | undefined)[],
 ) {
   for (let i = 0; i < low.length; i++) {
     const next = (i + 1) % low.length;
     const shade = palette[(i + (i % 2)) % palette.length];
-    builder.quad(low[i], high[i], high[next], low[next], shade);
+    const a = turf?.[i] ?? shade;
+    const b = turf?.[next] ?? shade;
+    builder.triangle(low[i], high[i], high[next], a, shade, shade);
+    builder.triangle(low[i], high[next], low[next], a, shade, b);
   }
 }
 
@@ -142,6 +146,11 @@ export function buildMountainRelief(
 ): number {
   const { pad, elevation } = MOUNTAIN_PROFILES[profile];
   const rim = perimeter(adjacentEdges, foothillEdges);
+  const turf = rim.map((_, i) => {
+    const edge = Math.floor(i / 2);
+    const touchesHill = (1 << edge) | (i % 2 === 0 ? 1 << ((edge + 5) % 6) : 0);
+    return touchesHill & foothillEdges ? PALETTE.grass : undefined;
+  });
   if (pad) {
     const shoulders = rim.map(([x, y, z], i): Vec3 => {
       const rib = STRATA[(i + adjacentEdges) % STRATA.length];
@@ -149,7 +158,7 @@ export function buildMountainRelief(
       return [x * width, y + (elevation - y) * (0.85 - rib), z * width];
     });
     const terrace = rim.map(([x, , z]): Vec3 => [x * pad, elevation, z * pad]);
-    slope(builder, rim, shoulders, LOWER_ROCK);
+    slope(builder, rim, shoulders, LOWER_ROCK, turf);
     slope(builder, shoulders, terrace, UPPER_ROCK);
     cap(builder, terrace, [0, elevation, 0], [PALETTE.rockShade]);
     return elevation;
@@ -173,17 +182,17 @@ export function buildMountainRelief(
     ];
   });
   // The broad apron gives way to steeper rock ribs and shaded gullies.
+  slope(
+    builder,
+    foot,
+    shoulders,
+    [LOWER_ROCK[0]],
+    turf.map((_, i) => turf[(i + turn * 2) % rim.length]),
+  );
   for (let i = 0; i < foot.length; i++) {
     const next = (i + 1) % foot.length;
     const a = crest[CREST_AT_RIM[i]],
       b = crest[CREST_AT_RIM[next]];
-    builder.quad(
-      foot[i],
-      shoulders[i],
-      shoulders[next],
-      foot[next],
-      LOWER_ROCK[0],
-    );
     builder.triangle(shoulders[i], a, shoulders[next], UPPER_ROCK[0]);
     if (a !== b) builder.triangle(a, b, shoulders[next], UPPER_ROCK[2]);
   }

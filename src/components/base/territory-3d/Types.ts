@@ -1,10 +1,11 @@
+import type { TerrainType } from "../../../Types";
 import type { TerrainWeather } from "../../../helpers/TerritoryDisasters";
 import type { MapWeather } from "./MapWeather";
 
 export type Vec3 = readonly [number, number, number];
 export type RGB = readonly [number, number, number];
 
-/** Unindexed, flat-normal triangles in tile-width units; y is physical height. */
+/** Unindexed triangles in tile-width units; y is physical height. */
 export interface MapMesh {
   positions: Float32Array;
   normals: Float32Array;
@@ -21,6 +22,7 @@ export interface ModelPart {
     | "ocean-water"
     | "watershed-water"
     | "river-water"
+    | "hill"
     | "mountain"
     | "map-border"
     | "map-border-glow";
@@ -53,7 +55,13 @@ export interface MapWireConnection {
   midY: number;
   lowY: number;
 }
+export interface HillSite {
+  q: number;
+  r: number;
+  terrainAt: ReadonlyMap<string, TerrainType>;
+}
 export interface TerrainModelOptions {
+  hillSite?: HillSite;
   weather?: TerrainWeather;
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;

@@ -374,24 +374,23 @@ export class SceneBuilder {
           variant:
             tile.terrain === "plains"
               ? farmLayout(tile.q, tile.r, this.farms)
-              : tile.terrain === "hills" ||
-                  tile.terrain === "mountain" ||
+              : tile.terrain === "mountain" ||
                   tile.terrain === "forest" ||
                   tile.terrain === "river" ||
                   tile.terrain === "lake"
                 ? terrainArtHash(tile.q, tile.r) >>> 30
                 : undefined,
           ports,
-          ...(tile.terrain === "hills" || tile.terrain === "mountain"
-            ? {
-                adjacentEdges: neighborEdges(tile.terrain),
-                foothillEdges: neighborEdges(
-                  tile.terrain === "hills" ? "mountain" : "hills",
-                ),
-              }
-            : tile.terrain === "forest" || tile.terrain === "lake"
-              ? { adjacentEdges: neighborEdges(tile.terrain) }
-              : {}),
+          ...(tile.terrain === "hills"
+            ? { hillSite: { q: tile.q, r: tile.r, terrainAt: this.terrainAt } }
+            : tile.terrain === "mountain"
+              ? {
+                  adjacentEdges: neighborEdges("mountain"),
+                  foothillEdges: neighborEdges("hills"),
+                }
+              : tile.terrain === "forest" || tile.terrain === "lake"
+                ? { adjacentEdges: neighborEdges(tile.terrain) }
+                : {}),
         });
         // A river mouth keeps its open channel to the sea, and a lake keeps its
         // own shore ring. Mouths and the map's edge read as open water.

@@ -242,6 +242,36 @@ test("hill slopes use neighboring terrain even outside the rendered view", () =>
   expect(surfaceHeight(foothill.model, 0.5, 0)).toBeGreaterThan(0.1);
 });
 
+test("three ungraded hills share a raised shoulder through their common corner", () => {
+  const hills = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ].map(([q, r], i): TerritoryTileView => {
+    const site = view(i);
+    return { ...site, tile: { ...site.tile, q, r, terrain: "hills" } };
+  });
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const scene = builder.build(
+    hills,
+    hills.map(({ tile }) => tile),
+    [],
+    0,
+    "run",
+  );
+  const heights = scene
+    .filter(({ id }) => id.startsWith("terrain:"))
+    .map(({ position: [x, , z], model }) =>
+      surfaceHeight(model, 0.5 - x, 1 / (2 * Math.sqrt(3)) - z),
+    );
+  expect(heights).toHaveLength(3);
+  expect(heights[0]).toBeGreaterThan(0.08);
+  for (const height of heights) expect(height).toBeCloseTo(heights[0], 6);
+});
+
 test("terrain reserves the structure footprint and unknown operation stays still", () => {
   const tile = {
     ...view(),
