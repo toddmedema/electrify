@@ -2,8 +2,9 @@ import * as React from "react";
 import { configureStore } from "@reduxjs/toolkit";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { getBuildFacilityQuote } from "../../data/Facilities";
 import { territoryTileViews } from "../../helpers/TerritoryMapState";
-import gameReducer from "../../reducers/Game";
+import gameReducer, { buildFacility } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
 import { GameType, isStorage, TerritoryTileId } from "../../Types";
@@ -115,6 +116,52 @@ it.each([
     ).toHaveTextContent(years ? /left$/ : "20/");
   },
 );
+
+it("gives a new construction ring room without hiding the neighboring facility's status", () => {
+  const { game } = ready();
+  const site = "champlain:site-12";
+  const neighbor = "champlain:site-8";
+  const distant = "champlain:site-2";
+  for (const facility of game.facilities) {
+    if (facility.tileId === neighbor || facility.tileId === distant) {
+      facility.currentW = 20e6;
+    }
+  }
+  const solar = getBuildFacilityQuote(
+    game,
+    { name: "Solar", peakW: 6e6 },
+    "champlain",
+    site,
+  )!;
+  const building = gameReducer(
+    game,
+    buildFacility({
+      facility: solar,
+      financed: false,
+      territoryId: "champlain",
+      tileId: site,
+    }),
+  );
+  const { badge } = show(building, site, { "network.showStatusLayer": true });
+  expect(badge()).toHaveAttribute("data-facility-status", "construction");
+  expect(decorativeChild(badge()!, 'circle[pathLength="1"]')).toHaveAttribute(
+    "stroke-dasharray",
+    "0 1",
+  );
+  const map = screen.getByLabelText(
+    "Terrain, structures and utility ownership",
+  );
+  expect(decorativeChild(map, `[data-status-tile="${neighbor}"]`)).toBeNull();
+  expect(
+    decorativeChild(map, `[data-status-tile="${distant}"]`),
+  ).toHaveAttribute("data-facility-status", "producing");
+  const target = screen
+    .getAllByRole<HTMLButtonElement>("button")
+    .find((button) => button.dataset.mapTarget === neighbor)!;
+  expect(target).toHaveAccessibleDescription(
+    expect.stringContaining("Generating"),
+  );
+});
 
 it("reports staged retrofit output rather than an outage in the inspector", () => {
   const { game, facility } = ready();

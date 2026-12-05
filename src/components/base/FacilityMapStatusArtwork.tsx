@@ -1,5 +1,32 @@
 import * as React from "react";
 import type { FacilityMapStatusKind } from "./FacilityMapStatus";
+import { HEX_WIDTH, type MapPoint } from "./TerritoryHexGeometry";
+
+export const FACILITY_MAP_STATUS_ARTWORK_SIZE = 500;
+
+const constructionRing = { x: 250, y: 145, radius: 51, strokeWidth: 14 };
+const operatingBadge = { x: 424, y: 345, radius: 42, strokeWidth: 12 };
+
+/** The overlay scales both badges together, so compare their footprints in map coordinates. */
+export function operatingBadgeOverlapsConstructionRing(
+  operatingOrigin: MapPoint,
+  constructionOrigin: MapPoint,
+) {
+  const scale = HEX_WIDTH / FACILITY_MAP_STATUS_ARTWORK_SIZE;
+  const centerX =
+    operatingOrigin.x -
+    constructionOrigin.x +
+    (operatingBadge.x - constructionRing.x) * scale;
+  const centerY =
+    operatingOrigin.y -
+    constructionOrigin.y +
+    (operatingBadge.y - constructionRing.y) * scale;
+  const radius =
+    operatingBadge.radius +
+    constructionRing.radius +
+    (operatingBadge.strokeWidth + constructionRing.strokeWidth) / 2;
+  return Math.hypot(centerX, centerY) < radius * scale;
+}
 
 type OperatingKind = Exclude<FacilityMapStatusKind, "construction" | "unknown">;
 
@@ -16,42 +43,24 @@ function glyph(kind: OperatingKind) {
   }
 }
 
-function ConstructionClock({ progress }: { progress?: number }) {
+function ConstructionProgressRing({ progress }: { progress?: number }) {
   return (
-    <>
-      <g fill="var(--warning-dot)" stroke="#422d15" strokeWidth={6}>
-        <rect x={-22} y={-88} width={44} height={25} rx={9} />
-        <circle cy={8} r={67} />
-        <circle r={67} />
-      </g>
+    <g fill="none" strokeWidth={constructionRing.strokeWidth}>
       <circle
-        r={58}
-        fill="color-mix(in srgb, var(--dialog-paper) 86%, var(--warning-fill))"
+        r={constructionRing.radius}
+        stroke="#d7dbe1"
+        strokeOpacity={0.55}
       />
-      <g fill="none" strokeWidth={10}>
+      {progress !== undefined && (
         <circle
-          r={49}
-          stroke="color-mix(in srgb, var(--font-color-primary) 25%, transparent)"
-          strokeDasharray={progress === undefined ? "7 8.4" : undefined}
+          r={constructionRing.radius}
+          pathLength={1}
+          transform="rotate(-90)"
+          stroke="var(--warning-dot)"
+          strokeDasharray={`${progress} 1`}
         />
-        {progress !== undefined && (
-          <circle
-            r={49}
-            pathLength={1}
-            transform="rotate(-90)"
-            stroke="var(--warning-icon)"
-            strokeDasharray={`${progress} 1`}
-          />
-        )}
-        <path
-          d="M0 0V-31"
-          transform={`rotate(${progress === undefined ? 45 : progress * 360})`}
-          stroke="var(--font-color-primary)"
-          strokeLinecap="round"
-        />
-      </g>
-      <circle r={8} fill="var(--font-color-primary)" />
-    </>
+      )}
+    </g>
   );
 }
 
@@ -64,22 +73,27 @@ export default function FacilityMapStatusArtwork({
   progress?: number;
 }) {
   if (kind === "unknown") return null;
+  const isConstruction = kind === "construction";
+  const { x, y } = isConstruction ? constructionRing : operatingBadge;
   return (
     <g
       className="facilityMapStatusArtwork"
-      transform={
-        kind === "construction" ? "translate(250 145)" : "translate(424 345)"
-      }
+      transform={`translate(${x} ${y})`}
       pointerEvents="none"
       aria-hidden="true"
       fill="#000"
       stroke="none"
     >
-      {kind === "construction" ? (
-        <ConstructionClock progress={progress} />
+      {isConstruction ? (
+        <ConstructionProgressRing progress={progress} />
       ) : (
         <>
-          <circle r={42} fill="#FFF8E1" stroke="#000" strokeWidth={12} />
+          <circle
+            r={operatingBadge.radius}
+            fill="#FFF8E1"
+            stroke="#000"
+            strokeWidth={operatingBadge.strokeWidth}
+          />
           {glyph(kind)}
         </>
       )}

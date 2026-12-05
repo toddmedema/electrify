@@ -42,7 +42,10 @@ import {
 } from "../base/FacilityMapStatus";
 import useFacilityMapMotion from "../base/useFacilityMapMotion";
 import { useMapCovered } from "../base/WorkspaceMapRendering";
-import FacilityMapStatusArtwork from "../base/FacilityMapStatusArtwork";
+import FacilityMapStatusArtwork, {
+  FACILITY_MAP_STATUS_ARTWORK_SIZE,
+  operatingBadgeOverlapsConstructionRing,
+} from "../base/FacilityMapStatusArtwork";
 import MapStatusLayers from "../base/MapStatusLayers";
 import { useToolState } from "../base/GameToolMemory";
 import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
@@ -860,6 +863,35 @@ export default function TerritoryHexMap({
       })),
     [renderedTiles, byKey],
   );
+  const statusMarkers = React.useMemo(() => {
+    if (!showStatusLayer) return [];
+    const minute = game.date.minute;
+    const markers = renderedViews.flatMap((view) => {
+      const status = facilityMapStatus(view, minute);
+      const kind = view.connection ? "construction" : status?.kind;
+      if (!kind || kind === "unknown") return [];
+      return [
+        {
+          view,
+          kind,
+          progress: view.connection
+            ? tileConnectionProgress(view.connection, minute)
+            : status?.progress,
+          origin: foregroundOrigin(view.tile),
+        },
+      ];
+    });
+    const constructionOrigins = markers
+      .filter(({ kind }) => kind === "construction")
+      .map(({ origin }) => origin);
+    return markers.filter(
+      ({ kind, origin }) =>
+        kind === "construction" ||
+        !constructionOrigins.some((constructionOrigin) =>
+          operatingBadgeOverlapsConstructionRing(origin, constructionOrigin),
+        ),
+    );
+  }, [showStatusLayer, renderedViews, game.date.minute]);
   const peerIds = useStableArray(
     [
       ...(game.multiplayer?.peers?.map((peer) => peer.id) ?? []),
@@ -1536,15 +1568,8 @@ export default function TerritoryHexMap({
           {showStatusLayer && (
             <svg className="territoryFacilityStatusLayer" aria-hidden="true">
               <g transform={`scale(${scale})`}>
-                {renderedViews.map((view) => {
-                  const status = facilityMapStatus(view, game.date.minute);
-                  const kind = view.connection ? "construction" : status?.kind;
-                  if (!kind || kind === "unknown") return null;
-                  const progress = view.connection
-                    ? tileConnectionProgress(view.connection, game.date.minute)
-                    : status?.progress;
+                {statusMarkers.map(({ view, kind, progress, origin }) => {
                   const key = territoryMapTileKey(view.tile);
-                  const origin = foregroundOrigin(view.tile);
                   return (
                     <svg
                       key={key}
@@ -1559,7 +1584,7 @@ export default function TerritoryHexMap({
                       y={origin.y}
                       width={HEX_WIDTH}
                       height={HEX_WIDTH}
-                      viewBox="0 0 500 500"
+                      viewBox={`0 0 ${FACILITY_MAP_STATUS_ARTWORK_SIZE} ${FACILITY_MAP_STATUS_ARTWORK_SIZE}`}
                       overflow="visible"
                     >
                       <FacilityMapStatusArtwork
