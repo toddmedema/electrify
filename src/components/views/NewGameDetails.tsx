@@ -109,6 +109,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
     return (
       <ScreenPage
         id="listCard"
+        controllerEntry=".scenarioStartButton:not([disabled])"
         title={challenge ? "Friend challenge" : "Game details"}
         titleComponent="div"
         onBack={onBack}

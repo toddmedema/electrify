@@ -355,6 +355,9 @@ describe("a running two-seat session", () => {
   it("keeps the worker cause in session recovery after a seat is lost", async () => {
     const cause = "Worker publication failed";
     act(() =>
+      emit({ kind: "seat-attached", seatId: "local-p1", generation: 2 }),
+    );
+    act(() =>
       worker.onmessage!(
         new MessageEvent("message", {
           data: { kind: "error", message: cause, stopped: {} },
@@ -369,6 +372,17 @@ describe("a running two-seat session", () => {
         kind: "seat-lost",
         seatId: "local-p1",
         generation: 1,
+        reason: "Seat disconnected",
+      }),
+    );
+    expect(
+      recovery.queryByRole("button", { name: "Restore P1 Utility" }),
+    ).not.toBeInTheDocument();
+    act(() =>
+      emit({
+        kind: "seat-lost",
+        seatId: "local-p1",
+        generation: 2,
         reason: "Seat disconnected",
       }),
     );

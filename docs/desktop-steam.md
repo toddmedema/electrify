@@ -342,8 +342,9 @@ such as `Menu_confirm` and `Gameplay_confirm`. The repository files alone do not
 Steamworks configuration. See Valve's [action manifest setup](https://partner.steamgames.com/doc/features/steam_controller/action_manifest_file).
 
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
-X to open Build, Y or Start to pause/resume, bumpers for panes, triggers for charts and the right
-stick's up/down directions for speed. Steam's displayed origins describe the equivalent inputs
+X to open Build, Y or Start to pause or resume, and the left and right bumpers to slow down or
+speed up time. Move the right stick to pan the map. Click either stick to change panes, and use
+the triggers to switch charts. Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
 In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause

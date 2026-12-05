@@ -788,6 +788,12 @@ async function startControllerCarbonFee(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Choose a game", exact: true }),
   ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Available games" })
+      .locator("button")
+      .first(),
+  ).toBeFocused();
   const scenario = page.getByRole("button", {
     name: "View Carbon Fee details",
     exact: true,
@@ -795,7 +801,7 @@ async function startControllerCarbonFee(page: Page) {
   await select(page, scenario);
   await input(page, "confirm");
   const start = page.getByRole("button", { name: "Start game", exact: true });
-  await select(page, start);
+  await expect(start).toBeFocused();
   await input(page, "confirm");
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute(

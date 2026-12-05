@@ -68,6 +68,10 @@ export type DesktopInputAction =
   | "pause"
   | "speedUp"
   | "speedDown"
+  | "panUp"
+  | "panDown"
+  | "panLeft"
+  | "panRight"
   | "previousPane"
   | "nextPane"
   | "build"
@@ -76,6 +80,8 @@ export type DesktopInputAction =
 export interface DesktopInputFrame {
   connected: boolean;
   disconnected?: boolean;
+  /** Native action set used to sample this packet. */
+  context?: DesktopInputContext;
   confirmHeld?: boolean;
   actions: DesktopInputAction[];
   glyphs: Partial<

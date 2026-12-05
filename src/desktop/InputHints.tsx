@@ -18,6 +18,7 @@ const gameHints: [DesktopInputAction, string][] = [
   ["pause", "Pause / resume"],
   ["speedDown", "Slower"],
   ["speedUp", "Faster"],
+  ["panUp", "Pan map"],
   ["previousPane", "Previous pane"],
   ["nextPane", "Next pane"],
   ["build", "Build"],

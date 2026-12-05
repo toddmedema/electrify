@@ -359,6 +359,7 @@ export default function NewGame(props: Props): React.JSX.Element {
   return (
     <ScreenPage
       id="listCard"
+      controllerEntry=".missionList button"
       title={
         props.coop && !props.coop.local
           ? "Choose a game together"

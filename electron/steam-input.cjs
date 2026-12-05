@@ -19,6 +19,10 @@ const ACTION_SETS = {
     "pause",
     "speedUp",
     "speedDown",
+    "panUp",
+    "panDown",
+    "panLeft",
+    "panRight",
     "previousPane",
     "nextPane",
     "build",
@@ -27,6 +31,7 @@ const ACTION_SETS = {
   ],
 };
 const DIRECTIONS = new Set(["up", "down", "left", "right"]);
+const MAP_PAN = new Set(["panUp", "panDown", "panLeft", "panRight"]);
 const VIBRATION_DECLARATION =
   "void SteamAPI_ISteamInput_TriggerVibration(void *, uint64_t, uint16_t, uint16_t)";
 const VIBRATION_INTERVAL_MS = 180;
@@ -368,6 +373,7 @@ class SteamInput {
           state.armed &&
           (!disconnected || !!this.deviceMode) &&
           (repeatAt === undefined ||
+            MAP_PAN.has(action) ||
             (DIRECTIONS.has(action) && now >= repeatAt))
         ) {
           actions.add(action);
@@ -397,6 +403,7 @@ class SteamInput {
         id: String(controller),
         connected: true,
         actions: [...deviceActions],
+        ...(deviceActions.size ? { context } : {}),
         ...(confirmHeld ? { confirmHeld } : {}),
         glyphs: state.glyphs ?? {},
       });
@@ -454,6 +461,7 @@ class SteamInput {
       this.publish({
         ...this.frame,
         actions: [...actions],
+        ...(actions.size ? { context: this.context } : {}),
         ...(disconnected ? { disconnected: true } : {}),
       });
     }

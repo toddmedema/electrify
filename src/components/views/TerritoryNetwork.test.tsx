@@ -264,7 +264,9 @@ it("keeps the map clear until activation, and deselects the tile when Escape clo
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   fireEvent.click(tile);
   expect(surface()).not.toHaveAttribute("aria-modal", "true");
-  expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  ).toHaveFocus();
   fireEvent.keyDown(surface(), { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(
@@ -295,7 +297,9 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   expect(
     within(surface()).getByRole("button", { name: "Build here" }),
   ).toBeEnabled();
-  expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", { name: "Build here" }),
+  ).toHaveFocus();
 });
 
 it("retries a failed planner load when Build reopens during the compact exit transition", async () => {
@@ -354,10 +358,14 @@ it("focuses every explicit activation, including another tile with the same head
   expect(other).toHaveFocus();
   fireEvent.click(other);
   expect(heading).toHaveTextContent(title!);
-  expect(heading).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", { name: /^Connect/ }),
+  ).toHaveFocus();
   act(() => other.focus());
   fireEvent.click(other);
-  expect(heading).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", { name: /^Connect/ }),
+  ).toHaveFocus();
   inspect(freeTile(game).id);
   await openProjectPlanner(
     within(surface()).getByRole("button", { name: "Build here" }),
@@ -419,7 +427,11 @@ it("builds on the activated tile and shows the project in the shared facility co
     store.getState().game.facilities.find((item) => item.tileId === tile.id),
   ).toMatchObject({ name: "Wind" });
   inspect(tile.id);
-  expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", {
+      name: /Cancel construction of Wind/,
+    }),
+  ).toHaveFocus();
   expect(
     within(surface()).getByRole("button", {
       name: /Cancel construction of Wind/,
@@ -527,7 +539,9 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(
     within(surface()).getByRole("button", { name: "Build here" }),
   ).toBeDisabled();
-  expect(within(surface()).getByRole("heading", { level: 3 })).toHaveFocus();
+  expect(
+    within(surface()).getByRole("button", { name: "Close tile" }),
+  ).toHaveFocus();
   expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(1);
 });
 
@@ -1140,7 +1154,12 @@ it("keeps inspection available through primary activation", async () => {
   ).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   fireEvent.click(tile);
-  expect(await screen.findByRole("heading", { name: "Forest" })).toHaveFocus();
+  expect(
+    await screen.findByRole("heading", { name: "Forest" }),
+  ).not.toHaveAttribute("tabindex");
+  expect(
+    within(surface()).getByRole("button", { name: /^Connect/ }),
+  ).toHaveFocus();
 });
 
 function openConnectMenu(game: GameType, tileId: TerritoryTileId) {

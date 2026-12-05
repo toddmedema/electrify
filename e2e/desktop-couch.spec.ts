@@ -1,4 +1,5 @@
 import { expect, test, Page } from "@playwright/test";
+import type { DesktopInputAction, DesktopInputFrame } from "../src/Desktop";
 import { createWorld, roomViewBuilder } from "../src/multiplayer/World";
 import { COOP_TEST_SPEC } from "../src/testing/MultiplayerFixtures";
 import { loadSimData } from "../src/testing/SimData";
@@ -72,6 +73,71 @@ test.afterEach(async ({}, info) => {
   }
 });
 
+type NativeController = DesktopInputFrame & { id: string };
+type InputDriver = typeof globalThis & {
+  couchInputDriver?: { inputFrame(frames: NativeController[]): void };
+};
+type SpeedReceipt = { seatId: string; speed: string };
+
+async function bindNativeTestControllers(seatIds: string[]) {
+  // Supply controller samples to the native manager. Leave the IPC, port ownership,
+  // per-view input routing and renderer code intact, even on builds without Steam.
+  await desktop.app.evaluate(({ app }) => {
+    const require = process
+      .getBuiltinModule("module")
+      .createRequire(`${app.getAppPath()}/package.json`);
+    const { CouchViews } = require("./electron/couch.cjs");
+    const status = CouchViews.prototype.status;
+    CouchViews.prototype.status = function () {
+      (globalThis as InputDriver).couchInputDriver = this;
+      return status.call(this);
+    };
+  });
+  await desktop.page.evaluate(() => {
+    const audit = globalThis as typeof globalThis & { speeds: SpeedReceipt[] };
+    audit.speeds = [];
+    window.electrifyDesktop!.onCouchEvent!((event) => {
+      const { kind, seatId, message } = event as {
+        kind: string;
+        seatId: string;
+        message?: { kind: string; command?: { kind: string; speed: string } };
+      };
+      if (kind === "seat-message" && message?.command?.kind === "speed")
+        audit.speeds.push({ seatId, speed: message.command.speed });
+    });
+    return window.electrifyDesktop!.couchRequest!({ kind: "status" });
+  });
+  const ids = seatIds.map((_, i) => String(i + 1));
+  const send = (player?: number, actions: DesktopInputAction[] = []) =>
+    desktop.app.evaluate(
+      (_, { ids, player, actions }) => {
+        (globalThis as InputDriver).couchInputDriver!.inputFrame(
+          ids.map((id, index) => ({
+            id,
+            connected: true,
+            context: "Gameplay",
+            glyphs: {},
+            actions: index === player ? actions : [],
+          })),
+        );
+      },
+      { ids, player, actions },
+    );
+  await send();
+  await desktop.page.evaluate(
+    async (bindings) => {
+      for (const { seatId, controllerId } of bindings)
+        await window.electrifyDesktop!.couchRequest!({
+          kind: "bind",
+          seatId,
+          controllerId,
+        });
+    },
+    seatIds.map((seatId, i) => ({ seatId, controllerId: ids[i] })),
+  );
+  return send;
+}
+
 test("both native couch views render an active local match offline", async () => {
   const seats = [
     { id: "local-p1", name: "North Power" },
@@ -86,6 +152,7 @@ test("both native couch views render an active local match offline", async () =>
       "opening",
     ),
   );
+  const input = await bindNativeTestControllers(seats.map(({ id }) => id));
   await desktop.page.evaluate(
     (seats) => window.electrifyDesktop!.couchRequest!({ kind: "open", seats }),
     seats,
@@ -129,6 +196,40 @@ test("both native couch views render an active local match offline", async () =>
       await expect(page.locator(".gameWorkspace")).toBeVisible();
       await expect(page.locator("#appbar")).toBeVisible();
     }
+    // Neither the shared window nor a company changes documents for a history update.
+    for (const page of [desktop.page, ...pages])
+      await page.evaluate(() => history.replaceState(null, "", "#local-game"));
+    const poses = () =>
+      Promise.all(
+        pages.map((page) =>
+          page
+            .locator(".territoryMapStage")
+            .evaluate((stage) => stage.style.transform),
+        ),
+      );
+    const [p1, p2] = await poses();
+    await input(0, ["panRight"]);
+    await expect.poll(async () => (await poses())[0]).not.toBe(p1);
+    expect((await poses())[1]).toBe(p2);
+    await input(1, ["panDown"]);
+    await expect.poll(async () => (await poses())[1]).not.toBe(p2);
+
+    await input(0, ["speedUp"]);
+    await input(1, ["speedUp"]);
+    await expect
+      .poll(() =>
+        desktop.page.evaluate(
+          () =>
+            (globalThis as typeof globalThis & { speeds: SpeedReceipt[] })
+              .speeds,
+        ),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          { seatId: "local-p1", speed: "SLOW" },
+          { seatId: "local-p2", speed: "SLOW" },
+        ]),
+      );
     expect(external).toEqual([]);
   } finally {
     await desktop.app.context().setOffline(false);

@@ -938,6 +938,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           event.message,
         );
       } else if (event.kind === "seat-lost") {
+        if (routes.current.get(event.seatId) !== event.generation) return;
         if (
           globalRequest.current?.seatId === event.seatId &&
           globalRequest.current.generation === event.generation &&
@@ -953,7 +954,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         )
           return;
         setError(
-          `${event.seatId.toUpperCase()}: ${event.reason ?? "Connection lost"}. Reconnect before resuming.`,
+          `${current.current.seats.find(({ id }) => id === event.seatId)?.name ?? "A company"} lost its game view. Restore it to keep playing.`,
         );
         setRecovery((value) =>
           value.includes(event.seatId) ? value : [...value, event.seatId],
@@ -1953,7 +1954,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         }
         fullWidth
         maxWidth="sm"
-        slotProps={confirmClaimsController}
+        slotProps={
+          missing.length && !recovery.length && !sessionFault
+            ? confirmClaimsController
+            : undefined
+        }
       >
         <DialogTitle>TV session paused</DialogTitle>
         <DialogContent>
@@ -1987,9 +1992,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           {!!recovery.length && !sessionFault && error && (
             <Typography role="alert">{error}</Typography>
           )}
-          {recovery.map((id) => (
+          {recovery.map((id, index) => (
             <Button
               key={id}
+              data-dialog-primary={
+                !sessionFault && index === 0 ? true : undefined
+              }
               onClick={() => {
                 setError("");
                 void request({ kind: "reload-seat", seatId: id }).catch(
@@ -1997,10 +2005,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 );
               }}
             >
-              Restore{" "}
-              <CouchPlayerText seatId={id}>
-                {seats.find((seat) => seat.id === id)?.name}
-              </CouchPlayerText>
+              <span>
+                Restore{" "}
+                <CouchPlayerText seatId={id}>
+                  {seats.find((seat) => seat.id === id)?.name}
+                </CouchPlayerText>
+              </span>
             </Button>
           ))}
           <Typography>
@@ -2015,7 +2025,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             </Button>
           )}
           {sessionFault ? (
-            <Button onClick={() => void returnToSetup()}>
+            <Button data-dialog-primary onClick={() => void returnToSetup()}>
               Return to local saved games
             </Button>
           ) : (

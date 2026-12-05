@@ -230,6 +230,25 @@ test("TV controllers join, pick separate logos and start in a different region",
   await couch.input({ "101": ["confirm"] });
   await expect(difficulty).toHaveText("Medium");
 
+  for (const name of ["Starting year", "Duration", "Ownership", "Carbon fee"]) {
+    await couch.input({ "101": ["down"] });
+    await expect(
+      page.getByRole("combobox", { name, exact: true }),
+    ).toBeFocused();
+  }
+  await couch.input({ "101": ["left"] });
+  await expect(
+    page.getByRole("button", { name: "What is a carbon fee?" }),
+  ).toBeFocused();
+  await couch.input({ "101": ["right"] });
+  await expect(
+    page.getByRole("combobox", { name: "Carbon fee", exact: true }),
+  ).toBeFocused();
+  await couch.input({ "101": ["up"] });
+  await expect(
+    page.getByRole("combobox", { name: "Ownership", exact: true }),
+  ).toBeFocused();
+
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page));
   await couch.input({ "101": ["confirm"] });
@@ -249,8 +268,13 @@ test("TV controllers join, pick separate logos and start in a different region",
   const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
   const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
   expect(world.spec.customScenario?.cash).toBe(200_000_000);
+  // Each territory's facilities run during pre-roll, so balances can differ at
+  // minute zero even when both companies received the same opening cash.
+  expect(world.grids.map((grid) => grid.customScenario?.cash)).toEqual([
+    200_000_000, 200_000_000,
+  ]);
   expect(firstDay?.cash).toBeGreaterThan(0);
-  expect(firstDay?.cash).toBe(secondDay?.cash);
+  expect(secondDay?.cash).toBeGreaterThan(0);
   expect(firstDay?.customers).toBeGreaterThan(0);
   expect(firstDay?.customers).toBe(secondDay?.customers);
   expect(first.seed).toBe(world.spec.customScenario?.seed);

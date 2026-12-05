@@ -156,6 +156,7 @@ test("manifest supplies unique, localized actions and every default layout binds
       for (const [id] of value(preset, "group_source_bindings")) {
         const group = groups.find((candidate) => value(candidate, "id") === id);
         assert.ok(group, `${file} preset references a missing group`);
+        const source = value(value(preset, "group_source_bindings"), id);
         for (const [inputName, input] of value(group, "inputs")) {
           const binding = value(
             value(value(value(input, "activators"), "Full_Press"), "bindings"),
@@ -170,12 +171,18 @@ test("manifest supplies unique, localized actions and every default layout binds
           assert.ok(names.has(match[2]), `${file} unknown action ${match[2]}`);
           bound.add(match[2]);
           byInput.set(inputName, match[2]);
+          if (match[2].startsWith("Gameplay_pan"))
+            assert.equal(source, "right_joystick active", file);
         }
       }
       assert.deepEqual(
         [...bound].sort(),
         ACTION_SETS[context].map((action) => `${context}_${action}`).sort(),
       );
+      if (context === "Gameplay") {
+        assert.equal(byInput.get("left_bumper"), "Gameplay_speedDown", file);
+        assert.equal(byInput.get("right_bumper"), "Gameplay_speedUp", file);
+      }
       assert.equal(
         byInput.get("button_escape"),
         `${context}_menu`,
@@ -230,6 +237,24 @@ test("a broken manifest action fails the actual action dispatch contract", () =>
   // The valid neighboring action still dispatches: this isn't an inactive fixture.
   f.press("back");
   assert.deepEqual(f.frames.at(-1).actions, ["back"]);
+});
+
+test("held map-pan input follows the poll while speed changes fire once", () => {
+  const f = fixture();
+  f.input.setContext("Gameplay");
+  f.poll();
+  f.poll();
+  f.state.down.add("Gameplay_panRight");
+  f.state.down.add("Gameplay_speedUp");
+  f.poll();
+  assert.equal(f.frames.at(-1).context, "Gameplay");
+  assert.deepEqual(f.frames.at(-1).actions, ["speedUp", "panRight"]);
+  f.poll();
+  assert.deepEqual(f.frames.at(-1).actions, ["panRight"]);
+  const count = f.frames.length;
+  f.release();
+  f.poll();
+  assert.equal(f.frames.length, count);
 });
 
 test("confirmation is edge-only while directions repeat after a bounded delay", () => {

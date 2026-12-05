@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
 
@@ -17,7 +18,8 @@ it("focuses new content without restoring the map until the surface closes", () 
             focusKey={focusKey}
             onClose={jest.fn()}
           >
-            <button>Project control</button>
+            <button>More information</button>
+            <Button variant="contained">Project control</Button>
           </TileWorkspaceSurface>
         )}
       </div>
@@ -28,13 +30,15 @@ it("focuses new content without restoring the map until the surface closes", () 
     .getByRole("button", { name: "Selected tile" })
     .addEventListener("focus", mapFocused);
   const heading = screen.getByRole("heading", { level: 3 });
-  expect(heading).toHaveFocus();
+  expect(heading).not.toHaveAttribute("tabindex");
   const control = screen.getByRole("button", { name: "Project control" });
-  act(() => control.focus());
-  rerender(show(1, "Updated display value"));
   expect(control).toHaveFocus();
+  const secondary = screen.getByRole("button", { name: "More information" });
+  act(() => secondary.focus());
+  rerender(show(1, "Updated display value"));
+  expect(secondary).toHaveFocus();
   rerender(show(2));
-  expect(heading).toHaveFocus();
+  expect(control).toHaveFocus();
   expect(mapFocused).not.toHaveBeenCalled();
   rerender(show(2, "Build", false));
   expect(

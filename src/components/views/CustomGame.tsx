@@ -835,6 +835,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         Ownership
                         <IconButton
                           onClick={() => setVictoryDialogOpen(true)}
+                          data-controller-secondary
                           aria-label="Goals for each ownership type"
                           color="primary"
                           size="small"
@@ -895,6 +896,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         Carbon fee
                         <IconButton
                           onClick={() => setFeeDialogOpen(true)}
+                          data-controller-secondary
                           aria-label="What is a carbon fee?"
                           color="primary"
                           size="small"

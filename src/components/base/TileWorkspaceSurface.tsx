@@ -8,6 +8,7 @@ import {
   type MapTileWindow,
 } from "./GameWorkspaceContext";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
+import { focusInitialDialogAction } from "./dialogFocus";
 import "./TileWorkspaceSurface.scss";
 
 export function findTileControl(map: HTMLElement | null, tile: string) {
@@ -70,14 +71,14 @@ export default function TileWorkspaceSurface({
   inspector?: { map: React.RefObject<HTMLElement>; window?: MapTileWindow };
 }) {
   const titleId = React.useId();
-  const heading = React.useRef<HTMLHeadingElement>(null);
+  const surface = React.useRef<HTMLElement>(null);
   const window = inspector?.window;
   const stacked = !!window;
   const mapOwnsReturnFocus = !!inspector;
   React.useLayoutEffect(() => {
     if (mapOwnsReturnFocus) return;
     const origin = document.activeElement;
-    const map = heading.current?.closest(".territoryNetwork");
+    const map = surface.current?.closest(".territoryNetwork");
     return () => {
       const returnControl =
         map?.querySelector<HTMLElement>(returnFocusSelector) ??
@@ -103,15 +104,19 @@ export default function TileWorkspaceSurface({
     lastFocus.current = { key: focusKey, selector: initialFocusSelector };
     if (front === false) return;
     const map =
-      mapRef?.current ?? heading.current?.closest(".territoryNetwork");
+      mapRef?.current ?? surface.current?.closest(".territoryNetwork");
     const target = initialFocusSelector
       ? map?.querySelector<HTMLElement>(initialFocusSelector)
       : undefined;
-    (target ?? heading.current)?.focus({ preventScroll: true });
+    if (target) target.focus({ preventScroll: true });
+    else if (!focusInitialDialogAction(surface.current, { force: true }))
+      surface.current?.focus({ preventScroll: true });
   }, [focusKey, front, hidden, initialFocusSelector, mapRef, stacked]);
   return (
     <section
+      ref={surface}
       role="dialog"
+      tabIndex={-1}
       hidden={hidden}
       aria-labelledby={titleId}
       id={stacked ? "tool-TILE" : id}
@@ -144,13 +149,7 @@ export default function TileWorkspaceSurface({
     >
       <header className="tileWorkspaceHeading">
         <div>
-          <Typography
-            id={titleId}
-            component="h3"
-            variant="h6"
-            tabIndex={-1}
-            ref={heading}
-          >
+          <Typography id={titleId} component="h3" variant="h6">
             {titleIconSrc ? (
               <img
                 className="tileWorkspaceTitleIcon"
