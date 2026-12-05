@@ -495,7 +495,7 @@ test("only a first failure on a pull request is rerun", () => {
 });
 
 test(
-  "scoped dispatch requires rollout readiness and never silently switches to legacy",
+  "a paused scoped wake succeeds without selecting an agent",
   { skip: needs(hasBash, "bash") },
   () => {
     const step = workflow.jobs.wake.steps.find(({ id }) => id === "mode");
@@ -521,8 +521,15 @@ test(
       });
       return { ...result, mode: fs.readFileSync(output, "utf8").trim() };
     };
-    assert.equal(run().status, 1);
-    assert.equal(run().mode, "");
+    for (const event of ["workflow_run", "workflow_dispatch"]) {
+      const paused = run({ GITHUB_EVENT_NAME: event });
+      assert.equal(paused.status, 0, event);
+      assert.equal(paused.mode, "paused=true", event);
+      assert.match(paused.stdout, /PR-scoped repair is paused/);
+    }
+    const misconfigured = run({ PR_REPAIR_VAULT_IDS: "" });
+    assert.equal(misconfigured.status, 1);
+    assert.equal(misconfigured.mode, "");
     assert.equal(run({ PING: "true" }).mode, "scoped=true");
     assert.equal(run({ PR_REPAIR_SCOPED_READY: "true" }).mode, "scoped=true");
     for (const ref of ["refs/tags/master", "refs/heads/Master"]) {
