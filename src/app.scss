@@ -4658,7 +4658,7 @@ $pane_header_height: 48px;
     grid-row: 2;
     min-height: 44px;
   }
-  .tutorialHudFooter > button:first-child {
+  .tutorialHudFooter > .tutorialHudDismiss {
     grid-column: 1;
   }
   .tutorialHudFooterSpacer {
@@ -4681,12 +4681,8 @@ $pane_header_height: 48px;
     font-weight: 400;
   }
   // A named action (such as "Start final challenge") is too wide to share a row, so it takes
-  // the full width. Exit and the step counter step aside instead of adding a row for
-  // themselves: the game menu still leaves the tutorial, and the counter stays in the
-  // accessibility tree because it names the region. Back, when there is one, shares the row.
-  .tutorialHud-namedAction .tutorialHudFooter > button:first-child {
-    display: none;
-  }
+  // the full width. The step counter steps aside instead of adding a row for itself: it stays
+  // in the accessibility tree because it names the region. Back, when present, shares the row.
   .tutorialHud-namedAction .tutorialHudHeader {
     position: absolute;
     width: 1px;
@@ -4711,6 +4707,17 @@ $pane_header_height: 48px;
     + .tutorialHudNav:last-child {
     grid-column: 2 / -1;
   }
+  .tutorialHud-namedAction
+    .tutorialHudFooter:has(> .tutorialHudDismiss)
+    > .tutorialHudNav:not(:last-child) {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .tutorialHud-namedAction
+    .tutorialHudFooter:has(> .tutorialHudDismiss)
+    > .tutorialHudNav:last-child {
+    grid-column: 3 / -1;
+  }
 }
 
 // Wider screens put the step name, the text and the buttons side by side. The header and footer
@@ -4719,7 +4726,6 @@ $pane_header_height: 48px;
 @media screen and (min-width: $fold_pane_min_width) {
   .tutorialHud {
     display: grid;
-    // Keep Exit on the left and the step counter beside Back/Next at every width.
     grid-template-areas: "exit content step back next";
     grid-template-columns: auto minmax(0, 1fr) auto auto auto;
     align-items: start;
@@ -4762,7 +4768,7 @@ $pane_header_height: 48px;
     align-self: start;
   }
 
-  .tutorialHudFooter > button:first-child {
+  .tutorialHudFooter > .tutorialHudDismiss {
     grid-area: exit;
   }
 

@@ -27,7 +27,7 @@ const gameAction = (page: Page, name: string) =>
     .getByRole("button", { name, exact: true });
 const action = (page: Page, name: string) => gameAction(page, name).click();
 const complete = (page: Page) =>
-  expect(page.getByRole("dialog", { name: /Mission complete!/ })).toBeVisible({
+  expect(page.getByRole("dialog", { name: /Tutorial complete!/ })).toBeVisible({
     timeout: 35000,
   });
 
@@ -98,6 +98,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await goal(page, "Open Fleet");
   await reviewScreenshot(page, { path: info.outputPath("map-tutorial.png") });
   await action(page, "Fleet");
+  await expect(coalCard).toHaveCount(0);
   const back = hud(page).getByRole("button", { name: "Back", exact: true });
   await back.click();
   await goal(page, "Open Fleet");
@@ -107,7 +108,10 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await expect(currentOutput).toHaveClass(/tutorialTarget/);
   await next(page);
   await next(page, "Resume");
+  await goal(page, "Find the supply and demand chart");
   await page.locator("#chartSupplyDemand").click();
+  await goal(page, "Find the supply and demand chart");
+  await next(page);
   await goal(page, "Read the year progress bar");
   const calendar = page.getByRole("progressbar", { name: "Year 2019 elapsed" });
   await expect(calendar).toBeVisible();
@@ -322,6 +326,10 @@ for (const theme of ["dark"] as const) {
     if (touch) await fast.click();
     else await page.keyboard.press("3");
     await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await page
+      .getByRole("region", { name: "Construction complete" })
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
     await complete(page);
   });
 
@@ -552,6 +560,10 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await buildTutorialProject(page, "Oil", { checkProjectDetails: true });
   await goal(page, "Keep the lights on through August");
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Construction complete" })
+    .getByRole("button", { name: "Resume", exact: true })
+    .click();
   await goal(page, "Find your plant’s opening in Events", 35000);
   await expect(
     page.getByRole("button", { name: "Filter event history, Blackouts" }),

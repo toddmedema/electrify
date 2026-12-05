@@ -109,6 +109,7 @@ import {
   BLACKOUT_OVER_TOAST,
   BLACKOUT_TOAST_PREFIX,
   blackoutToastCanShow,
+  observeFastForwardBlackout,
 } from "../helpers/BlackoutToast";
 import {
   matchesStartingFacility,
@@ -637,6 +638,24 @@ function logGameEvent(
   return true;
 }
 
+/** Map-linked construction entries represent actual commissioning, including pre-roll. */
+export function facilityCompletionsSince(
+  log: readonly GameEventType[],
+  previousEventId: number,
+): number[] {
+  const facilities: number[] = [];
+  for (const event of log) {
+    if (event.id <= previousEventId) break;
+    if (
+      event.kind === "CONSTRUCTION" &&
+      event.actionTarget?.card === "FACILITIES" &&
+      event.actionTarget.facilityId !== undefined
+    )
+      facilities.push(event.actionTarget.facilityId);
+  }
+  return facilities.reverse();
+}
+
 function announceConstructionCompletion(
   state: GameType,
   facility: FacilityOperatingType,
@@ -648,8 +667,17 @@ function announceConstructionCompletion(
   logGameEvent(state, "CONSTRUCTION", message, {
     actionTarget: { card: "FACILITIES", facilityId: facility.id },
   });
+  const minute = state.date.minute;
+  const facilityId = facility.id;
   setTimeout(() => {
-    getStore().dispatch(snackbarOpen(message));
+    const store = getStore();
+    const { facilityCompletionPause } = store.getState().ui;
+    if (
+      facilityCompletionPause?.minute === minute &&
+      facilityCompletionPause.facilityIds.includes(facilityId)
+    )
+      return;
+    store.dispatch(snackbarOpen(message));
   }, 0);
 }
 
@@ -1757,7 +1785,7 @@ export const gameSlice = createSlice({
   name: "game",
   initialState: initialGame,
   reducers: {
-    tick: (state) => {
+    tick: (state, action: PayloadAction<boolean | undefined>) => {
       if (!state.inGame || state.speed === "PAUSED" || state.multiplayer) {
         tickLoopRunning = false;
         return;
@@ -1788,9 +1816,20 @@ export const gameSlice = createSlice({
         accumulatedTickMs + simulationStepMs * TICK_SNAP >=
         simulationStepMs
       ) {
+        const previousEventId = working.eventLog[0]?.id ?? 0;
         if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
         else tickState(working, currentRunSaveEffects());
         accumulatedTickMs -= simulationStepMs;
+        if (
+          action.payload &&
+          working.eventLog[0]?.id !== previousEventId &&
+          facilityCompletionsSince(working.eventLog, previousEventId).length
+        ) {
+          working.speed = "PAUSED";
+          // Leaving an open Build catalogue must preserve the new commissioning pause.
+          if (speedBeforeBlockingCard !== undefined)
+            speedBeforeBlockingCard = "PAUSED";
+        }
         if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
           if (snapshot) adoptTickWorkingState(state, snapshot, working);
           tickLoopRunning = false;
@@ -4489,14 +4528,12 @@ export function tutorialCompleteDialog({
   message?: string;
   nextTutorial?: ScenarioType;
 }) {
-  // The sequence position already lives in the mission name ("Mission 2: Generators"); fold the
-  // total into it so the handoff says where the player is without a separate progress line.
   const nextName = nextTutorial?.name.replace(
-    /^(Mission \d+):/,
-    `$1 of ${TUTORIALS.length}:`,
+    /^Mission (\d+):/,
+    `Tutorial $1 of ${TUTORIALS.length}:`,
   );
   return dialogOpen({
-    title: `🎉 ${title}`,
+    title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
     message: (
       <div className="tutorialCompleteContent">
         {message && <p>{message}</p>}
@@ -4841,7 +4878,8 @@ export function* tickStatePhases(
     // looking at Finances or Forecasts. Fire on the edges only, never per tick.
     // Edge-detected against the slice, so a sustained blackout announces itself once rather than
     // four times an hour of game time, and a resumed save picks up the one it was taken during
-    const inBlackout = now.supplyW < now.demandW;
+    const shortfallW = now.demandW - now.supplyW;
+    const inBlackout = shortfallW > 0;
     const wasInBlackout = state.blackout !== undefined;
     if (inBlackout) {
       if (!state.blackout) {
@@ -4849,14 +4887,14 @@ export function* tickStatePhases(
         logGameEvent(
           state,
           "BLACKOUT",
-          `Blackout: ${formatWatts(now.demandW - now.supplyW)} short.`,
+          `Blackout: ${formatWatts(shortfallW)} short.`,
         );
       }
       // What the lights being out is actually costing, in the same units the score is docked in.
       // Accumulated per tick rather than worked out at the end, since the gap moves the whole
       // time the blackout lasts
       state.blackout.unservedWh +=
-        ((now.demandW - now.supplyW) / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
+        (shortfallW / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
     } else if (state.blackout) {
       // The toast that says this vanishes in four seconds and the pulsing bar stops the moment
       // it's over, so without this a player who was looking elsewhere never learns what it cost
@@ -4867,26 +4905,42 @@ export function* tickStatePhases(
       );
       delete state.blackout;
     }
-    if (!state.multiplayer && inBlackout !== wasInBlackout) {
+    if (
+      !state.multiplayer &&
+      !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
+      inBlackout !== wasInBlackout
+    ) {
       const retainsCustomers = getScenario(
         state.scenarioId,
         state.customScenario,
       )?.retainCustomersDuringShortages;
       const message = inBlackout
-        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
+        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(shortfallW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
+      const {
+        scenarioId,
+        seed,
+        date: { minute },
+      } = state;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
         // UNDO" toast. There's only one snackbar slot, so stealing it would take the undo away
         // at the exact moment the player most wants it. The pulsing top bar and the red sky band
         // already carry the blackout, so this toast yields rather than competes. It still
         // replaces the previous blackout toast, which would otherwise be stale.
-        if (!blackoutToastCanShow(getStore().getState().ui.snackbar)) {
+        const store = getStore();
+        const { game, ui } = store.getState();
+        if (
+          !game.inGame ||
+          game.scenarioId !== scenarioId ||
+          game.seed !== seed ||
+          game.date.minute < minute ||
+          Boolean(game.blackout) !== inBlackout ||
+          !blackoutToastCanShow(ui.snackbar)
+        ) {
           return;
         }
-        getStore().dispatch(
-          snackbarOpen({ message, open: true, timeout: 4000 }),
-        );
+        store.dispatch(snackbarOpen({ message, open: true, timeout: 4000 }));
       }, 0);
     }
 

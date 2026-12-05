@@ -141,6 +141,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const screenEdgePadding = useAppSelector(
     (state) => state.settings.screenEdgePadding,
   );
+  const clockType = useAppSelector((state) => state.settings.clockType);
   const [controlsController, setControlsController] = useState<string>();
   const [sessionFaultMessage, setSessionFaultMessage] = useState<string>();
   const sessionFault = sessionFaultMessage !== undefined;
@@ -1287,6 +1288,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             <CouchToolbar
               game={sharedGame}
               clock={summary}
+              clockType={clockType}
               statusScale={nativeZoom}
               menuOpen={!!menuOwner}
               onMenuClose={() => cancelGlobal("Menu closed")}
