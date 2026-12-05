@@ -40,7 +40,6 @@ const INSTANCE_FLOATS = 24;
 const SOFTWARE_RENDERER =
   /swiftshader|llvmpipe|softpipe|lavapipe|microsoft basic render/i;
 
-/** Software WebGL draws the full shoreline shader too slowly to stay interactive. */
 function softwareWebGL(gl: WebGL2RenderingContext): boolean {
   if (typeof gl.getExtension !== "function") return false;
   const debug = gl.getExtension("WEBGL_debug_renderer_info") as {
@@ -52,6 +51,8 @@ function softwareWebGL(gl: WebGL2RenderingContext): boolean {
 }
 const RETAINED_MESHES = 64;
 const MAX_PIXELS = 2500000;
+// Software rasterization shares CPU time with input, co-op and forecast workers.
+const SOFTWARE_MAX_PIXELS = 650000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
 const FOG_MIX = [0, 0.15, 0.35, 0.6];
 const FOG_SATURATION = [1, 0.8, 0.45, 0.15];
@@ -388,6 +389,7 @@ function sameShaderWeather(
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
+  private maxPixels = MAX_PIXELS;
   private program: MapShader | undefined;
   // Link on the first land batch. Null caches a rejection until restoration.
   private landProgram: MapShader | null | undefined;
@@ -660,7 +662,9 @@ export class MapRenderer {
       const gl = this.gl;
       if (!gl || gl.getContextAttributes()?.stencil === false)
         throw new Error("Map requires WebGL2 with a stencil buffer");
-      this.program = this.createProgram(gl);
+      const software = softwareWebGL(gl);
+      this.maxPixels = software ? SOFTWARE_MAX_PIXELS : MAX_PIXELS;
+      this.program = this.createProgram(gl, software);
       this.wildfire.prepareProgram(gl);
     } catch (_error) {
       this.fail();
@@ -672,14 +676,17 @@ export class MapRenderer {
     this.schedule();
   }
 
-  private createProgram(gl: WebGL2RenderingContext): MapShader {
+  private createProgram(
+    gl: WebGL2RenderingContext,
+    software: boolean,
+  ): MapShader {
     // Even an unused ocean branch slows land draws on software WebGL.
     if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     // A software renderer can compile the shoreline shader and then stall every
     // frame at TV resolution. Draw the flat sea there, and fall back to it if a
     // GPU rejects the full shader.
-    const ocean = softwareWebGL(gl) ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
+    const ocean = software ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
     try {
       return linkMapShader(gl, coastalVertex, fragment(ocean));
     } catch (error) {
@@ -1169,7 +1176,7 @@ export class MapRenderer {
       Math.min(
         frame.dpr || 1,
         frame.width <= 600 ? 1.5 : 2,
-        Math.sqrt(MAX_PIXELS / (frame.width * frame.height)),
+        Math.sqrt(this.maxPixels / (frame.width * frame.height)),
       ),
     );
     const width = Math.max(1, Math.round(frame.width * dpr)),

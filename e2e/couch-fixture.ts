@@ -1,4 +1,3 @@
-import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { BrowserContext, Frame, Page, errors, expect } from "@playwright/test";
 import type { DesktopInputAction, DesktopInputFrame } from "../src/Desktop";
 import type { RoomView, World } from "../src/multiplayer/Types";
@@ -167,7 +166,6 @@ export async function createCouchFixture(
   shell: Page,
   options?: CouchCapabilities & { embedded?: true; nativeBindings?: true },
 ): Promise<CouchFixture<Page | Frame>> {
-  await stubSteamReleaseMarker(shell);
   const seats = new Map<string, { page: Page | Frame; generation: number }>();
   let nativeEvents = Promise.resolve();
   const { steamOnline = true, steamInputAvailable = true } = options ?? {};

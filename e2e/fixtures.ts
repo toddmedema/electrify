@@ -47,6 +47,14 @@ export const test = base.extend<{
       const checks: (() => void)[] = [];
       const isolate = async (target: BrowserContext) => {
         await isolateAnalytics(target);
+        // Fixture builds can differ from the live Steam release. The update
+        // journey supplies its own published version with a page route.
+        await target.route("https://electrifygame.com/package.json", (route) =>
+          route.fulfill({
+            status: 404,
+            headers: { "Access-Control-Allow-Origin": "*" },
+          }),
+        );
         checks.push(await isolateFirebase(target));
       };
       await isolate(context);

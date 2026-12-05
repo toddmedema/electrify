@@ -564,7 +564,8 @@ export function regionalMapViews(
       land(tile) &&
       HEX_NEIGHBORS.some(([dq, dr]) =>
         reached.has(tileId({ q: tile.q + dq, r: tile.r + dr })),
-      )
+      ) &&
+      regionalTileCoordinates(tile.id)
       ? { ...view, connectable: true }
       : view;
   });

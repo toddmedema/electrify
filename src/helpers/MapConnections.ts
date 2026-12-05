@@ -9,6 +9,7 @@ import {
   regionalConnectionQuote,
   regionalConnectionQuotes,
 } from "./RegionalConnections";
+import { regionalTileCoordinates } from "./RegionalMap";
 import { tilePurchaseQuote, tilePurchaseQuotes } from "./Territories";
 import { hasTerritoryNetwork, ownsTerritoryTile } from "./TerritoryTiles";
 import type { TerritoryTileView } from "./TerritoryMapState";
@@ -85,14 +86,16 @@ export function unavailableMapConnectionReason(
   game: GameType,
   { tile, reserved }: Pick<TerritoryTileView, "tile" | "reserved">,
 ): string {
+  const mode = mapConnectionMode(game);
   const ordinary =
-    mapConnectionMode(game) === "territorial"
+    mode === "territorial"
       ? multiplayerTerritoryClaimable(tile)
       : !tile.city &&
         !reserved &&
         tile.terrain !== "river" &&
         tile.terrain !== "lake" &&
-        tile.terrain !== "ocean";
+        tile.terrain !== "ocean" &&
+        (mode !== "regional" || regionalTileCoordinates(tile.id));
   return ordinary
     ? "Connect an adjacent tile first."
     : "This tile cannot be connected.";

@@ -1,4 +1,3 @@
-import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { expect, test, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
@@ -369,7 +368,6 @@ async function navigateMapTiles(
 }
 
 test.beforeEach(async ({ page }, info) => {
-  await stubSteamReleaseMarker(page);
   const showPrompt = info.title.startsWith("TV first launch");
   const setup = {
     glyphs,
@@ -1295,7 +1293,7 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "nextChart");
   await expect(chart).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText("Read the Year elapsed bar");
+  await expect(hud).toContainText("Read the year progress bar");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();

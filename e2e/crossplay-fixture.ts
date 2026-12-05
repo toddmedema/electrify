@@ -1,4 +1,3 @@
-import { stubSteamReleaseMarker } from "./steam-release-fixture";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -172,7 +171,6 @@ async function installSteamBridge(
   steamEdition: boolean,
   name = "Steam Engineer",
 ) {
-  await stubSteamReleaseMarker(page);
   await page.addInitScript(
     ({ steamEdition, name }) => {
       const display = {
@@ -1218,7 +1216,6 @@ export function crossplayFixture() {
         );
         if (options.installBridge !== false)
           await installSteamBridge(page, true, name);
-        else await stubSteamReleaseMarker(page);
       } else {
         const token = await installGoogleProof(page, name, externalId);
         acceptedGoogleProofs.set(token, externalId);
