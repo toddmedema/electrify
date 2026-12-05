@@ -6,6 +6,10 @@ import type {
 } from "../Types";
 import { citySizeForTerritory } from "../helpers/CityProfiles";
 import {
+  HEX_NEIGHBORS,
+  STARTING_TERRITORY_BUFFER,
+} from "../helpers/HexNeighbors";
+import {
   TERRITORIES,
   territoryHydroSiteId,
   frontierCoordinates,
@@ -279,33 +283,119 @@ export function territoryTileAt(
     ...(siteKind === "hydro" ? { hydroSiteId: territoryHydroSiteId(id) } : {}),
   };
 }
-export function getGeneratedTerritoryTile(
-  id: unknown,
-): TerritoryTileDefinition | undefined {
-  if (typeof id !== "string") return undefined;
-  // The fixed board already holds the deterministic generated geometry.
-  const mapped = valleyBoardById.get(id);
-  if (mapped?.id.startsWith("frontier:")) return mapped;
-  const coordinates = frontierCoordinates(id);
-  if (!coordinates) return undefined;
-  const tile = territoryTileAt(coordinates.q, coordinates.r);
-  return tile?.id === id ? tile : undefined;
-}
+// This fixed board compresses the basin around the existing utility and hydro sites.
+const lakeShore = coordinates([
+  [-5, [-5, -4, -3]],
+  [-4, [-6, -5]],
+  // The shoreline bends around a two-cell land approach west of Burlington.
+  [-3, [-7]],
+  [-2, [-8, -6, -5]],
+  [-1, [-8, -7, -5]],
+  [0, [-6, -5]],
+  [1, [-6, -5]],
+  [2, [-6]],
+  [3, [-6, -5]],
+  [4, [-6, -5]],
+  [5, [-5]],
+]);
+const channels = coordinates([
+  // Richelieu outlet. The two developed Winooski tiles already have river terrain.
+  [-9, [-4]],
+  [-8, [-4]],
+  [-7, [-5, 3, 5, 6]],
+  [-6, [-5, 2, 6]],
+  [-5, [-2, -1, 0, 2]],
+  // Otter Creek meets the lake from the south. The other reservoir drains east of the basin.
+  [4, [4]],
+  [5, [-4, -3, -2, 4]],
+  [6, [3]],
+]);
+const coordinateKey = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
+const waterTerrain = new Map<string, "lake" | "river">([
+  ...lakeShore.map((cell) => [coordinateKey(cell), "lake"] as const),
+  ...channels.map((cell) => [coordinateKey(cell), "river"] as const),
+]);
 
-/** Across the Valley has a fixed board. Keep the coordinate generator for older saves. */
+// Preserve the old extent in directions where it already fits the required margin.
+const home = TERRITORY_TILES.filter(
+  ({ territoryId }) => territoryId === "champlain",
+);
+const qMin = Math.min(
+  -8,
+  ...home.map(({ q }) => q - STARTING_TERRITORY_BUFFER),
+);
+const rMin = Math.min(
+  -6,
+  ...home.map(({ r }) => r - STARTING_TERRITORY_BUFFER),
+);
+const diagonalMin = Math.min(
+  -10,
+  ...home.map(({ q, r }) => q + r - STARTING_TERRITORY_BUFFER),
+);
+const qMax = Math.max(8, ...home.map(({ q }) => q + STARTING_TERRITORY_BUFFER));
+const rMax = Math.max(6, ...home.map(({ r }) => r + STARTING_TERRITORY_BUFFER));
+const diagonalMax = Math.max(
+  9,
+  ...home.map(({ q, r }) => q + r + STARTING_TERRITORY_BUFFER),
+);
+
+/** Added shore and channel tiles have no construction reservation or water right. */
+export const isValleyWaterScenery = (tile: TerritoryTileDefinition) =>
+  tile.siteKind === "general" &&
+  (tile.terrain === "lake" || tile.terrain === "river");
+
 export const VALLEY_BOARD: readonly TerritoryTileDefinition[] = Array.from(
-  { length: 13 },
-  (_, row) =>
-    Array.from({ length: 17 }, (_, column) => ({
-      q: column - 8,
-      r: row - 6,
-    })).flatMap(({ q, r }) =>
-      q + r >= -10 && q + r <= 9 ? [territoryTileAt(q, r)!] : [],
-    ),
+  { length: rMax - rMin + 1 },
+  (_, row) => {
+    const r = row + rMin;
+    const first = Math.max(qMin, diagonalMin - r);
+    const last = Math.min(qMax, diagonalMax - r);
+    return Array.from({ length: last - first + 1 }, (_, column) => {
+      const tile = territoryTileAt(column + first, r)!;
+      const terrain = waterTerrain.get(coordinateKey(tile));
+      // Never flood a reservation, a city, or a named site.
+      return terrain &&
+        tile.id.startsWith("frontier:") &&
+        tile.siteKind === "general"
+        ? { ...tile, terrain, maxPeakW: 0 }
+        : tile;
+    });
+  },
 ).flat();
 const valleyBoardById = new Map<string, TerritoryTileDefinition>(
   VALLEY_BOARD.map((tile) => [tile.id, tile]),
 );
+
+export function getGeneratedTerritoryTile(
+  id: unknown,
+  retainPurchasedLand = false,
+): TerritoryTileDefinition | undefined {
+  if (typeof id !== "string") return undefined;
+  const mapped = valleyBoardById.get(id);
+  if (
+    mapped?.id.startsWith("frontier:") &&
+    !(retainPurchasedLand && isValleyWaterScenery(mapped))
+  )
+    return mapped;
+  const position = frontierCoordinates(id);
+  if (!position) return undefined;
+  const tile = territoryTileAt(position.q, position.r);
+  return tile?.id === id ? tile : undefined;
+}
+
+export function valleyRiverExit({
+  q,
+  r,
+}: Pick<TerritoryTileDefinition, "q" | "r">) {
+  // Northward outlet of Lake Champlain and the stream along the southeast edge.
+  const continuation =
+    q === -4 && r === -9 ? [0, -1] : q === 3 && r === 6 ? [0, 1] : undefined;
+  return continuation
+    ? HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => dq === continuation[0] && dr === continuation[1],
+      )
+    : null;
+}
 
 export const isValleyBoardTile = (id: TerritoryTileId) =>
   valleyBoardById.has(id);

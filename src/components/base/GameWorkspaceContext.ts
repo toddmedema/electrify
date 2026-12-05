@@ -26,20 +26,21 @@ export type MapTileWindow = {
   raise: () => void;
 };
 
-/** Share tile activation and exclusive project navigation with the map workspace. */
+/** Share tile and project navigation with the map workspace. */
 export const MapWorkspacePanelContext = createContext<
   | {
       open: boolean;
-      returnToMap: () => void;
+      returnToMap: (keepWindows?: boolean) => void;
       showTile?: (close: () => void) => void;
       hideTile?: () => void;
       tileWindow?: MapTileWindow;
       /** Retained dock tools, including windows hidden by the compact layout. */
       openPanels?: readonly GameToolType[];
       projectRequested?: boolean;
+      projectBlocked?: boolean;
       buildCategory?: CardNameType;
       setBuildCategory?: (category: CardNameType) => void;
-      showProject?: (close: () => void) => void;
+      showProject?: (close: (dismissedBy?: KeyboardEvent) => void) => void;
       hideProject?: () => void;
       onProjectBusyChange?: (busy: boolean) => void;
     }

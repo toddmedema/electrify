@@ -16,6 +16,10 @@
   color: var(--font-color-primary);
   box-shadow: 0 8px 24px var(--shadow-ring);
 
+  &[hidden] {
+    display: none;
+  }
+
   &.tileWorkspaceBuilding {
     width: min(680px, 66%);
     bottom: calc(var(--game-dock-clearance, 0px) + 8px);

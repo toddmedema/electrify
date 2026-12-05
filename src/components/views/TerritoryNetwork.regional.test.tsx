@@ -39,7 +39,7 @@ jest.mock("./TerritoryHexMap", () => ({
   },
 }));
 
-it("opens the map project catalogue from a vacant connected site", async () => {
+it("restores the vacant connected site inspector after closing Build", async () => {
   const game = {
     ...createGame({ scenarioId: 106, seed: 931 }),
     facilities: [],
@@ -69,8 +69,13 @@ it("opens the map project catalogue from a vacant connected site", async () => {
     within(site).getByRole("button", { name: "Build here" }),
   ).toBeVisible();
   fireEvent.click(within(site).getByRole("button", { name: "Build here" }));
-  expect(await screen.findByRole("region", { name: "Build" })).toBeVisible();
-  expect(site).not.toBeInTheDocument();
+  const build = await screen.findByRole("region", { name: "Build" });
+  expect(build).toBeVisible();
+  expect(site).toBeInTheDocument();
+  expect(site).not.toBeVisible();
+  fireEvent.keyDown(build, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBe(site);
+  expect(site).toBeVisible();
 });
 
 it("shows the home city's demand by use in its inspector", () => {

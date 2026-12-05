@@ -42,7 +42,7 @@ import {
   ScenarioThemeType,
   ScenarioType,
 } from "../../Types";
-import CoopBrowseBar from "../base/CoopBrowseBar";
+import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
 
 export interface StateProps {
@@ -347,8 +347,9 @@ export default function NewGame(props: Props): React.JSX.Element {
       id="listCard"
       title={props.coop ? "Choose a game together" : "Choose a game"}
       onBack={props.onBack}
+      trailing={<CoopSavesButton coop={props.coop} />}
     >
-      <CoopBrowseBar coop={props.coop} offerSaves />
+      <CoopBrowseBar coop={props.coop} />
       {/* Sections of headed groups rather than one list, so it is a labelled region. */}
       <List
         dense
