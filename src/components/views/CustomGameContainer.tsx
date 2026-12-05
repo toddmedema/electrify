@@ -13,7 +13,7 @@ import {
   DEFAULT_CUSTOM_SCENARIO,
 } from "../../data/Scenarios";
 import { getCustomScenario, recordCustomScenario } from "../../LocalStorage";
-import { navigate, navigateBack } from "../../reducers/Card";
+import { navigateBack } from "../../reducers/Card";
 import { launchCustomScenario } from "../../reducers/Game";
 import { withoutMod } from "../../helpers/ScenarioMod";
 import { store } from "../../Store";
@@ -24,6 +24,7 @@ import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
 import ScreenPage from "../base/ScreenPage";
 import CustomGame, { DispatchProps, StateProps } from "./CustomGame";
 import { coopControls } from "../../multiplayer/Registry";
+import { setSetupRosterSlot } from "../../couch/SetupRosterSlot";
 
 // Co-op guests follow the host's selection.
 const coopRole = () => store.getState().ui.coop?.role;
@@ -99,7 +100,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       }
       dispatch(navigateBack());
     },
-    onBrowseScenarios: () => dispatch(navigate("NEW_GAME")),
     onDelta: (d: Partial<GameType>) => {
       if (coopRole() === "guest") return;
       if (d.difficulty && !difficultyAllowed(d.difficulty)) return;
@@ -134,6 +134,22 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
 };
 
 function CustomGameView({ scenario, ...props }: SetupProps & DispatchProps) {
+  if (props.coop?.local)
+    return (
+      <ScreenPage
+        id="listCard"
+        title="Co-op game"
+        onBack={props.onBack}
+        trailing={<CoopSavesButton coop={props.coop} />}
+      >
+        <div className="scrollable">
+          <div ref={setSetupRosterSlot} className="couchSetupRoster" />
+          {props.coop.localSetupReady && scenario && (
+            <CustomGame {...props} scenario={scenario} />
+          )}
+        </div>
+      </ScreenPage>
+    );
   if (scenario) return <CustomGame {...props} scenario={scenario} />;
   return (
     <ScreenPage

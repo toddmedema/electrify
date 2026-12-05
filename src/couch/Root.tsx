@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../components/base/RemovalCollapse";
 import { CouchPlayerText } from "./PlayerColor";
@@ -40,6 +41,14 @@ import CouchBackdrop from "./Backdrop";
 import type { CouchOverlayBackdrop } from "./Backdrop";
 import CouchDialog from "./Dialog";
 import { ControlsLegend } from "../desktop/InputHints";
+import {
+  backInput,
+  confirmInput,
+  inputScope,
+  moveInputFocus,
+} from "../desktop/InputNavigation";
+import { updateInputPresentation } from "../desktop/InputPresentation";
+import { useSetupRosterSlot } from "./SetupRosterSlot";
 import ManualContainer from "../components/views/ManualContainer";
 import {
   selectActiveEventGroups,
@@ -56,6 +65,30 @@ import type { UtilityLogoId } from "../data/UtilityLogos";
 import "./couch.scss";
 
 type Device = DesktopInputFrame & { id: string };
+const setupDirections = ["up", "down", "left", "right"] as const;
+const setupButtons = ["confirm", "back", "menu", "menuAlt"] as const;
+function setupIntent(devices: Device[]) {
+  for (const frame of devices) {
+    const action = setupButtons.find((button) =>
+      frame.actions.includes(button),
+    );
+    if (action) return { frame, action };
+  }
+  for (const frame of devices) {
+    const action = setupDirections.find((direction) =>
+      frame.actions.includes(direction),
+    );
+    if (action) return { frame, action };
+  }
+}
+function presentSetupController(frame: Device) {
+  document.documentElement.dataset.controllerInput = "true";
+  updateInputPresentation({
+    active: true,
+    connected: true,
+    glyphs: frame.glyphs,
+  });
+}
 type NativeEvent = {
   kind: string;
   seatId: string;
@@ -123,8 +156,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<Device[]>([]);
   const [stage, setStage] = useState<
-    "join" | "choose" | "library" | "confirm" | "play"
+    "join" | "configure" | "library" | "confirm" | "play"
   >("join");
+  const beforeLibrary = useRef<"join" | "configure">("join");
+  const rosterSlot = useSetupRosterSlot();
   const [saved, setSaved] = useState<World>();
   const [library, setLibrary] = useState<Saved[]>([]);
   const [deleting, setDeleting] = useState<Saved>();
@@ -642,7 +677,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             : Object.keys(state.saved?.outcomes ?? {}),
         );
         if (
-          (state.stage === "choose" ||
+          (state.stage === "configure" ||
             state.stage === "library" ||
             state.stage === "confirm") &&
           state.seats.some(
@@ -661,13 +696,43 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             state.busy = false;
             setBusy(false);
           }
+          state.stage = "join";
           setReady([]);
           setStage("join");
-          store.dispatch(uiDelta({ coop: undefined }));
-          store.dispatch(navigate("MAIN_MENU"));
           setError(
-            "A controller disconnected. Explicitly reassign the missing company before choosing or resuming.",
+            "A controller disconnected. Reconnect it or join with another controller.",
           );
+          return;
+        }
+        if (
+          !state.saved &&
+          (state.stage === "configure" || state.stage === "library")
+        ) {
+          // Setup uses the same per-device stream as joining. The ordinary desktop
+          // input context can be warming up when the roster reveals the form.
+          if (state.busy || closing.current) return;
+          const candidates = next.filter(
+            ({ id, connected }) =>
+              connected &&
+              (state.stage === "library" ||
+                Object.values(state.bindings).includes(id)),
+          );
+          const intent = setupIntent(candidates);
+          if (!intent) return;
+          const { action, frame } = intent;
+          presentSetupController(frame);
+          if (action === "confirm") confirmInput();
+          else if (
+            action === "back" ||
+            action === "menu" ||
+            action === "menuAlt"
+          ) {
+            const scope = inputScope();
+            if (scope.matches('[role="dialog"],[role="menu"],[role="listbox"]'))
+              backInput();
+            else if (state.stage === "library") setStage(beforeLibrary.current);
+            else void close();
+          } else moveInputFocus(action);
           return;
         }
         const activeGlobal = globalRequest.current;
@@ -736,6 +801,22 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           )
             cancelHold(seatId);
         }
+        if (
+          state.stage === "join" &&
+          !state.saved &&
+          !state.busy &&
+          store.getState().ui.coop?.hasSaves &&
+          next.some(
+            (device) =>
+              device.connected &&
+              (device.actions.includes("menu") ||
+                device.actions.includes("menuAlt")),
+          )
+        ) {
+          beforeLibrary.current = "join";
+          setStage("library");
+          return;
+        }
         for (const device of next) {
           if (!device.connected) continue;
           if (
@@ -749,6 +830,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             (seat) => state.bindings[seat.id] === device.id,
           );
           if (state.stage === "join" && !state.saved && !state.busy) {
+            if (device.actions.length) presentSetupController(device);
             if (device.actions.includes("back")) {
               if (assigned?.utilityLogo) pickLogo(assigned.id);
               else if (
@@ -941,7 +1023,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       ready: () => {},
       back: () => void close(),
       copyCode: () => {},
-      openSaves: () => setStage("library"),
+      openSaves: () => {
+        const { stage } = current.current;
+        if (stage !== "join" && stage !== "configure") return;
+        beforeLibrary.current = stage;
+        setStage("library");
+      },
     });
     void request({ kind: "setup" })
       .then((value) => {
@@ -993,17 +1080,29 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     seats.every((seat) => !!seat.utilityLogo);
   useEffect(() => {
     if (!advancing) return;
-    const timeout = setTimeout(() => setStage("choose"), ROSTER_ADVANCE_MS);
+    const timeout = setTimeout(() => setStage("configure"), ROSTER_ADVANCE_MS);
     return () => clearTimeout(timeout);
   }, [advancing]);
-  useEffect(() => {
-    if (stage !== "choose") return;
+  const freshSetup = !saved && stage !== "play";
+  const setupReady =
+    stage === "configure" ||
+    (stage === "library" && beforeLibrary.current === "configure");
+  useLayoutEffect(() => {
+    if (!freshSetup) return;
+    document.documentElement.dataset.couchSetupInput = "true";
+    return () => {
+      delete document.documentElement.dataset.couchSetupInput;
+    };
+  }, [freshSetup]);
+  useLayoutEffect(() => {
+    if (!freshSetup) return;
     const entering = !store.getState().ui.coop?.local;
     store.dispatch(
       uiDelta({
         ...(entering ? { previewDifficulty: undefined } : {}),
         coop: {
           local: true,
+          localSetupReady: setupReady,
           role: "host",
           hostName: seats[0].name,
           players: seats.map((seat, index) => ({
@@ -1013,13 +1112,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             connected: !!bindings[seat.id],
           })),
           ready: false,
-          starting: false,
+          starting: busy && setupReady,
           hasSaves: library.length > 0,
         },
       }),
     );
     if (entering) store.dispatch(navigate("CUSTOM_GAME"));
-  }, [stage, seats, bindings, library.length]);
+  }, [freshSetup, setupReady, seats, bindings, library.length, busy]);
 
   useEffect(() => {
     if (stage !== "play") return;
@@ -1467,8 +1566,34 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           )}
         </div>
       )}
+      {freshSetup &&
+        rosterSlot &&
+        createPortal(
+          <>
+            {stage !== "library" && error && (
+              <Typography role="alert" color="error">
+                {error}
+              </Typography>
+            )}
+            <JoinRoster
+              seats={seats}
+              joined={bindings}
+              joining={joining}
+              devices={devices}
+              cursors={cursors}
+              advancing={advancing}
+              complete={setupReady}
+              onPick={pickLogo}
+            />
+          </>,
+          rosterSlot,
+        )}
       <Dialog
-        open={stage === "join" || stage === "confirm" || stage === "library"}
+        open={
+          (stage === "join" && !!saved) ||
+          stage === "confirm" ||
+          stage === "library"
+        }
         fullWidth
         maxWidth="sm"
         aria-labelledby="couch-title"
@@ -1476,7 +1601,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         onClose={(_event, reason) => {
           if (reason !== "escapeKeyDown" || busy) return;
           if (stage === "library") {
-            setStage("choose");
+            setStage(beforeLibrary.current);
             return;
           }
           void close();
@@ -1495,7 +1620,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               {error}
             </Typography>
           )}
-          {stage === "library" ? null : saved ? (
+          {stage !== "library" && saved && (
             <>
               <div className="couchRoster">
                 {seats.map((seat) => (
@@ -1524,18 +1649,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 <Typography>Press Confirm when ready.</Typography>
               )}
             </>
-          ) : (
-            <JoinRoster
-              seats={seats}
-              joined={bindings}
-              joining={joining}
-              devices={devices}
-              cursors={cursors}
-              advancing={advancing}
-              onPick={pickLogo}
-            />
           )}
-          {((stage === "join" && !saved) || stage === "library") && (
+          {stage === "library" && (
             <TransitionGroup
               component={null}
               childFactory={(
@@ -1594,7 +1709,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         </DialogContent>
         {stage === "library" && (
           <DialogActions>
-            <Button onClick={() => setStage("choose")}>Back</Button>
+            <Button onClick={() => setStage(beforeLibrary.current)}>
+              Back
+            </Button>
           </DialogActions>
         )}
         {saved && (

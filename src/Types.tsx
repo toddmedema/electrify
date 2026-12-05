@@ -2009,6 +2009,7 @@ export interface VictoryDebriefType {
 /** Choosing a co-op game together: who drives the selection screens, and who is Ready. */
 export interface CoopSelectionType {
   local?: true;
+  localSetupReady?: boolean;
   role: "host" | "guest";
   selfId?: string;
   utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;

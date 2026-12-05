@@ -18,6 +18,7 @@ export function JoinRoster({
   devices,
   cursors,
   advancing,
+  complete,
   onPick,
 }: {
   seats: Seat[];
@@ -26,6 +27,7 @@ export function JoinRoster({
   devices: (DesktopInputFrame & { id: string })[];
   cursors: Readonly<Record<string, number>>;
   advancing: boolean;
+  complete: boolean;
   onPick: (seatId: string, logo?: UtilityLogoId) => void;
 }) {
   const unassigned = devices.filter(
@@ -37,7 +39,12 @@ export function JoinRoster({
   let unassignedIndex = 0;
   return (
     <>
-      <div className="couchRoster couchJoinRoster">
+      <div
+        className="couchRoster couchJoinRoster"
+        role="group"
+        aria-label="Co-op players"
+        data-complete={complete || undefined}
+      >
         {seats.map((seat, index) => {
           const binding = joined[seat.id];
           const pending = joining[seat.id];
@@ -55,7 +62,15 @@ export function JoinRoster({
               <Typography component="h3" variant="body1">
                 <CouchPlayerText seatId={seat.id}>P{index + 1}</CouchPlayerText>
               </Typography>
-              {pending ? (
+              {complete && seat.utilityLogo ? (
+                <UtilityLogoIcon
+                  logo={seat.utilityLogo}
+                  alt={
+                    UTILITY_LOGOS.find(({ id }) => id === seat.utilityLogo)
+                      ?.name
+                  }
+                />
+              ) : pending ? (
                 <div
                   role="progressbar"
                   aria-label="Joining"

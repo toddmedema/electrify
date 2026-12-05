@@ -45,6 +45,16 @@ export default function CouchLocationPicker({
     revealControl(entry.current);
   };
   useLayoutEffect(focusEntry, [page]);
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    if (
+      button &&
+      document.documentElement.hasAttribute("data-controller-input")
+    ) {
+      button.focus({ preventScroll: true });
+      revealControl(button);
+    }
+  }, []);
 
   const close = () => {
     setPage(undefined);

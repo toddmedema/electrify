@@ -9,7 +9,6 @@ import {
 import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
 import { Provider } from "react-redux";
-import { ThemeProvider } from "@mui/material/styles";
 import type { AudioNode } from "../audio/AudioNode";
 import { MUSIC_INTRO_FILE, ThemeManager } from "../audio/ThemeManager";
 import { MUSIC_DEFINITIONS } from "../Constants";
@@ -27,11 +26,12 @@ import {
 } from "../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
-import { createAppTheme } from "../Theme";
 import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { loadSimData } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
+import { setSetupRosterSlot } from "./SetupRosterSlot";
+import { delta as uiDelta } from "../reducers/UI";
 
 jest.mock("../AudioContext", () => ({
   ...jest.requireActual("../AudioContext"),
@@ -65,6 +65,7 @@ const device = (id: string, connected = true): Device => ({
 
 beforeEach(() => {
   jest.useFakeTimers();
+  store.dispatch(uiDelta({ coop: undefined }));
   bindings = {};
   nativeDevices = [device("101"), device("202")];
   setupReply = Promise.resolve({ available: true, devices: [] });
@@ -99,6 +100,7 @@ afterEach(() => jest.useRealTimers());
 async function mount(audio?: ReactNode) {
   const view = render(
     <Provider store={store}>
+      <div ref={setSetupRosterSlot} />
       <CouchRoot onClose={() => {}} />
       {audio}
     </Provider>,
@@ -109,24 +111,15 @@ async function mount(audio?: ReactNode) {
   return view;
 }
 
-it("keeps focus off Back while players press Confirm to join", async () => {
-  // The shell also delivers Confirm to the focused element, so the theme's
-  // first-action focus would turn a join press into Back.
-  render(
-    <ThemeProvider theme={createAppTheme("dark")}>
-      <Provider store={store}>
-        <CouchRoot onClose={() => {}} />
-      </Provider>
-    </ThemeProvider>,
-  );
-  await act(async () => {
-    await setupReply;
-    jest.advanceTimersByTime(500);
-  });
-  expect(screen.getByRole("dialog", { name: "Local Co-op" })).toHaveFocus();
+it("opens the co-op page with an inline roster and keeps setup hidden before joining", async () => {
+  await mount();
+  expect(store.getState().card.name).toBe("CUSTOM_GAME");
+  expect(store.getState().ui.coop?.localSetupReady).toBe(false);
+  const players = screen.getByRole("group", { name: "Co-op players" });
   expect(
-    screen.queryByRole("button", { name: "Back" }),
-  ).not.toBeInTheDocument();
+    within(players).getAllByText("to join", { exact: false }),
+  ).toHaveLength(2);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("accepts binding acknowledgments against the newest device frame before React commits", async () => {

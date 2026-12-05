@@ -129,9 +129,24 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
 .couchJoinContent {
   position: relative;
 }
+.couchSetupRoster {
+  position: relative;
+  width: min(100%, 40rem);
+  margin: 16px auto;
+}
 .couchJoinRoster {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  &[data-complete] .couchJoinSeat {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 64px;
+    .utilityLogoIcon {
+      width: 32px;
+      height: 32px;
+    }
+  }
 }
 .couchJoinSeat {
   min-width: 0;

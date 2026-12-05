@@ -104,7 +104,6 @@ export interface StateProps {
 
 export interface DispatchProps {
   onBack: () => void;
-  onBrowseScenarios?: () => void;
   onDelta: (delta: Partial<GameType>) => void;
   onStart: (scenario: ScenarioType) => void;
   /** A co-op host shares each change to the setup, including its preview seed. */
@@ -693,15 +692,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
     });
   };
 
-  return (
-    <ScreenPage
-      id="listCard"
-      title={local ? "Co-op game" : "Custom setup"}
-      onBack={onBack}
-      trailing={<CoopSavesButton coop={props.coop} />}
-    >
-      <CoopBrowseBar coop={props.coop} />
-      <div className="scrollable">
+  const editor = (
+    <div className={local ? undefined : "scrollable"}>
+      <>
         <fieldset className="coopFieldset" disabled={guest}>
           {!local && (
             <LocationPicker
@@ -1275,11 +1268,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Button>
               </>
             )}
-          {local && props.onBrowseScenarios && (
-            <Button size="large" onClick={props.onBrowseScenarios}>
-              Browse scenarios
-            </Button>
-          )}
           {props.coop ? (
             <CoopStartButton
               coop={props.coop}
@@ -1300,7 +1288,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </Button>
           )}
         </div>
-      </div>
+      </>
 
       <VictoryConditionsDialog
         open={victoryDialogOpen}
@@ -1319,6 +1307,19 @@ export default function CustomGame(props: Props): React.JSX.Element {
         them in {largeMassUnit(units)} of carbon dioxide equivalent (CO2e), a
         common unit for comparing different greenhouse gases.
       </InfoDialog>
+    </div>
+  );
+
+  if (local) return editor;
+  return (
+    <ScreenPage
+      id="listCard"
+      title="Custom setup"
+      onBack={onBack}
+      trailing={<CoopSavesButton coop={props.coop} />}
+    >
+      <CoopBrowseBar coop={props.coop} />
+      {editor}
     </ScreenPage>
   );
 }

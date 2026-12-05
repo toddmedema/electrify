@@ -74,6 +74,7 @@ export interface CouchFixture<Actor extends Page | Frame> {
   failNextNative: (
     kind: "setup" | "list-saves" | "close" | "status" | "reload-seat",
   ) => void;
+  setShellInputDelivery: (enabled: boolean) => void;
   input: (
     actions: Record<string, DesktopInputAction[]>,
     holdingConfirm?: readonly string[],
@@ -145,6 +146,7 @@ interface CouchCapabilities {
   steamOnline?: boolean;
   steamInputAvailable?: boolean;
   reduceSeatMotion?: boolean;
+  onCheckpoint?: (world: World) => void;
   captureSeat?: (
     seatId: string,
     capture: () => Promise<Buffer>,
@@ -230,6 +232,7 @@ export async function createCouchFixture(
   let sharedInputSeat: string | undefined;
   let playing = false;
   let confirmOnly = false;
+  let shellInputDelivery = true;
   let generation = 0;
   let layout: CouchLayout | undefined;
   let layoutOptions: Record<string, unknown> = {};
@@ -525,6 +528,7 @@ export async function createCouchFixture(
           if (saveFailure) throw new Error("Fixture local storage is full");
           validateNativeCheckpoint?.(raw.world);
           saved = structuredClone(raw.world) as World;
+          options?.onCheckpoint?.(saved);
           updatedAt = Date.now();
           return { id: "saved-local", updatedAt };
         case "overlay": {
@@ -947,6 +951,9 @@ export async function createCouchFixture(
     failNextNative: (kind) => {
       failNextNative.add(kind);
     },
+    setShellInputDelivery: (enabled) => {
+      shellInputDelivery = enabled;
+    },
     async input(actions, holdingConfirm = []) {
       // Native capturePage never changes the shell's DOM. Embedded capture
       // temporarily suppresses only that outer DOM, so finish its capture work
@@ -995,7 +1002,7 @@ export async function createCouchFixture(
             generation: seats.get(selected.seatId)?.generation,
           });
         }
-        if (frame)
+        if (frame && shellInputDelivery)
           await shell.evaluate(
             (detail) =>
               window.dispatchEvent(
