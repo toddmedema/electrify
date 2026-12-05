@@ -20,6 +20,13 @@ function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+class OpenAIHttpError extends Error {
+  constructor(status, route) {
+    super(`OpenAI ${status} for ${route.split("?")[0]}`);
+    this.status = status;
+  }
+}
+
 function openaiRequest(apiKey, fetchImpl = fetch) {
   return async (route, { body, key, binary = false } = {}) => {
     const response = await fetchImpl(`https://api.openai.com/v1${route}`, {
@@ -33,8 +40,7 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok)
-      throw new Error(`OpenAI ${response.status} for ${route.split("?")[0]}`);
+    if (!response.ok) throw new OpenAIHttpError(response.status, route);
     if (!binary) return response.json();
 
     // Bound the payload even if the server omits or misreports Content-Length.
@@ -293,11 +299,11 @@ async function dispatchRepair({
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const resume =
+    const validatedSnapshot =
       checkpoint?.status === "validated" &&
       checkpoint.commit &&
-      latest.metadata.key === key &&
-      latest.metadata.base === base;
+      latest.metadata.key === key;
+    const resume = validatedSnapshot && latest.metadata.base === base;
     const bundle = resume
       ? await readBundle(request, latest, checkpoint)
       : null;
@@ -312,7 +318,11 @@ async function dispatchRepair({
       !force &&
       previous.some((session) => session.metadata.key === key)
     ) {
-      log(`#${pr}: this repair snapshot was already dispatched.`);
+      if (validatedSnapshot && latest.metadata.base !== base)
+        log(
+          `#${pr}: validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`,
+        );
+      else log(`#${pr}: this repair snapshot was already dispatched.`);
       return;
     }
 
@@ -365,6 +375,26 @@ async function dispatchRepair({
           resumeCommit: bundle ? checkpoint.commit : null,
         }),
       },
+    }).catch(async (error) => {
+      // These responses reject the request before a session can be created. An
+      // unknown transport outcome must still be reconciled against a receipt.
+      if (
+        error instanceof OpenAIHttpError &&
+        [400, 401, 403, 404, 422].includes(error.status)
+      ) {
+        try {
+          await state.write(pr, history, {
+            pending: null,
+            sessions: history.sessions,
+          });
+        } catch (releaseError) {
+          throw new AggregateError(
+            [error, releaseError],
+            `${error.message}; reservation could not be cleared: ${releaseError.message}`,
+          );
+        }
+      }
+      throw error;
     });
     if (!sessionIdPattern.test(session.id))
       throw new Error(`Invalid session receipt for #${pr}; reservation kept`);

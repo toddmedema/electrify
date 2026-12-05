@@ -71,6 +71,7 @@ function fixture({
   bundle,
   sessions = [],
   loseFirstResponse = false,
+  rejectFirstResponse,
 } = {}) {
   const posts = [];
   const logs = [];
@@ -84,6 +85,13 @@ function fixture({
       case "/agents/sessions":
         if (options?.body) {
           posts.push(options);
+          if (rejectFirstResponse && posts.length === 1) {
+            const rejected = openaiRequest(
+              "test-key",
+              async () => new Response(null, { status: rejectFirstResponse }),
+            );
+            return rejected(route, options);
+          }
           const id = `sess_test${posts.length}`;
           created.set(id, {
             id,
@@ -282,6 +290,16 @@ test("a changed snapshot and force cannot outrun an empty filtered list", async 
   assert.equal(JSON.parse(posts[1].body.input).prAttempt, 2);
 });
 
+test("a rejected create clears only a reservation for known non-creation", async () => {
+  for (const status of [422, 503]) {
+    const { dispatch, posts, state } = fixture({ rejectFirstResponse: status });
+    await assert.rejects(dispatch(), new RegExp(`OpenAI ${status}`));
+    assert.equal(Boolean((await state.read(27)).pending), status === 503);
+    await dispatch();
+    assert.equal(posts.length, status === 422 ? 2 : 1);
+  }
+});
+
 test("a lost session creation response keeps the reservation until a matching receipt appears", async () => {
   const { dispatch, posts, logs, sessions, created } = fixture({
     loseFirstResponse: true,
@@ -386,6 +404,22 @@ test("retry delivers a verified candidate from an artifact without adding it to 
   });
   await dispatch({ force: true });
   assert.equal(posts.length, 2, "manual runs respect the per-head limit");
+});
+
+test("a validated candidate on a stale base keeps its commit and session recoverable", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, logs, created } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  assert.equal(posts.length, 1);
+  assert.match(
+    logs.at(-1),
+    new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
+  );
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
