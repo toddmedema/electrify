@@ -18,7 +18,10 @@ import {
   getTerritoryDefinition,
   purchasedLandTerritories,
 } from "../data/Territories";
-import { isValleyBoardTile } from "../data/TerritoryTiles";
+import {
+  isValleyBoardTile,
+  isValleyWaterScenery,
+} from "../data/TerritoryTiles";
 import {
   municipalUtility,
   municipalUtilityAt,
@@ -351,6 +354,7 @@ function availableLand(
   return (
     isLandTerritoryId(tile.territoryId) &&
     isValleyBoardTile(tile.id) &&
+    !isValleyWaterScenery(tile) &&
     !owns(tile) &&
     !game.multiplayer?.tileOwners?.[tile.id] &&
     !game.multiplayer?.landOwners?.[tile.territoryId]

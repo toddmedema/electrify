@@ -19,7 +19,6 @@ import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import {
-  acknowledgeSharedClockRecovery,
   observeRunningClocks,
   settleSharedClock,
   sharedClock as clock,
@@ -763,12 +762,7 @@ for (const count of [2, 4]) {
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
       );
-      await expect
-        .poll(observeRunningClocks(campaign.players), {
-          message: "all players show effective SLOW after synchronization",
-          timeout: 20000,
-        })
-        .toEqual(campaign.players.map(() => "SLOW"));
+      await settleSharedClock(campaign.players, "SLOW", 20000);
       await selectSpeed(host, "pause");
       await selectSpeed(buyer, "normal speed");
       for (const page of campaign.players)
@@ -777,10 +771,10 @@ for (const count of [2, 4]) {
           "PAUSED",
         );
       await selectSpeed(host, "ultra speed");
-      await settleSharedClock(campaign.players);
-      await expect(clock(buyer)).toHaveAttribute(
-        "data-active-speed",
+      await settleSharedClock(
+        campaign.players,
         count === 2 ? "NORMAL" : "SLOW",
+        20000,
       );
       await leaveMatch(buyer);
       await leaveMatch(host);
@@ -1488,7 +1482,6 @@ test(
       act: () => Promise<void>,
     ) => {
       await test.step(`${company} selects ${label} with ${input}`, async () => {
-        await settleSharedClock(pages);
         const started = performance.now();
         await act();
         // Time host acceptance separately from the guest's replay of the
@@ -1511,7 +1504,12 @@ test(
           hostMs: accepted - started,
           guestReplayMs: performance.now() - accepted,
         });
-        await settleSharedClock(pages);
+        // A player who deliberately paused cannot acknowledge readiness until
+        // their next running selection. Verify the pause before that selection.
+        if (activeSpeed !== "PAUSED") {
+          await settleSharedClock(pages, activeSpeed);
+          return;
+        }
         await Promise.all(
           pages.map((peer) =>
             expect(clock(peer)).toHaveAttribute(
@@ -1533,26 +1531,34 @@ test(
       await test.step("Reach month 12 under video load", async () => {
         for (const page of pages) await selectSpeed(page, "slow speed");
         for (const page of pages) await selectSpeed(page, "fast speed");
-        const acknowledgeResync = () =>
-          Promise.all(pages.map(acknowledgeSharedClockRecovery));
+        const observeClocks = observeRunningClocks(pages);
         await expect
-          .poll(
-            async () => {
-              await acknowledgeResync();
-              return clock(host).getAttribute("data-active-speed");
-            },
-            { timeout: 20000 },
-          )
+          .poll(async () => (await observeClocks())[0], { timeout: 20000 })
           .toBe("FAST");
         await expect
           .poll(
             async () => {
-              await acknowledgeResync();
-              return (await captureState(guest)).month;
+              const [speeds, month] = await Promise.all([
+                observeClocks(),
+                guest.evaluate(
+                  () =>
+                    (window as MultiplayerWindow).observedRoomView?.game?.date
+                      .monthsElapsed,
+                ),
+              ]);
+              return {
+                speeds,
+                month,
+                reachedMonth12: month !== undefined && month >= 12,
+              };
             },
-            { timeout: 60000 },
+            {
+              timeout: 60000,
+              message:
+                "the guest reaches month 12 with both clocks running at FAST under video load",
+            },
           )
-          .toBeGreaterThanOrEqual(12);
+          .toMatchObject({ speeds: ["FAST", "FAST"], reachedMonth12: true });
       });
       // The speed interactions run under both video encoding and CPU contention.
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });

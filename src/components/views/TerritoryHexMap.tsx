@@ -1023,14 +1023,13 @@ export default function TerritoryHexMap({
   ) => {
     if ((workspace?.effectiveWidth ?? size.width) <= 740) {
       const point = hexCenter(tile);
-      let offsetY = worldHeight * (projectPlanning ? 0.3 : -0.22);
+      let offsetY = worldHeight * (projectPlanning ? 0.3 : 0.15);
       const map = viewport.current?.getBoundingClientRect();
       if (!projectPlanning && map?.height) {
-        // Center on the screen even when the game header wraps. Short views keep room
-        // for the inspector above the tile.
+        // Keep the selected tile above the phone sheet even when the header wraps.
         const targetY = Math.min(
           map.height - 40,
-          Math.max(144, window.innerHeight / 2 - map.top),
+          Math.max(40, map.height * 0.35),
         );
         offsetY = (map.height / 2 - targetY) / scale;
       }

@@ -9,6 +9,7 @@ import type { FacilityUpgradeType, FrontierTerritoryId } from "../Types";
 import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
+import { regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
@@ -116,11 +117,38 @@ test("loads the published territorial board and routes rivers only for new match
     expect(multiplayerTerritoryTile(v2.grids[3], pinnedTile)?.terrain).toBe(
       "river",
     );
-    expect(hydrateWorld(save(v2)).grids[3].multiplayer?.territorial).toEqual(
+    const published = save(v2);
+    published.rules =
+      "coop-2-b7d45265d297f8febbae5da0c7dc7c76581fb81683cc487aadbafa5e92b67f2d";
+    expect(hydrateWorld(published).grids[3].multiplayer?.territorial).toEqual(
       v2.grids[3].multiplayer?.territorial,
     );
   } finally {
     loadSimData("SF");
+  }
+});
+
+test("shared maps scale with the roster and leave five rings beyond every company", () => {
+  let smallerBoardSize = 0;
+  for (const seats of [2, 3, 4]) {
+    const world = createWorld(
+      newMatchSpec(COOP_TEST_SPEC),
+      coopSeats(seats),
+      "territorial-SF",
+      "opening",
+    );
+    const board = multiplayerTerritoryTiles(world.grids[0]);
+    const byId = new Map(board.map((tile) => [tile.id, tile]));
+    expect(board.length).toBeGreaterThan(smallerBoardSize);
+    smallerBoardSize = board.length;
+    for (const grid of world.grids) {
+      expect(multiplayerTerritoryTiles(grid)).toEqual(board);
+      for (const id of grid.multiplayer!.territorial!.startingTileIds) {
+        const tile = byId.get(id)!;
+        for (const { q, r } of regionalHexes(5))
+          expect(byId.has(`frontier:${tile.q + q}:${tile.r + r}`)).toBe(true);
+      }
+    }
   }
 });
 

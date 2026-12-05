@@ -1,12 +1,28 @@
 import {
   Browser,
   BrowserContext,
+  type Page,
   Request,
   test as base,
 } from "@playwright/test";
 import { isolateFirebase } from "./firebase-isolation";
 
 export * from "@playwright/test";
+
+/** Use the map fallback when a test measures UI independently of WebGL drawing. */
+export async function enableMapFallback(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      contextId: string,
+      options?: unknown,
+    ) {
+      if (contextId === "webgl2") return null;
+      return getContext.call(this, contextId, options);
+    } as typeof getContext;
+  });
+}
 
 /** Tests must never report usage to the production Analytics stream. Page routes can supply
  * a local Google tag stub when a spec needs observable analytics behavior. */
