@@ -1457,17 +1457,33 @@ test(
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 360;
-      const context = canvas.getContext("2d")!;
-      let frame = 0;
-      const draw = () => {
-        for (let x = 0; x < 640; x += 20) {
-          context.fillStyle = `hsl(${(frame * 7 + x) % 360} 50% 50%)`;
-          context.fillRect(x, 0, 20, 360);
-        }
-        frame++;
-      };
-      draw();
-      const timer = window.setInterval(draw, 1000 / 30);
+      // Generate the camera feed off the game thread. Repainting the synthetic
+      // source on that thread would add work a real webcam sends straight to WebRTC.
+      const workerSource = URL.createObjectURL(
+        new Blob(
+          [
+            `self.onmessage = ({ data: canvas }) => {
+              const { width, height } = canvas;
+              const context = canvas.getContext("2d");
+              let frame = 0;
+              const draw = () => {
+                for (let x = 0; x < width; x += 20) {
+                  context.fillStyle = "hsl(" + ((frame * 7 + x) % 360) + " 50% 50%)";
+                  context.fillRect(x, 0, 20, height);
+                }
+                frame++;
+              };
+              draw();
+              self.setInterval(draw, 1000 / 30);
+            };`,
+          ],
+          { type: "text/javascript" },
+        ),
+      );
+      const camera = new Worker(workerSource);
+      URL.revokeObjectURL(workerSource);
+      const offscreen = canvas.transferControlToOffscreen();
+      camera.postMessage(offscreen, [offscreen]);
       const stream = canvas.captureStream(30);
       const sender = new RTCPeerConnection();
       const receiver = new RTCPeerConnection();
@@ -1517,7 +1533,7 @@ test(
           return encoded;
         },
         stop: () => {
-          clearInterval(timer);
+          camera.terminate();
           stream.getTracks().forEach((track) => track.stop());
           sender.close();
           receiver.close();
