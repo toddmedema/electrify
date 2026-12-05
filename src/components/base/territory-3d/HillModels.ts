@@ -3,9 +3,12 @@ import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
 import type { HillSite, Vec3 } from "./Types";
 
-export const FOOTHILL_SADDLE_ELEVATION = 0.162;
-
-const STEPS = 4;
+export const FOOTHILL_RIM_ELEVATION = 0.222;
+const FOOTHILL_CORNER_ELEVATION = 0.155;
+const APPROACH_WIDTH = 0.72;
+const APRON_WIDTH = 0.28;
+const APRON_SLOPE = 0.27;
+const STEPS = 6;
 const EDGES = GROUND_HEX_CORNERS.map(([ax, az], edge) => {
   const [bx, bz] = GROUND_HEX_CORNERS[(edge + 1) % HEX_NEIGHBORS.length];
   const [q, r] = HEX_NEIGHBORS[edge];
@@ -18,81 +21,130 @@ const smooth = (t: number) => {
   return u * u * (3 - 2 * u);
 };
 
-function gradeWidth(neighbor: TerrainType | undefined) {
-  switch (neighbor) {
-    case "mountain":
-    case "ocean":
-      return 0.26;
-    case "river":
-    case "lake":
-      return 0.45;
-    default:
-      return 0.42;
-  }
+/** Lift a mixed hill/mountain corner when all three tiles carry relief. */
+export function foothillCorner(
+  edge: number,
+  reliefEdges: number,
+  otherEdges: number,
+) {
+  const acrossCorner = (1 << edge) | (1 << ((edge + 5) % 6));
+  return (reliefEdges & acrossCorner) === acrossCorner &&
+    (otherEdges & acrossCorner) !== 0
+    ? FOOTHILL_CORNER_ELEVATION
+    : 0;
 }
 
-/** Sample one rolling surface in board coordinates. Only exposed edges within
- * the tile and its first ring can be closer than the width of a grade. */
+type GroundEdge = { ax: number; az: number; dx: number; dz: number };
+
+// A mountain approach can reach past the first ring of neighboring hills.
+const AXIAL_OFFSETS = [-2, -1, 0, 1, 2];
+const HILL_NEIGHBORHOOD = AXIAL_OFFSETS.flatMap((q) =>
+  AXIAL_OFFSETS.filter((r) => Math.abs(q + r) <= 2).map((r) => [q, r] as const),
+);
+
+function gradeWidth(neighbor: TerrainType | undefined) {
+  if (neighbor === "ocean") return 0.28;
+  return neighbor === "river" || neighbor === "lake" ? 0.45 : 0.42;
+}
+
+/** Sample one surface across the board. Nearby contacts contribute from either
+ * side of a hill join, even when their tiles are outside the current view. */
 function hillSurface(site: HillSite | undefined, variant: number) {
   const q = site?.q ?? 0;
   const r = site?.r ?? 0;
-  const terrain = (x: number, z: number) => site?.terrainAt.get(`${x},${z}`);
   const [worldX, , worldZ] = tilePosition3D({ q, r });
-  const grades: {
-    ax: number;
-    az: number;
-    dx: number;
-    dz: number;
-    width: number;
-  }[] = [];
-  const foothills: (typeof EDGES)[number][] = [];
-  for (const [dq, dr] of [[0, 0], ...HEX_NEIGHBORS]) {
-    if ((dq || dr) && terrain(q + dq, r + dr) !== "hills") continue;
+  const grades: (GroundEdge & { width: number })[] = [];
+  const foothills: (GroundEdge & { start: number; end: number })[] = [];
+  for (const [dq, dr] of HILL_NEIGHBORHOOD) {
+    if ((dq || dr) && site?.terrainAt.get(`${q + dq},${r + dr}`) !== "hills")
+      continue;
     const [x, , z] = tilePosition3D({ q: dq, r: dr });
-    for (const [index, [eq, er]] of HEX_NEIGHBORS.entries()) {
-      const neighbor = terrain(q + dq + eq, r + dr + er);
-      if (neighbor === "hills") continue;
-      const edge = EDGES[index];
-      grades.push({
-        ...edge,
-        ax: x + edge.ax,
-        az: z + edge.az,
-        width: gradeWidth(neighbor),
-      });
-      if (!dq && !dr && neighbor === "mountain") foothills.push(edge);
+    const neighbors = HEX_NEIGHBORS.map(([eq, er]) =>
+      site?.terrainAt.get(`${q + dq + eq},${r + dr + er}`),
+    );
+    let mountainEdges = 0;
+    let reliefEdges = 0;
+    for (const [index, neighbor] of neighbors.entries()) {
+      if (neighbor === "mountain") mountainEdges |= 1 << index;
+      if (neighbor === "hills" || neighbor === "mountain")
+        reliefEdges |= 1 << index;
+    }
+    for (const [index, neighbor] of neighbors.entries()) {
+      const { ax, az, dx, dz } = EDGES[index];
+      const edge = { ax: x + ax, az: z + az, dx, dz };
+      if (neighbor === "mountain") {
+        foothills.push({
+          ...edge,
+          start: foothillCorner(index, reliefEdges, mountainEdges),
+          end: foothillCorner((index + 1) % 6, reliefEdges, mountainEdges),
+        });
+      } else if (
+        neighbor !== "hills" &&
+        Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) <= 1
+      ) {
+        grades.push({ ...edge, width: gradeWidth(neighbor) });
+      }
     }
   }
 
   return (x: number, z: number) => {
     const wx = x + worldX + variant * 1.27;
     const wz = z + worldZ;
-    // Modulate a long, bending ridge with cross-slopes at a different scale.
-    const bend = Math.sin(1.6 * wz - 0.6 * wx);
-    const crest = Math.sin(3.1 * wx + 1.2 * wz + 1.4 * bend);
+    // A broad wandering ridge carries smaller cross-slopes and shallow swales.
+    const bend = Math.sin(2.1 * wz - 0.8 * wx);
+    const ridge = Math.sin(4.7 * wx + 1.6 * wz + 1.05 * bend);
+    const crossSlope = Math.sin(6.3 * wz - 2.6 * wx + ridge * 0.7);
     const rolling =
-      0.164 + 0.073 * crest + 0.04 * Math.sin(3.4 * wz - 1.7 * wx);
+      0.134 +
+      0.052 * ridge +
+      0.035 * crossSlope +
+      0.016 * Math.sin(9.5 * wx + 6.9 * wz + bend);
     let grade = 1;
+    let flatDistance = Infinity;
     for (const { ax, az, dx, dz, width } of grades) {
       const px = x - ax;
       const pz = z - az;
       const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
       const distance = Math.hypot(px - dx * t, pz - dz * t);
-      // Overlapping grades round corners. A varying runout softens the outline
-      // where the foot of a ridge meets flat terrain.
-      grade *=
-        distance < 1e-8 ? 0 : smooth(distance / (width * (0.94 + 0.12 * bend)));
+      flatDistance = Math.min(flatDistance, distance);
+      grade *= smooth(distance / (width * (0.94 + 0.12 * bend)));
     }
-    let apron = 0;
-    for (const { ax, az, dx, dz, nx, nz } of foothills) {
-      const inset = 0.5 - x * nx - z * nz;
-      // At the rim this tent matches the mountain's two straight edge segments.
-      // Round off the sides inland so the apron doesn't crease neighboring hills.
-      const along = 3 * ((x - ax) * dx + (z - az) * dz) - 0.5;
-      const tent = Math.max(0, 1 - 2 * inset - 2 * Math.abs(along));
-      const eased = tent * smooth(tent / Math.max(1e-8, inset * 3));
-      apron = Math.max(apron, FOOTHILL_SADDLE_ELEVATION * eased);
+    if (flatDistance < 1e-8) return 0;
+    const turf = rolling * grade;
+    let turfShare = 1;
+    let sum = 0;
+    let totalWeight = 0;
+    for (const { ax, az, dx, dz, start, end } of foothills) {
+      const px = x - ax;
+      const pz = z - az;
+      const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
+      const distance = Math.hypot(px - dx * t, pz - dz * t);
+      if (distance >= APPROACH_WIDTH) continue;
+      // Match the mountain's two straight rim segments at the join, then
+      // round their peak into a broad shoulder as the apron runs downhill.
+      const along = 2 * t - 1;
+      const offset = Math.abs(along);
+      const round = Math.min(0.55, 2.5 * distance);
+      const roundedOffset =
+        offset < round ? (round + (offset * offset) / round) / 2 : offset;
+      const rim =
+        FOOTHILL_RIM_ELEVATION +
+        ((end - start) / 2) * along -
+        (FOOTHILL_RIM_ELEVATION - (start + end) / 2) * roundedOffset;
+      if (distance < 1e-8) return rim;
+      const proximity =
+        1 - smooth((distance - APRON_WIDTH) / (APPROACH_WIDTH - APRON_WIDTH));
+      // Give the near apron a continuous climb, while tapering to grade
+      // where this slope also meets flat land or a shore.
+      const shore = smooth(flatDistance / Math.min(0.24, 0.7 * distance));
+      const weight = proximity / (distance * distance);
+      turfShare *= 1 - proximity * shore;
+      sum += Math.max(0, rim - APRON_SLOPE * distance) * weight;
+      totalWeight += weight;
     }
-    return rolling * smooth(grade < 1e-8 ? 0 : grade) + apron;
+    return totalWeight
+      ? turf * turfShare + (sum / totalWeight) * (1 - turfShare)
+      : turf;
   };
 }
 

@@ -1,4 +1,4 @@
-import { FOOTHILL_SADDLE_ELEVATION } from "./HillModels";
+import { foothillCorner, FOOTHILL_RIM_ELEVATION } from "./HillModels";
 import type { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import { GROUND_RADIUS } from "./Projection";
@@ -39,13 +39,17 @@ function perimeter(adjacentEdges: number, foothillEdges: number) {
     const next = CORNERS[(edge + 1) % CORNERS.length];
     const mask = 1 << edge;
     return [
-      corner,
+      [
+        corner[0],
+        foothillCorner(edge, adjacentEdges | foothillEdges, foothillEdges),
+        corner[2],
+      ],
       [
         (corner[0] + next[0]) / 2,
         adjacentEdges & mask
           ? SADDLE_ELEVATION
           : foothillEdges & mask
-            ? FOOTHILL_SADDLE_ELEVATION
+            ? FOOTHILL_RIM_ELEVATION
             : 0,
         (corner[2] + next[2]) / 2,
       ],

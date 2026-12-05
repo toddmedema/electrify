@@ -352,6 +352,57 @@ it("connects the hill slopes across every neighbor edge and descends to open lan
   }
 });
 
+it("keeps rolling relief through the interior of an uninterrupted hill range", () => {
+  const terrainAt = new Map<string, TerrainType>();
+  for (let q = -3; q <= 3; q++) {
+    for (let r = -3; r <= 3; r++) terrainAt.set(`${q},${r}`, "hills");
+  }
+  const hill = getTerrainModel("hills", {
+    hillSite: { q: 0, r: 0, terrainAt },
+  });
+  const [north, swale, south] = [-0.3, -0.15, 0].map((z) =>
+    surfaceHeight(hill, -0.19, z),
+  );
+  const [footslope, crest, backslope] = [0, 0.15, 0.3].map((z) =>
+    surfaceHeight(hill, 0.19, z),
+  );
+  expect(Math.min(north, south) - swale).toBeGreaterThan(0.01);
+  expect(crest - Math.max(footslope, backslope)).toBeGreaterThan(0.01);
+});
+
+it("climbs continuously from the foothill into the mountain slope", () => {
+  const terrainAt = new Map<string, TerrainType>([
+    ["0,0", "hills"],
+    ["0,1", "hills"],
+    ["1,-1", "hills"],
+    ["1,0", "mountain"],
+  ]);
+  const hill = getTerrainModel("hills", {
+    hillSite: { q: 0, r: 0, terrainAt },
+  });
+  const mountain = getTerrainModel("mountain", { foothillEdges: 0b111000 });
+  const cornerZ = GROUND_RADIUS / 2;
+  const corner = surfaceHeight(hill, 0.5, cornerZ);
+  const nextHill = getTerrainModel("hills", {
+    hillSite: { q: 0, r: 1, terrainAt },
+  });
+  expect(corner).toBeGreaterThan(0.1);
+  expect(corner).toBeCloseTo(surfaceHeight(mountain, -0.5, cornerZ), 6);
+  expect(corner).toBeCloseTo(surfaceHeight(nextHill, 0, -GROUND_RADIUS), 6);
+  for (const z of [-0.12, 0, 0.12]) {
+    const rim = surfaceHeight(hill, 0.5, z);
+    expect(rim).toBeCloseTo(surfaceHeight(mountain, -0.5, z), 6);
+    const heights = [
+      ...[0.24, 0.32, 0.4, 0.5].map((x) => surfaceHeight(hill, x, z)),
+      surfaceHeight(mountain, -0.42, z),
+    ];
+    expect(heights.at(-1)! - heights[0]).toBeGreaterThan(0.04);
+    for (let i = 1; i < heights.length; i++) {
+      expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
+    }
+  }
+});
+
 it("samples different stretches of the ridge and levels only the occupied site", () => {
   const terrainAt = new Map<string, TerrainType>([
     ["0,0", "hills"],
