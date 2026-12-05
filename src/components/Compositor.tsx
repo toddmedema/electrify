@@ -72,6 +72,7 @@ import {
 import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
 import { store } from "../Store";
+import { openEvidence } from "../helpers/Evidence";
 import LazyViewBoundary, { lazyView } from "./base/LazyViewBoundary";
 import { loadSavedGames } from "./views/SavedGamesLoader";
 import SavedGamesShell from "./views/SavedGamesShell";
@@ -780,7 +781,11 @@ export default class Compositor extends React.Component<Props, {}> {
               }
               onInspectResult={
                 resultReview && resultReview.name !== this.props.card.name
-                  ? () => store.dispatch(navigate(resultReview))
+                  ? () => {
+                      const target = resultReview.storyTarget;
+                      if (target) store.dispatch(openEvidence(target));
+                      else store.dispatch(navigate(resultReview));
+                    }
                   : undefined
               }
             />

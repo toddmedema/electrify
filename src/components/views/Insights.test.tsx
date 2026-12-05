@@ -21,6 +21,7 @@ import {
   getDateFromMinute,
 } from "../../helpers/DateTime";
 import { CUSTOM_SCENARIO_ID, getScenario } from "../../data/Scenarios";
+import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import * as GameModule from "../../reducers/Game";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
 import { cancelPolicy, schedulePolicy } from "../../reducers/GameActions";
@@ -46,6 +47,7 @@ import Insights, {
 import { MANUAL_ENTRIES, MANUAL_ENTRY } from "../base/ManualEntries";
 import { manualEntryByTitle } from "../base/ManualHelpPopover";
 import { UpcomingStoryEventType } from "./StoryEventSelectors";
+import InsightsFinances from "./InsightsFinances";
 
 jest.mock("../base/GameCard", () => ({
   __esModule: true,
@@ -471,12 +473,14 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   );
   expect(screen.getByLabelText("Finance details evidence")).toBeInTheDocument();
   const table = within(screen.getByRole("table"));
-  expect(table.getByRole("cell", { name: "Revenue" })).toBeVisible();
-  expect(table.queryByRole("cell", { name: "Demand" })).toBeNull();
-  expect(table.queryByRole("cell", { name: "Customers" })).toBeNull();
-  expect(props.onEvidenceReady).toHaveBeenCalledWith(
-    request,
-    screen.getByLabelText("Finance details evidence"),
+  expect(table.getByRole("rowheader", { name: "Revenue" })).toBeVisible();
+  expect(table.queryByRole("rowheader", { name: "Demand" })).toBeNull();
+  expect(table.queryByRole("rowheader", { name: "Customers" })).toBeNull();
+  await waitFor(() =>
+    expect(props.onEvidenceReady).toHaveBeenCalledWith(
+      request,
+      screen.getByLabelText("Finance details evidence"),
+    ),
   );
   expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toEqual(
     configured,
@@ -500,6 +504,47 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toContain(
     "financeDetails",
   );
+});
+
+it("delivers finance evidence on its first layout frame through intervening renders", () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  const schedule = jest
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => {
+      frames.set(++nextFrame, callback);
+      return nextFrame;
+    });
+  const cancel = jest
+    .spyOn(window, "cancelAnimationFrame")
+    .mockImplementation((frame) => void frames.delete(frame));
+  try {
+    const props = {
+      game: createGame({ scenarioId: 101 }),
+      facilityDragActive: false,
+      evidenceRequest: { id: 1, runId: 0, target: "finances" as const },
+      onEvidenceReady: jest.fn(),
+    };
+    const { rerender } = render(
+      <Insights {...props} selectedFacilityId={null} />,
+    );
+    const firstFrame = [...frames];
+    rerender(<Insights {...props} selectedFacilityId={1} />);
+    rerender(<Insights {...props} selectedFacilityId={2} />);
+    act(() => {
+      for (const [frame, callback] of firstFrame) {
+        if (frames.delete(frame)) callback(0);
+      }
+    });
+    expect(props.onEvidenceReady).toHaveBeenCalledTimes(1);
+    expect(props.onEvidenceReady).toHaveBeenCalledWith(
+      props.evidenceRequest,
+      screen.getByLabelText("Finance details evidence"),
+    );
+  } finally {
+    schedule.mockRestore();
+    cancel.mockRestore();
+  }
 });
 
 it("targets event evidence inside the expanded chart, then returns to the page rail", async () => {
@@ -988,25 +1033,46 @@ describe("Insights layers", () => {
     );
   });
 
-  it("shows expanded finance rows and both rate graphs", () => {
+  it("keeps monthly expenses and run totals available alongside both rate graphs", async () => {
     localStorage.setItem(
       "insightsLayers",
       JSON.stringify(["financeDetails", "inflationInterest"]),
     );
     const game = overviewGame;
     renderInsights(100, game);
+    const comparison = screen.getByRole("table", {
+      name: "Monthly profit comparison",
+    });
+    expect(
+      within(comparison).queryByRole("row", { name: /^Fuel/ }),
+    ).not.toBeInTheDocument();
+    const expenses = within(comparison).getByRole("button", {
+      name: "Expenses",
+    });
+    await user.click(expenses);
+    expect(expenses).toHaveAttribute("aria-expanded", "true");
     for (const label of [
       "Fuel",
       "Operations & maintenance",
+      "Power purchases",
       "Loan interest",
       "Carbon fees",
-      "Profit per kWh",
-      "Net worth",
-      "Current interest rate",
-    ]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
-    const interestRow = screen.getByRole("row", {
+      "Customer programs",
+    ])
+      expect(
+        within(comparison).getByRole("rowheader", { name: label }),
+      ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Run totals" }));
+    const totals = screen.getByRole("table", {
+      name: "Recorded and forecast run totals",
+    });
+    expect(
+      within(totals).getByRole("rowheader", { name: "Profit per kWh" }),
+    ).toBeVisible();
+    expect(
+      within(totals).getByRole("rowheader", { name: "Net worth" }),
+    ).toBeVisible();
+    const interestRow = within(totals).getByRole("row", {
       name: /Current interest rate/,
     });
     expect(interestRow).toHaveTextContent(
@@ -1018,6 +1084,83 @@ describe("Insights layers", () => {
     expect(
       screen.getByTestId("chartInsightsInflationInterestPlotinterestRate"),
     ).toHaveAttribute("data-visible-title", "Interest rate");
+  });
+
+  it("can inspect the same recorded and projected amounts from the ledger and trend", async () => {
+    const closed = {
+      ...EMPTY_HISTORY,
+      year: 2019,
+      month: 1,
+      revenue: 50e6,
+      expensesOM: 15e6,
+      expensesImports: 3e6,
+    };
+    const forecast = {
+      ...closed,
+      month: 2,
+      revenue: 56e6,
+      expensesImports: 4e6,
+    };
+    const game = {
+      ...tutorialGame,
+      date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
+      monthlyHistory: [closed],
+    };
+    renderUI(
+      <InsightsFinances
+        game={game}
+        projected={[forecast]}
+        selectedFacilityId={null}
+      />,
+    );
+    const comparison = screen.getByRole("table", {
+      name: "Monthly profit comparison",
+    });
+    const amounts = within(comparison).getByRole("row", {
+      name: /^Net profit/,
+    });
+    expect(
+      within(amounts)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([formatMoneyConcise(32e6), formatForecastMoney(37e6)]);
+
+    await user.click(screen.getByRole("button", { name: "Trend" }));
+    const month = screen.getByRole("combobox", { name: "Inspect month" });
+    await user.selectOptions(
+      month,
+      within(month).getByRole("option", { name: "Jan 2019" }),
+    );
+    const details = screen.getByRole("table", {
+      name: "Monthly finance details",
+    });
+    expect(
+      within(details).getByRole("columnheader", { name: /^Closed month/ }),
+    ).toHaveTextContent("Jan 2019");
+    expect(
+      within(
+        within(details).getByRole("row", { name: /^Net profit/ }),
+      ).getByRole("cell"),
+    ).toHaveTextContent(formatMoneyConcise(32e6));
+    await user.click(within(details).getByRole("button", { name: "Expenses" }));
+    expect(
+      within(
+        within(details).getByRole("row", { name: /^Power purchases/ }),
+      ).getByRole("cell"),
+    ).toHaveTextContent(formatMoneyConcise(3e6));
+
+    await user.selectOptions(
+      month,
+      within(month).getByRole("option", { name: "Feb 2019 forecast" }),
+    );
+    expect(
+      within(details).getByRole("columnheader", { name: /^Forecast/ }),
+    ).toHaveTextContent("Feb 2019");
+    expect(
+      within(
+        within(details).getByRole("row", { name: /^Net profit/ }),
+      ).getByRole("cell"),
+    ).toHaveTextContent(formatForecastMoney(37e6));
   });
 
   it("starts new players on reliability, cash and climate impact without editing controls", async () => {
@@ -1104,16 +1247,12 @@ describe("Insights layers", () => {
       const table = screen.getByRole("table", {
         name: "Monthly profit comparison",
       });
-      const current = within(table).getByRole("row", {
-        name: /^Feb forecast/,
-      });
-      const past = within(table).getByRole("row", { name: /^Jan closed/ });
+      const net = within(table).getByRole("row", { name: /^Net profit/ });
       expect(
-        within(current)
-          .getAllByRole("cell")
-          .map((cell) => cell.textContent),
-      ).toEqual(["—", "—", "—"]);
-      expect(within(past).getAllByRole("cell")[0]).not.toHaveTextContent("—");
+        within(table).getByRole("columnheader", { name: /^Current forecast/ }),
+      ).toHaveTextContent("Feb 2019");
+      expect(within(net).getAllByRole("cell")[0]).not.toHaveTextContent("—");
+      expect(within(net).getAllByRole("cell")[1]).toHaveTextContent("—");
 
       projection.mockReturnValue({
         ...tutorialProjection,
@@ -1123,9 +1262,7 @@ describe("Insights layers", () => {
       });
       ready.mockReturnValue(true);
       act(() => publish?.());
-      expect(within(current).getAllByRole("cell")[0]).not.toHaveTextContent(
-        "—",
-      );
+      expect(within(net).getAllByRole("cell")[1]).not.toHaveTextContent("—");
     } finally {
       projection.mockRestore();
       ready.mockRestore();
@@ -1150,10 +1287,14 @@ describe("Insights layers", () => {
     const table = within(
       screen.getByRole("table", { name: "Monthly profit comparison" }),
     );
-    expect(table.getByRole("row", { name: /^Jan closed/ })).toBeVisible();
+    expect(
+      table.getByRole("columnheader", { name: /^Closed month/ }),
+    ).toHaveTextContent("Jan 2019");
 
     view.rerender(<Insights {...props} />);
-    expect(table.getByRole("row", { name: /^Feb closed/ })).toBeVisible();
+    expect(
+      table.getByRole("columnheader", { name: /^Last closed/ }),
+    ).toHaveTextContent("Feb 2019");
   });
 
   it("checks required tutorial layers when the selected preset omits them", async () => {
@@ -1570,6 +1711,44 @@ describe("Insights layers", () => {
     },
   );
 
+  it("keeps the wider shortage warning alongside the August forecast", () => {
+    const month = MINUTES_PER_MONTH;
+    const forecast = [
+      { minute: 6 * month, demandW: 40e6, supplyW: 30e6 },
+      { minute: 7 * month, demandW: 40e6, supplyW: 45e6 },
+      { minute: 8 * month, demandW: 40e6, supplyW: 45e6 },
+    ].map((tick) => ({ ...overviewProjection.forecast[0], ...tick }));
+    cacheProjection(overviewGame, {
+      ...overviewProjection,
+      forecast,
+      timeline: forecast,
+      supplyDemandTimeline: forecast,
+    });
+    render(
+      <Insights
+        game={overviewGame}
+        selectedFacilityId={null}
+        facilityDragActive={false}
+        savedViewport={{ month: 0, viewport: [6 * month, 8 * month] }}
+        upcomingEvents={[
+          {
+            key: FORECASTING_HEAT_WAVE_KEY,
+            startsMinute: 7 * month,
+            endsMinute: 8 * month,
+            label: "Expected August",
+            message: "Air conditioning will raise electricity demand.",
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("note", { name: /^Forecast shortfalls/ }),
+    ).toHaveTextContent("~10MW peak");
+    expect(
+      screen.getByRole("note", { name: "August heat wave forecast" }),
+    ).toHaveTextContent("Enough supply for the heat wave");
+  });
+
   it("keys the unmet demand legend to the shortfall markers on the plot, not the hourly total", () => {
     // The hourly forecast total for the viewport can be empty while a marker reaches into it, as
     // when the tick behind the marker lies just outside the viewport.
@@ -1835,8 +2014,8 @@ describe("Insights layers", () => {
 
   it("keeps tutorial targets visible without duplicating stored layers", () => {
     expect(withRequiredLayers(["profit"], 4)).toEqual([
-      "profit",
       "financeDetails",
+      "profit",
     ]);
     expect(withRequiredLayers(["profit", "financeDetails"], 4)).toEqual([
       "profit",
@@ -2299,7 +2478,7 @@ it("does not relabel cached simulated samples as recorded history as time advanc
   );
 });
 
-it("binds finance table and chart metadata to the game's local currency", () => {
+it("binds finance table and chart metadata to the game's local currency", async () => {
   localStorage.setItem(
     "insightsLayers",
     JSON.stringify(["cash", "financeDetails"]),
@@ -2317,7 +2496,11 @@ it("binds finance table and chart metadata to the game's local currency", () => 
     "data-projected-value",
     formatForecastMoney(123456, currency),
   );
-  const cash = screen.getByRole("row", { name: /^Cash / });
+  await user.click(screen.getByRole("button", { name: "Run totals" }));
+  const totals = screen.getByRole("table", {
+    name: "Recorded and forecast run totals",
+  });
+  const cash = within(totals).getByRole("row", { name: /^Cash / });
   expect(cash).toHaveTextContent("€");
   expect(cash).not.toHaveTextContent("$");
 });

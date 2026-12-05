@@ -57,6 +57,16 @@ it("retimes visible weather through pause and fast play while respecting reduced
       <WeatherAtmosphere
         dark
         weather={weather}
+        motion={{ allowed: true, rate: rates.FAST }}
+        tutorialFocus
+      />,
+    );
+    expect(animation.play).toHaveBeenCalledTimes(1);
+    expect(animation.playbackRate).toBeCloseTo(rates.FAST * 0.6);
+    rerender(
+      <WeatherAtmosphere
+        dark
+        weather={weather}
         motion={{ allowed: false, rate: rates.FAST }}
       />,
     );
@@ -66,4 +76,50 @@ it("retimes visible weather through pause and fast play while respecting reduced
       Object.defineProperty(Element.prototype, "getAnimations", getAnimations);
     else Reflect.deleteProperty(Element.prototype, "getAnimations");
   }
+});
+
+it("fades a shower through light rain to zero on the original world layer", () => {
+  const weather = {
+    rain: 0.8,
+    cloud: 0,
+    snowfall: 0,
+    wind: 0,
+    waterLevel: 0.5,
+    snowpack: 0,
+  };
+  const motion = { allowed: false, rate: 1 };
+  const { container, rerender } = render(
+    <WeatherAtmosphere dark weather={weather} motion={motion} />,
+  );
+  // The weather layer is decorative and deliberately absent from the accessibility tree.
+  // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+  const rain = () => container.querySelector<HTMLElement>(".mapWeatherRain")!;
+  const initialLayer = rain();
+  const regular = Number(rain().style.opacity);
+  expect(regular).toBeGreaterThan(0.3);
+
+  rerender(
+    <WeatherAtmosphere dark weather={weather} motion={motion} tutorialFocus />,
+  );
+  expect(Number(rain().style.opacity)).toBeLessThan(regular / 2);
+  rerender(
+    <WeatherAtmosphere
+      dark
+      weather={{ ...weather, rain: 0.02 }}
+      motion={motion}
+    />,
+  );
+  expect(rain()).toBe(initialLayer);
+  expect(Number(rain().style.opacity)).toBeGreaterThan(0);
+  expect(Number(rain().style.opacity)).toBeLessThan(0.01);
+  rerender(
+    <WeatherAtmosphere
+      dark
+      weather={{ ...weather, rain: 0 }}
+      motion={motion}
+    />,
+  );
+  expect(rain()).toBe(initialLayer);
+  expect(rain()).toHaveStyle({ opacity: 0 });
+  expect(rain()).toHaveAttribute("data-weather-visible", "false");
 });

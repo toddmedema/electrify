@@ -1,4 +1,4 @@
-import { tintTerrainMesh } from "./TerrainWeatherMaterials";
+import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import type { TerrainType } from "../../../Types";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
@@ -1227,7 +1227,7 @@ function scorchedRelief(model: MapModel): MapModel {
     key: `${model.key}:scorched`,
     parts: model.parts.map((part) => ({
       ...part,
-      mesh: tintTerrainMesh(part.mesh, "ash"),
+      mesh: scorchTerrainMesh(part.mesh),
     })),
   };
   scarredModels.set(model, scarred);
@@ -1247,8 +1247,7 @@ export function getTerrainModel(
       return floor.build();
     });
   const requested = options?.footprint ?? 0;
-  const scorched =
-    options?.weather === "burning" || options?.weather === "scorched";
+  const scorched = options?.weather === "scorched";
   const variant = (options?.variant ?? 0) & 3;
   const bucket =
     requested > 0.8 ? 3 : requested > 0.65 ? 2 : requested > 0.55 ? 1 : 0;

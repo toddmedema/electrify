@@ -419,7 +419,7 @@ function storyRules(context: StoryContextType): CompiledScenarioRules[] {
   // A custom game's rules always arrive with it; only an official scenario is looked up here.
   if (context.scenarioId === 999) return [];
   const source = getScenario(context.scenarioId);
-  if (!source || source.tutorialSteps) return [];
+  if (!source) return [];
   const rules = officialScenarioRules(source, context, {
     startingYear:
       context.date.year - Math.floor(context.date.monthsElapsed / 12),

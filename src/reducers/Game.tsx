@@ -343,6 +343,10 @@ import {
 } from "../helpers/Transmission";
 import { DEMAND_TYPES, demandByTypeAt } from "../data/DemandProfiles";
 import { combineStoryEffects, resolveStoryAtDate } from "../data/WorldEvents";
+import {
+  FORECASTING_HEAT_WAVE_KEY,
+  FORECASTING_HEAT_WAVE_MONTH,
+} from "../data/OfficialScenarioRules";
 import { getRawSolarIrradianceWM2, getWeather } from "../data/Weather";
 import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
@@ -2635,11 +2639,24 @@ export const gameSlice = createSlice({
       return restored;
     });
     builder.addCase(loaded, (state) => {
+      // Saves made during August before the tutorial had a scheduled heat wave missed its
+      // month-boundary activation. Announce it on load and change only the remaining frames.
+      const restoreHeatWave =
+        state.scenarioId === FORECASTING_TUTORIAL_ID &&
+        !state.storyEffectsDisabled &&
+        state.date.monthsElapsed === FORECASTING_HEAT_WAVE_MONTH - 1 &&
+        !state.worldEvents.checkedKeys.includes(FORECASTING_HEAT_WAVE_KEY) &&
+        !state.reportedEventKeys.includes(FORECASTING_HEAT_WAVE_KEY) &&
+        !state.worldEvents.occurrences.some(
+          ({ key }) => key === FORECASTING_HEAT_WAVE_KEY,
+        );
+      if (restoreHeatWave) updateWorldEvents(state);
+      const refreshFuture = state.rulesChanged || restoreHeatWave;
       // A continued run's stored future belongs to another simulation. Once the data tables have
       // loaded, recompute every future stage under this runtime while retaining the frame already
       // played and all history. Repeating this on later loads also handles subsequent rule changes
       // after the original shareable identity has been removed.
-      if (state.rulesChanged) {
+      if (refreshFuture) {
         state.timeline = reforecastWeatherAndPrices(state, false, true);
         state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
         state.timeline = reforecastSupply(
@@ -2664,7 +2681,7 @@ export const gameSlice = createSlice({
           !hasPreparedGeneratorCommitment(currentTick, facility.id)
         );
       });
-      if (!state.rulesChanged && needsCommitmentForecast) {
+      if (!refreshFuture && needsCommitmentForecast) {
         const forecast = reforecastSupply(state, true);
         state.timeline = original(state.timeline)!.map((tick, i) => {
           const recorded = { ...tick };
