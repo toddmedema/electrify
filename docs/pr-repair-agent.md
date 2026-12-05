@@ -11,20 +11,38 @@ existing GitHub CLI and push access for repository operations.
 ## Proposed rollout settings
 
 The workflow uses the durable session when the three new repository variables are unset. It
-fails clearly if only some are set. Apply these settings after review and after the old session is
-idle.
+fails clearly if only some are set. With scoped mode configured, normal wakes are paused until
+`PR_REPAIR_SCOPED_READY` is set to `true`. A disposable `ping` still works while paused.
 
 | Service | Proposed setting                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | OpenAI  | Reuse the existing saved repair agent in the project that owns `OPENAI_API_KEY`. The workflow overrides instructions, tools, verbosity and delegation per session.                                                                                                                                                                                                                                   |
 | OpenAI  | Reuse or create an OpenAI-hosted **environment template** that bootstraps `/workspace/electrify` from `master`, keeps the existing GitHub access and prepares Node 26, `gh`, Git LFS, assets and `npm ci`. The session instructions provide the authenticated dry-run and delivery command. A retry supplies its bundle among the create-session files, so required bootstrap files belong in setup. |
-| OpenAI  | Reuse the vaults for the existing sandbox GitHub credential and the saved GitHub MCP credential. The new sessions attach these vaults explicitly.                                                                                                                                                                                                                                                    |
-| GitHub  | Set `PR_REPAIR_AGENT_ID` to the saved agent ID, `PR_REPAIR_ENVIRONMENT_TEMPLATE_ID` to the environment template ID, and `PR_REPAIR_VAULT_IDS` to the comma-separated OpenAI vault IDs. Keep the existing `OPENAI_API_KEY` secret and `AGENT_SESSION_ID` rollback target.                                                                                                                             |
+| OpenAI  | Keep the existing `GITHUB_TOKEN` environment credential for `gh` and the saved MCP credential. Add a separate environment credential named `GITHUB_GIT_AUTHORIZATION` to a vault attached to repair sessions.                                                                                                                                                                                        |
+| GitHub  | Set `PR_REPAIR_AGENT_ID` to the saved agent ID, `PR_REPAIR_ENVIRONMENT_TEMPLATE_ID` to the template ID, and `PR_REPAIR_VAULT_IDS` to the comma-separated vault IDs. Keep `OPENAI_API_KEY` and the `AGENT_SESSION_ID` rollback target. Set `PR_REPAIR_SCOPED_READY=true` only after completing the migration below.                                                                                   |
 
-No additional GitHub Actions token permissions are needed. Confirm the existing OpenAI key can get
-the saved agent and list and create sessions in its project. The new path relies on the saved
-session metadata and the existing workflow serialization for dispatch state. It uses no Actions
-cache writes.
+The environment template needs Git LFS 3.2 or newer for the bundle helper's JSON pointer scan.
+
+### Migrate an existing setup
+
+1. Pause the old wake workflow and wait for both the durable agent's work and any existing
+   PR-scoped repair sessions to finish. Inspect the OpenAI project directly; a metadata-filtered
+   session list alone can lag. The dispatcher can only guarantee exclusive creation for sessions
+   created through its new reservation.
+2. In a trusted admin context outside the sandbox, provision `GITHUB_GIT_AUTHORIZATION` with the
+   complete header **value**: `Basic ` followed by the base64 of `x-access-token:<token>` (no
+   newline). Keep the credential secret: do not print it or put it in workflow variables. Restrict
+   that credential's vault `allowed_hosts` to `github.com`, allow `github.com` in the template's
+   network access, and attach the vault in `PR_REPAIR_VAULT_IDS`. Keep the separate raw token for
+   `gh` on `api.github.com`. Rotate both vault entries together when that token changes.
+   [OpenAI's vault documentation](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults)
+   explains why the sandbox must send placeholders unchanged.
+3. Let the default-branch wake job use its built-in GitHub token to create and advance
+   `agent-repair-state/pr-*` refs. If repo rules restrict the reserved namespace, review access
+   before rollout; don't bypass protections on actual PR or default branches. No new Actions
+   secret is required. Confirm the existing OpenAI key can read the agent, read/list sessions and
+   create sessions in its project. Set `PR_REPAIR_SCOPED_READY=true` and re-enable the workflow
+   only after the drained sessions, vault and repository prerequisites are confirmed.
 
 First run **Wake repair agent** from `master` with `ping` enabled. The workflow logs the new session
 ID. It should return `pong` in a new session with no tools or sandbox. On the first live
@@ -36,12 +54,27 @@ the OpenAI session. The session's aggregate already includes its workers.
 
 - Session metadata keys scope the record to the repository and PR. The repair identity uses the
   full head SHA, sorted failed check names and review IDs, and the base SHA for a conflict. The
-  create request has a stable idempotency key per attempt. The dispatcher skips an active PR even
-  if a newer snapshot arrives.
+  dispatcher reserves a unique attempt in `refs/heads/agent-repair-state/pr-<PR>` before creating a
+  session. Ref creation or a non-forced advance is atomic. The dispatcher records the session ID
+  and checks it directly on the next wake even if the filtered list hasn't caught up. A new
+  snapshot or `force` cannot bypass an active session.
+- If the runner stops between reservation and receipt, the next wake can record the session when
+  it appears with the reserved dispatch ID. While no matching session is visible, nothing starts
+  for that PR (including with `force`). There is no timer that clears an ambiguous reservation.
+  If this persists, pause scoped wakes and inspect the state ref's tip commit and the OpenAI
+  project/run audit. If a matching session exists, leave the ref in place and let it reconcile.
+  Only if an operator can verify no session was created and no runner can still POST may they
+  advance the ref with a child commit using the same tree and message format, retaining the
+  `sessions` entries and setting only `pending` to `null`. Never force-update or delete a ref for
+  an open PR.
 - Each session's final JSON stores its outcome, candidate commit when available, and a short
   verification or blocker statement. The next session reads this checkpoint through the API and
   receives only these fields. Sessions record up to two attempts per head and five per PR.
-- After validation with a failed push, the agent publishes a Git bundle artifact. On the next
+- After validation with a failed push, the agent publishes a Git bundle artifact only if all LFS
+  objects used by the candidate's new commits already appear in the input head or base. Git
+  bundles don't include LFS payloads. A candidate introducing new LFS objects is reported as
+  `blocked`, with its SHA, and requires manual recovery from the original sandbox. The retry
+  also checks this before delivery, including for bundles from older sessions. On the next
   eligible wake for the same snapshot and base, the dispatcher attaches that bundle to a new
   sandbox outside model input. The agent verifies the bundle and attempts to deliver the existing
   candidate. It reports when a bundle is missing or over 1 MiB so a maintainer can recover it
@@ -52,5 +85,6 @@ the OpenAI session. The session's aggregate already includes its workers.
   published repair artifacts survive sandbox expiry. The prior durable session's ledger is not
   imported, so avoid activating while it is still repairing a PR.
 
-To roll back, remove all three PR-scoped Actions variables after the new sessions finish. The workflow
-then uses `AGENT_SESSION_ID` again.
+To pause scoped dispatch, unset `PR_REPAIR_SCOPED_READY`. To roll back to the durable agent, first
+confirm no scoped worker can still operate, then remove all three scoped ID variables as well.
+Keep the state refs for open PRs so a later rollout retains receipts.

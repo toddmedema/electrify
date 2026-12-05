@@ -802,8 +802,8 @@ for (const theme of ["dark"] as const) {
     await openFleet(page);
     const chart = pane.locator("#chartSupplyDemand");
     const over = chart.locator(".u-over");
+    await chart.scrollIntoViewIfNeeded();
     await expect(over).toBeVisible();
-    await over.scrollIntoViewIfNeeded();
     const box = (await over.boundingBox())!;
     const highlight = chart.locator(".chartShortfallHighlight");
     for (const height of [0.05, 0.95]) {

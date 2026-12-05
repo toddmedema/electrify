@@ -34,13 +34,6 @@ export function getSiteInventory(
   return total === undefined ? undefined : { total, remaining };
 }
 
-export function siteCountLabel(sites: SiteInventory): string {
-  if (sites.remaining === 1 && sites.total > 1) {
-    return "Last site left";
-  }
-  return `${sites.remaining} of ${sites.total} ${sites.total === 1 ? "site" : "sites"} left`;
-}
-
 // Site counts are game limits built from coarse national and survey data.
 const SITE_NOUNS: Record<string, string> = {
   Hydro: "hydro",

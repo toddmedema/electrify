@@ -53,7 +53,6 @@ import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   getBuildAvailability,
   getSiteInventory,
-  siteCountLabel,
 } from "../base/BuildAvailability";
 import BuildPurchaseReviewDialog, {
   finishBuildReview,
@@ -313,15 +312,8 @@ export function StorageBuildItem(
                 ]
                   .filter(Boolean)
                   .join(" · ")
-            : [
-                `${props.territoryAvailability.remaining} open-land sites left`,
-                siteMaxPowerLabel && `${siteMaxPowerLabel} per project`,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-          : buildable && sites
-            ? siteCountLabel(sites)
-            : undefined
+            : siteMaxPowerLabel && `${siteMaxPowerLabel} per project`
+          : undefined
       }
       summary={
         !props.preview && (
@@ -365,13 +357,6 @@ export function StorageBuildItem(
             value={`${formatNumber(storage.hourlyLoss * 100)}%`}
             entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
           />
-          {sites && (
-            <BuildDetailRow
-              label="Sites left"
-              value={`${sites.remaining} of ${sites.total}`}
-              entry={MANUAL_ENTRY.PROJECT_SITES}
-            />
-          )}
           <BuildDetailRow
             label="Construction emissions"
             value={`${formatLargeMassValueConcise(

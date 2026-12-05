@@ -1,3 +1,4 @@
+import { regionalTileCoordinates } from "../../helpers/RegionalMap";
 import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
 import * as React from "react";
 import { useStore } from "react-redux";
@@ -195,7 +196,7 @@ export default function ProjectBuild({
   const output = !facility
     ? undefined
     : isStorage(facility)
-      ? `Discharge ${formatWatts(facility.peakW)} · Stores ${formatWattHours(facility.peakWh)} · ${Math.round(facility.peakWh / facility.peakW)} h at full power — requires charging`
+      ? `Discharge ${formatWatts(facility.peakW)} · Stores ${formatWattHours(facility.peakWh)} · ${Math.round(facility.peakWh / facility.peakW)} h at full power`
       : shape?.kind === "on-demand"
         ? `Up to ${formatWatts(facility.peakW)} · on demand`
         : shape
@@ -285,7 +286,7 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll">
-            {ready && (
+            {ready && !regionalTileCoordinates(ready.tile.id) && (
               <p className="projectLocation">
                 {territoryTileLabel(ready.tile)}
                 {network && territoryMapLabel(ready.tile.territoryId)

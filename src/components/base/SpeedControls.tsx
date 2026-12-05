@@ -258,7 +258,7 @@ function speedOptions(
                 className={multiplayer ? "multiplayerSpeedLabel" : "speedLabel"}
               >
                 {option === "PAUSED" ? (
-                  <AppIcon glyph={PauseIcon} weight="fill" fontSize="small" />
+                  <AppIcon glyph={PauseIcon} weight="light" fontSize="small" />
                 ) : (
                   <SpeedChevrons speed={option} />
                 )}

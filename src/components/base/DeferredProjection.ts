@@ -104,7 +104,10 @@ function deferProjection(scope: ProjectionScope) {
               try {
                 const projection = decode(performance.now() + DECODE_BUDGET_MS);
                 if (!projection) {
-                  request.cancel = afterPaint(step);
+                  // The first slice waits for paint. Continue in small tasks
+                  // so slow map frames don't hold up the forecast between slices.
+                  const timer = setTimeout(step, 0);
+                  request.cancel = () => clearTimeout(timer);
                   return;
                 }
                 decoding = false;

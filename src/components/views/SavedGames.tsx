@@ -17,8 +17,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { TransitionGroup } from "react-transition-group";
-import AppIcon from "../base/AppIcon";
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsThreeVertical";
+import { OverflowMenuGlyph } from "../base/Glyphs";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
 import { snackbarOpen } from "../../reducers/UI";
@@ -501,10 +500,7 @@ export default function SavedGames(): React.JSX.Element {
                             setMenu({ anchor: event.currentTarget, save })
                           }
                         >
-                          <AppIcon
-                            glyph={DotsThreeVerticalIcon}
-                            weight="fill"
-                          />
+                          <OverflowMenuGlyph />
                         </IconButton>
                         <Button
                           variant="contained"
