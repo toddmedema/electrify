@@ -57,6 +57,7 @@ env:
   PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: ${{ vars.PR_REPAIR_ENVIRONMENT_TEMPLATE_ID }}
   PR_REPAIR_VAULT_IDS: ${{ vars.PR_REPAIR_VAULT_IDS }}
   PR_REPAIR_SCOPED_READY: ${{ vars.PR_REPAIR_SCOPED_READY }}
+  PR_REPAIR_OPENED_AFTER: ${{ vars.PR_REPAIR_OPENED_AFTER }}
   INCLUDE_DRAFTS: "false"
   BOT_LOGIN: '^coderabbitai(\[bot\])?$' # author of the review threads to count
   BOT_CHECK: "^CodeRabbit" # its check run; never counts as "CI still running"
@@ -89,11 +90,24 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
-          current=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
-            -f head="${GITHUB_REPOSITORY%/*}:$HEAD_BRANCH" --jq '.[].head.sha')
+          if [[ "$PR_REPAIR_SCOPED_READY" != true ]]; then
+            echo "Repair is paused. Not rerun." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! jq -en --arg cutoff "$PR_REPAIR_OPENED_AFTER" \
+            'try (($cutoff | fromdateiso8601 | todateiso8601) == $cutoff) catch false' >/dev/null; then
+            echo "::error::Set PR_REPAIR_OPENED_AFTER to a UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)."
+            exit 1
+          fi
+          current=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f head="${GITHUB_REPOSITORY%/*}:$HEAD_BRANCH" \
+            | jq -rs --arg cutoff "$PR_REPAIR_OPENED_AFTER" '
+                add[] | select(.created_at as $opened
+                  | try (($opened | fromdateiso8601 | todateiso8601) == $opened and $opened > $cutoff) catch false)
+                | .head.sha')
           # Rerunning a superseded run would cancel the newer commit's run through "Test Code" concurrency.
           if ! grep -qxF "$HEAD_SHA" <<< "$current"; then
-            echo "No open PR is still on $HEAD_SHA. Not rerun." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No rollout-eligible open PR is still on $HEAD_SHA. Not rerun." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
@@ -148,16 +162,17 @@ jobs:
           if [[ -n "$PR_REPAIR_AGENT_ID" || -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" || -n "$PR_REPAIR_VAULT_IDS" ]]; then
             [[ "$PR_REPAIR_AGENT_ID" =~ ^agent_[A-Za-z0-9]+$ && -n "$PR_REPAIR_ENVIRONMENT_TEMPLATE_ID" && -n "$PR_REPAIR_VAULT_IDS" ]] \
               || { echo "::error::Set PR_REPAIR_AGENT_ID, PR_REPAIR_ENVIRONMENT_TEMPLATE_ID and PR_REPAIR_VAULT_IDS."; exit 1; }
-            if [[ "$PING" != true && "$PR_REPAIR_SCOPED_READY" != true ]]; then
-              echo 'paused=true' >> "$GITHUB_OUTPUT"
-              echo "::notice::PR-scoped repair is paused. Complete the vault and dispatch-state migration in docs/pr-repair-agent.md."
-              exit 0
-            fi
-            echo 'scoped=true' >> "$GITHUB_OUTPUT"
+            scoped=true
           else
             [[ "$SESSION_ID" =~ ^sess_[A-Za-z0-9]+$ ]] || { echo "::error::SESSION_ID looks wrong."; exit 1; }
-            echo 'scoped=false' >> "$GITHUB_OUTPUT"
+            scoped=false
           fi
+          if [[ "$PING" != true && "$PR_REPAIR_SCOPED_READY" != true ]]; then
+            echo 'paused=true' >> "$GITHUB_OUTPUT"
+            echo "::notice::PR-scoped repair is paused. See docs/pr-repair-agent.md for rollout."
+            exit 0
+          fi
+          echo "scoped=$scoped" >> "$GITHUB_OUTPUT"
 
       - name: Load the default-branch dispatcher
         if: steps.mode.outputs.scoped == 'true'
@@ -205,6 +220,12 @@ jobs:
             exit 0
           fi
 
+          if ! jq -en --arg cutoff "$PR_REPAIR_OPENED_AFTER" \
+            'try (($cutoff | fromdateiso8601 | todateiso8601) == $cutoff) catch false' >/dev/null; then
+            echo "::error::Set PR_REPAIR_OPENED_AFTER to a UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)."
+            exit 1
+          fi
+
           owner="${GITHUB_REPOSITORY%/*}"
           repo="${GITHUB_REPOSITORY#*/}"
 
@@ -228,7 +249,7 @@ jobs:
               pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  number isDraft isCrossRepository headRefOid baseRefOid mergeable
+                  number createdAt isDraft isCrossRepository headRefOid baseRefOid mergeable
                   commits(last: 1) { nodes { commit { statusCheckRollup {
                     contexts(first: 100) { pageInfo { hasNextPage } nodes { ...Ctx } }
                   } } } }
@@ -279,14 +300,20 @@ jobs:
             cat "$out"
           }
 
-          # Open same-repo PRs (drafts only if INCLUDE_DRAFTS), each with all of its checks and threads.
+          read -r -d '' IN_ROLLOUT <<'JQ' || true
+          unique_by(.number)
+          | map(select((.isCrossRepository | not) and ($drafts == "true" or (.isDraft | not)))
+                | select(.createdAt as $opened
+                    | try (($opened | fromdateiso8601 | todateiso8601) == $opened and $opened > $cutoff) catch false))
+          JQ
+
+          # Open same-repo PRs created after handoff, each with its checks and threads.
           fetch() {
             local prs="$RUNNER_TEMP/prs.json" extra="$RUNNER_TEMP/extra.json" ctx thr n
             ctx='.commits.nodes[0].commit.statusCheckRollup.contexts'
             thr='.reviewThreads'
             all_nodes "$PRS_QUERY$CTX_FRAGMENT$THREAD_FRAGMENT" '.data.repository.pullRequests' \
-              | jq -c --arg drafts "$INCLUDE_DRAFTS" \
-                  'unique_by(.number) | map(select((.isCrossRepository | not) and ($drafts == "true" or (.isDraft | not))))' \
+              | jq -c --arg drafts "$INCLUDE_DRAFTS" --arg cutoff "$PR_REPAIR_OPENED_AFTER" "$IN_ROLLOUT" \
                   > "$prs.next"
             mv "$prs.next" "$prs"
             for n in $(jq -r ".[] | select($ctx.pageInfo.hasNextPage // false) | .number" "$prs"); do

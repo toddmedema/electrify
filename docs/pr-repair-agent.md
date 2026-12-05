@@ -10,9 +10,12 @@ existing GitHub CLI and push access for repository operations.
 
 ## Proposed rollout settings
 
-The workflow uses the durable session when the three new repository variables are unset. It
-fails clearly if only some are set. With scoped mode configured, normal wakes are paused until
-`PR_REPAIR_SCOPED_READY` is set to `true`. A disposable `ping` still works while paused.
+The workflow uses the durable session when the three scoped repository variables are unset. It
+fails clearly if only some are set. Normal wakes and failed-job reruns require
+`PR_REPAIR_SCOPED_READY=true` and a valid `PR_REPAIR_OPENED_AFTER` UTC timestamp
+(`YYYY-MM-DDTHH:MM:SSZ`). They only touch PRs GitHub created **strictly after** that timestamp.
+An old PR stays excluded when its head changes or it reopens. `force` cannot override the cutoff.
+A disposable `ping` still works while paused and does not read or repair PRs.
 
 | Service | Proposed setting                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,8 +44,10 @@ The environment template needs Git LFS 3.2 or newer for the bundle helper's JSON
    `agent-repair-state/pr-*` refs. If repo rules restrict the reserved namespace, review access
    before rollout; don't bypass protections on actual PR or default branches. No new Actions
    secret is required. Confirm the existing OpenAI key can read the agent, read/list sessions and
-   create sessions in its project. Set `PR_REPAIR_SCOPED_READY=true` and re-enable the workflow
-   only after the drained sessions, vault and repository prerequisites are confirmed.
+   create sessions in its project. Record the verified handoff time in `PR_REPAIR_OPENED_AFTER`
+   before setting `PR_REPAIR_SCOPED_READY=true` or re-enabling the workflow. Leave the cutoff
+   unchanged on later retries and switch on only after the drained sessions, vault and repository
+   prerequisites are confirmed.
 
 First run **Wake repair agent** from `master` with `ping` enabled. The workflow logs the new session
 ID. It should return `pong` in a new session with no tools or sandbox. On the first live
@@ -85,6 +90,7 @@ the OpenAI session. The session's aggregate already includes its workers.
   published repair artifacts survive sandbox expiry. The prior durable session's ledger is not
   imported, so avoid activating while it is still repairing a PR.
 
-To pause scoped dispatch, unset `PR_REPAIR_SCOPED_READY`. To roll back to the durable agent, first
-confirm no scoped worker can still operate, then remove all three scoped ID variables as well.
+To pause dispatch and failed-job reruns, unset `PR_REPAIR_SCOPED_READY`. To roll back to the durable
+agent, pause and confirm no scoped worker can still operate, remove all three scoped ID variables,
+then restore readiness. Keep the cutoff when rolling back.
 Keep the state refs for open PRs so a later rollout retains receipts.

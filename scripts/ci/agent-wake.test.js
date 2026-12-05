@@ -428,16 +428,29 @@ test("pagination rejects a missing cursor", { skip: skipBash }, () => {
 
 // Run the rerun step against a stand-in for `gh` that reports `openHeads` as the branch's open PR heads
 // and serves `states` ("attempt status") to successive looks at the run.
-const rerun = (openHeads, states = ["2 completed"]) => {
+const openedAfter = "2026-12-05T11:00:00Z";
+const newPr = "2026-12-05T11:00:01Z";
+const oldPr = "2026-12-05T10:59:59Z";
+
+const rerun = (openHeads, states = ["2 completed"], extra = {}) => {
   const dir = fs.mkdtempSync(path.join(tmp, "rerun-"));
   fs.writeFileSync(path.join(dir, "states"), `${states.join("\n")}\n`);
+  fs.writeFileSync(
+    path.join(dir, "pulls"),
+    JSON.stringify(
+      openHeads.map((entry) => {
+        const [sha, created_at] = Array.isArray(entry) ? entry : [entry, newPr];
+        return { head: { sha }, created_at };
+      }),
+    ),
+  );
   fs.writeFileSync(
     path.join(dir, "gh"),
     [
       "#!/bin/bash",
       `echo "$*" >> "${dir}/calls"`,
       'case "$*" in',
-      `  *"/pulls "*) printf '%s' "${openHeads.join("\n")}" ;;`,
+      `  *"/pulls "*) cat "${dir}/pulls" ;;`,
       `  *"/actions/runs/"*)
     head -n 1 "${dir}/states"
     sed '1d' "${dir}/states" > "${dir}/remaining-states"
@@ -457,12 +470,20 @@ const rerun = (openHeads, states = ["2 completed"]) => {
       RUN_ID: "42",
       HEAD_SHA: "aaa",
       HEAD_BRANCH: "topic",
+      PR_REPAIR_SCOPED_READY: "true",
+      PR_REPAIR_OPENED_AFTER: openedAfter,
+      ...extra,
     },
     encoding: "utf8",
   });
-  assert.equal(run.status, 0, run.stderr);
-  const calls = fs.readFileSync(path.join(dir, "calls"), "utf8");
-  return { calls, looks: calls.match(/actions\/runs\/42/g)?.length ?? 0 };
+  const calls = fs.existsSync(path.join(dir, "calls"))
+    ? fs.readFileSync(path.join(dir, "calls"), "utf8")
+    : "";
+  return {
+    status: run.status,
+    calls,
+    looks: calls.match(/actions\/runs\/42/g)?.length ?? 0,
+  };
 };
 
 test(
@@ -480,7 +501,93 @@ test(
   { skip: skipBash },
   () => {
     const states = ["1 completed", "2 queued", "2 in_progress", "2 completed"];
-    assert.equal(rerun(["aaa"], states).looks, 4);
+    const run = rerun(["aaa"], states);
+    assert.equal(run.status, 0);
+    assert.equal(run.looks, 4);
+  },
+);
+
+test("new heads on old PRs do not rerun", { skip: skipBash }, () => {
+  for (const timestamp of [oldPr, openedAfter, "invalid", null]) {
+    const run = rerun([["aaa", timestamp]]);
+    assert.equal(run.status, 0);
+    assert.doesNotMatch(run.calls, /run rerun/);
+  }
+});
+
+test(
+  "paused or invalid rollout makes no rerun requests",
+  { skip: skipBash },
+  () => {
+    assert.equal(rerun(["aaa"], [], { PR_REPAIR_SCOPED_READY: "" }).calls, "");
+    for (const cutoff of ["", "yesterday", "2026-02-31T11:00:00Z"]) {
+      const run = rerun(["aaa"], [], { PR_REPAIR_OPENED_AFTER: cutoff });
+      assert.equal(run.status, 1);
+      assert.equal(run.calls, "");
+    }
+  },
+);
+
+test(
+  "a forced scoped digest excludes pre-handoff PRs even on new heads",
+  { skip: skipBash },
+  () => {
+    const dir = fs.mkdtempSync(path.join(tmp, "rollout-"));
+    const creates = [oldPr, openedAfter, newPr, "bad", null];
+    const nodes = creates.map((createdAt, index) => ({
+      ...pr(index + 1, { contexts: [failedCheck("build")] }),
+      createdAt,
+      isCrossRepository: false,
+      isDraft: false,
+    }));
+    fs.writeFileSync(
+      path.join(dir, "response.json"),
+      JSON.stringify({
+        data: {
+          repository: {
+            pullRequests: { pageInfo: { hasNextPage: false }, nodes },
+          },
+        },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "gh"),
+      '#!/bin/bash\ntouch "$RUNNER_TEMP/queried"\ncat "$RUNNER_TEMP/response.json"\n',
+      { mode: 0o755 },
+    );
+    const runDigest = (cutoff) => {
+      fs.rmSync(path.join(dir, "queried"), { force: true });
+      fs.rmSync(path.join(dir, "actionable.json"), { force: true });
+      return spawnSync("bash", ["-c", script], {
+        env: {
+          ...process.env,
+          ...Object.fromEntries(
+            Object.entries(env).filter(([, v]) => !v.includes("${{")),
+          ),
+          GITHUB_REPOSITORY: "owner/name",
+          RUNNER_TEMP: dir,
+          PATH: `${dir}:${process.env.PATH}`,
+          SCOPED: "true",
+          PING: "false",
+          FORCE: "true",
+          PR_REPAIR_OPENED_AFTER: cutoff,
+        },
+        encoding: "utf8",
+      });
+    };
+    const valid = runDigest(openedAfter);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(path.join(dir, "actionable.json"), "utf8"),
+      ).map(({ pr: number }) => number),
+      [3],
+    );
+    for (const cutoff of ["", "bad"]) {
+      assert.equal(runDigest(cutoff).status, 1);
+      assert.equal(fs.existsSync(path.join(dir, "queried")), false);
+      assert.equal(fs.existsSync(path.join(dir, "actionable.json")), false);
+    }
   },
 );
 
@@ -542,6 +649,7 @@ test(
         PR_REPAIR_AGENT_ID: "",
         PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: "",
         PR_REPAIR_VAULT_IDS: "",
+        PR_REPAIR_SCOPED_READY: "true",
       }).mode,
       "scoped=false",
     );
