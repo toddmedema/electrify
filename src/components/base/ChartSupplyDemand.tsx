@@ -97,6 +97,8 @@ export interface Props {
   /** Individual fuel details follow the dispatch order in the facility list. */
   fuelOrder?: FuelNameType[];
   speed?: SpeedType;
+  /** Keep wind out of the tooltip; Mission 1's fleet can't act on it. */
+  hideWind?: boolean;
 }
 
 // Everything the plot's callbacks read. Rebuilt every render and handed to UPlotChart, which
@@ -120,6 +122,7 @@ interface State {
   loadStack: number[][];
   startingYear: number;
   units: UnitSystemType;
+  hideWind: boolean;
   highlightSurplus: boolean;
 }
 
@@ -435,6 +438,7 @@ export function productionWeather(
   tick: Pick<ChartData, "temperatureC" | "windKph">,
   units: UnitSystemType,
   projected = true,
+  hideWind = false,
 ): string[] {
   const conditions: string[] = [];
   if (tick.temperatureC !== undefined) {
@@ -444,7 +448,7 @@ export function productionWeather(
       `${label}${(projected ? formatForecastTemperature : formatTemperature)(tick.temperatureC, units)}`,
     );
   }
-  if (tick.windKph !== undefined) {
+  if (!hideWind && tick.windKph !== undefined) {
     const speed = units === "imperial" ? tick.windKph / 1.609344 : tick.windKph;
     conditions.push(
       `${tick.windKph >= 30 ? "Windy" : "Wind"} ${(projected ? formatForecastNumber : formatNumber)(speed)} ${units === "imperial" ? "mph" : "km/h"}`,
@@ -467,6 +471,7 @@ export function formatProductionTooltip(
     units?: UnitSystemType;
     shortfalls?: ShortfallInterval[];
     minute?: number;
+    hideWind?: boolean;
   },
   minute = state.timeline[idx].minute,
 ): string {
@@ -475,7 +480,12 @@ export function formatProductionTooltip(
   const time = formatClockTime(date.minuteOfDay);
   const projected = d.minute >= (state.minute ?? 0);
   const watts = projected ? formatForecastWatts : formatWatts;
-  const weather = productionWeather(d, state.units ?? "metric", projected);
+  const weather = productionWeather(
+    d,
+    state.units ?? "metric",
+    projected,
+    state.hideWind,
+  );
   const loads: Array<[string, number | undefined]> = [
     ["Storage charging", storageChargingW(d)],
     [SOURCE_LEGEND.Interties, d.exportedW],
@@ -519,6 +529,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
     timeline,
     location,
     fuelOrder = [],
+    hideWind,
   } = props;
   const {
     sources,
@@ -657,6 +668,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
     loadStack,
     startingYear,
     units,
+    hideWind: hideWind ?? false,
     highlightSurplus: !!props.highlightSurplus,
   };
 

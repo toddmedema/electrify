@@ -687,13 +687,14 @@ test("Cancel after a delayed source-save failure allows the paused clock to rest
   await failure.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(failure).toBeHidden();
   const clock = page.locator("#appbar:visible .gameStatusValue.weak");
-  const before = await clock.innerText();
+  const before = Number(await clock.getAttribute("data-game-minute"));
   await page
     .getByRole("button", { name: "fast speed", exact: true })
     .first()
     .click();
-  // Phones show only month/year, so advance until even that clock visibly changes.
-  await expect(clock).not.toHaveText(before);
+  await expect
+    .poll(async () => Number(await clock.getAttribute("data-game-minute")))
+    .toBeGreaterThan(before);
   await page
     .getByRole("button", { name: "pause", exact: true })
     .first()

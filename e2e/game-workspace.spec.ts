@@ -1195,6 +1195,32 @@ test("desktop map windows restore after narrowing around the active tool", async
   await expect(map).toHaveAttribute("data-test-mounted", "kept");
 });
 
+test("restoring desktop dock tools keeps the map tile selected", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startGame(page, "light");
+  await openFleet(page);
+  const map = page.locator(".gameWorkspace");
+  const tile = map
+    .locator('[data-map-facility="Coal"][data-owned="true"]')
+    .first();
+  await tile.press("Enter");
+  const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(inspector).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(map).not.toHaveAttribute("data-map-windows", "true");
+  await expect(inspector).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(map).toHaveAttribute("data-map-windows", "true");
+  await expect(inspector).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Fleet", exact: true }),
+  ).toHaveAttribute("data-map-window-front", "false");
+});
+
 for (const theme of ["dark"] as const) {
   test(`header and desktop speed changes preserve focus in ${theme}`, async ({
     page,

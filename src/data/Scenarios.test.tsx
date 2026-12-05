@@ -237,7 +237,7 @@ describe("tutorial step actions", () => {
     expect(intro.revealActions).toBeUndefined();
   });
 
-  it("advances first-mission actions on a tap and gives the two readings a manual Next", () => {
+  it("advances first-mission actions on a tap and gives the three readings a manual Next", () => {
     const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
     const readings = steps.filter(
       (step) =>
@@ -246,15 +246,16 @@ describe("tutorial step actions", () => {
     );
     expect(readings.map((step) => step.target)).toEqual([
       ".tileWorkspaceInspector .tileFacilityOutput",
+      "#chartSupplyDemand",
       "#yearProgressBar",
     ]);
-    expect(steps.length - readings.length).toBe(4);
+    expect(steps.length - readings.length).toBe(3);
   });
 
   it("opens the first mission without navigation, building or speed controls", () => {
     const [first] = TUTORIALS[0].tutorialSteps!;
     expect(first.hideUi).toEqual(
-      expect.arrayContaining(["speed", "menu", "facilityActions"]),
+      expect.arrayContaining(["speed", "facilityActions"]),
     );
     const capstone = TUTORIALS[0].tutorialSteps!.find((step) => step.capstone)!;
     expect(capstone.hideUi ?? []).not.toContain("speed");

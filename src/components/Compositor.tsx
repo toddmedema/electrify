@@ -37,6 +37,8 @@ import FeedbackDialog from "./base/FeedbackDialog";
 import TutorialHud, { type TutorialHudProps } from "./base/TutorialHud";
 import DataCenterGuide from "./base/DataCenterGuide";
 import LowCashWarning from "./base/LowCashWarning";
+import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
+import FastForwardBlackoutNotice from "./base/FastForwardBlackoutNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
 import LoadingContainer from "./views/LoadingContainer";
@@ -323,6 +325,7 @@ export interface StateProps {
   card: CardType;
   settings: SettingsType;
   ui: UIType;
+  showFacilityCompletion?: boolean;
   transition: TransitionClassType;
   scenarioId: number;
   tutorialStep: number;
@@ -338,7 +341,6 @@ export interface DispatchProps {
   closeSnackbar: () => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
   onTutorialReview: (step: number) => void;
-  onTutorialEnd: (tutorialSteps: TutorialStepType[] | undefined) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -632,6 +634,8 @@ export default class Compositor extends React.Component<Props, {}> {
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
+      this.props.ui.facilityCompletionPause !==
+        nextProps.ui.facilityCompletionPause ||
       this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry ||
       this.props.ui.tutorialReview !== nextProps.ui.tutorialReview
     ) {
@@ -762,11 +766,16 @@ export default class Compositor extends React.Component<Props, {}> {
                   ? this.props.onTutorialReview(shownStepIndex + 1)
                   : this.moveTutorial(tutorialStep + 1)
               }
-              onExit={() => this.props.onTutorialEnd(tutorialSteps)}
             />
           )}
         <DataCenterGuide />
         <LowCashWarning />
+        {!menuLayout && (
+          <>
+            <FacilityCompletionNotice />
+            <FastForwardBlackoutNotice />
+          </>
+        )}
         {ui.manualHelpEntry && (
           <LazyViewBoundary
             onClose={() => store.dispatch(manualHelpClose())}
@@ -901,7 +910,10 @@ export default class Compositor extends React.Component<Props, {}> {
           // Bottom left is the MUI default, which on a wide screen leaves the toast hanging
           // off the side of the centered app frame
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          open={ui.snackbar.open}
+          open={
+            ui.snackbar.open &&
+            (menuLayout || !this.props.showFacilityCompletion)
+          }
           autoHideDuration={ui.snackbar.timeout}
           onClose={(_event, reason) => {
             // A page action can open a new toast during the same click. Its click-away

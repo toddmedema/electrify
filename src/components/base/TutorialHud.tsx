@@ -13,7 +13,7 @@ import { tutorialInputText } from "./TutorialPrompt";
 export interface TutorialHudProps {
   desktop: boolean;
   onBack: () => void;
-  onExit: () => void;
+  onExitTour?: () => void;
   onNext: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
@@ -316,7 +316,7 @@ function revealTarget(element: Element) {
 export default function TutorialHud({
   desktop,
   onBack,
-  onExit,
+  onExitTour,
   onNext,
   onAutoAdvance,
   step,
@@ -591,9 +591,16 @@ export default function TutorialHud({
       </div>
 
       <div className="tutorialHudFooter">
-        <Button color="primary" size="small" onClick={onExit}>
-          Exit
-        </Button>
+        {onExitTour && (
+          <Button
+            className="tutorialHudDismiss"
+            color="primary"
+            size="small"
+            onClick={onExitTour}
+          >
+            Exit tour
+          </Button>
+        )}
         <span className="tutorialHudFooterSpacer" />
         {canGoBack && (
           <Button

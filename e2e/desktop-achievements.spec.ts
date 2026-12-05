@@ -34,7 +34,7 @@ test("a real tutorial completion journals First Spark offline and survives relau
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: /Mission complete!/ }),
+      page.getByRole("heading", { name: /Tutorial complete!/ }),
     ).toBeVisible({ timeout: 60000 });
     await expect
       .poll(async () => (await read()).earned)

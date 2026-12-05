@@ -94,6 +94,15 @@ html[data-couch-seat] #appbar #topbar {
   }
 }
 
+@container game-topbar (max-width: 23.5rem) {
+  #appbar:not(.couchSharedToolbar)
+    #topbar
+    .MuiToolbar-root:has(.multiplayerSpeedToggles)
+    > .gameStatus:has(> .gameAnalogClock) {
+    flex-basis: calc(100% - 3.5rem);
+  }
+}
+
 // The operating quantity remains visible at every width. The mission yields first.
 #appbar .gameStatusBar .gridHealth {
   padding-block: 0;
