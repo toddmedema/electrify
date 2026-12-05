@@ -44,6 +44,7 @@ import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/Magnifyi
 import { MagnifyingGlassMinusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
 import {
   DerivedHistoryKeysType,
+  EvidenceRequestType,
   FuelNameType,
   GameType,
   MonthlyHistoryType,
@@ -841,8 +842,7 @@ export default class Insights extends React.Component<Props, State> {
   public componentWillUnmount() {
     this.paneObserver?.disconnect();
     this.unsubscribeProjection?.();
-    if (this.layerEvidenceFrame !== undefined)
-      cancelAnimationFrame(this.layerEvidenceFrame);
+    this.cancelPendingLayerEvidence();
   }
 
   public componentDidMount() {
@@ -919,15 +919,24 @@ export default class Insights extends React.Component<Props, State> {
     );
   }
 
-  private selectedEventRequest?: import("../../Types").EvidenceRequestType;
-  private layerEvidenceFrame?: number;
+  private selectedEventRequest?: EvidenceRequestType;
+  private pendingLayerEvidence?: {
+    request: EvidenceRequestType;
+    frame: number;
+  };
+
+  private cancelPendingLayerEvidence() {
+    if (!this.pendingLayerEvidence) return;
+    cancelAnimationFrame(this.pendingLayerEvidence.frame);
+    this.pendingLayerEvidence = undefined;
+  }
 
   private resolveEvidence() {
-    if (this.layerEvidenceFrame !== undefined) {
-      cancelAnimationFrame(this.layerEvidenceFrame);
-      this.layerEvidenceFrame = undefined;
-    }
     const request = this.props.evidenceRequest;
+    if (this.pendingLayerEvidence) {
+      if (this.pendingLayerEvidence.request === request) return;
+      this.cancelPendingLayerEvidence();
+    }
     if (!request || this.props.facilityDragActive) return;
     const target = request.target;
     if (
@@ -986,8 +995,8 @@ export default class Insights extends React.Component<Props, State> {
     }
     // The plots above the target can finish sizing after this commit and move
     // the evidence below the viewport. Focus once their initial layout is ready.
-    this.layerEvidenceFrame = requestAnimationFrame(() => {
-      this.layerEvidenceFrame = undefined;
+    const frame = requestAnimationFrame(() => {
+      this.pendingLayerEvidence = undefined;
       if (
         this.props.facilityDragActive ||
         this.props.evidenceRequest !== request
@@ -1000,6 +1009,7 @@ export default class Insights extends React.Component<Props, State> {
         ) ?? null,
       );
     });
+    this.pendingLayerEvidence = { request, frame };
   }
 
   private setLayers(

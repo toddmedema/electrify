@@ -506,6 +506,47 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   );
 });
 
+it("delivers finance evidence on its first layout frame through intervening renders", () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  const schedule = jest
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => {
+      frames.set(++nextFrame, callback);
+      return nextFrame;
+    });
+  const cancel = jest
+    .spyOn(window, "cancelAnimationFrame")
+    .mockImplementation((frame) => void frames.delete(frame));
+  try {
+    const props = {
+      game: createGame({ scenarioId: 101 }),
+      facilityDragActive: false,
+      evidenceRequest: { id: 1, runId: 0, target: "finances" as const },
+      onEvidenceReady: jest.fn(),
+    };
+    const { rerender } = render(
+      <Insights {...props} selectedFacilityId={null} />,
+    );
+    const firstFrame = [...frames];
+    rerender(<Insights {...props} selectedFacilityId={1} />);
+    rerender(<Insights {...props} selectedFacilityId={2} />);
+    act(() => {
+      for (const [frame, callback] of firstFrame) {
+        if (frames.delete(frame)) callback(0);
+      }
+    });
+    expect(props.onEvidenceReady).toHaveBeenCalledTimes(1);
+    expect(props.onEvidenceReady).toHaveBeenCalledWith(
+      props.evidenceRequest,
+      screen.getByLabelText("Finance details evidence"),
+    );
+  } finally {
+    schedule.mockRestore();
+    cancel.mockRestore();
+  }
+});
+
 it("targets event evidence inside the expanded chart, then returns to the page rail", async () => {
   localStorage.clear();
   const props = {

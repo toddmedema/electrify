@@ -1411,11 +1411,14 @@ for (const theme of ["light"] as const) {
     ).toBeFocused();
   });
 
-  test(`desktop profit opens the finance details in ${theme}`, async ({
+  test(`desktop profit opens the finance details while the clock runs in ${theme}`, async ({
     page,
   }, info) => {
     test.skip(info.project.name !== "desktop-chromium");
     await startGame(page, theme, 111);
+    const fast = page.getByRole("button", { name: "fast speed", exact: true });
+    await fast.click();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
     await page
       .locator("#appbar")
       .getByLabel(/^Monthly profit forecast/)
@@ -1425,6 +1428,7 @@ for (const theme of ["light"] as const) {
     });
     await expect(details).toBeFocused();
     await expect(details).toBeInViewport();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
   });
 }
 
