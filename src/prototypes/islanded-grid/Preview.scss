@@ -1,0 +1,555 @@
+.island-preview {
+  --island-background: #edf1f4;
+  --island-surface: #fbfcfe;
+  --island-raised: #fff;
+  --island-border: #d3dce5;
+  --island-muted: #516579;
+  --island-text: #142431;
+  --island-outage: #a42932;
+  --island-positive: #1b6848;
+  --island-warning: #78550d;
+  --island-interaction-text: #075ea6;
+  background: var(--island-background);
+  color: var(--island-text);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100svh;
+  height: 100svh;
+  font-family: var(--font-family);
+  font-size: 14px;
+  isolation: isolate;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+
+  h2 {
+    font-size: 1rem;
+  }
+  h3 {
+    font-size: 0.9rem;
+  }
+  button,
+  a {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--interactive-blue);
+    outline-offset: 2px;
+  }
+}
+
+[data-theme="dark"] .island-preview {
+  --island-background: #151d25;
+  --island-surface: #202b35;
+  --island-raised: #273441;
+  --island-border: #435565;
+  --island-muted: #a9becf;
+  --island-text: #eef6fd;
+  --island-outage: #ff9095;
+  --island-positive: #88dab0;
+  --island-warning: #fed482;
+  --island-interaction-text: #b3d5fe;
+}
+
+.island-preview .island-button,
+.island-map-controls button {
+  align-items: center;
+  background: var(--island-raised);
+  border: 1px solid var(--island-border);
+  border-radius: 6px;
+  color: var(--island-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.85rem;
+  font-weight: 650;
+  gap: 8px;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--interactive-blue);
+  }
+  &[aria-pressed="true"] {
+    color: var(--island-interaction-text);
+    border-color: var(--interactive-blue);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.island-preview .island-button-primary {
+  background: var(--interactive-blue);
+  border-color: transparent;
+  color: #071b2d;
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.island-panel {
+  background: var(--island-surface);
+  border: 1px solid var(--island-border);
+  border-radius: 9px;
+  color: var(--island-text);
+  padding: 12px;
+}
+
+.island-shell-header,
+.island-shell-footer {
+  background: var(--island-surface);
+}
+
+.island-shell-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 22px;
+  min-height: 62px;
+  padding: 8px 20px;
+}
+
+.island-title {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.island-title-icon {
+  align-items: center;
+  background: var(--interactive-blue);
+  border-radius: 6px;
+  color: #071b2d;
+  display: inline-flex;
+  font-size: 26px;
+  font-weight: 700;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+.island-company {
+  display: flex;
+  gap: 22px;
+  font-variant-numeric: tabular-nums;
+  div {
+    display: grid;
+    gap: 3px;
+  }
+  small {
+    color: var(--island-muted);
+  }
+}
+
+.island-speed {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.island-shell-status {
+  align-items: center;
+  border-bottom: 1px solid var(--island-border);
+  border-top: 1px solid var(--island-border);
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  min-height: 38px;
+  padding: 6px 20px;
+
+  > span {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  [data-tone="outage"] {
+    color: var(--island-outage);
+  }
+  [data-tone="good"] {
+    color: var(--island-positive);
+  }
+  [data-tone="warning"] {
+    color: var(--island-warning);
+  }
+}
+
+.island-status-dot {
+  background: currentColor;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+
+.island-status-backup {
+  color: var(--island-muted);
+}
+
+.island-layout-stage {
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  > section,
+  > div {
+    height: 100%;
+  }
+}
+
+.island-shell-footer {
+  align-items: center;
+  border-top: 1px solid var(--island-border);
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 4px 12px;
+
+  nav {
+    min-width: 0;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  a {
+    align-items: center;
+    border-radius: 5px;
+    color: var(--island-muted);
+    display: inline-flex;
+    font-size: 0.82rem;
+    font-weight: 650;
+    min-height: 40px;
+    padding: 0 10px;
+    text-decoration: none;
+    white-space: nowrap;
+    &[aria-current] {
+      background: var(--island-background);
+      color: var(--island-interaction-text);
+    }
+  }
+}
+
+.island-map {
+  background: #bbcfd0;
+  border: 1px solid var(--island-border);
+  border-radius: 9px;
+  cursor: grab;
+  height: 100%;
+  isolation: isolate;
+  min-height: 240px;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  touch-action: pan-y;
+  width: 100%;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.island-map-fallback {
+  color: #183322;
+  left: 12px;
+  position: absolute;
+  top: 12px;
+}
+
+.island-map-overlay,
+.island-map-routes {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.island-map-overlay {
+  z-index: 2;
+}
+.island-map-routes path {
+  fill: none;
+  stroke: #d8fbff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #20343d);
+  &[data-route-status="down"] {
+    stroke: #f68c8e;
+    stroke-dasharray: 7 7;
+  }
+  &[data-route-status="repairing"] {
+    stroke: #ffdc8f;
+    stroke-dasharray: 4 5;
+  }
+}
+
+.island-route-map-button,
+.island-map-area-label,
+.island-map-controls {
+  position: absolute;
+}
+
+.island-route-map-button,
+.island-map-area-label {
+  background: #152733;
+  border: 1px solid #8ab8cb;
+  box-shadow: 0 2px 8px #14243150;
+  color: #f1f8fb;
+  font: 650 0.82rem / 1.15 var(--font-family);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.island-map-area-label {
+  border-radius: 5px;
+  &[data-unserved="true"] {
+    border-color: #fb9b9d;
+    &::before {
+      background: #f68c8e;
+      border-radius: 50%;
+      content: "";
+      display: inline-block;
+      height: 6px;
+      margin-right: 5px;
+      vertical-align: 2px;
+      width: 6px;
+    }
+  }
+  padding: 6px 8px;
+  &[data-highlighted="true"] {
+    background: #094571;
+    outline: 2px solid #73caff;
+  }
+}
+
+button.island-map-area-label {
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.island-route-map-button {
+  align-items: center;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  gap: 7px;
+  min-height: 44px;
+  padding: 5px 9px;
+  text-align: left;
+  z-index: 1;
+
+  &[aria-pressed="true"] {
+    outline: 3px solid #80cbef;
+  }
+  &[data-route-status="down"] {
+    border-color: #fb9b9d;
+  }
+  &[data-route-status="repairing"] {
+    border-color: #ffdc8f;
+  }
+  small {
+    display: block;
+    font-weight: 500;
+    margin-top: 2px;
+  }
+  &[data-route-status="down"] small {
+    color: #ffc0bf;
+  }
+  &[data-route-status="repairing"] small {
+    color: #ffe091;
+  }
+}
+
+.island-route-symbol {
+  align-items: center;
+  background: #ffffff22;
+  border-radius: 4px;
+  display: inline-flex;
+  font-size: 18px;
+  height: 25px;
+  justify-content: center;
+  width: 25px;
+}
+
+.island-map-controls {
+  bottom: 10px;
+  display: flex;
+  gap: 3px;
+  right: 10px;
+  z-index: 3;
+  button {
+    font-size: 1rem;
+    padding: 0;
+    width: 40px;
+  }
+}
+
+.island-area-metrics {
+  header {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    justify-content: space-between;
+  }
+  strong {
+    color: var(--island-positive);
+    font-size: 0.82rem;
+  }
+  strong[data-unserved="true"] {
+    color: var(--island-outage);
+  }
+  dl {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 9px;
+  }
+  dt {
+    color: var(--island-muted);
+    font-size: 0.76rem;
+  }
+  dd {
+    font-size: 0.93rem;
+    font-weight: 650;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.island-repair-inspector {
+  box-shadow: 0 6px 24px #14243126;
+  display: grid;
+  gap: 8px;
+  min-width: min(265px, 100%);
+
+  header {
+    align-items: start;
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+  }
+  p {
+    font-size: 0.87rem;
+    line-height: 1.4;
+  }
+  [data-route-status="down"] {
+    color: var(--island-outage);
+  }
+  [data-route-status="repairing"] {
+    color: var(--island-warning);
+  }
+  [data-route-status="available"] {
+    color: var(--island-positive);
+  }
+}
+
+.island-note {
+  color: var(--island-muted);
+  font-size: 0.8rem;
+}
+.island-preview .island-close {
+  font-size: 1.15rem;
+  padding: 0;
+  min-width: 40px;
+}
+
+.island-area-fleet {
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0;
+  }
+  li {
+    border-top: 1px solid var(--island-border);
+    padding: 5px 0;
+    font-size: 0.83rem;
+  }
+  li strong {
+    margin-left: 4px;
+  }
+  .island-button {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 650px) {
+  html:has(.island-preview) body {
+    overflow: auto;
+  }
+  .island-preview {
+    height: auto;
+    min-height: 100svh;
+  }
+  .island-preview .island-button,
+  .island-map-controls button,
+  .island-shell-footer a,
+  button.island-map-area-label {
+    min-height: 44px;
+  }
+  .island-shell-toolbar {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    justify-content: space-between;
+    padding: 8px;
+  }
+  .island-title {
+    gap: 5px;
+    margin: 0;
+  }
+  .island-title h1 {
+    font-size: 1rem;
+  }
+  .island-title-icon {
+    width: 24px;
+    height: 24px;
+    font-size: 19px;
+  }
+  .island-company {
+    gap: 10px;
+  }
+  .island-speed {
+    width: 100%;
+    margin: 0;
+  }
+  .island-advance {
+    flex: 1;
+  }
+  .island-shell-status {
+    padding: 5px 8px;
+    font-size: 0.8rem;
+  }
+  .island-shell-footer,
+  .island-layout-stage {
+    padding: 5px;
+  }
+  .island-shell-footer a {
+    padding-inline: 7px;
+  }
+  .island-map-controls {
+    bottom: 5px;
+    right: 5px;
+  }
+  .island-map-controls button {
+    width: 44px;
+  }
+}

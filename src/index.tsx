@@ -16,6 +16,13 @@ function loadGame() {
 }
 // Desktop and direct links retain the full bootstrap. First-time visitors load it on intent.
 if (
+  process.env.NODE_ENV === "development" &&
+  window.location.pathname === "/dev/islanded-grid"
+) {
+  void import("./prototypes/islanded-grid/Preview")
+    .then(({ showIslandPreview }) => showIslandPreview())
+    .catch(showBootstrapFailure);
+} else if (
   !invited &&
   process.env.NODE_ENV === "production" &&
   process.env.REACT_APP_DESKTOP !== "true"

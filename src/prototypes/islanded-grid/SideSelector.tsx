@@ -83,7 +83,12 @@ function CrossingList({ demo }: { demo: IslandDemo }) {
 }
 
 export default function SideSelector({ demo }: { demo: IslandDemo }) {
-  const [view, setView] = React.useState<GridView>("overview");
+  const [view, setView] = React.useState<GridView>(() => {
+    const requested = new URLSearchParams(window.location.search).get("focus");
+    return requested === "west" || requested === "east"
+      ? requested
+      : "overview";
+  });
   const area = view === "overview" ? undefined : demo.areas[view];
   const other = area
     ? demo.areas[area.id === "east" ? "west" : "east"]
