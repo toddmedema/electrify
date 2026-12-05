@@ -186,7 +186,7 @@ export default function CoopBrowseBar({
   coop?: CoopSelectionType;
 }): React.JSX.Element | null {
   const kicked = React.useRef<string>();
-  if (!coop) return null;
+  if (!coop || coop.local) return null;
   const pickUtilityLogo = coopControls()?.pickUtilityLogo;
   const choices = coop.utilityLogos ?? {};
   const taken = new Map<UtilityLogoId, string>();
@@ -368,7 +368,9 @@ export function CoopStartButton({
             ? "Invite a friend to start"
             : waiting
               ? "Waiting for players"
-              : "Start for everyone"}
+              : coop.local
+                ? "Start"
+                : "Start for everyone"}
       </Button>
     );
   }

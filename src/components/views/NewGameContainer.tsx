@@ -3,7 +3,7 @@ import { connect } from "react-redux";
 import { startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import { delta as uiDelta } from "../../reducers/UI";
-import { navigate } from "../../reducers/Card";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { campaignSetupUrl, scenarioDetailsUrl } from "../../ScenarioUrl";
 import { AppStateType, GameType } from "../../Types";
 import NewGame, { DispatchProps, StateProps } from "./NewGame";
@@ -25,7 +25,8 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
-      if (coop()) coopControls()?.back();
+      if (store.getState().ui.coop?.local) dispatch(navigateBack());
+      else if (coop()) coopControls()?.back();
       else void quitSavedGame();
     },
     onCustomGame: () => {
@@ -48,7 +49,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(
           navigate({
             name: "NEW_GAME_DETAILS",
-            url: scenarioDetailsUrl(d.scenarioId),
+            url: store.getState().ui.coop?.local
+              ? undefined
+              : scenarioDetailsUrl(d.scenarioId),
           }),
         );
       }

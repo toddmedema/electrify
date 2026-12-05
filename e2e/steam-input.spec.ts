@@ -574,7 +574,7 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   });
   const play = page.getByRole("button", { name: "Play", exact: true });
   const friends = page.getByRole("button", {
-    name: "Play with friends",
+    name: "Play online",
     exact: true,
   });
   const mods = page.getByRole("button", { name: "Mods", exact: true });
@@ -1202,11 +1202,11 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   await input(page, "back");
   await select(
     page,
-    page.getByRole("button", { name: "Play with friends", exact: true }),
+    page.getByRole("button", { name: "Play online", exact: true }),
   );
   await input(page, "confirm");
   await expect(
-    page.getByRole("dialog", { name: "Play with friends", exact: true }),
+    page.getByRole("dialog", { name: "Play online", exact: true }),
   ).toBeVisible();
   const code = page.getByRole("textbox", {
     name: "Invite code",

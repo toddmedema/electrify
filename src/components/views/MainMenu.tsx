@@ -16,6 +16,7 @@ import {
 } from "../../helpers/ShareTransport";
 import MenuIconButton from "../base/MenuIconButton";
 import { getDesktop, isDesktopApp } from "../../Desktop";
+import { useConnectedController } from "../../desktop/InputPresentation";
 import { useMenuKeys } from "../base/useMenuKeys";
 
 const InstallAppButton = React.lazy(() => import("../base/InstallAppButton"));
@@ -31,6 +32,7 @@ export interface DispatchProps {
   onAudioChange: (change: boolean) => void;
   onContinue: () => void;
   onPlayWithFriends?: () => void;
+  onLocalCoop?: () => void;
   onTutorials: () => void;
   onSavedGames: () => void;
   /** Saves is on screen: fetch the screen behind it now, so pressing it opens instantly. */
@@ -62,6 +64,7 @@ function focusHomeButton(event: React.PointerEvent) {
 
 const MainMenu = (props: Props): React.JSX.Element => {
   const menuKeys = useMenuKeys();
+  const controllerConnected = useConnectedController();
   const mode = useTheme().palette.mode;
   // Native :active can wait until touch release. Track contact without delaying the click
   // or taking over the browser's scrolling and pointer-cancellation behavior.
@@ -221,6 +224,14 @@ const MainMenu = (props: Props): React.JSX.Element => {
               Saves
             </Button>
           )}
+          {controllerConnected &&
+            getDesktop()?.steamEdition &&
+            getDesktop()?.couchRequest &&
+            props.onLocalCoop && (
+              <Button size="large" color="primary" onClick={props.onLocalCoop}>
+                Local Co-op
+              </Button>
+            )}
           {props.onPlayWithFriends && (
             <Button
               data-multiplayer-entry
@@ -228,7 +239,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
               color="primary"
               onClick={props.onPlayWithFriends}
             >
-              Play with friends
+              Play online
             </Button>
           )}
         </Stack>

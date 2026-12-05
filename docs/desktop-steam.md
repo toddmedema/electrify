@@ -417,7 +417,7 @@ A wake checkpoint failure uses the existing visible save error and retry path.
 
 ### Couch display settings and controllers
 
-Open **Play with friends → Local Co-op** for [two-player couch co-op](couch-coop.md).
+Open **Local Co-op** for [two-player couch co-op](couch-coop.md).
 Both players use Steam Input controllers, including in Steam Offline Mode.
 
 Settings offers one Interface scale for text, charts, icons and controls (100–200%).
@@ -554,7 +554,7 @@ through Valve's normal review process.
 
 See [Web and Steam cross-play](crossplay.md) for shared browser and Steam invite-code rooms.
 
-**Play with friends** on the desktop title screen offers **Host a game** or joining with a
+**Play online** on the desktop title screen offers **Host a game** or joining with a
 six-digit invite code (including leading zeroes). Hosting opens an invisible Steam lobby and
 goes straight to the normal selection screens. **Copy code** copies the code on the selection
 screen or in a saved lobby. To send an invitation in Steam, press Shift-Tab, select a friend,

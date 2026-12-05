@@ -342,10 +342,28 @@ export default function NewGame(props: Props): React.JSX.Element {
     (sort) => sort.value === effectiveChallengeSort,
   )!.label;
 
+  const customGame = (
+    <>
+      <MissionSectionHeader>Custom game</MissionSectionHeader>
+      <div className="groupedList">
+        <MissionListItem
+          key={CUSTOM_SCENARIO_ID}
+          s={DEFAULT_CUSTOM_SCENARIO}
+          completed={false}
+          onSelect={props.onCustomGame}
+          readOnly={guest}
+        />
+      </div>
+    </>
+  );
   return (
     <ScreenPage
       id="listCard"
-      title={props.coop ? "Choose a game together" : "Choose a game"}
+      title={
+        props.coop && !props.coop.local
+          ? "Choose a game together"
+          : "Choose a game"
+      }
       onBack={props.onBack}
       trailing={<CoopSavesButton coop={props.coop} />}
     >
@@ -506,17 +524,8 @@ export default function NewGame(props: Props): React.JSX.Element {
             />
           ))}
         </div>
-        <MissionSectionHeader>Custom game</MissionSectionHeader>
-        <div className="groupedList">
-          <MissionListItem
-            key={CUSTOM_SCENARIO_ID}
-            s={DEFAULT_CUSTOM_SCENARIO}
-            completed={false}
-            onSelect={props.onCustomGame}
-            readOnly={guest}
-          />
-        </div>
-        {props.onCommunityScenarios && !guest && (
+        {!props.coop?.local && customGame}
+        {props.onCommunityScenarios && !guest && !props.coop?.local && (
           <>
             <MissionSectionHeader>Community scenarios</MissionSectionHeader>
             <div className="groupedList">

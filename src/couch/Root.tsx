@@ -1,6 +1,7 @@
+import { createPortal } from "react-dom";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../components/base/RemovalCollapse";
-import { CouchPlayerText, couchPlayerColor } from "./PlayerColor";
+import { CouchPlayerText } from "./PlayerColor";
 import {
   cloneElement,
   useCallback,
@@ -16,7 +17,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  TextField,
   Typography,
 } from "@mui/material";
 import { getDesktop } from "../Desktop";
@@ -24,11 +24,10 @@ import { afterPaint } from "../components/base/AfterPaint";
 import type { DesktopInputFrame } from "../Desktop";
 import { shallowEqual } from "react-redux";
 import type { MatchSpec, Seat, World } from "../multiplayer/Types";
-import { coopControls, registerCoopControls } from "../multiplayer/Registry";
+import { registerLocalCoopControls } from "../multiplayer/Registry";
 import { navigate } from "../reducers/Card";
 import { delta as uiDelta, dialogOpen } from "../reducers/UI";
 import { store, useAppSelector } from "../Store";
-import { getScenario } from "../data/Scenarios";
 import { registerShutdownCheckpoint } from "../desktop/Shutdown";
 import type { CouchSummary } from "./Protocol";
 import { seatPresentation } from "./Presentation";
@@ -42,16 +41,54 @@ import CouchBackdrop from "./Backdrop";
 import type { CouchOverlayBackdrop } from "./Backdrop";
 import CouchDialog from "./Dialog";
 import { ControlsLegend } from "../desktop/InputHints";
+import {
+  backInput,
+  confirmInput,
+  inputScope,
+  moveInputFocus,
+} from "../desktop/InputNavigation";
+import { updateInputPresentation } from "../desktop/InputPresentation";
+import { useSetupRosterSlot } from "./SetupRosterSlot";
 import ManualContainer from "../components/views/ManualContainer";
 import {
   selectActiveEventGroups,
   selectUpcomingStoryEvents,
 } from "../components/views/StoryEventSelectors";
-import UtilityLogoPicker from "../components/base/UtilityLogoPicker";
+import {
+  JoinRoster,
+  JOIN_HOLD_MS,
+  LOGO_COLUMNS,
+  ROSTER_ADVANCE_MS,
+} from "./JoinRoster";
+import { UTILITY_LOGOS } from "../data/UtilityLogos";
 import type { UtilityLogoId } from "../data/UtilityLogos";
 import "./couch.scss";
 
 type Device = DesktopInputFrame & { id: string };
+const setupDirections = ["up", "down", "left", "right"] as const;
+const setupButtons = ["confirm", "back", "menu", "menuAlt"] as const;
+function setupIntent(devices: Device[]) {
+  for (const frame of devices) {
+    const action = setupButtons.find((button) =>
+      frame.actions.includes(button),
+    );
+    if (action) return { frame, action };
+  }
+  for (const frame of devices) {
+    const action = setupDirections.find((direction) =>
+      frame.actions.includes(direction),
+    );
+    if (action) return { frame, action };
+  }
+}
+function presentSetupController(frame: Device) {
+  document.documentElement.dataset.controllerInput = "true";
+  updateInputPresentation({
+    active: true,
+    connected: true,
+    glyphs: frame.glyphs,
+  });
+}
 type NativeEvent = {
   kind: string;
   seatId: string;
@@ -106,12 +143,23 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const request = (input: Record<string, unknown>) =>
     desktop.couchRequest!(input);
   const [seats, setSeats] = useState<Seat[]>(defaultSeats);
+  const [joining, setJoining] = useState<Record<string, string>>({});
+  const holds = useRef(
+    new Map<
+      string,
+      { controllerId: string; timeout: ReturnType<typeof setTimeout> }
+    >(),
+  );
+  const [cursors, setCursors] = useState<Record<string, number>>({});
+  const logoCursors = useRef<Record<string, number>>({});
+  const launch = useRef<(choice: MatchSpec) => void>();
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const [devices, setDevices] = useState<Device[]>([]);
-  const [stage, setStage] = useState<"join" | "choose" | "confirm" | "play">(
-    "join",
-  );
-  const [spec, setSpec] = useState<MatchSpec>();
+  const [stage, setStage] = useState<
+    "join" | "configure" | "library" | "confirm" | "play"
+  >("join");
+  const beforeLibrary = useRef<"join" | "configure">("join");
+  const rosterSlot = useSetupRosterSlot();
   const [saved, setSaved] = useState<World>();
   const [library, setLibrary] = useState<Saved[]>([]);
   const [deleting, setDeleting] = useState<Saved>();
@@ -156,6 +204,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const deviceGlyphs = useRef(new Map<string, DesktopInputFrame["glyphs"]>());
   const platform = useRef<ReturnType<typeof beginCouchPlatform>>();
   const mounted = useRef(false);
+  const closing = useRef(false);
   const starts = useRef(0);
   const bindingAttempts = useRef(
     new Map<string, { epoch: number; controllerId: string }>(),
@@ -213,6 +262,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
    * unready until an acknowledged attempt matches current native status; never restore
    * an old routing snapshot or release another company's recovery blocker. */
   const bindController = async (seat: Seat, controllerId: string) => {
+    const retry =
+      current.current.stage === "join" && !current.current.saved
+        ? "Hold Confirm again."
+        : "Press Confirm again.";
     const attempt = { epoch: starts.current, controllerId };
     const owner = coordinator.current;
     let nativeOwner: string | undefined;
@@ -251,7 +304,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             ? bindFailure.message
             : String(bindFailure);
         throw new Error(
-          `${reason}${status.bindings?.[seat.id] === controllerId ? ". Native routing changed but recovery did not finish. Press Confirm again." : ""}`,
+          `${reason}${status.bindings?.[seat.id] === controllerId ? `. Native routing changed but recovery did not finish. ${retry}` : ""}`,
         );
       }
       if (
@@ -264,7 +317,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         )
       ) {
         throw new Error(
-          "The controller assignment could not be confirmed. Press Confirm again.",
+          `The controller assignment could not be confirmed. ${retry}`,
         );
       }
       const accepted = { ...current.current.bindings, [seat.id]: controllerId };
@@ -305,9 +358,67 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const cancelHold = (id: string) => {
+    const hold = holds.current.get(id);
+    if (!hold) return;
+    clearTimeout(hold.timeout);
+    holds.current.delete(id);
+    setJoining((value) => {
+      const next = { ...value };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const pickLogo = (seatId: string, logo?: UtilityLogoId) => {
+    setSeats((previous) => {
+      if (
+        logo &&
+        previous.some((seat) => seat.id !== seatId && seat.utilityLogo === logo)
+      )
+        return previous;
+      return previous.map((seat) =>
+        seat.id === seatId ? { ...seat, utilityLogo: logo } : seat,
+      );
+    });
+  };
+
+  const logoInput = (seat: Seat, device: Device, roster: Seat[]) => {
+    if (seat.utilityLogo) return;
+    const index = logoCursors.current[seat.id] ?? roster.indexOf(seat);
+    if (device.actions.includes("confirm")) {
+      pickLogo(seat.id, UTILITY_LOGOS[index].id);
+      return;
+    }
+    const step = { left: -1, right: 1, up: -LOGO_COLUMNS, down: LOGO_COLUMNS };
+    const direction = device.actions.find(
+      (action): action is keyof typeof step => Object.hasOwn(step, action),
+    );
+    if (!direction) return;
+    const horizontal = Math.abs(step[direction]) === 1;
+    for (
+      let next = index + step[direction];
+      next >= 0 &&
+      next < UTILITY_LOGOS.length &&
+      (!horizontal ||
+        Math.floor(next / LOGO_COLUMNS) === Math.floor(index / LOGO_COLUMNS));
+      next += step[direction]
+    ) {
+      if (roster.some((other) => other.utilityLogo === UTILITY_LOGOS[next].id))
+        continue;
+      logoCursors.current = { ...logoCursors.current, [seat.id]: next };
+      setCursors(logoCursors.current);
+      break;
+    }
+  };
+
   /** Revoke pending starts and leave the shell even if native teardown fails.
    * Cleanup errors are reported on the main menu after the couch UI unmounts. */
   const close = async () => {
+    if (closing.current) return;
+    closing.current = true;
+    current.current.busy = true;
+    for (const id of holds.current.keys()) cancelHold(id);
     starts.current++;
     coordinator.current?.dispose();
     coordinator.current = undefined;
@@ -511,7 +622,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setTextOwner(undefined);
     setControlsController(undefined);
     setSaved(undefined);
-    setSpec(undefined);
     setSeats(defaultSeats);
     setStage("join");
     store.dispatch(uiDelta({ coop: undefined }));
@@ -536,10 +646,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     mounted.current = true;
     const startCounter = starts;
+    const pendingHolds = holds.current;
     platform.current = beginCouchPlatform();
     const toggleMenu = () => openMenu();
     window.addEventListener("electrify:couch-menu", toggleMenu);
-    const previous = coopControls();
     let live = true;
     const stop = desktop.onCouchEvent!((input) => {
       const event = input as NativeEvent;
@@ -567,7 +677,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             : Object.keys(state.saved?.outcomes ?? {}),
         );
         if (
-          (state.stage === "choose" || state.stage === "confirm") &&
+          (state.stage === "configure" ||
+            state.stage === "library" ||
+            state.stage === "confirm") &&
           state.seats.some(
             (seat) =>
               !retired.has(seat.id) &&
@@ -575,13 +687,52 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               !connected.has(state.bindings[seat.id]),
           )
         ) {
+          if (state.busy) {
+            ++starts.current;
+            coordinator.current?.dispose();
+            coordinator.current = undefined;
+            platform.current?.dispose();
+            platform.current = beginCouchPlatform();
+            state.busy = false;
+            setBusy(false);
+          }
+          state.stage = "join";
           setReady([]);
           setStage("join");
-          store.dispatch(uiDelta({ coop: undefined }));
-          store.dispatch(navigate("MAIN_MENU"));
           setError(
-            "A controller disconnected. Explicitly reassign the missing company before choosing or resuming.",
+            "A controller disconnected. Reconnect it or join with another controller.",
           );
+          return;
+        }
+        if (
+          !state.saved &&
+          (state.stage === "configure" || state.stage === "library")
+        ) {
+          // Setup uses the same per-device stream as joining. The ordinary desktop
+          // input context can be warming up when the roster reveals the form.
+          if (state.busy || closing.current) return;
+          const candidates = next.filter(
+            ({ id, connected }) =>
+              connected &&
+              (state.stage === "library" ||
+                Object.values(state.bindings).includes(id)),
+          );
+          const intent = setupIntent(candidates);
+          if (!intent) return;
+          const { action, frame } = intent;
+          presentSetupController(frame);
+          if (action === "confirm") confirmInput();
+          else if (
+            action === "back" ||
+            action === "menu" ||
+            action === "menuAlt"
+          ) {
+            const scope = inputScope();
+            if (scope.matches('[role="dialog"],[role="menu"],[role="listbox"]'))
+              backInput();
+            else if (state.stage === "library") setStage(beforeLibrary.current);
+            else void close();
+          } else moveInputFocus(action);
           return;
         }
         const activeGlobal = globalRequest.current;
@@ -642,17 +793,61 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           if (attempt.epoch !== starts.current)
             bindingAttempts.current.delete(id);
         }
-        for (const device of next) {
-          if (!device.actions.includes("confirm")) continue;
+        for (const [seatId, hold] of holds.current) {
           if (
-            [...bindingAttempts.current.values()].some(
-              (attempt) => attempt.controllerId === device.id,
+            !next.some(
+              (device) => device.id === hold.controllerId && device.confirmHeld,
             )
           )
+            cancelHold(seatId);
+        }
+        if (
+          state.stage === "join" &&
+          !state.saved &&
+          !state.busy &&
+          store.getState().ui.coop?.hasSaves &&
+          next.some(
+            (device) =>
+              device.connected &&
+              (device.actions.includes("menu") ||
+                device.actions.includes("menuAlt")),
+          )
+        ) {
+          beforeLibrary.current = "join";
+          setStage("library");
+          return;
+        }
+        for (const device of next) {
+          if (!device.connected) continue;
+          if (
+            [
+              ...bindingAttempts.current.values(),
+              ...holds.current.values(),
+            ].some((attempt) => attempt.controllerId === device.id)
+          )
             continue;
-          const assigned = Object.entries(state.bindings).find(
-            ([, id]) => id === device.id,
-          )?.[0];
+          const assigned = state.seats.find(
+            (seat) => state.bindings[seat.id] === device.id,
+          );
+          if (state.stage === "join" && !state.saved && !state.busy) {
+            if (device.actions.length) presentSetupController(device);
+            if (device.actions.includes("back")) {
+              if (assigned?.utilityLogo) pickLogo(assigned.id);
+              else if (
+                assigned === state.seats[0] ||
+                !state.bindings[state.seats[0].id]
+              ) {
+                void close();
+                return;
+              }
+              continue;
+            }
+            if (assigned) {
+              logoInput(assigned, device, state.seats);
+              continue;
+            }
+          }
+          if (!device.actions.includes("confirm")) continue;
           if (
             !assigned &&
             !state.busy &&
@@ -672,12 +867,30 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               connected,
               retired,
               nativeOwner,
-              new Set(bindingAttempts.current.keys()),
+              new Set([
+                ...bindingAttempts.current.keys(),
+                ...holds.current.keys(),
+              ]),
             );
-            if (free) void bindController(free, device.id);
+            if (!free) continue;
+            if (state.stage === "play" || state.saved) {
+              void bindController(free, device.id);
+            } else if (device.confirmHeld) {
+              const timeout = setTimeout(() => {
+                cancelHold(free.id);
+                if (
+                  current.current.stage === "join" &&
+                  !current.current.busy &&
+                  !current.current.saved
+                )
+                  void bindController(free, device.id);
+              }, JOIN_HOLD_MS);
+              holds.current.set(free.id, { controllerId: device.id, timeout });
+              setJoining((value) => ({ ...value, [free.id]: device.id }));
+            }
           } else if (assigned && state.stage === "confirm") {
             setReady((value) =>
-              value.includes(assigned) ? value : [...value, assigned],
+              value.includes(assigned.id) ? value : [...value, assigned.id],
             );
           }
         }
@@ -805,20 +1018,17 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         );
       }
     });
-    registerCoopControls({
-      start: (choice) => {
-        setSpec(choice);
-        setReady([]);
-        setStage("confirm");
-      },
+    registerLocalCoopControls({
+      start: (choice) => launch.current?.(choice),
       ready: () => {},
-      back: () => {
-        setStage("join");
-        store.dispatch(uiDelta({ coop: undefined }));
-        store.dispatch(navigate("MAIN_MENU"));
-      },
+      back: () => void close(),
       copyCode: () => {},
-      openSaves: () => setStage("join"),
+      openSaves: () => {
+        const { stage } = current.current;
+        if (stage !== "join" && stage !== "configure") return;
+        beforeLibrary.current = stage;
+        setStage("library");
+      },
     });
     void request({ kind: "setup" })
       .then((value) => {
@@ -843,7 +1053,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       live = false;
       stop();
       window.removeEventListener("electrify:couch-menu", toggleMenu);
-      registerCoopControls(previous);
+      registerLocalCoopControls(undefined);
+      for (const hold of pendingHolds.values()) clearTimeout(hold.timeout);
+      pendingHolds.clear();
       coordinator.current?.dispose();
       void request({ kind: "close" }).catch((failure) =>
         console.error("TV session cleanup failed", failure),
@@ -853,11 +1065,44 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const allJoined = seats.every(
+    (seat) =>
+      saved?.outcomes[seat.id] ||
+      devices.some(
+        (device) => device.id === bindings[seat.id] && device.connected,
+      ),
+  );
+  const advancing =
+    stage === "join" &&
+    !saved &&
+    !busy &&
+    allJoined &&
+    seats.every((seat) => !!seat.utilityLogo);
   useEffect(() => {
-    if (stage !== "choose") return;
+    if (!advancing) return;
+    const timeout = setTimeout(() => setStage("configure"), ROSTER_ADVANCE_MS);
+    return () => clearTimeout(timeout);
+  }, [advancing]);
+  const freshSetup = !saved && stage !== "play";
+  const setupReady =
+    stage === "configure" ||
+    (stage === "library" && beforeLibrary.current === "configure");
+  useLayoutEffect(() => {
+    if (!freshSetup) return;
+    document.documentElement.dataset.couchSetupInput = "true";
+    return () => {
+      delete document.documentElement.dataset.couchSetupInput;
+    };
+  }, [freshSetup]);
+  useLayoutEffect(() => {
+    if (!freshSetup) return;
+    const entering = !store.getState().ui.coop?.local;
     store.dispatch(
       uiDelta({
+        ...(entering ? { previewDifficulty: undefined } : {}),
         coop: {
+          local: true,
+          localSetupReady: setupReady,
           role: "host",
           hostName: seats[0].name,
           players: seats.map((seat, index) => ({
@@ -867,12 +1112,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             connected: !!bindings[seat.id],
           })),
           ready: false,
-          starting: false,
+          starting: busy && setupReady,
+          hasSaves: library.length > 0,
         },
       }),
     );
-    store.dispatch(navigate("CUSTOM_GAME"));
-  }, [stage, seats, bindings]);
+    if (entering) store.dispatch(navigate("CUSTOM_GAME"));
+  }, [freshSetup, setupReady, seats, bindings, library.length, busy]);
 
   useEffect(() => {
     if (stage !== "play") return;
@@ -914,9 +1160,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
 
   /** Create one authoritative worker, then open native seats after shared state is ready.
    * Lifecycle tokens reject stale starts, and measured toolbar height reserves their bounds. */
-  const start = async () => {
-    if ((!spec && !saved) || busy) return;
+  const start = async (choice?: MatchSpec) => {
+    if ((!choice && !saved) || current.current.busy || !allJoined) return;
+    current.current.busy = true;
     setBusy(true);
+    const coop = store.getState().ui.coop;
+    if (coop?.local)
+      store.dispatch(uiDelta({ coop: { ...coop, starting: true } }));
     const generation = ++starts.current;
     setError("");
     setSessionFaultMessage(undefined);
@@ -1002,7 +1252,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       });
       coordinator.current = owner;
       if (saved) owner.restore(saved, crypto.randomUUID());
-      else owner.start(spec!, seats, crypto.randomUUID(), crypto.randomUUID());
+      else if (choice)
+        owner.start(choice, seats, crypto.randomUUID(), crypto.randomUUID());
       await new Promise<void>((resolve, reject) => {
         let stop = () => {};
         const timer = setTimeout(() => {
@@ -1025,6 +1276,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         stop = owner.subscribe(sync);
         sync();
       });
+      current.current.stage = "play";
       setStage("play");
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => resolve()),
@@ -1058,13 +1310,20 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       }
       if (!mounted.current || generation !== starts.current) return;
       setError(failures.join(". "));
+      current.current.bindings = {};
       setBindings({});
       setReady([]);
       setStage("join");
+      store.dispatch(uiDelta({ coop: undefined }));
+      store.dispatch(navigate("MAIN_MENU"));
     } finally {
-      if (mounted.current && generation === starts.current) setBusy(false);
+      if (mounted.current && generation === starts.current) {
+        current.current.busy = false;
+        setBusy(false);
+      }
     }
   };
+  launch.current = (choice) => void start(choice);
   useEffect(() => {
     if (stage !== "play" || !band.current) return;
     // A padding change can move the band without resizing it. Observe the new
@@ -1088,8 +1347,12 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   }, [stage]);
 
   useEffect(() => {
-    void request({ kind: "setup-confirm", value: stage === "confirm" });
-  }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
+    void request({
+      kind: "setup-confirm",
+      value:
+        stage === "confirm" || (stage === "join" && (!saved || !allJoined)),
+    });
+  }, [stage, saved, allJoined]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (
       stage === "confirm" &&
@@ -1303,115 +1566,91 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           )}
         </div>
       )}
+      {freshSetup &&
+        rosterSlot &&
+        createPortal(
+          <>
+            {stage !== "library" && error && (
+              <Typography role="alert" color="error">
+                {error}
+              </Typography>
+            )}
+            <JoinRoster
+              seats={seats}
+              joined={bindings}
+              joining={joining}
+              devices={devices}
+              cursors={cursors}
+              advancing={advancing}
+              complete={setupReady}
+              onPick={pickLogo}
+            />
+          </>,
+          rosterSlot,
+        )}
       <Dialog
-        open={stage === "join" || stage === "confirm"}
+        open={
+          (stage === "join" && !!saved) ||
+          stage === "confirm" ||
+          stage === "library"
+        }
         fullWidth
         maxWidth="sm"
         aria-labelledby="couch-title"
         slotProps={confirmClaimsController}
+        onClose={(_event, reason) => {
+          if (reason !== "escapeKeyDown" || busy) return;
+          if (stage === "library") {
+            setStage(beforeLibrary.current);
+            return;
+          }
+          void close();
+        }}
       >
-        <DialogTitle id="couch-title">Local Co-op · Two players</DialogTitle>
-        <DialogContent>
-          <Typography>
-            One controller per company. Each player presses Confirm to join.{" "}
-            <CouchPlayerText seatId="local-p1">P1</CouchPlayerText> chooses the
-            game; both confirm before starting. The slowest speed wins and
-            either player can pause.
-          </Typography>
+        <DialogTitle id="couch-title">
+          {stage === "confirm"
+            ? "Resume local co-op"
+            : stage === "library"
+              ? "Local saved games"
+              : "Local Co-op"}
+        </DialogTitle>
+        <DialogContent className="couchJoinContent">
           {error && (
             <Typography role="alert" color="error">
               {error}
             </Typography>
           )}
-          <div className="couchRoster">
-            {seats.map((seat, index) => (
-              <div key={seat.id}>
-                <TextField
-                  label={
+          {stage !== "library" && saved && (
+            <>
+              <div className="couchRoster">
+                {seats.map((seat) => (
+                  <div key={seat.id}>
                     <CouchPlayerText seatId={seat.id}>
-                      P{index + 1} company
+                      {seat.name}
                     </CouchPlayerText>
-                  }
-                  sx={(theme) => {
-                    const color = couchPlayerColor(seat.id, theme.palette.mode);
-                    return { "& input": { color, WebkitTextFillColor: color } };
-                  }}
-                  value={seat.name}
-                  slotProps={{ htmlInput: { maxLength: 80 } }}
-                  disabled={busy || stage !== "join" || !!saved}
-                  onChange={(event) =>
-                    setSeats((value) =>
-                      value.map((item) =>
-                        item.id === seat.id
-                          ? { ...item, name: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                />
-                <UtilityLogoPicker
-                  label={`P${index + 1} logo`}
-                  logo={seat.utilityLogo}
-                  disabled={busy || stage !== "join" || !!saved}
-                  taken={
-                    new Map<UtilityLogoId, string>(
-                      seats.flatMap((other) =>
-                        other.id !== seat.id && other.utilityLogo
-                          ? [[other.utilityLogo, other.name]]
-                          : [],
-                      ),
-                    )
-                  }
-                  onChange={(logo) =>
-                    setSeats((previous) => {
-                      if (
-                        logo &&
-                        previous.some(
-                          (other) =>
-                            other.id !== seat.id && other.utilityLogo === logo,
-                        )
-                      )
-                        return previous;
-                      return previous.map((item) =>
-                        item.id === seat.id
-                          ? { ...item, utilityLogo: logo ?? undefined }
-                          : item,
-                      );
-                    })
-                  }
-                />
-                <Typography>
-                  {devices.some(
-                    (device) =>
-                      device.id === bindings[seat.id] && device.connected,
-                  )
-                    ? `Controller joined${ready.includes(seat.id) ? " · Ready" : ""}`
-                    : "Press Confirm on your controller"}
-                </Typography>
-                {devices.find((device) => device.id === bindings[seat.id])
-                  ?.glyphs.confirm && (
-                  <Typography>
-                    Confirm:{" "}
-                    {
-                      devices.find((device) => device.id === bindings[seat.id])
-                        ?.glyphs.confirm?.label
-                    }
-                  </Typography>
-                )}
+                    <Typography>
+                      {saved.outcomes[seat.id]
+                        ? "Retired"
+                        : ready.includes(seat.id)
+                          ? "Ready"
+                          : bindings[seat.id] &&
+                              devices.some(
+                                (device) =>
+                                  device.id === bindings[seat.id] &&
+                                  device.connected,
+                              )
+                            ? "Controller joined"
+                            : "Press Confirm on your controller"}
+                    </Typography>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          {stage === "confirm" && (
-            <Typography>
-              {saved
-                ? "Resume the saved companies"
-                : getScenario(spec?.scenarioId ?? -1, spec?.customScenario)
-                    ?.name}{" "}
-              · {spec?.difficulty ?? saved?.spec.difficulty}. Each player:
-              release then press Confirm when ready.
-            </Typography>
+              {stage === "confirm" && (
+                <Typography>Press Confirm when ready.</Typography>
+              )}
+            </>
           )}
-          {stage === "join" && (
+          {stage === "library" && (
             <TransitionGroup
               component={null}
               childFactory={(
@@ -1435,6 +1674,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                             const world = value as World;
                             starts.current++;
                             await request({ kind: "reset-bindings" });
+                            for (const id of holds.current.keys())
+                              cancelHold(id);
+                            store.dispatch(uiDelta({ coop: undefined }));
+                            store.dispatch(navigate("MAIN_MENU"));
+                            setStage("join");
                             setSaved(world);
                             setSaveTime(slot.updatedAt);
                             setSeats(world.seats);
@@ -1462,55 +1706,48 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               ))}
             </TransitionGroup>
           )}
-          {!devices.length && (
-            <Typography>
-              Connect two controllers with Steam Input bindings.
-            </Typography>
-          )}
         </DialogContent>
-        <DialogActions>
-          <Button disabled={busy} onClick={() => void close()}>
-            Back
-          </Button>
-          {stage === "join" ? (
-            <Button
-              variant="contained"
-              disabled={
-                busy ||
-                seats.some(
-                  (seat) =>
-                    !seat.name.trim() ||
-                    (!saved?.outcomes[seat.id] &&
-                      !devices.some(
-                        (device) =>
-                          device.id === bindings[seat.id] && device.connected,
-                      )),
-                )
-              }
-              onClick={() => {
-                setReady([]);
-                setStage(saved ? "confirm" : "choose");
-              }}
-            >
-              {" "}
-              {saved ? "Review saved game" : "Choose a game"}{" "}
+        {stage === "library" && (
+          <DialogActions>
+            <Button onClick={() => setStage(beforeLibrary.current)}>
+              Back
             </Button>
-          ) : (
-            <Button
-              variant="contained"
-              disabled={
-                busy ||
-                seats.some(
-                  (seat) =>
-                    !saved?.outcomes[seat.id] && !ready.includes(seat.id),
-                )
-              }
-              onClick={() => void start()}
-            >
-              Start for everyone
+          </DialogActions>
+        )}
+        {saved && (
+          <DialogActions>
+            <Button disabled={busy} onClick={() => void close()}>
+              Back
             </Button>
-          )}
-        </DialogActions>
+            {stage === "join" ? (
+              <Button
+                variant="contained"
+                disabled={busy || !allJoined}
+                onClick={() => {
+                  setReady([]);
+                  setStage("confirm");
+                }}
+              >
+                Review saved game
+              </Button>
+            ) : (
+              <Button
+                variant="contained"
+                disabled={
+                  busy ||
+                  !allJoined ||
+                  seats.some(
+                    (seat) =>
+                      !saved.outcomes[seat.id] && !ready.includes(seat.id),
+                  )
+                }
+                onClick={() => void start()}
+              >
+                Start for everyone
+              </Button>
+            )}
+          </DialogActions>
+        )}
       </Dialog>
       <Dialog open={!!textOwner} fullWidth maxWidth="sm">
         <DialogTitle>

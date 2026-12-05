@@ -307,7 +307,7 @@ describe("MainMenu", () => {
     ["with a saved game", { hasSavedGame: true, hasSavedGames: true }],
     ["without a saved game", {}],
   ])(
-    "gives exactly one action the primary style %s, never Play with friends too",
+    "gives exactly one action the primary style %s, never Play online too",
     (_name, overrides) => {
       renderMainMenu(
         <MainMenu {...props({ onPlayWithFriends: jest.fn(), ...overrides })} />,
@@ -320,7 +320,7 @@ describe("MainMenu", () => {
         overrides.hasSavedGame ? "Continue" : "Play",
       );
       expect(
-        screen.getByRole("button", { name: "Play with friends" }),
+        screen.getByRole("button", { name: "Play online" }),
       ).not.toHaveAttribute("data-main-action");
     },
   );

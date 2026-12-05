@@ -364,7 +364,11 @@ export function startDesktopInput(
     }
   };
   const stopInput = desktop.onInput((frame) => {
-    if (!live) return;
+    if (
+      !live ||
+      document.documentElement.hasAttribute("data-couch-setup-input")
+    )
+      return;
     updateFrame(frame);
     sync();
     if (

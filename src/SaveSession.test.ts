@@ -775,6 +775,32 @@ test("a co-op player leaves even when the first attempt cannot save", async () =
   }
 });
 
+test("a local company never replaces its own screen when the shared exit is cancelled", async () => {
+  const leave = jest.fn().mockRejectedValue(new Error("Save & Quit cancelled"));
+  const proceed = jest.fn();
+  Object.defineProperty(window, "electrifyCouch", {
+    configurable: true,
+    value: { role: "seat" },
+  });
+  registerMultiplayerRuntime({
+    command: jest.fn(),
+    submit: jest.fn(),
+    activity: jest.fn(),
+    leave,
+  });
+  try {
+    expect(await runSaveTransition(proceed)).toBe(false);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(proceed).not.toHaveBeenCalled();
+    leave.mockResolvedValue(undefined);
+    expect(await runSaveTransition(proceed)).toBe(true);
+    expect(proceed).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(window, "electrifyCouch");
+    registerMultiplayerRuntime(undefined);
+  }
+});
+
 test("waking renews the same desktop writer without releasing or stealing its lease", async () => {
   const repository = await openActive();
   repository.release.mockClear();

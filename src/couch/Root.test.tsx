@@ -1,7 +1,6 @@
 import {
   act,
   fireEvent,
-  isInaccessible,
   render,
   screen,
   waitFor,
@@ -10,7 +9,6 @@ import {
 import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
 import { Provider } from "react-redux";
-import { ThemeProvider } from "@mui/material/styles";
 import type { AudioNode } from "../audio/AudioNode";
 import { MUSIC_INTRO_FILE, ThemeManager } from "../audio/ThemeManager";
 import { MUSIC_DEFINITIONS } from "../Constants";
@@ -28,11 +26,12 @@ import {
 } from "../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
-import { createAppTheme } from "../Theme";
 import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { loadSimData } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
+import { setSetupRosterSlot } from "./SetupRosterSlot";
+import { delta as uiDelta } from "../reducers/UI";
 
 jest.mock("../AudioContext", () => ({
   ...jest.requireActual("../AudioContext"),
@@ -65,6 +64,8 @@ const device = (id: string, connected = true): Device => ({
 });
 
 beforeEach(() => {
+  jest.useFakeTimers();
+  store.dispatch(uiDelta({ coop: undefined }));
   bindings = {};
   nativeDevices = [device("101"), device("202")];
   setupReply = Promise.resolve({ available: true, devices: [] });
@@ -99,6 +100,7 @@ afterEach(() => jest.useRealTimers());
 async function mount(audio?: ReactNode) {
   const view = render(
     <Provider store={store}>
+      <div ref={setSetupRosterSlot} />
       <CouchRoot onClose={() => {}} />
       {audio}
     </Provider>,
@@ -109,24 +111,15 @@ async function mount(audio?: ReactNode) {
   return view;
 }
 
-it("keeps focus off Back while players press Confirm to join", async () => {
-  // The shell also delivers Confirm to the focused element, so the theme's
-  // first-action focus would turn a join press into Back.
-  render(
-    <ThemeProvider theme={createAppTheme("dark")}>
-      <Provider store={store}>
-        <CouchRoot onClose={() => {}} />
-      </Provider>
-    </ThemeProvider>,
-  );
-  await act(async () => {
-    await setupReply;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  });
+it("opens the co-op page with an inline roster and keeps setup hidden before joining", async () => {
+  await mount();
+  expect(store.getState().card.name).toBe("CUSTOM_GAME");
+  expect(store.getState().ui.coop?.localSetupReady).toBe(false);
+  const players = screen.getByRole("group", { name: "Co-op players" });
   expect(
-    screen.getByRole("dialog", { name: "Local Co-op · Two players" }),
-  ).toHaveFocus();
-  expect(screen.getByRole("button", { name: "Back" })).not.toHaveFocus();
+    within(players).getAllByText("to join", { exact: false }),
+  ).toHaveLength(2);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("accepts binding acknowledgments against the newest device frame before React commits", async () => {
@@ -134,15 +127,20 @@ it("accepts binding acknowledgments against the newest device frame before React
   await act(async () => {
     emit({
       kind: "devices",
-      devices: nativeDevices.map((item) => ({ ...item, actions: ["confirm"] })),
+      devices: nativeDevices.map((item) => ({
+        ...item,
+        actions: ["confirm"],
+        confirmHeld: true,
+      })),
     });
+    jest.advanceTimersByTime(1000);
     // Immediate native replies settle in this batch, before the device-state render.
     for (let index = 0; index < 4; index++) await Promise.resolve();
   });
+  expect(screen.getAllByText("Choose a logo", { exact: true })).toHaveLength(2);
   expect(
-    screen.getAllByText("Controller joined", { exact: true }),
-  ).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Choose a game" })).toBeEnabled();
+    screen.queryByRole("button", { name: "Choose a game" }),
+  ).not.toBeInTheDocument();
 });
 
 it("rejects a binding when a newer disconnect arrives before its acknowledgment", async () => {
@@ -160,8 +158,9 @@ it("rejects a binding when a newer disconnect arrives before its acknowledgment"
   await act(async () => {
     emit({
       kind: "devices",
-      devices: [{ ...device("101"), actions: ["confirm"] }],
+      devices: [{ ...device("101"), actions: ["confirm"], confirmHeld: true }],
     });
+    jest.advanceTimersByTime(1000);
   });
   await act(async () => {
     // Status still reports the connected device; the newer input frame must win.
@@ -170,12 +169,14 @@ it("rejects a binding when a newer disconnect arrives before its acknowledgment"
     for (let index = 0; index < 4; index++) await Promise.resolve();
   });
   expect(
-    screen.queryByText("Controller joined", { exact: true }),
+    screen.queryByText("Choose a logo", { exact: true }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent(
     "controller assignment could not be confirmed",
   );
-  expect(screen.getByRole("button", { name: "Choose a game" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Choose a game" }),
+  ).not.toBeInTheDocument();
 });
 
 // The worker boundary publishes a snapshot; none of these shell tests advance
@@ -203,7 +204,10 @@ function mockCouchWorker() {
       if (message.kind !== "create") return;
       const { seats, matchId, epoch } = message;
       expect(message.spec).toEqual(baseline.spec);
-      expect(seats).toEqual(baseline.seats);
+      expect(seats).toEqual([
+        { ...baseline.seats[0], utilityLogo: "sunburst" },
+        { ...baseline.seats[1], utilityLogo: "clipped-bolt" },
+      ]);
       const view = roomView(
         { ...baseline, seats, matchId, epoch },
         seats[0].id,
@@ -242,27 +246,83 @@ function mockCouchWorker() {
   return { worker, replay: () => replayView() };
 }
 
-// Resolve one control before computing accessibility; an outgoing dialog and the
-// entire TV toolbar can still be mounted during the native startup transition.
-function setupButton(name: string) {
-  const button = screen.getByText(name, { selector: "button" });
-  expect(button).toHaveRole("button");
-  expect(button).toHaveAccessibleName(name);
-  expect(isInaccessible(button)).toBe(false);
-  return button;
-}
-
 async function confirmLocalGame() {
-  const confirm = () =>
+  await act(async () => {
     emit({
       kind: "devices",
-      devices: nativeDevices.map((item) => ({ ...item, actions: ["confirm"] })),
+      devices: nativeDevices.map((item) => ({
+        ...item,
+        actions: ["confirm"],
+        confirmHeld: true,
+      })),
     });
-  await act(async () => confirm());
-  fireEvent.click(setupButton("Choose a game"));
+    jest.advanceTimersByTime(1000);
+  });
+  const groups = screen.getAllByRole("group", { name: /^P[12] logo$/ });
+  for (const [index, name] of ["Sunburst", "Bolt"].entries()) {
+    const button = within(groups[index]).getByRole("button", { name });
+    if (button.getAttribute("aria-pressed") === "false")
+      fireEvent.click(button);
+  }
+  act(() => jest.advanceTimersByTime(800));
   act(() => coopControls()!.start(COOP_TEST_SPEC));
-  await act(async () => confirm());
 }
+
+it("cancels a partial join and keeps the logo cursors separate", async () => {
+  await mount();
+  const first = {
+    ...nativeDevices[0],
+    actions: ["confirm"],
+    confirmHeld: true,
+  };
+  const second = {
+    ...nativeDevices[1],
+    actions: ["confirm"],
+    confirmHeld: true,
+  };
+  act(() => emit({ kind: "devices", devices: [first, nativeDevices[1]] }));
+  expect(
+    screen.getByRole("progressbar", { name: "Joining" }),
+  ).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(900));
+  act(() => emit({ kind: "devices", devices: nativeDevices }));
+  act(() => jest.advanceTimersByTime(1000));
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  expect(bindings).toEqual({});
+  await act(async () => {
+    emit({ kind: "devices", devices: [first, second] });
+    jest.advanceTimersByTime(1000);
+  });
+  const [p1, p2] = screen.getAllByRole("group", { name: /^P[12] logo$/ });
+  act(() =>
+    emit({
+      kind: "devices",
+      devices: [nativeDevices[0], { ...nativeDevices[1], actions: ["down"] }],
+    }),
+  );
+  expect(within(p1).getByRole("button", { name: "Sunburst" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  expect(within(p2).getByRole("button", { name: "Plume" })).toHaveAttribute(
+    "data-couch-cursor",
+    "true",
+  );
+  act(() => emit({ kind: "devices", devices: [first, second] }));
+  expect(within(p1).getByRole("button", { name: "Sunburst" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(within(p2).getByRole("button", { name: "Plume" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    screen.getByRole("progressbar", { name: "Opening co-op setup" }),
+  ).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(800));
+  expect(store.getState().card.name).toBe("CUSTOM_GAME");
+});
 
 describe("a running two-seat session", () => {
   let worker: ReturnType<typeof mockCouchWorker>["worker"];

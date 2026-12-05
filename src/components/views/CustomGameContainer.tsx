@@ -24,6 +24,7 @@ import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
 import ScreenPage from "../base/ScreenPage";
 import CustomGame, { DispatchProps, StateProps } from "./CustomGame";
 import { coopControls } from "../../multiplayer/Registry";
+import { setSetupRosterSlot } from "../../couch/SetupRosterSlot";
 
 // Co-op guests follow the host's selection.
 const coopRole = () => store.getState().ui.coop?.role;
@@ -38,7 +39,10 @@ const difficultyAllowed = (difficulty: DifficultyType) =>
   playableDifficulty(difficulty, unlockedNow()) === difficulty;
 const selectedDifficulty = () =>
   playableDifficulty(
-    store.getState().ui.previewDifficulty ?? store.getState().game.difficulty,
+    store.getState().ui.previewDifficulty ??
+      (store.getState().ui.coop?.local
+        ? "Employee"
+        : store.getState().game.difficulty),
     unlockedNow(),
   );
 
@@ -63,7 +67,8 @@ export const mapStateToProps = (
   const game = {
     ...state.game,
     difficulty: playableDifficulty(
-      state.ui.previewDifficulty ?? state.game.difficulty,
+      state.ui.previewDifficulty ??
+        (coop?.local ? "Employee" : state.game.difficulty),
       unlockedThrough,
     ),
   };
@@ -79,16 +84,17 @@ export const mapStateToProps = (
     coop,
     game,
     unlockedThrough,
-    scenario: current ?? getCustomScenario(DEFAULT_CUSTOM_SETUP),
+    scenario: coop?.local
+      ? DEFAULT_CUSTOM_SETUP
+      : (current ?? getCustomScenario(DEFAULT_CUSTOM_SETUP)),
   };
 };
 
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
-      const role = coopRole();
-      // Online play confirms leaving the lobby. Local co-op returns to join.
-      if (role) {
+      const coop = store.getState().ui.coop;
+      if (coop) {
         coopControls()?.back();
         return;
       }
@@ -101,7 +107,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onScenarioChange: (custom) => {
       const coop = store.getState().ui.coop;
-      if (coop?.role === "host")
+      if (coop?.role === "host" && !coop.local)
         dispatch(uiDelta({ coop: { ...coop, custom } }));
     },
     onStart: (setup: ScenarioType) => {
@@ -109,7 +115,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       const role = coopRole();
       if (role) {
         if (role === "host") {
-          recordCustomScenario(scenario);
+          if (!store.getState().ui.coop?.local) recordCustomScenario(scenario);
           coopControls()?.start({
             scenarioId: CUSTOM_SCENARIO_ID,
             difficulty: selectedDifficulty(),
@@ -128,6 +134,22 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
 };
 
 function CustomGameView({ scenario, ...props }: SetupProps & DispatchProps) {
+  if (props.coop?.local)
+    return (
+      <ScreenPage
+        id="listCard"
+        title="Co-op game"
+        onBack={props.onBack}
+        trailing={<CoopSavesButton coop={props.coop} />}
+      >
+        <div className="scrollable">
+          <div ref={setSetupRosterSlot} className="couchSetupRoster" />
+          {props.coop.localSetupReady && scenario && (
+            <CustomGame {...props} scenario={scenario} />
+          )}
+        </div>
+      </ScreenPage>
+    );
   if (scenario) return <CustomGame {...props} scenario={scenario} />;
   return (
     <ScreenPage

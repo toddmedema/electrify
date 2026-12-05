@@ -415,6 +415,23 @@ test("setup readiness confirmation remains seat-owned and cannot click a shell c
   manager.close();
 });
 
+test("either assigned controller can navigate the shared setup after joining", () => {
+  const { manager } = fixture();
+  manager.setup = true;
+  const frames = [
+    { id: "1", connected: true, actions: ["down"], glyphs: {} },
+    { id: "2", connected: true, actions: ["confirm"], glyphs: {} },
+    { id: "3", connected: true, actions: ["back"], glyphs: {} },
+  ];
+  manager.inputFrame(frames);
+  manager.bind("local-p1", "1");
+  manager.bind("local-p2", "2");
+  assert.equal(manager.shellFrame(frames).id, "2");
+  frames[1].actions = [];
+  assert.equal(manager.shellFrame(frames).id, "1");
+  manager.close();
+});
+
 test("closing a global overlay restores each seat's own action context", async () => {
   const { manager } = fixture();
   await manager.open({ seats });

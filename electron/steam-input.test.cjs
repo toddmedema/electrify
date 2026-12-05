@@ -487,7 +487,25 @@ test("couch input retains same-frame device actions and independent contexts", (
       ["2", ["confirm"]],
     ],
   );
+  assert.deepEqual(
+    devices.at(-1).map((frame) => frame.confirmHeld),
+    [true, true],
+  );
+  const held = devices.length;
   poll();
+  assert.equal(devices.length, held);
+  state.down.delete("Menu_confirm");
+  poll();
+  assert.equal(devices.length, held + 1);
+  assert.deepEqual(
+    devices
+      .at(-1)
+      .map((frame) => [frame.id, !!frame.confirmHeld, frame.actions]),
+    [
+      ["1", true, []],
+      ["2", false, []],
+    ],
+  );
   state.down.clear();
   poll();
   state.controllers = [1n];
@@ -517,7 +535,9 @@ test("replacement and global dialog release barriers disarm held controls per de
   const before = devices.length;
   poll();
   poll();
-  assert.equal(devices.length, before);
+  assert.equal(devices.length, before + 1);
+  assert.deepEqual(devices.at(-1)[0].actions, []);
+  assert.equal(devices.at(-1)[0].confirmHeld, undefined);
   state.down.clear();
   poll();
   state.down.add("Menu_confirm");

@@ -42,7 +42,7 @@ export async function openSettingsWithKeyboard(page: Page): Promise<void> {
   await expect(start).toBeFocused();
   await page.keyboard.press("ArrowDown");
   const friends = page.getByRole("button", {
-    name: "Play with friends",
+    name: "Play online",
     exact: true,
   });
   if (await friends.isVisible()) {

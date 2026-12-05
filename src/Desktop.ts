@@ -76,6 +76,7 @@ export type DesktopInputAction =
 export interface DesktopInputFrame {
   connected: boolean;
   disconnected?: boolean;
+  confirmHeld?: boolean;
   actions: DesktopInputAction[];
   glyphs: Partial<
     Record<DesktopInputAction, { label: string; image?: string }>

@@ -230,7 +230,7 @@ export default function MultiplayerRoot() {
         dialogOpen({
           open: true,
           title: "Invite code",
-          message: `Friends can enter ${code} in Play with friends to join.`,
+          message: `Friends can enter ${code} in Play online to join.`,
           closeText: "OK",
         }),
       );
@@ -285,7 +285,15 @@ export default function MultiplayerRoot() {
   }, [desktop]);
 
   useEffect(() => {
-    registerLobbyOpener(() => setOpen(true));
+    registerLobbyOpener((entry) => {
+      if (entry === "local") {
+        const online = session.getSnapshot();
+        if (!canPlayLocally || online.busy || online.lobby.lobbyId) return;
+        localSession.current = true;
+        setOpen(false);
+        setCouchOpen(true);
+      } else setOpen(true);
+    });
     let live = true,
       initialized = false,
       loading = false;
@@ -465,7 +473,15 @@ export default function MultiplayerRoot() {
       registerMultiplayerRuntime(undefined);
       session.dispose();
     };
-  }, [session, syncCoop, leaveLobby, copyCode, copyLink, desktop]);
+  }, [
+    session,
+    syncCoop,
+    leaveLobby,
+    copyCode,
+    copyLink,
+    canPlayLocally,
+    desktop,
+  ]);
   useEffect(() => {
     if (!hasView) return;
     return registerShutdownCheckpoint((reason) => {
@@ -632,17 +648,6 @@ export default function MultiplayerRoot() {
             if (!state.lobby.lobbyId) choosing.current = false;
           }}
           onLeave={() => leaveLobby()}
-          onLocalPlay={
-            canPlayLocally
-              ? () => {
-                  const online = session.getSnapshot();
-                  if (online.busy || online.lobby.lobbyId) return;
-                  localSession.current = true;
-                  setOpen(false);
-                  setCouchOpen(true);
-                }
-              : undefined
-          }
         />
       ) : null}
       {savesOpen && !state.view && (

@@ -44,7 +44,8 @@ export const mapDispatchToProps = (
       const saved = selectContinueSave(getEntries());
       if (saved) void resumeSavedGame(saved.id);
     },
-    onPlayWithFriends: showMultiplayerLobby,
+    onPlayWithFriends: () => showMultiplayerLobby(),
+    onLocalCoop: () => showMultiplayerLobby("local"),
     onSavedGames: () => {
       dispatch(navigate("SAVED_GAMES"));
     },

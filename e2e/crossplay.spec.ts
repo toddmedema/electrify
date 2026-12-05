@@ -6,10 +6,9 @@ import { crossplayFixture, installSteamBridge } from "./crossplay-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
-const lobby = (page: Page) =>
-  page.getByRole("dialog", { name: "Play with friends" });
+const lobby = (page: Page) => page.getByRole("dialog", { name: "Play online" });
 const mainEntry = (page: Page) =>
-  page.getByRole("button", { name: "Play with friends", exact: true });
+  page.getByRole("button", { name: "Play online", exact: true });
 
 async function enter(page: Page) {
   // Both 3D maps stay live while the test drives the clocks, saves and relay.
