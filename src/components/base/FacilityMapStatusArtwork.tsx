@@ -1,32 +1,9 @@
 import * as React from "react";
 import type { FacilityMapStatusKind } from "./FacilityMapStatus";
-import { HEX_WIDTH, type MapPoint } from "./TerritoryHexGeometry";
 
-export const FACILITY_MAP_STATUS_ARTWORK_SIZE = 500;
-
-const constructionRing = { x: 250, y: 145, radius: 51, strokeWidth: 14 };
+// The lower center sits just below the project's ground anchor.
+const constructionRing = { x: 250, y: 380, radius: 51, strokeWidth: 14 };
 const operatingBadge = { x: 424, y: 345, radius: 42, strokeWidth: 12 };
-
-/** The overlay scales both badges together, so compare their footprints in map coordinates. */
-export function operatingBadgeOverlapsConstructionRing(
-  operatingOrigin: MapPoint,
-  constructionOrigin: MapPoint,
-) {
-  const scale = HEX_WIDTH / FACILITY_MAP_STATUS_ARTWORK_SIZE;
-  const centerX =
-    operatingOrigin.x -
-    constructionOrigin.x +
-    (operatingBadge.x - constructionRing.x) * scale;
-  const centerY =
-    operatingOrigin.y -
-    constructionOrigin.y +
-    (operatingBadge.y - constructionRing.y) * scale;
-  const radius =
-    operatingBadge.radius +
-    constructionRing.radius +
-    (operatingBadge.strokeWidth + constructionRing.strokeWidth) / 2;
-  return Math.hypot(centerX, centerY) < radius * scale;
-}
 
 type OperatingKind = Exclude<FacilityMapStatusKind, "construction" | "unknown">;
 

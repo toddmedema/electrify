@@ -117,7 +117,7 @@ it.each([
   },
 );
 
-it("gives a new construction ring room without hiding the neighboring facility's status", () => {
+it("shows a new construction ring alongside neighboring operating badges", () => {
   const { game } = ready();
   const site = "champlain:site-12";
   const neighbor = "champlain:site-8";
@@ -151,7 +151,9 @@ it("gives a new construction ring room without hiding the neighboring facility's
   const map = screen.getByLabelText(
     "Terrain, structures and utility ownership",
   );
-  expect(decorativeChild(map, `[data-status-tile="${neighbor}"]`)).toBeNull();
+  expect(
+    decorativeChild(map, `[data-status-tile="${neighbor}"]`),
+  ).toHaveAttribute("data-facility-status", "producing");
   expect(
     decorativeChild(map, `[data-status-tile="${distant}"]`),
   ).toHaveAttribute("data-facility-status", "producing");
