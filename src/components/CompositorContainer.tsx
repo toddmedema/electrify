@@ -10,6 +10,7 @@ import {
   TutorialStepChangeType,
 } from "../Types";
 import Compositor, { DispatchProps, isNavCard, StateProps } from "./Compositor";
+import { facilityCompletionVisible } from "./base/FacilityCompletionNotice";
 
 const mapStateToProps = (state: AppStateType): StateProps => {
   let transition: TransitionClassType = "next";
@@ -32,6 +33,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
     card: state.card,
     settings: state.settings,
     ui: state.ui,
+    showFacilityCompletion: facilityCompletionVisible(state),
     transition,
     scenarioId: state.game.scenarioId,
     tutorialStep: state.game.tutorialStep,

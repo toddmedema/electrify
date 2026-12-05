@@ -10,9 +10,10 @@ import { selectProjection } from "../helpers/Projection";
 import { runFailure } from "../helpers/ObjectiveRules";
 import { legacyCompletedMonths } from "../helpers/LegacyCampaign";
 import { currentTick } from "../helpers/GameSelectors";
-import { tickState } from "./Game";
+import { loaded, quit, resume, setSpeed, tick, tickState } from "./Game";
 import { getStore } from "../StoreRegistry";
 import { snackbarClose } from "./UI";
+import { TICK_MS } from "../Constants";
 
 const scenarioId = CHERNOBYL_SCENARIO.id;
 
@@ -23,16 +24,27 @@ it.each([
   "states the shortfall, and notes score impact only where blackouts reduce score in scenario %i",
   (id, retainsCustomers) => {
     jest.useFakeTimers();
+    const store = getStore();
+    let wallClockMs = 0;
+    const now = jest
+      .spyOn(performance, "now")
+      .mockImplementation(() => wallClockMs);
     try {
-      getStore().dispatch(snackbarClose());
+      store.dispatch(quit());
+      store.dispatch(tick());
+      store.dispatch(snackbarClose());
       const game = cloneDeep(createGame({ scenarioId: id }));
       game.facilities.forEach((facility) => {
         facility.paused = true;
       });
-      tickState(game);
+      store.dispatch(resume(game));
+      store.dispatch(loaded());
+      store.dispatch(setSpeed("NORMAL"));
+      wallClockMs += TICK_MS.NORMAL;
+      store.dispatch(tick());
       jest.runOnlyPendingTimers();
-      expect(getStore().getState().ui.snackbar.message).toContain("Blackout:");
-      const message = getStore().getState().ui.snackbar.message;
+      const { message } = store.getState().ui.snackbar;
+      expect(message).toContain("Blackout:");
       expect(message).toMatch(
         /^Blackout: \d+(?:\.\d+)?(?:kW|MW|GW) short\.( Blackouts reduce your score\.)?$/,
       );
@@ -40,8 +52,11 @@ it.each([
         retainsCustomers,
       );
     } finally {
-      getStore().dispatch(snackbarClose());
+      store.dispatch(quit());
+      store.dispatch(tick());
+      store.dispatch(snackbarClose());
       jest.clearAllTimers();
+      now.mockRestore();
       jest.useRealTimers();
     }
   },

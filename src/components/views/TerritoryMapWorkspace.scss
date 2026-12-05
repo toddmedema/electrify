@@ -253,8 +253,8 @@
   bottom: 16px;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: var(--territory-map-control-size);
+  height: var(--territory-map-control-size);
   min-width: 44px;
   min-height: 44px;
   border: 1px solid var(--border-subtle);
