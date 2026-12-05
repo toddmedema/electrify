@@ -1286,12 +1286,14 @@ test("controller advances the first tutorial through inspection, chart and clock
   await input(page, "confirm");
   await expect(hud.locator(".tutorialHudAction")).toHaveText("Open Fleet");
   await input(page, "nextPane");
-  await expect(hud.locator(".tutorialHudAction")).toHaveText(
-    "Select the supply and demand chart",
-  );
+  const chartObjective = "Find the supply and demand chart";
+  await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
   const chart = page.locator('#chartSupplyDemand [role="img"]');
   await input(page, "nextChart");
   await expect(chart).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
+  await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
   await expect(hud).toContainText("Explore Map layers");
   await expect(hud).toContainText("Use the direction controls");

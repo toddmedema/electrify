@@ -194,6 +194,7 @@ function TileNetwork(props: Props) {
     showTile,
     hideTile,
     tileWindow,
+    openPanels,
     showProject,
     hideProject,
     returnToMap,
@@ -520,6 +521,18 @@ function TileNetwork(props: Props) {
   React.useEffect(() => {
     if (blocksInspection && !retainingProject) close();
   }, [blocksInspection, close, retainingProject]);
+  const previousPanels = React.useRef(openPanels);
+  React.useEffect(() => {
+    const previous = previousPanels.current;
+    previousPanels.current = openPanels;
+    // Closing or raising an existing dock window leaves the inspection in place.
+    // Opening a dock tool dismisses the inspection and preserves floating Build.
+    if (
+      !retainingProject &&
+      openPanels?.some((tool) => !previous?.includes(tool))
+    )
+      closeTileWindow(false);
+  }, [closeTileWindow, openPanels, retainingProject]);
   const startProject = React.useCallback(
     (site?: TerritoryTileView) => {
       if (!buildAllowed) {

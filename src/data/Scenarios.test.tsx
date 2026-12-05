@@ -246,17 +246,19 @@ describe("tutorial step actions", () => {
     );
     expect(readings.map((step) => step.target)).toEqual([
       ".tileWorkspaceInspector .tileFacilityOutput",
+      "#chartSupplyDemand",
       ".territoryMapLayerToggle",
       "#yearProgressBar",
     ]);
-    expect(steps.length - readings.length).toBe(7);
+    expect(steps.length - readings.length).toBe(6);
   });
 
-  it("opens the first mission without navigation, building or speed controls", () => {
+  it("keeps the game menu available while the first mission hides speed controls", () => {
     const [first] = TUTORIALS[0].tutorialSteps!;
     expect(first.hideUi).toEqual(
-      expect.arrayContaining(["speed", "menu", "facilityActions"]),
+      expect.arrayContaining(["speed", "facilityActions"]),
     );
+    expect(first.hideUi).not.toContain("menu");
     const capstone = TUTORIALS[0].tutorialSteps!.find((step) => step.capstone)!;
     expect(capstone.hideUi ?? []).not.toContain("speed");
   });

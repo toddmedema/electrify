@@ -57,7 +57,8 @@ async function completeMission(
     "Inspect the coal plant on the map",
   );
   await expect(page.locator("#navfooter")).toBeHidden();
-  await expect(page.locator(".gameMenuButton")).toBeHidden();
+  // The game menu stays reachable during the walkthrough: it is the way out now.
+  await expect(page.locator(".gameMenuButton")).toBeVisible();
   await expect(page.locator("#speedChangeButtons")).toBeHidden();
   const expectObjectiveDocked = async () => {
     const objective = page.locator(".tutorialHud");
@@ -135,7 +136,7 @@ async function completeMission(
 
   await activate(page.getByRole("button", { name: "fast speed" }));
   await expect(
-    page.getByRole("heading", { name: /Mission complete!/ }),
+    page.getByRole("heading", { name: /Tutorial complete!/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Install for later" }),
@@ -144,10 +145,10 @@ async function completeMission(
     path: testInfo.outputPath("mission-complete.png"),
     animations: "disabled",
   });
-  // The handoff names the next mission, its place in the sequence, and what it covers
+  // The handoff names the next tutorial, its place in the sequence, and what it covers
   const completionDialog = page.getByRole("dialog");
   await expect(
-    completionDialog.getByText("Up next: Mission 2 of 7: Generators"),
+    completionDialog.getByText("Up next: Tutorial 2 of 7: Generators"),
   ).toBeVisible();
   await expect(
     completionDialog.getByText("Build a generator", { exact: true }),

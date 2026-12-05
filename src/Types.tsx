@@ -335,7 +335,7 @@ export type StoryActionTargetType =
       eventKey?: string;
       layer?: "FINANCES" | "SUPPLY_DEMAND" | "FUEL_PRICES";
     }
-  | { card: "EVENTS" };
+  | { card: "EVENTS"; history?: "BLACKOUTS" };
 
 export type EvidenceTargetType =
   | "supply-demand"
@@ -1861,6 +1861,7 @@ export type ThemeModeType = "light" | "dark";
 export type ThemeChoiceType = ThemeModeType | "system";
 
 export type ScreenEdgePaddingType = 0 | 2 | 4;
+export type ClockType = "analog" | "digital";
 
 export interface SettingsType {
   audioEnabled?: boolean;
@@ -1872,6 +1873,8 @@ export interface SettingsType {
   steamTimelineEnabled?: boolean;
   units: UnitSystemType;
   theme: ThemeChoiceType;
+  clockType?: ClockType;
+  autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
   // Percent of the shorter screen edge, shared by the app frame and overlays.
@@ -2084,6 +2087,14 @@ export interface MapFocusTarget {
   inspectFacilityId?: number;
 }
 
+export interface FastForwardBlackoutSummary {
+  count: number;
+  firstShortfallW: number;
+  peakShortfallW: number;
+  ongoing: boolean;
+  dismissed?: boolean;
+}
+
 export interface UIType {
   feedback?: import("./Feedback").FeedbackContext;
   /** Set while this player chooses a co-op game together with their lobby. */
@@ -2108,6 +2119,12 @@ export interface UIType {
     step: number;
     returnCard: CardNameType;
     returnSpeed: SpeedType;
+  };
+  fastForwardBlackouts?: FastForwardBlackoutSummary;
+  facilityCompletionPause?: {
+    facilityIds: number[];
+    minute: number;
+    resumeSpeed: Exclude<SpeedType, "PAUSED">;
   };
   dialog: DialogType;
   snackbar: SnackbarType;

@@ -40,6 +40,7 @@ import { setSpeed, startTutorial } from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
   AppStateType,
+  ClockType,
   GameType,
   SpeedType,
   CardNameType,
@@ -113,6 +114,7 @@ export interface StateProps {
   activeEvents?: ActiveEventGroupType[];
   upcomingEvents?: UpcomingStoryEventType[];
   game: GameType;
+  clockType?: ClockType;
   tutorialActions?: TutorialActionType[];
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
@@ -526,6 +528,8 @@ export function GameAppBar(props: Props) {
             {!couchSeat && (
               <GameDate
                 date={date}
+                location={game.location}
+                clockType={props.clockType}
                 showTime={bigScreen || (isTutorial && game.scenarioId === 0)}
               />
             )}
@@ -608,6 +612,7 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   activeEvents: selectActiveEventGroups(state),
   upcomingEvents: selectUpcomingStoryEvents(state),
   game: state.game,
+  clockType: state.settings.clockType,
   tutorialActions: selectTutorialActions(state),
   evidenceRequest: state.ui.evidenceRequest,
   facilityDragActive: state.ui.facilityDragActive,

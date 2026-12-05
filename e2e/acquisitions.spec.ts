@@ -653,7 +653,9 @@ for (const theme of ["dark"] as const) {
       const city = getTerritoryTile("champlain:city", game)!;
       const surface = await inspectTile(page, city);
       await page.getByRole("button", { name: "Fleet", exact: true }).click();
-      await expect(surface).toHaveCount(floating ? 1 : 0);
+      // Opening a page from the nav bar moves attention off the map, so the tile and its
+      // card close in every layout; the map itself still persists beneath the tools.
+      await expect(surface).toHaveCount(0);
       await expect(
         page.getByRole("region", { name: "Fleet", exact: true }),
       ).toBeVisible();

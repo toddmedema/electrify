@@ -13,7 +13,7 @@ import { tutorialInputText } from "./TutorialPrompt";
 export interface TutorialHudProps {
   desktop: boolean;
   onBack: () => void;
-  onExit: () => void;
+  onExitTour?: () => void;
   onNext: () => void;
   onPractice?: () => void;
   onInspectResult?: () => void;
@@ -319,7 +319,7 @@ function revealTarget(element: Element) {
 export default function TutorialHud({
   desktop,
   onBack,
-  onExit,
+  onExitTour,
   onNext,
   onPractice,
   onInspectResult,
@@ -620,9 +620,16 @@ export default function TutorialHud({
       </div>
 
       <div className="tutorialHudFooter">
-        <Button color="primary" size="small" onClick={onPractice ?? onExit}>
-          {onPractice ? "Practice" : "Exit"}
-        </Button>
+        {(onPractice || onExitTour) && (
+          <Button
+            className="tutorialHudDismiss"
+            color="primary"
+            size="small"
+            onClick={onPractice ?? onExitTour}
+          >
+            {onPractice ? "Practice" : "Exit tour"}
+          </Button>
+        )}
         <span className="tutorialHudFooterSpacer" />
         {canGoBack && (
           <Button
