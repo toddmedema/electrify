@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import * as desktop from "../Desktop";
@@ -16,6 +16,7 @@ import { CrossplayApiError } from "./CrossplayApi";
 import { clearDesktopUpdateInvite } from "./CrossplayInvite";
 import * as publishedVersion from "./PublishedVersion";
 import type { RoomView } from "./Types";
+import { slotClaim } from "./Slots";
 
 jest.mock("../AppVersion", () => ({
   get APP_VERSION() {
@@ -78,6 +79,8 @@ function renderRoot(
     save: jest.fn().mockResolvedValue(undefined),
     setActivity: () => {},
     join: jest.fn().mockResolvedValue(undefined),
+    resumeBlocker: () => undefined,
+    claimSlot: jest.fn().mockResolvedValue(undefined),
   };
   jest
     .mocked(MultiplayerSession)
@@ -295,19 +298,19 @@ test("quit to update reopens the consumed Steam invitation and joining clears it
     .mockResolvedValue(true);
   const user = userEvent.setup();
   try {
-    const before = renderWithSteamInvites();
-    await before.invite(invitation);
+    const { invite, quit, unmount } = renderWithSteamInvites();
+    await invite(invitation);
     await user.click(
       await screen.findByRole("button", { name: "Quit to update" }),
     );
-    expect(before.quit).toHaveBeenCalledTimes(1);
-    before.unmount();
+    expect(quit).toHaveBeenCalledTimes(1);
+    unmount();
     sessionStorage.clear();
     check.mockResolvedValue(false);
-    const after = renderWithSteamInvites();
+    const { join, unmount: unmountUpdated } = renderWithSteamInvites();
     await user.click(await screen.findByRole("button", { name: "Join" }));
-    await waitFor(() => expect(after.join).toHaveBeenCalledWith(invitation));
-    after.unmount();
+    await waitFor(() => expect(join).toHaveBeenCalledWith(invitation));
+    unmountUpdated();
     renderWithSteamInvites();
     expect(
       screen.queryByRole("dialog", { name: "Play with friends" }),
@@ -316,6 +319,39 @@ test("quit to update reopens the consumed Steam invitation and joining clears it
     if (build === undefined) delete process.env.REACT_APP_VERSION;
     else process.env.REACT_APP_VERSION = build;
   }
+});
+
+test("the campaign assignment identifies a saved company that I take over", async () => {
+  const { notify, session } = renderRoot();
+  const saved = { id: "saved-player", name: "Ada" };
+  const entrant = { id: "host", name: "Bea" };
+  const campaign = {
+    id: "campaign",
+    name: "Co-op save",
+    players: [saved],
+    requiredPlayerIds: [saved.id],
+  };
+  const lobby = {
+    available: true,
+    lobbyId: "room",
+    hostId: entrant.id,
+    selfId: entrant.id,
+    members: [entrant],
+    connected: [],
+  };
+  await notify({ lobby, pendingCampaign: campaign });
+  const company = screen.getByRole("listitem", { name: "Ada's company" });
+  await userEvent.click(
+    within(company).getByRole("button", { name: "Take Ada's company" }),
+  );
+  expect(session.claimSlot).toHaveBeenCalledWith(saved.id);
+  await notify({
+    lobby: {
+      ...lobby,
+      members: [{ ...entrant, slot: slotClaim(campaign.id, saved.id) }],
+    },
+  });
+  expect(within(company).getByText("You", { exact: true })).toBeVisible();
 });
 
 test("an invalid link can be replaced with a manual code", async () => {

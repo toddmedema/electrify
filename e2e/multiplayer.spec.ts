@@ -355,13 +355,6 @@ class V2Campaign {
       exact: true,
     });
     await expect(resume).toBeEnabled();
-    for (const page of this.players) {
-      await expect(
-        lobby(page)
-          .getByRole("list", { name: "Companies", exact: true })
-          .getByText("You", { exact: true }),
-      ).toBeVisible();
-    }
     await resume.click();
     try {
       for (const page of this.players) await expect(grid(page)).toBeVisible();

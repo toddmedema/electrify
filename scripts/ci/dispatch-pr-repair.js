@@ -262,18 +262,17 @@ async function dispatchRepair({
     }
 
     const previous = await knownSessions(request, scope, history, listed);
-    if (hasMore || previous.length >= maxAttemptsPerPr) {
-      log(`#${pr}: repair attempt limit reached.`);
-      return;
-    }
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (headAttempts.length >= maxAttemptsPerHead) {
-      log(`#${pr}: repair attempt limit reached for this head.`);
-      return;
-    }
+    const attemptLimit =
+      hasMore || previous.length >= maxAttemptsPerPr
+        ? "repair attempt limit reached."
+        : headAttempts.length >= maxAttemptsPerHead
+          ? "repair attempt limit reached for this head."
+          : undefined;
     if (
+      !attemptLimit &&
       previous.some(
         (session) =>
           !["idle", "failed", "budget_reached"].includes(session.status),
@@ -283,8 +282,11 @@ async function dispatchRepair({
       return;
     }
     const latest = previous[0];
+    const staleSnapshot =
+      latest?.metadata.key === key && latest.metadata.base !== base;
     let checkpoint = null;
-    if (latest?.status === "idle") {
+    // A capped attempt may still have a validated commit that someone can recover.
+    if (latest?.status === "idle" && (!attemptLimit || staleSnapshot)) {
       // Each scoped session starts exactly one root turn. An idle session may still be provisioning.
       const {
         data: [turn],
@@ -293,7 +295,7 @@ async function dispatchRepair({
         !turn ||
         !["completed", "failed", "cancelled"].includes(turn.status)
       ) {
-        log(`#${pr}: a repair turn is still pending.`);
+        log(`#${pr}: ${attemptLimit ?? "a repair turn is still pending."}`);
         return;
       }
       if (turn.status === "completed")
@@ -303,6 +305,14 @@ async function dispatchRepair({
       checkpoint?.status === "validated" &&
       checkpoint.commit &&
       latest.metadata.key === key;
+    const staleNotice =
+      validatedSnapshot && staleSnapshot
+        ? `Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
+        : undefined;
+    if (attemptLimit) {
+      log(`#${pr}: ${attemptLimit}${staleNotice ? ` ${staleNotice}` : ""}`);
+      return;
+    }
     const resume = validatedSnapshot && latest.metadata.base === base;
     const bundle = resume
       ? await readBundle(request, latest, checkpoint)
@@ -318,11 +328,9 @@ async function dispatchRepair({
       !force &&
       previous.some((session) => session.metadata.key === key)
     ) {
-      if (validatedSnapshot && latest.metadata.base !== base)
-        log(
-          `#${pr}: validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`,
-        );
-      else log(`#${pr}: this repair snapshot was already dispatched.`);
+      log(
+        `#${pr}: ${staleNotice ?? "this repair snapshot was already dispatched."}`,
+      );
       return;
     }
 
@@ -388,9 +396,9 @@ async function dispatchRepair({
             sessions: history.sessions,
           });
         } catch (releaseError) {
-          throw new AggregateError(
-            [error, releaseError],
+          throw new Error(
             `${error.message}; reservation could not be cleared: ${releaseError.message}`,
+            { cause: releaseError },
           );
         }
       }

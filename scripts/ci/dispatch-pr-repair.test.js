@@ -75,10 +75,12 @@ function fixture({
 } = {}) {
   const posts = [];
   const logs = [];
+  const requests = [];
   const state = mockGitState();
   const created = new Map();
   const request = async (route, options) => {
     const url = new URL(route, "https://api.openai.com");
+    requests.push(url.pathname);
     switch (url.pathname) {
       case "/agents/agent_test":
         return { tools: savedTools };
@@ -170,7 +172,7 @@ function fixture({
       log: (line) => logs.push(line),
       ...options,
     });
-  return { dispatch, posts, logs, sessions, state, created };
+  return { dispatch, posts, logs, requests, sessions, state, created };
 }
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
@@ -420,6 +422,26 @@ test("a validated candidate on a stale base keeps its commit and session recover
     logs.at(-1),
     new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
   );
+});
+
+test("a capped snapshot still reports its latest validated commit on a stale base", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, logs, requests, created, sessions } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  const latest = created.get("sess_test1");
+  latest.status = "idle";
+  sessions.push({ ...latest, id: "sess_test0", status: "failed" });
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  assert.match(logs.at(-1), /repair attempt limit reached for this head/);
+  assert.match(
+    logs.at(-1),
+    new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
+  );
+  assert.equal(posts.length, 1);
+  assert.ok(requests.every((route) => !route.includes("/artifacts")));
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
