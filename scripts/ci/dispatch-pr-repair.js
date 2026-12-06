@@ -83,6 +83,13 @@ function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+class OpenAIHttpError extends Error {
+  constructor(status, route) {
+    super(`OpenAI ${status} for ${route.split("?")[0]}`);
+    this.status = status;
+  }
+}
+
 function openaiRequest(apiKey, fetchImpl = fetch) {
   return async (route, { body, key, binary = false } = {}) => {
     const response = await fetchImpl(`https://api.openai.com/v1${route}`, {
@@ -96,8 +103,7 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok)
-      throw new Error(`OpenAI ${response.status} for ${route.split("?")[0]}`);
+    if (!response.ok) throw new OpenAIHttpError(response.status, route);
     if (!binary) return response.json();
 
     // Bound the payload even if the server omits or misreports Content-Length.
@@ -405,11 +411,18 @@ async function dispatchRepair({
       log(`#${pr}: delivered and verified ${pushed}.`);
       return;
     }
-    if (
-      previous.length >= maxAttemptsPerPr ||
-      headAttempts.length >= maxAttemptsPerHead
-    ) {
-      log(`#${pr}: repair attempt limit reached.`);
+    const attemptLimit =
+      previous.length >= maxAttemptsPerPr
+        ? "repair attempt limit reached."
+        : headAttempts.length >= maxAttemptsPerHead
+          ? "repair attempt limit reached for this head."
+          : undefined;
+    if (attemptLimit) {
+      const staleNotice =
+        runnerCandidate && latest.metadata.base !== base
+          ? ` Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
+          : "";
+      log(`#${pr}: ${attemptLimit}${staleNotice}`);
       return;
     }
     // A moved base invalidates a validated bundle and can explain a skipped turn.
@@ -485,6 +498,26 @@ async function dispatchRepair({
           prior,
         }),
       },
+    }).catch(async (error) => {
+      // These responses reject the request before a session can be created. An
+      // unknown transport outcome must still be reconciled against a receipt.
+      if (
+        error instanceof OpenAIHttpError &&
+        [400, 401, 403, 404].includes(error.status)
+      ) {
+        try {
+          await state.write(pr, history, {
+            pending: null,
+            sessions: history.sessions,
+          });
+        } catch (releaseError) {
+          throw new Error(
+            `${error.message}; reservation could not be cleared: ${releaseError.message}`,
+            { cause: releaseError },
+          );
+        }
+      }
+      throw error;
     });
     if (!sessionIdPattern.test(session.id))
       throw new Error(`Invalid session receipt for #${pr}; reservation kept`);

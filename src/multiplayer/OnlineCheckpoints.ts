@@ -252,14 +252,24 @@ export function onlineCheckpoints(
           throw error;
 
         const startupHead = async () => {
-          if (!stillStarting()) return;
-          const head = await checkStartupHead({
+          const checkpoint = {
             roomId,
             seatId,
             epoch: world.epoch,
             digest: body.digest,
-          }).catch(() => undefined);
-          return stillStarting() ? head : undefined;
+          };
+          for (let attempt = 0; attempt < 2 && stillStarting(); attempt++) {
+            try {
+              const head = await checkStartupHead(checkpoint);
+              return stillStarting() ? head : undefined;
+            } catch (readError) {
+              if (
+                !(readError instanceof CrossplayApiError) ||
+                readError.code !== "unavailable"
+              )
+                return;
+            }
+          }
         };
 
         // The server may have committed before the response was lost. Retry

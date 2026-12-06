@@ -343,7 +343,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "Trade price",
     "Reference price",
     "Discount",
-    "Min payment",
+    "Minimum purchase",
     "Maximum supply",
     "Duration",
     "First month",
@@ -357,9 +357,13 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     `${formatNumber(quote.maximumMWhPerMonth)} MWh/month`,
   );
   expect(max).not.toHaveTextContent("60 MW");
-  expect(
-    within(table).getByRole("row", { name: /Min payment/ }),
-  ).toHaveTextContent(`${formatNumber(quote.minimumMWhPerMonth)} MWh/month`);
+  const minimum = within(table).getByRole("row", { name: /^Minimum purchase/ });
+  expect(minimum).toHaveTextContent(
+    `${formatNumber(quote.minimumMWhPerMonth)} MWh/month`,
+  );
+  expect(minimum).toHaveTextContent(
+    /you pay for unused energy.*power available/i,
+  );
   expect(
     within(table).getByRole("row", { name: /Duration/ }),
   ).toHaveTextContent("10 years");

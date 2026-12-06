@@ -649,6 +649,30 @@ for (const count of [2, 4]) {
           ),
         ).toEqual([]);
       }
+      if (count === 2) {
+        const hostGame = (await projection(host))!.game!;
+        const hostHome = hostGame.multiplayer!.territorial!.homeTileId;
+        const guestHome = (await projection(buyer))!.game!.multiplayer!
+          .territorial!.homeTileId;
+        const tiles = multiplayerTerritoryTiles(hostGame);
+        const map = territorialMap(host);
+        for (const home of [hostHome, guestHome]) {
+          const tile = tiles.find(({ id, city }) => id === home && city)!;
+          await selectTerritoryMapTile(host, tile, map);
+          const city = host.getByRole("dialog").filter({
+            has: host.getByRole("button", { name: "Close tile", exact: true }),
+          });
+          await expect(city).toBeVisible();
+          const demand = city.getByRole("region", {
+            name: "City demand by use",
+          });
+          if (home === hostHome) await expect(demand).toBeVisible();
+          else await expect(demand).toHaveCount(0);
+          await city
+            .getByRole("button", { name: "Close tile", exact: true })
+            .click();
+        }
+      }
       // Leave the match paused while rendering four maps and completing the build.
       if (!info.project.use.isMobile && buyer.viewportSize()!.width >= 1024) {
         const fleet = await openFleet(buyer);
@@ -732,7 +756,7 @@ for (const count of [2, 4]) {
         .getByRole("button", { name: "Build here", exact: true })
         .click();
       await buyer
-        .getByRole("button", { name: "Select site for Wind", exact: true })
+        .getByRole("button", { name: "Review purchase of Wind", exact: true })
         .click();
       await buyer.getByRole("button", { name: "Loan", exact: true }).click();
       await expect
@@ -1433,17 +1457,33 @@ test(
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 360;
-      const context = canvas.getContext("2d")!;
-      let frame = 0;
-      const draw = () => {
-        for (let x = 0; x < 640; x += 20) {
-          context.fillStyle = `hsl(${(frame * 7 + x) % 360} 50% 50%)`;
-          context.fillRect(x, 0, 20, 360);
-        }
-        frame++;
-      };
-      draw();
-      const timer = window.setInterval(draw, 1000 / 30);
+      // Generate the camera feed off the game thread. Repainting the synthetic
+      // source on that thread would add work a real webcam sends straight to WebRTC.
+      const workerSource = URL.createObjectURL(
+        new Blob(
+          [
+            `self.onmessage = ({ data: canvas }) => {
+              const { width, height } = canvas;
+              const context = canvas.getContext("2d");
+              let frame = 0;
+              const draw = () => {
+                for (let x = 0; x < width; x += 20) {
+                  context.fillStyle = "hsl(" + ((frame * 7 + x) % 360) + " 50% 50%)";
+                  context.fillRect(x, 0, 20, height);
+                }
+                frame++;
+              };
+              draw();
+              self.setInterval(draw, 1000 / 30);
+            };`,
+          ],
+          { type: "text/javascript" },
+        ),
+      );
+      const camera = new Worker(workerSource);
+      URL.revokeObjectURL(workerSource);
+      const offscreen = canvas.transferControlToOffscreen();
+      camera.postMessage(offscreen, [offscreen]);
       const stream = canvas.captureStream(30);
       const sender = new RTCPeerConnection();
       const receiver = new RTCPeerConnection();
@@ -1493,7 +1533,7 @@ test(
           return encoded;
         },
         stop: () => {
-          clearInterval(timer);
+          camera.terminate();
           stream.getTracks().forEach((track) => track.stop());
           sender.close();
           receiver.close();
@@ -1504,8 +1544,8 @@ test(
     const responses: {
       company: string;
       input: string;
-      hostMs: number;
-      guestReplayMs: number;
+      hostObservedMs: number;
+      guestObservedMs: number;
     }[] = [];
     const frames = () =>
       host.evaluate(() =>
@@ -1563,24 +1603,27 @@ test(
       act: () => Promise<void>,
     ) => {
       await test.step(`${company} selects ${label} with ${input}`, async () => {
-        const started = performance.now();
-        await act();
-        // Time host acceptance separately from the guest's replay of the
-        // accepted selection. The safety hold can override the running speed.
         const selection = new RegExp(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
-        let accepted: number | undefined;
+        const started = performance.now();
+        await act();
+        let hostAcceptedAfterMs: number | null = null;
+        let guestObservedAfterMs: number | null = null;
         try {
-          await expect(
-            clock(host),
-            "the host accepts the speed selection",
-          ).toHaveAccessibleDescription(selection, { timeout: 3000 });
-          accepted = performance.now();
-          await expect(
-            clock(guest),
-            "the guest replays the accepted speed selection",
-          ).toHaveAccessibleDescription(selection, { timeout: 3000 });
+          // Both peers get the same response window from the input.
+          const [hostObservedMs, guestObservedMs] = await Promise.all([
+            expect(clock(host), "the host accepts the speed selection")
+              .toHaveAccessibleDescription(selection, { timeout: 3000 })
+              .then(() => (hostAcceptedAfterMs = performance.now() - started)),
+            expect(
+              clock(guest),
+              "the guest replays the accepted speed selection",
+            )
+              .toHaveAccessibleDescription(selection, { timeout: 3000 })
+              .then(() => (guestObservedAfterMs = performance.now() - started)),
+          ]);
+          responses.push({ company, input, hostObservedMs, guestObservedMs });
         } catch (error) {
           const failedAfterMs = performance.now() - started;
           const [hostClock, guestClock] = await Promise.all(
@@ -1594,8 +1637,8 @@ test(
                 input,
                 expectedSelection: label,
                 failedAfterMs,
-                hostAcceptedAfterMs:
-                  accepted === undefined ? null : accepted - started,
+                hostAcceptedAfterMs,
+                guestObservedAfterMs,
                 hostClock,
                 guestClock,
               }),
@@ -1604,12 +1647,6 @@ test(
             .catch(() => undefined);
           throw error;
         }
-        responses.push({
-          company,
-          input,
-          hostMs: accepted - started,
-          guestReplayMs: performance.now() - accepted,
-        });
         // A player who deliberately paused cannot acknowledge readiness until
         // their next running selection. Verify the pause before that selection.
         if (activeSpeed !== "PAUSED") {
@@ -1788,6 +1825,23 @@ for (const width of [1280, 360]) {
         ),
       ).toBeLessThanOrEqual(1);
     }
+    const status = guest
+      .getByRole("region", { name: "Playing together" })
+      .getByRole("status");
+    await expect(status).toContainText("Custom game on");
+    const difficulty = host.getByRole("combobox", {
+      name: "Difficulty",
+      exact: true,
+    });
+    const nextDifficulty =
+      (await difficulty.innerText()).trim() === "Beginner"
+        ? "Easy"
+        : "Beginner";
+    await difficulty.click();
+    await host
+      .getByRole("option", { name: nextDifficulty, exact: true })
+      .click();
+    await expect(status).toHaveText(`Custom game on ${nextDifficulty}`);
     await campaign.start();
     expect((await campaign.fixture.checkpoint())?.spec.scenarioId).toBe(999);
     expect(campaign.errors).toEqual([]);

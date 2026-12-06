@@ -565,7 +565,7 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await complete(page);
 });
 
-test("Mission 6 · reviewing Build and Power preserves the active Oil quote", async ({
+test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil quote", async ({
   page,
 }, info) => {
   test.skip(!info.project.use.hasTouch, "Uses the narrow Build catalogue");
@@ -603,6 +603,12 @@ test("Mission 6 · reviewing Build and Power preserves the active Oil quote", as
   await closeCatalogue.click();
   await expect(catalogue).toBeHidden();
   await next(page, "Back");
+  await goal(page, "Open Build");
+  await next(page, "Back");
+  await goal(page, "Find the summer shortage");
+  await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
+  await expect(loan).toBeHidden();
+  await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
   await goal(page, "Set Power to 70 MW");

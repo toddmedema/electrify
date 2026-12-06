@@ -217,6 +217,27 @@ describe("event toasts", () => {
     ).toEqual({});
   });
 
+  it("leaves a commissioning pause to its dedicated notice, not a second Events toast", () => {
+    const completion = event({
+      kind: "CONSTRUCTION",
+      message: "Construction complete: Solar, 400MW",
+      actionTarget: { card: "FACILITIES", facilityId: 3 },
+    });
+    const current = game([completion, ...history], 101, "PAUSED");
+    expect(eventToastForUpdate(before, current, true)).toBeUndefined();
+    expect(eventToastForUpdate(before, current)?.mapFocus).toEqual({
+      flashFacilityId: 3,
+    });
+    const freeze = event({ importance: "CRITICAL", message: "Freeze warning" });
+    expect(
+      eventToastForUpdate(
+        before,
+        { ...current, eventLog: [freeze, completion, ...history] },
+        true,
+      ),
+    ).toEqual({ message: "Paused: Freeze warning", paused: true });
+  });
+
   it("leaves routine and unranked news to the Events pane", () => {
     const price = event({ kind: "FUEL_PRICE", message: "Coal up 20%" });
     const routine = event({ importance: "ROUTINE", title: "Drift" });
