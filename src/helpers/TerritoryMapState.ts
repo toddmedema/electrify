@@ -5,6 +5,7 @@ import type {
   TerritoryTileId,
   UtilityAcquisitionId,
 } from "../Types";
+import type { RegionalGroundClimate } from "../data/RegionalGeography";
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { isLandTerritoryId } from "../data/Territories";
 import {
@@ -48,6 +49,7 @@ export function territoryMapTileKey({
 }
 export interface TerritoryTileView {
   tile: TerritoryTileDefinition;
+  groundClimate?: RegionalGroundClimate;
   /** The regional river's continuation outside the visible board, or null for a mapped source. */
   offMapRiverEdge?: number | null;
   ownerKey?: string;

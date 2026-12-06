@@ -73,6 +73,30 @@ function setup() {
   };
 }
 
+test("repaints cached hills when a view changes ground climate", () => {
+  const hill = view();
+  hill.tile = { ...hill.tile, terrain: "hills" };
+  const tiles = [hill.tile];
+  const wires = [] as const;
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const build = (groundClimate: "arid" | "lush") =>
+    builder.build([{ ...hill, groundClimate }], tiles, wires, 0, "run")[0]
+      .model;
+  const dry = build("arid");
+  const lush = build("lush");
+  expect(lush.parts[1].mesh.positions).toEqual(dry.parts[1].mesh.positions);
+  expect(dry.parts[1].mesh.colors[0]).toBeGreaterThan(
+    dry.parts[1].mesh.colors[1],
+  );
+  expect(lush.parts[1].mesh.colors[1]).toBeGreaterThan(
+    lush.parts[1].mesh.colors[0],
+  );
+  expect(build("arid")).toBe(dry);
+});
+
 test("neighboring lake tiles share wide basin edges without adding river ports", () => {
   const west = view();
   west.tile = { ...west.tile, terrain: "lake" };

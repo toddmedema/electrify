@@ -1,3 +1,4 @@
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { TerrainType } from "../../../Types";
 import type { MapWeather } from "./MapWeather";
 
@@ -61,6 +62,7 @@ export interface HillSite {
   terrainAt: ReadonlyMap<string, TerrainType>;
 }
 export interface TerrainModelOptions {
+  groundClimate?: RegionalGroundClimate;
   hillSite?: HillSite;
   weather?: "scorched";
   /** Zero for untouched land; otherwise reserve at least this width around the center. */

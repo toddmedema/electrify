@@ -28,7 +28,7 @@ function githubPullRequest(repository, token) {
   };
 }
 
-function verifiedRefs(pull, repository, { pr, head, base }) {
+function verifiedRefs(pull, repository, { pr, head }) {
   const branch = pull.head?.ref;
   if (
     pull.number !== pr ||
@@ -37,7 +37,6 @@ function verifiedRefs(pull, repository, { pr, head, base }) {
     pull.head?.repo?.full_name !== repository ||
     pull.base?.repo?.full_name !== repository ||
     pull.head.sha !== head ||
-    pull.base.sha !== base ||
     !branch ||
     !pull.base.ref ||
     !pull.base.repo.default_branch ||
@@ -45,7 +44,7 @@ function verifiedRefs(pull, repository, { pr, head, base }) {
     branch.startsWith("agent-repair-state/") ||
     branch.startsWith(canaryPrefix)
   )
-    throw new Error("PR is ineligible or its head or base moved");
+    throw new Error("PR is ineligible or its head moved");
   return {
     headRef: `refs/heads/${branch}`,
     baseRef: `refs/heads/${pull.base.ref}`,
@@ -214,6 +213,13 @@ function delivery(repository, readPull, transport) {
             current.baseRef !== refs.baseRef
           )
             throw new Error("PR refs changed before delivery");
+          // GitHub's pull record may retain an older base SHA. Check the named
+          // remote ref again after bundle verification, immediately before push.
+          if (
+            git(["ls-remote", "--refs", transport.url, refs.baseRef]) !==
+            `${base}\t${refs.baseRef}`
+          )
+            throw new Error("PR base moved before delivery");
         },
       );
     });

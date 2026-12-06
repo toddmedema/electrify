@@ -252,10 +252,12 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
   const branch = "codex/change";
   const repo = { full_name: repository, default_branch: "master" };
   const run = {
-    databaseId: 103,
-    attempt: 2,
-    headSha: record.head,
-    headBranch: branch,
+    id: 103,
+    run_attempt: 2,
+    head_sha: record.head,
+    head_branch: branch,
+    event: "pull_request",
+    pull_requests: [{ number: record.pr, head: { sha: record.head } }],
     status: "completed",
     conclusion: "failure",
   };
@@ -271,7 +273,17 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
     }),
     async (args) => {
       calls.push(args);
-      if (args[1] === "list") return JSON.stringify([run]);
+      if (args[0] === "api")
+        return JSON.stringify({
+          workflow_runs: [
+            {
+              ...run,
+              id: 104,
+              pull_requests: [{ number: 99, head: { sha: record.head } }],
+            },
+            run,
+          ],
+        });
       return [
         "CPU tests and static checks\tTest\tordinary log output",
         "CPU tests and static checks\tTest\tFAIL src/Example.test.tsx",
@@ -286,18 +298,13 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
     summary:
       "CPU tests and static checks\nsrc/Example.test.tsx\nError: [URL omitted]",
   });
-  assert.deepEqual(calls[0].slice(4, 14), [
-    "--workflow",
-    "workflow.yml",
-    "--event",
-    "pull_request",
-    "--branch",
-    branch,
-    "--commit",
-    record.head,
-    "--limit",
-    "1",
-  ]);
+  assert.ok(
+    calls[0].includes(
+      `repos/${repository}/actions/workflows/workflow.yml/runs`,
+    ),
+  );
+  assert.ok(calls[0].includes(`head_sha=${record.head}`));
+  assert.ok(calls[0].includes(`branch=${branch}`));
   assert.deepEqual(calls[1], [
     "run",
     "view",
@@ -308,7 +315,7 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
     "2",
     "--log-failed",
   ]);
-  run.headSha = "d".repeat(40);
+  run.head_sha = "d".repeat(40);
   assert.equal(await evidence(record), undefined);
   assert.equal(calls.length, 3, "a stale head must not download its job logs");
 });
@@ -487,7 +494,7 @@ test("only one racing wake can reserve a PR, both initially and after completion
 test("an already validated bundle goes to the trusted writer without a second sandbox", async () => {
   const commit = "c".repeat(40);
   const bundle = Buffer.from("bundle bytes");
-  const { dispatch, posts, sessions, deliveries } = fixture({
+  const { dispatch, posts, sessions, deliveries, state } = fixture({
     checkpoint: { status: "validated", commit, summary: "Checks passed." },
     bundle,
   });
@@ -497,7 +504,9 @@ test("an already validated bundle goes to the trusted writer without a second sa
     status: "idle",
     metadata: posts[0].body.metadata,
   });
+  assert.equal((await state.read(record.pr)).lastDelivered, undefined);
   await dispatch({ records: [{ ...record, failed: ["Lint"] }] });
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
   assert.deepEqual(deliveries, [
     { pr: record.pr, head: record.head, base: record.base, commit, bundle },
   ]);
@@ -576,6 +585,20 @@ test("a capped snapshot still reports its latest validated commit on a stale bas
   assert.ok(requests.every((route) => !route.includes("/artifacts")));
 });
 
+test("a stale snapshot skipped by the agent can be dispatched against the new base", async () => {
+  const { dispatch, posts, created } = fixture({
+    checkpoint: { status: "skipped", commit: null },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 1, "the same base stays deduplicated");
+  const base = "d".repeat(40);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.base, base);
+});
+
 test("missing validated bundle does not cause the model to redo the repair", async () => {
   const { dispatch, posts, logs, sessions } = fixture({
     checkpoint: { status: "validated", commit: "c".repeat(40) },
@@ -617,4 +640,49 @@ test("failed API responses omit response text and oversized artifacts are reject
     () => oversized("/bundle", { binary: true }),
     /exceeds 1 MiB/,
   );
+});
+
+test("a failed writer leaves no verified receipt; a later reservation preserves an existing receipt", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await assert.rejects(
+    dispatch({
+      deliver: async () => {
+        throw new Error("writer failed");
+      },
+    }),
+    /writer failed/,
+  );
+  const attempted = await state.read(record.pr);
+  assert.equal(attempted.lastDelivered, undefined);
+  await dispatch({ force: true });
+  const verified = await state.read(record.pr);
+  assert.equal(verified.lastDelivered, commit);
+  await state.write(record.pr, verified, {
+    sessions: verified.sessions,
+    pending: null,
+  });
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
+});
+
+test("only valid, deduplicated owner thread IDs enter the limited read-only repair session", async () => {
+  const { dispatch, posts } = fixture();
+  await dispatch({
+    records: [{ ...record, ownerThreadIds: ["PRRT_1", "PRRT_1"] }],
+  });
+  assert.deepEqual(JSON.parse(posts[0].body.input).ownerThreadIds, ["PRRT_1"]);
+  await assert.rejects(
+    dispatch({ records: [{ ...record, ownerThreadIds: ["not a valid id"] }] }),
+    /Invalid repair record/,
+  );
+  assert.equal(posts.length, 1);
 });

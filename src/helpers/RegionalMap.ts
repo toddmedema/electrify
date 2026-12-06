@@ -23,6 +23,7 @@ import {
   REGIONAL_MAP_TILE_KM,
   type HexCoordinate,
   type RegionalGeography,
+  type RegionalGroundClimate,
 } from "../data/RegionalGeography";
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
@@ -248,7 +249,8 @@ function layoutFor(
     ))
       continue;
     if (offshore) cells.set(id, { ...cell, terrain: "ocean" });
-    else if (hydro)
+    // A closed-loop project on purchased land keeps the terrain used to price its connection.
+    else if (hydro && !(facility.name === "Pumped Hydro" && bought.has(id)))
       cells.set(id, {
         ...cell,
         terrain: freshwater(cell) ? cell.terrain : "lake",
@@ -450,6 +452,7 @@ const layouts = new WeakMap<
   {
     key: string;
     utility: string;
+    groundClimate?: RegionalGroundClimate;
     sources?: DataCenterCustomerSources;
     layout: ReturnType<typeof layoutFor>;
   }
@@ -467,6 +470,7 @@ export function regionalMapViews(
     game.customScenario?.hydroInventoryKey,
     game.seed,
     game.startingYear,
+    game.regionalMapVersion,
     citySize,
     game.commissionedHydroSiteIds,
     game.regionalConnections?.map(({ tileId }) => tileId),
@@ -489,10 +493,12 @@ export function regionalMapViews(
       game.startingYear,
       game.scenarioId,
       sources,
+      game.regionalMapVersion,
     );
     cached = {
       key,
       utility: geography.utility,
+      groundClimate: geography.groundClimate,
       sources,
       layout: layoutFor(
         game,
@@ -514,6 +520,7 @@ export function regionalMapViews(
       facilityIds,
     },
     utility,
+    groundClimate,
   } = cached;
   const current = new Map(
     facilities.map((facility) => [facility.id, facility]),
@@ -535,6 +542,7 @@ export function regionalMapViews(
       facilityId === undefined ? undefined : current.get(facilityId);
     return {
       tile,
+      groundClimate,
       offMapRiverEdge: offMapRiverEdges.get(tile.id),
       ownerName: owned ? utility : "Regional terrain",
       ownerKey: owned ? "you" : undefined,

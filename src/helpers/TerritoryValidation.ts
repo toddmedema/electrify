@@ -263,6 +263,11 @@ export function validTerritoryNetwork(
   game: GameType,
   peers?: TerritoryPurchaseContext,
 ): boolean {
+  if (
+    game.regionalMapVersion !== undefined &&
+    (game.regionalMapVersion !== 3 || game.multiplayer)
+  )
+    return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (
       game.territoryNetwork === undefined &&
@@ -279,6 +284,7 @@ export function validTerritoryNetwork(
   }
   if (
     game.regionalConnections !== undefined ||
+    game.regionalMapVersion !== undefined ||
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||
     Object.keys(game.territoryNetwork).some(
