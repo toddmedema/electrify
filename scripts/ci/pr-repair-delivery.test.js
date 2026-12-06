@@ -29,6 +29,7 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     git("commit", "--allow-empty", "-m", message);
     return git("rev-parse", "HEAD");
   };
+  const previousBase = commit("previous base");
   const base = commit("base");
   const head = commit("PR head");
   const candidate = commit("validated repair");
@@ -49,7 +50,7 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     state: "open",
     draft: false,
     head: { ref: "pr", sha: head, repo },
-    base: { ref: "master", sha: base, repo },
+    base: { ref: "master", sha: previousBase, repo },
   };
   const send = (readPull = async () => pull) =>
     delivery(repository, readPull, { url: remote });
@@ -60,7 +61,7 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     { head: { ...pull.head, ref: "master" } },
     { head: { ...pull.head, ref: "agent-repair-state/pr-27" } },
     { head: { ...pull.head, repo: { full_name: "fork/electrify" } } },
-    { base: { ...pull.base, sha: head } },
+    { base: { ...pull.base, repo: { full_name: "fork/electrify" } } },
   ])
     await assert.rejects(
       send(async () => ({ ...pull, ...changed }))(update),
@@ -93,6 +94,17 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     "the lease leaves a concurrent change untouched",
   );
   git("--git-dir", remote, "update-ref", "refs/heads/pr", head);
+  reads = 0;
+  await assert.rejects(
+    send(async () => {
+      if (++reads === 2)
+        git("--git-dir", remote, "update-ref", "refs/heads/master", head);
+      return pull;
+    })(update),
+    /base moved before delivery/,
+  );
+  assert.equal(remoteHead(), head, "a stale base must not advance the PR");
+  git("--git-dir", remote, "update-ref", "refs/heads/master", base);
   assert.equal(await send()(update), candidate);
   assert.equal(
     git("--git-dir", remote, "show-ref"),
