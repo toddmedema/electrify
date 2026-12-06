@@ -7,7 +7,7 @@ import {
   openFleet,
 } from "./layout";
 
-test("California players can build and understand an intertie", async ({
+test("California players can build and understand an intertie @phone @minimum-phone", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -239,7 +239,7 @@ test("unified facility rows support keyboard inspection and dispatch reordering"
   await page.addInitScript(() => window.localStorage.clear());
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
-  const facilities = page.locator(".facilities:visible");
+  const facilities = await openFleet(page);
   const rows = facilities.locator(".facilityRow");
   await expect(rows).toHaveCount(2);
   const originalFirstId = await rows

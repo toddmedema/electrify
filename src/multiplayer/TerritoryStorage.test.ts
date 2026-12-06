@@ -68,6 +68,15 @@ function demand(world: World, watts: number) {
   }
 }
 
+function setPeerLink(world: World, capacityW: number, paused = false) {
+  world.edges[0].capacityW = capacityW;
+  for (const grid of world.grids) {
+    const line = grid.transmission!.lines[0];
+    line.capacityW = capacityW;
+    line.paused = paused;
+  }
+}
+
 function battery(grid: GameType) {
   const quote = STORAGE(
     { ...grid, date: { ...grid.date, year: 2025 } },
@@ -221,11 +230,11 @@ it.each(["open", "limited", "paused"] as const)(
     seller.transmission!.sellingRule = "PROFITABLE";
     buyer.transmission!.buyingRule = "SHORTAGES_AND_STORAGE";
     battery(buyer);
-    for (const grid of world.grids) {
-      const line = grid.transmission!.lines[0];
-      line.capacityW = status === "limited" ? 150e6 : 1000e6;
-      line.paused = status === "paused";
-    }
+    setPeerLink(
+      world,
+      status === "limited" ? 150e6 : 1000e6,
+      status === "paused",
+    );
     advance(world);
     const now = currentTick(buyer)!;
     const chargingW =
@@ -271,8 +280,7 @@ it("keeps native generation at customer demand when peers sell the charging ener
   seller.transmission!.sellingRule = "PROFITABLE";
   buyer.transmission!.buyingRule = "SHORTAGES_AND_STORAGE";
   buyer.transmission!.sellingRule = "PROFITABLE";
-  for (const grid of world.grids)
-    grid.transmission!.lines[0].capacityW = 1000e6;
+  setPeerLink(world, 1000e6);
   advance(world);
   const now = currentTick(buyer)!;
   expect(now.supplyByFuel["Natural Gas"]).toBe(now.demandW);
