@@ -101,6 +101,7 @@ interface StorageBuildItemProps {
   onBuild: (financed: boolean) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
+  reviewAtSelectedSite?: boolean;
 }
 
 export function StorageBuildItem(
@@ -135,6 +136,7 @@ export function StorageBuildItem(
     ),
   );
   const pickingSite = !!props.onPickSite;
+  const showSelectSite = pickingSite && !props.reviewAtSelectedSite;
   const canPlanConnection =
     pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
@@ -280,8 +282,8 @@ export function StorageBuildItem(
         props.preview
           ? undefined
           : {
-              pickSite: pickingSite,
-              ariaLabel: pickingSite
+              pickSite: showSelectSite,
+              ariaLabel: showSelectSite
                 ? `Select site for ${displayName}`
                 : `Review purchase of ${displayName}`,
               disabled: !!shortfall || !buildable,
@@ -465,6 +467,7 @@ export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
     buildGuide?: TutorialBuildGuide;
+    reviewAtSelectedSite?: boolean;
     onPickSite?: (facility: StorageShoppingType) => void;
   };
 
@@ -627,6 +630,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
               minimumStorage.find((item) => item.name === g.name)!.buildCost
             }
             onPickSite={onPickSite && (() => onPickSite(g))}
+            reviewAtSelectedSite={props.reviewAtSelectedSite}
             onUseMaxSize={(peakWh) => {
               const size =
                 (onPickSite

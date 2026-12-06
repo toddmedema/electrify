@@ -85,12 +85,14 @@ it("prioritizes construction over operation pause and retained output", () => {
     kind: "construction",
     label: "Under construction",
     progress: 0.75,
+    monthsLeft: 3,
   });
   facility.paused = true;
   expect(facilityMapStatus(view, 0)).toEqual({
     kind: "construction",
     label: "Under construction; operation paused",
     progress: 0.75,
+    monthsLeft: 3,
   });
 });
 
@@ -117,6 +119,7 @@ it("shows added-capacity construction without classifying the operating base as 
     kind: "construction",
     label: "Generating; capacity upgrade in progress",
     progress: 0.5,
+    monthsLeft: 2,
   });
   facility.paused = true;
   expect(facilityOperatingStatus(facility, 0).kind).toBe("paused");
@@ -124,6 +127,7 @@ it("shows added-capacity construction without classifying the operating base as 
     kind: "construction",
     label: "Operation paused; capacity upgrade in progress",
     progress: 0.5,
+    monthsLeft: 2,
   });
 });
 
@@ -218,6 +222,7 @@ it("recognizes only an active offline retrofit as construction", () => {
     kind: "construction",
     label: "Retrofitting",
     progress: 0.99,
+    monthsLeft: 1,
   });
   facility.paused = true;
   expect(facilityMapStatus(view, 99)?.label).toBe(
@@ -292,7 +297,12 @@ it.each([
     };
     expect(facilityMapStatus(foreign, 0)).toEqual(
       yearsToBuildLeft > 0
-        ? { kind: "construction", label: "Under construction", progress }
+        ? {
+            kind: "construction",
+            label: "Under construction",
+            progress,
+            monthsLeft: 12,
+          }
         : { kind: "unknown", label: "Operating status unavailable" },
     );
   },

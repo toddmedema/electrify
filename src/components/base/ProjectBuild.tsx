@@ -233,6 +233,7 @@ export default function ProjectBuild({
           category={buildCategory}
           buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
+          reviewAtSelectedSite={candidate !== undefined && !buildGuide}
           onPickSite={(option) => onProject(selectProject(option))}
         />
       ) : (
