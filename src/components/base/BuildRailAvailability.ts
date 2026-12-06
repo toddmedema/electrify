@@ -25,6 +25,13 @@ export function buildRailSiteReason(
       return "Not available here yet.";
     case "No suitable connected or adjacent sites are available.":
       return "No suitable nearby sites.";
+    case "No vacant owned sites support this facility.":
+      return "No suitable sites you own.";
+    case "No free tile supports this technology.":
+    case "No sites available":
+    case "No suitable Hydro sites.":
+    case "No suitable sites are available.":
+      return "No suitable sites.";
     case "Connect an adjacent site first, or choose a highlighted site.":
       return "Connect a nearby site first.";
     case "Acquire this tile before building.":
@@ -45,6 +52,7 @@ export function buildRailSiteReason(
       if (reason.startsWith("Reduce ")) return `Reduce ${size} to fit a site.`;
       if (reason.startsWith("You've used all "))
         return "All suitable sites are taken.";
-      return "No suitable sites.";
+      if (/^No .+ sites near /.test(reason)) return "No suitable sites.";
+      return "Can’t build here.";
   }
 }

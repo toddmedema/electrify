@@ -179,8 +179,7 @@ export function getMissionStatus(game: GameType) {
       ? `${formatMoneyStable(now.cash, currency)} now`
       : "Current cash unavailable",
     target: SOLVENCY_GOAL_TEXT,
-    timing:
-      "Checked at month end; negative cash now is a warning, not a final outcome",
+    timing: `Keep cash at or above ${currency.symbol}0 at month end; negative cash now is a warning, not a final outcome`,
     status: "in-progress",
     deadline: currentMonth + 1,
   });
@@ -201,7 +200,7 @@ export function getMissionStatus(game: GameType) {
             .slice()
             .reverse()
             .map((row) => formatServed(demandServed(row)))
-            .join(" · ")}`
+            .join(" · ")} demand served`
         : "No completed months",
       target: reliabilityGoalText(game.difficulty),
       timing:

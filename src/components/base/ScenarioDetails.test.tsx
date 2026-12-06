@@ -127,7 +127,7 @@ it("lists each projected failure separately and removes redundant goal forecasts
   expect(failures).toHaveLength(2);
   expect(failures[0]).toHaveTextContent("Cash below $0 by Jan 2022.");
   expect(failures[1]).toHaveTextContent(
-    "Under 95% of demand served for 3 months by Jan 2025.",
+    "More than 5% blackouts 3 months in a row by Jan 2025.",
   );
   expect(outlook).not.toHaveTextContent("If you build nothing");
   expect(

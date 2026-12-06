@@ -11,6 +11,12 @@ test.each([
   ["New Hydro is prohibited here.", "New hydro isn't allowed here."],
   ["Hydro site data unavailable.", "No hydro site data."],
   [
+    "No vacant owned sites support this facility.",
+    "No suitable sites you own.",
+  ],
+  ["No free tile supports this technology.", "No suitable sites."],
+  ["Unexpected local condition", "Can’t build here."],
+  [
     "This tile already has a facility or construction project.",
     "This tile is occupied.",
   ],

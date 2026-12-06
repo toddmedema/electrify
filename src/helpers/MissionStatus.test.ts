@@ -128,8 +128,11 @@ test("survival is chronological completed evidence and ignores current partial h
   expect(requirement(game, "survival").compact).toBe(
     "Don't have more than 5% blackouts 3 months in a row.",
   );
-  expect(requirement(game, "cash").timing).toContain(
-    "negative cash now is a warning",
+  expect(requirement(game, "cash").timing).toMatch(
+    /Keep cash at or above .0 at month end; negative cash now is a warning/,
+  );
+  expect(requirement(game, "survival").current).toBe(
+    "Last 3 months: 80% · 80% · 80% demand served",
   );
   expect(requirement(fixture(), "survival").status).toBe("unknown");
   expect(

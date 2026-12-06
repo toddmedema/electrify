@@ -1286,9 +1286,9 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           {SOLVENCY_GOAL} {RELIABILITY_GOAL_TITLE}. Check your goals for how
-          much demand can go unserved before 3 months of{" "}
-          <EntryLink to={MANUAL_ENTRY.BLACKOUTS}>blackouts</EntryLink> ends your
-          run.
+          much demand can go unserved. In some scenarios,{" "}
+          <EntryLink to={MANUAL_ENTRY.BLACKOUTS}>blackouts</EntryLink> lower
+          your score without ending your run.
         </p>
         <p>
           The tables below show how points add up across Service, Financial

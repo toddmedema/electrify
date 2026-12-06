@@ -293,7 +293,7 @@ for (const theme of ["dark"] as const) {
   });
 }
 
-for (const theme of ["light"] as const) {
+for (const theme of ["light", "dark"] as const) {
   for (const [scenarioId, place] of [
     [103, "Pittsburgh"],
     [108, "Madrid"],
@@ -302,6 +302,9 @@ for (const theme of ["light"] as const) {
     test(`geothermal stays disabled without sites in ${place} in ${theme}`, async ({
       page,
     }, info) => {
+      test.skip(
+        theme === "dark" && (scenarioId !== 116 || !!info.project.use.hasTouch),
+      );
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
@@ -328,7 +331,7 @@ for (const theme of ["light"] as const) {
             exact: true,
           });
           await expect(trigger).toBeDisabled();
-          await trigger.hover();
+          await trigger.focus();
           const preview = rail.getByRole("region", {
             name: "Geothermal technology preview",
             exact: true,
@@ -375,7 +378,7 @@ for (const theme of ["light"] as const) {
               (element) => element.scrollWidth - element.clientWidth,
             ),
           ).toBeLessThanOrEqual(1);
-          await reviewScreenshot(page, {
+          await reviewScreenshot(preview, {
             path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
             animations: "disabled",
             scale: "css",
