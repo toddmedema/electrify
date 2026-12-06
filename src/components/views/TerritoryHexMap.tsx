@@ -84,6 +84,7 @@ const RENDERER_MESSAGES = {
 const PAN_OVERSCAN = HEX_WIDTH / 4;
 const MIN_TILE_TARGET_HEIGHT = 44;
 const CAMERA_SHIFT_MS = 180;
+const COMPLETION_FLASH_MS = 900;
 const HANDOVER_CAMERA_SHIFT_MS = 600;
 // Widen all nine openings while keeping the final board's phone targets at least 44px high.
 const LEGACY_ZOOM_STEP = 0.045;
@@ -221,6 +222,19 @@ export default function TerritoryHexMap({
   const buyingControl = React.useRef<HTMLButtonElement>(null);
   const dispatch = useAppDispatch();
   const mapFocus = useAppSelector((state) => state.ui?.mapFocus);
+  const [completionFlash, setCompletionFlash] = React.useState<{
+    tile: TerritoryTileView["tile"];
+    sequence: number;
+  }>();
+  const completionSequence = React.useRef(0);
+  React.useEffect(() => {
+    if (!completionFlash) return;
+    const timeout = window.setTimeout(
+      () => setCompletionFlash(undefined),
+      COMPLETION_FLASH_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [completionFlash]);
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
   const { formatPurchasePrice: money } = useMoney();
   const { pendingIds, availableCash, message, purchase } =
@@ -749,8 +763,16 @@ export default function TerritoryHexMap({
             ({ operatingFacility }) =>
               operatingFacility?.id === mapFocus.inspectFacilityId,
           );
-    const affected = facilityToInspect
-      ? [facilityToInspect]
+    const facilityToFlash =
+      mapFocus.flashFacilityId === undefined
+        ? undefined
+        : views.find(
+            ({ operatingFacility }) =>
+              operatingFacility?.id === mapFocus.flashFacilityId,
+          );
+    const focusedFacility = facilityToInspect ?? facilityToFlash;
+    const affected = focusedFacility
+      ? [focusedFacility]
       : views.filter(
           ({ tile, operatingFacility }) =>
             tile.id === mapFocus.tileId ||
@@ -781,6 +803,11 @@ export default function TerritoryHexMap({
       y: (top + bottom) / 2,
       zoom: Math.min(camera.getZoom(), Math.max(minZoom, fit)),
     });
+    if (facilityToFlash)
+      setCompletionFlash({
+        tile: facilityToFlash.tile,
+        sequence: ++completionSequence.current,
+      });
     if (facilityToInspect)
       onSelect(territoryMapTileKey(facilityToInspect.tile), true);
     else viewport.current?.focus({ preventScroll: true });
@@ -807,8 +834,26 @@ export default function TerritoryHexMap({
     const element = viewport.current;
     if (!element) return;
     const gameStage = element.closest<HTMLElement>(".gameStage");
+    const workspace = gameStage?.closest(".gameWorkspace");
+    let dock = workspace?.querySelector(".gameActionDock");
     const measure = () => {
       const { clientWidth: width, clientHeight: height, offsetTop } = element;
+      const bounds = element.getBoundingClientRect();
+      const dockBounds = dock?.getBoundingClientRect();
+      const dockTop =
+        dockBounds && dockBounds.width > 0 && dockBounds.height > 0
+          ? dockBounds.top
+          : undefined;
+      const available = Math.max(
+        0,
+        Math.min(bounds.bottom, dockTop ?? bounds.bottom) - bounds.top - 16,
+      );
+      // Compact Details uses the actual dock edge, not the larger clearance
+      // we reserve for map controls and notifications.
+      gameStage?.style.setProperty(
+        "--territory-inspector-expanded-height",
+        `${available}px`,
+      );
       // Share the row height with both the map and portaled inspector layouts.
       gameStage?.style.setProperty("--territory-map-inset", `${offsetTop}px`);
       setSize((previous) =>
@@ -820,8 +865,21 @@ export default function TerritoryHexMap({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (dock) observer.observe(dock);
+    const dockLifecycle = new MutationObserver(() => {
+      // The dock is a direct workspace child and can appear during a lesson.
+      const next = workspace?.querySelector(".gameActionDock");
+      if (next === dock) return;
+      if (dock) observer.unobserve(dock);
+      dock = next;
+      if (dock) observer.observe(dock);
+      measure();
+    });
+    if (workspace) dockLifecycle.observe(workspace, { childList: true });
     return () => {
+      dockLifecycle.disconnect();
       observer.disconnect();
+      gameStage?.style.removeProperty("--territory-inspector-expanded-height");
       gameStage?.style.removeProperty("--territory-map-inset");
     };
   }, []);
@@ -1661,10 +1719,39 @@ export default function TerritoryHexMap({
                       <FacilityMapStatusArtwork
                         kind={kind}
                         progress={progress}
+                        monthsLeft={
+                          view.connection
+                            ? Math.max(
+                                1,
+                                Math.ceil(
+                                  (view.connection.connectionMinute -
+                                    game.date.minute) /
+                                    MINUTES_PER_MONTH,
+                                ),
+                              )
+                            : status?.monthsLeft
+                        }
                       />
                     </svg>
                   );
                 })}
+              </g>
+            </svg>
+          )}
+          {completionFlash && (
+            <svg className="territoryFacilityStatusLayer" aria-hidden="true">
+              <g transform={`scale(${scale})`}>
+                <path
+                  key={completionFlash.sequence}
+                  className="territoryCompletionFlash"
+                  data-completion-tile={territoryMapTileKey(
+                    completionFlash.tile,
+                  )}
+                  data-motion={motion.allowed}
+                  d={hexFacePath}
+                  transform={`translate(${hexCenter(completionFlash.tile).x} ${hexCenter(completionFlash.tile).y})`}
+                  style={{ animationDuration: `${COMPLETION_FLASH_MS}ms` }}
+                />
               </g>
             </svg>
           )}
@@ -1716,6 +1803,9 @@ export default function TerritoryHexMap({
                 `New buildings: ${growth.map((sector) => CITY_GROWTH_LABEL[sector]).join(", ")}`,
               facility?.name,
               status?.kind === "unknown" ? undefined : status?.label,
+              !view.connection && status?.monthsLeft !== undefined
+                ? `${status.monthsLeft} ${status.monthsLeft === 1 ? "month" : "months"} left`
+                : undefined,
               view.connection &&
                 tileConnectionLabel(view.connection, game.date.minute),
               construction !== undefined &&

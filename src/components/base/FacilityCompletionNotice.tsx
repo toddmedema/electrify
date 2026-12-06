@@ -1,11 +1,11 @@
 import * as React from "react";
 import { Box, Button, Paper, Snackbar, Typography } from "@mui/material";
 import { useAppDispatch, useAppSelector } from "../../Store";
-import { openEvidence } from "../../helpers/Evidence";
+import { navigate } from "../../reducers/Card";
 import { formatFacilitySize } from "../../helpers/Format";
 import { getFacilityTile } from "../../helpers/TerritoryTiles";
 import { setSpeed } from "../../reducers/Game";
-import { dismissFacilityCompletionPause } from "../../reducers/UI";
+import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 import type { AppStateType } from "../../Types";
 import { territoryTileLabel } from "./TerritoryMapLayout";
 
@@ -34,6 +34,7 @@ export function facilityCompletionVisible({
 export default function FacilityCompletionNotice() {
   const dispatch = useAppDispatch();
   const notice = useAppSelector((state) => state.ui.facilityCompletionPause);
+  const card = useAppSelector((state) => state.card.name);
   const game = useAppSelector((state) =>
     state.ui.facilityCompletionPause ? state.game : undefined,
   );
@@ -105,39 +106,51 @@ export default function FacilityCompletionNotice() {
           {facilities.map((facility) => {
             const site = getFacilityTile(facility, game);
             return (
-              <Box
-                component="li"
-                key={facility.id}
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 1,
-                  py: 0.5,
-                }}
-              >
-                <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {facility.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {formatFacilitySize(facility)}
-                    {` · ${site ? territoryTileLabel(site) : game.location.name}`}
-                  </Typography>
-                </Box>
+              <Box component="li" key={facility.id}>
                 <Button
                   aria-label={`Show ${facility.name} on map`}
-                  sx={{ flexShrink: 0, minHeight: 44 }}
+                  fullWidth
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 1,
+                    minHeight: 44,
+                    px: 0.5,
+                    py: 0.5,
+                    textAlign: "start",
+                    textTransform: "none",
+                  }}
                   onClick={() => {
-                    dispatch(
-                      openEvidence({
-                        card: "FACILITIES",
-                        facilityId: facility.id,
-                      }),
-                    );
+                    if (card !== "FACILITIES") dispatch(navigate("FACILITIES"));
+                    dispatch(setMapFocus({ flashFacilityId: facility.id }));
                   }}
                 >
-                  Show on map
+                  <Box
+                    component="span"
+                    sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+                  >
+                    <Typography
+                      component="span"
+                      variant="body2"
+                      color="text.primary"
+                      sx={{ display: "block", fontWeight: 600 }}
+                    >
+                      {facility.name}
+                    </Typography>
+                    <Typography
+                      component="span"
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ display: "block" }}
+                    >
+                      {formatFacilitySize(facility)}
+                      {` · ${site ? territoryTileLabel(site) : game.location.name}`}
+                    </Typography>
+                  </Box>
+                  <Box component="span" sx={{ flexShrink: 0 }}>
+                    Show on map
+                  </Box>
                 </Button>
               </Box>
             );

@@ -358,10 +358,14 @@ test("plans a project from a disconnected tile inspector", async ({ page }) => {
   ).toBeVisible();
   await surface.getByRole("button", { name: "Plan project here" }).click();
   const rail = network.getByRole("complementary", { name: "Build facilities" });
-  const catalogue = (await rail.isVisible()) ? rail : surface;
+  const desktop = await rail.isVisible();
+  const catalogue = desktop ? rail : surface;
   await setMapProjectCapacity(catalogue, false, "10");
   await catalogue
-    .getByRole("button", { name: /^(Choose sites|Select site) for Wind$/ })
+    .getByRole("button", {
+      name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
+      exact: true,
+    })
     .click();
   await expect(
     surface.getByRole("heading", { name: "Wind · 20MW" }),

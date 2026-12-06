@@ -3,16 +3,31 @@ import { openPane, openBuild, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { buildTutorialProject } from "./tutorial-fixture";
+import { facilityTileId } from "../src/helpers/TerritoryTiles";
 
 for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
     page,
   }, info) => {
     test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.addInitScript((theme) => {
       localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
       // Observe real CSS starts: a brief effect can finish before a locator polls it.
+      const watchToasts = () => {
+        if (
+          document
+            .querySelector(".snackbarContent")
+            ?.textContent?.includes("Paused: Construction complete")
+        )
+          document.documentElement.dataset.duplicateCompletionToast = "true";
+      };
+      new MutationObserver(watchToasts).observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
       document.addEventListener("animationstart", (event) => {
         const name = (event as AnimationEvent).animationName;
         document.documentElement.dataset.motionSeen = `${document.documentElement.dataset.motionSeen || ""} ${name}`;
@@ -32,7 +47,7 @@ for (const theme of ["light"] as const) {
     await expect(pane.locator(".facilityRow.selected")).toHaveCount(0);
 
     // Resume a real saved run just before commissioning; loading must not celebrate it.
-    const commissionedId = await editSavedGame(page, (save) => {
+    const commissioned = await editSavedGame(page, (save) => {
       const plant = save.game.facilities.reduce((latest, candidate) =>
         candidate.id > latest.id ? candidate : latest,
       );
@@ -42,7 +57,11 @@ for (const theme of ["light"] as const) {
         (candidate) => candidate !== plant,
       )!;
       other.yearsToBuildLeft = plant.yearsToBuildLeft;
-      return plant.id;
+      return {
+        id: plant.id,
+        tile: facilityTileId(plant)!,
+        other: { name: other.name, tile: facilityTileId(other)! },
+      };
     });
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -56,7 +75,7 @@ for (const theme of ["light"] as const) {
       "data-motion-seen",
       /facilityArrival/,
     );
-    const row = pane.locator(`[data-rfd-draggable-id="f${commissionedId}"]`);
+    const row = pane.locator(`[data-rfd-draggable-id="f${commissioned.id}"]`);
     await row.locator(".facilityDisclosure").click();
     await row
       .locator(".facilityRowHeader")
@@ -67,6 +86,10 @@ for (const theme of ["light"] as const) {
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
     await expect(completion).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-duplicate-completion-toast",
+      "true",
+    );
     const completedSites = completion.getByRole("button", {
       name: /Show .* on map/,
     });
@@ -77,11 +100,33 @@ for (const theme of ["light"] as const) {
     await reviewScreenshot(completion, {
       path: info.outputPath("completion-pause.png"),
     });
-    await completedSites.first().click();
-    const inspector = page.locator(".tileWorkspaceInspector:visible");
+    await completion
+      .getByRole("button", { name: "Show Solar on map" })
+      .press("Enter");
+    const map = page.locator(".territoryMapViewport:visible");
+    const pulse = map.locator(`[data-completion-tile="${commissioned.tile}"]`);
+    await expect(pulse).toHaveCount(1);
+    await expect(pulse).toHaveCSS("animation-iteration-count", "1");
+    const centered = await map
+      .locator(`[data-map-target="${commissioned.tile}"]`)
+      .evaluate((element) => {
+        const tile = element.getBoundingClientRect();
+        const viewport = element
+          .closest(".territoryMapViewport")!
+          .getBoundingClientRect();
+        return Math.hypot(
+          tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
+          tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
+        );
+      });
+    expect(centered).toBeLessThan(2);
+    await expect(page.locator(".tileWorkspaceInspector:visible")).toHaveCount(
+      0,
+    );
+    await expect(page.locator(".eventLog:visible")).toHaveCount(0);
     await expect(
-      inspector.getByRole("heading", { name: "Solar" }),
-    ).toBeVisible();
+      page.getByRole("region", { name: "Construction complete" }),
+    ).toHaveCount(1);
     await expect(completedSites).toHaveCount(2);
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
@@ -89,9 +134,23 @@ for (const theme of ["light"] as const) {
     await reviewScreenshot(page, {
       path: info.outputPath("completion-inspection.png"),
     });
-    await inspector.getByRole("button", { name: "Close tile" }).click({
-      trial: true,
-    });
+    await expect(pulse).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await completion.getByRole("button", { name: "Show Solar on map" }).click();
+    await expect(pulse).toHaveAttribute("data-motion", "false");
+    await expect(pulse).toHaveCSS("animation-name", "none");
+    await expect(pulse).toHaveCount(0);
+    await completion
+      .getByRole("button", {
+        name: `Show ${commissioned.other.name} on map`,
+        exact: true,
+      })
+      .click();
+    const otherFlash = map.locator(
+      `[data-completion-tile="${commissioned.other.tile}"]`,
+    );
+    await expect(otherFlash).toHaveCount(1);
+    await expect(pulse).toHaveCount(0);
     await completion
       .getByRole("button", { name: "Resume", exact: true })
       .click();

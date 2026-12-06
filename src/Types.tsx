@@ -2089,6 +2089,7 @@ export interface MapFocusTarget {
   tileId?: TerritoryTileId;
   facilityIds?: number[];
   inspectFacilityId?: number;
+  flashFacilityId?: number;
 }
 
 export interface FastForwardBlackoutSummary {

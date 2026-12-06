@@ -484,7 +484,7 @@ it("opens the shared catalogue from the compact inspector and switches between g
     "true",
   );
   expect(
-    build.getByRole("button", { name: "Select site for Solar" }),
+    build.getByRole("button", { name: "Review purchase of Solar" }),
   ).toBeEnabled();
   fireEvent.click(build.getByRole("tab", { name: "Storage" }));
   expect(build.getByRole("tab", { name: "Storage" })).toHaveAttribute(
@@ -508,7 +508,9 @@ it("builds on the activated tile and shows the project in the shared facility co
     within(inspector).getByRole("button", { name: "Build here" }),
   );
   fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Select site for Wind" }),
+    within(catalogue()).getByRole("button", {
+      name: "Review purchase of Wind",
+    }),
   );
   fireEvent.click(within(surface()).getByRole("button", { name: "Cash" }));
   await waitFor(() => expect(surface()).toBe(inspector));
