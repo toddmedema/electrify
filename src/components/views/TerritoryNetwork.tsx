@@ -282,9 +282,7 @@ function TileNetwork(props: Props) {
   }, [reviewingBuildPower]);
   // Review swaps only the visible controls. Resume brings back the live project and quote.
   const retainingProject =
-    planning &&
-    !projectPending &&
-    (reviewingBuildOpening || reviewingBuildPower);
+    planning && !projectPending && reviewedStep !== undefined;
   const showingLiveProject = planning && !retainingProject;
   const reviewingPowerCatalogue =
     reviewingBuildPower && !desktopRail && !projectPending;
@@ -426,6 +424,7 @@ function TileNetwork(props: Props) {
           ))
       : 0;
   const ownedCity = !!(view?.owned && view.developed);
+  const localTerritorialCity = territorial && !!(tile?.city && view?.owned);
   const acquirableCity = !!(tile?.city && view?.acquisitionId && !ownedCity);
   const cityTimeline = useCityDemandTimeline(
     game,
@@ -435,6 +434,7 @@ function TileNetwork(props: Props) {
         : "champlain"
       : undefined,
     ownedCity,
+    localTerritorialCity,
   );
   const peakDemandW = React.useMemo(
     () =>
@@ -935,13 +935,19 @@ function TileNetwork(props: Props) {
                     if (!projectBusy.current) setProject(selection);
                   }}
                   onClose={closeProject}
-                  onConnectedBuild={({ tile }) => {
+                  onBuilt={({ tile, connection }, facilityId) => {
+                    const key = territoryMapTileKey(tile);
+                    if (regional && inspected === key)
+                      setInspectedFacilityId(facilityId);
+                    if (!connection) {
+                      closeProject();
+                      return;
+                    }
                     clearProject();
                     if (inspected) {
                       setSelected(inspected);
                       return;
                     }
-                    const key = territoryMapTileKey(tile);
                     lastTile.current = key;
                     setSelected(key);
                     setInspected(key);
@@ -1121,7 +1127,7 @@ function TileNetwork(props: Props) {
                   </div>
                 </div>
               )}
-              {regional && tile.city && (
+              {((regional && tile.city) || localTerritorialCity) && (
                 <CityDemand game={game} timeline={cityTimeline} />
               )}
               {building && buildAllowed && (
@@ -1240,22 +1246,25 @@ function useCityDemandTimeline(
   game: Props["game"],
   territoryId: TerritoryId | undefined,
   owned: boolean,
+  localTerritorialCity: boolean,
 ) {
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
-  const forecastKey = territoryId && signature(game);
+  const forecastKey = (territoryId || localTerritorialCity) && signature(game);
   const first = game.timeline[0]?.minute;
   const last = game.timeline.at(-1)?.minute;
   return React.useMemo(
     () =>
-      territoryId
+      territoryId || localTerritorialCity
         ? game.timeline.map((tick) => ({
             minute: tick.minute,
-            demandByType: cityDemandByType(game, tick, territoryId, owned),
+            demandByType: territoryId
+              ? cityDemandByType(game, tick, territoryId, owned)
+              : tick.demandByType,
           }))
         : [],
     // The forecast signature and minute bounds track the chart inputs across live ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [forecastKey, runId, first, last, territoryId, owned],
+    [forecastKey, runId, first, last, territoryId, owned, localTerritorialCity],
   );
 }
 

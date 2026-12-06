@@ -44,7 +44,9 @@ import { createCrossplayApi } from "./CrossplayApi";
 import {
   captureCrossplayInvite,
   clearCrossplayInvite,
+  clearDesktopUpdateInvite,
   crossplayInviteLink,
+  restoreDesktopUpdateInvite,
   steamInviteLink,
 } from "./CrossplayInvite";
 import { onlineSessionServices } from "./OnlineSessionServices";
@@ -59,7 +61,11 @@ export default function MultiplayerRoot() {
   const desktop = getDesktop();
   const canPlayLocally =
     desktop?.steamEdition === true && !!desktop.couchRequest;
-  const [initialInvite] = useState(() => captureCrossplayInvite());
+  const [initialInvite] = useState(() =>
+    desktop?.steamEdition
+      ? restoreDesktopUpdateInvite()
+      : captureCrossplayInvite(),
+  );
   const [open, setOpen] = useState(!!initialInvite);
   const [entryInviteCode, setEntryInviteCode] = useState(initialInvite);
   const steam = useDesktopState()?.steam;
@@ -99,6 +105,7 @@ export default function MultiplayerRoot() {
   const appDialogOpen = useAppSelector((app) => app.ui.dialog.open);
   const discardInvite = () => {
     clearCrossplayInvite();
+    if (desktop?.steamEdition) clearDesktopUpdateInvite();
     setEntryInviteCode(undefined);
   };
   const reconnect = useCallback(() => {
@@ -425,6 +432,7 @@ export default function MultiplayerRoot() {
     });
     const acceptInvite = (invite: string) => {
       if (!live) return;
+      if (desktop?.steamEdition) clearDesktopUpdateInvite();
       const current = session.getSnapshot();
       if (
         localSession.current ||

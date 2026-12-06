@@ -259,6 +259,12 @@ interface SimulationBridge {
 async function installWebRtcSimulation(page: Page, address: string) {
   await page.addInitScript((address) => {
     const bridge = window as unknown as SimulationBridge;
+    // The pinned browser and Electron support native byte codecs; the pinned
+    // TypeScript library does not declare them yet.
+    const FrameBytes = Uint8Array as unknown as {
+      new (input: Uint8Array | ArrayBuffer): { toBase64(): string };
+      fromBase64(frame: string): Uint8Array<ArrayBuffer>;
+    };
     const connections = new Map<number, PeerConnection>();
     const parseCandidate = (description?: RTCSessionDescriptionInit) =>
       /a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ relay/.exec(
@@ -285,7 +291,7 @@ async function installWebRtcSimulation(page: Page, address: string) {
             remotePort,
             // A TURN frame is at most 16 KiB. Pass one string across DevTools
             // instead of having Playwright serialize a separate value per byte.
-            btoa(String.fromCharCode(...new Uint8Array(payload))),
+            new FrameBytes(payload).toBase64(),
           )
           .catch(() => this.peer.close());
       }
@@ -444,9 +450,7 @@ async function installWebRtcSimulation(page: Page, address: string) {
         )
           continue;
         try {
-          const data = Uint8Array.from(atob(frame), (char) =>
-            char.charCodeAt(0),
-          ).buffer;
+          const data = FrameBytes.fromBase64(frame).buffer;
           peer.channel?.onmessage?.({ data });
         } catch (error) {
           // A thrown message handler must not discard the rest of the batch.

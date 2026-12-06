@@ -65,6 +65,17 @@ test("the analog clock shows the game time and leaves every speed reachable @min
   await expect(clock).toBeVisible();
   await expect(dial).toHaveCount(0);
   await expect(clock).toContainText(visibleMonth);
+  const digitalTime = clock.locator(".gameDigitalTime");
+  await expect(digitalTime).toHaveText(/^\d{1,2}(?::\d{2})? [AP]M$/);
+  await expect(digitalTime).toBeInViewport();
+  const [digital, digitalControls] = await Promise.all([
+    digitalTime.boundingBox(),
+    speeds.boundingBox(),
+  ]);
+  expect(digital!.x + digital!.width).toBeLessThanOrEqual(digitalControls!.x);
+  expect(digitalControls!.x + digitalControls!.width).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
   expect(await page.evaluate(() => localStorage.getItem("clockType"))).toBe(
     "digital",
   );

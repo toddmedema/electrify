@@ -143,6 +143,13 @@ test.each([
     retry: true,
   },
   {
+    label: "a confirmed checkpoint after an unavailable head read",
+    epoch: "epoch",
+    head: { epoch: "epoch", digest: "initial", savedAt: 1, revision: 0 },
+    retry: false,
+    unavailableHeadRead: true,
+  },
+  {
     label: "a different epoch",
     epoch: "replacement",
     head: null,
@@ -156,14 +163,21 @@ test.each([
   },
 ])(
   "an ambiguous initial upload checks the retry against $label",
-  async ({ epoch, head, retry }) => {
+  async ({ epoch, head, retry, unavailableHeadRead }) => {
     const failed = new CrossplayApiError("unavailable");
     const publish = jest
       .fn()
       .mockRejectedValueOnce(failed)
       .mockResolvedValue({});
+    let headReads = 0;
     const request = jest.fn(async (operation: string, body: unknown) => {
       if (operation === "save/publish") return publish(body);
+      if (
+        operation === "room/state" &&
+        ++headReads === 1 &&
+        unavailableHeadRead
+      )
+        throw failed;
       const room = reply([host, guest]);
       return operation === "room/state"
         ? {
@@ -192,7 +206,8 @@ test.each([
         () => true,
       );
       const result = await start.catch((error: unknown) => error);
-      expect(result).toBe(retry ? undefined : failed);
+      expect(result).toBe(retry || unavailableHeadRead ? undefined : failed);
+      expect(headReads).toBe(unavailableHeadRead ? 2 : 1);
       expect(publish).toHaveBeenCalledTimes(retry ? 2 : 1);
       const payloads = new Set(publish.mock.calls.map(([payload]) => payload));
       expect(payloads.size).toBe(1);
