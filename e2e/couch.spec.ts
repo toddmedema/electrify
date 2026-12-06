@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { enableMapFallback, expect, test } from "./fixtures";
 import { errors } from "@playwright/test";
 import type {
   BrowserContext,
@@ -1406,6 +1406,8 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
     "Full two-company presentation at the 1080p couch preset in both palettes",
   );
+  // Keep software WebGL rendering in both seats from competing with the forecast.
+  await enableMapFallback(page);
   const couch = await createCouchFixture(context, page, { embedded: true });
   await startCouch(page, couch);
   const p1 = couch.seats.get("local-p1")!.page;
@@ -1691,6 +1693,7 @@ test("TV couch Settings pause both companies and preserve their live views", asy
     !["tv-1080-light", "tv-1080-dark"].includes(info.project.name),
     "Full two-company presentation at the 1080p couch preset in both palettes",
   );
+  await enableMapFallback(page);
   const couch = await createCouchFixture(context, page, { embedded: true });
   await startCouch(page, couch);
   const p1 = couch.seats.get("local-p1")!.page;
