@@ -462,7 +462,7 @@ async function reviewTileBuild(page: Page, name: string) {
     const build = await openLockedBuild(page);
     await build
       .getByRole("button", {
-        name: `Select site for ${name === "Battery" ? "Lithium Battery" : name}`,
+        name: `Review purchase of ${name === "Battery" ? "Lithium Battery" : name}`,
         exact: true,
       })
       .click();
@@ -1286,7 +1286,7 @@ for (const theme of ["dark"] as const) {
     }
     const build = await openLockedBuild(page);
     const windChoice = build.getByRole("button", {
-      name: desktop ? "Choose sites for Wind" : "Select site for Wind",
+      name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
       exact: true,
     });
     await expect(windChoice).toBeEnabled();

@@ -36,6 +36,13 @@ const WEATHER_ARCS = new Set([
   "wildfire-intertie",
 ]);
 
+function completedFacilityId(event: GameEventType): number | undefined {
+  return event.kind === "CONSTRUCTION" &&
+    event.actionTarget?.card === "FACILITIES"
+    ? event.actionTarget.facilityId
+    : undefined;
+}
+
 /** Reuse the simulation's resolved strikes, derates and fire origin. */
 function weatherMapFocus(
   event: GameEventType,
@@ -112,6 +119,7 @@ const NEWS_TOAST_MS = 6000;
 export function eventToastForUpdate(
   previous: GameType,
   current: GameType,
+  dedicatedCompletionNotice = false,
 ): EventToastType | undefined {
   if (
     previous.eventLog === current.eventLog ||
@@ -122,7 +130,11 @@ export function eventToastForUpdate(
     return undefined;
   }
   const lastSeen = previous.eventLog[0]?.id ?? 0;
-  const fresh = current.eventLog.filter((event) => event.id > lastSeen);
+  const fresh = current.eventLog.filter(
+    (event) =>
+      event.id > lastSeen &&
+      !(dedicatedCompletionNotice && completedFacilityId(event) !== undefined),
+  );
   const paused = previous.speed !== "PAUSED" && current.speed === "PAUSED";
   const ranked = fresh.filter((event) => event.importance);
   const candidates = paused
@@ -137,7 +149,11 @@ export function eventToastForUpdate(
   const lead = [...candidates].sort((a, b) => rank(a) - rank(b))[0];
   const more = candidates.length - 1;
   const text = lead.title || lead.message;
-  const mapFocus = weatherMapFocus(lead, previous.date.minute, current);
+  const facilityId = completedFacilityId(lead);
+  const mapFocus =
+    facilityId === undefined
+      ? weatherMapFocus(lead, previous.date.minute, current)
+      : { flashFacilityId: facilityId };
   return {
     message: `${paused ? "Paused: " : ""}${text}${more > 0 ? ` (+${more} more)` : ""}`,
     paused,
@@ -151,7 +167,16 @@ export function startEventToasts(store: AppStore): () => void {
     const state = store.getState();
     const current = state.game;
     if (current === previous) return;
-    const toast = eventToastForUpdate(previous, current);
+    // The live clock owns solo commissioning pauses and shows each completed
+    // plant. A generic Events toast here would temporarily hide that notice.
+    const dedicatedCompletionNotice =
+      !current.multiplayer &&
+      state.settings.autoPauseOnFacilityCompletion !== false;
+    const toast = eventToastForUpdate(
+      previous,
+      current,
+      dedicatedCompletionNotice,
+    );
     previous = current;
     if (!toast) return;
     // News yields the single toast slot to an open one, such as a pause's undo; an explanation

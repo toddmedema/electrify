@@ -4,8 +4,9 @@ import {
   openCustomSetup,
   openFacilityInspectorDetails,
   setMapProjectCapacity,
+  showMapFacilityStatus,
 } from "./layout";
-import { readSavedGame, waitForSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 const regionalMap = (page: Page) =>
@@ -34,7 +35,8 @@ async function startRegionalGame(page: Page, scenario = 100) {
 
 test("the facility card balances its actions and aligns expanded sections", async ({
   page,
-}) => {
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page, 108);
   await regionalMap(page)
     .getByRole("button", { name: "Inspect Natural Gas CC on map", exact: true })
@@ -78,32 +80,71 @@ test("the facility card balances its actions and aligns expanded sections", asyn
   expect(pauseBox.y).toBeCloseTo(detailsBox.y, 0);
   expect(pauseBox.height).toBeCloseTo(detailsBox.height, 0);
 
+  const size = () =>
+    inspector.evaluate((element) => {
+      const panel = element.getBoundingClientRect();
+      const workspace = element.closest(".gameStage")!;
+      const map = workspace
+        .querySelector(".territoryMapViewport")!
+        .getBoundingClientRect();
+      const body = element.querySelector(".tileWorkspaceBody")!;
+      const dock = workspace
+        .closest(".gameWorkspace")
+        ?.querySelector(".gameActionDock");
+      const availableBottom = Math.min(
+        map.bottom,
+        dock?.getBoundingClientRect().top ?? map.bottom,
+      );
+      return {
+        height: panel.height,
+        bottom: panel.bottom,
+        top: panel.top,
+        mapTop: map.top,
+        availableBottom,
+        contentHeight: panel.height - body.clientHeight + body.scrollHeight,
+      };
+    });
+  const collapsed = await size();
   await openFacilityInspectorDetails(inspector);
-  const operation = inspector.getByRole("region", { name: "Operation" });
-  const economics = inspector.getByRole("region", { name: "Economics" });
-  const actions = inspector.getByRole("group", { name: "Facility actions" });
-  await expect(operation).toBeVisible();
-  await expect(economics).toBeVisible();
-  await expect(
-    actions.getByRole("button", { name: "Sell Natural Gas CC" }),
-  ).toBeVisible();
-  const operationBox = (await operation.boundingBox())!;
-  const economicsBox = (await economics.boundingBox())!;
-  const actionsBox = (await actions.boundingBox())!;
-  expect(operationBox.x).toBeCloseTo(pauseBox.x, 0);
-  expect(economicsBox.x).toBeCloseTo(operationBox.x, 0);
-  expect(actionsBox.x).toBeCloseTo(operationBox.x, 0);
-
-  const headingInset = async (section: Locator) =>
-    section.evaluate(
-      (element) =>
-        element.querySelector("h3")!.getBoundingClientRect().top -
-        element.getBoundingClientRect().top,
-    );
-  expect(await headingInset(operation)).toBeCloseTo(
-    await headingInset(economics),
-    0,
+  const expanded = await size();
+  expect(expanded.height).toBeGreaterThan(collapsed.height);
+  expect(expanded.top).toBeGreaterThanOrEqual(expanded.mapTop - 1);
+  expect(expanded.bottom).toBeLessThanOrEqual(expanded.availableBottom + 1);
+  // A bordered inspector can leave up to 8px of breathing room above the dock.
+  const fullHeight = Math.min(
+    expanded.contentHeight,
+    expanded.availableBottom - expanded.top,
   );
+  expect(expanded.height).toBeGreaterThanOrEqual(fullHeight - 9);
+  const aligned = await inspector.evaluate((element) => {
+    const sections = ["Operation", "Economics", "Facility actions"].map(
+      (label) => {
+        const section = element.querySelector(`[aria-label="${label}"]`)!;
+        const { x, y, height } = section.getBoundingClientRect();
+        return {
+          x,
+          height,
+          inset:
+            (section.querySelector("h3")?.getBoundingClientRect().top ?? y) - y,
+        };
+      },
+    );
+    return sections;
+  });
+  expect(aligned.every(({ height }) => height > 0)).toBe(true);
+  expect(aligned[0].x).toBeCloseTo(pauseBox.x, 0);
+  expect(aligned[1].x).toBeCloseTo(aligned[0].x, 0);
+  expect(aligned[2].x).toBeCloseTo(aligned[0].x, 0);
+  expect(aligned[0].inset).toBeCloseTo(aligned[1].inset, 0);
+  await expect(
+    inspector
+      .getByRole("group", { name: "Facility actions" })
+      .getByRole("button", { name: "Sell Natural Gas CC" }),
+  ).toBeVisible();
+  await reviewScreenshot(inspector, {
+    path: info.outputPath("expanded-facility-details.png"),
+    animations: "disabled",
+  });
 });
 
 test("the selected storage card keeps its output and energy gauge together", async ({
@@ -258,6 +299,18 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     .getByRole("button", { name: "Build here", exact: true })
     .press("Enter");
   const build = page.getByRole("region", { name: "Build", exact: true });
+  const review = build.getByRole("button", {
+    name: "Review purchase of Solar",
+    exact: true,
+  });
+  await expect(review).toHaveText("Review");
+  await expect(
+    build.getByRole("button", { name: /^Select site for/ }),
+  ).toHaveCount(0);
+  await reviewScreenshot(build, {
+    path: info.outputPath("build-here-review.png"),
+    animations: "disabled",
+  });
   await expect(
     build.getByRole("heading", { name: "Build", exact: true }),
   ).toBeFocused();
@@ -274,7 +327,8 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
 
 test("the regional Build dock selects a real site and saves the chosen construction", async ({
   page,
-}) => {
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page);
   const before = await readSavedGame(page);
   const build = await openBuild(page);
@@ -299,6 +353,38 @@ test("the regional Build dock selects a real site and saves the chosen construct
   if (await trackers.count()) await trackers.check();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(project).toHaveCount(0);
+  const approval = page
+    .getByRole("alert")
+    .filter({ hasText: /Construction started: solar plant/ });
+  await expect(approval).toBeVisible();
+  if (info.project.use.hasTouch) {
+    // The phone notification has no close button; swipe the message as a player would.
+    const message = approval.getByText(/Construction started: solar plant/);
+    const box = (await message.boundingBox())!;
+    const x = box.x + box.width / 3;
+    const y = box.y + box.height / 2;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const dx of [32, 64, 96]) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + dx, y }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await touch.detach();
+  } else {
+    await approval
+      .getByRole("button", { name: "Dismiss notification" })
+      .click();
+  }
+  await expect(approval).toBeHidden();
   const oldIds = new Set(before?.facilities.map(({ id }) => id));
   await waitForSavedGame(
     page,
@@ -312,6 +398,85 @@ test("the regional Build dock selects a real site and saves the chosen construct
       ),
     "the purchased Solar project keeps the site selected on the map",
   );
+  const map = regionalMap(page);
+  await showMapFacilityStatus(map);
+  const marker = map.locator(
+    `[data-facility-status="construction"][data-status-tile="${id}"]`,
+  );
+  await expect(marker.locator("text")).toHaveText(/^\d+m$/);
+  const tileBounds = (await map
+    .locator(`[data-map-target="${id}"]`)
+    .boundingBox())!;
+  const viewport = page.viewportSize()!;
+  const x = Math.max(0, tileBounds.x - 25);
+  const y = Math.max(0, tileBounds.y - 25);
+  await reviewScreenshot(page, {
+    path: info.outputPath("construction-months.png"),
+    clip: {
+      x,
+      y,
+      width: Math.min(tileBounds.width + 50, viewport.width - x),
+      height: Math.min(tileBounds.height + 50, viewport.height - y),
+    },
+    animations: "disabled",
+    scale: "css",
+  });
+});
+
+test("tapping a construction completion centers and highlights the facility without Events", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page, 108);
+  const map = regionalMap(page);
+  const target = map.getByRole("button", {
+    name: "Inspect Natural Gas CC on map",
+    exact: true,
+  });
+  const tileId = await target.getAttribute("data-map-target");
+  expect(tileId).toBeTruthy();
+  // Resume a saved game just before commissioning instead of waiting out years of construction.
+  await editSavedGame(page, ({ game }) => {
+    const plant = game.facilities.find(
+      ({ name }) => name === "Natural Gas CC",
+    )!;
+    plant.yearsToBuildLeft = 0.00005;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const completion = page.getByRole("region", {
+    name: "Construction complete",
+  });
+  await expect(completion).toHaveCount(0);
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  const row = completion.getByRole("button", {
+    name: "Show Natural Gas CC on map",
+  });
+  await expect(row).toBeVisible();
+  const plantName = row.getByText("Natural Gas CC", { exact: true });
+  if (info.project.use.hasTouch) await plantName.tap();
+  else await plantName.click();
+  const flash = map.locator(`[data-completion-tile="${tileId}"]`);
+  await expect(flash).toHaveCount(1);
+  const centerError = await target.evaluate((element) => {
+    const tile = element.getBoundingClientRect();
+    const viewport = element
+      .closest(".territoryMapViewport")!
+      .getBoundingClientRect();
+    return Math.hypot(
+      tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
+      tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
+    );
+  });
+  expect(centerError).toBeLessThan(2);
+  await expect(flash).toHaveCount(0);
+  await expect(page.locator(".eventLog:visible")).toHaveCount(0);
+  await expect(
+    completion.getByRole("button", { name: "Resume", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the regional desktop rail opens the same site picker as the Build dock", async ({

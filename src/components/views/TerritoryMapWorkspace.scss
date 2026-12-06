@@ -172,6 +172,25 @@
   overflow: visible;
   pointer-events: none;
 }
+.territoryCompletionFlash {
+  fill: #fff8c4;
+  fill-opacity: 0.55;
+  stroke: #fff;
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+
+  &[data-motion="true"] {
+    animation: territoryCompletionFlash ease-out both;
+  }
+}
+@keyframes territoryCompletionFlash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 .territoryRendererMessage {
   display: flex;
   flex: none;

@@ -283,6 +283,7 @@ interface GeneratorBuildItemProps {
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
+  reviewAtSelectedSite?: boolean;
 }
 
 export function GeneratorBuildItem(
@@ -337,6 +338,7 @@ export function GeneratorBuildItem(
       }
     : undefined;
   const pickingSite = !!props.onPickSite;
+  const showSelectSite = pickingSite && !props.reviewAtSelectedSite;
   const canPlanConnection =
     pickingSite && props.game && hasTerritoryNetwork(props.game);
   const generalAvailability = getBuildAvailability({
@@ -713,8 +715,8 @@ export function GeneratorBuildItem(
         props.preview
           ? undefined
           : {
-              pickSite: pickingSite,
-              ariaLabel: pickingSite
+              pickSite: showSelectSite,
+              ariaLabel: showSelectSite
                 ? `Select site for ${generator.name}`
                 : `Review purchase of ${generator.name}`,
               disabled: !canBuild,
@@ -1178,6 +1180,7 @@ export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
     buildGuide?: TutorialBuildGuide;
+    reviewAtSelectedSite?: boolean;
     onPickSite?: (facility: GeneratorShoppingType) => void;
   };
 
@@ -1610,6 +1613,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     : undefined
                 }
                 onPickSite={onPickSite && (() => onPickSite(g))}
+                reviewAtSelectedSite={props.reviewAtSelectedSite}
                 onUseMaxSize={
                   legacyBounds && g.maxPeakW < legacyBounds.minW
                     ? undefined
