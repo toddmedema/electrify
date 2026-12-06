@@ -40,7 +40,7 @@ export default function CouchLocationPicker({
   const regions = [...new Set(cities.map((city) => city.region))];
   const countries = [...new Set(regionCities.map(countryOf))].sort();
   const focusEntry = () => {
-    if (!entry.current) return;
+    if (!page || !entry.current) return;
     entry.current.focus({ preventScroll: true });
     revealControl(entry.current);
   };
@@ -163,7 +163,12 @@ export default function CouchLocationPicker({
           id="couch-location-heading"
           className="couchLocationHeading"
         >
-          <IconButton aria-label="Back" color="primary" onClick={back}>
+          <IconButton
+            ref={!initial ? entry : undefined}
+            aria-label="Back"
+            color="primary"
+            onClick={back}
+          >
             <ChevronLeftGlyph />
           </IconButton>
           {page?.level === "country"

@@ -292,7 +292,7 @@ export default function MultiplayerRoot() {
         localSession.current = true;
         setOpen(false);
         setCouchOpen(true);
-      } else setOpen(true);
+      } else if (!localSession.current) setOpen(true);
     });
     let live = true,
       initialized = false,

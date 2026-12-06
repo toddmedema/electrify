@@ -600,3 +600,37 @@ it("excludes closed disclosure content even when the browser retains its layout 
     visibleControls(inputScope()).map((element) => element.textContent),
   ).toEqual(["Grid context", "Purchase"]);
 });
+
+it("moves vertically from a setup help button to the neighboring row", () => {
+  render(
+    <main className="base_main">
+      <table id="gameSetupTable">
+        <tbody>
+          <tr>
+            <td>
+              <button>Earlier</button>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <button>Current</button>
+              <button data-controller-secondary>Help</button>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <button>Later</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </main>,
+  );
+  const help = screen.getByRole("button", { name: "Help" });
+  help.focus();
+  moveInputFocus("up");
+  expect(screen.getByText("Earlier")).toHaveFocus();
+  help.focus();
+  moveInputFocus("down");
+  expect(screen.getByText("Later")).toHaveFocus();
+});

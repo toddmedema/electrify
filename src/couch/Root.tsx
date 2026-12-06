@@ -370,6 +370,14 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     });
   };
 
+  const openLibrary = (from: "join" | "configure") => {
+    if (current.current.busy) return;
+    for (const id of holds.current.keys()) cancelHold(id);
+    beforeLibrary.current = from;
+    current.current.stage = "library";
+    setStage("library");
+  };
+
   const pickLogo = (seatId: string, logo?: UtilityLogoId) => {
     setSeats((previous) => {
       if (
@@ -409,6 +417,39 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       logoCursors.current = { ...logoCursors.current, [seat.id]: next };
       setCursors(logoCursors.current);
       break;
+    }
+  };
+
+  const resumeSave = async (slot: Saved) => {
+    if (current.current.busy || current.current.stage !== "library") return;
+    const generation = ++starts.current;
+    const active = () => mounted.current && generation === starts.current;
+    current.current.busy = true;
+    setBusy(true);
+    try {
+      const world = (await request({
+        kind: "read-save",
+        id: slot.id,
+      })) as World;
+      if (!active()) return;
+      await request({ kind: "reset-bindings" });
+      if (!active()) return;
+      store.dispatch(uiDelta({ coop: undefined }));
+      store.dispatch(navigate("MAIN_MENU"));
+      setStage("join");
+      setSaved(world);
+      setSaveTime(slot.updatedAt);
+      setSeats(world.seats);
+      setBindings({});
+      setReady([]);
+      setError("Assign a controller to each saved company before resuming.");
+    } catch (failure) {
+      if (active()) setError(String(failure));
+    } finally {
+      if (active()) {
+        current.current.busy = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -591,7 +632,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   };
   /** Invalidate the failed session before rebuilding the join screen and save library.
    * Late completions cannot revive it; native failures remain visible after local reset. */
-  const returnToSetup = async () => {
+  const returnToSetup = async (destination: "join" | "library") => {
     const generation = ++starts.current;
     setBusy(true);
     const failures: string[] = [];
@@ -623,7 +664,8 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setControlsController(undefined);
     setSaved(undefined);
     setSeats(defaultSeats);
-    setStage("join");
+    beforeLibrary.current = "join";
+    setStage(destination);
     store.dispatch(uiDelta({ coop: undefined }));
     store.dispatch(navigate("MAIN_MENU"));
     setLibrary([]);
@@ -813,8 +855,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 device.actions.includes("menuAlt")),
           )
         ) {
-          beforeLibrary.current = "join";
-          setStage("library");
+          openLibrary("join");
           return;
         }
         for (const device of next) {
@@ -1027,8 +1068,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       openSaves: () => {
         const { stage } = current.current;
         if (stage !== "join" && stage !== "configure") return;
-        beforeLibrary.current = stage;
-        setStage("library");
+        openLibrary(stage);
       },
     });
     void request({ kind: "setup" })
@@ -1668,35 +1708,14 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
                 <RemovalCollapse key={slot.id} id={slot.id}>
                   <div>
                     <Button
-                      onClick={() => {
-                        setBusy(true);
-                        void request({ kind: "read-save", id: slot.id })
-                          .then(async (value) => {
-                            const world = value as World;
-                            starts.current++;
-                            await request({ kind: "reset-bindings" });
-                            for (const id of holds.current.keys())
-                              cancelHold(id);
-                            store.dispatch(uiDelta({ coop: undefined }));
-                            store.dispatch(navigate("MAIN_MENU"));
-                            setStage("join");
-                            setSaved(world);
-                            setSaveTime(slot.updatedAt);
-                            setSeats(world.seats);
-                            setBindings({});
-                            setReady([]);
-                            setError(
-                              "Assign a controller to each saved company before resuming.",
-                            );
-                          })
-                          .catch((failure) => setError(String(failure)))
-                          .finally(() => setBusy(false));
-                      }}
+                      disabled={busy}
+                      onClick={() => void resumeSave(slot)}
                     >
                       Resume {slot.name} ·{" "}
                       {new Date(slot.updatedAt).toLocaleString()}
                     </Button>
                     <Button
+                      disabled={busy}
                       aria-label={`Delete ${slot.name}`}
                       onClick={() => setDeleting(slot)}
                     >
@@ -1710,7 +1729,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         </DialogContent>
         {stage === "library" && (
           <DialogActions>
-            <Button onClick={() => setStage(beforeLibrary.current)}>
+            <Button
+              disabled={busy}
+              onClick={() => setStage(beforeLibrary.current)}
+            >
               Back
             </Button>
           </DialogActions>
@@ -1890,7 +1912,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
               setSaveFailed(false);
               void coordinator.current
                 ?.save(true)
-                .then(summary?.complete ? returnToSetup : close)
+                .then(() =>
+                  summary?.complete ? returnToSetup("join") : close(),
+                )
                 .catch((failure) => {
                   setError(String(failure));
                   setSaveFailed(true);
@@ -2025,7 +2049,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             </Button>
           )}
           {sessionFault ? (
-            <Button data-dialog-primary onClick={() => void returnToSetup()}>
+            <Button
+              data-dialog-primary
+              disabled={busy}
+              onClick={() => void returnToSetup("library")}
+            >
               Return to local saved games
             </Button>
           ) : (

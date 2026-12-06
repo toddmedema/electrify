@@ -692,29 +692,36 @@ export default function CustomGame(props: Props): React.JSX.Element {
     });
   };
 
-  const startAction = (props.coop ? (
-            <CoopStartButton
-              coop={props.coop}
-              disabled={startDisabled}
-              onStart={startGame}
-            />
-          ) : (
-            <Button
-              className="scenarioStartButton"
-              size="large"
-              variant="contained"
-              color="primary"
-              startIcon={<AppIcon glyph={PlayCircleIcon} />}
-              disabled={startDisabled}
-              onClick={startGame}
-            >
-              Start game
-            </Button>
-          ));
+  const startAction = props.coop ? (
+    <CoopStartButton
+      coop={props.coop}
+      disabled={startDisabled}
+      onStart={startGame}
+    />
+  ) : (
+    <Button
+      className="scenarioStartButton"
+      size="large"
+      variant="contained"
+      color="primary"
+      startIcon={<AppIcon glyph={PlayCircleIcon} />}
+      disabled={startDisabled}
+      onClick={startGame}
+    >
+      Start game
+    </Button>
+  );
   const editor = (
     <div className={local ? undefined : "scrollable"}>
       <>
-        {!local && <div className="customSetupHeader"><Typography variant="h6" component="h2">Location</Typography><div className="customSetupActions">{startAction}</div></div>}
+        {!local && (
+          <div className="customSetupHeader">
+            <Typography variant="h6" component="h2">
+              Location
+            </Typography>
+            <div className="customSetupActions">{startAction}</div>
+          </div>
+        )}
         <fieldset className="coopFieldset" disabled={guest}>
           {!local && (
             <LocationPicker
@@ -1258,29 +1265,31 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        {local && <div className="customSetupActions couchSetupActions">
-          {local && fleetSizing && fleet.status !== "error" && (
-            <Typography role="status">Sizing the starting grid…</Typography>
-          )}
-          {local &&
-            (fleet.status === "error" || (!fleetSizing && startDisabled)) && (
-              <>
-                <Typography role="alert">
-                  Couldn’t prepare the starting grid. Try again or choose a
-                  different location or year.
-                </Typography>
-                <Button
-                  onClick={() => {
-                    setFleetStale(true);
-                    setFleetAttempt((attempt) => attempt + 1);
-                  }}
-                >
-                  Try again
-                </Button>
-              </>
+        {local && (
+          <div className="customSetupActions couchSetupActions">
+            {local && fleetSizing && fleet.status !== "error" && (
+              <Typography role="status">Sizing the starting grid…</Typography>
             )}
-          {startAction}
-        </div>}
+            {local &&
+              (fleet.status === "error" || (!fleetSizing && startDisabled)) && (
+                <>
+                  <Typography role="alert">
+                    Couldn’t prepare the starting grid. Try again or choose a
+                    different location or year.
+                  </Typography>
+                  <Button
+                    onClick={() => {
+                      setFleetStale(true);
+                      setFleetAttempt((attempt) => attempt + 1);
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </>
+              )}
+            {startAction}
+          </div>
+        )}
       </>
 
       <VictoryConditionsDialog

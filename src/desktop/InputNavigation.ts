@@ -274,9 +274,12 @@ export function moveInputFocus(
     (control) => !control.matches(secondaryControl),
   );
   if (!controls.length) return;
-  const index = controls.indexOf(target);
-  if (index >= 0) {
-    const next = spatialDestination(target, controls, direction);
+  const origin =
+    (vertical && row && target.matches(secondaryControl)
+      ? controls.find((control) => row.contains(control))
+      : undefined) ?? target;
+  if (controls.includes(origin)) {
+    const next = spatialDestination(origin, controls, direction);
     if (next) focus(next);
     return;
   }

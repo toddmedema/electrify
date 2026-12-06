@@ -207,11 +207,7 @@ export default function TileWorkspaceSurface({
           </>
         )}
         <div className="tileWorkspaceHeadingText">
-          <Typography
-            id={titleId}
-            component="h3"
-            variant="h6"
-          >
+          <Typography id={titleId} component="h3" variant="h6">
             {titleIconSrc ? (
               <img
                 className="tileWorkspaceTitleIcon"

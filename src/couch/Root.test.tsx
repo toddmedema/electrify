@@ -394,6 +394,10 @@ describe("a running two-seat session", () => {
       recovery.getByRole("button", { name: "Return to local saved games" }),
     );
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    const library = await screen.findByRole("dialog", {
+      name: "Local saved games",
+    });
+    fireEvent.click(within(library).getByRole("button", { name: "Back" }));
     await confirmLocalGame();
     await waitFor(() =>
       expect(
@@ -514,3 +518,55 @@ it.each(["open", "layout"])(
     expect(couchPlatformActive()).toBe(false);
   },
 );
+
+it("requires a fresh one-second hold after visiting local saved games", async () => {
+  await mount();
+  act(() =>
+    emit({
+      kind: "devices",
+      devices: [{ ...device("101"), actions: ["confirm"], confirmHeld: true }],
+    }),
+  );
+  act(() => coopControls()!.openSaves!());
+  const library = screen.getByRole("dialog", { name: "Local saved games" });
+  act(() => emit({ kind: "devices", devices: [device("101")] }));
+  fireEvent.click(within(library).getByRole("button", { name: "Back" }));
+  act(() => jest.advanceTimersByTime(1200));
+  expect(request).not.toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "bind" }),
+  );
+});
+it("locks the save picker while a resume request is outstanding", async () => {
+  let rejectRead!: (error: Error) => void;
+  const standard = request.getMockImplementation()!;
+  request.mockImplementation((input) =>
+    input.kind === "list-saves"
+      ? Promise.resolve({
+          slots: [{ id: "save", name: "Test grid", updatedAt: 0 }],
+        })
+      : input.kind === "read-save"
+        ? new Promise((_, reject) => {
+            rejectRead = reject;
+          })
+        : standard(input),
+  );
+  await mount();
+  act(() => coopControls()!.openSaves!());
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Local saved games" }),
+  );
+  const resume = dialog.getByRole("button", { name: /Resume Test grid/ });
+  fireEvent.click(resume);
+  expect(resume).toBeDisabled();
+  expect(dialog.getByRole("button", { name: "Back" })).toBeDisabled();
+  expect(
+    dialog.getByRole("button", { name: "Delete Test grid" }),
+  ).toBeDisabled();
+  fireEvent.click(resume);
+  expect(
+    request.mock.calls.filter(([input]) => input.kind === "read-save"),
+  ).toHaveLength(1);
+  await act(async () => rejectRead(new Error("Read failed")));
+  expect(dialog.getByRole("alert")).toHaveTextContent("Read failed");
+  expect(dialog.getByRole("button", { name: "Back" })).toBeEnabled();
+});

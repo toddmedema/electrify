@@ -305,7 +305,10 @@ test("Steam Offline Mode disables online play", async () => {
 test("a couch session keeps the latest invitation until local play closes", async () => {
   const { join, invite } = renderWithSteamInvites();
   const user = userEvent.setup();
-  act(() => showMultiplayerLobby("local"));
+  act(() => {
+    showMultiplayerLobby("local");
+    showMultiplayerLobby("online");
+  });
   const leave = await screen.findByRole("button", {
     name: "Leave couch setup",
   });
