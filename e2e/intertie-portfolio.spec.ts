@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"] as const) {
       name: "Review purchase of Pacific Northwest intertie",
     });
     const card = page.locator(".transmissionProject").filter({ has: review });
-    await expect(card).toContainText("$14.4M");
+    await expect(card).toContainText("$18M");
     const metrics = card.locator(".buildOptionMetrics");
     const cells = metrics.locator(":scope > .buildOptionMetric");
     await expect(cells).toHaveCount(5);
@@ -80,10 +80,11 @@ for (const theme of ["light", "dark"] as const) {
     const details = card.getByRole("table", { name: "intertie properties" });
     await expect(details.getByRole("row")).toHaveCount(3);
     for (const row of await details.getByRole("row").all()) {
-      await expect(row.locator(":scope > *")).toHaveCount(3);
+      await expect(row.getByRole("rowheader")).toBeVisible();
       await expect(
-        row.locator(":scope > *").last().getByRole("button"),
+        row.getByRole("rowheader").getByRole("button"),
       ).toBeVisible();
+      await expect(row.getByRole("cell")).toBeVisible();
     }
     await expect(card).not.toContainText("Purchase cost change / year");
     await expect(card).not.toContainText("If open with your current fleet");
@@ -149,7 +150,7 @@ for (const theme of ["light", "dark"] as const) {
       .locator(".decisionImpactFact")
       .filter({ hasText: /^Online in/ });
     await expect(online.locator(".decisionImpactFactValue")).toHaveText(
-      "12 months",
+      "17 months",
     );
     await expect(
       dialog
@@ -163,16 +164,16 @@ for (const theme of ["light", "dark"] as const) {
         .filter({ hasText: /^New loan:/ }),
     ).toHaveText(/^New loan: \d+\.\d+% for 30 years\.$/);
     await expect(dialog).not.toContainText("Line capacity");
-    await expect(dialog).toContainText(/Import capacity\s*40MW/);
+    await expect(dialog).toContainText(/Import capacity\s*45MW/);
     await expect(dialog).toContainText(/Export capacity\s*5MW/);
     const cashFact = dialog
       .locator(".decisionImpactFact")
       .filter({ hasText: "Cash purchase" });
     await expect(cashFact.locator(".decisionImpactFactValue")).toHaveText(
-      "$14.4M now",
+      "$18M now",
     );
     await expect(dialog).not.toContainText("Payments start now");
-    await expect(dialog).toContainText("$23.1k/mo");
+    await expect(dialog).toContainText("$26k/mo");
     // Every row remains reachable between the title and pinned actions on short phones.
     for (const fact of await dialog.locator(".decisionImpactFact").all()) {
       await fact.scrollIntoViewIfNeeded();
@@ -216,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
         .locator(".decisionImpactFact")
         .filter({ hasText: /^Online in/ })
         .locator(".decisionImpactFactValue"),
-    ).toHaveText("36 months");
+    ).toHaveText("52 months");
     await expect(page.getByRole("dialog")).not.toContainText(
       "Won’t open before this mission ends",
     );

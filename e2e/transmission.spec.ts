@@ -36,6 +36,8 @@ test("California players can build and understand an intertie", async ({
     projects.getByRole("heading", { name: "Pacific Northwest", exact: true }),
   ).toBeVisible();
   await expect(projects.getByLabel("Buying")).toHaveCount(0);
+  await expect(projects.getByRole("slider")).toHaveCount(0);
+  await expect(projects.getByLabel(/Sort interties/i)).toHaveCount(0);
   await expect(projects.getByText("Total cost").first()).toBeVisible();
   const northernProject = projects.getByTestId(
     "transmission-project-california-north",
@@ -99,6 +101,7 @@ test("California players can build and understand an intertie", async ({
   ).toBeVisible();
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
+  await expect(line.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
   expect(
     await line.evaluate((element) => {
       const row = element

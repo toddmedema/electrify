@@ -58,7 +58,7 @@ const phone = {
     "facility-selection",
     "game-workspace",
     "grid-status",
-    "intertie-order",
+
     "manual-help-interaction",
     "map-3d",
     "regional-map",

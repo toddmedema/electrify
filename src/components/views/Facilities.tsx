@@ -731,7 +731,6 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
     sourceIndex: number,
     destinationIndex: number | null,
     resumeSpeed: GameType["speed"],
-    intertie?: boolean,
   ) => void;
   onAgreementDragEnd: (
     move: ReprioritizePowerAgreementAction | null,
@@ -739,14 +738,10 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
   ) => void;
   onSelect: (id: FacilityOperatingType["id"] | null) => void;
   onStorageBuild: () => void;
-  onTransmissionBuild: (
-    corridorId: string,
-    financed: boolean,
-    tier?: number,
-  ) => void;
+  onTransmissionBuild: (corridorId: string, financed: boolean) => void;
   onTransmissionCancel?: (id: number) => void;
   onTransmissionPause?: (id: number, name: string, paused: boolean) => void;
-  onTransmissionUpgrade: (corridorId: string, financed: boolean) => void;
+
   onUtilityAcquire?: (
     payload: AcquireUtilityAction,
   ) => boolean | Promise<boolean>;
@@ -1228,15 +1223,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       (this.liveSelectionCount() > 1 || this.selectionModeActive())
     )
       this.clearSelection();
-    if (result.source.droppableId === "interties") {
-      this.props.onFacilityDragEnd(
-        result.source.index,
-        result.destination?.index ?? null,
-        this.speedBeforeDrag,
-        true,
-      );
-      return;
-    }
     const bulk = this.draggedIds.length > 1;
     if (bulk && result.destination) {
       for (const move of facilityGroupMoves(
@@ -1269,7 +1255,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       onTogglePause,
       onPause,
       onTransmissionBuild,
-      onTransmissionUpgrade,
+
       onBuyingRule,
       onSellingRule,
       selectedFacilityId,
@@ -1379,7 +1365,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     game={game}
                     projectsOnly
                     onBuild={onTransmissionBuild}
-                    onUpgrade={onTransmissionUpgrade}
+
                     onAcquire={this.props.onUtilityAcquire}
                     onBuyingRule={onBuyingRule}
                     onSellingRule={onSellingRule}
@@ -1564,7 +1550,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                           <TransmissionPanel
                             game={game}
                             onBuild={onTransmissionBuild}
-                            onUpgrade={onTransmissionUpgrade}
+
                             onAcquire={this.props.onUtilityAcquire}
                             onCancel={
                               this.props.onTransmissionCancel &&
@@ -1573,8 +1559,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                             onPause={this.props.onTransmissionPause}
                             onBuyingRule={onBuyingRule}
                             onSellingRule={onSellingRule}
-                            onBeforeDragStart={this.onBeforeDragStart}
-                            onDragEnd={this.onDragEnd}
                           />
                         </section>
                       </RemovalCollapse>

@@ -349,7 +349,6 @@ function regionalUtilityOffer(
     equityPrice,
     true,
     game.interestRate,
-    0,
     LOAN_MONTHS,
   );
   const assumedPayment = getMonthlyPayment(assumedDebt, 0.05, 240);

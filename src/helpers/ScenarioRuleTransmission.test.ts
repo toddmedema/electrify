@@ -168,7 +168,7 @@ test("a manually authored cap reaches actual imports, overlap, expiry and strict
     seed: 42,
     difficulty: "Employee",
   });
-  expect(game.transmission!.lines[0].capacityW).toBe(40e6);
+  expect(game.transmission!.lines[0].capacityW).toBe(60e6);
   expect(game.timeline.some((tick) => tick.importedW! > 0)).toBe(true);
   const collector = new InvariantCollector();
   let months = 0;

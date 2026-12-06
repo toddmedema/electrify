@@ -239,10 +239,7 @@ export function validTerritorialCrossing(
   if (
     edge.a !== expected.a ||
     edge.b !== expected.b ||
-    typeof edge.disabled !== "boolean" ||
-    (edge.approval === undefined
-      ? edge.approvalRevision !== undefined
-      : !validProposalRevision(edge.approvalRevision, world.revision))
+    typeof edge.disabled !== "boolean"
   )
     return false;
   const [a, b] = grids;
@@ -259,14 +256,7 @@ export function validTerritorialCrossing(
     grid.transmission?.lines.find((line) => line.corridorId === corridorId),
   );
   if (!crossing || proposal) {
-    if (
-      edge.approval !== undefined ||
-      edge.approvalFinanced !== undefined ||
-      !edge.disabled ||
-      edge.flowW !== 0 ||
-      edge.ratingW !== 0
-    )
-      return false;
+    if (!edge.disabled || edge.flowW !== 0 || edge.ratingW !== 0) return false;
     if (proposal === undefined) return crossing === undefined;
     if (
       !crossing ||
@@ -311,21 +301,7 @@ export function validTerritorialCrossing(
     )
   )
     return false;
-  if (inactive)
-    return (
-      edge.disabled &&
-      edge.ratingW === 0 &&
-      edge.flowW === 0 &&
-      edge.approval === undefined &&
-      edge.approvalFinanced === undefined
-    );
-  return (
-    !edge.disabled &&
-    edge.ratingW > 0 &&
-    (edge.approval === undefined
-      ? edge.approvalFinanced === undefined
-      : (edge.approval === edge.a || edge.approval === edge.b) &&
-        typeof edge.approvalFinanced === "boolean" &&
-        lines.every((line) => !line?.upgrade))
-  );
+  return inactive
+    ? edge.disabled && edge.ratingW === 0 && edge.flowW === 0
+    : !edge.disabled && edge.ratingW > 0;
 }

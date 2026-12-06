@@ -18,7 +18,6 @@ import { MINUTES_PER_MONTH, getTimeFromTimeline } from "../../helpers/DateTime";
 import gameReducer, {
   buildTransmissionLine,
   tickState,
-  upgradeTransmissionLine,
 } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
@@ -34,9 +33,11 @@ import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
 import { currencyByCode } from "../../helpers/Currency";
 
-import * as transmission from "../../helpers/Transmission";
+import {
+  accessContextForGame,
+  effectiveCorridor,
+} from "../../data/IntertieAccess";
 import { TRANSMISSION_CORRIDORS } from "../../data/AdjacentMarkets";
-import { SCENARIOS } from "../../data/Scenarios";
 import {
   COLD_DEFINITION_ID,
   HAIL_DEFINITION_ID,
@@ -44,7 +45,6 @@ import {
 } from "../../helpers/Hazards";
 import { formatMoneyConcise, formatPurchasePrice } from "../../helpers/Format";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
-import { purchaseTerms } from "../../helpers/Financials";
 import { modScenario } from "../../mods/ModScenario";
 import { acquireUtility, expandFacility } from "../../reducers/GameActions";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
@@ -109,7 +109,7 @@ test("intertie flow distinguishes customer purchases from storage charging", () 
       <TransmissionPanel
         game={game}
         onBuild={jest.fn()}
-        onUpgrade={jest.fn()}
+
         onBuyingRule={jest.fn()}
         onSellingRule={jest.fn()}
       />
@@ -206,7 +206,7 @@ function renderFacilities(
         game={game}
         arrivingFacilityId={arrivingFacilityId}
         selectedFacilityId={selected}
-        onTransmissionUpgrade={() => undefined}
+
         onStorageBuild={() => undefined}
         onTransmissionBuild={() => undefined}
         onBuyingRule={handlers.onBuyingRule}
@@ -297,14 +297,6 @@ function rows(): HTMLElement[] {
 }
 
 // Dense fleet panes make a global role/name search expensive; inspect the labelled target.
-function fleetButton(name: string | RegExp) {
-  const button = screen.getByLabelText(name, { selector: "button" });
-  expect(button).toHaveRole("button");
-  expect(button).toHaveAccessibleName(name);
-  expect(isInaccessible(button)).toBe(false);
-  return button;
-}
-
 function selectionCheckbox(name: string) {
   const checkbox = screen.getByLabelText(name, {
     selector: 'input[type="checkbox"]',
@@ -525,7 +517,7 @@ describe("the fleet list", () => {
       selectedFacilityId: null,
       onStorageBuild: noop,
       onTransmissionBuild: noop,
-      onTransmissionUpgrade: noop,
+
       onBuyingRule: noop,
       onSellingRule: noop,
       onSell: noop,
@@ -610,7 +602,7 @@ describe("the fleet list", () => {
       selectedFacilityId: null,
       onStorageBuild: () => undefined,
       onTransmissionBuild: () => undefined,
-      onTransmissionUpgrade: () => undefined,
+
       onBuyingRule: () => undefined,
       onSellingRule: () => undefined,
       onSell: () => undefined,
@@ -737,7 +729,7 @@ function renderProjects(game: GameType, onBuild = jest.fn()) {
         game={game}
         projectsOnly
         onBuild={onBuild}
-        onUpgrade={jest.fn()}
+
         onBuyingRule={jest.fn()}
         onSellingRule={jest.fn()}
       />
@@ -888,7 +880,7 @@ describe("the interties view", () => {
             game={game}
             projectsOnly
             onBuild={jest.fn()}
-            onUpgrade={jest.fn()}
+
             onBuyingRule={jest.fn()}
             onSellingRule={jest.fn()}
           />
@@ -908,94 +900,9 @@ describe("the interties view", () => {
     ).not.toHaveLength(0);
   });
 
-  it("reveals the resized intertie after its new cost moves it to a different row", () => {
-    const original = transmission.intertieBuildQuote;
-    const quotes = jest
-      .spyOn(transmission, "intertieBuildQuote")
-      .mockImplementation((...args) => {
-        const quote = original(...args);
-        if (!quote) return quote;
-        const north = quote.id === "california-north";
-        return {
-          ...quote,
-          buildCost: args[2] === 1 ? (north ? 2e6 : 1e6) : north ? 10e6 : 20e6,
-        };
-      });
-    try {
-      const game = createGame({ scenarioId: 100 });
-      game.transmission!.lines = [];
-      game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 400000 }));
-      renderProjects(game);
-      fireEvent.change(screen.getByRole("slider"), { target: { value: 2 } });
-      const north = screen.getByTestId("transmission-project-california-north");
-      const viewport = screen.getByRole("list");
-      viewport.style.overflowY = "auto";
-      Object.defineProperty(viewport, "clientHeight", { value: 100 });
-      jest.spyOn(viewport, "getBoundingClientRect").mockReturnValue({
-        top: 0,
-        bottom: 100,
-        left: 0,
-        right: 400,
-        width: 400,
-        height: 100,
-      } as DOMRect);
-      jest.spyOn(north, "getBoundingClientRect").mockImplementation(() => {
-        const index = screen
-          .getAllByTestId(/^transmission-project-/)
-          .indexOf(north);
-        const top = index * 160 - viewport.scrollTop;
-        return { top, bottom: top + 140 } as DOMRect;
-      });
-      expect(screen.getAllByTestId(/^transmission-project-/)[0]).toBe(north);
-      expect(viewport.scrollTop).toBe(0);
-      fireEvent.click(
-        within(north).getByRole("button", { name: "Use max size" }),
-      );
-      expect(screen.getAllByTestId(/^transmission-project-/)[1]).toBe(north);
-      expect(viewport.scrollTop).toBe(160);
-    } finally {
-      quotes.mockRestore();
-      jest.restoreAllMocks();
-    }
-  });
-  it("uses the largest affordable tier and hides the shortcut when even tier one is too expensive", () => {
-    const game = createGame({ scenarioId: 100 });
-    game.transmission!.lines = [];
-    const context = transmission.intertieContextForGame(game);
-    const quote = transmission.intertieBuildQuote(
-      "california-north",
-      game.date.year,
-      2,
-      context,
-    )!;
-    const cash = purchaseTerms(
-      quote.buildCost,
-      true,
-      game.interestRate,
-    ).downpayment;
-    game.timeline = game.timeline.map((tick) => ({ ...tick, cash }));
-    renderProjects(game);
-    const north = screen.getByTestId("transmission-project-california-north");
-    const review = within(north).getByRole("button", {
-      name: /Review purchase/,
-    });
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 3 } });
-    expect(review).toBeDisabled();
-    fireEvent.click(
-      within(north).getByRole("button", { name: "Use max size" }),
-    );
-    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "2");
-    expect(review).toBeEnabled();
-    cleanup();
-    game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 0 }));
-    renderProjects(game);
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 3 } });
-    expect(screen.queryByRole("button", { name: "Use max size" })).toBeNull();
-  });
   it("explains and offers California connection projects", async () => {
     const game = playedGame(0);
     renderProjects(game);
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 1 } });
     expect(
       screen.queryByText("Share power with nearby grids"),
     ).not.toBeInTheDocument();
@@ -1015,14 +922,13 @@ describe("the interties view", () => {
       within(north).getByRole("button", { name: /Review purchase/ }),
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("$10.8M");
+    expect(dialog).toHaveTextContent("$13.5M");
     expect(dialog).toHaveTextContent("Loan option");
     expect(dialog).not.toHaveTextContent("Payments start now");
   });
 
   it("tells the neighbours apart by kind, typical year, peak help and price", async () => {
     renderProjects(playedGame(0));
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 1 } });
     const north = screen.getByTestId("transmission-project-california-north");
     const south = screen.getByTestId("transmission-project-california-south");
     expect(within(north).getByText("Seasonal hydro")).toBeInTheDocument();
@@ -1056,7 +962,7 @@ describe("the interties view", () => {
       }),
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Online in36 months");
+    expect(dialog).toHaveTextContent("Online in52 months");
     expect(dialog).not.toHaveTextContent("Portfolio outlook");
     expect(dialog).not.toHaveTextContent("Typical price");
     expect(dialog).not.toHaveTextContent("backup is not guaranteed");
@@ -1106,86 +1012,9 @@ describe("the interties view", () => {
     ).toHaveAttribute("data-corridor-id", "california-north");
   });
 
-  it("sorts current-tier quotes by time, price and import emissions", async () => {
-    const quote = transmission.intertieBuildQuote;
-    const mock = jest
-      .spyOn(transmission, "intertieBuildQuote")
-      .mockImplementation((...args) => {
-        const result = quote(...args);
-        if (!result) return result;
-        // Make price order differ from time/emissions and reverse it at higher tiers.
-        const cheap = args[2] === 1 ? "california-south" : "california-north";
-        return { ...result, buildCost: result.id === cheap ? 1e6 : 2e6 };
-      });
-    try {
-      const game = createGame({ scenarioId: 111 });
-      game.transmission!.lines = [];
-      renderProjects(game);
-      const first = () => screen.getAllByTestId(/^transmission-project-/)[0];
-      expect(first()).toHaveAttribute("data-corridor-id", "california-south");
-      const sort = fleetButton("Sort interties: Build cost");
-      const select = async (label: string) => {
-        expect(sort).toHaveRole("button");
-        expect(sort).toHaveAccessibleName(/^Sort interties:/);
-        expect(isInaccessible(sort)).toBe(false);
-        await user.click(sort);
-        const item = screen.getByText(
-          (_text, element) => element?.textContent === label,
-          { selector: '[role="menuitem"]' },
-        );
-        expect(item).toHaveRole("menuitem");
-        expect(item).toHaveAccessibleName(label);
-        expect(isInaccessible(item)).toBe(false);
-        await user.click(item);
-      };
-      expect(sort).toBeInTheDocument();
-      await select("Build time");
-      expect(first()).toHaveAttribute("data-corridor-id", "california-north");
-      await select("Build cost");
-      expect(first()).toHaveAttribute("data-corridor-id", "california-south");
-      fireEvent.change(screen.getByRole("slider"), { target: { value: 2 } });
-      expect(first()).toHaveAttribute("data-corridor-id", "california-north");
-      fireEvent.change(screen.getByRole("slider"), { target: { value: 1 } });
-      expect(first()).toHaveAttribute("data-corridor-id", "california-south");
-      await select("Lowest emissions");
-      expect(first()).toHaveAttribute("data-corridor-id", "california-north");
-      await select("Build time");
-      expect(first()).toHaveAttribute("data-corridor-id", "california-north");
-    } finally {
-      mock.mockRestore();
-    }
-  });
-  it("updates capacity and purchase quote when selecting a larger tier", async () => {
-    const onBuild = jest.fn();
-    const game = createGame({ scenarioId: 111 });
-    game.transmission!.lines = [];
-    game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 50e6 }));
-    renderProjects(game, onBuild);
-    const north = screen.getByTestId("transmission-project-california-north");
-    const slider = screen.getByRole("slider");
-    expect(slider).toHaveAttribute("aria-valuetext", "Tier I");
-    expect(north).toHaveTextContent("Import capacity40MW");
-    expect(north).toHaveTextContent("Export capacity5MW");
-    fireEvent.change(slider, { target: { value: 3 } });
-    expect(slider).toHaveAttribute("aria-valuenow", "3");
-    expect(slider).toHaveAttribute("aria-valuetext", "Tier III");
-    expect(north).not.toHaveTextContent("Line capacity");
-    expect(north).toHaveTextContent("Import capacity50MW");
-    expect(north).toHaveTextContent("Export capacity5MW");
-    await user.click(
-      within(north).getByRole("button", { name: /Review purchase/ }),
-    );
-    expect(screen.getByRole("dialog")).toHaveTextContent("Tier III");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Import capacity50MW");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Export capacity5MW");
-    await user.click(screen.getByRole("button", { name: "Pay cash" }));
-    expect(onBuild).toHaveBeenCalledWith("california-north", false, 3);
-  });
-
   it("reviews and cancels before committing a financed intertie", async () => {
     const onBuild = jest.fn();
     renderProjects(createGame({ scenarioId: 100 }), onBuild);
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 1 } });
     const review = screen.getByRole("button", {
       name: "Review purchase of Pacific Northwest intertie",
     });
@@ -1199,25 +1028,24 @@ describe("the interties view", () => {
     await user.click(review);
     await user.click(screen.getByRole("button", { name: "Take loan" }));
     expect(onBuild).toHaveBeenCalledTimes(1);
-    expect(onBuild).toHaveBeenCalledWith("california-north", true, 1);
+    expect(onBuild).toHaveBeenCalledWith("california-north", true);
   });
 
   it("shows usable directional capacities in the catalog and purchase review", async () => {
     renderProjects(createGame({ scenarioId: 115 }));
-    fireEvent.change(screen.getByRole("slider"), { target: { value: 1 } });
     const card = screen.getByTestId(
       "transmission-project-india-bangladesh-upgrade",
     );
-    expect(card).toHaveTextContent("Import capacity25MW");
-    expect(card).toHaveTextContent("Export capacity70MW");
+    expect(card).toHaveTextContent("Import capacity30MW");
+    expect(card).toHaveTextContent("Export capacity100MW");
     expect(card).not.toHaveTextContent("Line capacity");
     await user.click(
       within(card).getByRole("button", { name: /Review purchase/ }),
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Import capacity25MW");
-    expect(dialog).toHaveTextContent("Export capacity70MW");
-    expect(dialog).not.toHaveTextContent("100MW");
+    expect(dialog).toHaveTextContent("Import capacity30MW");
+    expect(dialog).toHaveTextContent("Export capacity100MW");
+    expect(dialog).not.toHaveTextContent("105MW");
   });
 });
 
@@ -1282,27 +1110,28 @@ describe("unified connections", () => {
     const connections = document.querySelectorAll(".transmissionLine");
     expect(connections).toHaveLength(2);
     expect(document.querySelectorAll(".tradingControls")).toHaveLength(1);
-    expect(connections[0]).toHaveAttribute("data-rfd-draggable-id", "t1");
     expect(
-      connections[0].querySelector(".facilityDragHandle"),
-    ).toHaveAccessibleName("Reorder " + game.transmission!.lines[0].name);
+      within(connections[0] as HTMLElement).queryByRole("button", {
+        name: /^Reorder /,
+      }),
+    ).not.toBeInTheDocument();
     /* eslint-enable testing-library/no-node-access */
     // A built line reports the power actually moving over it instead of a static "Connected"
     // that never changes
-    expect(connections[0]).toHaveTextContent("Idle 0/270MW");
+    expect(connections[0]).toHaveTextContent("Idle 0/210MW");
     expect(connections[0]).not.toHaveTextContent("Connected");
     expect(connections[1]).toHaveTextContent("Building");
     await user.click(screen.getByText(game.transmission!.lines[0].name));
     expect(
       screen.getByRole("button", {
-        name: `Inspect ${game.transmission!.lines[0].name}, idle, 270MW available`,
+        name: `Inspect ${game.transmission!.lines[0].name}, idle, 210MW available`,
       }),
     ).toHaveAttribute("aria-expanded", "true");
     expect(connections[0]).toHaveTextContent("Loan balance");
     // The connected line reports what it can do right now beside its typical year
     expect(connections[0]).toHaveTextContent(/Price now\$\d+/);
     expect(connections[0]).toHaveTextContent(/Import available now[\d.]+MW/);
-    expect(connections[0]).toHaveTextContent("Import capacity270MW");
+    expect(connections[0]).toHaveTextContent("Import capacity210MW");
     expect(connections[0]).toHaveTextContent("Export capacity150MW");
     expect(connections[0]).toHaveTextContent(/Typical price\$\d+–\d+\/MWh/);
     expect(connections[0]).not.toHaveTextContent("At your peak");
@@ -1315,7 +1144,7 @@ describe("unified connections", () => {
   });
 
   it.each([
-    [42e6, "Importing", "42/270MW", "importing 42MW of 270MW"],
+    [42e6, "Importing", "42/210MW", "importing 42MW of 210MW"],
     [-42e6, "Exporting", "42/150MW", "exporting 42MW of 150MW"],
   ])(
     "names a line's flow direction in words (%d W)",
@@ -1346,7 +1175,7 @@ describe("unified connections", () => {
     expect(building).not.toHaveTextContent("Power can flow when construction");
     expect(building).toHaveTextContent("Building 50% · 12 months left");
     expect(building).not.toHaveTextContent("Line capacity");
-    expect(building).toHaveTextContent("Import capacity180MW");
+    expect(building).toHaveTextContent("Import capacity140MW");
     expect(building).toHaveTextContent("Export capacity150MW");
     expect(building).toHaveTextContent(
       `Refund if canceled${formatMoneyConcise(game.transmission!.lines[1].buildCost - 1000)}`,
@@ -1487,11 +1316,9 @@ it.each([false, true])(
       "ridge-electric",
     )!.cashDue;
     const corridorId = "vt-champlain-ridge";
-    const quote = transmission.intertieBuildQuote(
+    const quote = effectiveCorridor(
       corridorId,
-      initialGame.date.year,
-      1,
-      transmission.intertieContextForGame(initialGame),
+      accessContextForGame(initialGame),
     )!;
     initialGame.transmission!.lines = [
       {
@@ -1525,7 +1352,7 @@ it.each([false, true])(
         <TransmissionPanel
           game={game}
           onBuild={jest.fn()}
-          onUpgrade={jest.fn()}
+
           onBuyingRule={jest.fn()}
           onSellingRule={jest.fn()}
           onAcquire={
@@ -1594,197 +1421,6 @@ it.each([false, true])(
     );
   },
 );
-
-describe("the intertie upgrade control", () => {
-  /** A California run whose northern intertie is open and carrying power. */
-  function gameWithOpenIntertie(
-    scenarioId = 100,
-    corridorId = "california-north",
-  ): GameType {
-    const state = createGame({ scenarioId });
-    const built = cloneDeep(
-      gameReducer(
-        state,
-        buildTransmissionLine({
-          corridorId,
-          financed: false,
-        }),
-      ),
-    );
-    built.transmission!.lines[0].yearsToBuildLeft = 0;
-    getTimeFromTimeline(built.date.minute, built.timeline)!.cash = 1e11;
-    return built;
-  }
-
-  function renderFleet(game: GameType, handleUpgrade = jest.fn()) {
-    render(
-      <Provider store={configureStore({ reducer: { ui: uiReducer } })}>
-        <TransmissionPanel
-          game={game}
-          onBuild={jest.fn()}
-          onUpgrade={handleUpgrade}
-          onBuyingRule={jest.fn()}
-          onSellingRule={jest.fn()}
-        />
-      </Provider>,
-    );
-  }
-
-  it("shows the active local currency in an unaffordable intertie upgrade warning", async () => {
-    const game = gameWithOpenIntertie(115, "india-bangladesh-upgrade");
-    game.timeline = game.timeline.map((tick) => ({ ...tick, cash: 1 }));
-    render(
-      <CurrencyContext.Provider value={currencyByCode("INR")}>
-        <Provider store={configureStore({ reducer: { ui: uiReducer } })}>
-          <TransmissionPanel
-            game={game}
-            onBuild={jest.fn()}
-            onUpgrade={jest.fn()}
-            onBuyingRule={jest.fn()}
-            onSellingRule={jest.fn()}
-          />
-        </Provider>
-      </CurrencyContext.Provider>,
-    );
-    const line = game.transmission!.lines[0];
-    await user.click(
-      screen.getByLabelText(`Inspect ${line.name}`, { exact: false }),
-    );
-    const warning = screen.getByText(/^Need .* down payment · you have/);
-    expect(warning).toHaveTextContent(
-      /^Need ₹[\d.]+[kMBT]? down payment · you have ₹89.9$/,
-    );
-    expect(warning).not.toHaveTextContent("$");
-    expect(
-      screen.getByLabelText(`Review upgrade of ${line.name}`),
-    ).toBeDisabled();
-  });
-
-  it("offers to widen an open line, and says what the work emits", async () => {
-    const user = userEvent.setup();
-    const game = gameWithOpenIntertie();
-    const handleUpgrade = jest.fn();
-    renderFleet(game, handleUpgrade);
-    const line = game.transmission!.lines[0];
-
-    await user.click(
-      screen.getByLabelText(`Inspect ${line.name}`, { exact: false }),
-    );
-    const upgrade = screen.getByLabelText(`Review upgrade of ${line.name}`);
-    expect(
-      screen.getByRole("group", { name: "Facility actions" }),
-    ).toContainElement(upgrade);
-    expect(screen.queryByText(/CO2e to build/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Extra import room/)).not.toBeInTheDocument();
-    await user.click(upgrade);
-    expect(handleUpgrade).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent(/Construction emits.*CO2e/);
-    expect(dialog).toHaveTextContent(/New loan: \d+\.\d+% for 30 years\./);
-    expect(dialog).toHaveTextContent("Upkeep after upgrade");
-    expect(dialog).not.toHaveTextContent("Line capacity");
-    expect(dialog).toHaveTextContent("Import capacity150MW → 210MW");
-    expect(dialog).toHaveTextContent(
-      "Export capacity150MW → 150MW · Unchanged",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Take loan" }));
-    expect(handleUpgrade).toHaveBeenCalledWith(line.corridorId, true);
-  });
-
-  it("lets the player cancel or pay cash for an upgrade", async () => {
-    const user = userEvent.setup();
-    const game = gameWithOpenIntertie();
-    const handleUpgrade = jest.fn();
-    renderFleet(game, handleUpgrade);
-    await user.click(
-      screen.getByLabelText(`Inspect ${game.transmission!.lines[0].name}`, {
-        exact: false,
-      }),
-    );
-    await user.click(fleetButton(/^Review upgrade of /));
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "close" }),
-    );
-    expect(handleUpgrade).not.toHaveBeenCalled();
-    await user.click(fleetButton(/^Review upgrade of /));
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Pay cash",
-      }),
-    );
-    expect(handleUpgrade).toHaveBeenCalledWith(
-      game.transmission!.lines[0].corridorId,
-      false,
-    );
-  });
-
-  it("shows increased export capacity when an upgrade unlocks the fixed export allowance", async () => {
-    const game = gameWithOpenIntertie(115, "india-bangladesh-upgrade");
-    renderFleet(game);
-    await user.click(
-      screen.getByLabelText(`Inspect ${game.transmission!.lines[0].name}`, {
-        exact: false,
-      }),
-    );
-    await user.click(fleetButton(/^Review upgrade of /));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Import capacity25MW → 30MW");
-    expect(dialog).toHaveTextContent("Export capacity70MW → 100MW");
-    expect(dialog).not.toHaveTextContent("Unchanged");
-  });
-
-  it("shows increased directional capacities for custom-game upgrades with fixed access", async () => {
-    const game = gameWithOpenIntertie();
-    game.customScenario = { ...SCENARIOS.find((s) => s.id === 100)!, id: -1 };
-    game.transmission!.lines[0].capacityW = 500e6;
-    renderFleet(game);
-    await user.click(
-      screen.getByLabelText(`Inspect ${game.transmission!.lines[0].name}`, {
-        exact: false,
-      }),
-    );
-    await user.click(fleetButton(/^Review upgrade of /));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Import capacity500MW → 750MW");
-    expect(dialog).toHaveTextContent("Export capacity500MW → 750MW");
-    expect(within(dialog).queryAllByText(/· Unchanged$/)).toHaveLength(0);
-  });
-
-  it("says the line keeps running while the work is under way", async () => {
-    const user = userEvent.setup();
-    const game = cloneDeep(
-      gameReducer(
-        gameWithOpenIntertie(),
-        upgradeTransmissionLine({
-          corridorId: "california-north",
-          financed: false,
-        }),
-      ),
-    );
-    renderFleet(game);
-    const line = game.transmission!.lines[0];
-    await user.click(
-      screen.getByLabelText(`Inspect ${line.name}`, { exact: false }),
-    );
-    expect(
-      screen.getByText(/Current capacities stay in use/),
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Review upgrade of /)).toBeNull();
-  });
-
-  it("explains which ceiling stopped it rather than just disappearing", async () => {
-    const user = userEvent.setup();
-    const game = gameWithOpenIntertie();
-    // Three steps taken already: the corridor is full.
-    game.transmission!.lines[0].capacityW *= Math.pow(1.5, 3);
-    renderFleet(game);
-    const line = game.transmission!.lines[0];
-    await user.click(
-      screen.getByLabelText(`Inspect ${line.name}`, { exact: false }),
-    );
-    expect(screen.getByText(/Corridor full/)).toBeInTheDocument();
-  });
-});
 
 describe("mouse facility selection", () => {
   const matchMedia = window.matchMedia;

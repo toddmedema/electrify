@@ -147,7 +147,7 @@ it("keeps connected peer sight and overlapping legacy IDs separate from owned co
         id: "peer",
         name: "Neighbor",
         locationId: "SF",
-        corridor,
+        corridor: { ...corridor, constructionKgco2eTotal: 0 },
         connected: true,
         territoryTileIds: ["frontier:1000:-1000"],
       },

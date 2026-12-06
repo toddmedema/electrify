@@ -95,15 +95,6 @@ describe("purchaseTerms", () => {
     );
   });
 
-  it("rolls a refinanced balance into the payment but not into the new borrowing", () => {
-    const terms = purchaseTerms(1000, true, 0.05, 500);
-    expect(terms.loanAmount).toBe(800);
-    expect(terms.monthlyPayment).toBe(
-      getMonthlyPayment(1300, 0.05, LOAN_MONTHS),
-    );
-    expect(purchaseTerms(1000, false, 0.05, 500).monthlyPayment).toBe(0);
-  });
-
   it("bounds the borrowing an import may claim", () => {
     expect(maxLoanAmount(1000)).toBeCloseTo(
       purchaseTerms(1000, true, 0).loanAmount,

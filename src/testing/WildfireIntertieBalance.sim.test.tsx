@@ -32,20 +32,6 @@ it.each(["Intern", "CEO"] as const)(
         expect(prepared.outcome).toBe("completed");
         expect(shortage(prepared)).toBeLessThan(shortage(neglected));
       }
-      const upgrades = runSimulation({
-        scenarioId: 111,
-        difficulty,
-        seed,
-        dollarsPerkWh: 0.06,
-        scheduledActions: [0, 12, 24].map((month) => ({
-          month,
-          type: "intertie-upgrade",
-          corridorId: "california-north",
-          financed: true,
-        })),
-      });
-      expectNoViolations(upgrades);
-      expect(shortage(upgrades)).toBeGreaterThan(0);
     }
   },
 );

@@ -93,7 +93,6 @@ import reducer, {
   start,
   tickStatePhases,
   SharedImportClearing,
-  upgradeTransmissionLine,
 } from "../reducers/Game";
 import * as gameActions from "../reducers/GameActions";
 import { clearPeerMarket } from "./Market";
@@ -106,13 +105,11 @@ import type {
   BorderConnection,
   Edge,
   CommandEnvelope,
+  ConnectionDecision,
   ConnectionOrder,
-  IntertieOrder,
   MatchSpec,
   RoomView,
   Seat,
-  UpgradeDecision,
-  UpgradeOrder,
   World,
 } from "./Types";
 import type {
@@ -127,7 +124,10 @@ import type {
 } from "../Types";
 import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
 import { intertiesEnabledForScenario } from "../data/AdjacentMarkets";
-import { accessContextForGame } from "../data/IntertieAccess";
+import {
+  accessContextForGame,
+  fixedIntertieProject,
+} from "../data/IntertieAccess";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
 export const RULES = manifest.multiplayerCompatibilityId;
@@ -389,6 +389,7 @@ export function createWorld(
       MULTIPLAYER_LINK_BUDGET_FRACTION,
   );
   const edges: World["edges"] = [];
+  const projects = new Map<string, ReturnType<typeof fixedIntertieProject>>();
   seats.forEach((a, i) =>
     seats.slice(i + 1).forEach((b, offset) => {
       const capacityW = Math.max(
@@ -399,15 +400,29 @@ export function createWorld(
             1000,
         ) * 1000,
       );
+      const id = `${i}-${i + 1 + offset}`;
+      const free = isUtilityExpansionGame(grids[i]);
+      const project = fixedIntertieProject({
+        id: peerCorridorId(id),
+        adjacentMarketId: b.id,
+        name: b.name,
+        routeType: "EXISTING",
+        capacityW,
+        buildCost: free ? 0 : (capacityW * EDGE_COST_PER_W) / 2,
+        annualOperatingCost: free
+          ? 0
+          : (capacityW * MULTIPLAYER_LINK_OPERATING_COST_PER_W) / 2,
+        yearsToBuild: 0.5,
+        ...PEER_CORRIDOR_DERATE,
+      });
+      projects.set(id, project);
       edges.push({
-        id: `${i}-${i + 1 + offset}`,
+        id,
         a: a.id,
         b: b.id,
-        capacityW,
-        annualOperatingCost: isUtilityExpansionGame(grids[i])
-          ? 0
-          : capacityW * MULTIPLAYER_LINK_OPERATING_COST_PER_W,
-        ratingW: territorial ? 0 : capacityW,
+        capacityW: project.capacityW,
+        annualOperatingCost: project.annualOperatingCost * 2,
+        ratingW: territorial ? 0 : project.capacityW,
         flowW: 0,
         ...(territorial ? { disabled: true } : {}),
       });
@@ -422,19 +437,9 @@ export function createWorld(
             [e.a, e.b].includes(seat.id) && [e.a, e.b].includes(seats[i].id),
         )!;
         const corridor = {
-          id: peerCorridorId(edge.id),
+          ...projects.get(edge.id)!,
           adjacentMarketId: seat.id,
           name: seat.name,
-          routeType: "EXISTING" as const,
-          capacityW: edge.capacityW,
-          buildCost: isUtilityExpansionGame(game)
-            ? 0
-            : (edge.capacityW * EDGE_COST_PER_W) / 2,
-          annualOperatingCost: isUtilityExpansionGame(game)
-            ? 0
-            : edge.annualOperatingCost / 2,
-          yearsToBuild: 0.5,
-          ...PEER_CORRIDOR_DERATE,
         };
         if (!territorial)
           game.transmission!.lines.push({
@@ -588,17 +593,6 @@ function applyCommandOnce(
       world.spec.territorialVersion !== undefined
     )
       return coSignBuild(world, sender, validation.payload as ConnectionOrder);
-    if (
-      name === "upgradeTransmissionLine" &&
-      isPeerCorridorId(
-        (validation.payload as { corridorId: string }).corridorId,
-      )
-    )
-      return coSignUpgrade(
-        world,
-        sender,
-        validation.payload as IntertieOrder | UpgradeOrder,
-      );
     const before = game.facilities.length;
     const reduced = reducer(
       quotingGame,
@@ -662,7 +656,7 @@ const changedProposal =
   "This connection proposal changed. Review the current connection.";
 
 function staleProposal(
-  decision: UpgradeDecision,
+  decision: ConnectionDecision,
   revision: number | undefined,
 ) {
   return decision.intent === "propose"
@@ -763,86 +757,6 @@ function coSignBuild(
   delete edge.proposal;
 }
 
-/** A shared link upgrades only once both owners agree; each pays for their own half. */
-function coSignUpgrade(
-  world: World,
-  sender: string,
-  target: IntertieOrder | UpgradeOrder,
-): string | undefined {
-  const edge = world.edges.find(
-    (e) => peerCorridorId(e.id) === target.corridorId,
-  )!;
-  const partner = world.seats.find(
-    (seat) => seat.id === (edge.a === sender ? edge.b : edge.a),
-  )!;
-  if (!isActive(world, partner.id))
-    return `${partner.name}'s company has retired`;
-  const own = world.grids[world.seats.findIndex((s) => s.id === sender)];
-  const territorial = world.spec.territorialVersion !== undefined;
-  if (territorial) {
-    if (edge.disabled || !edge.crossing || edge.proposal)
-      return "Finish the connection before upgrading it";
-    if (!("intent" in target) || staleProposal(target, edge.approvalRevision))
-      return changedProposal;
-    if (target.intent === "accept" && edge.approval === sender)
-      return "Only the other company can accept this proposal";
-    if (target.intent === "withdraw" && edge.approval !== sender)
-      return "Only the proposer can withdraw";
-  }
-  if (
-    own.transmission?.lines.find((l) => l.corridorId === target.corridorId)
-      ?.upgrade
-  )
-    return "Connection is already upgrading";
-  if (!edge.approval) {
-    edge.approval = sender;
-    edge.approvalFinanced = target.financed;
-    if (territorial) edge.approvalRevision = world.revision;
-    return;
-  }
-  if (edge.approval === sender) {
-    delete edge.approval;
-    delete edge.approvalFinanced;
-    delete edge.approvalRevision;
-    return;
-  }
-  const owners = [edge.a, edge.b].map((id) =>
-    world.seats.findIndex((s) => s.id === id),
-  );
-  const upgraded = owners.map((owner) => {
-    const grid = world.grids[owner];
-    selectWeatherLocation(grid.location.id);
-    return commandResult(
-      grid,
-      reducer(
-        territorial ? cloneGrid(grid) : grid,
-        upgradeTransmissionLine({
-          corridorId: target.corridorId,
-          financed:
-            world.seats[owner].id === sender
-              ? target.financed
-              : !!edge.approvalFinanced,
-        }),
-      ),
-    );
-  });
-  if (
-    upgraded.some(
-      (grid) =>
-        !grid.transmission?.lines.find(
-          (l) => l.corridorId === target.corridorId,
-        )?.upgrade,
-    )
-  )
-    return "Both companies need enough cash for their half";
-  owners.forEach((owner, i) => {
-    world.grids[owner] = upgraded[i];
-  });
-  delete edge.approval;
-  delete edge.approvalFinanced;
-  delete edge.approvalRevision;
-}
-
 export function stepWorld(world: World): void {
   syncClock(world);
   if (world.paused) return;
@@ -928,7 +842,7 @@ export function stepWorld(world: World): void {
         throw new Error("A grid did not plan after readiness");
       phases[i].plan = tradingPlan(planned.value, i);
     });
-  // Construction advances during planning, so completed upgrades apply to this settlement.
+  // Construction advances during planning, so newly completed crossings can trade this tick.
   world.edges.forEach((edge) => {
     const lines = world.grids.flatMap(
       (g) =>
@@ -946,13 +860,6 @@ export function stepWorld(world: World): void {
       ) ||
       !isActive(world, edge.a) ||
       !isActive(world, edge.b);
-    if (lines.length) {
-      edge.capacityW = Math.min(...lines.map((l) => l.capacityW));
-      edge.annualOperatingCost = lines.reduce(
-        (sum, l) => sum + l.annualOperatingCost,
-        0,
-      );
-    }
   });
   // Each refresh uses the same settlement owner and a fresh regional budget. The barrier
   // leaves every company settled before reserve, history and month-opening work continues.
@@ -1053,9 +960,6 @@ export function stepWorld(world: World): void {
       edge.flowW = 0;
       if (edge.proposal) delete edge.crossing;
       delete edge.proposal;
-      delete edge.approval;
-      delete edge.approvalFinanced;
-      delete edge.approvalRevision;
       for (const grid of world.grids) {
         const line = grid.transmission?.lines.find(
           (entry) => entry.corridorId === peerCorridorId(edge.id),
@@ -1209,13 +1113,6 @@ function buildRoomView(
           )?.name,
           connectionRequestedBySelf: edge.proposal.seat === seatId,
           connectionProposalRevision: edge.proposal.revision,
-        }),
-        upgradeRequestedBy: world.seats.find(
-          (seat) => seat.id === edge.approval,
-        )?.name,
-        upgradeRequestedBySelf: edge.approval === seatId,
-        ...(edge.approvalRevision !== undefined && {
-          upgradeProposalRevision: edge.approvalRevision,
         }),
       };
     }),
@@ -1575,7 +1472,7 @@ function validGrid(
         ) ||
           constructedPeerCorridors.includes(line.corridorId) ||
           nativeLines.includes(line)) &&
-        validTransmissionLine(line, g.date.year, accessContextForGame(g)),
+        validTransmissionLine(line, accessContextForGame(g)),
     )
   );
 }
@@ -1622,10 +1519,7 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
       !Number.isFinite(edge.flowW) ||
       Math.abs(edge.flowW) > edge.ratingW + 1 ||
       !Number.isFinite(edge.annualOperatingCost) ||
-      edge.annualOperatingCost < 0 ||
-      (edge.approval && edge.approval !== edge.a && edge.approval !== edge.b) ||
-      (edge.approvalFinanced !== undefined &&
-        typeof edge.approvalFinanced !== "boolean")
+      edge.annualOperatingCost < 0
     )
       return false;
     if (unbuilt) {
@@ -1645,9 +1539,7 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
     if (
       territorial
         ? !validTerritorialCrossing(world, edge, expected, endpoints)
-        : edge.crossing !== undefined ||
-          edge.proposal !== undefined ||
-          edge.approvalRevision !== undefined
+        : edge.crossing !== undefined || edge.proposal !== undefined
     )
       return false;
     pairs.add(pair);
@@ -1703,7 +1595,6 @@ function reassignSeats(world: World, seats: Seat[]) {
   world.edges.forEach((edge) => {
     edge.a = id(edge.a);
     edge.b = id(edge.b);
-    if (edge.approval) edge.approval = id(edge.approval);
     if (edge.proposal) edge.proposal.seat = id(edge.proposal.seat);
   });
   world.grids.forEach((grid) => {

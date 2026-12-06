@@ -1,4 +1,3 @@
-import { INTERTIE_UPGRADE_STEP, MAX_INTERTIE_UPGRADES } from "../Constants";
 import {
   corridorById,
   adjacentMarketForCorridor,
@@ -19,10 +18,7 @@ import {
   IntertieContext,
   IntertieOffer,
   intertieImportLimitW,
-  intertieUpgradeCount,
-  intertieUpgradeQuote,
   neighborImportSupplyW,
-  physicalNeighborImportSupplyW,
   intertieOfferLimits,
   intertieDirectionalCapacities,
 } from "./Transmission";
@@ -55,15 +51,9 @@ describe("authored utility transmission access", () => {
       expect(row.capacityW).toBeGreaterThan(0);
       expect(row.availableSupplyW).toBeGreaterThan(0);
       expect(row.availableDemandW).toBeGreaterThan(0);
-      expect(row.importAccessWByTier?.[0]).toBe(row.availableSupplyW);
-      row.importAccessWByTier?.forEach((supply) => {
-        expect(supply).toBeLessThanOrEqual(
-          adjacentMarketForCorridor(row.corridorId)!.availableSupplyW,
-        );
-      });
-      row.importAccessWByTier?.slice(1).forEach((supply, tier) => {
-        expect(supply).toBeGreaterThan(row.importAccessWByTier![tier]);
-      });
+      expect(row.availableSupplyW).toBeLessThanOrEqual(
+        adjacentMarketForCorridor(row.corridorId)!.availableSupplyW,
+      );
       // Valley retains supplier pricing profiles without purchasable wire projects.
       const reachable = corridorsForGame(game(row.scenarioId)).map(
         ({ id }) => id,
@@ -84,35 +74,26 @@ describe("authored utility transmission access", () => {
   });
 
   it.each(["vt-champlain-valley", "vt-champlain-ridge"])(
-    "keeps %s purchased access at 40/60/80/100MW independently of its regional pool",
+    "keeps %s purchased access at 60 MW independently of its regional pool",
     (corridorId) => {
       const ctx = context(116);
       expect(adjacentMarketForCorridor(corridorId)!.availableSupplyW).toBe(
         600e6,
       );
-      expect(effectiveMarket(corridorId, ctx)!.availableSupplyW).toBe(40e6);
-      let capacityW = 100e6;
-      for (const purchasedW of [40e6, 60e6, 80e6, 100e6]) {
-        expect(
-          effectiveMarket(corridorId, ctx, capacityW)!.availableSupplyW,
-        ).toBe(purchasedW);
-        expect(
-          intertieDirectionalCapacities(corridorId, ctx, capacityW),
-        ).toEqual({
-          importCapacityW: purchasedW,
-          exportCapacityW: 80e6,
-        });
-        capacityW *= INTERTIE_UPGRADE_STEP;
-      }
+      expect(effectiveMarket(corridorId, ctx)!.availableSupplyW).toBe(60e6);
+      expect(intertieDirectionalCapacities(corridorId, ctx, 150e6)).toEqual({
+        importCapacityW: 60e6,
+        exportCapacityW: 80e6,
+      });
     },
   );
 
   it("quotes the player's share without modifying the regional corridor", () => {
     const access = effectiveCorridor("california-north", context(111))!;
-    expect(access.capacityW).toBe(40e6);
-    expect(access.buildCost).toBe(14.4e6);
-    expect(access.annualOperatingCost).toBe(288000);
-    expect(access.yearsToBuild).toBe(1);
+    expect(access.capacityW).toBe(60e6);
+    expect(access.buildCost).toBe(18e6);
+    expect(access.annualOperatingCost).toBeCloseTo(325251.917, 2);
+    expect(access.yearsToBuild).toBe(1.45);
     expect(corridorById(access.id)!.capacityW).toBe(500e6);
     const growingGame = { ...game(111), customers: 1e9 };
     expect(corridorsForGame(growingGame)).toEqual(corridorsForGame(game(111)));
@@ -126,13 +107,13 @@ describe("authored utility transmission access", () => {
     expect(
       effectiveCorridor("california-north", accessContextForGame(custom))!
         .capacityW,
-    ).toBe(500e6);
+    ).toBe(750e6);
     expect(
       effectiveCorridor("california-north", {
         scenarioId: 111,
         locationId: "SF",
       })!.capacityW,
-    ).toBe(500e6);
+    ).toBe(750e6);
     expect(effectiveCorridor("missing", context(111))).toBeUndefined();
     expect(effectiveMarket("missing", context(111))).toBeUndefined();
     for (const id of [104, 105]) {
@@ -143,73 +124,26 @@ describe("authored utility transmission access", () => {
     }
   });
 
-  it("upgrades purchased import rights while regional supply and export rights stay fixed", () => {
-    const ctx = context(111);
-    let line = {
-      corridorId: "california-north",
-      capacityW: 40e6,
-      annualOperatingCost: 288000,
-    };
-    const supply = neighborImportSupplyW(line.corridorId, ctx, 0, mild);
-    const physical = physicalNeighborImportSupplyW(
-      line.corridorId,
+  it("limits import to purchased access even when the line can carry more", () => {
+    const ctx = context(100);
+    const minute = 4 * MINUTES_PER_MONTH;
+    const line = { corridorId: "california-north", capacityW: 225e6 };
+    expect(neighborImportSupplyW(line.corridorId, ctx, minute, mild)).toBe(
+      210e6,
+    );
+    expect(intertieImportLimitW(line, ctx, minute, mild)).toBe(210e6);
+  });
+
+  it("keeps tutorial scarcity binding", () => {
+    const ctx = { ...context(112), tutorialSupplyLimitW: 150e6 };
+    const limits = intertieOfferLimits(
+      { corridorId: "california-north", capacityW: 750e6 },
       ctx,
       0,
       mild,
     );
-    expect(supply).toBeCloseTo(32e6);
-    const firstQuote = intertieUpgradeQuote(line, 2024, 1, 1, ctx)!;
-    expect(firstQuote.targetCapacityW).toBe(60e6);
-    expect(firstQuote.buildCost).toBe(3600000);
-    for (let step = 0; step < MAX_INTERTIE_UPGRADES; step++) {
-      expect(intertieUpgradeCount(line, ctx)).toBe(step);
-      const quote = intertieUpgradeQuote(line, 2024, 1, 1, ctx)!;
-      expect(quote).toBeDefined();
-      expect(intertieImportLimitW(line, ctx, 0, mild)).toBeCloseTo(
-        (40 + step * 5) * 0.8e6,
-      );
-      line = {
-        ...line,
-        capacityW: quote.targetCapacityW,
-        annualOperatingCost: quote.annualOperatingCost,
-      };
-      expect(effectiveMarket(line.corridorId, ctx)!.availableDemandW).toBe(5e6);
-      expect(physicalNeighborImportSupplyW(line.corridorId, ctx, 0, mild)).toBe(
-        physical,
-      );
-    }
-    expect(intertieUpgradeQuote(line, 2024, 1, 1, ctx)).toBeUndefined();
-    expect(intertieImportLimitW(line, ctx, 0, mild)).toBeCloseTo(55e6 * 0.8);
-  });
-
-  it("allows a wider wire to relieve a bottleneck without creating supply", () => {
-    const ctx = context(100);
-    const minute = 4 * MINUTES_PER_MONTH;
-    const line = { corridorId: "california-north", capacityW: 150e6 };
-    expect(neighborImportSupplyW(line.corridorId, ctx, minute, mild)).toBe(
-      180e6,
-    );
-    expect(intertieImportLimitW(line, ctx, minute, mild)).toBe(150e6);
-    expect(
-      intertieImportLimitW({ ...line, capacityW: 225e6 }, ctx, minute, mild),
-    ).toBe(210e6);
-    expect(
-      intertieImportLimitW({ ...line, capacityW: 500e6 }, ctx, minute, mild),
-    ).toBe(270e6);
-  });
-
-  it("keeps tutorial scarcity binding after every upgrade", () => {
-    const ctx = { ...context(100), tutorialSupplyLimitW: 150e6 };
-    for (const capacityW of [500e6, 750e6, 1125e6, 1687.5e6]) {
-      const limits = intertieOfferLimits(
-        { corridorId: "california-north", capacityW },
-        ctx,
-        0,
-        mild,
-      );
-      expect(limits.importLimitW).toBeCloseTo(120e6);
-      expect(limits.marketImportLimitW).toBeCloseTo(120e6);
-    }
+    expect(limits.importLimitW).toBeCloseTo(120e6);
+    expect(limits.marketImportLimitW).toBeCloseTo(120e6);
   });
 
   it("does not duplicate purchased rights across multiple paths to the same corridor", () => {
@@ -279,7 +213,7 @@ describe("shared neighbor supply and export demand", () => {
       pricePerMWh: 50,
     },
   ];
-  it("exhausts each market only once, in the player's trading order", () => {
+  it("exhausts each market only once, in stable line order", () => {
     expect(allocateIntertieFlows(offers, Infinity, 0).importedW).toEqual([
       70, 30, 40,
     ]);

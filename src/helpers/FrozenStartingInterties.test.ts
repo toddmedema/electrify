@@ -31,7 +31,7 @@ const pack = (): ModPackage =>
     officialArcs: [],
     objectives: [],
   });
-test("fresh base-111 community setup freezes the native40MW connection and access rather than the500MW regional route", () => {
+test("fresh base-111 community setup freezes the 60 MW local connection and its purchased access", () => {
   const scenario = modScenario(pack(), undefined, "Employee", 1e8);
   expect(validScenarioMod(scenario.mod, scenario)).toBe(true);
   expect(scenario.startingInterties).toEqual(["california-north"]);
@@ -44,21 +44,20 @@ test("fresh base-111 community setup freezes the native40MW connection and acces
   expect(game.transmission!.lines).toEqual([
     expect.objectContaining({
       corridorId: "california-north",
-      capacityW: 40e6,
+      capacityW: 60e6,
       yearsToBuildLeft: 0,
       loanAmountLeft: 0,
       financed: false,
     }),
   ]);
   const context = accessContextForGame(game);
-  expect(effectiveCorridor("california-north", context)!.capacityW).toBe(40e6);
-  expect(effectiveCorridor("california-south", context)!.capacityW).toBe(15e6);
-  expect(
-    effectiveMarket("california-north", context, 40e6)!.availableSupplyW,
-  ).toBe(40e6);
-  expect(
-    effectiveMarket("california-north", context, 60e6)!.availableSupplyW,
-  ).toBe(45e6);
+  expect(effectiveCorridor("california-north", context)!.capacityW).toBe(60e6);
+  expect(effectiveCorridor("california-south", context)!.capacityW).toBe(
+    22.5e6,
+  );
+  expect(effectiveMarket("california-north", context)!.availableSupplyW).toBe(
+    45e6,
+  );
   expect(scenario.startingIntertieAccess).toEqual(
     frozenWildfireStartingIntertieAccess(),
   );
@@ -110,7 +109,7 @@ test("current111 is an official arc a community package can select", () => {
   expect(validOfficialArcIds([111])).toBe(true);
 });
 
-test("removing both researched starting facts cannot enable generic500MW access after rehash", () => {
+test("removing both researched starting facts cannot enable generic regional access after rehash", () => {
   const original = modScenario(pack(), undefined, "Employee", 1e8);
   const game = createGame({
     scenarioId: 999,
@@ -128,12 +127,12 @@ test("removing both researched starting facts cannot enable generic500MW access 
     customScenario: edited,
   });
   expect(effectiveCorridor("california-north", unsafeContext)!.capacityW).toBe(
-    500e6,
+    750e6,
   );
   expect(validScenarioMod(edited.mod, edited)).toBe(false);
   expect(validScenarioMod(original.mod, original)).toBe(true);
   expect(
     effectiveCorridor("california-north", accessContextForGame(game))!
       .capacityW,
-  ).toBe(40e6);
+  ).toBe(60e6);
 });

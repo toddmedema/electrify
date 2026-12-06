@@ -1,23 +1,22 @@
+import {
+  accessContextForGame,
+  effectiveCorridor,
+} from "../../data/IntertieAccess";
+import { intertieApprovedMessage } from "../../helpers/BuildConsequences";
 import type { AppDispatch } from "../../Store";
 import { getTutorialStep } from "../../data/Scenarios";
 import { acquireUtility } from "../../reducers/GameActions";
 import { connectToStore } from "../base/ConnectToStore";
 import { navigate } from "../../reducers/Card";
 import {
-  INTERTIE_UPGRADE_APPROVED,
-  intertieApprovedMessage,
-} from "../../helpers/BuildConsequences";
-import {
   sellFacility,
   setSpeed,
   togglePauseFacility,
   reprioritizeFacility,
   reprioritizePowerAgreement,
-  reprioritizeTransmissionLine,
   retrofitFacility,
   cancelRetrofit,
   buildTransmissionLine,
-  upgradeTransmissionLine,
   cancelTransmissionLine,
   togglePauseTransmissionLine,
   setBuyingRule,
@@ -31,10 +30,6 @@ import {
 } from "../../reducers/UI";
 import { AppStateType, GameType } from "../../Types";
 import Facilities, { DispatchProps, StateProps } from "./Facilities";
-import {
-  intertieBuildQuote,
-  intertieContextForGame,
-} from "../../helpers/Transmission";
 import { focusEvidence } from "../../helpers/Evidence";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
 import {
@@ -60,9 +55,7 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   const finishDrag = (
     resumeSpeed: GameType["speed"],
     action?: ReturnType<
-      | typeof reprioritizeFacility
-      | typeof reprioritizeTransmissionLine
-      | typeof reprioritizePowerAgreement
+      typeof reprioritizeFacility | typeof reprioritizePowerAgreement
     >,
   ) => {
     dispatch(setFacilityDragActive(false));
@@ -115,17 +108,12 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(setSpeed("PAUSED"));
       }
     },
-    onFacilityDragEnd: (
-      sourceIndex,
-      destinationIndex,
-      resumeSpeed,
-      intertie,
-    ) => {
+    onFacilityDragEnd: (sourceIndex, destinationIndex, resumeSpeed) => {
       finishDrag(
         resumeSpeed,
         destinationIndex === null
           ? undefined
-          : (intertie ? reprioritizeTransmissionLine : reprioritizeFacility)({
+          : reprioritizeFacility({
               spotInList: sourceIndex,
               delta: destinationIndex - sourceIndex,
             }),
@@ -143,16 +131,14 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onStorageBuild: () => {
       dispatch(navigate({ name: "BUILD_STORAGE", dontRemember: true }));
     },
-    onTransmissionBuild: (corridorId, financed, tier) => {
+    onTransmissionBuild: (corridorId, financed) => {
       dispatch((send, getState) => {
         const game = getState().game;
-        const corridor = intertieBuildQuote(
+        const corridor = effectiveCorridor(
           corridorId,
-          game.date.year,
-          tier,
-          intertieContextForGame(game),
+          accessContextForGame(game),
         );
-        send(buildTransmissionLine({ corridorId, financed, tier }));
+        send(buildTransmissionLine({ corridorId, financed }));
         if (corridor)
           send(snackbarOpen(intertieApprovedMessage(corridor.yearsToBuild)));
       });
@@ -188,10 +174,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(acquireUtility(payload));
         return getState().game !== before;
       });
-    },
-    onTransmissionUpgrade: (corridorId, financed) => {
-      dispatch(upgradeTransmissionLine({ corridorId, financed }));
-      dispatch(snackbarOpen(INTERTIE_UPGRADE_APPROVED));
     },
     onBuyingRule: (rule) => {
       dispatch(setBuyingRule(rule));

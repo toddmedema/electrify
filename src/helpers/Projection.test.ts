@@ -4,7 +4,6 @@ import { createGame } from "../testing/Simulator";
 import reducer, {
   buildTransmissionLine,
   generateNewTimeline,
-  upgradeTransmissionLine,
 } from "../reducers/Game";
 import * as GameModule from "../reducers/Game";
 import {
@@ -224,39 +223,26 @@ it("caps a 100-year custom game at 20 years of cash and chart simulation", () =>
   expect(projection.domain.x[1]).toBe(20 * 12 * MINUTES_PER_MONTH);
 });
 
-it("refreshes projections when an intertie upgrade starts and completes", () => {
+it("refreshes projections when an intertie starts construction and opens", () => {
   const game = createGame({ scenarioId: 100, seed: 61 });
   game.timeline[0].cash = 100_000_000_000;
-  const open = cloneDeep(
-    reducer(
-      game,
-      buildTransmissionLine({
-        corridorId: "california-north",
-        financed: false,
-      }),
-    ),
+  const before = selectProjection(game, game.timeline[0]);
+  const building = reducer(
+    game,
+    buildTransmissionLine({ corridorId: "california-north", financed: true }),
   );
-  open.transmission!.lines[0].yearsToBuildLeft = 0;
-  const before = selectProjection(open, open.timeline[0]);
-  const upgrading = reducer(
-    open,
-    upgradeTransmissionLine({ corridorId: "california-north", financed: true }),
-  );
-  const during = selectProjection(upgrading, upgrading.timeline[0]);
+  const during = selectProjection(building, building.timeline[0]);
   expect(during).not.toBe(before);
   expect(during.financeProjected).not.toEqual(before.financeProjected);
-  expectGeneratedForecast(upgrading, during);
+  expectGeneratedForecast(building, during);
 
-  const progressed = createNextState(upgrading, (draft) => {
-    draft.transmission!.lines[0].upgrade!.yearsToBuildLeft -= 0.001;
+  const progressed = createNextState(building, (draft) => {
+    draft.transmission!.lines[0].yearsToBuildLeft -= 0.001;
   });
   expect(selectProjection(progressed, progressed.timeline[0])).toBe(during);
 
-  const completed = createNextState(upgrading, (draft) => {
-    const line = draft.transmission!.lines[0];
-    line.capacityW = line.upgrade!.targetCapacityW;
-    line.annualOperatingCost = line.upgrade!.annualOperatingCost;
-    delete line.upgrade;
+  const completed = createNextState(building, (draft) => {
+    draft.transmission!.lines[0].yearsToBuildLeft = 0;
   });
   const after = selectProjection(completed, completed.timeline[0]);
   expect(after).not.toBe(during);

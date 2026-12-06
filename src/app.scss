@@ -2659,8 +2659,7 @@ $pane_header_height: 48px;
 
 // A lifted row is opaque, so its text never collides with the row it passes over.
 .facilityRow.dragging,
-.fleetAgreementRow.dragging,
-.transmissionLine.dragging {
+.fleetAgreementRow.dragging {
   outline: 1px solid var(--interactive-blue);
   outline-offset: -1px;
   border-radius: var(--radius-sm);
@@ -6263,7 +6262,7 @@ $homeSmokeCycle: 5.6s;
   }
 }
 
-// A compact grip shares its generous drag target with the facility or intertie icon.
+// A compact grip shares its generous drag target with the facility icon.
 .base_main .facilityDragHandle {
   position: relative; // over the row's output bar
   appearance: none;
@@ -7190,18 +7189,6 @@ $programs_column: 800px;
   font-size: var(--font-size-body2);
   font-weight: 600;
   letter-spacing: 0;
-}
-
-.transmissionUpgrade {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  .MuiButton-root {
-    min-height: 40px;
-    @media (pointer: coarse) {
-      min-height: 44px;
-    }
-  }
 }
 
 // The dialog title's pause indicator: icon and text share a centerline

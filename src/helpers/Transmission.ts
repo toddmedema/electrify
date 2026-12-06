@@ -2,16 +2,6 @@ import {
   DAYS_PER_MONTH,
   DAYS_PER_YEAR,
   DIFFICULTIES,
-  INTERTIE_CONSTRUCTION_COST_EXPONENT,
-  INTERTIE_CONSTRUCTION_EXISTING_MULTIPLIER,
-  INTERTIE_CONSTRUCTION_KGCO2E_PER_W,
-  INTERTIE_CONSTRUCTION_REFERENCE_COST_PER_W,
-  INTERTIE_UPGRADE_COST_ESCALATION,
-  INTERTIE_UPGRADE_COST_SHARE,
-  INTERTIE_UPGRADE_OPEX_EXPONENT,
-  INTERTIE_UPGRADE_STEP,
-  INTERTIE_UPGRADE_TIME_SHARE,
-  MAX_INTERTIE_UPGRADES,
   MIN_TRANSMISSION_RATING_FRACTION,
   TICK_MINUTES,
 } from "../Constants";
@@ -25,7 +15,6 @@ import {
 } from "../data/IntertieArchetypes";
 import {
   accessContextForGame,
-  effectiveCorridor,
   effectiveMarket,
   IntertieAccessContext,
 } from "../data/IntertieAccess";
@@ -40,8 +29,6 @@ import {
   TransmissionCorridorDefinitionType,
   TransmissionLineOperatingType,
 } from "../Types";
-import { pow } from "./Pow";
-import { log } from "./Libm";
 
 export interface TransmissionConditions {
   transmissionCapacityLimitsWByCorridor?: Record<string, number>;
@@ -57,7 +44,7 @@ export function intertieDirectionalCapacities(
 ): { importCapacityW: number; exportCapacityW: number } {
   if (context.peers?.some((p) => p.corridor.id === corridorId))
     return { importCapacityW: capacityW, exportCapacityW: capacityW };
-  const access = effectiveMarket(corridorId, context, capacityW);
+  const access = effectiveMarket(corridorId, context);
   return {
     importCapacityW: Math.min(capacityW, access?.availableSupplyW || 0),
     exportCapacityW: Math.min(capacityW, access?.availableDemandW || 0),
@@ -361,13 +348,7 @@ export function intertieImportLimitW(
 ): number {
   return Math.min(
     transmissionRatingW(line, conditions),
-    neighborImportSupplyW(
-      line.corridorId,
-      context,
-      minute,
-      conditions,
-      line.capacityW,
-    ),
+    neighborImportSupplyW(line.corridorId, context, minute, conditions),
   );
 }
 
@@ -432,9 +413,8 @@ export function neighborImportSupplyW(
   context: IntertieContext,
   minute: number,
   conditions: TransmissionConditions,
-  capacityW?: number,
 ): number {
-  const market = effectiveMarket(corridorId, context, capacityW);
+  const market = effectiveMarket(corridorId, context);
   const supply =
     corridorId === "california-north" &&
     context.tutorialSupplyLimitW !== undefined
@@ -473,14 +453,13 @@ export function intertieOfferLimits(
   conditions: TransmissionConditions,
 ): Omit<IntertieOffer, "pricePerMWh"> {
   const market = adjacentMarketForCorridor(line.corridorId);
-  const access = effectiveMarket(line.corridorId, context, line.capacityW);
+  const access = effectiveMarket(line.corridorId, context);
   const rating = transmissionRatingW(line, conditions);
   const accessImportLimitW = neighborImportSupplyW(
     line.corridorId,
     context,
     minute,
     conditions,
-    line.capacityW,
   );
   const accessExportLimitW = access?.availableDemandW || 0;
   return {
@@ -511,8 +490,7 @@ export function firmIntertieOfferLimits(
 ): Omit<IntertieOffer, "pricePerMWh"> {
   const limits = intertieOfferLimits(line, context, minute, conditions);
   const accessImportLimitW =
-    effectiveMarket(line.corridorId, context, line.capacityW)
-      ?.availableSupplyW ?? 0;
+    effectiveMarket(line.corridorId, context)?.availableSupplyW ?? 0;
   return {
     ...limits,
     accessImportLimitW,
@@ -542,7 +520,7 @@ export interface IntertieOffer {
 }
 
 /**
- * Splits a cleared total in the player's trading order. Earlier lines get the first chance to
+ * Splits a cleared total in line order. Earlier lines get the first chance to
  * import or export, within the shared corridor and neighbour limits.
  */
 export function allocateIntertieFlows(
@@ -774,195 +752,4 @@ export function allocateProfitableExports(
     });
   });
   return { exportedW, generationW };
-}
-
-/**
- * Embodied emissions from building one corridor, in kgCO2e. The authored data records what a
- * route costs but not how long it is, so cost per watt stands in for length and terrain, damped
- * by an exponent because much of what makes an expensive corridor expensive -- land, permits,
- * lawyers, engineers -- emits almost nothing. See docs/construction-emissions.md.
- */
-export function corridorConstructionKgco2e(
-  corridor: Pick<
-    TransmissionCorridorDefinitionType,
-    "buildCost" | "capacityW" | "routeType"
-  >,
-): number {
-  if (!(corridor.capacityW > 0)) return 0;
-  const costPerW = corridor.buildCost / corridor.capacityW;
-  const perW =
-    INTERTIE_CONSTRUCTION_KGCO2E_PER_W *
-    pow(
-      costPerW / INTERTIE_CONSTRUCTION_REFERENCE_COST_PER_W,
-      INTERTIE_CONSTRUCTION_COST_EXPONENT,
-    ) *
-    (corridor.routeType === "EXISTING"
-      ? INTERTIE_CONSTRUCTION_EXISTING_MULTIPLIER
-      : 1);
-  return perW * corridor.capacityW;
-}
-
-/**
- * The largest single point-to-point link the world knows how to build, by year. One link means
- * one AC circuit or one HVDC bipole, never a corridor carrying several: Itaipu is 3.15 GW per
- * bipole even though its corridor moves twice that.
- *
- * AC leads until the mid-1980s, when Itaipu's bipole passes 765 kV, and HVDC has led since.
- * The table stops climbing after Changji-Guquan because the binding constraint stops being the
- * hardware: 12 GW arriving on one link is already larger than most grids can absorb losing all
- * at once, so the limit becomes the receiving system's contingency rule rather than the valves.
- */
-const INTERTIE_TECHNOLOGY_CEILING: readonly (readonly [number, number])[] = [
-  [0, 0.3e9], // 220-230 kV AC, the top commercial class before 345 kV
-  [1953, 0.7e9], // First 345 kV line, AEP
-  [1965, 2.0e9], // First 735 kV system, Hydro-Quebec
-  [1969, 2.4e9], // First 765 kV line, AEP
-  [1985, 3.15e9], // Itaipu +/-600 kV bipole overtakes AC
-  [2010, 6.4e9], // Xiangjiaba-Shanghai, first +/-800 kV UHVDC
-  [2014, 8.0e9], // Hami-Zhengzhou
-  [2019, 12.0e9], // Changji-Guquan, +/-1100 kV. Unbeaten since.
-  [2050, 15.0e9], // Extrapolated, and deliberately slight
-];
-
-export function intertieTechnologyCeilingW(year: number): number {
-  let ceiling = INTERTIE_TECHNOLOGY_CEILING[0][1];
-  for (const [from, capacityW] of INTERTIE_TECHNOLOGY_CEILING) {
-    if (year >= from) ceiling = capacityW;
-  }
-  return ceiling;
-}
-
-export interface IntertieUpgradeQuote {
-  targetCapacityW: number;
-  buildCost: number;
-  annualOperatingCost: number;
-  yearsToBuild: number;
-  constructionKgco2eTotal: number;
-}
-
-/** How many 1.5x steps this line has already taken above its corridor's authored rating. */
-export function intertieUpgradeCount(
-  line: Pick<TransmissionLineOperatingType, "corridorId" | "capacityW">,
-  context?: IntertieAccessContext,
-): number {
-  const corridor = effectiveCorridor(line.corridorId, context);
-  if (!corridor || !(corridor.capacityW > 0)) return 0;
-  return Math.max(
-    0,
-    Math.round(
-      log(line.capacityW / corridor.capacityW) / log(INTERTIE_UPGRADE_STEP),
-    ),
-  );
-}
-
-/**
- * The most this corridor may ever carry: whichever runs out first, the technology of the day or
- * the regional market's physical supply/demand scale. Purchased utility supply is a separate
- * budget: upgrades acquire only the finite authored import entitlement, not new generation.
- */
-export function intertieCapacityCeilingW(
-  corridorId: string,
-  year: number,
-): number {
-  const market = adjacentMarketForCorridor(corridorId);
-  return Math.min(
-    intertieTechnologyCeilingW(year),
-    Math.max(market?.availableSupplyW || 0, market?.availableDemandW || 0) ||
-      Infinity,
-  );
-}
-
-/**
- * What the next upgrade of this line would cost and deliver, or undefined when there is no next
- * one. Priced off the corridor's own per-watt cost so an expensive route stays expensive to
- * widen, at about half of what the same capacity would cost as a fresh corridor, escalating as
- * the work moves from restringing conductor to rebuilding structures.
- */
-export function intertieUpgradeQuote(
-  line: Pick<
-    TransmissionLineOperatingType,
-    "corridorId" | "capacityW" | "annualOperatingCost"
-  >,
-  year: number,
-  buildCostMultiplier = 1,
-  buildTimeMultiplier = 1,
-  context?: IntertieAccessContext,
-): IntertieUpgradeQuote | undefined {
-  if (
-    effectiveCorridor(line.corridorId, context)?.buildCost === 0 ||
-    context?.ownedUtilityCorridors?.includes(line.corridorId)
-  )
-    return undefined;
-  const corridor = effectiveCorridor(line.corridorId, context);
-  if (!corridor) return undefined;
-  const step = intertieUpgradeCount(line, context);
-  if (step >= MAX_INTERTIE_UPGRADES) return undefined;
-  const targetCapacityW = Math.round(line.capacityW * INTERTIE_UPGRADE_STEP);
-  if (targetCapacityW > intertieCapacityCeilingW(line.corridorId, year)) {
-    return undefined;
-  }
-  const addedW = targetCapacityW - line.capacityW;
-  const newBuildCostPerW = corridor.buildCost / corridor.capacityW;
-  const buildCost =
-    addedW *
-    newBuildCostPerW *
-    INTERTIE_UPGRADE_COST_SHARE *
-    (INTERTIE_UPGRADE_COST_ESCALATION[step] ?? 1) *
-    buildCostMultiplier;
-  return {
-    targetCapacityW,
-    buildCost,
-    annualOperatingCost:
-      line.annualOperatingCost *
-      pow(targetCapacityW / line.capacityW, INTERTIE_UPGRADE_OPEX_EXPONENT),
-    yearsToBuild:
-      corridor.yearsToBuild * INTERTIE_UPGRADE_TIME_SHARE * buildTimeMultiplier,
-    // The same per-watt intensity as the corridor itself, charged on the watts being added.
-    constructionKgco2eTotal:
-      (corridorConstructionKgco2e(corridor) / corridor.capacityW) * addedW,
-  };
-}
-
-/** Build a chosen tier in one project using the same costs, timing and limits as staged upgrades. */
-export function intertieBuildQuote(
-  corridorId: string,
-  year: number,
-  tier = 1,
-  context?: IntertieAccessContext,
-):
-  | (TransmissionCorridorDefinitionType & { constructionKgco2eTotal: number })
-  | undefined {
-  const corridor = effectiveCorridor(corridorId, context);
-  if (
-    corridor?.buildCost === 0 ||
-    !corridor ||
-    !Number.isInteger(tier) ||
-    tier < 1 ||
-    tier > MAX_INTERTIE_UPGRADES + 1
-  )
-    return undefined;
-  const result = {
-    ...corridor,
-    constructionKgco2eTotal: corridorConstructionKgco2e(corridor),
-  };
-  for (let step = 1; step < tier; step++) {
-    const upgrade = intertieUpgradeQuote(
-      {
-        corridorId,
-        capacityW: result.capacityW,
-        annualOperatingCost: result.annualOperatingCost,
-      },
-      year,
-      1,
-      1,
-      context,
-    );
-    if (!upgrade) return undefined;
-    result.capacityW = upgrade.targetCapacityW;
-    result.buildCost += upgrade.buildCost;
-    result.yearsToBuild += upgrade.yearsToBuild;
-    result.annualOperatingCost = upgrade.annualOperatingCost;
-    result.constructionKgco2eTotal += upgrade.constructionKgco2eTotal;
-  }
-  return result;
 }

@@ -1,6 +1,5 @@
 import { reviewScreenshot } from "./review-screenshot";
 import {
-  openAvailableInterties,
   openBuild,
   openFleet,
   openPane,
@@ -472,14 +471,6 @@ test("Build and Programs restore selections and scrolling across compact tools",
   await expect.poll(scrollPosition).toBe(left);
   await page.getByRole("tab", { name: "Storage", exact: true }).click();
   await expect(size).toHaveValue(storageSize);
-
-  const trade = await openAvailableInterties(page);
-  const tierSlider = trade.getByRole("slider", { name: "Construction tier" });
-  await tierSlider.press("ArrowRight");
-  const tier = await tierSlider.inputValue();
-  await page.getByRole("button", { name: "Close Trade", exact: true }).click();
-  await openAvailableInterties(page);
-  await expect(tierSlider).toHaveValue(tier);
 
   await page.locator("#programsNav").click();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
