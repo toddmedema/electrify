@@ -2,6 +2,7 @@ const LOCATION = "https://electrifygame.com/";
 const LEGACY_LOCATION = LOCATION + "invite/";
 const INVITE_FRAGMENT = /^#invite=([A-Za-z0-9_-]{22})$/;
 const KEY = "electrify-crossplay-invite";
+const DESKTOP_UPDATE_KEY = "electrify-crossplay-update-invite";
 const LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/;
 const HANDOFF_MS = 10 * 60_000;
 let unsavedInvite: { token: string; expiresAt: number } | undefined;
@@ -44,9 +45,27 @@ export function currentInviteFragment(): string | undefined {
   return undefined;
 }
 
+function inviteHandoff(token: string) {
+  return { token, expiresAt: Date.now() + HANDOFF_MS };
+}
+
+function validStoredInvite(stored: string | null): string | undefined {
+  if (!stored) return;
+  const { token, expiresAt } = JSON.parse(stored);
+  const now = Date.now();
+  if (
+    typeof token === "string" &&
+    parseCrossplayInvite(token) === token &&
+    Number.isSafeInteger(expiresAt) &&
+    expiresAt > now &&
+    expiresAt - now <= HANDOFF_MS
+  )
+    return token;
+}
+
 /** Keep an invite in this tab through sign-in or a multiplayer update. */
 export function rememberCrossplayInvite(token: string) {
-  const invite = { token, expiresAt: Date.now() + HANDOFF_MS };
+  const invite = inviteHandoff(token);
   try {
     sessionStorage.setItem(KEY, JSON.stringify(invite));
     unsavedInvite = undefined;
@@ -70,16 +89,8 @@ export function captureCrossplayInvite(onlyNew = false): string | undefined {
   try {
     const stored = sessionStorage.getItem(KEY);
     if (!stored) return undefined;
-    const { token, expiresAt } = JSON.parse(stored);
-    const now = Date.now();
-    if (
-      typeof token === "string" &&
-      parseCrossplayInvite(token) === token &&
-      Number.isSafeInteger(expiresAt) &&
-      expiresAt > now &&
-      expiresAt - now <= HANDOFF_MS
-    )
-      return token;
+    const token = validStoredInvite(stored);
+    if (token) return token;
     clearCrossplayInvite();
   } catch {
     clearCrossplayInvite();
@@ -95,5 +106,36 @@ export function clearCrossplayInvite() {
     sessionStorage.removeItem(KEY);
   } catch {
     // The Steam prompt and manually pasted codes need no browser storage.
+  }
+}
+
+/** Persist only the invitation interrupted by an explicit Steam update restart. */
+export function rememberDesktopUpdateInvite(token: string) {
+  if (parseCrossplayInvite(token) !== token) return;
+  try {
+    localStorage.setItem(
+      DESKTOP_UPDATE_KEY,
+      JSON.stringify(inviteHandoff(token)),
+    );
+  } catch {
+    // Updating can proceed with unavailable storage.
+  }
+}
+
+export function restoreDesktopUpdateInvite(): string | undefined {
+  try {
+    const token = validStoredInvite(localStorage.getItem(DESKTOP_UPDATE_KEY));
+    if (token) return token;
+  } catch {
+    // Clear a malformed handoff below.
+  }
+  clearDesktopUpdateInvite();
+}
+
+export function clearDesktopUpdateInvite() {
+  try {
+    localStorage.removeItem(DESKTOP_UPDATE_KEY);
+  } catch {
+    // Storage may be unavailable.
   }
 }

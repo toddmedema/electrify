@@ -219,6 +219,7 @@ export class MultiplayerSession {
   private browseTimer?: ReturnType<typeof setTimeout>;
   private utilityLogoTimer?: ReturnType<typeof setTimeout>;
   private lastBrowseSend = 0;
+  private lastLogoClaimsRefresh = 0;
   private browsePeers = new Set<string>();
   private outboundScenario = new Map<string, string>();
   private receivedScenario?: { key: string; scenario: ScenarioType };
@@ -301,14 +302,14 @@ export class MultiplayerSession {
       }
       if (this.pending && Date.now() - this.lastSend > COMMAND_RESEND_MS)
         this.transmit();
-      // A guest can miss the initial selection or logo claims as its connection opens.
-      if (
-        this.isHost() &&
-        this.state.browse &&
-        Date.now() - this.lastBrowseSend > BROWSE_RESEND_MS
-      ) {
-        this.sendBrowse();
-        this.sendUtilityLogoClaims(this.state.lobby.connected);
+      if (this.isHost() && this.state.browse) {
+        const now = Date.now();
+        if (now - this.lastBrowseSend > BROWSE_RESEND_MS) this.sendBrowse();
+        // A guest can miss the initial claims even while new selections keep arriving.
+        if (now - this.lastLogoClaimsRefresh > BROWSE_RESEND_MS) {
+          this.lastLogoClaimsRefresh = now;
+          this.sendUtilityLogoClaims(this.state.lobby.connected);
+        }
       }
       if (
         this.isHost() &&
