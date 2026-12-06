@@ -1,9 +1,24 @@
+import { weatherLocationIds } from "../src/helpers/WeatherLocations";
 import { expect, type Page, test } from "./fixtures";
-import { waitForSavedGame } from "./save-fixture";
+import { readSaveRecords, waitForSavedGame } from "./save-fixture";
 
 test.use({ serviceWorkers: "block" });
 
 const workspaceChunk = /\/static\/js\/map-workspace(?:\.[^/]+)?\.chunk\.js$/;
+
+async function waitForSimulationDownloads(page: Page, weatherIds: string[]) {
+  await Promise.all(
+    [
+      "/data/EconomyRaw.csv",
+      "/data/FuelPricesRaw.csv",
+      ...weatherIds.map((id) => `/data/weather/${id}.bin`),
+    ].map(async (path) => {
+      const response = await page.waitForResponse(path);
+      expect(response.ok(), `${path} downloads successfully`).toBe(true);
+      expect(await response.finished()).toBeNull();
+    }),
+  );
+}
 
 async function saveAndQuitAfterPlaying(page: Page) {
   await page.addInitScript(() => {
@@ -30,18 +45,26 @@ async function saveAndQuitAfterPlaying(page: Page) {
     .click();
   const resume = page.getByRole("button", { name: "Continue", exact: true });
   await expect(resume).toBeVisible();
-  await waitForSavedGame(
+  const savedGame = await waitForSavedGame(
     page,
     (game) => game.date.minute === minute,
     "Save & Quit persists the last played minute",
+    saveId!,
   );
-  return { clock, minute, resume, saveId: saveId!, saveState };
+  return {
+    clock,
+    minute,
+    resume,
+    saveId: saveId!,
+    saveState,
+    weatherIds: weatherLocationIds(savedGame.location),
+  };
 }
 
 test("cold Continue keeps the spinning plug up until the saved game is ready", async ({
   page,
 }) => {
-  const { clock, minute, resume, saveId, saveState } =
+  const { clock, minute, resume, saveId, saveState, weatherIds } =
     await saveAndQuitAfterPlaying(page);
 
   // Start a fresh JavaScript runtime while keeping this real IndexedDB save. Hold
@@ -75,10 +98,18 @@ test("cold Continue keeps the spinning plug up until the saved game is ready", a
     };
     requestAnimationFrame(observe);
   });
-  const requested = page.waitForRequest(workspaceChunk);
-  await resume.click();
   try {
-    await requested;
+    await Promise.all([
+      page.waitForRequest(workspaceChunk),
+      waitForSimulationDownloads(page, weatherIds),
+      resume.click(),
+    ]);
+    // Only the mission loader includes the logo. The workspace fallback shares the plug.
+    await expect(
+      page
+        .locator("main:not([inert]) .missionLoading")
+        .getByRole("img", { name: "Electrify", exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".missionLoadingArt")).toBeVisible();
     await expect(clock).toHaveCount(0);
     await expect(visibleLoading).toHaveCount(1);
@@ -103,12 +134,38 @@ test("cold Continue keeps the spinning plug up until the saved game is ready", a
 test("cold Continue handles a workspace download failure before opening the save", async ({
   page,
 }) => {
-  const { clock, minute, resume, saveId, saveState } =
+  const { clock, minute, resume, saveId, saveState, weatherIds } =
     await saveAndQuitAfterPlaying(page);
+  const savedRecord = async () =>
+    (await readSaveRecords(page)).find(
+      ({ metadata }) => metadata.id === saveId,
+    );
+  const before = await savedRecord();
+  expect(before).toBeDefined();
 
-  await page.route(workspaceChunk, (route) => route.abort(), { times: 1 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    workspaceChunk,
+    async (route) => {
+      await held;
+      await route.abort();
+    },
+    { times: 1 },
+  );
   await page.goto("/");
-  await resume.click();
+  try {
+    // Exercise a late workspace failure after the simulation downloads finish.
+    await Promise.all([
+      page.waitForRequest(workspaceChunk),
+      waitForSimulationDownloads(page, weatherIds),
+      resume.click(),
+    ]);
+  } finally {
+    release();
+  }
 
   // The mission loader reports a failed preload through the save flow. A workspace
   // that suspends after the save opens can only report a screen download error.
@@ -116,6 +173,8 @@ test("cold Continue handles a workspace download failure before opening the save
     name: "Could not prepare this game",
   });
   await expect(failure).toContainText("Could not load the game screen.");
+  // Opening a save advances its stored revision even before the game clock mounts.
+  expect(await savedRecord()).toEqual(before);
   await failure.getByRole("button", { name: "OK", exact: true }).click();
   await page.getByRole("button", { name: "Load", exact: true }).click();
 
