@@ -36,7 +36,7 @@ for (const theme of ["light"] as const) {
         await easy.click();
         await expect(easy).toHaveAttribute("aria-pressed", "true");
       }
-      const reliabilityRule = `Serving less than ${scenario.id === 113 ? 95 : 90}% of demand for 3 months in a row ends the run.`;
+      const reliabilityRule = `Keep the power flowing. Don't have more than ${scenario.id === 113 ? 5 : 10}% blackouts 3 months in a row.`;
       await expect(page.getByText(reliabilityRule)).toBeVisible();
       await expect(page.locator("#menuCard")).toHaveCount(0);
       {

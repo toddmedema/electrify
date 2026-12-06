@@ -110,7 +110,7 @@ it("lists each projected failure separately and removes redundant goal forecasts
       },
       {
         id: "survival",
-        label: "Keep power flowing",
+        label: "Keep the power flowing",
         required: true,
         status: "at-risk",
         failureMonth: 36,
@@ -152,7 +152,7 @@ it("lists each projected failure separately and removes redundant goal forecasts
     /Not started|Recorded:|months completed|Delivered customer electricity divided/,
   );
   expect(conditions).toHaveTextContent(
-    "Serving less than 95% of demand for 3 months in a row ends the run.",
+    "Don't have more than 5% blackouts 3 months in a row.",
   );
   expect(
     outlook.compareDocumentPosition(conditions) &

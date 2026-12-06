@@ -13,7 +13,7 @@ import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { difficultyLockReason } from "../../achievements/DifficultyUnlocks";
 import { DIFFICULTY_IDS, DIFFICULTY_LABELS } from "../../Constants";
 import { DifficultyType, ScenarioType } from "../../Types";
-import { reliabilityRuleText } from "../../helpers/ObjectiveRules";
+import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 
 // Interface copy stays out of Constants.tsx so editing it never changes the run compatibility ID
 export const DIFFICULTY_DESCRIPTIONS: Record<DifficultyType, string> = {

@@ -126,7 +126,7 @@ test("survival is chronological completed evidence and ignores current partial h
   });
   expect(requirement(game, "survival").status).toBe("failed");
   expect(requirement(game, "survival").compact).toBe(
-    "Avoid 3 consecutive months < 95% served (80%, 80%, 80%)",
+    "Don't have more than 5% blackouts 3 months in a row.",
   );
   expect(requirement(game, "cash").timing).toContain(
     "negative cash now is a warning",
@@ -168,9 +168,8 @@ test("CEO survival text and verdict use the 99.5% firing threshold", () => {
   });
   expect(requirement(game, "survival")).toMatchObject({
     status: "failed",
-    target:
-      "Serving less than 99.5% of demand for 3 months in a row ends the run.",
-    compact: "Avoid 3 consecutive months < 99.5% served (92%, 92%, 92%)",
+    target: "Don't have more than 0.5% blackouts 3 months in a row.",
+    compact: "Don't have more than 0.5% blackouts 3 months in a row.",
   });
   expect(
     requirement(

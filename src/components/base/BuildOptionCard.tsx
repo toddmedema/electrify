@@ -11,6 +11,8 @@ import {
 } from "@mui/material";
 import { ChevronDownGlyph, ChevronUpGlyph } from "./Glyphs";
 import ConceptIcon from "./ConceptIcon";
+import AppIcon from "./AppIcon";
+import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
 
 interface BuildOptionCardContent {
   name: string;
@@ -234,6 +236,7 @@ export default function BuildOptionCard(
               className="buildOptionWarning"
               color="textSecondary"
             >
+              {props.preview && <AppIcon glyph={ProhibitIcon} aria-hidden />}
               {props.warning}
             </Typography>
           )}

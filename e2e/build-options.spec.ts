@@ -336,7 +336,27 @@ for (const theme of ["light"] as const) {
           const geothermal = preview.locator(
             '[data-build-option="Geothermal"]',
           );
-          await expect(preview).toContainText("No sites available");
+          const warning = preview.locator(".buildOptionWarning");
+          await expect(warning).toHaveText("No suitable sites.");
+          await expect(
+            warning.locator('svg[aria-hidden="true"]'),
+          ).toBeVisible();
+          expect(
+            await warning.evaluate((element) => {
+              const range = document.createRange();
+              const text = [...element.childNodes].find(
+                (node) =>
+                  node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+              );
+              if (!text) return false;
+              range.selectNode(text);
+              const bounds = element.getBoundingClientRect();
+              const rectangles = [...range.getClientRects()];
+              return (
+                rectangles.length === 1 && rectangles[0].right <= bounds.right
+              );
+            }),
+          ).toBe(true);
           await expect(geothermal.getByRole("table")).toBeVisible();
           await expect(
             geothermal.getByRole("button", { name: /^Review purchase of/ }),

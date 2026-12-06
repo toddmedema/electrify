@@ -144,7 +144,7 @@ export default function OperationsPriorities({
                     : GOAL_STATUS[goal.status]
                 }
                 onActivate={() => onEvidence(goalEvidence(id))}
-                tooltip={`${goal.target}. ${goal.timing}`}
+                tooltip={`${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`}
               >
                 {goal.definition && (
                   <span className="operationsGoalTarget">

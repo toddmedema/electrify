@@ -13,7 +13,7 @@ it("separates requirements from points", () => {
   );
   const requirements = screen.getByRole("region", { name: "Requirements" });
   const scoring = screen.getByRole("region", { name: "Scoring" });
-  expect(within(requirements).getByText(/bankruptcy/i)).toBeInTheDocument();
+  expect(within(requirements).getByText(/go bankrupt/i)).toBeInTheDocument();
   expect(within(requirements).queryByText(/Earn .*points/)).toBeNull();
   expect(within(scoring).getByText(/Service/)).toBeInTheDocument();
   expect(
@@ -97,8 +97,8 @@ it("keeps internal decision tracking out of player victory conditions", () => {
   expect(
     screen.queryByTestId("meaningful-decision-history"),
   ).not.toBeInTheDocument();
-  expect(screen.getByText(/Serving less than/)).toHaveTextContent(
-    "Serving less than 97% of demand for 3 months in a row ends the run.",
+  expect(screen.getByText(/Keep the power flowing/)).toHaveTextContent(
+    "Keep the power flowing. Don't have more than 3% blackouts 3 months in a row.",
   );
 });
 
@@ -109,8 +109,8 @@ it("explains the CEO reliability limit", () => {
       difficulty="CEO"
     />,
   );
-  expect(screen.getByText(/Serving less than/)).toHaveTextContent(
-    "Serving less than 99.5% of demand for 3 months in a row ends the run.",
+  expect(screen.getByText(/Keep the power flowing/)).toHaveTextContent(
+    "Keep the power flowing. Don't have more than 0.5% blackouts 3 months in a row.",
   );
 });
 
@@ -126,8 +126,6 @@ it("explains recovery scoring without a reliability loss threshold", () => {
   ).toHaveTextContent(
     "Blackouts reduce your score and drive customers away, but do not end the run.",
   );
-  expect(screen.queryByText(/Serving less than/)).not.toBeInTheDocument();
-  expect(
-    screen.getByText(/Finish the term without bankruptcy/),
-  ).toBeInTheDocument();
+  expect(screen.queryByText(/Keep the power flowing/)).not.toBeInTheDocument();
+  expect(screen.getByText(/Stay solvent/)).toBeInTheDocument();
 });
