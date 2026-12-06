@@ -18,11 +18,13 @@ export default function BuildFacilities({
   buildGuide,
   onCategoryChange,
   onPickSite,
+  reviewAtSelectedSite,
 }: {
   category?: string;
   buildGuide?: TutorialBuildGuide;
   onCategoryChange?: (category: (typeof categories)[number][0]) => void;
   onPickSite?: (facility: FacilityShoppingType) => void;
+  reviewAtSelectedSite?: boolean;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
   const game = useAppSelector((state) => state.game);
@@ -154,12 +156,14 @@ export default function BuildFacilities({
         {active === "BUILD_GENERATORS" && (
           <BuildGeneratorsContainer
             onPickSite={onPickSite}
+            reviewAtSelectedSite={reviewAtSelectedSite}
             buildGuide={buildGuide}
           />
         )}
         {active === "BUILD_STORAGE" && (
           <BuildStorageContainer
             onPickSite={onPickSite}
+            reviewAtSelectedSite={reviewAtSelectedSite}
             buildGuide={buildGuide}
           />
         )}

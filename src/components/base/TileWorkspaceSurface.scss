@@ -252,10 +252,11 @@
   bottom: auto;
   left: auto;
   width: min(18rem, calc(100% - 16px));
-  max-height: calc(
+  --tile-inspector-available-height: calc(
     100% - var(--game-dock-clearance, 0px) - var(--territory-map-inset, 0px) -
       16px
   );
+  max-height: var(--tile-inspector-available-height);
   pointer-events: auto;
   box-shadow: 0 4px 16px var(--shadow-ring);
 
@@ -375,7 +376,9 @@
 .gameToolTray > .tileWorkspaceSurface.tileWorkspaceInspector {
   top: var(--territory-map-inset, 0px);
   right: 0;
-  max-height: calc(100% - var(--territory-map-inset, 0px));
+  --tile-inspector-available-height: calc(
+    100% - var(--territory-map-inset, 0px)
+  );
 }
 
 @media (max-width: 740px) {
@@ -466,6 +469,14 @@
             ) -
             16px
         )
+      );
+    }
+
+    // Details may use the whole map area; the body scrolls only when its content needs more.
+    &:has(.tileFacilityDetails:not([hidden])) {
+      max-height: var(
+        --territory-inspector-expanded-height,
+        var(--tile-inspector-available-height)
       );
     }
 

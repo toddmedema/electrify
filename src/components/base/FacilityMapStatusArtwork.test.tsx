@@ -58,3 +58,21 @@ it.each([
   );
   expect(container.querySelector("g > path")).toHaveAttribute("fill", color);
 });
+
+it("shows whole months in a white badge with a black progress rim", () => {
+  const { container } = render(
+    <svg>
+      <FacilityMapStatusArtwork
+        kind="construction"
+        progress={0.75}
+        monthsLeft={3}
+      />
+    </svg>,
+  );
+  expect(container.querySelector("text")).toHaveTextContent("3m");
+  expect(container.querySelector('circle[fill="#fff"]')).toBeInTheDocument();
+  expect(container.querySelector('circle[stroke="#000"]')).toHaveAttribute(
+    "stroke-dasharray",
+    "0.75 1",
+  );
+});

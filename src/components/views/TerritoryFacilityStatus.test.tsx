@@ -110,7 +110,9 @@ it.each([
       years ? "rotate(-90)" : undefined,
     );
     expect(target).toHaveAccessibleDescription(
-      expect.stringContaining(years ? `${label} · 75% complete` : label),
+      expect.stringContaining(
+        years ? `${label} · 3 months left · 75% complete` : label,
+      ),
     );
     fireEvent.click(target);
     const inspector = within(screen.getByRole("dialog"));
