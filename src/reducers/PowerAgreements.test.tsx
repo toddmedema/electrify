@@ -257,6 +257,36 @@ it("sells surplus through a signed regional trade, meters earnings, and resumes 
   expect(resumed.transmission).toEqual(signed.transmission);
 });
 
+it("books only metered surplus in an hourly forecast that crosses the sale end", () => {
+  const blockId = "champlain-sale";
+  const id = `${blockId}:0`;
+  const opening = at(0);
+  const sale = powerAgreementQuote(opening, blockId)!.receipt;
+  const game = sign(opening, blockId);
+  const offset = sale.endMinute - 60 - TICK_MINUTES * 3;
+  game.date = getDateFromMinute(offset, game.startingYear);
+  game.timeline.forEach((tick) => (tick.minute += offset));
+  game.customerMarketSize = 0;
+
+  const now = currentTick(game)!;
+  const [preview, full, partial, expired] = generateForecastTimeline(
+    game,
+    now.cash,
+    0,
+    4,
+    60,
+  );
+  expect(preview.revenueExports).toBeGreaterThan(0);
+  expect(full.minute).toBe(sale.endMinute - 45);
+  expect(partial.minute).toBe(sale.endMinute + 15);
+  for (const frame of [full, partial]) {
+    expect(frame.agreementExportedW).toBeGreaterThan(0);
+    expect(frame.exportedW).toBe(frame.agreementExportedW);
+    expect(frame.revenueExports).toBeCloseTo(frame.agreementPayments![id], 8);
+  }
+  expect(expired.revenueExports).toBe(0);
+});
+
 it("reassigns live and forecast imports in the new order without resettling prior deliveries", () => {
   const game = at(0);
   request(game, 30e6);

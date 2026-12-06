@@ -7132,6 +7132,8 @@ function* supplyFacilitiesFinancesPhases(
     importEmissionsWeight += delivered * offer.emissionsKgPerMWh;
     importEmissionsBasisW += delivered;
   }
+  const spotAndPeerRevenuePerHour = exportRevenuePerHour;
+  let agreementRevenue = 0;
   sales.forEach((sale, index) => {
     const soldW = contractedExports[index];
     const minutes = agreementIntervalMinutes(
@@ -7142,6 +7144,7 @@ function* supplyFacilitiesFinancesPhases(
     );
     const soldMWh = (((soldW * minutes) / 60) * GAME_TO_REAL_YEARS) / 1e6;
     const payment = soldMWh * sale.offer.pricePerMWh;
+    agreementRevenue += payment;
     exportRevenuePerHour += soldW * sale.offer.pricePerMWh;
     agreementSettlements.push({
       agreementId: sale.id,
@@ -7298,10 +7301,15 @@ function* supplyFacilitiesFinancesPhases(
       ]),
     );
   }
+  // Keep instantaneous sales in the displayed price and no-elapsed preview. Settled
+  // sales use the same delivery overlap as the meter, including a partial forecast hour.
   const revenueExports =
-    exportedW > 0
-      ? (exportedWh / 1000000) * (exportRevenuePerHour / exportedW)
-      : 0;
+    agreementExportedW > 0 && agreementEnd > agreementStart
+      ? agreementRevenue +
+        ((spotAndPeerRevenuePerHour / ticksPerHour) * GAME_TO_REAL_YEARS) / 1e6
+      : exportedW > 0
+        ? (exportedWh / 1000000) * (exportRevenuePerHour / exportedW)
+        : 0;
   // Immediate choice and retrofit transactions belong to the frame of the tick they were made
   // in. At a month's last tick the clock clamps prev and now to the same final frame, whose cash
   // already carries them, so that pass still reports them in the frame's revenue and expenses but

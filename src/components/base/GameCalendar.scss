@@ -180,10 +180,14 @@
   }
 }
 
-// The narrowest bar leaves the least row for the clock readout, so the speed
+#topbar .gameDigitalTime {
+  white-space: nowrap;
+}
+
+// The narrowest bar leaves the least room for the clock readout, so the speed
 // segments sit at the 44px touch minimum there.
 @container game-topbar (max-width: 23rem) {
-  #appbar #topbar:has(.gameAnalogClock) .speedToggles {
+  #appbar #topbar:has(.gameAnalogClock, .gameDigitalClock) .speedToggles {
     --speed-segment: 44px;
   }
 }

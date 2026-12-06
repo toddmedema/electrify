@@ -208,6 +208,9 @@ export default function CoopBrowseBar({
                 Starting the game for everyone…
               </Typography>
             )}
+            {!host && !coop.starting && coop.viewing && (
+              <span className="srOnly">{coop.viewing}</span>
+            )}
             {host && !coop.starting && !alone && (
               <span className="srOnly">
                 {ready} of {guests.length} ready

@@ -149,7 +149,7 @@ for (const theme of ["light"] as const) {
       "Trade price",
       "Reference price",
       "Discount",
-      "Min payment",
+      "Minimum purchase",
       "Maximum supply",
       "Duration",
       "First month",
@@ -157,9 +157,11 @@ for (const theme of ["light"] as const) {
       "Forecasted cash impact",
       "Forecasted grid impact",
     ]);
-    await expect(
-      dialog.getByRole("row", { name: /Min payment/ }),
-    ).toContainText("MWh/month");
+    const minimum = table.getByRole("row", { name: /^Minimum purchase/ });
+    await expect(minimum).toContainText("MWh/month");
+    await expect(minimum).toContainText(
+      /you pay for unused energy.*power available/i,
+    );
     await expect(
       dialog.getByRole("row", { name: /Maximum supply/ }),
     ).toContainText("57 MW");
