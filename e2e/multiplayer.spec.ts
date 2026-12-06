@@ -1551,6 +1551,50 @@ test(
       host.evaluate(() =>
         (window as MultiplayerWindow).videoWorkload!.frames(),
       );
+    // Only sample on a failed assertion. Reading the worker view or DOM on
+    // the success path would add work to the response window being measured.
+    const clockDiagnostic = async (page: Page) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          clock(page)
+            .evaluateAll(([element]) => {
+              const target = window as MultiplayerWindow;
+              const view = target.observedRoomView;
+              return {
+                observed: view && {
+                  revision: view.revision,
+                  viewSequence: target.viewSequence,
+                  lastSequence: view.lastSequence,
+                  effectiveSpeed: view.speed,
+                  selections: view.grids.map(
+                    ({ seat, selectedSpeed, pauseReason }) => ({
+                      name: seat.name,
+                      selectedSpeed,
+                      pauseReason,
+                    }),
+                  ),
+                  readyRequired: view.readyRequired,
+                  reason: view.reason,
+                },
+                displayed: element && {
+                  effectiveSpeed: element.getAttribute("data-active-speed"),
+                  summary: element.getAttribute("title"),
+                },
+              };
+            })
+            .catch(() => ({ unavailable: "page read failed" })),
+          new Promise<{ unavailable: string }>((resolve) => {
+            timer = setTimeout(
+              () => resolve({ unavailable: "page did not respond" }),
+              750,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const changeSpeed = async (
       company: string,
       label: string,
@@ -1564,17 +1608,45 @@ test(
         );
         const started = performance.now();
         await act();
-        // Give both renderers the same response window once Playwright has sent
-        // the input. Its locator and actionability checks have their own timeout.
-        const [hostObservedMs, guestObservedMs] = await Promise.all([
-          expect(clock(host), "the host accepts the speed selection")
-            .toHaveAccessibleDescription(selection, { timeout: 3000 })
-            .then(() => performance.now() - started),
-          expect(clock(guest), "the guest replays the accepted speed selection")
-            .toHaveAccessibleDescription(selection, { timeout: 3000 })
-            .then(() => performance.now() - started),
-        ]);
-        responses.push({ company, input, hostObservedMs, guestObservedMs });
+        let hostAcceptedAfterMs: number | null = null;
+        let guestObservedAfterMs: number | null = null;
+        try {
+          // Both peers get the same response window from the input.
+          const [hostObservedMs, guestObservedMs] = await Promise.all([
+            expect(clock(host), "the host accepts the speed selection")
+              .toHaveAccessibleDescription(selection, { timeout: 3000 })
+              .then(() => (hostAcceptedAfterMs = performance.now() - started)),
+            expect(
+              clock(guest),
+              "the guest replays the accepted speed selection",
+            )
+              .toHaveAccessibleDescription(selection, { timeout: 3000 })
+              .then(() => (guestObservedAfterMs = performance.now() - started)),
+          ]);
+          responses.push({ company, input, hostObservedMs, guestObservedMs });
+        } catch (error) {
+          const failedAfterMs = performance.now() - started;
+          const [hostClock, guestClock] = await Promise.all(
+            pages.map(clockDiagnostic),
+          );
+          await test
+            .info()
+            .attach("clock-view-on-failure", {
+              body: JSON.stringify({
+                company,
+                input,
+                expectedSelection: label,
+                failedAfterMs,
+                hostAcceptedAfterMs,
+                guestObservedAfterMs,
+                hostClock,
+                guestClock,
+              }),
+              contentType: "application/json",
+            })
+            .catch(() => undefined);
+          throw error;
+        }
         // A player who deliberately paused cannot acknowledge readiness until
         // their next running selection. Verify the pause before that selection.
         if (activeSpeed !== "PAUSED") {
