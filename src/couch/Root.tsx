@@ -206,6 +206,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   const mounted = useRef(false);
   const closing = useRef(false);
   const starts = useRef(0);
+  const resumingSave = useRef(false);
   const bindingAttempts = useRef(
     new Map<string, { epoch: number; controllerId: string }>(),
   );
@@ -424,6 +425,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     if (current.current.busy || current.current.stage !== "library") return;
     const generation = ++starts.current;
     const active = () => mounted.current && generation === starts.current;
+    resumingSave.current = true;
     current.current.busy = true;
     setBusy(true);
     try {
@@ -433,6 +435,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       })) as World;
       if (!active()) return;
       await request({ kind: "reset-bindings" });
+      if (!mounted.current || closing.current) return;
+      // The native reset took effect even if a disconnect canceled this resume.
+      const clearedBindings = {};
+      current.current.bindings = clearedBindings;
+      setBindings(clearedBindings);
       if (!active()) return;
       store.dispatch(uiDelta({ coop: undefined }));
       store.dispatch(navigate("MAIN_MENU"));
@@ -440,13 +447,13 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       setSaved(world);
       setSaveTime(slot.updatedAt);
       setSeats(world.seats);
-      setBindings({});
       setReady([]);
       setError("Assign a controller to each saved company before resuming.");
     } catch (failure) {
       if (active()) setError(String(failure));
     } finally {
-      if (active()) {
+      resumingSave.current = false;
+      if (mounted.current && !closing.current) {
         current.current.busy = false;
         setBusy(false);
       }
@@ -735,8 +742,11 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
             coordinator.current = undefined;
             platform.current?.dispose();
             platform.current = beginCouchPlatform();
-            state.busy = false;
-            setBusy(false);
+            // Hold off fresh binds until the in-flight resume has settled.
+            if (!resumingSave.current) {
+              state.busy = false;
+              setBusy(false);
+            }
           }
           state.stage = "join";
           setReady([]);

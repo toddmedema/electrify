@@ -570,3 +570,55 @@ it("locks the save picker while a resume request is outstanding", async () => {
   expect(dialog.getByRole("alert")).toHaveTextContent("Read failed");
   expect(dialog.getByRole("button", { name: "Back" })).toBeEnabled();
 });
+
+it("requires a fresh controller assignment after a disconnected save resume resets native ownership", async () => {
+  let acknowledgeReset!: () => void;
+  const standard = request.getMockImplementation()!;
+  request.mockImplementation(async (input) => {
+    switch (input.kind) {
+      case "list-saves":
+        return { slots: [{ id: "save", name: "Test grid", updatedAt: 0 }] };
+      case "read-save":
+        return baseline;
+      case "reset-bindings":
+        bindings = {};
+        return new Promise<void>((resolve) => {
+          acknowledgeReset = resolve;
+        });
+      default:
+        return standard(input);
+    }
+  });
+  const holdConfirm = async () => {
+    await act(async () => {
+      emit({
+        kind: "devices",
+        devices: [
+          { ...device("101"), actions: ["confirm"], confirmHeld: true },
+        ],
+      });
+      jest.advanceTimersByTime(1000);
+    });
+  };
+  await mount();
+  await holdConfirm();
+  expect(screen.getByRole("group", { name: "P1 logo" })).toBeInTheDocument();
+  act(() => coopControls()!.openSaves!());
+  fireEvent.click(screen.getByRole("button", { name: /Resume Test grid/ }));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith({ kind: "reset-bindings" }),
+  );
+  expect(bindings).toEqual({});
+
+  act(() => emit({ kind: "devices", devices: [device("101", false)] }));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "A controller disconnected",
+  );
+  act(() => emit({ kind: "devices", devices: [device("101")] }));
+  await act(async () => acknowledgeReset());
+  expect(store.getState().ui.coop?.players[0].connected).toBe(false);
+
+  await holdConfirm();
+  expect(screen.getByRole("group", { name: "P1 logo" })).toBeInTheDocument();
+  expect(bindings).toEqual({ "local-p1": "101" });
+});

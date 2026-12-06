@@ -224,16 +224,15 @@ export function moveInputFocus(
   const range = target instanceof HTMLInputElement && target.type === "range";
   const select = target instanceof HTMLSelectElement;
   const row = target.closest<HTMLTableRowElement>("#gameSetupTable tr");
+  const secondary = target.matches(secondaryControl);
   if (!vertical && row) {
     const controls = visibleControls(row);
-    const paired = target.matches(secondaryControl)
+    const paired = secondary
       ? controls.filter((control) => !control.matches(secondaryControl))
       : controls.filter((control) => control.matches(secondaryControl));
     const next = spatialDestination(target, paired, direction);
-    if (next) {
-      focus(next);
-      return;
-    }
+    if (next) focus(next);
+    if (next || secondary) return;
   }
   if (scope.matches('[role="dialog"]') && focusInitialDialogAction(scope))
     return;
@@ -275,7 +274,7 @@ export function moveInputFocus(
   );
   if (!controls.length) return;
   const origin =
-    (vertical && row && target.matches(secondaryControl)
+    (vertical && row && secondary
       ? controls.find((control) => row.contains(control))
       : undefined) ?? target;
   if (controls.includes(origin)) {

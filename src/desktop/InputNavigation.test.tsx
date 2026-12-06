@@ -601,7 +601,7 @@ it("excludes closed disclosure content even when the browser retains its layout 
   ).toEqual(["Grid context", "Purchase"]);
 });
 
-it("moves vertically from a setup help button to the neighboring row", () => {
+it("keeps setup help paired horizontally and moves vertically to neighboring rows", () => {
   render(
     <main className="base_main">
       <table id="gameSetupTable">
@@ -613,8 +613,8 @@ it("moves vertically from a setup help button to the neighboring row", () => {
           </tr>
           <tr>
             <td>
-              <button>Current</button>
               <button data-controller-secondary>Help</button>
+              <button>Current</button>
             </td>
           </tr>
           <tr>
@@ -626,8 +626,31 @@ it("moves vertically from a setup help button to the neighboring row", () => {
       </table>
     </main>,
   );
+  for (const [name, left, top] of [
+    ["Earlier", 80, 0],
+    ["Help", 0, 60],
+    ["Current", 80, 60],
+    ["Later", 80, 120],
+  ] as const) {
+    positions.set(screen.getByRole("button", { name }), {
+      left,
+      right: left + 40,
+      top,
+      bottom: top + 40,
+      width: 40,
+      height: 40,
+    } as DOMRect);
+  }
   const help = screen.getByRole("button", { name: "Help" });
-  help.focus();
+  const current = screen.getByRole("button", { name: "Current" });
+  current.focus();
+  moveInputFocus("left");
+  expect(help).toHaveFocus();
+  moveInputFocus("left");
+  expect(help).toHaveFocus();
+  moveInputFocus("right");
+  expect(current).toHaveFocus();
+  moveInputFocus("left");
   moveInputFocus("up");
   expect(screen.getByText("Earlier")).toHaveFocus();
   help.focus();
