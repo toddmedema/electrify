@@ -3,7 +3,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
-const { scopedRun, scopedRunArgs, summarize } = require("./failures");
+const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
 const {
   dispatchState,
   githubRequest,
@@ -16,7 +16,6 @@ const {
   githubGitTransport,
   githubPullRequest,
   maxBundleBytes,
-  verifiedRefs,
 } = require("./pr-repair-delivery");
 
 const sessionsPath = "/agents/sessions";
@@ -25,59 +24,6 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxAttemptsPerHead = 2;
 const githubTools = ["pull_request_read", "get_job_logs"];
-
-function ciEvidenceReader(repository, readPullRequest, runGh) {
-  return async (repair) => {
-    const { head, pr, failed } = repair;
-    const { headRef } = verifiedRefs(
-      await readPullRequest(pr),
-      repository,
-      repair,
-    );
-    const branch = headRef.slice("refs/heads/".length);
-    const { workflow_runs } = JSON.parse(
-      await runGh(scopedRunArgs(repository, branch, head)),
-    );
-    const run = scopedRun(workflow_runs, pr, head);
-    if (
-      !run ||
-      run.head_branch !== branch ||
-      run.status !== "completed" ||
-      run.conclusion !== "failure" ||
-      !Number.isSafeInteger(run.id) ||
-      run.id < 1 ||
-      !Number.isSafeInteger(run.run_attempt) ||
-      run.run_attempt < 1
-    )
-      return;
-
-    const log = await runGh([
-      "run",
-      "view",
-      String(run.id),
-      "--repo",
-      repository,
-      "--attempt",
-      String(run.run_attempt),
-      "--log-failed",
-    ]);
-    const lines = [];
-    for (const [job, { gates, tests, errors }] of summarize(log)) {
-      if (!failed.includes(job)) continue;
-      lines.push(job, ...gates, ...tests, ...errors);
-    }
-    // Forward only parsed diagnostics, stripping URLs that may carry signed credentials.
-    const summary = lines
-      .join("\n")
-      .replace(/https?:\/\/[^\s<>"'`]+/gi, "[URL omitted]")
-      .replace(
-        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
-        "[token omitted]",
-      )
-      .slice(0, 6_000);
-    if (summary) return { run: run.id, attempt: run.run_attempt, summary };
-  };
-}
 
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -266,15 +212,28 @@ async function knownSessions(request, scope, history, listed) {
   );
 }
 
+function activeInvestigation({ status, environment, created_at }) {
+  const age = Math.floor(Date.now() / 1000) - created_at;
+  if (!Number.isFinite(age) || age < -60) return false;
+  if (status === "in_progress") return age <= 2 * 60 * 60;
+  return (
+    age <= 10 * 60 &&
+    (status === "queued" ||
+      (status === "idle" && environment?.status === "provisioning"))
+  );
+}
+
 async function dispatchRepair({
   request,
   state,
   safetyHelper,
+  validationHelper,
   repository,
   agentId,
   templateId,
   deliver,
   readCiEvidence,
+  readCiBaseline,
   instructions,
   records,
   ping = false,
@@ -306,6 +265,30 @@ async function dispatchRepair({
     return;
   }
   let tools;
+  const sharedSessions = new Map();
+  const baselines = new Map();
+  function sharedOnBase(base) {
+    if (!sharedSessions.has(base)) {
+      const params = listParams({
+        workflow: version,
+        repository,
+        sharedBase: base,
+      });
+      params.set("limit", "100");
+      sharedSessions.set(
+        base,
+        request(`${sessionsPath}?${params}`).then(({ data }) =>
+          data.filter(
+            ({ metadata }) =>
+              metadata?.workflow === version &&
+              metadata.repository === repository &&
+              metadata.sharedBase === base,
+          ),
+        ),
+      );
+    }
+    return sharedSessions.get(base);
+  }
   async function dispatchOne(repair) {
     const { pr, head, base, conflict, failed, threadIds, ownerThreadIds } =
       repair;
@@ -466,11 +449,79 @@ async function dispatchRepair({
         log(`#${pr}: failed CI diagnostics were unavailable.`);
       }
     }
+    const { fingerprints, baseBranch, ...ciDiagnostics } = ciEvidence || {};
+    const shareable =
+      !force &&
+      !conflict &&
+      !threadIds.length &&
+      !ownerThreadIds.length &&
+      fingerprints?.length;
+    let activeShared;
+    let ciBaseline;
+    if (shareable) {
+      // A missing lookup must not turn an otherwise scoped repair into a blocker.
+      try {
+        activeShared = await sharedOnBase(base);
+        const leader = activeShared.find((candidate) => {
+          const { metadata } = candidate;
+          return (
+            activeInvestigation(candidate) &&
+            /^\d+$/.test(metadata.pr) &&
+            metadata.pr !== String(pr) &&
+            typeof metadata.sharedFailures === "string" &&
+            fingerprints.every((item) =>
+              metadata.sharedFailures.split(",").includes(item),
+            )
+          );
+        });
+        if (leader) {
+          log(
+            `#${pr}: exact browser failures are being investigated on #${leader.metadata.pr} for this base.`,
+          );
+          return;
+        }
+      } catch {
+        log(`#${pr}: shared CI investigation status was unavailable.`);
+      }
+      if (readCiBaseline && baseBranch) {
+        const key = `${baseBranch}:${base}`;
+        if (!baselines.has(key))
+          baselines.set(
+            key,
+            Promise.resolve().then(() => readCiBaseline(base, baseBranch)),
+          );
+        try {
+          const baseline = await baselines.get(key);
+          if (baseline) {
+            const { fingerprints: onBase, ...run } = baseline;
+            ciBaseline = {
+              ...run,
+              matchingFailures: fingerprints.filter((item) =>
+                onBase.includes(item),
+              ).length,
+            };
+          }
+        } catch {
+          log(`#${pr}: exact-base CI diagnostics were unavailable.`);
+        }
+      }
+    }
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
       sessions: previous.map(({ id }) => id),
     });
+    const metadata = {
+      ...scope,
+      head,
+      base,
+      key,
+      dispatch,
+      delivery: "runner",
+      ...(shareable
+        ? { sharedBase: base, sharedFailures: fingerprints.join(",") }
+        : {}),
+    };
     const session = await request(sessionsPath, {
       key: hash([scope, dispatch]),
       body: {
@@ -486,13 +537,17 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [safetyHelper],
+          files: [
+            safetyHelper,
+            ...(validationHelper ? [validationHelper] : []),
+          ],
         },
-        metadata: { ...scope, head, base, key, dispatch, delivery: "runner" },
+        metadata,
         input: JSON.stringify({
           repository,
           ...repair,
-          ciEvidence,
+          ciEvidence: ciEvidence ? ciDiagnostics : undefined,
+          ciBaseline,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
@@ -525,6 +580,7 @@ async function dispatchRepair({
       pending: null,
       sessions: [session.id, ...history.sessions],
     });
+    activeShared?.push({ ...session, metadata });
     log(`#${pr}: started ${session.id}.`);
   }
 
@@ -588,6 +644,13 @@ async function main(filename, env) {
         "base64",
       ),
     },
+    validationHelper: {
+      type: "inline",
+      path: "/workspace/pr-repair-runner.cjs",
+      data: readFileSync(path.join(__dirname, "pr-repair-runner.cjs")).toString(
+        "base64",
+      ),
+    },
     repository,
     agentId,
     templateId,
@@ -599,6 +662,7 @@ async function main(filename, env) {
         )
       : undefined,
     readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
+    readCiBaseline: ciBaselineReader(repository, runGh),
     instructions: readFileSync(
       path.join(__dirname, "pr-repair-instructions.md"),
       "utf8",

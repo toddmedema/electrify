@@ -13,6 +13,8 @@ const path = require("node:path");
 const { configuredStep, steps } = require("../check");
 const {
   browserEnvironment,
+  browserBatches,
+  verifyBrowserCases,
   browserSelection,
   grepPattern,
   parseRepairArguments,
@@ -219,6 +221,40 @@ test("browser evidence requires an actual first-attempt pass of the requested ca
       /did not pass on its first attempt/,
     );
   }
+});
+
+test("a browser batch keeps runner, file and project isolation and rejects any missing or retried case", () => {
+  const another = { ...wanted, title: "switches between connected regions" };
+  const otherProject = { ...wanted, project: "desktop-chromium" };
+  const otherRunner = { ...wanted, runner: "web-all" };
+  const otherFile = { ...wanted, file: "e2e/map-3d.spec.ts" };
+  assert.deepEqual(
+    browserBatches([wanted, otherProject, another, otherRunner, otherFile]),
+    [[wanted, another], [otherProject], [otherRunner], [otherFile]],
+  );
+  const combined = {
+    suites: [...report().suites, ...report({ title: another.title }).suites],
+  };
+  assert.doesNotThrow(() =>
+    verifyBrowserCases(combined, [wanted, another], true),
+  );
+  assert.throws(
+    () => verifyBrowserCases(report(), [wanted, another]),
+    /missing or ambiguous/,
+  );
+  const retried = {
+    suites: [
+      ...report().suites,
+      ...report({
+        title: another.title,
+        results: [{ retry: 1, status: "passed" }],
+      }).suites,
+    ],
+  };
+  assert.throws(
+    () => verifyBrowserCases(retried, [wanted, another], true),
+    /did not pass on its first attempt/,
+  );
 });
 
 function repairFixture(t) {
