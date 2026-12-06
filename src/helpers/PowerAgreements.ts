@@ -7,7 +7,6 @@ import type {
   PowerAgreementReceipt,
   PowerAgreementMonth,
   PowerAgreementSettlement,
-  PowerAgreementTermsVersion,
   ReprioritizePowerAgreementAction,
   TransmissionLineOperatingType,
   UtilityId,
@@ -15,6 +14,8 @@ import type {
 import {
   POWER_AGREEMENT_BLOCKS,
   UTILITY_AREAS,
+  UTILITY_CONTRACT_END_YEAR,
+  utilityEntitlementEndYear,
   utilityEntitlementsAt,
 } from "../data/UtilityExpansion";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
@@ -83,7 +84,9 @@ export function agreementDate(minute: number, lastDay = false): string {
 }
 export const agreementYearMinute = (year: number) =>
   (year - 2005) * 12 * MINUTES_PER_MONTH;
-const FINISH = agreementYearMinute(2025);
+export const AGREEMENT_SIGNING_END_MINUTE = agreementYearMinute(
+  UTILITY_CONTRACT_END_YEAR,
+);
 export const AGREEMENT_MINIMUM_FRACTION = 0.7;
 
 type AgreementDirection = "buy" | "sell";
@@ -102,26 +105,14 @@ const saleBlockIds = new Set<string>(
 
 type AgreementDispatchSource = {
   id: string;
-  termsVersion: PowerAgreementTermsVersion;
   pricePerMWh: number;
 };
-const AGREEMENT_DISPATCH_PRIORITY: Record<PowerAgreementTermsVersion, number> =
-  {
-    1: 2,
-    2: 0,
-    3: 1,
-  };
-/** Supplier obligations clear fully paid blocks before monthly minima, then by price and identity. */
+/** Supply clears by price, then by identity for an exact tie. */
 export function compareAgreementDispatchPriority(
   a: AgreementDispatchSource,
   b: AgreementDispatchSource,
 ): number {
-  return (
-    AGREEMENT_DISPATCH_PRIORITY[a.termsVersion] -
-      AGREEMENT_DISPATCH_PRIORITY[b.termsVersion] ||
-    a.pricePerMWh - b.pricePerMWh ||
-    a.id.localeCompare(b.id)
-  );
+  return a.pricePerMWh - b.pricePerMWh || a.id.localeCompare(b.id);
 }
 
 export function agreementDispatchComparator(
@@ -140,21 +131,14 @@ export function agreementDispatchComparator(
 export function agreementDurationDiscount(years: number): number {
   return 0.01 + ((Math.min(10, Math.max(1, years)) - 1) * 0.19) / 9;
 }
-export function agreementMonthlyEnergy(
-  deliverableW: number,
-  termsVersion: PowerAgreementTermsVersion = 3,
-) {
+export function agreementMonthlyEnergy(deliverableW: number, selling = false) {
   const maximumMWhPerMonth =
     (deliverableW * (MINUTES_PER_MONTH / 60) * GAME_TO_REAL_YEARS) / 1e6;
   return {
     maximumMWhPerMonth,
-    minimumMWhPerMonth:
-      maximumMWhPerMonth *
-      (termsVersion === 3
-        ? AGREEMENT_MINIMUM_FRACTION
-        : termsVersion === 2
-          ? 1
-          : 0),
+    minimumMWhPerMonth: selling
+      ? 0
+      : maximumMWhPerMonth * AGREEMENT_MINIMUM_FRACTION,
   };
 }
 /** Supplier capacity and ordinary market pricing are independent of this commercial cap. */
@@ -184,7 +168,7 @@ export function agreementRate(
 }
 // One-year renewals can start only before FINISH. Keep hostile save arrays bounded.
 const MAX_RECEIPTS = POWER_AGREEMENT_BLOCKS.reduce(
-  (sum, block) => sum + Math.max(0, 2025 - block.lossYear),
+  (sum, block) => sum + Math.max(0, UTILITY_CONTRACT_END_YEAR - block.lossYear),
   0,
 );
 const MAX_ACCOUNTS =
@@ -211,21 +195,14 @@ export function agreementPrice(
 export function powerAgreementQuote(
   game: GameType,
   blockId: string,
-  termsVersion: PowerAgreementTermsVersion = 3,
   selectedDurationYears?: number,
 ) {
-  return quotePowerAgreement(
-    game,
-    blockId,
-    termsVersion,
-    selectedDurationYears,
-  );
+  return quotePowerAgreement(game, blockId, selectedDurationYears);
 }
 /** Only receipt validation may provide historical signing conditions. */
 function quotePowerAgreement(
   game: GameType,
   blockId: string,
-  termsVersion: PowerAgreementTermsVersion,
   selectedDurationYears?: number,
   signingTemperatureC = getTimeFromTimeline(game.date.minute, game.timeline)
     ?.temperatureC ?? 15,
@@ -237,20 +214,13 @@ function quotePowerAgreement(
     return undefined;
   const direction = blockDirection(block);
   const selling = direction === "sell";
-  if (selling && termsVersion !== 3) return undefined;
-  const durationYears =
-    termsVersion === 3
-      ? selectedDurationYears === undefined
-        ? block.years
-        : selectedDurationYears
-      : block.years;
+  const durationYears = selectedDurationYears ?? block.years;
   if (
-    termsVersion === 3 &&
-    (!Number.isSafeInteger(durationYears) ||
-      durationYears < 1 ||
-      durationYears > 10 ||
-      !Number.isFinite(signingTemperatureC) ||
-      Math.abs(signingTemperatureC) > 100)
+    !Number.isSafeInteger(durationYears) ||
+    durationYears < 1 ||
+    durationYears > 10 ||
+    !Number.isFinite(signingTemperatureC) ||
+    Math.abs(signingTemperatureC) > 100
   )
     return undefined;
   if (
@@ -285,7 +255,7 @@ function quotePowerAgreement(
       ? boundary
       : (Math.floor(game.date.minute / MINUTES_PER_MONTH) + 1) *
         MINUTES_PER_MONTH;
-  if (startMinute >= FINISH) return undefined;
+  if (startMinute >= AGREEMENT_SIGNING_END_MINUTE) return undefined;
   const dates = {
     blockId,
     cycle: receipts.length,
@@ -301,16 +271,13 @@ function quotePowerAgreement(
   );
   const pricePerMWh =
     "pricePerMWh" in block ? block.pricePerMWh : signingMarketPricePerMWh;
-  const receipt: PowerAgreementReceipt =
-    termsVersion === 3
-      ? {
-          termsVersion,
-          ...dates,
-          durationYears,
-          signingMarketPricePerMWh,
-          signingTemperatureC,
-        }
-      : { termsVersion, ...dates };
+  const receipt: PowerAgreementReceipt = {
+    termsVersion: 3,
+    ...dates,
+    durationYears,
+    signingMarketPricePerMWh,
+    signingTemperatureC,
+  };
   // A review binds commercial terms; the acceptance timestamp is recorded on confirmation.
   const { acceptedMinute: _acceptedMinute, ...terms } = receipt;
   return {
@@ -320,20 +287,12 @@ function quotePowerAgreement(
     receipt,
     deliverableW: block.nominalW * 0.95,
     durationYears,
-    durationDiscount:
-      termsVersion === 3 && !selling
-        ? agreementDurationDiscount(durationYears)
-        : 0,
-    ...agreementMonthlyEnergy(
-      block.nominalW * 0.95,
-      selling ? 1 : termsVersion,
-    ),
+    durationDiscount: selling ? 0 : agreementDurationDiscount(durationYears),
+    ...agreementMonthlyEnergy(block.nominalW * 0.95, selling),
     priceToday: selling
       ? signingMarketPricePerMWh
-      : termsVersion === 3
-        ? signingMarketPricePerMWh *
-          (1 - agreementDurationDiscount(durationYears))
-        : agreementPrice(game, pricePerMWh),
+      : signingMarketPricePerMWh *
+        (1 - agreementDurationDiscount(durationYears)),
     quoteKey: JSON.stringify({
       ...terms,
       nominalW: block.nominalW,
@@ -350,7 +309,7 @@ export function validPowerAgreementAction(
   const action = value as Partial<AcceptPowerAgreementAction>;
   const quote =
     typeof action.blockId === "string"
-      ? powerAgreementQuote(game, action.blockId, 3, action.durationYears)
+      ? powerAgreementQuote(game, action.blockId, action.durationYears)
       : undefined;
   return (
     !!quote &&
@@ -364,12 +323,7 @@ export function validPowerAgreementAction(
 export function acceptAgreement(game: GameType, value: unknown): boolean {
   if (!validPowerAgreementAction(game, value) || !game.transmission)
     return false;
-  const quote = powerAgreementQuote(
-    game,
-    value.blockId,
-    3,
-    value.durationYears,
-  )!;
+  const quote = powerAgreementQuote(game, value.blockId, value.durationYears)!;
   (game.transmission.acceptedAgreements ??= []).push(quote.receipt);
   return true;
 }
@@ -382,13 +336,10 @@ function prepareAgreementTerms(
     ...source,
     inherited: true,
     direction: "buy" as const,
-    termsVersion: game.transmission?.inheritedAgreementTerms ?? 3,
-    durationYears:
-      (source.reducedNominalW === 0 ? source.reductionYear! : 2025) - 2005,
+    termsVersion: 3 as const,
+    durationYears: utilityEntitlementEndYear(source) - 2005,
     startMinute: 0,
-    endMinute: agreementYearMinute(
-      source.reducedNominalW === 0 ? source.reductionYear! : 2025,
-    ),
+    endMinute: agreementYearMinute(utilityEntitlementEndYear(source)),
   }));
   // Retain expired inherited records for honest compact history in the connection disclosure.
   const records = UTILITY_AREAS[utilityId].entitlements
@@ -400,14 +351,10 @@ function prepareAgreementTerms(
           nominalW: 0,
           inherited: true,
           direction: "buy" as const,
-          termsVersion: game.transmission?.inheritedAgreementTerms ?? 3,
-          durationYears:
-            (source.reducedNominalW === 0 ? source.reductionYear! : 2025) -
-            2005,
+          termsVersion: 3 as const,
+          durationYears: utilityEntitlementEndYear(source) - 2005,
           startMinute: 0,
-          endMinute: agreementYearMinute(
-            source.reducedNominalW === 0 ? source.reductionYear! : 2025,
-          ),
+          endMinute: agreementYearMinute(utilityEntitlementEndYear(source)),
         },
     );
   const replacements = (game.transmission?.acceptedAgreements ?? []).flatMap(
@@ -425,20 +372,17 @@ function prepareAgreementTerms(
               nominalW: block.nominalW,
               deliverability: 0.95,
               pricePerMWh: "pricePerMWh" in block ? block.pricePerMWh : 0,
-              signingPrice:
-                receipt.termsVersion === 3
-                  ? {
-                      price: receipt.signingMarketPricePerMWh,
-                      minute: receipt.acceptedMinute,
-                    }
-                  : undefined,
+              signingPrice: {
+                price: receipt.signingMarketPricePerMWh,
+                minute: receipt.acceptedMinute,
+              },
               marketId: "marketId" in block ? block.marketId : "vt-valley-pool",
               emissionsKgPerMWh: undefined as number | undefined,
               reductionYear: undefined as number | undefined,
               reducedNominalW: undefined as number | undefined,
               inherited: false,
               termsVersion: receipt.termsVersion,
-              durationYears: receipt.durationYears ?? block.years,
+              durationYears: receipt.durationYears,
               startMinute: receipt.startMinute,
               // Acquisition internalizes the contract. An unfinished monthly minimum is
               // no longer an external bill, while previously settled payments stay recorded.
@@ -485,7 +429,6 @@ const preparedAgreements = new WeakMap<
     acquisitionCount: number;
     receipts: AcceptedAgreements;
     receiptCount: number;
-    inheritedVersion: PowerAgreementTermsVersion;
     year: number;
     terms: PreparedCompanyAgreements;
   }
@@ -515,14 +458,12 @@ function companyAgreementTerms(game: GameType, minute: number) {
   const receipts = game.transmission?.acceptedAgreements;
   if (!acquisitions || isDraft(acquisitions) || isDraft(receipts))
     return prepareCompanyAgreements(game, year);
-  const inheritedVersion = game.transmission?.inheritedAgreementTerms ?? 3;
   const cached = preparedAgreements.get(acquisitions);
   if (
     cached &&
     cached.acquisitionCount === acquisitions.length &&
     cached.receipts === receipts &&
     cached.receiptCount === (receipts?.length ?? 0) &&
-    cached.inheritedVersion === inheritedVersion &&
     cached.year === year
   )
     return cached.terms;
@@ -531,7 +472,6 @@ function companyAgreementTerms(game: GameType, minute: number) {
     acquisitionCount: acquisitions.length,
     receipts,
     receiptCount: receipts?.length ?? 0,
-    inheritedVersion,
     year,
     terms,
   });
@@ -627,24 +567,22 @@ export function connectionAgreements(
       ...source,
       pricePerMWh,
       active: minute >= source.startMinute && minute < source.endMinute,
-      durationDiscount:
-        source.termsVersion === 3 && !selling
-          ? agreementDurationDiscount(source.durationYears)
-          : 0,
+      durationDiscount: selling
+        ? 0
+        : agreementDurationDiscount(source.durationYears),
       ...agreementMonthlyEnergy(
         source.nominalW * source.deliverability,
-        selling ? 1 : source.termsVersion,
+        selling,
       ),
-      priceToday:
-        source.termsVersion === 3 && !selling
-          ? agreementRate(
-              game,
-              pricePerMWh,
-              source.durationYears,
-              agreementCorridorId(source.id, utilityId),
-              minute,
-            )
-          : agreementPrice(game, pricePerMWh, minute),
+      priceToday: selling
+        ? agreementPrice(game, pricePerMWh, minute)
+        : agreementRate(
+            game,
+            pricePerMWh,
+            source.durationYears,
+            agreementCorridorId(source.id, utilityId),
+            minute,
+          ),
     };
   });
 }
@@ -703,7 +641,7 @@ export function validPowerAgreements(game: GameType): boolean {
   for (const [index, receipt] of (receipts ?? []).entries()) {
     if (
       !receipt ||
-      ![1, 2, 3].includes(receipt.termsVersion) ||
+      receipt.termsVersion !== 3 ||
       typeof receipt !== "object" ||
       ![
         receipt.cycle,
@@ -728,7 +666,6 @@ export function validPowerAgreements(game: GameType): boolean {
     const quote = quotePowerAgreement(
       atAcceptance,
       receipt.blockId,
-      receipt.termsVersion,
       receipt.durationYears,
       receipt.signingTemperatureC,
       true,
@@ -743,15 +680,11 @@ export function validPowerAgreements(game: GameType): boolean {
           acceptedMinute: receipt.acceptedMinute,
           startMinute: receipt.startMinute,
           endMinute: receipt.endMinute,
-          ...(receipt.termsVersion === 3
-            ? {
-                durationYears: receipt.durationYears,
-                signingMarketPricePerMWh: receipt.signingMarketPricePerMWh,
-                signingTemperatureC: receipt.signingTemperatureC,
-              }
-            : {}),
+          durationYears: receipt.durationYears,
+          signingMarketPricePerMWh: receipt.signingMarketPricePerMWh,
+          signingTemperatureC: receipt.signingTemperatureC,
         }) ||
-      Object.keys(receipt).length !== (receipt.termsVersion === 3 ? 9 : 6)
+      Object.keys(receipt).length !== 9
     )
       return false;
   }
@@ -776,16 +709,12 @@ export function validPowerAgreements(game: GameType): boolean {
       return false;
   }
   if (!validAgreementAccounts(game)) return false;
-  if (!game.utilityExpansion)
-    return (
-      game.transmission?.inheritedAgreementTerms === undefined &&
-      !game.transmission?.lines.some((line) =>
-        inheritedUtilityForCorridor(line.corridorId),
-      )
-    );
-  if (![1, 2, 3].includes(game.transmission?.inheritedAgreementTerms ?? 0))
-    return false;
-  return true;
+  return (
+    !!game.utilityExpansion ||
+    !game.transmission?.lines.some((line) =>
+      inheritedUtilityForCorridor(line.corridorId),
+    )
+  );
 }
 
 /** A settled interval overlaps a half-open delivery term; calendar energy uses the engine scale. */
@@ -855,29 +784,26 @@ export function recordAgreementSettlements(
           availableMWh: 0,
           usefulMWh: 0,
           payment: 0,
-          ...(source.termsVersion === 3
-            ? { availableValue: 0, usefulValue: 0 }
-            : {}),
+          availableValue: 0,
+          usefulValue: 0,
         };
         account.months.push(row);
       }
       row.availableMWh += settlement.availableMWh * fraction;
       row.usefulMWh += settlement.usefulMWh * fraction;
-      if (source.termsVersion === 3) {
-        row.availableValue! += settlement.availableValue! * fraction;
-        row.usefulValue! += settlement.usefulValue! * fraction;
-        const topUp =
-          source.direction === "buy" &&
-          boundary ===
-            Math.min((month + 1) * MINUTES_PER_MONTH, source.billingEndMinute)
-            ? agreementMonthTopUp(row)
-            : 0;
-        row.payment = row.usefulValue! + topUp;
-        settlement.payment += topUp;
-        topUps += topUp;
-        if (closingExpenses && topUp > 0)
-          closingExpenses[month] = (closingExpenses[month] ?? 0) + topUp;
-      } else row.payment += settlement.payment * fraction;
+      row.availableValue! += settlement.availableValue! * fraction;
+      row.usefulValue! += settlement.usefulValue! * fraction;
+      const topUp =
+        source.direction === "buy" &&
+        boundary ===
+          Math.min((month + 1) * MINUTES_PER_MONTH, source.billingEndMinute)
+          ? agreementMonthTopUp(row)
+          : 0;
+      row.payment = row.usefulValue! + topUp;
+      settlement.payment += topUp;
+      topUps += topUp;
+      if (closingExpenses && topUp > 0)
+        closingExpenses[month] = (closingExpenses[month] ?? 0) + topUp;
       cursor = boundary;
     }
     account.accountedThroughMinute = through;
@@ -946,7 +872,7 @@ function validAgreementAccounts(game: GameType): boolean {
       if (
         !row ||
         typeof row !== "object" ||
-        Object.keys(row).length !== (source.termsVersion === 3 ? 6 : 4) ||
+        Object.keys(row).length !== 6 ||
         row.month !== firstMonth + index ||
         ![row.availableMWh, row.usefulMWh, row.payment].every(
           (value) => Number.isFinite(value) && value >= 0,
@@ -969,78 +895,62 @@ function validAgreementAccounts(game: GameType): boolean {
           60) *
           GAME_TO_REAL_YEARS) /
         1e6;
-      if (source.termsVersion === 3) {
-        const values = [row.availableValue, row.usefulValue];
-        if (
-          !values.every(
-            (value) =>
-              typeof value === "number" && Number.isFinite(value) && value >= 0,
-          ) ||
-          row.usefulValue! > row.availableValue! + 1e-5 ||
-          (source.direction === "sell" &&
-            (row.availableMWh !== row.usefulMWh ||
-              row.availableValue !== row.usefulValue))
-        )
-          return false;
-        const closed =
-          end >= Math.min(minute + MINUTES_PER_MONTH, source.billingEndMinute);
-        const payment =
-          row.usefulValue! +
-          (closed && source.direction === "buy" ? agreementMonthTopUp(row) : 0);
-        const tolerance = Math.max(1e-5, payment * 1e-10);
-        if (
-          row.availableMWh > maximumMWh + 1e-6 ||
-          Math.abs(row.payment - payment) > tolerance
-        )
-          return false;
-        if (hasEconomy()) {
-          // The bounded aggregate is not an invented replay of unrecorded hourly spot prices.
-          const endPrice = agreementPrice(
-            game,
-            monthlySource.pricePerMWh,
-            minute + MINUTES_PER_MONTH,
-          );
-          const startPrice = agreementPrice(
-            game,
-            monthlySource.pricePerMWh,
-            minute,
-          );
-          const ceiling =
-            Math.max(startPrice, endPrice) *
-            (1 - monthlySource.durationDiscount);
-          const floor =
-            source.direction === "sell"
-              ? Math.min(startPrice, endPrice)
-              : Math.min(5, startPrice) * (1 - monthlySource.durationDiscount);
-          for (const [energy, value] of [
-            [row.availableMWh, row.availableValue!],
-            [row.usefulMWh, row.usefulValue!],
-            [
-              row.availableMWh - row.usefulMWh,
-              row.availableValue! - row.usefulValue!,
-            ],
-          ]) {
-            if (
-              value > energy * ceiling + tolerance ||
-              value < energy * floor - tolerance
-            )
-              return false;
-          }
-        }
-        continue;
-      }
-      const purchasedMWh =
-        source.termsVersion === 2 ? row.availableMWh : row.usefulMWh;
-      const payment = purchasedMWh * monthlySource.priceToday;
+      const values = [row.availableValue, row.usefulValue];
       if (
-        row.availableMWh > maximumMWh + 1e-6 ||
-        (purchasedMWh === 0 ? row.payment !== 0 : row.payment <= 0) ||
-        // Import runs before economic data loads. Keep structural/energy checks then;
-        // the exact inflation-adjusted price requires the same CSV as live settlement.
-        (hasEconomy() &&
-          Math.abs(row.payment - payment) > Math.max(1e-5, payment * 1e-10))
+        !values.every(
+          (value) =>
+            typeof value === "number" && Number.isFinite(value) && value >= 0,
+        ) ||
+        row.usefulValue! > row.availableValue! + 1e-5 ||
+        (source.direction === "sell" &&
+          (row.availableMWh !== row.usefulMWh ||
+            row.availableValue !== row.usefulValue))
       )
         return false;
+      const closed =
+        end >= Math.min(minute + MINUTES_PER_MONTH, source.billingEndMinute);
+      const payment =
+        row.usefulValue! +
+        (closed && source.direction === "buy" ? agreementMonthTopUp(row) : 0);
+      const tolerance = Math.max(1e-5, payment * 1e-10);
+      if (
+        row.availableMWh > maximumMWh + 1e-6 ||
+        Math.abs(row.payment - payment) > tolerance
+      )
+        return false;
+      if (hasEconomy()) {
+        // The bounded aggregate is not an invented replay of unrecorded hourly spot prices.
+        const endPrice = agreementPrice(
+          game,
+          monthlySource.pricePerMWh,
+          minute + MINUTES_PER_MONTH,
+        );
+        const startPrice = agreementPrice(
+          game,
+          monthlySource.pricePerMWh,
+          minute,
+        );
+        const ceiling =
+          Math.max(startPrice, endPrice) * (1 - monthlySource.durationDiscount);
+        const floor =
+          source.direction === "sell"
+            ? Math.min(startPrice, endPrice)
+            : Math.min(5, startPrice) * (1 - monthlySource.durationDiscount);
+        for (const [energy, value] of [
+          [row.availableMWh, row.availableValue!],
+          [row.usefulMWh, row.usefulValue!],
+          [
+            row.availableMWh - row.usefulMWh,
+            row.availableValue! - row.usefulValue!,
+          ],
+        ]) {
+          if (
+            value > energy * ceiling + tolerance ||
+            value < energy * floor - tolerance
+          )
+            return false;
+        }
+      }
     }
   }
   return true;

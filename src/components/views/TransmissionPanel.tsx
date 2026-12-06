@@ -92,7 +92,6 @@ import {
 } from "../../helpers/IntertieOutlook";
 import { purchaseTerms } from "../../helpers/Financials";
 import {
-  AcquireUtilityAction,
   GameType,
   BuyingRuleType,
   SellingRuleType,
@@ -125,16 +124,7 @@ import { constructionStatus } from "../base/ConstructionProgress";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConfirmDialog from "../base/ConfirmDialog";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
-import AcquisitionReviewDialog from "../base/AcquisitionReviewDialog";
-import {
-  isUtilityExpansionGame,
-  ownedUtilityConnection,
-} from "../../helpers/ExpansionContext";
-import {
-  acquisitionTargetForCorridor,
-  acquisitionQuote,
-  utilityOffer,
-} from "../../helpers/Expansion";
+import { ownedUtilityConnection } from "../../helpers/ExpansionContext";
 
 type IntertieSortKey = "yearsToBuild" | "buildCost" | "emissions";
 const intertieTierLabel = (tier: number) =>
@@ -290,7 +280,6 @@ function IntertieBuildItem(props: {
   exportCapacityW: number;
   constructionKgco2eTotal: number;
   year: number;
-  onCompanyReview?: () => void;
 }): React.JSX.Element {
   const { currency, formatPurchasePrice } = useMoney();
   const { cash, corridor, outlook, units } = props;
@@ -381,17 +370,6 @@ function IntertieBuildItem(props: {
             />
           )}
         </>
-      }
-      footerActions={
-        props.onCompanyReview && (
-          <Button
-            size="small"
-            onClick={props.onCompanyReview}
-            aria-label={`Acquisition terms for ${name}`}
-          >
-            Acquisition terms
-          </Button>
-        )
       }
       details={
         <>
@@ -601,7 +579,6 @@ export interface TransmissionPanelProps {
   onUpgrade: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
-  onAcquire?: (payload: AcquireUtilityAction) => boolean | Promise<boolean>;
 }
 
 function hasTradingConnection(game: GameType): boolean {
@@ -687,28 +664,16 @@ export default function TransmissionPanel({
   onUpgrade,
   onBuyingRule,
   onSellingRule,
-  onAcquire,
   onCancel,
   onPause,
   onBeforeDragStart,
   onDragEnd,
   projectsOnly = false,
 }: TransmissionPanelProps) {
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  const { formatMoneyConcise } = useMoney();
   const units = useUnits();
-  const intertiesHeadingRef = React.useRef<HTMLHeadingElement>(null);
-  const focusIntertiesAfterAcquisition = React.useRef(false);
   const projectsRef = React.useRef<HTMLUListElement>(null);
   const revealResizedRow = useBuildRowReveal(projectsRef);
-  const [acquisitionTargetId, setAcquisitionTargetId] = React.useState<
-    string | null
-  >(null);
-  React.useEffect(() => {
-    if (acquisitionTargetId !== null || !focusIntertiesAfterAcquisition.current)
-      return;
-    focusIntertiesAfterAcquisition.current = false;
-    intertiesHeadingRef.current?.focus();
-  }, [acquisitionTargetId]);
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
   const [tier, setTier] = useToolState(
@@ -849,31 +814,10 @@ export default function TransmissionPanel({
 
   return (
     <div className={projectsOnly ? "transmissionPanel" : "transmissionFleet"}>
-      {acquisitionTargetId && (
-        <AcquisitionReviewDialog
-          game={game}
-          targetId={acquisitionTargetId}
-          onClose={() => setAcquisitionTargetId(null)}
-          onAcquire={
-            onAcquire
-              ? async (payload) => {
-                  const accepted = await onAcquire(payload);
-                  if (accepted) {
-                    focusIntertiesAfterAcquisition.current = true;
-                    setSelectedLine(null);
-                  }
-                  return !!accepted;
-                }
-              : undefined
-          }
-        />
-      )}
       {!projectsOnly && (
         <section aria-labelledby="your-interties-title">
           <Typography
             id="your-interties-title"
-            ref={intertiesHeadingRef}
-            tabIndex={-1}
             className="facilitySectionLabel"
             variant="subtitle2"
           >
@@ -943,16 +887,6 @@ export default function TransmissionPanel({
                       game,
                       line.corridorId,
                     );
-                    const acquisitionTarget = isUtilityExpansionGame(game)
-                      ? acquisitionTargetForCorridor(line.corridorId)
-                      : undefined;
-                    const availableAcquisition =
-                      acquisitionTarget && line.yearsToBuildLeft <= 0
-                        ? acquisitionQuote(game, acquisitionTarget.id)
-                        : undefined;
-                    const acquisitionLabel = availableAcquisition
-                      ? `Acquire (${formatPurchasePrice(availableAcquisition.equityPrice)})`
-                      : undefined;
                     const peer = game.multiplayer?.peers?.find(
                       (p) => p.corridor.id === line.corridorId,
                     );
@@ -1173,16 +1107,6 @@ export default function TransmissionPanel({
                                         className="powerAgreementSummary"
                                       >
                                         {agreementText}
-                                      </Typography>
-                                    )}
-                                    {availableAcquisition && (
-                                      <Typography
-                                        component="span"
-                                        variant="caption"
-                                        color="primary"
-                                        className="utilityAcquisitionHint"
-                                      >
-                                        Acquisition available
                                       </Typography>
                                     )}
                                   </FacilityRowText>
@@ -1410,21 +1334,6 @@ export default function TransmissionPanel({
                                       units={units}
                                       onUpgrade={onUpgrade}
                                     />
-                                    {availableAcquisition && onAcquire && (
-                                      <div className="transmissionDecisionActions">
-                                        <Button
-                                          variant="contained"
-                                          aria-label={`${acquisitionLabel} · ${availableAcquisition.name}`}
-                                          onClick={() =>
-                                            setAcquisitionTargetId(
-                                              availableAcquisition.targetId,
-                                            )
-                                          }
-                                        >
-                                          {acquisitionLabel}
-                                        </Button>
-                                      </div>
-                                    )}
                                   </>
                                 )}
                                 {((building && onCancel) ||
@@ -1540,10 +1449,6 @@ export default function TransmissionPanel({
             className="cardList transmissionProjects"
           >
             {projects.map(({ quote: corridor }) => {
-              const company = acquisitionTargetForCorridor(corridor.id);
-              const offer = company
-                ? utilityOffer(game, company.id)
-                : undefined;
               const affordableTier =
                 now &&
                 purchaseTerms(corridor.buildCost, true, game.interestRate)
@@ -1573,11 +1478,6 @@ export default function TransmissionPanel({
                   interestRate={game.interestRate}
                   outlook={outlookFor(corridor.id, corridor.capacityW)}
                   units={units}
-                  onCompanyReview={
-                    offer
-                      ? () => setAcquisitionTargetId(offer.targetId)
-                      : undefined
-                  }
                   onReview={() => setReviewId(corridor.id)}
                   onUseMaxSize={
                     affordableTier === undefined

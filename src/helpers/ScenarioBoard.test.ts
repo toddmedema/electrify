@@ -3,22 +3,17 @@ import { waterPorts } from "../components/base/TerritoryHexGeometry";
 import { regionalHexes } from "../data/RegionalGeography";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { tileConnectionDuration } from "./TerritoryConnections";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+import { MINUTES_PER_MONTH } from "./DateTime";
 import { ordinaryTileConnectionPrice } from "./Territories";
 import { runMonths } from "../testing/SimulationTestHelpers";
-import {
-  VALLEY_BOARD,
-  isValleyBoardTile,
-  territoryTileAt,
-} from "../data/TerritoryTiles";
+import { VALLEY_BOARD } from "../data/TerritoryTiles";
 import { municipalPlantAt } from "../data/MunicipalUtilities";
 import { getScenario } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
-import { retiredValleyOpeningProgress } from "../testing/SaveTestHelpers";
 import { getMonthlyPayment, maxLoanAmount } from "./Financials";
 import { currentTick } from "./GameSelectors";
 import { territoryMapBoard, territoryTileViews } from "./TerritoryMapState";
-import { purchaseTile, tilePrice, tilePurchaseQuote } from "./Territories";
+import { purchaseTile, tilePurchaseQuote } from "./Territories";
 import {
   getTerritoryTile,
   isAdjacentToOwnedTerritoryTile,
@@ -31,13 +26,7 @@ import { acquisitionQuote, utilityAcquisitions } from "./Expansion";
 import { gameObjectiveResults } from "./ObjectiveRules";
 import { acquireTile, acquireUtility } from "../reducers/GameActions";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import {
-  advanceTerritoryWeather,
-  FIRE_SPREAD_MINUTES,
-  retainedWildfireTerrain,
-  type RetainedWildfireTerrain,
-} from "./TerritoryWildfire";
-import type { GameType, TerritoryTileId } from "../Types";
+import type { TerritoryTileId } from "../Types";
 
 function ready() {
   const game = createGame({ scenarioId: 116, seed: 7 });
@@ -147,78 +136,6 @@ it("joins the inherited lakes, tributaries, and north outlet across shared water
   }
 });
 
-function buyBeforeShoreline(game: GameType, tileId: TerritoryTileId) {
-  const water = getTerritoryTile(tileId)!;
-  const oldTerrain = territoryTileAt(water.q, water.r)!.terrain;
-  const mappedTerrain = water.terrain;
-  // Publish a receipt using the terrain that occupied this cell before the shore was mapped.
-  water.terrain = oldTerrain;
-  try {
-    const quote = tilePurchaseQuote(game, tileId)!;
-    expect(quote).toBeDefined();
-    expect(purchaseTile(game, { tileId, quoteKey: quote.quoteKey })).toBe(true);
-  } finally {
-    water.terrain = mappedTerrain;
-  }
-  return oldTerrain;
-}
-
-it("resumes a paid shoreline plot with its published terrain and blocks new lake purchases", () => {
-  const game = ready();
-  const tileId = "frontier:-5:-2";
-  expect(getTerritoryTile(tileId)!.terrain).toBe("lake");
-  expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
-  const oldTerrain = buyBeforeShoreline(game, tileId);
-
-  game.territoryWeather = {
-    dryness: 0.8,
-    fires: [{ startsMinute: 0, tiles: [{ tileId, ignitesMinute: 0 }] }],
-  };
-  const restored = parseSave(serializeSave(game))?.game;
-  expect(restored?.territoryNetwork?.tilePurchases).toEqual(
-    game.territoryNetwork?.tilePurchases,
-  );
-  expect(
-    territoryTileViews(restored!).find(({ tile }) => tile.id === tileId),
-  ).toMatchObject({
-    owned: true,
-    tile: { terrain: oldTerrain },
-    disaster: { ground: "burning" },
-  });
-});
-
-it("lets a new fire spread onto a paid shoreline plot after restoring a save", () => {
-  const game = ready();
-  const tileId = "frontier:-5:-2";
-  buyBeforeShoreline(game, tileId);
-  const restored = parseSave(serializeSave(game))?.game;
-  expect(restored).toBeDefined();
-
-  const minute = 163 * MINUTES_PER_MONTH;
-  const burnedTiles = (
-    grid: GameType,
-    sharedTerrain?: RetainedWildfireTerrain,
-  ) =>
-    advanceTerritoryWeather(
-      {
-        ...grid,
-        date: getDateFromMinute(minute, grid.startingYear),
-        territoryWeather: { dryness: 0.8, fires: [] },
-      },
-      sharedTerrain,
-    )!.fires.flatMap(({ tiles }) => tiles);
-  const peer = ready();
-  expect(burnedTiles(peer).map((tile) => tile.tileId)).not.toContain(tileId);
-  const burned = burnedTiles(restored!);
-  expect(burned).toContainEqual({
-    tileId,
-    ignitesMinute: minute + FIRE_SPREAD_MINUTES,
-  });
-  expect(burnedTiles(peer, retainedWildfireTerrain([peer, restored!]))).toEqual(
-    burned,
-  );
-});
-
 it("requires an authored scenario even when it projects the same inland tiles", () => {
   const game = ready();
   const opening = territoryMapBoard(game);
@@ -233,41 +150,6 @@ it("requires an authored scenario even when it projects the same inland tiles", 
     );
     expect(board.authoredInland).toBeUndefined();
   }
-});
-
-it("uses the full shader when a retained inland footprint replaces an authored tile", () => {
-  const game = ready();
-  const retained = {
-    id: "champlain:legacy-100",
-    territoryId: "champlain",
-    q: 6,
-    r: -4,
-    terrain: "plains",
-    siteKind: "industrial",
-    maxPeakW: 1e8,
-  } as const;
-  game.territoryNetwork!.legacyTiles = [retained];
-  const { views, authoredInland } = territoryMapBoard(game);
-  expect(views).toHaveLength(VALLEY_BOARD.length);
-  expect(views.some(({ tile }) => tile === retained)).toBe(true);
-  expect(views.some(({ tile }) => tile.terrain === "ocean")).toBe(false);
-  expect(authoredInland).toBeUndefined();
-});
-
-it("keeps older off-board property visible and caps new connections at the scenario boundary", () => {
-  const game = ready();
-  const retained = "frontier:-10:0";
-  expect(isValleyBoardTile(retained)).toBe(false);
-  game.territoryNetwork!.tilePurchases = [
-    { tileId: retained, minute: 0, price: tilePrice(game, 0, retained) },
-  ];
-  expect(
-    scenarioMapTiles(game).find(({ tile }) => tile.id === retained),
-  ).toMatchObject({
-    visibilityDistance: 0,
-  });
-  expect(tilePurchaseQuote(game, "frontier:-11:0")).toBeUndefined();
-  expect(tilePurchaseQuote(game, "frontier:-9:0")).toBeDefined();
 });
 
 it("prices ordinary building tiles by terrain and the nearest owned city", () => {
@@ -349,20 +231,6 @@ it.each([true, false])(
   },
 );
 
-it("keeps a schema 19 receipt at its original parcel price", () => {
-  const game = ready();
-  const tileId = "green-uplands:site-2";
-  const price = tilePrice(game, 0, tileId);
-  expect(tilePurchaseQuote(game, tileId)!.price).toBeGreaterThan(price);
-  const receipt = { tileId, minute: 0, price } as const;
-  game.territoryNetwork!.tilePurchases = [receipt];
-  currentTick(game)!.cash -= price;
-  const save = parseSave({ ...serializeSave(game), schemaVersion: 19 });
-  expect(save?.game.territoryNetwork?.tilePurchases).toEqual([receipt]);
-  expect(currentTick(save!.game)!.cash).toBe(currentTick(game)!.cash);
-  expect(parseSave(serializeSave(save!.game))?.game).toEqual(save!.game);
-});
-
 it("serves each city with a utility and sells both sites from the plant border", () => {
   const game = ready();
   const views = territoryTileViews(game);
@@ -396,9 +264,6 @@ it("serves each city with a utility and sells both sites from the plant border",
   expect(isAdjacentToOwnedTerritoryTile(game, plant)).toBe(true);
   expect(tilePurchaseQuote(game, plant.id)).toBeUndefined();
   expect(tilePurchaseQuote(game, city.id)).toBeUndefined();
-  const legacy = cloneDeep(game);
-  for (const receipt of legacy.territoryNetwork!.tilePurchases!)
-    delete receipt.connectionMinute;
   runMonths(game, tileConnectionDuration(game.difficulty) / MINUTES_PER_MONTH);
   const quote = acquisitionQuote(game, "parcel-1")!;
   if (quote.kind !== "municipal")
@@ -503,22 +368,7 @@ it("serves each city with a utility and sells both sites from the plant border",
     parseSave(JSON.parse(JSON.stringify(serializeSave(purchased)))),
   ).not.toBeNull();
 
-  const legacyQuote = acquisitionQuote(legacy, "parcel-1")!;
-  const legacyPurchased = reducer(
-    legacy,
-    acquireUtility({ ...payload, quoteKey: legacyQuote.quoteKey }),
-  );
-  const saved = JSON.parse(JSON.stringify(serializeSave(legacyPurchased)));
-  saved.schemaVersion = 19;
-  saved.game.objectiveProgress = retiredValleyOpeningProgress(legacyPurchased);
-  const restored = parseSave(saved)!.game;
-  expect(restored.objectiveProgress!.entries.map(({ id }) => id)).toEqual([
-    "acquire-neighbor",
-  ]);
-  expect(gameObjectiveResults(restored)).toEqual(
-    gameObjectiveResults(legacyPurchased),
-  );
-  expect(restored.territoryNetwork).toEqual(legacyPurchased.territoryNetwork);
+  const restored = parseSave(serializeSave(purchased))!.game;
   let expanded = restored;
   for (const targetId of ["parcel-11", "ridge-electric"] as const) {
     const offer = acquisitionQuote(expanded, targetId)!;
@@ -537,7 +387,7 @@ it("serves each city with a utility and sells both sites from the plant border",
 it("rejects nonexistent municipal building sites at the purchase and restore boundaries", () => {
   const game = ready();
   const tileId = "parcel-1:site-0";
-  expect(getTerritoryTile(tileId, game)).toBeUndefined();
+  expect(getTerritoryTile(tileId)).toBeUndefined();
   expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
   expect(purchaseTile(game, { tileId, quoteKey: "nonexistent-site" })).toBe(
     false,

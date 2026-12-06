@@ -54,20 +54,20 @@ it("offers free physical sites with terrain and power labels, excluding cities a
     expect(offered).not.toHaveTextContent(tile.id);
   }
   fireEvent.click(
-    screen.getByRole("option", {
-      name: territoryBuildTileName(free[0].id, game),
-    }),
+    options.find((option) => option.dataset.value === free[0].id)!,
   );
   expect(onTileChange).toHaveBeenCalledWith(free[0].id);
 });
 
 it("clears the selected physical tile when the build territory changes", () => {
   const game = createGame({ scenarioId: 116, seed: 12 });
-  game.territoryNetwork!.landPurchases.push({
-    territoryId: "green-uplands",
-    minute: 0,
-    price: 18e6,
-  });
+  game.territoryNetwork!.tilePurchases.push(
+    ...Array.from({ length: 7 }, (_, i) => ({
+      tileId: `green-uplands:site-${i}` as const,
+      minute: 0,
+      price: 3e6,
+    })),
+  );
   const tile = getTerritoryTiles(game).find(
     (candidate) =>
       candidate.territoryId === "champlain" &&

@@ -1157,8 +1157,8 @@ it("pins up to three current-grid choices into a comparison tray", () => {
 it("lets the current tile compare its eligible technology even when three hidden choices are remembered", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.landPurchases.push({
-    territoryId: "parcel-7",
+  game.territoryNetwork!.tilePurchases.push({
+    tileId: "parcel-7:site-0",
     minute: 0,
     price: 18e6,
   });
@@ -2054,11 +2054,13 @@ it("updates the generator order when live cash crosses a purchase threshold", ()
 it("keeps unsupported Hydro and Offshore Wind minimal on general land", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.landPurchases.push({
-    territoryId: "green-uplands",
-    minute: 0,
-    price: 18e6,
-  });
+  game.territoryNetwork!.tilePurchases.push(
+    ...Array.from({ length: 7 }, (_, i) => ({
+      tileId: `green-uplands:site-${i}` as const,
+      minute: 0,
+      price: 3e6,
+    })),
+  );
   render(
     <BuildGenerators
       game={game}

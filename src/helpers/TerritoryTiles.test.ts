@@ -1,12 +1,9 @@
-import { tileConnectionDuration } from "./TerritoryConnections";
-import { MINUTES_PER_MONTH } from "./DateTime";
 import { runMonths } from "../testing/SimulationTestHelpers";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS } from "../Constants";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { TERRITORY_TILES } from "../data/TerritoryTiles";
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
-import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 import { parseSave, serializeSave } from "../SaveGame";
 import { createGame } from "../testing/Simulator";
 import reducer, {
@@ -19,26 +16,17 @@ import {
   landPurchaseQuote,
   purchaseLand,
   territoryBuildAvailability,
-  tilePurchaseQuote,
-  tilePurchaseQuotes,
-  purchaseTile,
 } from "./Territories";
 import {
   assignTerritoryTiles,
   availableTerritoryTiles,
   facilityOnTile,
   getFacilityTile,
-  getTerritoryTiles,
   getTerritoryTile,
-  ownsTerritoryTile,
-  tileFitsFacility,
-  territoryHexDistance,
 } from "./TerritoryTiles";
 import * as tileCatalogue from "./TerritoryTiles";
-import { territoryTileViews } from "./TerritoryMapState";
 import { acquisitionQuote, transferUtility } from "./Expansion";
 import {
-  isStorage,
   type GameType,
   type StorageOperatingType,
   type TerritoryTileId,
@@ -229,41 +217,6 @@ it("retains the territory build API while requiring each new physical cell to be
     territoryBuildAvailability(game, wind(game), "green-uplands").buildable,
   ).toBe(false);
 });
-it("migrates schema15 generator and storage placements without changing finances, energy, progress or resumed simulation", () => {
-  const { game, raw } = retainedStorageSave();
-  const untouched = JSON.stringify(raw);
-  const migrated = parseSave(raw)!;
-  expect(migrated).not.toBeNull();
-  expect(migrated.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
-  expect(JSON.stringify(raw)).toBe(untouched);
-  expect(currentTick(migrated.game)!.cash).toBe(currentTick(game)!.cash);
-  expect(currentTick(migrated.game)!.storedWh).toBe(50e6);
-  expect(migrated.game.date).toEqual(game.date);
-  expect(migrated.game.objectiveProgress).toEqual(game.objectiveProgress);
-  expect(migrated.game.meaningfulDecisions).toEqual(game.meaningfulDecisions);
-  expect(migrated.game.runIdentity).toEqual(game.runIdentity);
-  expect(migrated.game.facilities).toEqual(
-    raw.game.facilities.map(
-      (facility: Record<string, unknown>, index: number) => ({
-        ...facility,
-        tileId: game.facilities[index].tileId,
-      }),
-    ),
-  );
-  expect(
-    new Set(migrated.game.facilities.map(({ tileId }) => tileId)).size,
-  ).toBe(game.facilities.length);
-  const restored = parseSave(cloneDeep(serializeSave(migrated.game)))!.game;
-  tickState(migrated.game);
-  tickState(restored);
-  // Hydration rebuilds non-enumerable forecast caches; persisted state and dispatch metadata must agree.
-  expect(JSON.parse(JSON.stringify(restored))).toEqual(
-    JSON.parse(JSON.stringify(migrated.game)),
-  );
-  expect(serializeSave(restored).commitmentForecast).toEqual(
-    serializeSave(migrated.game).commitmentForecast,
-  );
-});
 it.each([
   ["missing storage capacity", { peakWh: undefined }],
   ["string storage capacity", { peakWh: "50000000" }],
@@ -286,39 +239,6 @@ it.each([
     expect(JSON.stringify(raw)).toBe(before);
   },
 );
-it("gives retained pre-map overflow projects their own cells while rejecting malformed current placements", () => {
-  const game = ready();
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  raw.schemaVersion = 15;
-  delete raw.game.territoryNetwork.legacyTiles;
-  for (const facility of raw.game.facilities) delete facility.tileId;
-  const oil = raw.game.facilities.find(
-    (facility: { fuel: string }) => facility.fuel === "Oil",
-  );
-  for (let id = 100; id < 112; id++)
-    raw.game.facilities.push({ ...oil, id, startingAssetId: undefined });
-  const restored = parseSave(raw)!;
-  expect(restored).not.toBeNull();
-  expect(restored.game.facilities).toHaveLength(raw.game.facilities.length);
-  expect(
-    new Set(restored.game.facilities.map(({ tileId }) => tileId)).size,
-  ).toBe(raw.game.facilities.length);
-  expect(getTerritoryTiles(restored.game).length).toBeGreaterThan(76);
-  expect(
-    restored.game.facilities.every(({ tileId }) =>
-      ownsTerritoryTile(restored.game, tileId!),
-    ),
-  ).toBe(true);
-  const current = JSON.parse(JSON.stringify(serializeSave(game)));
-  const oils = current.game.facilities.filter(
-    (facility: { fuel: string }) => facility.fuel === "Oil",
-  );
-  oils[0].tileId = oils[1].tileId;
-  expect(parseSave(current)).toBeNull();
-  oils[0].tileId = "champlain:city";
-  expect(parseSave(current)).toBeNull();
-});
-
 it("reports a resource tile's physical inventory and resize limit independently of the requested technology size", () => {
   const game = ready();
   const tile = getTerritoryTile("parcel-7:site-0")!;
@@ -382,63 +302,6 @@ it("reports a resource tile's physical inventory and resize limit independently 
   });
 });
 
-it("retains stable legacy property and its empty tower after an earlier plant is sold", () => {
-  const raw = JSON.parse(JSON.stringify(serializeSave(ready())));
-  raw.schemaVersion = 16;
-  delete raw.game.territoryNetwork.legacyTiles;
-  delete raw.game.territoryNetwork.tilePurchases;
-  const oil = raw.game.facilities.find(
-    (plant: { fuel: string }) => plant.fuel === "Oil",
-  );
-  for (const id of [100, 101])
-    raw.game.facilities.push({
-      ...oil,
-      id,
-      startingAssetId: undefined,
-      tileId: `champlain:legacy-${id}`,
-    });
-  let game = parseSave(raw)!.game;
-  const first = getTerritoryTile("champlain:legacy-100", game)!;
-  const second = getTerritoryTile("champlain:legacy-101", game)!;
-  expect(first).toMatchObject({ q: 6, r: -4 });
-  expect(second).toMatchObject({ q: 7, r: -4 });
-  game = cloneDeep(reducer(game, sellFacility(100)));
-  expect(getTerritoryTile(second.id, game)).toEqual(second);
-  expect(
-    territoryTileViews(game).find(({ tile }) => tile.id === first.id),
-  ).toMatchObject({ owned: true, developed: true, facility: undefined });
-  expect(tilePurchaseQuote(game, "frontier:6:-4")).toBeUndefined();
-  const resumed = parseSave(
-    JSON.parse(JSON.stringify(serializeSave(game))),
-  )!.game;
-  expect(getTerritoryTile(first.id, resumed)).toEqual(first);
-  expect(getTerritoryTile(second.id, resumed)).toEqual(second);
-  const replacement = GENERATORS(resumed, 20e6, [20], [500]).find(
-    ({ name }) => name === "Natural Gas CC",
-  )!;
-  const rebuilt = reducer(
-    resumed,
-    buildFacility({
-      facility: replacement,
-      financed: false,
-      territoryId: first.territoryId,
-      tileId: first.id,
-    }),
-  );
-  expect(facilityOnTile(rebuilt, first.id)?.name).toBe("Natural Gas CC");
-  expect(getTerritoryTile(second.id, rebuilt)).toEqual(second);
-  expect(
-    parseSave(JSON.parse(JSON.stringify(serializeSave(rebuilt)))),
-  ).not.toBeNull();
-  const forged = JSON.parse(JSON.stringify(serializeSave(resumed)));
-  forged.game.territoryNetwork.tilePurchases.push({
-    tileId: "frontier:6:-4",
-    minute: 0,
-    price: 3e6,
-  });
-  expect(parseSave(forged)).toBeNull();
-});
-
 it("checks locked catalogue tiles directly without enumerating the frontier", () => {
   const game = ready();
   const quote = wind(game);
@@ -455,109 +318,4 @@ it("checks locked catalogue tiles directly without enumerating the frontier", ()
   } finally {
     catalogue.mockRestore();
   }
-});
-
-it("freezes overflow footprints while assigning a current starting fleet", () => {
-  const game = ready();
-  const oil = game.facilities.find((plant) => plant.fuel === "Oil")!;
-  for (let id = 100; id < 112; id++)
-    game.facilities.push({
-      ...oil,
-      id,
-      startingAssetId: undefined,
-      tileId: undefined,
-    });
-  expect(assignTerritoryTiles(game)).toBe(true);
-  expect(game.territoryNetwork!.legacyTiles!.length).toBeGreaterThan(0);
-  expect(
-    parseSave(JSON.parse(JSON.stringify(serializeSave(game)))),
-  ).not.toBeNull();
-});
-
-it.each(["missing", "empty", "moved", "duplicate", "invalid capacity"])(
-  "rejects %s retained property descriptors in a current save",
-  (change) => {
-    const raw = JSON.parse(JSON.stringify(serializeSave(ready())));
-    raw.schemaVersion = 16;
-    delete raw.game.territoryNetwork.legacyTiles;
-    delete raw.game.territoryNetwork.tilePurchases;
-    const oil = raw.game.facilities.find(
-      (plant: { fuel: string }) => plant.fuel === "Oil",
-    );
-    raw.game.facilities.push({
-      ...oil,
-      id: 100,
-      startingAssetId: undefined,
-      tileId: "champlain:legacy-100",
-    });
-    const migrated = parseSave(raw)!;
-    expect(migrated).not.toBeNull();
-    const current = JSON.parse(JSON.stringify(serializeSave(migrated.game)));
-    const state = current.game.territoryNetwork;
-    if (change === "missing") delete state.legacyTiles;
-    if (change === "empty") state.legacyTiles = [];
-    if (change === "moved") state.legacyTiles[0].q = -4;
-    if (change === "duplicate")
-      state.legacyTiles.push({ ...state.legacyTiles[0] });
-    if (change === "invalid capacity") state.legacyTiles[0].maxPeakW = -1;
-    expect(parseSave(current)).toBeNull();
-  },
-);
-
-it("retains Enhanced Geothermal on its paid named site without permitting a new incompatible build", () => {
-  const game = ready();
-  tickState(game);
-  const tile = TERRITORY_TILES.find((tile) => tile.siteKind === "geothermal")!;
-  for (let step = 0; !ownsTerritoryTile(game, tile) && step < 30; step++) {
-    const next = [...tilePurchaseQuotes(game).values()].sort(
-      (a, b) =>
-        territoryHexDistance(getTerritoryTile(a.tileId)!, tile) -
-        territoryHexDistance(getTerritoryTile(b.tileId)!, tile),
-    )[0];
-    expect(
-      purchaseTile(game, { tileId: next.tileId, quoteKey: next.quoteKey }),
-    ).toBe(true);
-  }
-  expect(ownsTerritoryTile(game, tile)).toBe(true);
-  tickState(game);
-  runMonths(game, tileConnectionDuration(game.difficulty) / MINUTES_PER_MONTH);
-  tickState(game);
-  const quote = GENERATORS(
-    { ...game, date: { ...game.date, year: 2030 } },
-    10e6,
-    [],
-    [],
-  ).find(({ name }) => name === "Enhanced Geothermal")!;
-  const template = game.facilities[0];
-  if (isStorage(template)) throw new Error("Expected an opening generator");
-  const facility = {
-    ...template,
-    ...quote,
-    id: 100,
-    minuteCreated: game.date.minute,
-    territoryId: tile.territoryId,
-    tileId: tile.id,
-    startingAssetId: undefined,
-    hydroSiteId: undefined,
-    gasCycle: undefined,
-    resilience: undefined,
-    constructionKgco2eTotal: 0,
-    constructionKgco2eEmitted: 0,
-  };
-  game.facilities.push(facility);
-  expect(tileFitsFacility(tile, facility)).toBe(false);
-  expect(tileFitsFacility(tile, facility, true)).toBe(true);
-  expect(assignTerritoryTiles(game)).toBe(true);
-  const parsed = parseSave(serializeSave(game));
-  expect(parsed).not.toBeNull();
-  expect(
-    parsed!.game.facilities.find(({ id }) => id === facility.id)?.tileId,
-  ).toBe(tile.id);
-  const ordinaryLand = TERRITORY_TILES.find(
-    (candidate) => candidate.siteKind === "open-land",
-  )!;
-  expect(tileFitsFacility(ordinaryLand, facility)).toBe(true);
-  expect(
-    tileFitsFacility(tile, { ...facility, name: "Solar", fuel: "Sun" }, true),
-  ).toBe(false);
 });

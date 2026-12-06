@@ -1,5 +1,4 @@
 import { landCustomerMarket } from "./TerritoryCustomers";
-import { legacyTerritoryConnections } from "./Territories";
 import { legacyMonthOffset, legacyCompletedMonths } from "./LegacyCampaign";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import {
@@ -7,7 +6,7 @@ import {
   isUtilityExpansionScenario,
 } from "./ExpansionContext";
 import { expansionRetentionBaseline, utilityAcquisitions } from "./Expansion";
-import { EXPANSION_SCENARIO_ID, UTILITY_AREAS } from "../data/UtilityExpansion";
+import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { formatCount, formatNumber, formatForecastNumber } from "./Format";
 import {
   DifficultyType,
@@ -28,11 +27,7 @@ import type {
   ObjectiveResult,
 } from "../data/ScenarioObjectives";
 import { getScenario } from "../data/Scenarios";
-import {
-  RETIRED_UTILITY_EXPANSION_OBJECTIVES,
-  UTILITY_EXPANSION_OBJECTIVES,
-  VALLEY_TWO_GOAL_OBJECTIVES,
-} from "../data/UtilityExpansionObjectives";
+import { UTILITY_EXPANSION_OBJECTIVES } from "../data/UtilityExpansionObjectives";
 import {
   retiredLegacyScenarioObjectives,
   scenarioRules,
@@ -596,43 +591,10 @@ export function gameObjectiveProgress(
   );
 }
 
-function archivedValleyGoals(game: GameType) {
-  const digest = game.objectiveProgress?.rulesDigest;
-  if (game.scenarioId !== EXPANSION_SCENARIO_ID || !digest) return undefined;
-  const scenario = getScenario(EXPANSION_SCENARIO_ID)!;
-  return [
-    VALLEY_TWO_GOAL_OBJECTIVES,
-    RETIRED_UTILITY_EXPANSION_OBJECTIVES,
-  ].find(
-    (goals) =>
-      objectiveContextForDefinitions(game, scenario, goals).rulesDigest ===
-      digest,
-  );
-}
-
-export function hasArchivedValleyGoals(game: GameType): boolean {
-  return !!archivedValleyGoals(game);
-}
-
-/** A recorded company outcome retains evidence under the rules in force when it ended. */
-export function validArchivedValleyGoals(game: GameType): boolean {
-  const goals = archivedValleyGoals(game);
-  return (
-    !!goals &&
-    validGameObjectiveProgressForDefinitions(
-      game,
-      getScenario(EXPANSION_SCENARIO_ID)!,
-      goals,
-    )
-  );
-}
-
 export function gameObjectiveResults(game: GameType): ObjectiveResult[] {
   const scenario = getScenario(game.scenarioId, game.customScenario);
   if (!scenario) return [];
-  const objectives =
-    (game.multiplayer?.ending ? archivedValleyGoals(game) : undefined) ??
-    scenarioObjectiveDefinitions(scenario, game);
+  const objectives = scenarioObjectiveDefinitions(scenario, game);
   if (!objectives.length) return [];
   return gameResultsForDefinitions(
     game,
@@ -823,7 +785,6 @@ export function recordGameObjectiveMonth(
             debtPrincipal: getTotalDebt([
               ...game.facilities,
               ...(game.transmission?.lines ?? []),
-              ...legacyTerritoryConnections(game),
               ...(game.utilityExpansion?.loans ?? []),
             ]),
           }
@@ -959,47 +920,6 @@ function validGameObjectiveProgressForDefinitions(
   return true;
 }
 
-export type ValleyObjectiveRules = "published-master" | "acquisition-preview";
-
-/** Check the original evidence against its own rules before replacing retired objectives. */
-export function migrateValleyObjectiveProgress(
-  game: GameType,
-  publishedRules?: ValleyObjectiveRules,
-): ObjectiveProgress | null {
-  const scenario = getScenario(EXPANSION_SCENARIO_ID)!;
-  const context = objectiveContextForDefinitions(
-    game,
-    scenario,
-    VALLEY_TWO_GOAL_OBJECTIVES,
-  );
-  const progress = game.objectiveProgress;
-  if (!progress) return null;
-  if (
-    publishedRules !== "published-master" &&
-    (progress.rulesDigest === context.rulesDigest ||
-      (!publishedRules &&
-        progress.rulesDigest ===
-          objectiveContextForGame(game, scenario).rulesDigest))
-  )
-    return progress;
-  if (
-    publishedRules === "acquisition-preview" ||
-    !validGameObjectiveProgressForDefinitions(
-      game,
-      scenario,
-      RETIRED_UTILITY_EXPANSION_OBJECTIVES,
-    )
-  )
-    return null;
-  return historyProgress(
-    VALLEY_TWO_GOAL_OBJECTIVES,
-    game.monthlyHistory,
-    context,
-    objectiveRetentionBaseline(game, scenario),
-    utilityAcquisitions(game),
-  );
-}
-
 /** Verify under the prior rules before dropping conditions from a continuing official run. */
 export function migrateSingleOfficialGoal(
   game: GameType,
@@ -1010,9 +930,8 @@ export function migrateSingleOfficialGoal(
   const current = scenarioObjectiveDefinitions(scenario, game);
   const context = objectiveContextForDefinitions(game, scenario, current);
   if (progress.rulesDigest === context.rulesDigest) return progress;
-  const previous = isLegacyCampaignScenario(game.scenarioId)
-    ? retiredLegacyScenarioObjectives(scenario, game)
-    : VALLEY_TWO_GOAL_OBJECTIVES;
+  if (!isLegacyCampaignScenario(game.scenarioId)) return null;
+  const previous = retiredLegacyScenarioObjectives(scenario, game);
   if (!validGameObjectiveProgressForDefinitions(game, scenario, previous))
     return null;
   return keepObjectiveEvidence(progress, current[0], context);

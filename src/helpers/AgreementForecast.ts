@@ -39,25 +39,15 @@ export function agreementForecastKey(
   game: GameType,
   offer: PowerAgreementReceipt,
 ): string {
-  const hasMonthlyMinimum =
-    game.transmission?.inheritedAgreementTerms === 3 ||
-    game.transmission?.acceptedAgreements?.some(
-      (receipt) => receipt.termsVersion === 3,
-    ) ||
-    offer.termsVersion === 3;
-  const meter = hasMonthlyMinimum
-    ? JSON.stringify([
-        game.date.minute,
-        game.transmission?.agreementAccounts
-          ?.filter((account) => account.termsVersion === 3)
-          .map((account) => [
-            account.agreementId,
-            account.accountingStartMinute,
-            account.accountedThroughMinute,
-            account.months.at(-1),
-          ]),
-      ])
-    : "";
+  const meter = JSON.stringify([
+    game.date.minute,
+    game.transmission?.agreementAccounts?.map((account) => [
+      account.agreementId,
+      account.accountingStartMinute,
+      account.accountedThroughMinute,
+      account.months.at(-1),
+    ]),
+  ]);
   return `${projectionSignature(game)}|${meter}|${JSON.stringify({ ...offer, acceptedMinute: 0 })}`;
 }
 

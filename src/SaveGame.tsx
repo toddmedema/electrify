@@ -10,7 +10,6 @@ import { validLegacyCampaign } from "./helpers/LegacyCampaign";
 import { validLegacyCampaignEvidence } from "./helpers/ObjectiveRules";
 import { isBuyingRule, isSellingRule } from "./helpers/TradingRules";
 import { validUtilityExpansion } from "./helpers/ExpansionValidation";
-import type { TerritoryPurchaseContext } from "./helpers/TerritoryValidation";
 import { validScenarioMod } from "./helpers/ScenarioMod";
 import { validSavedCustomScenario } from "./helpers/CustomSetup";
 import {
@@ -350,12 +349,8 @@ export function serializeSave(game: GameType): SaveGameType {
  * Validates an untrusted blob and returns it as a save, or null if it isn't one. Takes unknown
  * rather than reading storage itself so that the same checks cover an imported file, where a
  * malformed facility would otherwise crash the sim mid-tick.
- * Only the whole-world validator supplies chronological peer context; it is never decoded from raw.
  */
-export function parseSave(
-  raw: unknown,
-  peers?: TerritoryPurchaseContext,
-): SaveGameType | null {
+export function parseSave(raw: unknown): SaveGameType | null {
   raw = upgradeSave(decodeSave(raw));
   if (typeof raw !== "object" || raw === null) {
     return null;
@@ -873,7 +868,7 @@ export function parseSave(
     if (
       !validLegacyCampaign(game as GameType) ||
       !validLegacyCampaignEvidence(game as GameType) ||
-      !validUtilityExpansion(game as GameType, peers) ||
+      !validUtilityExpansion(game as GameType) ||
       (game.regionalMapVersion !== undefined &&
         authoredWildfire(game as GameType)) ||
       !validGameTerritoryWeather(game.territoryWeather, game as GameType) ||
@@ -916,20 +911,6 @@ export function parseSave(
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
   if (game.territoryNetwork?.version === 3) {
-    const legacy = game.territoryNetwork.legacyConnections;
-    if (
-      !Array.isArray(legacy) ||
-      legacy.some(
-        (line) =>
-          !validTransmissionLine(line, game.date!.year, {
-            ...accessContextForGame(game as GameType),
-            territoryNetwork: true,
-          }),
-      ) ||
-      new Set(legacy.map((line) => line.id)).size !== legacy.length ||
-      new Set(legacy.map((line) => line.corridorId)).size !== legacy.length
-    )
-      return null;
     if (
       transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
     )

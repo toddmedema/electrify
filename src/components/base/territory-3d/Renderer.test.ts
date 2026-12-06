@@ -420,8 +420,8 @@ it("samples submitted geometry and GPU instance styles only when explicitly requ
     connections,
   });
   expect(diagnostic.scene![1].min[0]).toBe(0.5);
-  expect(diagnostic.scene![1].fogMix).toBeCloseTo(0.6);
-  expect(diagnostic.scene![1].saturation).toBeCloseTo(0.15);
+  expect(diagnostic.scene![1].fogMix).toBeCloseTo(0.22);
+  expect(diagnostic.scene![1].saturation).toBeCloseTo(0.66);
   expect(diagnostic.scene![0].connections![0].start).not.toBe(
     connections[0].start,
   );
@@ -1133,11 +1133,11 @@ it("batches explicit facility materials, lights only producing windows, and pres
       );
       expect(surface[20]).toBe(0);
       expect(window[20]).toBe(state.producing ? 1 : 0);
-      expect(ordinary[19]).toBeCloseTo(fog === 0 ? 1 : 0.15);
+      expect(ordinary[19]).toBeCloseTo(fog === 0 ? 1 : 0.66);
       expect(ordinary[20]).toBe(0);
       expect(ordinary[21]).toBe(1);
-      expect(surface[16]).toBeCloseTo(fog === 0 ? 0 : 0.6);
-      expect(surface[19]).toBeLessThanOrEqual(fog === 0 ? 1.31 : 0.151);
+      expect(surface[16]).toBeCloseTo(fog === 0 ? 0 : 0.22);
+      expect(surface[19]).toBeLessThanOrEqual(fog === 0 ? 1.31 : 0.661);
       expect(renderer.diagnostics(true).scene![0].producing).toBe(
         state.producing,
       );

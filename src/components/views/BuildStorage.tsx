@@ -161,7 +161,7 @@ export function StorageBuildItem(
       : generalAvailability.secondaryText;
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
-    : getTerritoryTile(props.tileId, props.game);
+    : getTerritoryTile(props.tileId);
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, storage)) &&
     ((pickingSite && !sizeBuildable && maxSizeWh > 0) ||
@@ -482,7 +482,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     props.lockedTileId ?? (territorial ? undefined : rememberedTileId);
   const territoryId =
     (props.lockedTileId
-      ? getTerritoryTile(props.lockedTileId, game)?.territoryId
+      ? getTerritoryTile(props.lockedTileId)?.territoryId
       : undefined) ?? rememberedTerritoryId;
   const { onPickSite, buildGuide } = props;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;

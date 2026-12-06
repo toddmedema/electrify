@@ -166,15 +166,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         );
     },
     onUtilityAcquire: async (payload) => {
-      const multiplayer = multiplayerRuntime();
-      if (multiplayer) {
-        await multiplayer.submit({
-          kind: "action",
-          name: "acquireUtility",
-          payload,
-        });
-        return true;
-      }
       return dispatch((dispatch, getState) => {
         const before = getState().game;
         dispatch(acquireUtility(payload));

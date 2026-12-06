@@ -7,11 +7,7 @@ import type {
 } from "../Types";
 import { getOffshoreWindOutputFactor, getWindOutputFactor } from "./Energy";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
-import {
-  getTerritoryTile,
-  hasTerritoryNetwork,
-  isRetainedLakeOffshoreFacility,
-} from "./TerritoryTiles";
+import { getTerritoryTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
 /** Rounded residual siting assumptions, not universal measured terrain averages.
  * The existing wind reference already includes height/siting; see docs/terrain-modifiers.md.
@@ -24,7 +20,7 @@ export function getTerrainModifiers(
   const terrain = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, tileId)?.terrain
     : hasTerritoryNetwork(game)
-      ? getTerritoryTile(tileId, game)?.terrain
+      ? getTerritoryTile(tileId)?.terrain
       : undefined;
   return terrainModifiers(terrain, fuel);
 }
@@ -64,7 +60,7 @@ export function isOceanWindTile(
   return game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, tileId)?.terrain === "ocean"
     : hasTerritoryNetwork(game) &&
-        getTerritoryTile(tileId, game)?.terrain === "ocean";
+        getTerritoryTile(tileId)?.terrain === "ocean";
 }
 
 /** Apply local speed before the turbine curve, never to generated watts. */
@@ -78,10 +74,7 @@ export function getTerrainWindOutputFactor(
   if (facility.fuel === "Offshore Wind") {
     return getOffshoreWindOutputFactor(
       offshoreWindKph ??
-        (isOceanWindTile(game, facility.tileId) ||
-        isRetainedLakeOffshoreFacility(game, facility)
-          ? regionalWindKph
-          : 0),
+        (isOceanWindTile(game, facility.tileId) ? regionalWindKph : 0),
     );
   }
   return getWindOutputFactor(

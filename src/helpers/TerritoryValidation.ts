@@ -7,15 +7,11 @@ import {
 import {
   getTerritoryTile,
   tileFitsFacility,
-  isRetainedEnhancedGeothermalSite,
   ownsTerritoryTile,
   ownedTerritoryTiles,
   createTileConnectionSchedule,
-  territoryVisibilityDistance,
   territoryHexDistance,
   isAdjacentToOwnedTerritoryTile,
-  isRetainedLakeOffshoreFacility,
-  isGeneralBuildingLand,
 } from "./TerritoryTiles";
 import { TICK_MINUTES } from "../Constants";
 import type { GameType, TerritoryTileId } from "../Types";
@@ -23,11 +19,7 @@ import {
   isValleyBoardTile,
   type TerritoryTileDefinition,
 } from "../data/TerritoryTiles";
-import {
-  isTerritoryId,
-  isLandTerritoryId,
-  LAND_TERRITORIES,
-} from "../data/Territories";
+import { isTerritoryId, isLandTerritoryId } from "../data/Territories";
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { hasEconomy } from "../data/Economy";
 import { isTutorialMapGame, isUtilityExpansionGame } from "./ExpansionContext";
@@ -35,7 +27,6 @@ import { hasCompactTutorialMap } from "../data/TutorialMap";
 import {
   facilityTerritoryId,
   ownedTerritories,
-  landPrice,
   tilePrice,
   isOrdinaryTileConnection,
   ordinaryTileConnectionPrice,
@@ -59,12 +50,6 @@ const tickFields = [
   "curtailedW",
 ] as const;
 
-/** Only the whole-world parser supplies peer claims already admitted in chronological order. */
-export type TerritoryPurchaseContext = ReadonlyMap<
-  TerritoryTileId,
-  readonly TerritoryTileDefinition[]
->;
-
 /** Rebuild a receipt's own anchors without granting later purchases, PPAs or acquisitions. */
 export function territoryGameAtPurchase(
   game: GameType,
@@ -78,9 +63,6 @@ export function territoryGameAtPurchase(
     territoryNetwork: game.territoryNetwork
       ? {
           ...game.territoryNetwork,
-          landPurchases: game.territoryNetwork.landPurchases.filter(
-            (entry) => entry.minute <= minute,
-          ),
           tilePurchases,
         }
       : undefined,
@@ -89,14 +71,6 @@ export function territoryGameAtPurchase(
           ...game.utilityExpansion,
           acquisitions: game.utilityExpansion.acquisitions.filter(
             (entry) => entry.minute <= minute,
-          ),
-        }
-      : undefined,
-    transmission: game.transmission
-      ? {
-          ...game.transmission,
-          acceptedAgreements: game.transmission.acceptedAgreements?.filter(
-            (entry) => entry.acceptedMinute <= minute,
           ),
         }
       : undefined,
@@ -219,24 +193,14 @@ function validRegionalConnectionPrices(game: GameType): boolean {
 /** A cold save can validate receipt structure before the dated economy is ready. */
 export function validTerritoryPurchasePrices(game: GameType): boolean {
   if (!validRegionalConnectionPrices(game)) return false;
-  const state = game.territoryNetwork;
-  if (
-    !state ||
-    (!state.tilePurchases?.length &&
-      state.landPurchases.every(({ legacy }) => legacy === true))
-  )
-    return true;
-  const receipts = state.tilePurchases ?? [];
+  const receipts = game.territoryNetwork?.tilePurchases ?? [];
+  if (!receipts.length) return true;
   return (
     hasEconomy() &&
-    state.landPurchases.every(
-      ({ legacy, price, minute, territoryId }) =>
-        legacy === true || close(price, landPrice(game, minute, territoryId)),
-    ) &&
     receipts.every(({ price, minute, tileId, connectionDistance }, index) => {
       if (connectionDistance === undefined)
         return close(price, tilePrice(game, minute, tileId));
-      const tile = getTerritoryTile(tileId, game);
+      const tile = getTerritoryTile(tileId);
       return (
         !!tile &&
         validConnectionDistance(
@@ -259,10 +223,7 @@ export function validTerritoryPurchasePrices(game: GameType): boolean {
 }
 
 /** Derived balances may be absent in historical frames; they are never migration inputs. */
-export function validTerritoryNetwork(
-  game: GameType,
-  peers?: TerritoryPurchaseContext,
-): boolean {
+export function validTerritoryNetwork(game: GameType): boolean {
   if (
     game.regionalMapVersion !== undefined &&
     (game.regionalMapVersion !== 3 || game.multiplayer)
@@ -288,16 +249,7 @@ export function validTerritoryNetwork(
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||
     Object.keys(game.territoryNetwork).some(
-      (key) =>
-        ![
-          "version",
-          "tutorialStarter",
-          "landPurchases",
-          "legacyConnections",
-          "tilePurchases",
-          "legacyTiles",
-          "legacyLakeOffshore",
-        ].includes(key),
+      (key) => !["version", "tutorialStarter", "tilePurchases"].includes(key),
     )
   )
     return false;
@@ -307,114 +259,18 @@ export function validTerritoryNetwork(
       (state.tutorialStarter !== true ||
         !isTutorialMapGame(game) ||
         !hasCompactTutorialMap(game.scenarioId))) ||
-    !Array.isArray(state.legacyTiles) ||
-    !Array.isArray(state.tilePurchases) ||
-    !Array.isArray(state.landPurchases) ||
-    state.landPurchases.length > LAND_TERRITORIES.length ||
-    !Array.isArray(state.legacyConnections) ||
-    state.legacyConnections.length > 16
+    !Array.isArray(state.tilePurchases)
   )
     return false;
-  if (
-    new Set(state.landPurchases.map((receipt) => receipt?.territoryId)).size !==
-    state.landPurchases.length
-  )
-    return false;
-  for (const receipt of state.landPurchases) {
-    if (
-      !record(receipt) ||
-      !LAND_TERRITORIES.some(({ id }) => id === receipt.territoryId) ||
-      !Number.isSafeInteger(receipt.minute) ||
-      receipt.minute < 0 ||
-      receipt.minute > game.date.minute ||
-      receipt.minute % TICK_MINUTES !== 0 ||
-      !nonnegative(receipt.price)
-    )
-      return false;
-    if (receipt.legacy === true) {
-      const line = state.legacyConnections.find(
-        (line) => line.corridorId === "vt-champlain-uplands",
-      );
-      if (
-        receipt.territoryId !== "green-uplands" ||
-        !line ||
-        line.minuteCreated !== receipt.minute ||
-        line.buildCost !== receipt.price ||
-        Object.keys(receipt).length !== 4
-      )
-        return false;
-    } else if (
-      receipt.legacy !== undefined ||
-      Object.keys(receipt).length !== 3
-    )
-      return false;
-  }
-  const legacyIds = new Set<string>();
-  for (const [index, tile] of (state.legacyTiles ?? []).entries()) {
-    const suffix =
-      typeof tile?.id === "string" ? tile.id.split(":legacy-")[1] : undefined;
-    const identity = Number(suffix);
-    if (
-      !record(tile) ||
-      ![
-        "id",
-        "territoryId",
-        "q",
-        "r",
-        "terrain",
-        "siteKind",
-        "maxPeakW",
-        "hydroSiteId",
-      ].every((key) => key in tile || key === "hydroSiteId") ||
-      Object.keys(tile).some(
-        (key) =>
-          ![
-            "id",
-            "territoryId",
-            "q",
-            "r",
-            "terrain",
-            "siteKind",
-            "maxPeakW",
-            "hydroSiteId",
-          ].includes(key),
-      ) ||
-      ![
-        "champlain",
-        "valley-electric",
-        "ridge-electric",
-        "green-uplands",
-      ].includes(tile.territoryId) ||
-      !Number.isSafeInteger(identity) ||
-      identity < 0 ||
-      suffix !== String(identity) ||
-      tile.id !== `${tile.territoryId}:legacy-${identity}` ||
-      legacyIds.has(tile.id) ||
-      tile.q !== 6 + (index % 4) ||
-      tile.r !== -4 + Math.floor(index / 4) ||
-      !["industrial", "wind", "open-land", "hydro", "geothermal"].includes(
-        tile.siteKind,
-      ) ||
-      !["plains", "lake", "mountain"].includes(tile.terrain) ||
-      !Number.isFinite(tile.maxPeakW) ||
-      tile.maxPeakW <= 0 ||
-      (tile.hydroSiteId !== undefined &&
-        (typeof tile.hydroSiteId !== "string" || !tile.hydroSiteId))
-    )
-      return false;
-    legacyIds.add(tile.id);
-  }
   const purchased = new Set<string>();
   for (const receipt of state.tilePurchases ?? []) {
-    const tile = getTerritoryTile(receipt?.tileId, game);
+    const tile = getTerritoryTile(receipt?.tileId);
     if (
       !record(receipt) ||
       !tile ||
       !isLandTerritoryId(tile.territoryId) ||
       purchased.has(tile.id) ||
-      state.landPurchases.some(
-        ({ territoryId }) => territoryId === tile.territoryId,
-      ) ||
+      !isValleyBoardTile(tile.id) ||
       !Number.isSafeInteger(receipt.minute) ||
       receipt.minute < 0 ||
       receipt.minute > game.date.minute ||
@@ -422,20 +278,17 @@ export function validTerritoryNetwork(
       !nonnegative(receipt.price)
     )
       return false;
-    const { legacy, connectionDistance, connectionMinute } = receipt;
+    const { connectionDistance, connectionMinute } = receipt;
     if (
-      (legacy !== undefined && legacy !== true) ||
       (connectionDistance !== undefined &&
-        (legacy === true ||
-          !Number.isSafeInteger(connectionDistance) ||
+        (!Number.isSafeInteger(connectionDistance) ||
           connectionDistance < 1 ||
-          !isValleyBoardTile(tile.id) ||
           !isOrdinaryTileConnection(tile))) ||
       (connectionMinute !== undefined &&
-        (legacy === true || !Number.isSafeInteger(connectionMinute))) ||
+        !Number.isSafeInteger(connectionMinute)) ||
       Object.keys(receipt).length !==
         3 +
-          Number(legacy === true || connectionDistance !== undefined) +
+          Number(connectionDistance !== undefined) +
           Number(connectionMinute !== undefined)
     )
       return false;
@@ -449,50 +302,14 @@ export function validTerritoryNetwork(
             historical,
             ownedTerritoryTiles(historical),
           )(tile)) ||
-      (receipt.legacy === true
-        ? territoryVisibilityDistance(historical, tile) === undefined &&
-          !peers
-            ?.get(tile.id)
-            ?.some((anchor) => territoryHexDistance(anchor, tile) <= 3)
-        : !isAdjacentToOwnedTerritoryTile(historical, tile))
+      !isAdjacentToOwnedTerritoryTile(historical, tile)
     )
       return false;
     purchased.add(tile.id);
   }
   if (hasEconomy() && !validTerritoryPurchasePrices(game)) return false;
-  if (
-    state.legacyConnections.some(
-      (line) => line.corridorId === "vt-champlain-uplands",
-    ) !== state.landPurchases.some((receipt) => receipt.legacy === true)
-  )
-    return false;
   const owned = ownedTerritories(game);
   const placements = new Set<string>();
-  if (
-    state.legacyLakeOffshore !== undefined &&
-    (!Array.isArray(state.legacyLakeOffshore) ||
-      new Set(state.legacyLakeOffshore.map((entry) => entry?.facilityId))
-        .size !== state.legacyLakeOffshore.length ||
-      state.legacyLakeOffshore.some((entry) => {
-        const tile = getTerritoryTile(entry?.tileId, game);
-        const plant = game.facilities.find(
-          ({ id }) => id === entry?.facilityId,
-        );
-        return (
-          !record(entry) ||
-          Object.keys(entry).length !== 2 ||
-          !Number.isSafeInteger(entry.facilityId) ||
-          entry.facilityId < 0 ||
-          !tile ||
-          tile.terrain !== "lake" ||
-          tile.siteKind !== "wind" ||
-          !(tile.id === "champlain:site-14" || tile.id.includes(":legacy-")) ||
-          (!!plant &&
-            (plant.tileId !== entry.tileId || plant.fuel !== "Offshore Wind"))
-        );
-      }))
-  )
-    return false;
   if (
     game.facilities.some((facility) => {
       if (
@@ -500,22 +317,12 @@ export function validTerritoryNetwork(
         placements.has(facility.tileId)
       )
         return true;
-      const tile = getTerritoryTile(facility.tileId, game);
+      const tile = getTerritoryTile(facility.tileId);
       if (
         !tile ||
         tile.territoryId !== facilityTerritoryId(facility) ||
         (state.tutorialStarter && !ownsTerritoryTile(game, tile)) ||
-        (!tileFitsFacility(
-          tile,
-          facility,
-          isGeneralBuildingLand(tile) ||
-            isRetainedEnhancedGeothermalSite(tile, facility) ||
-            !isLandTerritoryId(tile.territoryId) ||
-            !!state.landPurchases.some(
-              ({ territoryId }) => territoryId === tile.territoryId,
-            ),
-        ) &&
-          !isRetainedLakeOffshoreFacility(game, facility))
+        !tileFitsFacility(tile, facility)
       )
         return true;
       placements.add(tile.id);
@@ -532,21 +339,13 @@ export function validTerritoryNetwork(
         return true;
       const id = facilityTerritoryId(facility);
       if (isLandTerritoryId(id)) {
-        const tile = getTerritoryTile(facility.tileId, game);
-        const retained = state.landPurchases.find(
-          (receipt) => receipt.territoryId === id,
+        const tile = getTerritoryTile(facility.tileId);
+        const purchase = state.tilePurchases.find(
+          (receipt) => receipt.tileId === facility.tileId,
         );
-        const purchase =
-          retained ??
-          state.tilePurchases?.find(
-            (receipt) => receipt.tileId === facility.tileId,
-          );
         if (!tile || !ownsTerritoryTile(game, tile) || !purchase) return true;
         if (facility.minuteCreated < purchase.minute) return true;
-        const connects =
-          "connectionMinute" in purchase
-            ? purchase.connectionMinute
-            : undefined;
+        const connects = purchase.connectionMinute;
         if (connects !== undefined && facility.minuteCreated < connects) {
           // A bundled facility starts with the line and cannot operate until it energizes.
           if (facility.minuteCreated !== purchase.minute) return true;

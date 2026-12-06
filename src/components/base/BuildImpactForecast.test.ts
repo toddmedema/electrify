@@ -34,8 +34,11 @@ it.each(["generator", "storage"] as const)(
     let game = createGame({ scenarioId: 116, seed: 188 });
     game.territoryNetwork = {
       version: 3,
-      landPurchases: [{ territoryId: "green-uplands", minute: 0, price: 18e6 }],
-      legacyConnections: [],
+      tilePurchases: Array.from({ length: 7 }, (_, i) => ({
+        tileId: `green-uplands:site-${i}` as const,
+        minute: 0,
+        price: 3e6,
+      })),
     };
     game.date.year = 2020;
     game.timeline.forEach((tick) => {

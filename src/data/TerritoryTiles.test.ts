@@ -1,15 +1,8 @@
-import cloneDeep from "lodash.clonedeep";
 import type { TerrainType, TerritoryTileId } from "../Types";
-import reducer, { buildFacility, tickState } from "../reducers/Game";
-import { acquireTile } from "../reducers/GameActions";
-import { parseSave, serializeSave } from "../SaveGame";
 import { createGame } from "../testing/Simulator";
 import { acquisitionAssets } from "../helpers/Expansion";
 import { currentTick } from "../helpers/GameSelectors";
-import { tilePrice, tilePurchaseQuote } from "../helpers/Territories";
 import { territoryTileViews } from "../helpers/TerritoryMapState";
-import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
-import { facilityOnTile } from "../helpers/TerritoryTiles";
 import { getBuildFacilityQuote } from "./Facilities";
 import { getAuthoredTerritoryTile, TERRITORY_TILES } from "./TerritoryTiles";
 import { UTILITY_AREAS } from "./UtilityExpansion";
@@ -136,95 +129,3 @@ it.each(["Wind", "Solar", "Biomass"] as const)(
     }
   },
 );
-
-it("restores parcel-priced saves built on the published terrain and resumes reproducibly", () => {
-  const retained = withPublishedTerrain(() => {
-    let game = createGame({ scenarioId: 116, seed: 12345 });
-    currentTick(game)!.cash = 3e9;
-    for (const [tileId, name, financed] of [
-      ["green-uplands:site-2", "Wind", true],
-      ["green-uplands:site-3", "Solar", false],
-    ] as const) {
-      const purchase = tilePurchaseQuote(game, tileId)!;
-      expect(purchase).toBeDefined();
-      game = cloneDeep(
-        reducer(game, acquireTile({ tileId, quoteKey: purchase.quoteKey })),
-      );
-      // The published terrain predates distance-based pricing.
-      const receipt = game.territoryNetwork!.tilePurchases!.at(-1)!;
-      const price = tilePrice(game, receipt.minute, tileId);
-      currentTick(game)!.cash += receipt.price - price;
-      receipt.price = price;
-      delete receipt.connectionDistance;
-      delete receipt.connectionMinute;
-      const quote = getBuildFacilityQuote(
-        game,
-        { name, peakW: 20e6 },
-        "green-uplands",
-        tileId,
-      )!;
-      game = cloneDeep(
-        reducer(
-          game,
-          buildFacility({
-            facility: quote,
-            territoryId: "green-uplands",
-            tileId,
-            financed,
-          }),
-        ),
-      );
-      expect(facilityOnTile(game, tileId)?.name).toBe(name);
-    }
-    const wind = facilityOnTile(game, "green-uplands:site-2")!;
-    const oldWindFactor = getTerrainWindOutputFactor(game, wind, 20);
-    // Retain real in-progress construction and its outstanding financed balance.
-    tickState(game);
-    const raw = JSON.parse(
-      JSON.stringify({ ...serializeSave(game), schemaVersion: 19 }),
-    );
-    delete raw.game.utilityExpansion.sellerFleet;
-    return { raw, oldWindFactor };
-  });
-  const untouched = JSON.stringify(retained.raw);
-  const loaded = parseSave(retained.raw);
-  expect(loaded).not.toBeNull();
-  expect(JSON.stringify(retained.raw)).toBe(untouched);
-  const restored = loaded!.game;
-  expect(restored).toEqual({
-    ...retained.raw.game,
-    utilityExpansion: {
-      ...retained.raw.game.utilityExpansion,
-      sellerFleet: "authored",
-    },
-  });
-  expect(restored.territoryNetwork!.tilePurchases).toHaveLength(2);
-  const wind = facilityOnTile(restored, "green-uplands:site-2")!;
-  expect(wind.loanAmountLeft).toBeGreaterThan(0);
-  expect(wind.yearsToBuildLeft).toBeGreaterThan(0);
-  expect(getTerrainWindOutputFactor(restored, wind, 20)).toBeLessThan(
-    retained.oldWindFactor,
-  );
-  const currentQuote = getBuildFacilityQuote(
-    restored,
-    wind,
-    "green-uplands",
-    wind.tileId,
-  )!;
-  expect(wind.buildCost).toBeCloseTo(currentQuote.buildCost * 1.1, 5);
-  const resumed = parseSave(
-    JSON.parse(JSON.stringify(serializeSave(restored))),
-  )!.game;
-  expect(resumed).toEqual(restored);
-  for (let tick = 0; tick < 8; tick++) {
-    tickState(restored);
-    tickState(resumed);
-  }
-  expect(resumed).toEqual(restored);
-  expect(restored.facilities.map(({ tileId }) => tileId)).toEqual(
-    retained.raw.game.facilities.map(
-      ({ tileId }: { tileId: string }) => tileId,
-    ),
-  );
-  expect(restored.territoryNetwork).toEqual(retained.raw.game.territoryNetwork);
-});

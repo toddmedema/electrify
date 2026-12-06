@@ -367,7 +367,7 @@ export function GeneratorBuildItem(
       : generalAvailability.secondaryText;
   const tile = props.game?.multiplayer?.territorial
     ? multiplayerTerritoryTile(props.game, props.tileId)
-    : getTerritoryTile(props.tileId, props.game);
+    : getTerritoryTile(props.tileId);
   const offerMaxSize =
     (!tile || tileSupportsFacilityTechnology(tile, generator)) &&
     ((pickingSite && !sizeBuildable && maxSizeW > 0) ||
@@ -1202,7 +1202,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     props.lockedTileId ?? (territorial ? undefined : rememberedTileId);
   const territoryId =
     (props.lockedTileId
-      ? getTerritoryTile(props.lockedTileId, game)?.territoryId
+      ? getTerritoryTile(props.lockedTileId)?.territoryId
       : undefined) ?? rememberedTerritoryId;
   const { onPickSite, buildGuide } = props;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
@@ -1440,7 +1440,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   const selectedTile = territorial
     ? multiplayerTerritoryTile(game, tileId)
     : territoryNetwork
-      ? getTerritoryTile(tileId, game)
+      ? getTerritoryTile(tileId)
       : undefined;
   const comparableGenerators = selectedTile
     ? generators.filter((generator) =>

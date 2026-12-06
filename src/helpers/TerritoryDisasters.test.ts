@@ -9,8 +9,8 @@ import { getFacilityTile } from "./TerritoryTiles";
 it("shows hail impacts only on damaged tiles and distinguishes strikes, repair works and frost", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const [hailed, frozen] = game.facilities;
-  const hailSite = getFacilityTile(hailed, game)!;
-  const coldSite = getFacilityTile(frozen, game)!;
+  const hailSite = getFacilityTile(hailed)!;
+  const coldSite = getFacilityTile(frozen)!;
   const forest = VALLEY_BOARD.find(({ terrain }) => terrain === "forest")!;
   const state: GameType = {
     ...game,

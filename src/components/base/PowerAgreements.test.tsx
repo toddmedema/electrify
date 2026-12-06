@@ -1,6 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -8,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Provider, useSelector } from "react-redux";
-import type { GameType, PowerAgreementTermsVersion } from "../../Types";
+import type { GameType } from "../../Types";
 import type { AgreementForecast } from "../../helpers/AgreementForecast";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { formatMoneyFull, formatNumber } from "../../helpers/Format";
@@ -23,10 +22,7 @@ import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,
 } from "../../helpers/Transmission";
-import {
-  acceptPowerAgreement,
-  multiplayerSnapshot,
-} from "../../reducers/GameActions";
+import { acceptPowerAgreement } from "../../reducers/GameActions";
 import gameReducer from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import settingsReducer from "../../reducers/Settings";
@@ -114,51 +110,38 @@ function review(temperatureC = 20) {
   };
 }
 
-it.each([1, 2, 3] as PowerAgreementTermsVersion[])(
-  "keeps v%s commitment and minimum exposure visible while disclosing secondary terms",
-  (version) => {
-    const game = fixture();
-    game.transmission!.inheritedAgreementTerms = version;
-    const source = connectionAgreements(game, "champlain").find(
-      (entry) => entry.id === "champlain-nuclear",
-    )!;
-    mount(game);
-    const active = screen.getByRole("region", { name: "Active" });
-    const agreement = within(active).getByRole("article", {
-      name: "Regional nuclear",
-    });
-    expect(within(agreement).getByText("Buy up to")).toBeVisible();
-    expect(within(agreement).getByText("95MW")).toBeVisible();
-    expect(within(agreement).getByText(rate(source.priceToday))).toBeVisible();
-    expect(within(agreement).getByText("Dec 2019")).toBeVisible();
-    expect(
-      within(agreement).getByText(
-        version === 1
-          ? "No minimum purchase"
-          : version === 2
-            ? "95MW when available"
-            : /MWh\/month/,
-      ),
-    ).toBeVisible();
-    const disclosure = within(agreement).getByRole("button", {
-      name: "Show Regional nuclear details",
-    });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(within(agreement).queryByText(/Market now/)).not.toBeInTheDocument();
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(within(agreement).getByText(/Market now/)).toBeVisible();
-    expect(
-      within(agreement).queryAllByText("Paid even if unused"),
-    ).toHaveLength(0);
-    expect(
-      within(agreement).getByRole("table", { name: "Trade details" }),
-    ).toBeVisible();
-    expect(
-      within(agreement).queryByText("First month"),
-    ).not.toBeInTheDocument();
-  },
-);
+it("keeps commitment and minimum exposure visible while disclosing secondary terms", () => {
+  const game = fixture();
+
+  const source = connectionAgreements(game, "champlain").find(
+    (entry) => entry.id === "champlain-nuclear",
+  )!;
+  mount(game);
+  const active = screen.getByRole("region", { name: "Active" });
+  const agreement = within(active).getByRole("article", {
+    name: "Regional nuclear",
+  });
+  expect(within(agreement).getByText("Buy up to")).toBeVisible();
+  expect(within(agreement).getByText("95MW")).toBeVisible();
+  expect(within(agreement).getByText(rate(source.priceToday))).toBeVisible();
+  expect(within(agreement).getByText("Dec 2019")).toBeVisible();
+  expect(within(agreement).getByText(/MWh\/month/)).toBeVisible();
+  const disclosure = within(agreement).getByRole("button", {
+    name: "Show Regional nuclear details",
+  });
+  expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  expect(within(agreement).queryByText(/Market now/)).not.toBeInTheDocument();
+  fireEvent.click(disclosure);
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  expect(within(agreement).getByText(/Market now/)).toBeVisible();
+  expect(within(agreement).queryAllByText("Paid even if unused")).toHaveLength(
+    0,
+  );
+  expect(
+    within(agreement).getByRole("table", { name: "Trade details" }),
+  ).toBeVisible();
+  expect(within(agreement).queryByText("First month")).not.toBeInTheDocument();
+});
 
 it("shows recorded usage as a labeled share of available energy in Details", () => {
   const game = fixture();
@@ -438,7 +421,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   expect(slider).toHaveAttribute("min", "1");
   expect(slider).toHaveAttribute("max", "10");
   fireEvent.change(slider, { target: { value: "1" } });
-  const short = powerAgreementQuote(game, quote.id, 3, 1)!;
+  const short = powerAgreementQuote(game, quote.id, 1)!;
   expect(
     within(dialog).getByRole("row", { name: /Trade price/ }),
   ).toHaveTextContent(rate(short.priceToday));
@@ -458,7 +441,7 @@ it("changes price and end date with duration and signs that exact canonical quot
     true,
   );
   fireEvent.change(slider, { target: { value: "5" } });
-  const selected = powerAgreementQuote(game, quote.id, 3, 5)!;
+  const selected = powerAgreementQuote(game, quote.id, 5)!;
   expect(
     within(dialog).getByRole("row", { name: /^Discount/ }),
   ).toHaveTextContent("9.44%");
@@ -475,180 +458,6 @@ it("changes price and end date with duration and signs that exact canonical quot
       quoteKey: selected.quoteKey,
       durationYears: 5,
     }),
-  );
-});
-
-function sharedReview() {
-  const game = fixture();
-  game.multiplayer = { seat: "self" };
-  const submit = jest.fn<Promise<void>, [unknown]>();
-  registerMultiplayerRuntime({
-    command: jest.fn(),
-    submit,
-    activity: jest.fn(),
-    leave: jest.fn(),
-  });
-  const mounted = mount(game);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Review Québec hydro replacement" }),
-  );
-  const dialog = screen.getByRole("dialog");
-  const accept = within(dialog).getByRole("button", {
-    name: "Accept trade",
-  });
-  return { ...mounted, submit, dialog, accept };
-}
-
-it("keeps co-op acceptance pending until the host records and acknowledges the agreement", async () => {
-  const { game, store, submit, dialog, accept } = sharedReview();
-  let acknowledge!: () => void;
-  submit.mockReturnValue(
-    new Promise<void>((resolve) => {
-      acknowledge = resolve;
-    }),
-  );
-  const quote = powerAgreementQuote(game, "champlain-quebec")!;
-  fireEvent.click(accept);
-  expect(dialog).toBeVisible();
-  expect(store.getState().ui.snackbar.message).not.toMatch(/Trade accepted/);
-  expect(submit).toHaveBeenCalledWith({
-    kind: "action",
-    name: "acceptPowerAgreement",
-    payload: {
-      blockId: quote.id,
-      quoteKey: quote.quoteKey,
-      durationYears: quote.durationYears,
-    },
-  });
-  expect(accept).toBeDisabled();
-  expect(within(dialog).getByRole("slider")).toBeDisabled();
-  expect(
-    store.getState().game.transmission!.acceptedAgreements ?? [],
-  ).toHaveLength(0);
-  act(() => {
-    store.dispatch(
-      multiplayerSnapshot(
-        gameReducer(
-          store.getState().game,
-          acceptPowerAgreement({
-            blockId: quote.id,
-            quoteKey: quote.quoteKey,
-            durationYears: quote.durationYears,
-          }),
-        ),
-      ),
-    );
-  });
-  expect(dialog).toBeVisible();
-  expect(store.getState().ui.snackbar.message).not.toMatch(/Trade accepted/);
-  await act(async () => acknowledge());
-  await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-  );
-  expect(store.getState().ui.snackbar.message).toMatch(/Trade accepted/);
-  expect(store.getState().game.transmission!.acceptedAgreements).toHaveLength(
-    1,
-  );
-});
-
-it("does not report success for a co-op acknowledgement without a recorded agreement", async () => {
-  const { store, submit, dialog, accept } = sharedReview();
-  submit.mockResolvedValue(undefined);
-  fireEvent.click(accept);
-  await waitFor(() =>
-    expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      /Trade terms changed/,
-    ),
-  );
-  expect(dialog).toBeVisible();
-  expect(accept).toBeEnabled();
-  expect(store.getState().ui.snackbar.message).not.toMatch(/Trade accepted/);
-});
-
-it("keeps a rejected co-op quote recoverable and submits the refreshed host terms on retry", async () => {
-  const { game, store, submit, dialog, accept } = sharedReview();
-  let reject!: (error: Error) => void;
-  submit.mockReturnValueOnce(
-    new Promise<void>((_resolve, fail) => {
-      reject = fail;
-    }),
-  );
-  fireEvent.click(accept);
-  const host = {
-    ...game,
-    timeline: game.timeline.map((tick) => ({ ...tick, temperatureC: -40 })),
-  };
-  const fresh = powerAgreementQuote(host, "champlain-quebec")!;
-  expect(fresh.quoteKey).not.toBe(
-    powerAgreementQuote(game, "champlain-quebec")!.quoteKey,
-  );
-  await act(async () => {
-    store.dispatch(multiplayerSnapshot(host));
-    reject(new Error("This agreement quote has changed. Review it again."));
-  });
-  expect(dialog).toBeVisible();
-  expect(within(dialog).getByRole("alert")).toHaveTextContent(
-    /quote has changed/,
-  );
-  expect(accept).toBeEnabled();
-  expect(
-    within(dialog).getByRole("row", { name: /Trade price/ }),
-  ).toHaveTextContent(rate(fresh.priceToday));
-  expect(store.getState().ui.snackbar.message).not.toMatch(/Trade accepted/);
-  submit.mockImplementationOnce(async () => {
-    store.dispatch(
-      multiplayerSnapshot(
-        gameReducer(
-          store.getState().game,
-          acceptPowerAgreement({
-            blockId: fresh.id,
-            quoteKey: fresh.quoteKey,
-            durationYears: fresh.durationYears,
-          }),
-        ),
-      ),
-    );
-  });
-  fireEvent.click(accept);
-  await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-  );
-  expect(submit).toHaveBeenLastCalledWith({
-    kind: "action",
-    name: "acceptPowerAgreement",
-    payload: {
-      blockId: fresh.id,
-      quoteKey: fresh.quoteKey,
-      durationYears: fresh.durationYears,
-    },
-  });
-  expect(store.getState().ui.snackbar.message).toMatch(/Trade accepted/);
-});
-
-it("disables a review when someone else signs the offer in co-op", async () => {
-  const { game, store, dialog, accept } = sharedReview();
-  const quote = powerAgreementQuote(game, "champlain-quebec")!;
-  act(() => {
-    store.dispatch(
-      multiplayerSnapshot(
-        gameReducer(
-          game,
-          acceptPowerAgreement({
-            blockId: quote.id,
-            quoteKey: quote.quoteKey,
-            durationYears: quote.durationYears,
-          }),
-        ),
-      ),
-    );
-  });
-  expect(within(dialog).getByRole("alert")).toHaveTextContent(
-    "This offer is no longer available.",
-  );
-  expect(accept).toBeDisabled();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
-  await waitFor(() =>
-    expect(screen.getByRole("region", { name: "Power trades" })).toHaveFocus(),
   );
 });
 

@@ -1,7 +1,5 @@
 import {
   VALLEY_BOARD,
-  isValleyWaterScenery,
-  territoryTileAt,
   type TerritoryTileDefinition,
 } from "../data/TerritoryTiles";
 import { getWeather } from "../data/Weather";
@@ -9,12 +7,7 @@ import { storyHash } from "../data/WorldEvents";
 import type { GameType, TerritoryTileId } from "../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { randomAt, RANDOM_STREAM } from "./Math";
-import {
-  getFacilityTile,
-  getTerritoryTile,
-  hasTerritoryNetwork,
-  legacyTerritoryTiles,
-} from "./TerritoryTiles";
+import { getFacilityTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
 export const FIRE_SPREAD_MINUTES = 120;
 export const FIRE_BURN_MINUTES = 240;
@@ -57,50 +50,9 @@ export const combustibleTile = ({
 const tileCoordinate = ({ q, r }: Pick<TerritoryTileDefinition, "q" | "r">) =>
   `${q},${r}`;
 
-/** A retained noncombustible footprint is a firebreak even if the authored terrain beneath it is fuel. */
-export function retainedWildfireFirebreaks(
-  grids: readonly GameType[],
-): ReadonlySet<string> {
-  return new Set(
-    grids.flatMap((grid) =>
-      legacyTerritoryTiles(grid)
-        .filter((tile) => !combustibleTile(tile))
-        .map(tileCoordinate),
-    ),
-  );
-}
-
 const fuelTiles = VALLEY_BOARD.filter(combustibleTile);
 const fuelAt = new Map(fuelTiles.map((tile) => [tileCoordinate(tile), tile]));
-// A saved fire can still have a footprint where the old board showed dry land.
-const shorelineFuel = VALLEY_BOARD.filter(isValleyWaterScenery)
-  .map(({ q, r }) => territoryTileAt(q, r)!)
-  .filter(combustibleTile);
-const recordedFuel = [...fuelTiles, ...shorelineFuel];
-const recordedFuelAt = new Map(
-  recordedFuel.map((tile) => [tileCoordinate(tile), tile]),
-);
-const fuelById = new Map(recordedFuel.map((tile) => [tile.id, tile]));
-
-export interface RetainedWildfireTerrain {
-  restoredFuel: readonly TerritoryTileDefinition[];
-  firebreaks: ReadonlySet<string>;
-}
-
-/** Every grid in a shared Valley world sees the same paid shoreline and firebreaks. */
-export function retainedWildfireTerrain(
-  grids: readonly GameType[],
-): RetainedWildfireTerrain {
-  return {
-    restoredFuel: shorelineFuel.filter((tile) =>
-      grids.some((grid) => {
-        const restored = getTerritoryTile(tile.id, grid);
-        return restored && combustibleTile(restored);
-      }),
-    ),
-    firebreaks: retainedWildfireFirebreaks(grids),
-  };
-}
+const fuelById = new Map(fuelTiles.map((tile) => [tile.id, tile]));
 
 /** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
 export function regionalFireCoordinates(
@@ -202,7 +154,6 @@ export function monthlyDryness(
 
 export function advanceTerritoryWeather(
   game: GameType,
-  sharedTerrain?: RetainedWildfireTerrain,
 ): TerritoryWeatherState | undefined {
   if (
     !hasTerritoryNetwork(game) ||
@@ -231,21 +182,14 @@ export function advanceTerritoryWeather(
     dryness >= 0.54 &&
     draw(game.seed, month, "ignition") < 0.12 + (dryness - 0.54) * 0.4
   ) {
-    const { restoredFuel, firebreaks } =
-      sharedTerrain ?? retainedWildfireTerrain([game]);
-    const fuels = restoredFuel.length
-      ? [...fuelTiles, ...restoredFuel]
-      : fuelTiles;
     const ignition =
-      fuels[Math.floor(draw(game.seed, month, "origin") * fuels.length)];
-    if (ignition && !firebreaks.has(tileCoordinate(ignition))) {
-      const board =
-        firebreaks.size || restoredFuel.length
-          ? fuels.filter((tile) => !firebreaks.has(tileCoordinate(tile)))
-          : VALLEY_BOARD;
+      fuelTiles[
+        Math.floor(draw(game.seed, month, "origin") * fuelTiles.length)
+      ];
+    if (ignition) {
       fires.push({
         startsMinute,
-        tiles: wildfireFront(board, ignition, startsMinute, game.seed),
+        tiles: wildfireFront(VALLEY_BOARD, ignition, startsMinute, game.seed),
       });
     }
   }
@@ -301,7 +245,7 @@ export function wildfireContacts(
   );
   return game.facilities.flatMap((facility) => {
     if (facility.yearsToBuildLeft > constructionYearsElapsed) return [];
-    const tile = getFacilityTile(facility, game);
+    const tile = getFacilityTile(facility);
     if (!tile || !combustibleTile(tile) || !hitTiles.has(`${tile.q},${tile.r}`))
       return [];
     const availableFraction =
@@ -321,11 +265,7 @@ const boundedNumber = (value: unknown, max: number): value is number =>
   value <= max;
 
 /** The weather state is optional in old saves. A supplied footprint must stay on its physical board. */
-export function validTerritoryWeather(
-  value: unknown,
-  game: GameType,
-  sharedFirebreaks?: ReadonlySet<string>,
-): boolean {
+export function validTerritoryWeather(value: unknown, game: GameType): boolean {
   if (value === undefined) return true;
   if (
     !hasTerritoryNetwork(game) ||
@@ -335,7 +275,6 @@ export function validTerritoryWeather(
     value.fires.length > MAX_FIRE_HISTORY
   )
     return false;
-  const firebreaks = sharedFirebreaks ?? retainedWildfireFirebreaks([game]);
   let previousStart = -MIN_FIRE_SPACING;
   return value.fires.every((fire: unknown) => {
     if (
@@ -364,16 +303,13 @@ export function validTerritoryWeather(
       )
         return false;
       const tile = fuelById.get(entry.tileId as TerritoryTileId);
-      if (!tile || visited.has(tile.id) || firebreaks.has(tileCoordinate(tile)))
-        return false;
+      if (!tile || visited.has(tile.id)) return false;
       const minute = entry.ignitesMinute;
       if (
         index === 0
           ? minute !== start
           : !neighbors.some(([dq, dr]) => {
-              const source = recordedFuelAt.get(
-                `${tile.q + dq},${tile.r + dr}`,
-              );
+              const source = fuelAt.get(`${tile.q + dq},${tile.r + dr}`);
               return (
                 source &&
                 visited.get(source.id) === minute - FIRE_SPREAD_MINUTES

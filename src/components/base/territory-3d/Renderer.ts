@@ -56,8 +56,8 @@ const MAX_PIXELS = 2500000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
-const FOG_MIX = [0, 0.15, 0.35, 0.6];
-const FOG_SATURATION = [1, 0.8, 0.45, 0.15];
+const FOG_MIX = [0, 0.07, 0.14, 0.22];
+const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;

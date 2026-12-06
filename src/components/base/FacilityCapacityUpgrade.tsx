@@ -88,9 +88,7 @@ export default function FacilityCapacityUpgrade({
   const unit = storage ? "MWh" : "MW";
   const capacity = storage ? formatWattHours : formatWatts;
   // Closed inspectors need physical eligibility, not three complete economic catalogues per tick.
-  const tile = facility.tileId
-    ? getTerritoryTile(facility.tileId, game)
-    : undefined;
+  const tile = facility.tileId ? getTerritoryTile(facility.tileId) : undefined;
   const technologyMaximum = storage
     ? storageMaxPeakWh(facility.name, game.date.year)
     : generatorMaxPeakW(
@@ -110,7 +108,7 @@ export default function FacilityCapacityUpgrade({
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
     : hasTerritoryNetwork(game) &&
-        (!tile || !tileSupportsFacilityTechnology(tile, facility, true))
+        (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
       : physicalMaximum <= size
         ? "This capacity exceeds the technology or site limit."

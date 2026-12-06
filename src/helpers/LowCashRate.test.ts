@@ -45,42 +45,39 @@ it("reports when even a public utility's capped rate cannot save it", () => {
   });
 });
 
-it.each([1, 3] as const)(
-  "includes the actual month-closing agreement payment in the public low-cash forecast for v%s terms",
-  (termsVersion) => {
-    const game = createGame({
-      scenarioId: 116,
-      seed: 12345,
-      difficulty: "Employee",
-    });
-    game.transmission!.inheritedAgreementTerms = termsVersion;
-    jest.spyOn(Energy, "getWindOutputFactor").mockReturnValue(1);
-    game.facilities = game.facilities.filter(
-      (facility) => facility.fuel === "Wind",
-    );
-    game.facilities.forEach((facility) => {
-      facility.peakW = 1e9;
-    });
-    for (let i = 0; i < 48; i++) tickState(game);
-    const before = JSON.stringify(game);
-    const closingCash = forecastMonthClosingCashAtCustomerRate(
-      game,
-      game.dollarsPerkWh,
-    );
-    const quote = lowCashRateQuote(game);
-    expect(JSON.stringify(game)).toBe(before);
-    const live = cloneDeep(game);
-    while (live.date.monthsElapsed < 1) tickState(live);
-    expect(closingCash).toBe(live.monthlyHistory[0].cash);
-    expect(quote.projectedCash).toBe(live.monthlyHistory[0].cash);
-    expect(currentTick(live)!.cash).toBe(live.monthlyHistory[0].cash);
-    expect(live.transmission!.agreementAccounts).toHaveLength(2);
-    for (const account of live.transmission!.agreementAccounts!) {
-      expect(account.months[0].usefulMWh).toBe(0);
-      expect(account.months[0].payment > 0).toBe(termsVersion === 3);
-    }
-  },
-);
+it("includes the actual month-closing agreement payment in the public low-cash forecast", () => {
+  const game = createGame({
+    scenarioId: 116,
+    seed: 12345,
+    difficulty: "Employee",
+  });
+
+  jest.spyOn(Energy, "getWindOutputFactor").mockReturnValue(1);
+  game.facilities = game.facilities.filter(
+    (facility) => facility.fuel === "Wind",
+  );
+  game.facilities.forEach((facility) => {
+    facility.peakW = 1e9;
+  });
+  for (let i = 0; i < 48; i++) tickState(game);
+  const before = JSON.stringify(game);
+  const closingCash = forecastMonthClosingCashAtCustomerRate(
+    game,
+    game.dollarsPerkWh,
+  );
+  const quote = lowCashRateQuote(game);
+  expect(JSON.stringify(game)).toBe(before);
+  const live = cloneDeep(game);
+  while (live.date.monthsElapsed < 1) tickState(live);
+  expect(closingCash).toBe(live.monthlyHistory[0].cash);
+  expect(quote.projectedCash).toBe(live.monthlyHistory[0].cash);
+  expect(currentTick(live)!.cash).toBe(live.monthlyHistory[0].cash);
+  expect(live.transmission!.agreementAccounts).toHaveLength(2);
+  for (const account of live.transmission!.agreementAccounts!) {
+    expect(account.months[0].usefulMWh).toBe(0);
+    expect(account.months[0].payment).toBeGreaterThan(0);
+  }
+});
 
 it("does not promise a rescue when there is no electricity to sell", () => {
   const game = createGame({ scenarioId: 100, seed: 123 });

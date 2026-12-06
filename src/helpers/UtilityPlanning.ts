@@ -1,5 +1,9 @@
 import { GENERATORS } from "../data/Facilities";
-import { UTILITY_AREAS, utilityEntitlementsAt } from "../data/UtilityExpansion";
+import {
+  UTILITY_AREAS,
+  utilityEntitlementEndYear,
+  utilityEntitlementCapacityAt,
+} from "../data/UtilityExpansion";
 import type { GameType, UtilityId, UtilityTargetId } from "../Types";
 import type { ProjectionView } from "./Projection";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
@@ -51,11 +55,15 @@ export function utilityPlanning(
   ];
   const supplyChanges = owned
     .flatMap((id) => {
-      const sources = UTILITY_AREAS[id].entitlements;
+      const sources = UTILITY_AREAS[id].entitlements.filter(
+        (source) => !source.balancing,
+      );
       const years = new Set(
-        sources
-          .flatMap((source) => [source.reductionYear])
-          .filter((year): year is number => year !== undefined),
+        sources.flatMap((source) =>
+          source.reductionYear === undefined
+            ? [utilityEntitlementEndYear(source)]
+            : [source.reductionYear, utilityEntitlementEndYear(source)],
+        ),
       );
       return [...years]
         .filter(
@@ -68,9 +76,16 @@ export function utilityPlanning(
             buildMonths === undefined
               ? undefined
               : (year - game.startingYear) * 12 - buildMonths,
-          contracts: utilityEntitlementsAt(id, year).filter(
-            (source) => source.reductionYear === year,
-          ),
+          contracts: sources
+            .filter(
+              (source) =>
+                source.reductionYear === year ||
+                utilityEntitlementEndYear(source) === year,
+            )
+            .map((source) => ({
+              ...source,
+              nominalW: utilityEntitlementCapacityAt(source, year),
+            })),
         }));
     })
     .sort((a, b) => a.year - b.year || a.utility.localeCompare(b.utility));
