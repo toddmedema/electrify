@@ -18,23 +18,36 @@ function glyph(kind: OperatingKind) {
   }
 }
 
-function ConstructionProgressRing({ progress }: { progress?: number }) {
+function ConstructionProgressRing({
+  progress,
+  monthsLeft,
+}: {
+  progress?: number;
+  monthsLeft?: number;
+}) {
+  const time = monthsLeft === undefined ? "–" : `${monthsLeft}m`;
   return (
-    <g fill="none" strokeWidth={14}>
-      <circle
-        r={CONSTRUCTION_RING_RADIUS}
-        stroke="#d7dbe1"
-        strokeOpacity={0.55}
-      />
+    <g strokeWidth={14}>
+      <circle r={CONSTRUCTION_RING_RADIUS} fill="#fff" stroke="#bfc5cd" />
       {progress !== undefined && (
         <circle
           r={CONSTRUCTION_RING_RADIUS}
           pathLength={1}
           transform="rotate(-90)"
-          stroke="var(--warning-dot)"
+          fill="none"
+          stroke="#000"
           strokeDasharray={`${progress} 1`}
         />
       )}
+      <text
+        y={1}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={time.length > 3 ? 32 : 42}
+        fontWeight={750}
+      >
+        {time}
+      </text>
     </g>
   );
 }
@@ -43,9 +56,11 @@ function ConstructionProgressRing({ progress }: { progress?: number }) {
 export default function FacilityMapStatusArtwork({
   kind,
   progress,
+  monthsLeft,
 }: {
   kind: FacilityMapStatusKind;
   progress?: number;
+  monthsLeft?: number;
 }) {
   if (kind === "unknown") return null;
   return (
@@ -58,7 +73,7 @@ export default function FacilityMapStatusArtwork({
       stroke="none"
     >
       {kind === "construction" ? (
-        <ConstructionProgressRing progress={progress} />
+        <ConstructionProgressRing progress={progress} monthsLeft={monthsLeft} />
       ) : (
         <>
           <circle r={42} fill="#FFF8E1" stroke="#000" strokeWidth={12} />

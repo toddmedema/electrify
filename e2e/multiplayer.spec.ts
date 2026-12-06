@@ -732,7 +732,7 @@ for (const count of [2, 4]) {
         .getByRole("button", { name: "Build here", exact: true })
         .click();
       await buyer
-        .getByRole("button", { name: "Select site for Wind", exact: true })
+        .getByRole("button", { name: "Review purchase of Wind", exact: true })
         .click();
       await buyer.getByRole("button", { name: "Loan", exact: true }).click();
       await expect

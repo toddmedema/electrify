@@ -177,13 +177,13 @@ test("ordinary starting hills offer general technologies and retain special-site
   ]) {
     await expect(
       options.getByRole("button", {
-        name: `Select site for ${name}`,
+        name: `Review purchase of ${name}`,
         exact: true,
       }),
     ).toBeEnabled();
   }
   await options
-    .getByRole("button", { name: "Select site for Nuclear", exact: true })
+    .getByRole("button", { name: "Review purchase of Nuclear", exact: true })
     .click();
   const nuclear = page.getByRole("dialog", { name: /^Nuclear · / });
   await expect(
@@ -202,7 +202,7 @@ test("ordinary starting hills offer general technologies and retain special-site
       .getByRole("button", { name: "Build here", exact: true })
       .click();
     await options
-      .getByRole("button", { name: `Select site for ${name}`, exact: true })
+      .getByRole("button", { name: `Review purchase of ${name}`, exact: true })
       .click();
     const project = page.getByRole("dialog", {
       name: new RegExp(`^${name} · `),
@@ -228,7 +228,7 @@ test("ordinary starting hills offer general technologies and retain special-site
   await selectTerritoryMapTile(page, tile);
   await panel.getByRole("button", { name: "Build here", exact: true }).click();
   await build
-    .getByRole("button", { name: "Select site for Solar", exact: true })
+    .getByRole("button", { name: "Review purchase of Solar", exact: true })
     .click();
   const project = page.getByRole("dialog", { name: /^Solar · / });
   await expect(project.getByText("Connected", { exact: true })).toBeVisible();
@@ -376,7 +376,7 @@ for (const theme of ["light"] as const) {
         const hill = page.locator('[data-map-target="champlain:site-12"]');
         await options
           .getByRole("button", {
-            name: "Select site for Geothermal",
+            name: "Review purchase of Geothermal",
             exact: true,
           })
           .click();

@@ -1,5 +1,6 @@
 import { FacilityOperatingType, isStorage } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { facilityPermanentlyShutdown } from "../../helpers/Financials";
 import {
   isUpgradingAt,
@@ -17,6 +18,7 @@ export interface FacilityMapStatus {
   kind: FacilityMapStatusKind;
   label: string;
   progress?: number;
+  monthsLeft?: number;
 }
 
 const constructionStages = [0, 1, 2, 3] as const;
@@ -89,11 +91,25 @@ export function facilityMapStatus(
   if (facility) {
     const status = facilityOperatingStatus(facility, minute);
     if (facility.yearsToBuildLeft > 0)
-      return { ...status, progress: constructionFraction(facility) };
+      return {
+        ...status,
+        progress: constructionFraction(facility),
+        monthsLeft:
+          facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION
+            ? undefined
+            : Math.ceil(facility.yearsToBuildLeft * 12),
+      };
     if (status.kind === "construction" && facility.upgradeInProgress)
       return {
         ...status,
         progress: upgradeProgress(facility.upgradeInProgress, minute),
+        monthsLeft: Math.max(
+          1,
+          Math.ceil(
+            (facility.upgradeInProgress.completesMinute - minute) /
+              MINUTES_PER_MONTH,
+          ),
+        ),
       };
     const expansion = facility.expansionInProgress;
     return includeConstruction && expansion
@@ -101,6 +117,7 @@ export function facilityMapStatus(
           kind: "construction",
           label: status.label,
           progress: constructionFraction(expansion),
+          monthsLeft: Math.ceil(expansion.yearsToBuildLeft * 12),
         }
       : status;
   }
@@ -109,6 +126,10 @@ export function facilityMapStatus(
       kind: "construction",
       label: "Under construction",
       progress: constructionFraction(view.facility),
+      monthsLeft:
+        view.facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION
+          ? undefined
+          : Math.ceil(view.facility.yearsToBuildLeft * 12),
     };
   return { kind: "unknown", label: "Operating status unavailable" };
 }
