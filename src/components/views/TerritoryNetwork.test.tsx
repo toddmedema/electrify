@@ -60,7 +60,11 @@ import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { Command } from "../../multiplayer/Types";
 
 let mockProjectLoadFailure = false;
+function setControllerInput() {
+  document.documentElement.dataset.controllerInput = "true";
+}
 afterEach(() => {
+  delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
   jest.restoreAllMocks();
@@ -257,30 +261,39 @@ function freeTile(game: GameType) {
   return availableTerritoryTiles(game, wind, "champlain")[0];
 }
 
-it("keeps the map clear until activation, and deselects the tile when Escape closes inspection", () => {
-  const game = ready();
-  show(game);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  const tile = screen.getByRole("button", { name: "Inspect champlain:city" });
-  act(() => tile.focus());
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  fireEvent.click(tile);
-  expect(surface()).not.toHaveAttribute("aria-modal", "true");
-  expect(
-    within(surface()).getByRole("button", { name: "Close tile" }),
-  ).toHaveFocus();
-  fireEvent.keyDown(surface(), { key: "Escape" });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveFocus();
-  expect(tile).toHaveAttribute("aria-pressed", "false");
-  expect(
-    screen.queryByText(/company power pool|one project per tile|Territories$/i),
-  ).not.toBeInTheDocument();
-});
+it.each([false, true])(
+  "keeps the map clear until activation and deselects the tile on Escape (controller: %s)",
+  (controller) => {
+    if (controller) setControllerInput();
+    const game = ready();
+    show(game);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const tile = screen.getByRole("button", { name: "Inspect champlain:city" });
+    act(() => tile.focus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(tile);
+    expect(surface()).not.toHaveAttribute("aria-modal", "true");
+    const inspector = within(surface());
+    const entry = controller
+      ? inspector.getByRole("button", { name: "Close tile" })
+      : inspector.getByRole("heading", { name: "Burlington" });
+    expect(entry).toHaveFocus();
+    fireEvent.keyDown(surface(), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveFocus();
+    expect(tile).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.queryByText(
+        /company power pool|one project per tile|Territories$/i,
+      ),
+    ).not.toBeInTheDocument();
+  },
+);
 
 it("keeps inspection on its activated tile while map focus moves", () => {
+  setControllerInput();
   const game = ready();
   show(game);
   inspect("champlain:city");
@@ -410,6 +423,7 @@ it("retries a failed planner load when Build reopens during the compact exit tra
 });
 
 it("focuses every explicit activation, including another tile with the same heading", async () => {
+  setControllerInput();
   const game = ready();
   const sites = territoryTileViews(game).filter(
     ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
@@ -484,6 +498,7 @@ it("opens the shared catalogue from the compact inspector and switches between g
 });
 
 it("builds on the activated tile and shows the project in the shared facility controls", async () => {
+  setControllerInput();
   const game = ready();
   const tile = freeTile(game);
   const { store } = show(game);
@@ -605,6 +620,7 @@ it("explains an unowned tile instead of offering a disabled connection", () => {
 });
 
 it("starts construction on exactly the inspected tile and keeps building locked", () => {
+  setControllerInput();
   const game = ready();
   const tile = territoryTileViews(game).find(
     ({ tile }) => !tile.city && tilePurchaseQuote(game, tile.id),
@@ -1241,10 +1257,11 @@ it("keeps inspection available through primary activation", async () => {
     actions.queryByRole("menuitem", { name: "Inspect" }),
   ).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
+  setControllerInput();
   fireEvent.click(tile);
   expect(
     await screen.findByRole("heading", { name: "Forest" }),
-  ).not.toHaveAttribute("tabindex");
+  ).toHaveAttribute("tabindex", "-1");
   expect(
     within(surface()).getByRole("button", { name: /^Connect/ }),
   ).toHaveFocus();
