@@ -1,0 +1,2 @@
+# Small browser screenshots used by PR descriptions, on this asset-only branch.
+*.webp -filter -diff -merge -text
