@@ -1,5 +1,5 @@
 import { expect, test, Locator } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openBuild, openFleet } from "./layout";
 
 async function expectExpandedActions(row: Locator, touch: boolean) {
   const actions = row.locator(".facilityActions");
@@ -156,8 +156,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("dialog")
       .getByRole("button", { name: "Pay cash" })
       .click();
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByRole("button", {
         name: "Review purchase of Pacific Northwest intertie",
@@ -276,8 +275,7 @@ for (const theme of ["light", "dark"] as const) {
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
     const build = async () => {
-      await openBuild(page);
-      await page.getByRole("tab", { name: "Interties", exact: true }).click();
+      await openAvailableInterties(page);
       await page
         .getByRole("button", {
           name: "Review purchase of Pacific Northwest intertie",
@@ -287,6 +285,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("dialog")
         .getByRole("button", { name: "Take loan" })
         .click();
+      await openFleet(page);
       if (testInfo.project.use.hasTouch) {
         await page.mouse.move(0, 0);
         await expect(page.locator(".snackbarContent")).toBeHidden();

@@ -5,7 +5,12 @@
 // run at 60 Hz even when the physical display supports 120 Hz. E2E_CPU_RATE is a lab proxy only.
 import { expect, Page, test } from "./fixtures";
 import fs from "fs";
-import { openPane, waitForSettled, openBuild, openFleet } from "./layout";
+import {
+  openAvailableInterties,
+  openPane,
+  waitForSettled,
+  openFleet,
+} from "./layout";
 
 interface FrameGap {
   at: number;
@@ -205,8 +210,7 @@ for (const journey of journeys) {
     }
     if (journey.pane === "intertie") {
       const facilities = page.locator(".facilities:visible");
-      await openBuild(page);
-      await page.getByRole("tab", { name: "Interties", exact: true }).click();
+      await openAvailableInterties(page);
       await page
         .getByRole("button", {
           name: "Review purchase of Pacific Northwest intertie",
@@ -217,6 +221,7 @@ for (const journey of journeys) {
         .getByRole("dialog")
         .getByRole("button", { name: "Take loan", exact: true })
         .click();
+      await openFleet(page);
       const line = facilities.locator(".transmissionLine").first();
       await expect(line).toBeVisible();
       await line.locator(".facilityDisclosure").click();

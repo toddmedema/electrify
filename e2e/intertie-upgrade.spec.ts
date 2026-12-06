@@ -1,7 +1,7 @@
 import { expectContinuousDialogSurface } from "./dialog-surface";
 import path from "path";
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openFleet } from "./layout";
 
 for (const theme of ["light", "dark"] as const) {
   test(`intertie upgrades can be reviewed, purchased and resumed in ${theme}`, async ({
@@ -23,8 +23,7 @@ for (const theme of ["light", "dark"] as const) {
     const facilities = page.locator(".facilities:visible");
     const showFacilities = () => openFleet(page);
     await showFacilities();
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByRole("button", {
         name: "Review purchase of Pacific Northwest intertie",
@@ -34,6 +33,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("dialog")
       .getByRole("button", { name: "Take loan" })
       .click();
+    await openFleet(page);
     const line = facilities.locator(".transmissionLine").first();
     await expect(line).toContainText("Building");
     const speed = (name: string) =>

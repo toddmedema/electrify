@@ -2,6 +2,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import path from "path";
 import { expect, type Page, test } from "./fixtures";
 import {
+  openAvailableInterties,
   openBuild,
   reviewBuildProject,
   selectOwnedProjectSite,
@@ -505,11 +506,15 @@ for (const theme of ["light"] as const) {
       });
       await page.reload();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await openBuild(page);
-      await page.getByRole("tab", { name: category, exact: true }).click();
-      if (category !== "Interties") await sortBuildCatalog(page, "Build cost");
-      const slider = page.getByRole("slider");
       const intertie = category === "Interties";
+      const catalog = intertie
+        ? await openAvailableInterties(page)
+        : await openBuild(page);
+      if (!intertie) {
+        await catalog.getByRole("tab", { name: category, exact: true }).click();
+        await sortBuildCatalog(page, "Build cost");
+      }
+      const slider = catalog.getByRole("slider");
       const choice = page.getByRole("button", {
         name: intertie
           ? `Review purchase of ${name} intertie`

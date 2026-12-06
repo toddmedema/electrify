@@ -6945,14 +6945,6 @@ $programs_column: 800px;
   }
 }
 
-.constructionInterties {
-  padding: 0;
-
-  .transmissionProjects {
-    display: block;
-  }
-}
-
 // Shared geometry aligns properties and manual help in every construction catalog.
 .buildDetails {
   table-layout: fixed;
@@ -9148,6 +9140,14 @@ option {
 }
 .territoryAgreements {
   padding: 16px;
+
+  .availableInterties {
+    margin-top: 16px;
+
+    .transmissionProjects {
+      display: block;
+    }
+  }
 }
 .territoryDetail {
   border: 1px solid var(--border-subtle);

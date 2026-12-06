@@ -1,6 +1,11 @@
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
-import { openPane, openBuild, openFleet } from "./layout";
+import {
+  openAvailableInterties,
+  openBuild,
+  openPane,
+  openFleet,
+} from "./layout";
 
 test("California players can build and understand an intertie", async ({
   page,
@@ -10,6 +15,7 @@ test("California players can build and understand an intertie", async ({
       testInfo.project.name,
     ),
   );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => window.localStorage.clear());
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game" }).click();
@@ -17,9 +23,9 @@ test("California players can build and understand an intertie", async ({
   await expect(page.getByRole("group", { name: "game speed" })).toBeVisible();
   const facilities = page.locator(".facilities:visible");
   await openFleet(page);
-  await openBuild(page);
-  await page.getByRole("tab", { name: "Interties", exact: true }).click();
-  const projects = page.getByRole("tabpanel", { name: "Interties" });
+  const build = await openBuild(page);
+  await expect(build.getByRole("tab", { name: "Interties" })).toHaveCount(0);
+  const projects = await openAvailableInterties(page);
   await expect(
     projects.getByRole("heading", { name: "Share power with nearby grids" }),
   ).toHaveCount(0);
@@ -82,6 +88,9 @@ test("California players can build and understand an intertie", async ({
   await expect(
     page.getByText("Intertie approved. Online in 17 months."),
   ).toBeVisible();
+  await expect(projects).toBeVisible();
+  await expect(northernProject).toHaveCount(0);
+  await openFleet(page);
   await expect(
     facilities.locator("#your-interties-title", { hasText: "Interties" }),
   ).toBeVisible();
@@ -90,14 +99,18 @@ test("California players can build and understand an intertie", async ({
   ).toBeVisible();
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
-  const [rowBox, chevronBox] = await Promise.all([
-    line.locator(".facilityDisclosure").boundingBox(),
-    line.locator(".facilityChevron").boundingBox(),
-  ]);
   expect(
-    Math.abs(
-      rowBox!.y + rowBox!.height / 2 - (chevronBox!.y + chevronBox!.height / 2),
-    ),
+    await line.evaluate((element) => {
+      const row = element
+        .querySelector(".facilityDisclosure")!
+        .getBoundingClientRect();
+      const chevron = element
+        .querySelector(".facilityChevron")!
+        .getBoundingClientRect();
+      return Math.abs(
+        row.y + row.height / 2 - (chevron.y + chevron.height / 2),
+      );
+    }),
   ).toBeLessThanOrEqual(1);
   const buying = facilities.getByRole("combobox", {
     name: "Buying",
@@ -109,12 +122,20 @@ test("California players can build and understand an intertie", async ({
   });
   await expect(buying).toContainText("Shortages only");
   await expect(selling).toContainText("Surplus only");
-  const [buyBox, sellBox] = await Promise.all([
-    buying.boundingBox(),
-    selling.boundingBox(),
-  ]);
-  expect(Math.abs(buyBox!.y - sellBox!.y)).toBeLessThanOrEqual(1);
-  expect(sellBox!.x).toBeGreaterThan(buyBox!.x);
+  await buying.scrollIntoViewIfNeeded();
+  const controls = await facilities
+    .locator(".tradingRuleFields")
+    .evaluate((fields) => {
+      const [buying, selling] = Array.from(
+        fields.querySelectorAll(".MuiInputBase-root"),
+      ).map((element) => element.getBoundingClientRect());
+      return {
+        yOffset: Math.abs(buying.y - selling.y),
+        sellingIsRight: selling.x > buying.x,
+      };
+    });
+  expect(controls.yOffset).toBeLessThanOrEqual(1);
+  expect(controls.sellingIsRight).toBe(true);
   await buying.click();
   const buyingOptions = page.getByRole("option");
   await expect(buyingOptions).toHaveText([
@@ -273,8 +294,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const facilities = page.locator(".facilities:visible");
     await openFleet(page);
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByTestId("transmission-project-california-south")
       .getByRole("button", { name: /Review purchase/ })
@@ -283,21 +303,26 @@ for (const theme of ["light"] as const) {
       .getByRole("dialog")
       .getByRole("button", { name: "Take loan" })
       .click();
+    await openFleet(page);
     const line = facilities.locator(".transmissionLine").first();
     const buying = facilities.getByRole("combobox", {
       name: "Buying",
       exact: true,
     });
-    const selling = facilities.getByRole("combobox", {
-      name: "Selling",
-      exact: true,
-    });
-    const [buyingBox, sellingBox] = await Promise.all([
-      buying.boundingBox(),
-      selling.boundingBox(),
-    ]);
-    expect(Math.abs(buyingBox!.y - sellingBox!.y)).toBeLessThanOrEqual(1);
-    expect(sellingBox!.x).toBeGreaterThan(buyingBox!.x);
+    await buying.scrollIntoViewIfNeeded();
+    const controls = await facilities
+      .locator(".tradingRuleFields")
+      .evaluate((fields) => {
+        const [buyingFrame, sellingFrame] = Array.from(
+          fields.querySelectorAll(".MuiInputBase-root"),
+        ).map((element) => element.getBoundingClientRect());
+        return {
+          yOffset: Math.abs(buyingFrame.y - sellingFrame.y),
+          sellingIsRight: sellingFrame.x > buyingFrame.x,
+        };
+      });
+    expect(controls.yOffset).toBeLessThanOrEqual(1);
+    expect(controls.sellingIsRight).toBe(true);
     if (process.env.REVIEW_SCREENSHOT_DIR) {
       await page.mouse.move(0, 0);
       await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -354,8 +379,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     await expect(page.getByRole("group", { name: "game speed" })).toBeVisible();
     await openFleet(page);
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     // Corridor cards are build cards now, so the heading and Review button come from
     // MUI's CardHeader exactly as they do on the generator and storage cards.
     for (const card of await page.locator(".transmissionProject").all()) {

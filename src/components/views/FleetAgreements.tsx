@@ -1,6 +1,5 @@
 import { ListItem } from "@mui/material";
-import AppIcon from "../base/AppIcon";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { DragHandleGlyph } from "../base/Glyphs";
 import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
 import type { GameType, ReprioritizePowerAgreementAction } from "../../Types";
 import {
@@ -113,9 +112,7 @@ export default function FleetAgreements({
                             aria-label={`Reorder ${agreement.name}, ${status}`}
                           >
                             <ListItem className="facility" component="span">
-                              <AppIcon
-                                glyph={DotsSixVerticalIcon}
-                                weight="fill"
+                              <DragHandleGlyph
                                 className="fleetAgreementGrip"
                                 aria-hidden
                               />

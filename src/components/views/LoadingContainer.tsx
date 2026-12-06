@@ -23,6 +23,7 @@ import {
 } from "../../SaveSession";
 import { AppStateType, GameType, TutorialStepType } from "../../Types";
 import Loading, { DispatchProps, StateProps } from "./Loading";
+import { loadMapWorkspace } from "../base/MapWorkspaceLoader";
 
 /**
  * The player-facing form of a weather download failure: where, and what to do. The loader's own
@@ -150,7 +151,14 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             ]);
           });
         dataLoading = task;
-        await task;
+        // The screen download must not break the shared sequencing of simulation data loads.
+        // Keep the plug visible until both data and gameplay code can mount the save.
+        const workspaceReady = loadMapWorkspace().catch(() => {
+          throw new Error(
+            "Could not load the game screen. Check your connection and try again.",
+          );
+        });
+        await Promise.all([task, workspaceReady]);
         if (!isCurrentLoadingGeneration(request)) return;
         // Import can check ledger structure before the CSV loads; finish its dated
         // price checks before opening the save or allowing the first elapsed tick.

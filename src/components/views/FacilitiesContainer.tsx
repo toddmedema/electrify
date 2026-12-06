@@ -31,7 +31,10 @@ import {
 } from "../../reducers/UI";
 import { AppStateType, GameType } from "../../Types";
 import Facilities, { DispatchProps, StateProps } from "./Facilities";
-import { TRANSMISSION_CORRIDORS } from "../../data/AdjacentMarkets";
+import {
+  intertieBuildQuote,
+  intertieContextForGame,
+} from "../../helpers/Transmission";
 import { focusEvidence } from "../../helpers/Evidence";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
 import {
@@ -141,13 +144,18 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch(navigate({ name: "BUILD_STORAGE", dontRemember: true }));
     },
     onTransmissionBuild: (corridorId, financed, tier) => {
-      dispatch(buildTransmissionLine({ corridorId, financed, tier }));
-      const corridor = TRANSMISSION_CORRIDORS.find(
-        ({ id }) => id === corridorId,
-      );
-      if (corridor) {
-        dispatch(snackbarOpen(intertieApprovedMessage(corridor.yearsToBuild)));
-      }
+      dispatch((send, getState) => {
+        const game = getState().game;
+        const corridor = intertieBuildQuote(
+          corridorId,
+          game.date.year,
+          tier,
+          intertieContextForGame(game),
+        );
+        send(buildTransmissionLine({ corridorId, financed, tier }));
+        if (corridor)
+          send(snackbarOpen(intertieApprovedMessage(corridor.yearsToBuild)));
+      });
     },
     onTransmissionCancel: (id) => {
       dispatch(cancelTransmissionLine(id));

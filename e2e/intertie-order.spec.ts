@@ -1,6 +1,6 @@
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openFleet } from "./layout";
 
 for (const theme of ["light"] as const) {
   test(`interties support keyboard and pointer trading reordering in ${theme}`, async ({
@@ -18,8 +18,7 @@ for (const theme of ["light"] as const) {
     await speed.getByRole("button", { name: "pause", exact: true }).click();
 
     for (const neighbor of ["Pacific Northwest", "Desert Southwest"]) {
-      await openBuild(page);
-      await page.getByRole("tab", { name: "Interties", exact: true }).click();
+      await openAvailableInterties(page);
       await page
         .getByRole("button", {
           name: `Review purchase of ${neighbor} intertie`,

@@ -102,6 +102,10 @@
   margin-inline-start: -1px;
   border-radius: 2px;
   transform-origin: center bottom;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 160ms linear;
+  }
   background: currentColor;
 }
 

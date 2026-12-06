@@ -1,7 +1,7 @@
 import { startIntertieBuildFixture } from "./intertie-build-fixture";
 import { expect, test } from "./fixtures";
 import path from "path";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openBuild, openFleet } from "./layout";
 
 for (const theme of ["light", "dark"] as const) {
   test(`build a larger intertie tier in ${theme}`, async ({
@@ -12,11 +12,11 @@ for (const theme of ["light", "dark"] as const) {
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
     }, theme);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await startIntertieBuildFixture(page);
-    await openFleet(page);
     await openBuild(page);
-    const controlGeometry = () =>
-      page.locator(".constructionControls").evaluate((element) => {
+    const controlGeometry = (scope = page.locator(".buildFacilities")) =>
+      scope.locator(".constructionControls").evaluate((element) => {
         const style = getComputedStyle(element);
         return {
           height: (element as HTMLElement).offsetHeight,
@@ -27,8 +27,10 @@ for (const theme of ["light", "dark"] as const) {
     const generatorGeometry = await controlGeometry();
     await page.getByRole("tab", { name: "Storage", exact: true }).click();
     expect(await controlGeometry()).toEqual(generatorGeometry);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
-    expect(await controlGeometry()).toEqual(generatorGeometry);
+    const available = await openAvailableInterties(page);
+    const tradeGeometry = await controlGeometry(available);
+    expect(tradeGeometry.height).toBe(generatorGeometry.height);
+    expect(tradeGeometry.padding).toBe(generatorGeometry.padding);
     await expect(page.locator(".constructionCapacity strong")).toHaveText(
       "Tier I",
     );
@@ -133,9 +135,10 @@ for (const theme of ["light", "dark"] as const) {
       properties.getByRole("row", { name: /Construction emissions/ }),
     ).toBeVisible();
     for (const row of await properties.getByRole("row").all()) {
-      await expect(row.locator(":scope > *")).toHaveCount(3);
+      await expect(row.getByRole("rowheader")).toHaveCount(1);
+      await expect(row.getByRole("cell")).toHaveCount(1);
       await expect(
-        row.locator(":scope > *").last().getByRole("button"),
+        row.getByRole("rowheader").getByRole("button"),
       ).toBeVisible();
     }
     // Keep only the neighbor’s supply-risk summary.
@@ -161,7 +164,14 @@ for (const theme of ["light", "dark"] as const) {
         .locator(".decisionImpactFact")
         .filter({ hasText: "Export capacity" }),
     ).toContainText("5MW");
-    await dialog.getByRole("button", { name: "Pay cash", exact: true }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Pay cash", exact: true }),
+    ).toBeDisabled();
+    await expect(dialog.getByText(/more cash needed/)).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Take loan", exact: true })
+      .click();
+    await openFleet(page);
     await expect(
       page
         .locator(".facilities:visible")

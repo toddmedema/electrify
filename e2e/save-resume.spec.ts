@@ -1,0 +1,91 @@
+import { expect, test } from "./fixtures";
+import { waitForSavedGame } from "./save-fixture";
+
+test.use({ serviceWorkers: "block" });
+
+test("cold Continue keeps the spinning plug up until the saved game is ready", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("audioEnabled", "false");
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const saveState = page.locator("#appbar [data-active-save-id]");
+  const clock = page.getByRole("group", { name: "Game clock" });
+  const pause = page.getByRole("button", { name: "pause", exact: true });
+  await expect(saveState).toHaveAttribute("data-save-state", "saved");
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await expect
+    .poll(async () => Number(await clock.getAttribute("data-game-minute")))
+    .toBeGreaterThan(0);
+  await pause.click();
+  const minute = Number(await clock.getAttribute("data-game-minute"));
+  const saveId = await saveState.getAttribute("data-active-save-id");
+  expect(saveId).toBeTruthy();
+
+  await page.getByRole("button", { name: "menu", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Save & Quit", exact: true })
+    .click();
+  const resume = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(resume).toBeVisible();
+  await waitForSavedGame(
+    page,
+    (game) => game.date.minute === minute,
+    "Save & Quit persists the last played minute",
+  );
+
+  // Start a fresh JavaScript runtime while keeping this real IndexedDB save. Hold
+  // the workspace code rather than the weather, so it outlasts the data load.
+  const release = Promise.withResolvers<void>();
+  const workspaceChunk = /\/static\/js\/map-workspace(?:\.[^/]+)?\.chunk\.js$/;
+  await page.route(workspaceChunk, async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const visibleLoading = page
+    .locator("main [role='status']")
+    .filter({ hasText: /^Loading[. …]*$/ });
+  // Record stray text even if it flashes for a single painted frame. Screen-reader-only
+  // status is welcome; a text fallback in the upper corner is not.
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const observe = () => {
+      for (const status of document.querySelectorAll<HTMLElement>(
+        "main [role=status]",
+      )) {
+        if (!/^Loading[. …]*$/.test(status.textContent?.trim() ?? "")) continue;
+        const bounds = status.getBoundingClientRect();
+        if (bounds.width > 1 && bounds.height > 1 && status.checkVisibility())
+          root.dataset.strayLoading = "true";
+      }
+      if (!document.querySelector("#appbar")) requestAnimationFrame(observe);
+    };
+    requestAnimationFrame(observe);
+  });
+  const requested = page.waitForRequest(workspaceChunk);
+  await resume.click();
+  try {
+    await requested;
+    await expect(page.locator(".missionLoadingArt")).toBeVisible();
+    await expect(clock).toHaveCount(0);
+    await expect(visibleLoading).toHaveCount(1);
+    await expect(visibleLoading).toHaveClass("srOnly");
+    await expect
+      .poll(() =>
+        visibleLoading.evaluate((el) => el.getBoundingClientRect().width),
+      )
+      .toBeLessThanOrEqual(1);
+  } finally {
+    release.resolve();
+  }
+  await expect(clock).toHaveAttribute("data-game-minute", String(minute));
+  await expect(saveState).toHaveAttribute("data-active-save-id", saveId!);
+  await expect(page.locator(".missionLoadingArt")).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-stray-loading",
+    "true",
+  );
+});

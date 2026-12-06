@@ -983,7 +983,7 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   ).toBeVisible();
 });
 
-test("controller Build remembers Storage and Interties when reopened at 125% interface scale", async ({
+test("controller Build remembers Storage when reopened at 125% interface scale", async ({
   page,
 }) => {
   await startControllerCarbonFee(page);
@@ -998,17 +998,15 @@ test("controller Build remembers Storage and Interties when reopened at 125% int
   await input(page, "build");
   const build = page.getByRole("region", { name: "Build", exact: true });
   await expect(build).toBeVisible();
-  for (const category of ["Storage", "Interties"]) {
-    await page.getByRole("tab", { name: category, exact: true }).click();
-    await input(page, "nextPane");
-    await expect(build).toHaveCount(0);
-    await input(page, "previousPane");
-    await input(page, "build");
-    await expect(build).toBeVisible();
-    await expect(
-      page.getByRole("tab", { name: category, exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-  }
+  await page.getByRole("tab", { name: "Storage", exact: true }).click();
+  await input(page, "nextPane");
+  await expect(build).toHaveCount(0);
+  await input(page, "previousPane");
+  await input(page, "build");
+  await expect(build).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Storage", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
 });
 
 test("controller hints follow the active device without blocking keyboard navigation @controller-touch", async ({

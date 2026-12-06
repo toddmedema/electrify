@@ -2,7 +2,7 @@ import { startIntertieBuildFixture } from "./intertie-build-fixture";
 import { expectContinuousDialogSurface } from "./dialog-surface";
 import path from "path";
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openFleet } from "./layout";
 
 for (const theme of ["light", "dark"] as const) {
   test(`intertie purchase keeps forecasts in build details in ${theme}`, async ({
@@ -15,8 +15,7 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     await startIntertieBuildFixture(page);
     await openFleet(page);
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     const review = page.getByRole("button", {
       name: "Review purchase of Pacific Northwest intertie",
     });

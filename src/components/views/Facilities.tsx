@@ -29,7 +29,7 @@ import {
 } from "@mui/material";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { DragHandleGlyph } from "../base/Glyphs";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   DragDropContext,
@@ -485,11 +485,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                     props.onRowClick(facility.id, event);
                 }}
               >
-                <AppIcon
-                  glyph={DotsSixVerticalIcon}
-                  weight="fill"
-                  aria-hidden
-                />
+                <DragHandleGlyph aria-hidden />
                 {icon}
                 {snapshot.isDragging &&
                   props.bulkSelected &&
@@ -1354,10 +1350,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                         onBuyingRule={onBuyingRule}
                         onSellingRule={onSellingRule}
                       />
-                      <Typography variant="body2">
-                        Open Fleet to manage existing interties or choose
-                        Interties in Build to add a connection.
-                      </Typography>
+                      {!!game.transmission?.lines.length && (
+                        <Typography variant="body2">
+                          Open Fleet to manage existing interties.
+                        </Typography>
+                      )}
                     </section>
                   ) : (
                     <Typography variant="body2">
@@ -1377,6 +1374,17 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   </section>
                 )}
                 {territoryNetwork && <PowerAgreements game={game} />}
+                {!territoryNetwork && intertiesAvailable && (
+                  <TransmissionPanel
+                    game={game}
+                    projectsOnly
+                    onBuild={onTransmissionBuild}
+                    onUpgrade={onTransmissionUpgrade}
+                    onAcquire={this.props.onUtilityAcquire}
+                    onBuyingRule={onBuyingRule}
+                    onSellingRule={onSellingRule}
+                  />
+                )}
               </div>
             </div>
           )}

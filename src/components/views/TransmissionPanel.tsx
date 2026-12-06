@@ -31,7 +31,7 @@ import { DragDropContext, Droppable, DropResult } from "@hello-pangea/dnd";
 import AppIcon from "../base/AppIcon";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { DragHandleGlyph } from "../base/Glyphs";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
@@ -696,6 +696,7 @@ export default function TransmissionPanel({
 }: TransmissionPanelProps) {
   const { formatMoneyConcise, formatPurchasePrice } = useMoney();
   const units = useUnits();
+  const availableHeadingId = React.useId();
   const intertiesHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const focusIntertiesAfterAcquisition = React.useRef(false);
   const projectsRef = React.useRef<HTMLUListElement>(null);
@@ -847,8 +848,28 @@ export default function TransmissionPanel({
     return null;
   }
 
+  const Panel = projectsOnly ? "section" : "div";
+
   return (
-    <div className={projectsOnly ? "transmissionPanel" : "transmissionFleet"}>
+    <Panel
+      className={
+        projectsOnly
+          ? "transmissionPanel availableInterties"
+          : "transmissionFleet"
+      }
+      aria-labelledby={projectsOnly ? availableHeadingId : undefined}
+    >
+      {projectsOnly && (
+        <Typography
+          component="h3"
+          variant="subtitle1"
+          id={availableHeadingId}
+          tabIndex={-1}
+          ref={intertiesHeadingRef}
+        >
+          Available Interties
+        </Typography>
+      )}
       {acquisitionTargetId && (
         <AcquisitionReviewDialog
           game={game}
@@ -1103,11 +1124,7 @@ export default function TransmissionPanel({
                                   aria-label={`Reorder ${line.name}`}
                                   title="Drag to reorder"
                                 >
-                                  <AppIcon
-                                    glyph={DotsSixVerticalIcon}
-                                    weight="fill"
-                                    aria-hidden
-                                  />
+                                  <DragHandleGlyph aria-hidden />
                                   {icon}
                                 </button>
                               )}
@@ -1692,6 +1709,6 @@ export default function TransmissionPanel({
           onPurchase={approve}
         />
       )}
-    </div>
+    </Panel>
   );
 }
