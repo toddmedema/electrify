@@ -513,6 +513,20 @@ test("a stale validated bundle is rebuilt for the new base without delivering it
   );
 });
 
+test("a stale snapshot skipped by the agent can be dispatched against the new base", async () => {
+  const { dispatch, posts, created } = fixture({
+    checkpoint: { status: "skipped", commit: null },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 1, "the same base stays deduplicated");
+  const base = "d".repeat(40);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.base, base);
+});
+
 test("missing validated bundle does not cause the model to redo the repair", async () => {
   const { dispatch, posts, logs, sessions } = fixture({
     checkpoint: { status: "validated", commit: "c".repeat(40) },

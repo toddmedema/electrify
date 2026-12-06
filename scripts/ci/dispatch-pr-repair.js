@@ -367,12 +367,15 @@ async function dispatchRepair({
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const runnerCandidate =
-      checkpoint?.status === "validated" &&
-      Boolean(checkpoint.commit) &&
-      latest.metadata.delivery === "runner" &&
+    const runnerCheckpoint =
+      latest?.metadata.delivery === "runner" &&
       history.sessions[0] === latest.id &&
-      latest.metadata.head === head;
+      latest.metadata.head === head
+        ? checkpoint
+        : null;
+    const runnerCandidate =
+      runnerCheckpoint?.status === "validated" &&
+      Boolean(runnerCheckpoint.commit);
     if (runnerCandidate && latest.metadata.base === base) {
       if (!force && history.deliveryAttempt === latest.id) {
         log(
@@ -409,13 +412,15 @@ async function dispatchRepair({
       log(`#${pr}: repair attempt limit reached.`);
       return;
     }
-    // A validated bundle for this head must be rebuilt when its base advances.
-    // Other sessions still deduplicate by the original repair snapshot.
+    // A moved base invalidates a validated bundle and can explain a skipped turn.
+    const refreshBase =
+      (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
+      latest.metadata.base !== base;
     if (
       !force &&
       previous.some(
         ({ metadata }) =>
-          metadata.key === key && (!runnerCandidate || metadata.base === base),
+          metadata.key === key && (!refreshBase || metadata.base === base),
       )
     ) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
