@@ -2,7 +2,9 @@
 
 The regional map centers on the city selected for the run. The map shows approximate geography and the player's simulated facilities. Plant sites, wires and land cover are schematic. Utility labels identify a local reference or the regional system that inspired the scenario. Across the Valley keeps its fictional utilities and acquisition board around Burlington and Lake Champlain.
 
-The fixed water layer samples [Natural Earth 1:10m land, lakes and rivers](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) at the same coordinates the [weather catalogue](../public/data/weather/index.json) uses. Tile centers are spaced 10 km apart, with north toward the top of the map. The bundled atlas is about 40 KB and contains water samples and coordinates. The map adds local relief and smaller waterways from the sources below. For other locations it uses catalogue elevation for the surrounding terrain and the existing [data-center utility research](data-center-customers.md) for a verified local reference when its date fits the run. Unresearched locations use a city-named model grid. An embedded location that declares a resource can use a schematic river or a shore oriented toward a vetted offshore weather point.
+The fixed water layer samples [Natural Earth 1:10m land, lakes and rivers](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) at the same coordinates the [weather catalogue](../public/data/weather/index.json) uses. Tile centers are spaced 10 km apart, with north toward the top of the map. The bundled atlas is about 40 KB and contains water samples and coordinates. The map adds smaller waterways from the sources below. The existing [data-center utility research](data-center-customers.md) supplies a verified local reference when its date fits the run. Unresearched locations use a city-named model grid. An embedded location that declares a resource can use a schematic river or a shore oriented toward a vetted offshore weather point.
+
+New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. Expanded coastal boards continue the ocean beyond the water atlas where elevation and satellite samples show submerged ground. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Terrain on the authored Los Angeles wildfire board and in saves from earlier map versions follows the original layouts. This keeps their facility sites, wildfire footprint and saved connection prices consistent.
 
 A local account reference supplies the map label from its published observation year. Undated references use 2026, the year of the customer research. Where utility histories are documented, the map uses their chronology. London starts show the London Electricity Board in 1980, EDF Energy Networks in 2005, and UK Power Networks from 2010. [Data center customer research](data-center-customers.md), [UK Power Networks history](https://www.ukpowernetworks.co.uk/our-company/our-history), [London Electricity Board archives](https://www.nationalarchives.gov.uk/accessions/2000/00returns/00ac74.htm), [1990 London Electricity record](https://www.legislation.gov.uk/uksi/1990/1319/schedule/made)
 
@@ -44,3 +46,17 @@ node scripts/generate-regional-water.js /path/to/natural-earth-geojson
 ```
 
 The generator writes `src/data/RegionalWater.json`. A change to capacity shares or starting facilities needs no geography regeneration.
+
+## Updating the terrain atlas
+
+The terrain atlas samples 10 km hexes out to 12 rings. The height difference between the 10th and 90th percentiles of land samples is the local relief. Mountains begin at 450 m of relief, hills at 75 m. Flatter cells can show forest if at least 45% of their sampled land cover is trees or mangroves and the sampled climate is outside the desert classes. The city palette groups surrounding Köppen–Geiger classes and uses tree cover to distinguish wooded dry-summer climates.
+
+Inputs are [NOAA ETOPO 2022, 60 arc-second surface elevation](https://www.ncei.noaa.gov/products/etopo-global-relief-model), [Beck et al. (2023), Köppen–Geiger classes for 1991–2020](https://doi.org/10.1038/s41597-023-02549-6) as [distributed by Stanford NatCap](https://data.naturalcapitalalliance.stanford.edu/dataset/sts-b04939b0df93eb3f4305a065933c66122a0edc6fa425b157b99aa7b4b4446d20), and [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221). The climate and land-cover inputs are CC BY 4.0. Terrain contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.
+
+Download `ETOPO_2022_v1_60s_N90W180_surface.tif` and `koppen_geiger_climatezones_1991_2020_1km.tif`. With Python 3.13 and Rasterio 1.4.4, run from the repository root. The script reads coarse WorldCover overviews from ESA's public bucket and writes `src/data/RegionalTerrain.json`.
+
+```sh
+python scripts/generate-regional-terrain.py ETOPO_2022_v1_60s_N90W180_surface.tif koppen_geiger_climatezones_1991_2020_1km.tif
+```
+
+Terrain influences regional connection prices and available plant sites. Keep the version 3 terrain data and classification available if changing terrain on a published board.

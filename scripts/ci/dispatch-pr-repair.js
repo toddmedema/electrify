@@ -3,7 +3,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
-const { summarize } = require("./failures");
+const { scopedRun, scopedRunArgs, summarize } = require("./failures");
 const {
   dispatchState,
   githubRequest,
@@ -35,46 +35,30 @@ function ciEvidenceReader(repository, readPullRequest, runGh) {
       repair,
     );
     const branch = headRef.slice("refs/heads/".length);
-    const [run] = JSON.parse(
-      await runGh([
-        "run",
-        "list",
-        "--repo",
-        repository,
-        "--workflow",
-        "workflow.yml",
-        "--event",
-        "pull_request",
-        "--branch",
-        branch,
-        "--commit",
-        head,
-        "--limit",
-        "1",
-        "--json",
-        "databaseId,attempt,headSha,headBranch,status,conclusion",
-      ]),
+    const { workflow_runs } = JSON.parse(
+      await runGh(scopedRunArgs(repository, branch, head)),
     );
+    const run = scopedRun(workflow_runs, pr, head);
     if (
-      run?.headSha !== head ||
-      run.headBranch !== branch ||
+      !run ||
+      run.head_branch !== branch ||
       run.status !== "completed" ||
       run.conclusion !== "failure" ||
-      !Number.isSafeInteger(run.databaseId) ||
-      run.databaseId < 1 ||
-      !Number.isSafeInteger(run.attempt) ||
-      run.attempt < 1
+      !Number.isSafeInteger(run.id) ||
+      run.id < 1 ||
+      !Number.isSafeInteger(run.run_attempt) ||
+      run.run_attempt < 1
     )
       return;
 
     const log = await runGh([
       "run",
       "view",
-      String(run.databaseId),
+      String(run.id),
       "--repo",
       repository,
       "--attempt",
-      String(run.attempt),
+      String(run.run_attempt),
       "--log-failed",
     ]);
     const lines = [];
@@ -91,7 +75,7 @@ function ciEvidenceReader(repository, readPullRequest, runGh) {
         "[token omitted]",
       )
       .slice(0, 6_000);
-    if (summary) return { run: run.databaseId, attempt: run.attempt, summary };
+    if (summary) return { run: run.id, attempt: run.run_attempt, summary };
   };
 }
 
@@ -142,7 +126,15 @@ function listParams(metadata) {
 }
 
 function repairRequest(record) {
-  const { pr, head, base, conflict, failed, threadIds } = record;
+  const {
+    pr,
+    head,
+    base,
+    conflict,
+    failed,
+    threadIds,
+    ownerThreadIds = [],
+  } = record;
   if (
     !Number.isSafeInteger(pr) ||
     pr < 1 ||
@@ -152,7 +144,11 @@ function repairRequest(record) {
     !Array.isArray(failed) ||
     !failed.every((name) => /^[A-Za-z0-9 ._/()#-]{1,60}$/.test(name)) ||
     !Array.isArray(threadIds) ||
-    !threadIds.every((id) => /^[A-Za-z0-9_=-]{1,128}$/.test(id))
+    !Array.isArray(ownerThreadIds) ||
+    threadIds.length + ownerThreadIds.length > 30 ||
+    ![...threadIds, ...ownerThreadIds].every((id) =>
+      /^[A-Za-z0-9_=-]{1,128}$/.test(id),
+    )
   )
     throw new Error(`Invalid repair record for PR ${Number(pr) || "unknown"}`);
   return {
@@ -165,6 +161,7 @@ function repairRequest(record) {
       .sort()
       .filter((name) => name !== "check" || failed.length === 1),
     threadIds: [...new Set(threadIds)].sort(),
+    ownerThreadIds: [...new Set(ownerThreadIds)].sort(),
   };
 }
 
@@ -304,9 +301,16 @@ async function dispatchRepair({
   }
   let tools;
   async function dispatchOne(repair) {
-    const { pr, head, base, conflict, failed, threadIds } = repair;
+    const { pr, head, base, conflict, failed, threadIds, ownerThreadIds } =
+      repair;
     const scope = { workflow: version, repository, pr: String(pr) };
-    const key = hash([head, conflict ? base : null, failed, threadIds]);
+    const key = hash([
+      head,
+      conflict ? base : null,
+      failed,
+      threadIds,
+      ...(ownerThreadIds.length ? [ownerThreadIds] : []),
+    ]);
     let history = await state.read(pr);
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
@@ -363,12 +367,15 @@ async function dispatchRepair({
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const runnerCandidate =
-      checkpoint?.status === "validated" &&
-      Boolean(checkpoint.commit) &&
-      latest.metadata.delivery === "runner" &&
+    const runnerCheckpoint =
+      latest?.metadata.delivery === "runner" &&
       history.sessions[0] === latest.id &&
-      latest.metadata.head === head;
+      latest.metadata.head === head
+        ? checkpoint
+        : null;
+    const runnerCandidate =
+      runnerCheckpoint?.status === "validated" &&
+      Boolean(runnerCheckpoint.commit);
     if (runnerCandidate && latest.metadata.base === base) {
       if (!force && history.deliveryAttempt === latest.id) {
         log(
@@ -383,7 +390,7 @@ async function dispatchRepair({
         );
         return;
       }
-      await state.write(pr, history, {
+      const attempted = await state.write(pr, history, {
         ...history,
         deliveryAttempt: latest.id,
       });
@@ -394,6 +401,7 @@ async function dispatchRepair({
         commit: checkpoint.commit,
         bundle,
       });
+      await state.write(pr, attempted, { ...attempted, lastDelivered: pushed });
       log(`#${pr}: delivered and verified ${pushed}.`);
       return;
     }
@@ -404,13 +412,15 @@ async function dispatchRepair({
       log(`#${pr}: repair attempt limit reached.`);
       return;
     }
-    // A validated bundle for this head must be rebuilt when its base advances.
-    // Other sessions still deduplicate by the original repair snapshot.
+    // A moved base invalidates a validated bundle and can explain a skipped turn.
+    const refreshBase =
+      (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
+      latest.metadata.base !== base;
     if (
       !force &&
       previous.some(
         ({ metadata }) =>
-          metadata.key === key && (!runnerCandidate || metadata.base === base),
+          metadata.key === key && (!refreshBase || metadata.base === base),
       )
     ) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
@@ -421,8 +431,11 @@ async function dispatchRepair({
       (await request(`/agents/${agentId}`)).tools ?? [],
     );
     const complex =
-      [conflict, failed.length > 0, threadIds.length > 0].filter(Boolean)
-        .length > 1 || failed.length > 1;
+      [
+        conflict,
+        failed.length > 0,
+        threadIds.length + ownerThreadIds.length > 0,
+      ].filter(Boolean).length > 1 || failed.length > 1;
     const prior = latest
       ? {
           head: latest.metadata.head,

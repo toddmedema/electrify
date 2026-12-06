@@ -8,8 +8,8 @@ type ScenarioMod = NonNullable<
   NonNullable<typeof COOP_TEST_SPEC.customScenario>["mod"]
 >;
 
-test("new custom launches use territorial rules", () => {
-  expect(newMatchSpec(COOP_TEST_SPEC).territorialVersion).toBe(2);
+test("new custom launches use the sampled territorial board", () => {
+  expect(newMatchSpec(COOP_TEST_SPEC).territorialVersion).toBe(3);
 });
 
 test("authored and modded launches keep their own maps", () => {

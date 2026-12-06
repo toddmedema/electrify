@@ -71,7 +71,7 @@ function save(world: World): World {
   return JSON.parse(JSON.stringify(checkpointWorld(world)));
 }
 
-test("loads the published territorial board and routes rivers only for new matches", () => {
+test("loads both published territorial board versions and preserves the sampled board on resume", () => {
   loadSimData("PIT");
   try {
     const spec: MatchSpec = {
@@ -109,7 +109,12 @@ test("loads the published territorial board and routes rivers only for new match
       multiplayerTerritoryTile(restored.grids[3], pinnedTile)?.terrain,
     ).not.toBe("river");
 
-    const v2 = createWorld(newMatchSpec(spec), seats, "pit-1", "epoch");
+    const v2 = createWorld(
+      { ...spec, territorialVersion: 2 },
+      seats,
+      "pit-2",
+      "epoch",
+    );
     expect(v2.spec.territorialVersion).toBe(2);
     expect(v2.grids[3].multiplayer?.territorial?.startingTileIds).not.toContain(
       pinnedTile,
@@ -123,6 +128,22 @@ test("loads the published territorial board and routes rivers only for new match
       "coop-2-b7d45265d297f8febbae5da0c7dc7c76581fb81683cc487aadbafa5e92b67f2d";
     expect(hydrateWorld(published).grids[3].multiplayer?.territorial).toEqual(
       v2.grids[3].multiplayer?.territorial,
+    );
+    // The deployed master af940266 used schema 33 and the version 2 board.
+    const previous = save(v2);
+    previous.gameSchema = 33;
+    previous.rules =
+      "coop-2-da933e89864edba489bd3074ebf1a90b936e22a37770f032745296722bfe5f82";
+    expect(multiplayerTerritoryTiles(hydrateWorld(previous).grids[3])).toEqual(
+      multiplayerTerritoryTiles(v2.grids[3]),
+    );
+    const v3 = createWorld(newMatchSpec(spec), seats, "pit-3", "epoch");
+    expect(v3.spec.territorialVersion).toBe(3);
+    expect(multiplayerTerritoryTiles(v3.grids[0])).not.toEqual(
+      multiplayerTerritoryTiles(v2.grids[0]),
+    );
+    expect(multiplayerTerritoryTiles(hydrateWorld(save(v3)).grids[0])).toEqual(
+      multiplayerTerritoryTiles(v3.grids[0]),
     );
   } finally {
     loadSimData("SF");

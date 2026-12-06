@@ -280,8 +280,17 @@ function report(fixture, argv = ["--run", "99"]) {
           assert.equal(args[args.indexOf("--limit") + 1], "8");
           return JSON.stringify(fixture.history);
         }
+        if (args[0] === "pr" && args[1] === "view") {
+          assert.equal(args[2], "7");
+          return JSON.stringify(fixture.pull);
+        }
         const endpoint = args.find(value => value.startsWith("repos/") || value.startsWith("https://"));
         assert.equal(args[0], "api");
+        if (endpoint.endsWith("/actions/workflows/workflow.yml/runs")) {
+          assert.ok(args.includes("event=pull_request"));
+          assert.ok(args.includes("head_sha=" + fixture.pull.headRefOid));
+          return JSON.stringify({ workflow_runs: fixture.runs });
+        }
         if (endpoint.includes("/actions/jobs/")) {
           const detail = fixture.details?.[endpoint.split("/").at(-1)];
           if (!detail) throw new Error("Job metadata unavailable");
@@ -292,10 +301,15 @@ function report(fixture, argv = ["--run", "99"]) {
         assert(annotations, "Only the selected job's annotations may be requested");
         return JSON.stringify(annotations);
       };
-      require(${JSON.stringify(require.resolve("./failures"))}).main(${JSON.stringify(argv)});
+      const script = ${JSON.stringify(require.resolve("./failures"))};
+      process.argv = [process.execPath, script, ...${JSON.stringify(argv)}];
+      require("node:module").runMain(script);
     `,
     ],
-    { encoding: "utf8" },
+    {
+      encoding: "utf8",
+      env: { ...process.env, GH_REPO: "toddmedema/electrify" },
+    },
   );
 }
 const failedRun = (jobs, extra = {}) => ({
@@ -518,4 +532,47 @@ test("successful runs and pending workers retain their existing exit semantics w
   assert.equal(pending.status, 2, pending.stderr);
   assert.match(pending.stdout, /Still running: macOS ARM64 build/);
   assert(!pending.stdout.includes("CANCELLED"));
+});
+
+test("scoped CI triage selects a Test Code run linked to the PR, even when another PR shares the branch and SHA", () => {
+  const head = "a".repeat(40);
+  const pull = {
+    headRefOid: head,
+    headRefName: "master",
+    state: "OPEN",
+    isCrossRepository: false,
+    isDraft: false,
+  };
+  const run = {
+    id: 99,
+    head_sha: head,
+    event: "pull_request",
+    pull_requests: [{ number: 7, head: { sha: head } }],
+  };
+  const other = { ...run, id: 100, pull_requests: [{ number: 8 }] };
+  const fixture = {
+    pull,
+    runs: [other, run],
+    run: failedRun([], { headSha: head, conclusion: "success" }),
+  };
+  const args = ["--snapshot", "7", head];
+  const matched = report(fixture, args);
+  assert.equal(matched.status, 0, matched.stderr);
+  assert.match(matched.stdout, /Test Code run 99/);
+  const absent = report({ ...fixture, runs: [other] }, args);
+  assert.equal(absent.status, 3, absent.stderr);
+  assert.match(absent.stderr, /No Test Code run linked to PR #7/);
+  assert.equal(absent.stdout, "");
+  const pending = report(
+    {
+      ...fixture,
+      run: failedRun([job("failure")], {
+        headSha: head,
+        status: "in_progress",
+      }),
+    },
+    args,
+  );
+  assert.equal(pending.status, 2, pending.stderr);
+  assert.doesNotMatch(pending.stdout, /FAILED|gh run watch/);
 });

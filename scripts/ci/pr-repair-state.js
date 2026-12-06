@@ -39,6 +39,8 @@ function validState(state) {
     state.sessions.length <= maxAttemptsPerPr &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
+    (state.lastDelivered === undefined ||
+      shaPattern.test(state.lastDelivered)) &&
     (state.deliveryAttempt === undefined ||
       state.sessions.includes(state.deliveryAttempt)) &&
     (state.pending === null ||
@@ -84,6 +86,10 @@ function dispatchState(request, anchor) {
 
     async write(pr, before, state) {
       const ref = refFor(pr);
+      state = {
+        ...state,
+        lastDelivered: state.lastDelivered ?? before.lastDelivered,
+      };
       if (!validState(state))
         throw new Error(`Invalid repair state for #${pr}`);
       if (!before.tip && !shaPattern.test(anchor))
@@ -104,6 +110,7 @@ function dispatchState(request, anchor) {
           JSON.stringify({
             sessions: state.sessions,
             pending: state.pending,
+            lastDelivered: state.lastDelivered,
             deliveryAttempt: state.deliveryAttempt,
           }),
       });

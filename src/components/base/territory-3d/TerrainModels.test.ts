@@ -167,6 +167,74 @@ it.each(TERRAINS)(
   },
 );
 
+it.each(["plains", "hills", "forest", "river", "lake"] as const)(
+  "uses dry soil or lush vegetation on exposed %s ground",
+  (terrain) => {
+    function groundHue(groundClimate: "arid" | "lush") {
+      const { positions, colors, normals } = getTerrainModel(terrain, {
+        groundClimate,
+      }).parts[0].mesh;
+      let greenAboveRed = 0;
+      for (let i = 0; i < positions.length; i += 3)
+        if (positions[i + 1] === 0 && normals[i + 1] > 0.99)
+          greenAboveRed += colors[i + 1] - colors[i];
+      return greenAboveRed;
+    }
+    expect(groundHue("arid")).toBeLessThan(0);
+    expect(groundHue("lush")).toBeGreaterThan(0);
+  },
+);
+
+it("keeps each climate's ground when reusing joined hill sites", () => {
+  const hillSite = {
+    q: 0,
+    r: 0,
+    terrainAt: new Map([["0,0", "hills" as const]]),
+  };
+  const arid = getTerrainModel("hills", { hillSite, groundClimate: "arid" });
+  const lush = getTerrainModel("hills", { hillSite, groundClimate: "lush" });
+  expect(arid.key).not.toEqual(lush.key);
+  expect(arid.parts[0].mesh.colors).not.toEqual(lush.parts[0].mesh.colors);
+  expect(arid.parts[0].mesh.positions).toEqual(lush.parts[0].mesh.positions);
+  expect(getTerrainModel("hills", { hillSite, groundClimate: "arid" })).toBe(
+    arid,
+  );
+});
+
+it("keeps arid plains free of farm buildings and orchards", () => {
+  for (let variant = 0; variant < 4; variant++) {
+    const desert = getTerrainModel("plains", {
+      groundClimate: "arid",
+      variant,
+    });
+    expect(desert.height).toBe(0);
+    expect(desert.parts).toHaveLength(1);
+    expect(
+      getTerrainModel("plains", {
+        groundClimate: "arid",
+        variant,
+        footprint: 0.8,
+      }),
+    ).toBe(desert);
+  }
+});
+
+it("keeps rock, water and canopy materials separate from the regional ground color", () => {
+  for (const terrain of ["mountain", "ocean"] as const)
+    expect(getTerrainModel(terrain, { groundClimate: "arid" })).toBe(
+      getTerrainModel(terrain, { groundClimate: "lush" }),
+    );
+  for (const terrain of ["river", "lake", "forest"] as const) {
+    const { mesh: dry } = getTerrainModel(terrain, {
+      groundClimate: "arid",
+    }).parts.at(-1)!;
+    const { mesh: lush } = getTerrainModel(terrain, {
+      groundClimate: "lush",
+    }).parts.at(-1)!;
+    expect(dry.colors).toEqual(lush.colors);
+  }
+});
+
 it("keeps the rectangular field edges and crop rows on one survey grid across all four farms", () => {
   let bearing: number | undefined;
   for (let variant = 0; variant < 4; variant++) {

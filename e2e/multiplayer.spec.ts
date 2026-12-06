@@ -923,7 +923,7 @@ test(
     await leaveMatch(guest);
     await leaveMatch(host);
     const saved = await campaign.fixture.checkpoint();
-    expect(saved?.spec.territorialVersion).toBe(2);
+    expect(saved?.spec.territorialVersion).toBe(3);
     expect(
       saved?.grids.find((grid) => grid.multiplayer?.seat === hostId)
         ?.multiplayer?.territorial?.claims.length,

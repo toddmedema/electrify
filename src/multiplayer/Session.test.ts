@@ -1057,7 +1057,7 @@ test("a host can leave the interruption only after a confirmed epoch replaces it
   expect(f.posts).toContainEqual(
     expect.objectContaining({
       kind: "create",
-      spec: { ...COOP_TEST_SPEC, territorialVersion: 2 },
+      spec: { ...COOP_TEST_SPEC, territorialVersion: 3 },
     }),
   );
   expect(f.session.getSnapshot().view?.epoch).toBe("epoch");

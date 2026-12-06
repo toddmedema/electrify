@@ -12,6 +12,7 @@ import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import type { GameType, LocationType, ScenarioType } from "../Types";
+import { getDateFromMinute } from "./DateTime";
 import { currentTick } from "./GameSelectors";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
@@ -200,6 +201,32 @@ describe("connecting tiles in every scenario", () => {
       // Every tile owned before is still owned and nothing new was handed over.
       expect(ownedIds(built)).toEqual(before);
     }
+  });
+
+  it("keeps a paid hillside and its receipt when a pumped-storage project occupies it", () => {
+    const { game } = losAngeles();
+    const quotes = regionalConnectionQuotes(game);
+    const hillside = regionalMapViews(game).find(
+      ({ tile }) => tile.terrain === "hills" && quotes.has(tile.id),
+    )!.tile;
+    const quote = quotes.get(hillside.id)!;
+    const connected = {
+      ...buy(game, quote),
+      date: getDateFromMinute(quote.connectionMinute, game.startingYear),
+    };
+    const facility = getBuildFacilityQuote(connected, {
+      name: "Pumped Hydro",
+      peakWh: 100e6,
+    })!;
+    const built = gameReducer(
+      connected,
+      buildFacility({ facility, financed: false, tileId: hillside.id }),
+    );
+    expect(built.facilities).toHaveLength(connected.facilities.length + 1);
+    expect(
+      regionalMapViews(built).find(({ tile }) => tile.id === hillside.id),
+    ).toMatchObject({ tile: { terrain: "hills" }, owned: true });
+    expect(validTerritoryNetwork(built)).toBe(true);
   });
 
   it("queues a neighbor behind a tower that is still under construction", () => {

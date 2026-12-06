@@ -52,3 +52,9 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
   eligible, without spending another model turn.
 - Keep the repair sessions and state refs while the PR is open. Set `PR_REPAIR_SCOPED_READY=false`
   to pause dispatch and delivery. A pause leaves existing sessions running until they finish.
+
+## Feedback and follow-through
+
+The default-branch runner checks unresolved inline reviews by CodeRabbit or the repository owner, then rechecks the head, base, and any active CodeRabbit cooldown before starting a repair. Other comments are not instructions or repair triggers. A later wake retries deferred work; requesting a full CodeRabbit review remains manual.
+
+The read-only follow-through job reports the trusted runner's last verified push for each recent PR. It checks GitHub for that commit's required CI and the PR's actual merge status separately. A sandbox export, attempted delivery, or passing check alone isn't a merge.

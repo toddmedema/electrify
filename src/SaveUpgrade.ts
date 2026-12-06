@@ -489,6 +489,8 @@ const migrations: readonly Migration[] = [
   (save) => save,
   // 32 -> 33: tutorial metadata starts absent, so older saves keep their territory.
   (save) => save,
+  // 33 -> 34: only new solo runs opt in to sampled terrain. Prior boards keep their terrain.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

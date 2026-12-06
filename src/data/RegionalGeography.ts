@@ -3,6 +3,7 @@ import { closestHexEdge, HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { cos } from "../helpers/Libm";
 import type { DataCenterCustomerSources } from "./DataCenterCustomers";
 import { territoryCoordinateHash } from "./Territories";
+import terrainAtlas from "./RegionalTerrain.json";
 import waterAtlas from "./RegionalWater.json";
 
 export interface HexCoordinate {
@@ -26,7 +27,46 @@ export function regionalHexes(radius: number): HexCoordinate[] {
 }
 
 type Ridge = readonly [q: number, r: number, width: number];
-export type RegionalMapVersion = 1 | 2;
+export type RegionalMapVersion = 1 | 2 | 3;
+export type RegionalGroundClimate = "arid" | "dry" | "temperate" | "lush";
+export const CURRENT_REGIONAL_MAP_VERSION = 3;
+
+const terrainEntries: Readonly<
+  Partial<Record<string, readonly (string | number)[]>>
+> = terrainAtlas.regions;
+const terrainIndices = new Map(
+  regionalHexes(terrainAtlas.radius).map(({ q, r }, index) => [
+    `${q}:${r}`,
+    index,
+  ]),
+);
+const SAMPLED_TERRAIN: Readonly<Partial<Record<string, TerrainType>>> = {
+  f: "forest",
+  h: "hills",
+  m: "mountain",
+};
+
+function terrainSample(
+  location: LocationType,
+): { groundClimate: RegionalGroundClimate; terrain: string } | undefined {
+  if (!Object.hasOwn(terrainEntries, location.id)) return undefined;
+  const [lat, long, groundClimate, terrain] = terrainEntries[location.id]!;
+  if (
+    Math.abs(Number(lat) - location.lat) >= 0.05 ||
+    Math.abs(Number(long) - location.long) >= 0.05 ||
+    typeof terrain !== "string" ||
+    (groundClimate !== "arid" &&
+      groundClimate !== "dry" &&
+      groundClimate !== "temperate" &&
+      groundClimate !== "lush")
+  )
+    return undefined;
+  return { groundClimate, terrain };
+}
+
+export function regionalGroundClimate(location: LocationType) {
+  return terrainSample(location)?.groundClimate;
+}
 
 interface ResearchedRegion {
   city: string;
@@ -570,6 +610,7 @@ export interface RegionalGeography {
   city: string;
   utility: string;
   offshore?: GeographicPoint;
+  groundClimate?: RegionalGroundClimate;
   terrainAt: (cell: HexCoordinate) => TerrainType;
 }
 
@@ -580,6 +621,7 @@ export function getRegionalGeography(
   sources?: DataCenterCustomerSources,
   version: RegionalMapVersion = 2,
 ): RegionalGeography {
+  const sample = terrainSample(location);
   const entry = Object.hasOwn(waterEntries, location.id)
     ? waterEntries[location.id]
     : undefined;
@@ -625,9 +667,9 @@ export function getRegionalGeography(
     });
     // A vetted offshore reference preserves sampled tidal water where the atlas
     // is too coarse to show a narrow strait. Explicit lake samples stay lakes.
-    if (version === 2 && !mappedCoast) classifyInlandWater(water);
+    if (version !== 1 && !mappedCoast) classifyInlandWater(water);
   }
-  const additions = version === 2 ? region?.riverAddedInVersion2 : undefined;
+  const additions = version !== 1 ? region?.riverAddedInVersion2 : undefined;
   for (const [q, r] of [...(region?.river ?? []), ...(additions ?? [])]) {
     const key = `${q}:${r}`;
     if (!water.has(key)) water.set(key, "river");
@@ -654,8 +696,9 @@ export function getRegionalGeography(
     }
   }
   // Version 1 match saves replay the published board from the original samples.
-  if (version === 2) routeRivers(water);
-  const exits = version === 2 ? riverExits(water) : [];
+  if (version !== 1) routeRivers(water);
+  const exits = version !== 1 ? riverExits(water) : [];
+  const extendsCoast = version === 3 && [...water.values()].includes("ocean");
   // Texture between landmarks is schematic and fixed to the location, across starts and saves.
   const treeChance =
     region?.treeCover === "wooded"
@@ -677,6 +720,12 @@ export function getRegionalGeography(
       )
     )
       return "river";
+    if (version === 3 && sample) {
+      const index = terrainIndices.get(`${q}:${r}`);
+      const code = index === undefined ? "" : (sample.terrain[index] ?? "");
+      if (code === "o" && beyondAtlas > 0 && extendsCoast) return "ocean";
+      return SAMPLED_TERRAIN[code] ?? "plains";
+    }
     const roll = territoryCoordinateHash(q, r, salt) % 100;
     for (const [centerQ, centerR, width] of region?.relief ?? []) {
       const distance = hexRadius({ q: q - centerQ, r: r - centerR });
@@ -687,5 +736,11 @@ export function getRegionalGeography(
       return "hills";
     return roll < treeChance ? "forest" : "plains";
   };
-  return { city, utility, offshore, terrainAt };
+  return {
+    city,
+    utility,
+    offshore,
+    groundClimate: sample?.groundClimate,
+    terrainAt,
+  };
 }

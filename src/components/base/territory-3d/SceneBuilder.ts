@@ -48,6 +48,7 @@ import type {
 } from "./Types";
 
 interface TileScene {
+  groundClimate?: TerrainModelOptions["groundClimate"];
   weather?: TerrainModelOptions["weather"];
   tile: TerritoryTileDefinition;
   offMapRiverEdge?: TerritoryTileView["offMapRiverEdge"];
@@ -334,6 +335,7 @@ export class SceneBuilder {
             ? facilitySize(view.facility.peakW)
             : undefined,
         growth = tile.city ? cityGrowth?.get(tile.territoryId) : undefined,
+        groundClimate = view.groundClimate,
         burning = view.disaster?.ground === "burning" && combustibleTile(tile),
         weather =
           view.disaster?.ground === "burning" ||
@@ -350,6 +352,7 @@ export class SceneBuilder {
         cell.kind !== kind ||
         cell.size !== size ||
         cell.growth !== growth ||
+        cell.groundClimate !== groundClimate ||
         cell.weather !== weather ||
         cell.cabled !== cabled ||
         !!cell.terrain.wildfire !== burning ||
@@ -382,11 +385,13 @@ export class SceneBuilder {
         const terrain = this.factories.terrain(tile.terrain, {
           footprint,
           weather,
+          groundClimate,
           damShore: kind === "hydro",
           variant:
-            tile.terrain === "plains"
+            tile.terrain === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
-              : tile.terrain === "mountain" ||
+              : tile.terrain === "plains" ||
+                  tile.terrain === "mountain" ||
                   tile.terrain === "forest" ||
                   tile.terrain === "river" ||
                   tile.terrain === "lake"
@@ -433,13 +438,15 @@ export class SceneBuilder {
                 cabled,
               ),
               shoreline,
-              coastTop(tile.terrain),
+              coastTop(tile.terrain, groundClimate),
               open,
+              groundClimate,
             )
           : undefined;
         cell = {
           tile,
           offMapRiverEdge: view.offMapRiverEdge,
+          groundClimate,
           weather,
           cabled,
           structureTerrain: followsTerrain ? terrain : undefined,
