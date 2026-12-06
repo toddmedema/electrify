@@ -79,6 +79,23 @@ it("keeps Sonoran desert lowlands open and adds relief where local elevations va
   ).toBe("lush");
 });
 
+it("keeps schematic hills on an unsampled high-elevation custom map", () => {
+  const location: LocationType = {
+    ...cities.Phoenix,
+    id: "custom-highland",
+    lat: 36,
+    long: -111,
+    elevation: 1650,
+  };
+  const terrain = (version: 2 | 3) =>
+    regionalHexes(REGIONAL_MAP_RADIUS).map(
+      getRegionalGeography(location, 2026, 999, undefined, version).terrainAt,
+    );
+  const original = terrain(2);
+  expect(original).toContain("hills");
+  expect(terrain(3)).toEqual(original);
+});
+
 it("keeps the Pacific beyond the opening window on expanded sampled boards", () => {
   const offshore = { q: -6, r: 0 };
   const original = getRegionalGeography(cities.SF, 2026, 999, undefined, 2);

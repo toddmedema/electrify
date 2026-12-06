@@ -185,6 +185,22 @@ it.each(["plains", "hills", "forest", "river", "lake"] as const)(
   },
 );
 
+it("keeps each climate's ground when reusing joined hill sites", () => {
+  const hillSite = {
+    q: 0,
+    r: 0,
+    terrainAt: new Map([["0,0", "hills" as const]]),
+  };
+  const arid = getTerrainModel("hills", { hillSite, groundClimate: "arid" });
+  const lush = getTerrainModel("hills", { hillSite, groundClimate: "lush" });
+  expect(arid.key).not.toEqual(lush.key);
+  expect(arid.parts[0].mesh.colors).not.toEqual(lush.parts[0].mesh.colors);
+  expect(arid.parts[0].mesh.positions).toEqual(lush.parts[0].mesh.positions);
+  expect(getTerrainModel("hills", { hillSite, groundClimate: "arid" })).toBe(
+    arid,
+  );
+});
+
 it("keeps arid plains free of farm buildings and orchards", () => {
   for (let variant = 0; variant < 4; variant++) {
     const desert = getTerrainModel("plains", {

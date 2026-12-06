@@ -720,9 +720,9 @@ export function getRegionalGeography(
       )
     )
       return "river";
-    if (version === 3) {
+    if (version === 3 && sample) {
       const index = terrainIndices.get(`${q}:${r}`);
-      const code = index === undefined ? "" : (sample?.terrain[index] ?? "");
+      const code = index === undefined ? "" : (sample.terrain[index] ?? "");
       if (code === "o" && beyondAtlas > 0 && extendsCoast) return "ocean";
       return SAMPLED_TERRAIN[code] ?? "plains";
     }
