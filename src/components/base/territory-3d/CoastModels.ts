@@ -301,6 +301,7 @@ export function getCoastModel(
         mesh: builder.build(),
         castsShadow: style === "cliff",
         receivesShadow: style !== "cliff",
+        terrainRelief: true,
       },
     ],
     terminals: [],
