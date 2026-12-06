@@ -16,6 +16,7 @@ import {
 import { ChevronLeftGlyph } from "../components/base/Glyphs";
 import { APP_VERSION } from "../AppVersion";
 import { getDesktop } from "../Desktop";
+import { useConnectedController } from "../desktop/InputPresentation";
 import { refreshToUpdate } from "../helpers/Cache";
 import type { MultiplayerSession } from "./Session";
 import { seatAssignments } from "./Slots";
@@ -71,6 +72,7 @@ export default function Lobby({
   const [authorizing, setAuthorizing] = useState(false);
   const desktop = getDesktop();
   const steam = desktop?.steamEdition === true;
+  const controllerConnected = useConnectedController();
   const checkRelease =
     APP_VERSION !== "dev" && session.onlineCampaigns && (!desktop || steam);
   const [checkingRelease, setCheckingRelease] = useState(checkRelease);
@@ -183,6 +185,10 @@ export default function Lobby({
             {steam
               ? "To play online, quit and let Steam update Electrify. Then open the game again."
               : "Refresh Electrify to get the latest version and play online."}
+            {steam &&
+              desktop.couchRequest &&
+              controllerConnected &&
+              " To play locally, go back and choose Local Co-op on the main menu."}
           </Typography>
         </DialogContent>
         <DialogActions disableSpacing sx={{ flexWrap: "wrap", gap: 1 }}>
