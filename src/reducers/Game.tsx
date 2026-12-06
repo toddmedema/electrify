@@ -1,3 +1,7 @@
+import {
+  hasCompactTutorialMap,
+  tutorialStartingTile,
+} from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
@@ -5,7 +9,11 @@ import {
   projectReview,
   withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
-import { expandFacility, cancelFacilityExpansion } from "./GameActions";
+import {
+  expandFacility,
+  cancelFacilityExpansion,
+  tutorialCampaignRestart,
+} from "./GameActions";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -243,6 +251,7 @@ import {
   PayloadAction,
 } from "@reduxjs/toolkit";
 import {
+  deriveExpandedSummary,
   getDateFromMinute,
   getMonthYearFromMinute,
   getTimeFromTimeline,
@@ -334,7 +343,6 @@ import {
 } from "../helpers/Transmission";
 import { DEMAND_TYPES, demandByTypeAt } from "../data/DemandProfiles";
 import { combineStoryEffects, resolveStoryAtDate } from "../data/WorldEvents";
-import { FORECASTING_TUTORIAL_ID } from "../data/TutorialConstruction";
 import {
   FORECASTING_HEAT_WAVE_KEY,
   FORECASTING_HEAT_WAVE_MONTH,
@@ -427,7 +435,12 @@ import {
 } from "../helpers/Commitment";
 import { getViableLocationsRemaining } from "../data/FacilitySites";
 import {
+  FORECASTING_TUTORIAL_ID,
+  isForecastingProject,
+} from "../data/TutorialConstruction";
+import {
   CUSTOM_SCENARIO_ID,
+  FINANCES_TUTORIAL_ID,
   getNextTutorial,
   getScenario,
   getTutorialStep,
@@ -1810,6 +1823,10 @@ export const gameSlice = createSlice({
       );
       previousTickMs = nowMs;
       const simulationStepMs = TICK_MS[state.speed];
+      const lessonPauseMinute =
+        state.tutorialStep >= 0
+          ? getTutorialStep(state)?.pauseAtMinute
+          : undefined;
       // Catch-up ticks share one private state. Snapshotting the modified draft again for every
       // step recursively copied the whole forecast and fleet, magnifying a dropped frame into
       // a more expensive next frame.
@@ -1826,6 +1843,11 @@ export const gameSlice = createSlice({
         if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
         else tickState(working, currentRunSaveEffects());
         accumulatedTickMs -= simulationStepMs;
+        if (
+          lessonPauseMinute !== undefined &&
+          working.date.minute >= lessonPauseMinute
+        )
+          working.speed = "PAUSED";
         if (
           action.payload &&
           working.eventLog[0]?.id !== previousEventId &&
@@ -2222,8 +2244,11 @@ export const gameSlice = createSlice({
       )
         state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
       if (utilityExpansion || tutorialMap) {
+        const tutorialStarter =
+          tutorialMap && hasCompactTutorialMap(scenario.id);
         state.territoryNetwork = {
           version: 3,
+          ...(tutorialStarter ? { tutorialStarter: true } : {}),
           landPurchases: [],
           tilePurchases: [],
           legacyTiles: [],
@@ -2231,6 +2256,7 @@ export const gameSlice = createSlice({
         };
         state.facilities.forEach((facility) => {
           facility.territoryId = "champlain";
+          if (tutorialStarter) facility.tileId = tutorialStartingTile(facility);
         });
         if (!assignTerritoryTiles(state))
           throw new Error("Invalid starting tile placement");
@@ -2286,6 +2312,11 @@ export const gameSlice = createSlice({
         );
       }
       state.timeline = reforecastSupply(state);
+      if (state.scenarioId === FINANCES_TUTORIAL_ID && !state.customScenario) {
+        state.tutorialFinanceOpeningProfit = deriveExpandedSummary(
+          summarizeTimeline(state.timeline, state.startingYear),
+        ).profit;
+      }
       resolveAutomaticScenarioChoices(state);
       if (pendingScenarioChoice(state)) setForegroundSpeed(state, "PAUSED");
       // Establish the comparison before time moves. A fleet that was already dearer on day one
@@ -2464,6 +2495,8 @@ export const gameSlice = createSlice({
       applyCancelRetrofit(state, action.payload);
     },
     setSpeed: (state, action: PayloadAction<SpeedType>) => {
+      if (action.payload !== "PAUSED" && getTutorialStep(state)?.resultReview)
+        return;
       if (
         state.tutorialIntertieStress?.active &&
         getTutorialStep(state)?.phase !== "INTERTIE_STRESS_SUPPLY" &&
@@ -4551,14 +4584,20 @@ export function tutorialCompleteDialog({
   title,
   message,
   nextTutorial,
+  campaign,
 }: {
   title: string;
   message?: string;
   nextTutorial?: ScenarioType;
+  campaign?: {
+    handoff?: string;
+    exit: () => void;
+    next?: () => void;
+  };
 }) {
   const nextName = nextTutorial?.name.replace(
     /^Mission (\d+):/,
-    `Tutorial $1 of ${TUTORIALS.length}:`,
+    `${campaign ? "Chapter" : "Tutorial"} $1 of ${TUTORIALS.length}:`,
   );
   return dialogOpen({
     title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
@@ -4569,6 +4608,7 @@ export function tutorialCompleteDialog({
           <div className="tutorialNextPreview">
             <strong>Up next: {nextName}</strong>
             <span>{nextTutorial.summary}</span>
+            {campaign?.handoff && <span>{campaign.handoff}</span>}
           </div>
         )}
       </div>
@@ -4580,11 +4620,17 @@ export function tutorialCompleteDialog({
     tertiaryLabel: "Keep playing",
     tertiaryAction: () => getStore().dispatch(dialogClose()),
     secondaryLabel: "Main menu",
-    secondaryAction: () => getStore().dispatch(quit()),
-    actionLabel: nextTutorial ? "Next tutorial" : undefined,
-    action: nextTutorial
-      ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+    secondaryAction: campaign?.exit ?? (() => getStore().dispatch(quit())),
+    actionLabel: nextTutorial
+      ? campaign
+        ? "Next chapter"
+        : "Next tutorial"
       : undefined,
+    action: campaign
+      ? campaign.next
+      : nextTutorial
+        ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+        : undefined,
   });
 }
 
@@ -5308,6 +5354,7 @@ export function* tickStatePhases(
         // Tutorials are intentionally unscored even when completed, so retain their guided
         // failure dialog rather than putting one tutorial attempt on the global leaderboard.
         if (isTutorial) {
+          const campaign = state.tutorialCampaign;
           getGameEffects().logEvent("scenario_end", {
             id: scenarioId,
             type: failure.outcome === "fired" ? "blackouts" : "bankrupt",
@@ -5322,7 +5369,11 @@ export function* tickStatePhases(
                 notCancellable: true,
                 actionLabel: "Try again",
                 action: () =>
-                  getStore().dispatch(quit({ toScenarioList: true })),
+                  getStore().dispatch(
+                    campaign
+                      ? tutorialCampaignRestart()
+                      : quit({ toScenarioList: true }),
+                  ),
               }),
             );
           }, 1);
@@ -7661,6 +7712,18 @@ function* supplyFacilitiesFinancesPhases(
         // down, and those watts are deliberately left out of the company's supply, so
         // crediting them here would book revenue nobody was paid for. Its potential keeps
         // accruing though -- being switched off is exactly what a capacity factor is for
+        if (
+          state.scenarioId === FORECASTING_TUTORIAL_ID &&
+          !state.customScenario &&
+          !state.tutorialForecastFirstSupply &&
+          generatedWh > 0 &&
+          isForecastingProject(g)
+        ) {
+          state.tutorialForecastFirstSupply = {
+            facilityName: g.name,
+            minute: now.minute,
+          };
+        }
         g.lifetimeWh += generatedWh;
         g.lifetimePotentialWh += (g.peakW / ticksPerHour) * GAME_TO_REAL_YEARS;
         g.lifetimeRevenue += deliveredW * revenuePerSuppliedW;

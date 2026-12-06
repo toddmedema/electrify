@@ -1,6 +1,5 @@
 import cloneDeep from "lodash.clonedeep";
 import { getStore } from "../StoreRegistry";
-import { parseSave, serializeSave } from "../SaveGame";
 import { TICK_MINUTES } from "../Constants";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
@@ -9,11 +8,19 @@ import gameReducer, {
   initGame,
   reprioritizeFacility,
   sellFacility,
+  setSpeed,
   start,
+  tick,
   tickState,
   togglePauseFacility,
 } from "../reducers/Game";
-import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  deriveExpandedSummary,
+  getTimeFromTimeline,
+  MINUTES_PER_MONTH,
+} from "../helpers/DateTime";
+import { parseSave, serializeSave } from "../SaveGame";
+import { nextFacilityId } from "../helpers/FacilityIds";
 import {
   firstShortfallMinute,
   forecastShortfalls,
@@ -58,6 +65,74 @@ describe("authored tutorial capstones", () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it("shows a safe, reversible change in live dispatch when Solar pauses at noon", () => {
+    const steps = tutorial(0).tutorialSteps!;
+    const noon = steps.find(
+      ({ action }) => action === "Watch the grid until noon",
+    )!;
+    const pause = steps.find(({ action }) => action === "Pause Solar")!;
+    const resume = steps.find(({ action }) => action === "Resume Solar")!;
+    const game = cloneDeep(createGame({ scenarioId: 0 }));
+    const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
+    const coal = game.facilities.find(({ fuel }) => fuel === "Coal")!;
+    const read = (state: GameType) =>
+      getTimeFromTimeline(state.date.minute, state.timeline)!;
+
+    expect(noon.pauseAtMinute).toBe(720);
+    expect(
+      game.timeline.some(({ supplyW, demandW }) => supplyW > demandW),
+    ).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 720)).toBe(true);
+    expect(game.date.minute).toBe(720);
+    const before = read(game);
+    expect(before.supplyByFuel.Sun).toBeGreaterThan(0);
+    expect(pause.advanceOn!(appState(game))).toBe(false);
+    expect(
+      pause.advanceOn!(
+        appState(gameReducer(game, togglePauseFacility(coal.id))),
+      ),
+    ).toBe(false);
+
+    const paused = gameReducer(game, togglePauseFacility(solar.id));
+    const during = read(paused);
+    expect(pause.advanceOn!(appState(paused))).toBe(true);
+    expect(resume.advanceOn!(appState(paused))).toBe(false);
+    expect(during.supplyByFuel.Sun ?? 0).toBe(0);
+    expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
+    expect(during.supplyW).toBeGreaterThanOrEqual(during.demandW);
+    expect(during.reserveW).toBeGreaterThan(0);
+    expect(paused.date.minute).toBe(game.date.minute);
+
+    const resumed = gameReducer(paused, togglePauseFacility(solar.id));
+    expect(resume.advanceOn!(appState(resumed))).toBe(true);
+    expect(read(resumed).supplyByFuel).toEqual(before.supplyByFuel);
+    expect(read(resumed).reserveW).toBe(before.reserveW);
+    expect(tickUntil(cloneDeep(resumed), capstone(0).success, 96)).toBe(true);
+  });
+
+  it("holds Mission 1 at noon when a running clock owes several ticks", () => {
+    const game = createGame({ scenarioId: 0 });
+    const observation = tutorial(0).tutorialSteps!.findIndex(
+      ({ pauseAtMinute }) => pauseAtMinute === 720,
+    );
+    expect(tickUntil(game, ({ game }) => game.date.minute === 705)).toBe(true);
+    const ready = gameReducer(
+      { ...game, inGame: true, speed: "PAUSED", tutorialStep: observation },
+      tick(),
+    );
+    const wallClock = jest.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const running = gameReducer(ready, setSpeed("FAST"));
+      expect(running.speed).toBe("FAST");
+      wallClock.mockReturnValue(90);
+      const atNoon = gameReducer(running, tick());
+      expect(atNoon.date.minute).toBe(720);
+      expect(atNoon.speed).toBe("PAUSED");
+    } finally {
+      wallClock.mockRestore();
+    }
   });
 
   it.each([
@@ -121,6 +196,44 @@ describe("authored tutorial capstones", () => {
       }
     },
   );
+
+  it("counts only Chapter 2 purchases on a carried grid", () => {
+    const electricity = createGame({
+      scenarioId: 0,
+      initialBuild: {
+        name: "Natural Gas Peaker",
+        peakW: 20e6,
+        financed: true,
+      },
+    });
+    let generators = gameReducer(
+      electricity,
+      delta({
+        scenarioId: 1,
+        tutorialCampaign: true,
+        tutorialChapterFirstFacilityId: nextFacilityId(electricity),
+      }),
+    );
+    const hasNewPeaker = tutorial(1).tutorialSteps!.find(
+      ({ advanceOn }) => advanceOn,
+    )!.advanceOn!;
+    const objective = capstone(1);
+    expect(generators.facilities).toHaveLength(3);
+    expect(hasNewPeaker(appState(generators))).toBe(false);
+    expect(objective.success(appState(generators))).toBe(false);
+
+    for (const name of ["Natural Gas Peaker", "Solar"]) {
+      const facility = GENERATORS(generators, 20e6, [20], [500]).find(
+        (generator) => generator.available && generator.name === name,
+      )!;
+      generators = gameReducer(
+        generators,
+        buildFacility({ facility, financed: true }),
+      );
+      expect(hasNewPeaker(appState(generators))).toBe(true);
+      expect(objective.success(appState(generators))).toBe(name === "Solar");
+    }
+  });
 
   it("does not count repeated purchases of one type toward Mission 2", () => {
     let game = createGame({
@@ -282,6 +395,41 @@ describe("authored tutorial capstones", () => {
     expect(tickUntil(sustainable, objective.success, 120)).toBe(true);
     expect(tickUntil(lossMaking, objective.failure!, 120)).toBe(true);
     expect(objective.success(appState(lossMaking))).toBe(false);
+  });
+
+  it("retains the Finances opening forecast alongside the profitable closed month", () => {
+    const game = createGame({ scenarioId: 4, dollarsPerkWh: 0.06 });
+    const opening = game.tutorialFinanceOpeningProfit;
+    expect(opening).toBeLessThan(0);
+    expect(tickUntil(game, capstone(4).success, 120)).toBe(true);
+    expect(
+      deriveExpandedSummary(game.monthlyHistory[0]).profit,
+    ).toBeGreaterThan(0);
+    expect(game.tutorialFinanceOpeningProfit).toBe(opening);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialFinanceOpeningProfit,
+    ).toBe(opening);
+  });
+
+  it("records only the first settled generation from a new Forecasting plant", () => {
+    const game = createGame({
+      scenarioId: 5,
+      initialBuild: { name: "Oil", peakW: 70000000, financed: false },
+    });
+    expect(game.tutorialForecastFirstSupply).toBeUndefined();
+    expect(
+      tickUntil(game, ({ game }) => !!game.tutorialForecastFirstSupply, 800),
+    ).toBe(true);
+    const oil = game.facilities.find(({ fuel }) => fuel === "Oil")!;
+    const firstSupply = game.tutorialForecastFirstSupply;
+    expect(firstSupply?.facilityName).toBe("Oil");
+    expect(firstSupply?.minute).toBeGreaterThanOrEqual(oil.minuteOperational!);
+    expect(oil.lifetimeWh).toBeGreaterThan(0);
+    expect(tickUntil(game, capstone(5).success, 800)).toBe(true);
+    expect(game.tutorialForecastFirstSupply).toEqual(firstSupply);
+    expect(
+      parseSave(serializeSave(game))?.game.tutorialForecastFirstSupply,
+    ).toEqual(firstSupply);
   });
 
   it("rewards profitable customer growth and explains why different rates fail", () => {

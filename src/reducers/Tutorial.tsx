@@ -14,8 +14,18 @@ import {
   isGatedStep,
 } from "../Types";
 import { navigate } from "./Card";
+import { tutorialCampaignRestart } from "./GameActions";
 import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
 import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
+import {
+  tutorialChapterHandoff,
+  continueTutorialCampaign,
+  isActiveTutorialCampaign,
+  leaveTutorialCampaign,
+  resetTutorialCampaignExercise,
+  restartTutorialChapter,
+  TUTORIAL_PRACTICE_STEP,
+} from "../TutorialCampaign";
 
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
@@ -26,7 +36,8 @@ export const tutorialActionsForGame = createSelector(
     (game: GameType) => game.tutorialStep,
   ],
   (scenario, stepIndex): TutorialActionType[] | undefined => {
-    if (!scenario?.tutorialSteps) return undefined;
+    if (!scenario?.tutorialSteps || stepIndex === TUTORIAL_PRACTICE_STEP)
+      return undefined;
     const previous = TUTORIALS.slice(
       0,
       Math.max(
@@ -74,7 +85,14 @@ export const reviewTutorialStep =
       game.scenarioId,
       game.customScenario,
     )?.tutorialSteps;
-    if (!steps?.[liveStep] || step < 0 || step > liveStep) return;
+    if (
+      !steps ||
+      liveStep < 0 ||
+      liveStep > steps.length ||
+      step < 0 ||
+      step > liveStep
+    )
+      return;
 
     const review = ui.tutorialReview;
     const returnCard = review?.returnCard ?? card.name;
@@ -83,12 +101,15 @@ export const reviewTutorialStep =
     if (!resuming) {
       dispatch(uiDelta({ tutorialReview: { step, returnCard, returnSpeed } }));
     }
+    const reviewDestination = steps[step]?.resultReview;
     const destination = resuming
-      ? returnCard
-      : (steps[step].card ?? "FACILITIES");
+      ? reviewDestination?.name === returnCard
+        ? reviewDestination
+        : returnCard
+      : (reviewDestination ?? steps[step].card ?? "FACILITIES");
     const target =
       typeof destination === "string" ? { name: destination } : destination;
-    if (target.name !== card.name) {
+    if (target.name !== card.name || target.storyTarget) {
       dispatch(
         navigate({
           ...target,
@@ -97,7 +118,7 @@ export const reviewTutorialStep =
         }),
       );
     }
-    const assetId = steps[step].reviewFacilityAssetId;
+    const assetId = steps[step]?.reviewFacilityAssetId;
     if (assetId) {
       const facility = game.facilities.find(
         ({ startingAssetId }) => startingAssetId === assetId,
@@ -133,6 +154,7 @@ export function restartTutorialAtStep(
   scenarioId: number,
   tutorialStep: number,
 ): void {
+  if (resetTutorialCampaignExercise(dispatch, scenarioId, tutorialStep)) return;
   dispatch(quit());
   dispatch(start(scenarioId));
   dispatch(delta({ tutorialStep }));
@@ -148,6 +170,7 @@ export function changeTutorialStep(
     tutorialSteps,
     scenarioId,
     currentCard,
+    practice,
   }: TutorialStepChangeType,
 ): void {
   const steps = tutorialSteps || [];
@@ -167,8 +190,8 @@ export function changeTutorialStep(
   if (destination) {
     const name =
       typeof destination === "string" ? destination : destination.name;
-    if (name !== currentCard) {
-      dispatch(navigate(destination));
+    if (name !== currentCard || entering?.resultReview) {
+      dispatch(navigate(entering?.resultReview ?? destination));
     }
   }
 
@@ -182,7 +205,11 @@ export function changeTutorialStep(
   }
 
   // Hold a completed demonstration or capstone so the player can read its result.
-  if (leaving?.capstone || leaving?.pauseOnAdvance) {
+  if (
+    leaving?.capstone ||
+    leaving?.pauseOnAdvance ||
+    leaving?.pauseAtMinute !== undefined
+  ) {
     dispatch(setSpeed("PAUSED"));
   }
 
@@ -202,13 +229,31 @@ export function changeTutorialStep(
   recordScenarioPlayed(scenarioId);
   const scenario = getScenario(scenarioId);
   dispatch({ type: "game/completeTutorial" });
+  if (practice && leaving?.resultReview) return;
+  const campaign = isActiveTutorialCampaign();
+  const nextTutorial = getNextTutorial(scenarioId);
   const completion = tutorialCompleteDialog({
-    title: scenario?.endTitle || "Tutorial complete!",
+    title: campaign
+      ? nextTutorial
+        ? "Chapter complete!"
+        : "Tutorial campaign complete!"
+      : scenario?.endTitle || "Tutorial complete!",
     message:
       leaving?.capstone?.successMessage ||
       scenario?.endMessage ||
       "Walkthrough complete.",
-    nextTutorial: getNextTutorial(scenarioId),
+    nextTutorial,
+    campaign: campaign
+      ? {
+          handoff: nextTutorial
+            ? tutorialChapterHandoff(scenarioId, nextTutorial.id)
+            : undefined,
+          exit: () => leaveTutorialCampaign(dispatch),
+          next: nextTutorial
+            ? () => continueTutorialCampaign(dispatch, nextTutorial.id)
+            : undefined,
+        }
+      : undefined,
   });
   dispatch(dialogOpen({ ...completion.payload, allTutorialsCompleted }));
 }
@@ -242,6 +287,10 @@ let advancing = false;
 // never see action types, which advanceOnAction needs.
 export const tutorialGateMiddleware: Middleware =
   (api) => (next) => (action) => {
+    if (tutorialCampaignRestart.match(action)) {
+      restartTutorialChapter(api.dispatch as AppDispatch);
+      return action;
+    }
     if (
       setSpeed.match(action) &&
       action.payload !== "PAUSED" &&
@@ -285,6 +334,8 @@ export const tutorialGateMiddleware: Middleware =
         try {
           byAction = freshAction && matchesActionGate(step, action, state);
           byState = !!(
+            (step.pauseAtMinute !== undefined &&
+              state.game.date.minute >= step.pauseAtMinute) ||
             (step.advanceOn && step.advanceOn(state)) ||
             (step.continueOn && step.continueOn(state)) ||
             (step.capstone && step.capstone.success(state))
@@ -313,7 +364,11 @@ export const tutorialGateMiddleware: Middleware =
               open: true,
               notCancellable: true,
               secondaryLabel: "Exit tutorial",
-              secondaryAction: () => (api.dispatch as AppDispatch)(quit()),
+              secondaryAction: () => {
+                const dispatch = api.dispatch as AppDispatch;
+                if (isActiveTutorialCampaign()) leaveTutorialCampaign(dispatch);
+                else dispatch(quit());
+              },
               actionLabel: "Retry final challenge",
               action: () =>
                 restartTutorialAtStep(

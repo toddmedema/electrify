@@ -1,26 +1,30 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  openTutorialChapterMenu,
+  readTutorialSupplyChart,
+  selectTutorialLesson,
+} from "./tutorial-fixture";
 import { expect, Page, test } from "./fixtures";
+import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 
 async function reachStartTimeStep(page: Page) {
   await page.addInitScript(() => window.localStorage.clear());
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await expect(
     page.getByText("Start the clock", { exact: true }),
   ).toBeVisible();
 }
 
-// Regression test. Entering Mission 1's capstone rebuilt the scenario, which reloaded the game
-// and paused the clock the player had just started with 1x
-test("tapping 1x carries a running clock into Mission 1's final step", async ({
+// Regression test. Advancing from the start-clock action should keep the clock running
+// until the authored demonstration pauses it at noon.
+test("starting the clock carries a running clock into Mission 1's noon observation", async ({
   page,
 }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed" }).click();
-  await expect(
-    page.getByText("Reach midnight without a blackout"),
-  ).toBeVisible();
+  await expect(page.getByText("Watch the grid until noon")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "normal speed" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -43,8 +47,12 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Resume tutorials", exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".snackbarContent")).toBeHidden();
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  // The campaign resumes its checkpoint, which this test left on the lesson's first step.
+  await selectTutorialLesson(page, 0);
   await expect(
     page.getByText("Inspect the coal plant on the map", { exact: true }),
   ).toBeVisible();
@@ -53,14 +61,75 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
 test("main menu does not record an unfinished tutorial", async ({ page }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await completeTutorialSolarDemonstration(page);
+  await openTutorialChapterMenu(page, "Main menu");
+  // The campaign resumes at the finished chapter's final step, not the lesson's first.
+  await selectTutorialLesson(page, 0);
   await expect(
-    page.getByText("Reach midnight without a blackout"),
+    page.getByText("Reach midnight without a blackout", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "pause", exact: true }).click();
-  await page.getByRole("button", { name: "menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Main menu", exact: true }).click();
+});
+
+test("an unreadable tutorial checkpoint can be discarded and replaced", async ({
+  page,
+}) => {
+  await page.goto("/");
   await page.getByRole("button", { name: "Tutorials", exact: true }).click();
-  await expect(
-    page.getByText("Inspect the coal plant on the map", { exact: true }),
-  ).toBeVisible();
+  const opening = page.getByText("Inspect the coal plant on the map", {
+    exact: true,
+  });
+  await expect(opening).toBeVisible();
+  await openTutorialChapterMenu(page, "Main menu");
+  const resume = page.getByRole("button", {
+    name: "Resume tutorials",
+    exact: true,
+  });
+  await expect(resume).toBeVisible();
+
+  await page.evaluate(
+    (databaseName) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(databaseName);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const transaction = db.transaction("sync", "readwrite");
+          const checkpoints = transaction.objectStore("sync");
+          const record = checkpoints.get("tutorial-campaign");
+          record.onsuccess = () => {
+            const entry = record.result;
+            checkpoints.put({
+              ...entry,
+              value: { ...entry.value, current: null },
+            });
+          };
+          transaction.onabort = () => {
+            db.close();
+            reject(transaction.error);
+          };
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    SAVE_DATABASE_NAME,
+  );
+
+  const recovery = page.getByRole("dialog", {
+    name: "Could not open Tutorials",
+  });
+  await resume.click();
+  await expect(recovery).toBeVisible();
+  await recovery.getByRole("button", { name: "Cancel", exact: true }).click();
+  await resume.click();
+  await expect(recovery).toBeVisible();
+  await recovery
+    .getByRole("button", { name: "Start over", exact: true })
+    .click();
+  await expect(opening).toBeVisible();
+
+  await openTutorialChapterMenu(page, "Main menu");
+  await resume.click();
+  await expect(opening).toBeVisible();
 });

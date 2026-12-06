@@ -16,6 +16,7 @@ async function activateFocusedNeighbor(
   await focusedMarker.press(key);
   if (focusedCluster) {
     await expect(page.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+    await expect(page.locator('.worldMapMarker[tabindex="0"]')).toBeFocused();
     await expect(search).toHaveValue(previousSelection);
   } else {
     await expect(focusedMarker).toHaveAttribute("aria-pressed", "true");
@@ -131,7 +132,11 @@ test("world map location picker works with pointer, touch, search, and keyboard"
   await expect(page.locator(".locationPickerCount")).toHaveText(
     /\d+ available cities/,
   );
+  if (testInfo.project.use.hasTouch) await search.tap();
+  else await search.click();
+  await expect(search).toBeFocused();
   await search.fill("Paris");
+  await expect(search).toHaveValue("Paris");
   await page.getByRole("option", { name: "Paris, France" }).click();
   await expect(search).toHaveValue("Paris, France");
   await expect(
@@ -139,8 +144,7 @@ test("world map location picker works with pointer, touch, search, and keyboard"
   ).toHaveAttribute("aria-pressed", "true");
 
   const overflow = await page
-    .getByRole("main")
-    .locator(".scrollable")
+    .locator(".base_main:not([inert]) > .screenPage > .scrollable")
     .evaluate((element) =>
       Math.max(0, element.scrollWidth - element.clientWidth),
     );

@@ -5,7 +5,8 @@ import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
 import type { SaveGameType, TerritoryTileId } from "../src/Types";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
-import { VALLEY_BOARD } from "../src/data/TerritoryTiles";
+import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
+import { TUTORIAL_BOARD } from "../src/data/TutorialMap";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 import type {
   DesktopInputAction as InputAction,
@@ -323,7 +324,7 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
 async function navigateMapTiles(
   page: Page,
   id: TerritoryTileId,
-  tiles: readonly Pick<(typeof VALLEY_BOARD)[number], "id" | "q" | "r">[],
+  tiles: readonly Pick<TerritoryTileDefinition, "id" | "q" | "r">[],
 ) {
   const currentId = (await page
     .locator("[data-map-target]:focus")
@@ -573,6 +574,8 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
     );
   });
   const play = page.getByRole("button", { name: "Play", exact: true });
+  // Tutorials sits directly below Play, ahead of the friends and settings group.
+  const tutorials = page.getByRole("button", { name: /Tutorials/ });
   const friends = page.getByRole("button", {
     name: "Play with friends",
     exact: true,
@@ -583,6 +586,8 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   await friends.hover();
   await expect(friends).toBeFocused();
   await play.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(tutorials).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(friends).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -1094,12 +1099,13 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await expect(
     page.getByRole("group", { name: "Map zoom controls" }).locator(":focus"),
   ).toHaveCount(1);
-  await select(
-    page,
-    page
-      .locator(".customSetupActions")
-      .getByRole("button", { name: "Start game", exact: true }),
-  );
+  await input(page, "up");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  const start = page.getByRole("button", { name: "Start game", exact: true });
+  await expect(start).toBeEnabled();
+  await input(page, "up");
+  await expect(start).toBeFocused();
   await input(page, "confirm");
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect.poll(async () => (await readSaveRecords(page)).length).toBe(1);
@@ -1260,15 +1266,14 @@ test("controller advances the first tutorial through inspection, chart and clock
   const coalId = (await coal.getAttribute(
     "data-map-target",
   )) as TerritoryTileId;
-  // Tutorials aren't autosaved. The opening board is the authored Valley,
-  // and the larger map requires a route through the staggered rows.
+  // Menu-launched tutorials use the authored teaching grid before a saved game is available.
   await select(page, page.locator('[data-map-target][tabindex="0"]'));
-  await navigateMapTiles(page, coalId, VALLEY_BOARD);
+  await navigateMapTiles(page, coalId, TUTORIAL_BOARD);
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
   await expect(hud.locator(".tutorialHudAction")).toHaveText(
-    "Read Current output",
+    "Read the plant’s output",
   );
   await expect(page.locator("html")).toHaveAttribute(
     "data-mock-input-context",
@@ -1295,7 +1300,8 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
   await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
-  await expect(hud).toContainText("Read the year progress bar");
+  await expect(hud).toContainText("Explore Map layers");
+  await expect(hud).toContainText("Use the direction controls");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
@@ -1307,9 +1313,7 @@ test("controller advances the first tutorial through inspection, chart and clock
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeFocused();
   await input(page, "confirm");
-  await expect(hud).toContainText(
-    "Solar fades in the evening, so coal picks up the load.",
-  );
+  await expect(hud).toContainText("Watch the grid until noon");
   // Tutorial-hidden actions must stay unavailable through controller shortcuts too.
   await input(page, "build");
   await expect(
@@ -1873,10 +1877,8 @@ test("TV maximum tutorial keeps instruction and explanation on separate readable
     true,
     info.project.use.colorScheme === "dark" ? "dark" : "light",
   );
-  await page.getByRole("button", { name: "Play", exact: true }).press("Enter");
-  await page
-    .getByRole("button", { name: "Start Electricity", exact: true })
-    .press("Enter");
+  // The home Tutorials button starts the single campaign; the game chooser no longer lists lessons.
+  await page.getByRole("button", { name: /Tutorials/ }).press("Enter");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
   await input(page, "down");

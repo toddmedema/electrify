@@ -23,7 +23,7 @@ const commands = {
   "desktop-build": { entry: "scripts/desktop-build.js" },
   start: { entry: "scripts/start.js", generators, port: true },
   jest: {
-    entry: "node_modules/react-scripts/bin/react-scripts.js",
+    entry: "scripts/dev/jest.js",
     generators,
   },
   playwright: {

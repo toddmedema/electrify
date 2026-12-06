@@ -31,6 +31,7 @@ import {
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { hasEconomy } from "../data/Economy";
 import { isTutorialMapGame, isUtilityExpansionGame } from "./ExpansionContext";
+import { hasCompactTutorialMap } from "../data/TutorialMap";
 import {
   facilityTerritoryId,
   ownedTerritories,
@@ -290,6 +291,7 @@ export function validTerritoryNetwork(
       (key) =>
         ![
           "version",
+          "tutorialStarter",
           "landPurchases",
           "legacyConnections",
           "tilePurchases",
@@ -301,6 +303,10 @@ export function validTerritoryNetwork(
     return false;
   const state = game.territoryNetwork;
   if (
+    (state.tutorialStarter !== undefined &&
+      (state.tutorialStarter !== true ||
+        !isTutorialMapGame(game) ||
+        !hasCompactTutorialMap(game.scenarioId))) ||
     !Array.isArray(state.legacyTiles) ||
     !Array.isArray(state.tilePurchases) ||
     !Array.isArray(state.landPurchases) ||
@@ -498,6 +504,7 @@ export function validTerritoryNetwork(
       if (
         !tile ||
         tile.territoryId !== facilityTerritoryId(facility) ||
+        (state.tutorialStarter && !ownsTerritoryTile(game, tile)) ||
         (!tileFitsFacility(
           tile,
           facility,

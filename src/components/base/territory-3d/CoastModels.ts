@@ -358,7 +358,7 @@ export function coastTop(
 ): RGB {
   const ground = GROUND_PALETTES[climate];
   return terrain === "mountain"
-    ? PALETTE.rock
+    ? PALETTE.grass
     : terrain === "forest"
       ? ground.forestFloor
       : ground.turf;
