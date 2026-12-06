@@ -34,6 +34,8 @@ const record = (value) =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (json) => crypto.createHash("sha256").update(json).digest("hex");
 const validId = (id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id);
+const validLogo = (logo) =>
+  typeof logo === "string" && /^[a-z0-9-]{1,64}$/.test(logo);
 const validName = (name) =>
   typeof name === "string" && !!name.trim() && name.length <= 80;
 const preserved =
@@ -54,6 +56,7 @@ class LocalCoopSaveStore {
   }
 
   worldJson(world) {
+    const logos = new Set();
     if (
       !record(world) ||
       Object.keys(world).some((key) => !WORLD_KEYS.has(key)) ||
@@ -73,13 +76,22 @@ class LocalCoopSaveStore {
       !Array.isArray(world.seats) ||
       world.seats.length < 2 ||
       world.seats.length > 4 ||
-      !world.seats.every(
-        (seat, i) =>
-          record(seat) &&
-          seat.id === `local-p${i + 1}` &&
-          validName(seat.name) &&
-          Object.keys(seat).every((key) => ["id", "name"].includes(key)),
-      ) ||
+      !world.seats.every((seat, i) => {
+        if (
+          !record(seat) ||
+          seat.id !== `local-p${i + 1}` ||
+          !validName(seat.name) ||
+          Object.keys(seat).some(
+            (key) => !["id", "name", "utilityLogo"].includes(key),
+          )
+        )
+          return false;
+        const logo = seat.utilityLogo;
+        if (logo === undefined) return true;
+        if (!validLogo(logo) || logos.has(logo)) return false;
+        logos.add(logo);
+        return true;
+      }) ||
       !Array.isArray(world.grids) ||
       world.grids.length !== world.seats.length ||
       !world.grids.every(

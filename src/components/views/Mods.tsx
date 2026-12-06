@@ -1130,6 +1130,7 @@ function ModsLibrary(): React.JSX.Element {
               onChange={setDifficulty}
               unlockedThrough={unlockedThrough}
               showDescription
+              focusSelectedOnEntry
             />
           </Box>
           <Box sx={{ mt: 2 }}>
