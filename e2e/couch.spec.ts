@@ -85,7 +85,7 @@ test("TV couch setup explains missing Steam Input through the normal entry", asy
 async function startCouch<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
-  options: { seed?: number; useDefaultFleet?: boolean } = {},
+  options: { seed?: number; useDefaultFleet?: boolean; duration?: string } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -114,7 +114,7 @@ async function startCouch<Actor extends Page | Frame>(
     page.getByRole("heading", { name: "Custom setup" }),
   ).toBeVisible();
   if (!options.useDefaultFleet)
-    await configureShortfallFleet(page, options.seed);
+    await configureShortfallFleet(page, options.seed, options.duration);
   const startForEveryone = page.getByRole("button", {
     name: "Start for everyone",
     exact: true,
@@ -139,17 +139,20 @@ async function startCouch<Actor extends Page | Frame>(
   }
 }
 
-async function configureShortfallFleet(page: Page, seed?: number) {
-  // Couch specs play a ten-year game on a small grid of their own: one gas plant plus a larger
-  // coal plant, so that pausing a plant creates the future shortfall these specs assert. The
-  // grid it opens with is sized to local demand, so wait for it, then replace it.
+async function configureShortfallFleet(
+  page: Page,
+  seed?: number,
+  durationLabel = "10 years",
+) {
+  // Use one gas plant plus a larger coal plant so pausing a plant can create a shortfall.
+  // The grid it opens with is sized to local demand, so wait for it, then replace it.
   const duration = page.getByRole("combobox", {
     name: "Duration",
     exact: true,
   });
   await duration.click();
-  await page.getByRole("option", { name: "10 years", exact: true }).click();
-  await expect(duration).toContainText("10 years");
+  await page.getByRole("option", { name: durationLabel, exact: true }).click();
+  await expect(duration).toContainText(durationLabel);
   if (seed !== undefined)
     await page
       .getByRole("textbox", { name: "Seed", exact: true })
@@ -1407,7 +1410,8 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
     "Full two-company presentation at the 1080p couch preset in both palettes",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  // A five-year forecast keeps cold chart startup bounded in this presentation journey.
+  await startCouch(page, couch, { duration: "5 years" });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   for (const seat of [p1, p2]) {
@@ -1692,7 +1696,7 @@ test("TV couch Settings pause both companies and preserve their live views", asy
     "Full two-company presentation at the 1080p couch preset in both palettes",
   );
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  await startCouch(page, couch, { duration: "5 years" });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   await runNormally(p1, p2);

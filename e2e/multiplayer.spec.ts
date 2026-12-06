@@ -767,9 +767,7 @@ for (const count of [2, 4]) {
           ({ tileId }) => tileId === site.id,
         )?.name,
       ).toBe("Wind");
-      // Both phone widths still exercise four live seats and a real purchase.
-      // The complete clock and leave/checkpoint path runs at these widths with two seats.
-      if (count === 4 && info.project.use.isMobile) {
+      if (count === 4) {
         await Promise.all(
           campaign.players.map((page) =>
             expect(
@@ -777,11 +775,28 @@ for (const count of [2, 4]) {
             ).toHaveAttribute("data-renderer", "ready"),
           ),
         );
-        await expect(clock(buyer)).toBeVisible();
-        expect(campaign.errors).toEqual([]);
-        return;
+        // Both phone widths exercise four live seats and a real purchase.
+        // The complete clock and leave/checkpoint path runs at these widths with two seats.
+        if (info.project.use.isMobile) {
+          await expect(clock(buyer)).toBeVisible();
+          expect(campaign.errors).toEqual([]);
+          return;
+        }
       }
       for (const page of guests) await selectSpeed(page, "slow speed");
+      const expectBuyerSpeed = (speed: string) =>
+        Promise.all(
+          campaign.players.map((page) =>
+            expect(clock(page)).toHaveAccessibleDescription(
+              new RegExp(
+                `${companies[count - 1]}(?: \\(you\\))? selected ${speed}×`,
+              ),
+            ),
+          ),
+        );
+      // The buyer sends the last guest command. Let every seat replay through it
+      // while the host still holds time, before adding simulation ticks to the stream.
+      await expectBuyerSpeed("1");
       await selectSpeed(host, "ultra speed");
       await expect(clock(host)).toHaveAccessibleDescription(
         /SolarSam \(you\) selected 24×/,
@@ -794,6 +809,7 @@ for (const count of [2, 4]) {
           "data-active-speed",
           "PAUSED",
         );
+      await expectBuyerSpeed("3");
       await selectSpeed(host, "ultra speed");
       await settleSharedClock(
         campaign.players,
