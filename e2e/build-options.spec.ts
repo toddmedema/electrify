@@ -99,7 +99,7 @@ test("ordinary starting hills offer general technologies and retain special-site
         name: `${name} technology preview`,
         exact: true,
       });
-      await expect(preview).not.toContainText("Not buildable on this tile");
+      await expect(preview.locator(".buildOptionWarning")).toHaveCount(0);
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: "Choose sites", exact: true }),
@@ -112,15 +112,15 @@ test("ordinary starting hills offer general technologies and retain special-site
     });
     // Nuclear fits the hill, but the starting budget cannot cover its down payment.
     await expect(nuclear).toBeDisabled();
-    await expect(nuclear).toHaveAttribute("title", /Insufficient cash/);
+    await expect(nuclear).toHaveAttribute("title", /Not enough cash\./);
     await nuclear.focus();
     const nuclearPreview = rail.getByRole("region", {
       name: "Nuclear technology preview",
       exact: true,
     });
     await expect(nuclearPreview.getByRole("table")).toBeVisible();
-    await expect(nuclearPreview).not.toContainText(
-      "Not buildable on this tile",
+    await expect(nuclearPreview.locator(".buildOptionWarning")).toHaveText(
+      "Not enough cash.",
     );
     await expect(
       rail.getByRole("button", {
@@ -138,7 +138,9 @@ test("ordinary starting hills offer general technologies and retain special-site
       });
       // A global technology preview keeps its details for comparing other sites.
       // It still explains why the inspected tile cannot host this technology.
-      await expect(preview).toContainText("No sites available");
+      await expect(preview.locator(".buildOptionWarning")).toHaveText(
+        "No suitable sites.",
+      );
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: /^Review purchase of/ }),
