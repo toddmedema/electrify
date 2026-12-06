@@ -1,3 +1,6 @@
+import { TransitionGroup } from "react-transition-group";
+import RemovalCollapse from "../base/RemovalCollapse";
+import { corridorsForGame } from "../../data/IntertieAccess";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 import { CouchPlayerText } from "../../couch/PlayerColor";
@@ -9,29 +12,13 @@ import { inheritedUtilityForCorridor } from "../../helpers/PowerAgreements";
 import { BUYING_LABELS, SELLING_LABELS } from "../../helpers/TradingRules";
 import { getCostTableIndex } from "../../data/Economy";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
-import {
-  accessContextForGame,
-  corridorsForGame,
-  IntertieAccessContext,
-} from "../../data/IntertieAccess";
 import ManualLink from "../base/ManualLink";
 import { MANUAL_ENTRY } from "../base/ManualEntries";
 import { INTERTIE_ARCHETYPES } from "../../data/IntertieArchetypes";
 import * as React from "react";
-import RemovableDraggable, {
-  RemovableDragList,
-} from "../base/RemovableDraggable";
-import {
-  initialIntertieBuildTier,
-  largestAffordableBuildSize,
-} from "../../helpers/BuildSizing";
-import useBuildRowReveal from "../base/useBuildRowReveal";
-import { useToolState } from "../base/GameToolMemory";
-import { DragDropContext, Droppable, DropResult } from "@hello-pangea/dnd";
 import AppIcon from "../base/AppIcon";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
@@ -48,7 +35,6 @@ import {
   useTheme,
 } from "@mui/material";
 import {
-  MAX_INTERTIE_UPGRADES,
   MONTH_NAMES,
   MONTHS,
   TICK_MINUTES,
@@ -65,7 +51,6 @@ import {
 } from "../../data/IntertieTrends";
 import {
   formatBuildMonths,
-  formatNumber,
   formatForecastPercent,
   formatForecastWatts,
   formatWatts,
@@ -73,13 +58,8 @@ import {
 } from "../../helpers/Format";
 import {
   adjacentMarketPricePerMWh,
-  intertieBuildQuote,
-  intertieCapacityCeilingW,
   intertieContextForGame,
   intertieDirectionalCapacities,
-  intertieTechnologyCeilingW,
-  intertieUpgradeCount,
-  intertieUpgradeQuote,
   intertieImportLimitW,
   transmissionRatingW,
   neighborImportSupplyW,
@@ -96,8 +76,7 @@ import {
   GameType,
   BuyingRuleType,
   SellingRuleType,
-  TransmissionCorridorDefinitionType,
-  TransmissionLineOperatingType,
+  TransmissionProjectType,
   UnitSystemType,
 } from "../../Types";
 import {
@@ -124,7 +103,6 @@ import FacilityRowText from "../base/FacilityRowText";
 import { constructionStatus } from "../base/ConstructionProgress";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConfirmDialog from "../base/ConfirmDialog";
-import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import AcquisitionReviewDialog from "../base/AcquisitionReviewDialog";
 import {
   isUtilityExpansionGame,
@@ -135,15 +113,6 @@ import {
   acquisitionQuote,
   utilityOffer,
 } from "../../helpers/Expansion";
-
-type IntertieSortKey = "yearsToBuild" | "buildCost" | "emissions";
-const intertieTierLabel = (tier: number) =>
-  `Tier ${["I", "II", "III", "IV"][tier - 1]}`;
-const sortOptions: ReadonlyArray<readonly [IntertieSortKey, string]> = [
-  ["buildCost", "Build cost"],
-  ["yearsToBuild", "Build time"],
-  ["emissions", "Lowest emissions"],
-];
 
 // The row's flow reading leads with one of these, in the import/export vocabulary the section
 // header, exchange summary and chart already use: "Sell" on this list means disposing of a
@@ -163,10 +132,6 @@ function priceRange(outlook: IntertieOutlook, currency: CurrencyType): string {
   return low === high
     ? `${low}/MWh`
     : `${low}–${high.replace(currency.symbol, "")}/MWh`;
-}
-
-function limitChangeText(before: number, after: number): string {
-  return `${formatWatts(before, 3)} → ${formatWatts(after, 3)}${before === after ? " · Unchanged" : ""}`;
 }
 
 /**
@@ -279,16 +244,14 @@ function PriceMetric({
  * details, followed by import conditions and construction emissions.
  */
 function IntertieBuildItem(props: {
-  corridor: TransmissionCorridorDefinitionType;
+  corridor: TransmissionProjectType;
   cash: number | undefined;
   interestRate: number;
   outlook?: IntertieOutlook;
   units: UnitSystemType;
   onReview: () => void;
-  onUseMaxSize?: () => void;
   importCapacityW: number;
   exportCapacityW: number;
-  constructionKgco2eTotal: number;
   year: number;
   onCompanyReview?: () => void;
 }): React.JSX.Element {
@@ -316,13 +279,6 @@ function IntertieBuildItem(props: {
       // what the dialog's own "Build..." title is, so the list stays navigable without jumping
       // back up a level underneath it.
       titleComponent="h6"
-      sizeAction={
-        props.onUseMaxSize && (
-          <Button size="small" onClick={props.onUseMaxSize}>
-            Use max size
-          </Button>
-        )
-      }
       review={{
         id: `review-intertie-${corridor.id}`,
         ariaLabel: `Review purchase of ${name} intertie`,
@@ -439,7 +395,7 @@ function IntertieBuildItem(props: {
             )}
             <BuildDetailRow
               label="Construction emissions"
-              value={`${formatLargeMassValueConcise(props.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
+              value={`${formatLargeMassValueConcise(corridor.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
               entry={MANUAL_ENTRY.EMISSIONS}
             />
           </BuildDetails>
@@ -449,156 +405,12 @@ function IntertieBuildItem(props: {
   );
 }
 
-/**
- * Widening a line that already runs. Shown in place rather than as a build card, because it is a
- * decision about an asset the player owns: the question is whether this corridor should carry
- * more, not which corridor to open.
- */
-function IntertieUpgradeControl(props: {
-  costIndex: number;
-  peerId?: string;
-  line: TransmissionLineOperatingType;
-  cash?: number;
-  year: number;
-  interestRate: number;
-  units: UnitSystemType;
-  onUpgrade: (corridorId: string, financed: boolean) => void;
-  context: IntertieAccessContext;
-  /** The action row shows the button. The notice above it shows status and shortfall. */
-  buttonOnly?: boolean;
-}): React.JSX.Element | null {
-  const { currency } = useMoney();
-  const { line, cash, year, interestRate, units, onUpgrade, context } = props;
-  const [reviewing, setReviewing] = React.useState(false);
-  if (line.upgrade) {
-    if (props.buttonOnly) return null;
-    const years = line.upgrade.yearsToBuildLeft;
-    return (
-      <Typography variant="body2" color="textSecondary">
-        Upgrading ·{" "}
-        {years < 1
-          ? `${Math.max(1, Math.round(years * 12))} months`
-          : `${formatNumber(years)} years`}{" "}
-        remaining. Current capacities stay in use until completion.
-      </Typography>
-    );
-  }
-  const quote = intertieUpgradeQuote(line, year, 1, 1, context);
-  if (!quote) {
-    if (props.buttonOnly) return null;
-    // Say which ceiling was reached. "No further upgrades" on its own reads as a bug.
-    const atStepLimit =
-      intertieUpgradeCount(line, context) >= MAX_INTERTIE_UPGRADES;
-    return (
-      <Typography variant="body2" color="textSecondary">
-        {atStepLimit
-          ? "Corridor full. More capacity needs a new route."
-          : intertieTechnologyCeilingW(year) <=
-              intertieCapacityCeilingW(line.corridorId, year)
-            ? "No larger connection can be built today."
-            : "No more trading capacity is available from this neighbor."}
-      </Typography>
-    );
-  }
-  const { downpayment } = purchaseTerms(quote.buildCost, true, interestRate);
-  const shortfall = financingShortfallText(cash ?? 0, downpayment, currency);
-  const months = Math.max(1, Math.round(quote.yearsToBuild * 12));
-  const capacityBefore = intertieDirectionalCapacities(
-    line.corridorId,
-    context,
-    line.capacityW,
-  );
-  const capacityAfter = intertieDirectionalCapacities(
-    line.corridorId,
-    context,
-    quote.targetCapacityW,
-  );
-  const reviewButton = (
-    <>
-      <Button
-        size="small"
-        variant="outlined"
-        color="primary"
-        disabled={!!shortfall}
-        aria-label={`Review upgrade of ${line.name}`}
-        startIcon={<ConceptIcon concept="build" fontSize="small" />}
-        onClick={() => setReviewing(true)}
-      >
-        Review upgrade
-      </Button>
-      {reviewing && (
-        <PurchaseReviewDialog
-          open
-          onClose={() => setReviewing(false)}
-          title={
-            <>
-              Upgrade{" "}
-              <CouchPlayerText seatId={props.peerId}>
-                {line.name}?
-              </CouchPlayerText>
-            </>
-          }
-          cash={cash ?? 0}
-          buildCost={quote.buildCost}
-          interestRate={interestRate}
-          refinancedBalance={line.loanAmountLeft}
-          upkeepLabel="Upkeep after upgrade"
-          upkeepBeforePerMonth={
-            (line.annualOperatingCost * props.costIndex) / 12
-          }
-          upkeepPerMonth={(quote.annualOperatingCost * props.costIndex) / 12}
-          upkeepDetail="Plus electricity purchases and loan payments."
-          onlineInLabel="Upgrade complete in"
-          onlineInMonths={months}
-          extraFacts={[
-            {
-              concept: "supply",
-              label: "Import capacity",
-              value: limitChangeText(
-                capacityBefore.importCapacityW,
-                capacityAfter.importCapacityW,
-              ),
-              detail: "New capacities apply when construction finishes.",
-            },
-            {
-              concept: "supply",
-              label: "Export capacity",
-              value: limitChangeText(
-                capacityBefore.exportCapacityW,
-                capacityAfter.exportCapacityW,
-              ),
-            },
-            {
-              concept: "construction",
-              label: "Construction emits",
-              value: `${formatLargeMassValueConcise(quote.constructionKgco2eTotal, units)} ${largeMassUnit(units)} CO2e`,
-            },
-          ]}
-          onPurchase={(financed) => {
-            setReviewing(false);
-            onUpgrade(line.corridorId, financed);
-          }}
-        />
-      )}
-    </>
-  );
-  if (props.buttonOnly) return reviewButton;
-  return shortfall ? (
-    <Typography variant="caption" color="textSecondary" component="div">
-      {shortfall}
-    </Typography>
-  ) : null;
-}
-
 export interface TransmissionPanelProps {
-  onBeforeDragStart?: () => void;
-  onDragEnd?: (result: DropResult) => void;
   onCancel?: (id: number) => void;
   onPause?: (id: number, name: string, paused: boolean) => void;
   game: GameType;
   projectsOnly?: boolean;
-  onBuild: (corridorId: string, financed: boolean, tier?: number) => void;
-  onUpgrade: (corridorId: string, financed: boolean) => void;
+  onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
   onAcquire?: (payload: AcquireUtilityAction) => boolean | Promise<boolean>;
@@ -684,22 +496,19 @@ export function TradingControls({
 export default function TransmissionPanel({
   game,
   onBuild,
-  onUpgrade,
   onBuyingRule,
   onSellingRule,
   onAcquire,
   onCancel,
   onPause,
-  onBeforeDragStart,
-  onDragEnd,
   projectsOnly = false,
 }: TransmissionPanelProps) {
   const { formatMoneyConcise, formatPurchasePrice } = useMoney();
   const units = useUnits();
+  const theme = useTheme();
+  const availableHeadingId = React.useId();
   const intertiesHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const focusIntertiesAfterAcquisition = React.useRef(false);
-  const projectsRef = React.useRef<HTMLUListElement>(null);
-  const revealResizedRow = useBuildRowReveal(projectsRef);
   const [acquisitionTargetId, setAcquisitionTargetId] = React.useState<
     string | null
   >(null);
@@ -711,15 +520,6 @@ export default function TransmissionPanel({
   }, [acquisitionTargetId]);
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
-  const [tier, setTier] = useToolState(
-    projectsOnly ? "interties.tier" : undefined,
-    () => initialIntertieBuildTier(game),
-  );
-  const theme = useTheme();
-  const [sort, setSort] = useToolState<IntertieSortKey>(
-    projectsOnly ? "interties.sort" : undefined,
-    "buildCost",
-  );
   const [reviewId, setReviewId] = React.useState<string | null>(null);
   const state = game.transmission ?? {
     buyingRule: "SHORTAGES",
@@ -733,17 +533,8 @@ export default function TransmissionPanel({
     !projectsOnly && cancelLineId === selectedLine && cancelLineId !== null
       ? tradingLines.find(({ id }) => id === cancelLineId)
       : undefined;
-  // Drag indices describe the visible list; the reducer retains acquired connections for costs.
-  const lineIndex = (visibleIndex: number) =>
-    state.lines.indexOf(tradingLines[visibleIndex]);
   const availableCorridors = corridorsForGame(game);
   const now = currentTick(game);
-  const reorderDisabled = !!(
-    game.inGame &&
-    activeScenario(game)?.tutorialSteps?.[game.tutorialStep]?.hideUi?.includes(
-      "facilityActions",
-    )
-  );
   const intertieContext = intertieContextForGame(game);
   const forecast = useIntertieForecast(
     game,
@@ -783,49 +574,14 @@ export default function TransmissionPanel({
     (corridor) =>
       !state.lines.some(({ corridorId }) => corridorId === corridor.id),
   );
-  const buildQuote = (corridorId: string, selectedTier = tier) =>
-    intertieBuildQuote(
-      corridorId,
-      game.date.year,
-      selectedTier,
-      intertieContext,
-    );
-  const projects = (projectsOnly ? unbuiltCorridors : [])
-    .map(({ id }) => buildQuote(id))
-    .filter((quote) => quote !== undefined)
-    .map((quote) => ({
-      quote,
-      emissions: importEmissionsKgco2ePerMWh(
-        quote.adjacentMarketId,
-        game.date.year,
-      ),
-    }))
-    .sort((a, b) =>
-      sort === "emissions"
-        ? a.emissions - b.emissions
-        : a.quote[sort] - b.quote[sort],
-    );
-  const maxTier = Math.max(
-    1,
-    ...unbuiltCorridors.map(
-      ({ id }) =>
-        Array.from(
-          { length: MAX_INTERTIE_UPGRADES + 1 },
-          (_, index) => index + 1,
-        ).filter((candidate) => buildQuote(id, candidate)).length,
-    ),
-  );
-  const review =
-    reviewId && unbuiltCorridors.some(({ id }) => id === reviewId)
-      ? buildQuote(reviewId)
-      : undefined;
+  const review = unbuiltCorridors.find(({ id }) => id === reviewId);
   const reviewMarket = review && adjacentMarketForCorridor(review.id);
   const reviewCapacity =
     review &&
     intertieDirectionalCapacities(review.id, intertieContext, review.capacityW);
   const approve = (financed: boolean) => {
     if (!review) return;
-    onBuild(review.id, financed, tier);
+    onBuild(review.id, financed);
     setReviewId(null);
   };
 
@@ -847,8 +603,28 @@ export default function TransmissionPanel({
     return null;
   }
 
+  const Panel = projectsOnly ? "section" : "div";
+
   return (
-    <div className={projectsOnly ? "transmissionPanel" : "transmissionFleet"}>
+    <Panel
+      className={
+        projectsOnly
+          ? "transmissionPanel availableInterties"
+          : "transmissionFleet"
+      }
+      aria-labelledby={projectsOnly ? availableHeadingId : undefined}
+    >
+      {projectsOnly && (
+        <Typography
+          component="h3"
+          variant="subtitle1"
+          id={availableHeadingId}
+          tabIndex={-1}
+          ref={intertiesHeadingRef}
+        >
+          Available Interties
+        </Typography>
+      )}
       {acquisitionTargetId && (
         <AcquisitionReviewDialog
           game={game}
@@ -911,603 +687,435 @@ export default function TransmissionPanel({
               color="textSecondary"
               sx={{ px: 2, pb: 2 }}
             >
-              No connections yet. Choose Build to connect a nearby grid.
+              No connections yet. Open Trade to build an intertie.
             </Typography>
           )}
-          <DragDropContext
-            onBeforeDragStart={onBeforeDragStart}
-            onDragEnd={(result) =>
-              onDragEnd?.({
-                ...result,
-                source: {
-                  ...result.source,
-                  index: lineIndex(result.source.index),
-                },
-                destination: result.destination
-                  ? {
-                      ...result.destination,
-                      index: lineIndex(result.destination.index),
-                    }
-                  : null,
-              })
-            }
-          >
-            <Droppable droppableId="interties">
-              {(droppable) => (
-                <RemovableDragList provided={droppable} label="Interties">
-                  {tradingLines.map((line, index) => {
-                    const inherited = inheritedUtilityForCorridor(
-                      line.corridorId,
-                    );
-                    const agreementText = agreementSummary(
-                      game,
-                      line.corridorId,
-                    );
-                    const acquisitionTarget = isUtilityExpansionGame(game)
-                      ? acquisitionTargetForCorridor(line.corridorId)
-                      : undefined;
-                    const availableAcquisition =
-                      acquisitionTarget && line.yearsToBuildLeft <= 0
-                        ? acquisitionQuote(game, acquisitionTarget.id)
-                        : undefined;
-                    const acquisitionLabel = availableAcquisition
-                      ? `Acquire (${formatPurchasePrice(availableAcquisition.equityPrice)})`
-                      : undefined;
-                    const peer = game.multiplayer?.peers?.find(
-                      (p) => p.corridor.id === line.corridorId,
-                    );
-                    const logo = gameUtilityBranding(game).forOwner(
-                      peer
-                        ? `peer:${peer.id}`
-                        : inheritedUtilityForCorridor(line.corridorId),
-                    );
-                    const market = adjacentMarketForCorridor(line.corridorId);
-                    const capacities = intertieDirectionalCapacities(
-                      line.corridorId,
-                      intertieContext,
-                      line.capacityW,
-                    );
-                    const rating =
-                      peer?.ratingW ??
-                      (now ? transmissionRatingW(line, now) : line.capacityW);
-                    const routeLimitW =
-                      now?.transmissionCapacityLimitsWByCorridor?.[
-                        line.corridorId
-                      ];
-                    const retainedCapacity =
-                      routeLimitW === undefined
-                        ? 1
-                        : Math.min(1, routeLimitW / line.capacityW);
-                    const restricted = retainedCapacity <= 0.9;
-                    const building = line.yearsToBuildLeft > 0;
-                    // Remaining time plus elapsed simulation time preserves the original build duration.
-                    const elapsedYears =
-                      (Math.max(0, game.date.minute - line.minuteCreated) /
-                        TICK_MINUTES) *
-                      YEARS_PER_TICK;
-                    const builtFraction = building
-                      ? elapsedYears / (elapsedYears + line.yearsToBuildLeft)
-                      : 1;
-                    const construction = building
-                      ? constructionStatus(builtFraction, line.yearsToBuildLeft)
-                      : undefined;
-                    // Dims the whole icon, badge included, the way a plant's icon is dimmed
-                    const constructionStyle = building
-                      ? { opacity: theme.palette.action.disabledOpacity }
-                      : undefined;
-                    const importableW = peer
-                      ? Math.min(rating, peer.availableSupplyW ?? 0)
-                      : now
-                        ? intertieImportLimitW(
-                            line,
-                            intertieContext,
-                            now.minute,
-                            now,
+          <TransitionGroup component="div" role="list" aria-label="Interties">
+            {tradingLines.map((line) => {
+              const inherited = inheritedUtilityForCorridor(line.corridorId);
+              const agreementText = agreementSummary(game, line.corridorId);
+              const acquisitionTarget = isUtilityExpansionGame(game)
+                ? acquisitionTargetForCorridor(line.corridorId)
+                : undefined;
+              const availableAcquisition =
+                acquisitionTarget && line.yearsToBuildLeft <= 0
+                  ? acquisitionQuote(game, acquisitionTarget.id)
+                  : undefined;
+              const acquisitionLabel = availableAcquisition
+                ? `Acquire (${formatPurchasePrice(availableAcquisition.equityPrice)})`
+                : undefined;
+              const peer = game.multiplayer?.peers?.find(
+                (p) => p.corridor.id === line.corridorId,
+              );
+              const logo = gameUtilityBranding(game).forOwner(
+                peer
+                  ? `peer:${peer.id}`
+                  : inheritedUtilityForCorridor(line.corridorId),
+              );
+              const market = adjacentMarketForCorridor(line.corridorId);
+              const capacities = intertieDirectionalCapacities(
+                line.corridorId,
+                intertieContext,
+                line.capacityW,
+              );
+              const rating =
+                peer?.ratingW ??
+                (now ? transmissionRatingW(line, now) : line.capacityW);
+              const routeLimitW =
+                now?.transmissionCapacityLimitsWByCorridor?.[line.corridorId];
+              const retainedCapacity =
+                routeLimitW === undefined
+                  ? 1
+                  : Math.min(1, routeLimitW / line.capacityW);
+              const restricted = retainedCapacity <= 0.9;
+              const building = line.yearsToBuildLeft > 0;
+              // Remaining time plus elapsed simulation time preserves the original build duration.
+              const elapsedYears =
+                (Math.max(0, game.date.minute - line.minuteCreated) /
+                  TICK_MINUTES) *
+                YEARS_PER_TICK;
+              const builtFraction = building
+                ? elapsedYears / (elapsedYears + line.yearsToBuildLeft)
+                : 1;
+              const construction = building
+                ? constructionStatus(builtFraction, line.yearsToBuildLeft)
+                : undefined;
+              // Dims the whole icon, badge included, the way a plant's icon is dimmed
+              const constructionStyle = building
+                ? { opacity: theme.palette.action.disabledOpacity }
+                : undefined;
+              const importableW = peer
+                ? Math.min(rating, peer.availableSupplyW ?? 0)
+                : now
+                  ? intertieImportLimitW(line, intertieContext, now.minute, now)
+                  : rating;
+              const outlook =
+                selectedLine === line.id
+                  ? outlookFor(line.corridorId, line.capacityW)
+                  : undefined;
+              // Signed against capacity in the direction of flow, so the row reads the same way a
+              // facility row does: positive is power arriving, negative is power being exported.
+              const flowW = building ? 0 : line.currentFlowW || 0;
+              const flowCapacityW =
+                flowW < 0
+                  ? capacities.exportCapacityW
+                  : capacities.importCapacityW;
+              const flowFraction =
+                flowCapacityW > 0
+                  ? Math.max(-1, Math.min(1, flowW / flowCapacityW))
+                  : 0;
+              const direction: IntertieDirection =
+                flowW > 0 ? "IMPORTING" : flowW < 0 ? "EXPORTING" : "IDLE";
+              const word = DIRECTION_WORDS[direction];
+              const flowReading = formatWattsOfPeak(flowW, flowCapacityW);
+              // aria-label replaces a button's descendant content for its accessible name, so a
+              // visually hidden span inside the row would never be announced. The label repeats
+              // the visible direction word, so speech input can name what the screen shows.
+              const flowDescription = construction
+                ? construction.label
+                : line.paused
+                  ? "paused"
+                  : direction === "IDLE"
+                    ? `idle, ${formatWatts(flowCapacityW)} available`
+                    : `${word.toLowerCase()} ${formatWatts(Math.abs(flowW))} of ${formatWatts(flowCapacityW)}`;
+              // Badged like a storage row's activity, but on the left/right axis the exchange
+              // summary uses, so exporting never borrows a battery's up/down "charging" arrow.
+              // Decorative: the reading and the button's name already say it.
+              const icon = (
+                <span className="transmissionIcon" style={constructionStyle}>
+                  {logo ? (
+                    <UtilityLogoIcon
+                      logo={logo}
+                      className="transmissionListIcon facilityRowIcon"
+                    />
+                  ) : (
+                    <img
+                      className="transmissionListIcon facilityRowIcon"
+                      src="/images/transmission.svg"
+                      alt=""
+                    />
+                  )}
+                  <span className="facilityActivity" aria-hidden>
+                    {building ? (
+                      <ConceptIcon concept="construction" />
+                    ) : line.paused ? (
+                      <ConceptIcon concept="pause" />
+                    ) : direction === "IMPORTING" ? (
+                      <AppIcon glyph={ArrowLeftIcon} weight="bold" />
+                    ) : direction === "EXPORTING" ? (
+                      <AppIcon glyph={ArrowRightIcon} weight="bold" />
+                    ) : (
+                      <AppIcon glyph={MinusIcon} weight="bold" />
+                    )}
+                  </span>
+                </span>
+              );
+              return (
+                <RemovalCollapse animate={building} key={line.id}>
+                  <div
+                    role="listitem"
+                    data-corridor-id={line.corridorId}
+                    className={`transmissionLine${selectedLine === line.id ? " selected" : ""}`}
+                  >
+                    <div className="facilityRowHeader">
+                      {!building && <FlowBar fraction={flowFraction} />}
+                      <button
+                        type="button"
+                        id={`intertie-disclosure-${line.id}`}
+                        className="facilityDisclosure"
+                        aria-label={`Inspect ${line.name}, ${flowDescription}`}
+                        aria-expanded={selectedLine === line.id}
+                        onClick={() =>
+                          setSelectedLine(
+                            selectedLine === line.id ? null : line.id,
                           )
-                        : rating;
-                    const outlook =
-                      selectedLine === line.id
-                        ? outlookFor(line.corridorId, line.capacityW)
-                        : undefined;
-                    // Signed against capacity in the direction of flow, so the row reads the same way a
-                    // facility row does: positive is power arriving, negative is power being exported.
-                    const flowW = building ? 0 : line.currentFlowW || 0;
-                    const flowCapacityW =
-                      flowW < 0
-                        ? capacities.exportCapacityW
-                        : capacities.importCapacityW;
-                    const flowFraction =
-                      flowCapacityW > 0
-                        ? Math.max(-1, Math.min(1, flowW / flowCapacityW))
-                        : 0;
-                    const direction: IntertieDirection =
-                      flowW > 0
-                        ? "IMPORTING"
-                        : flowW < 0
-                          ? "EXPORTING"
-                          : "IDLE";
-                    const word = DIRECTION_WORDS[direction];
-                    const flowReading = formatWattsOfPeak(flowW, flowCapacityW);
-                    // aria-label replaces a button's descendant content for its accessible name, so a
-                    // visually hidden span inside the row would never be announced. The label repeats
-                    // the visible direction word, so speech input can name what the screen shows.
-                    const flowDescription = construction
-                      ? construction.label
-                      : line.paused
-                        ? "paused"
-                        : direction === "IDLE"
-                          ? `idle, ${formatWatts(flowCapacityW)} available`
-                          : `${word.toLowerCase()} ${formatWatts(Math.abs(flowW))} of ${formatWatts(flowCapacityW)}`;
-                    // Badged like a storage row's activity, but on the left/right axis the exchange
-                    // summary uses, so exporting never borrows a battery's up/down "charging" arrow.
-                    // Decorative: the reading and the button's name already say it.
-                    const icon = (
-                      <span
-                        className="transmissionIcon"
-                        style={constructionStyle}
+                        }
                       >
-                        {logo ? (
-                          <UtilityLogoIcon
-                            logo={logo}
-                            className="transmissionListIcon facilityRowIcon"
-                          />
-                        ) : (
-                          <img
-                            className="transmissionListIcon facilityRowIcon"
-                            src="/images/transmission.svg"
-                            alt=""
-                          />
-                        )}
-                        <span className="facilityActivity" aria-hidden>
-                          {building ? (
-                            <ConceptIcon concept="construction" />
-                          ) : line.paused ? (
-                            <ConceptIcon concept="pause" />
-                          ) : direction === "IMPORTING" ? (
-                            <AppIcon glyph={ArrowLeftIcon} weight="bold" />
-                          ) : direction === "EXPORTING" ? (
-                            <AppIcon glyph={ArrowRightIcon} weight="bold" />
-                          ) : (
-                            <AppIcon glyph={MinusIcon} weight="bold" />
-                          )}
-                        </span>
-                      </span>
-                    );
-                    return (
-                      <RemovableDraggable
-                        animate={building}
-                        key={line.id}
-                        draggableId={`t${line.id}`}
-                        index={index}
-                        isDragDisabled={reorderDisabled}
-                      >
-                        {(provided, snapshot) => (
-                          <div
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            role="listitem"
-                            data-corridor-id={line.corridorId}
-                            style={{
-                              userSelect: "none",
-                              ...provided.draggableProps?.style,
-                            }}
-                            className={`transmissionLine${selectedLine === line.id ? " selected" : ""}${snapshot.isDragging ? " dragging" : ""}`}
-                          >
-                            <div className="facilityRowHeader">
-                              {!building && <FlowBar fraction={flowFraction} />}
-                              {!reorderDisabled && (
-                                <button
-                                  type="button"
-                                  {...provided.dragHandleProps}
-                                  className="facilityDragHandle"
-                                  aria-label={`Reorder ${line.name}`}
-                                  title="Drag to reorder"
+                        {/* The same row anatomy as a plant: icon, FacilityRowText, chevron */}
+                        <ListItem className="facility" component="span">
+                          {icon}
+                          <FacilityRowText
+                            name={
+                              <>
+                                <CouchPlayerText
+                                  className="facilityName"
+                                  seatId={peer?.id}
                                 >
-                                  <AppIcon
-                                    glyph={DotsSixVerticalIcon}
-                                    weight="fill"
-                                    aria-hidden
+                                  {line.name}
+                                </CouchPlayerText>
+                                {restricted && !building && (
+                                  <Chip
+                                    className="storyDerateBadge"
+                                    color="warning"
+                                    size="small"
+                                    label={`${Math.round(retainedCapacity * 100)}% limit`}
+                                    aria-label={`Temporarily limited to ${Math.round(retainedCapacity * 100)}% of rated capacity`}
                                   />
-                                  {icon}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                id={`intertie-disclosure-${line.id}`}
-                                className="facilityDisclosure"
-                                aria-label={`Inspect ${line.name}, ${flowDescription}`}
-                                aria-expanded={selectedLine === line.id}
+                                )}
+                              </>
+                            }
+                            status={
+                              construction
+                                ? construction.reading
+                                : line.paused
+                                  ? "Paused"
+                                  : inherited && direction === "IDLE"
+                                    ? `Idle · ${formatWatts(flowCapacityW)}`
+                                    : `${word} ${flowReading}`
+                            }
+                            detail={construction?.detail}
+                            progress={
+                              building
+                                ? {
+                                    builtFraction,
+                                    paused: game.speed === "PAUSED",
+                                  }
+                                : undefined
+                            }
+                          >
+                            {agreementText && (
+                              <Typography
+                                component="span"
+                                variant="caption"
+                                color="textSecondary"
+                                className="powerAgreementSummary"
+                              >
+                                {agreementText}
+                              </Typography>
+                            )}
+                            {availableAcquisition && (
+                              <Typography
+                                component="span"
+                                variant="caption"
+                                color="primary"
+                                className="utilityAcquisitionHint"
+                              >
+                                Acquisition available
+                              </Typography>
+                            )}
+                          </FacilityRowText>
+                          <ChevronDownGlyph
+                            className="facilityChevron"
+                            aria-hidden
+                          />
+                        </ListItem>
+                      </button>
+                    </div>
+                    {selectedLine === line.id && (
+                      <div className="transmissionLineDetails">
+                        <dl className="transmissionMetrics facilityStats">
+                          <div className="facilityStat">
+                            <dt>Import capacity</dt>
+                            <dd className="facilityStatValue">
+                              {formatWatts(capacities.importCapacityW, 3)}
+                            </dd>
+                          </div>
+                          <div className="facilityStat">
+                            <dt>Export capacity</dt>
+                            <dd className="facilityStatValue">
+                              {formatWatts(capacities.exportCapacityW, 3)}
+                            </dd>
+                          </div>
+                          {building && (
+                            <div className="facilityStat">
+                              <dt>Refund if canceled</dt>
+                              <dd className="facilityStatValue">
+                                {formatMoneyConcise(
+                                  line.buildCost - line.loanAmountLeft,
+                                )}
+                                {line.loanAmountLeft > 0 && (
+                                  <span className="facilityStatNote">
+                                    After loan payoff
+                                  </span>
+                                )}
+                              </dd>
+                            </div>
+                          )}
+                          {!building && now && (
+                            <>
+                              <div className="facilityStat">
+                                <dt>
+                                  {inherited ? "Market price now" : "Price now"}
+                                </dt>
+                                <dd className="facilityStatValue">
+                                  {formatMoneyConcise(
+                                    peer
+                                      ? (game.multiplayer?.pricePerMWh ?? 0)
+                                      : adjacentMarketPricePerMWh(
+                                          line.corridorId,
+                                          intertieContext,
+                                          now.minute,
+                                          now,
+                                        ),
+                                  )}
+                                  /MWh
+                                </dd>
+                              </div>
+                              <div className="facilityStat">
+                                <dt>
+                                  {inherited
+                                    ? "Total import limit"
+                                    : "Import available now"}
+                                </dt>
+                                <dd className="facilityStatValue">
+                                  {formatWatts(importableW)}
+                                </dd>
+                              </div>
+                            </>
+                          )}
+                          {market && (
+                            <div className="facilityStat">
+                              <dt>
+                                {inherited
+                                  ? "Market emissions (CO₂e)"
+                                  : "Emissions (CO₂e)"}
+                              </dt>
+                              <dd className="facilityStatValue">
+                                {formatMass(
+                                  importEmissionsKgco2ePerMWh(
+                                    market.id,
+                                    game.date.year,
+                                  ),
+                                  units,
+                                )}
+                                /MWh
+                              </dd>
+                            </div>
+                          )}
+                          {outlook && (
+                            <PriceMetric
+                              outlook={outlook}
+                              marketOnly={!!inherited}
+                            />
+                          )}
+                          {line.loanAmountLeft > 0 && (
+                            <div className="facilityStat">
+                              <dt>Loan balance</dt>
+                              <dd className="facilityStatValue">
+                                {formatMoneyConcise(line.loanAmountLeft)}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                        {outlook && (
+                          <div className="transmissionArchetype">
+                            <Typography variant="body2" color="textSecondary">
+                              {inherited && "Market availability: "}
+                              {outlook.archetype.summary}
+                            </Typography>
+                          </div>
+                        )}
+                        {inherited &&
+                          !line.paused &&
+                          state.buyingRule === "NONE" && (
+                            <Typography variant="body2" color="textSecondary">
+                              Market buying is off. Signed trades continue.
+                            </Typography>
+                          )}
+                        {!building && now && !inherited && (
+                          <Typography variant="body2" color="textSecondary">
+                            Flow limited by:{" "}
+                            {game.multiplayer
+                              ? "Player generation, demand, and shared line capacity"
+                              : line.paused
+                                ? "Paused"
+                                : (state.buyingRule === "NONE" && flowW >= 0) ||
+                                    (state.sellingRule === "NONE" && flowW < 0)
+                                  ? "Trading rule"
+                                  : flowW < 0
+                                    ? Math.abs(flowW) >=
+                                      capacities.exportCapacityW - 1
+                                      ? "Export capacity"
+                                      : Math.abs(flowW) >= rating - 1
+                                        ? "Weather"
+                                        : "Local surplus"
+                                    : Math.abs(flowW) < importableW - 1
+                                      ? "Local demand or trading rule"
+                                      : neighborImportSupplyW(
+                                            line.corridorId,
+                                            intertieContext,
+                                            now.minute,
+                                            now,
+                                          ) < rating
+                                        ? "Neighbor supply"
+                                        : rating < capacities.importCapacityW
+                                          ? "Weather"
+                                          : "Import capacity"}
+                            .
+                          </Typography>
+                        )}
+                        {outlook && !inherited && (
+                          <IntertieYear outlook={outlook} />
+                        )}
+                        {inherited && (
+                          <PowerAgreements game={game} line={line} />
+                        )}
+                        {!building &&
+                          !inherited &&
+                          availableAcquisition &&
+                          onAcquire && (
+                            <div className="transmissionDecisionActions">
+                              <Button
+                                variant="contained"
+                                aria-label={`${acquisitionLabel} · ${availableAcquisition.name}`}
                                 onClick={() =>
-                                  setSelectedLine(
-                                    selectedLine === line.id ? null : line.id,
+                                  setAcquisitionTargetId(
+                                    availableAcquisition.targetId,
                                   )
                                 }
                               >
-                                {/* The same row anatomy as a plant: icon, FacilityRowText, chevron */}
-                                <ListItem className="facility" component="span">
-                                  {reorderDisabled && icon}
-                                  <FacilityRowText
-                                    name={
-                                      <>
-                                        <CouchPlayerText
-                                          className="facilityName"
-                                          seatId={peer?.id}
-                                        >
-                                          {line.name}
-                                        </CouchPlayerText>
-                                        {restricted && !building && (
-                                          <Chip
-                                            className="storyDerateBadge"
-                                            color="warning"
-                                            size="small"
-                                            label={`${Math.round(retainedCapacity * 100)}% limit`}
-                                            aria-label={`Temporarily limited to ${Math.round(retainedCapacity * 100)}% of rated capacity`}
-                                          />
-                                        )}
-                                      </>
-                                    }
-                                    status={
-                                      construction
-                                        ? construction.reading
-                                        : line.paused
-                                          ? "Paused"
-                                          : inherited && direction === "IDLE"
-                                            ? `Idle · ${formatWatts(flowCapacityW)}`
-                                            : `${word} ${flowReading}`
-                                    }
-                                    detail={construction?.detail}
-                                    progress={
-                                      building
-                                        ? {
-                                            builtFraction,
-                                            paused: game.speed === "PAUSED",
-                                          }
-                                        : undefined
-                                    }
-                                  >
-                                    {agreementText && (
-                                      <Typography
-                                        component="span"
-                                        variant="caption"
-                                        color="textSecondary"
-                                        className="powerAgreementSummary"
-                                      >
-                                        {agreementText}
-                                      </Typography>
-                                    )}
-                                    {availableAcquisition && (
-                                      <Typography
-                                        component="span"
-                                        variant="caption"
-                                        color="primary"
-                                        className="utilityAcquisitionHint"
-                                      >
-                                        Acquisition available
-                                      </Typography>
-                                    )}
-                                  </FacilityRowText>
-                                  <ChevronDownGlyph
-                                    className="facilityChevron"
-                                    aria-hidden
-                                  />
-                                </ListItem>
-                              </button>
+                                {acquisitionLabel}
+                              </Button>
                             </div>
-                            {selectedLine === line.id && (
-                              <div className="transmissionLineDetails">
-                                <dl className="transmissionMetrics facilityStats">
-                                  <div className="facilityStat">
-                                    <dt>Import capacity</dt>
-                                    <dd className="facilityStatValue">
-                                      {formatWatts(
-                                        capacities.importCapacityW,
-                                        3,
-                                      )}
-                                    </dd>
-                                  </div>
-                                  <div className="facilityStat">
-                                    <dt>Export capacity</dt>
-                                    <dd className="facilityStatValue">
-                                      {formatWatts(
-                                        capacities.exportCapacityW,
-                                        3,
-                                      )}
-                                    </dd>
-                                  </div>
-                                  {building && (
-                                    <div className="facilityStat">
-                                      <dt>Refund if canceled</dt>
-                                      <dd className="facilityStatValue">
-                                        {formatMoneyConcise(
-                                          line.buildCost - line.loanAmountLeft,
-                                        )}
-                                        {line.loanAmountLeft > 0 && (
-                                          <span className="facilityStatNote">
-                                            After loan payoff
-                                          </span>
-                                        )}
-                                      </dd>
-                                    </div>
-                                  )}
-                                  {!building && now && (
-                                    <>
-                                      <div className="facilityStat">
-                                        <dt>
-                                          {inherited
-                                            ? "Market price now"
-                                            : "Price now"}
-                                        </dt>
-                                        <dd className="facilityStatValue">
-                                          {formatMoneyConcise(
-                                            peer
-                                              ? (game.multiplayer
-                                                  ?.pricePerMWh ?? 0)
-                                              : adjacentMarketPricePerMWh(
-                                                  line.corridorId,
-                                                  intertieContext,
-                                                  now.minute,
-                                                  now,
-                                                ),
-                                          )}
-                                          /MWh
-                                        </dd>
-                                      </div>
-                                      <div className="facilityStat">
-                                        <dt>
-                                          {inherited
-                                            ? "Total import limit"
-                                            : "Import available now"}
-                                        </dt>
-                                        <dd className="facilityStatValue">
-                                          {formatWatts(importableW)}
-                                        </dd>
-                                      </div>
-                                    </>
-                                  )}
-                                  {market && (
-                                    <div className="facilityStat">
-                                      <dt>
-                                        {inherited
-                                          ? "Market emissions (CO₂e)"
-                                          : "Emissions (CO₂e)"}
-                                      </dt>
-                                      <dd className="facilityStatValue">
-                                        {formatMass(
-                                          importEmissionsKgco2ePerMWh(
-                                            market.id,
-                                            game.date.year,
-                                          ),
-                                          units,
-                                        )}
-                                        /MWh
-                                      </dd>
-                                    </div>
-                                  )}
-                                  {outlook && (
-                                    <PriceMetric
-                                      outlook={outlook}
-                                      marketOnly={!!inherited}
-                                    />
-                                  )}
-                                  {line.loanAmountLeft > 0 && (
-                                    <div className="facilityStat">
-                                      <dt>Loan balance</dt>
-                                      <dd className="facilityStatValue">
-                                        {formatMoneyConcise(
-                                          line.loanAmountLeft,
-                                        )}
-                                      </dd>
-                                    </div>
-                                  )}
-                                </dl>
-                                {outlook && (
-                                  <div className="transmissionArchetype">
-                                    <Typography
-                                      variant="body2"
-                                      color="textSecondary"
-                                    >
-                                      {inherited && "Market availability: "}
-                                      {outlook.archetype.summary}
-                                    </Typography>
-                                  </div>
-                                )}
-                                {inherited &&
-                                  !line.paused &&
-                                  state.buyingRule === "NONE" && (
-                                    <Typography
-                                      variant="body2"
-                                      color="textSecondary"
-                                    >
-                                      Market buying is off. Signed trades
-                                      continue.
-                                    </Typography>
-                                  )}
-                                {!building && now && !inherited && (
-                                  <Typography
-                                    variant="body2"
-                                    color="textSecondary"
-                                  >
-                                    Flow limited by:{" "}
-                                    {game.multiplayer
-                                      ? "Player generation, demand, and shared line capacity"
-                                      : line.paused
-                                        ? "Paused"
-                                        : (state.buyingRule === "NONE" &&
-                                              flowW >= 0) ||
-                                            (state.sellingRule === "NONE" &&
-                                              flowW < 0)
-                                          ? "Trading rule"
-                                          : flowW < 0
-                                            ? Math.abs(flowW) >=
-                                              capacities.exportCapacityW - 1
-                                              ? "Export capacity"
-                                              : Math.abs(flowW) >= rating - 1
-                                                ? "Weather"
-                                                : "Local surplus"
-                                            : Math.abs(flowW) < importableW - 1
-                                              ? "Local demand or trading rule"
-                                              : neighborImportSupplyW(
-                                                    line.corridorId,
-                                                    intertieContext,
-                                                    now.minute,
-                                                    now,
-                                                    line.capacityW,
-                                                  ) < rating
-                                                ? "Neighbor supply"
-                                                : rating <
-                                                    capacities.importCapacityW
-                                                  ? "Weather"
-                                                  : "Import capacity"}
-                                    .
-                                  </Typography>
-                                )}
-                                {outlook && !inherited && (
-                                  <IntertieYear outlook={outlook} />
-                                )}
-                                {inherited && (
-                                  <PowerAgreements game={game} line={line} />
-                                )}
-                                {!building && !inherited && (
-                                  <>
-                                    {peer?.upgradeRequestedBy && (
-                                      <Typography
-                                        variant="body2"
-                                        color="textSecondary"
-                                      >
-                                        {peer.upgradeRequestedBySelf ? (
-                                          <>
-                                            You requested this upgrade. Waiting
-                                            for{" "}
-                                            <CouchPlayerText seatId={peer.id}>
-                                              {peer.name}
-                                            </CouchPlayerText>{" "}
-                                            to approve their half.
-                                          </>
-                                        ) : (
-                                          <>
-                                            <CouchPlayerText seatId={peer.id}>
-                                              {peer.upgradeRequestedBy}
-                                            </CouchPlayerText>{" "}
-                                            requested this upgrade. Review the
-                                            upgrade to approve and fund your
-                                            half.
-                                          </>
-                                        )}
-                                      </Typography>
-                                    )}
-                                    <IntertieUpgradeControl
-                                      costIndex={getCostTableIndex(
-                                        game.date,
-                                        game.startingYear,
-                                        game.seed,
-                                      )}
-                                      line={line}
-                                      peerId={peer?.id}
-                                      context={accessContextForGame(game)}
-                                      cash={now?.cash}
-                                      year={game.date.year}
-                                      interestRate={game.interestRate}
-                                      units={units}
-                                      onUpgrade={onUpgrade}
-                                    />
-                                    {availableAcquisition && onAcquire && (
-                                      <div className="transmissionDecisionActions">
-                                        <Button
-                                          variant="contained"
-                                          aria-label={`${acquisitionLabel} · ${availableAcquisition.name}`}
-                                          onClick={() =>
-                                            setAcquisitionTargetId(
-                                              availableAcquisition.targetId,
-                                            )
-                                          }
-                                        >
-                                          {acquisitionLabel}
-                                        </Button>
-                                      </div>
-                                    )}
-                                  </>
-                                )}
-                                {((building && onCancel) ||
-                                  (!building && onPause) ||
-                                  (!building && !inherited)) && (
-                                  <div
-                                    className="facilityActions"
-                                    role="group"
-                                    aria-label="Facility actions"
-                                  >
-                                    {!building && !inherited && (
-                                      <IntertieUpgradeControl
-                                        costIndex={getCostTableIndex(
-                                          game.date,
-                                          game.startingYear,
-                                          game.seed,
-                                        )}
-                                        line={line}
-                                        peerId={peer?.id}
-                                        context={accessContextForGame(game)}
-                                        cash={now?.cash}
-                                        year={game.date.year}
-                                        interestRate={game.interestRate}
-                                        units={units}
-                                        onUpgrade={onUpgrade}
-                                        buttonOnly
-                                      />
-                                    )}
-                                    {building && onCancel && (
-                                      <Button
-                                        className="facilityCancelConstruction"
-                                        variant="outlined"
-                                        startIcon={
-                                          <AppIcon
-                                            glyph={XCircleIcon}
-                                            weight="fill"
-                                          />
-                                        }
-                                        aria-label={`Cancel construction of ${line.name}`}
-                                        onClick={() => setCancelLineId(line.id)}
-                                      >
-                                        <span className="facilityActionLabel">
-                                          Cancel construction
-                                        </span>
-                                      </Button>
-                                    )}
-                                    {!building && onPause && (
-                                      <Button
-                                        variant="outlined"
-                                        startIcon={
-                                          <ConceptIcon
-                                            concept={
-                                              line.paused ? "play" : "pause"
-                                            }
-                                          />
-                                        }
-                                        aria-label={`${line.paused ? "Resume" : "Pause"} ${line.name}`}
-                                        onClick={() =>
-                                          onPause(
-                                            line.id,
-                                            line.name,
-                                            !!line.paused,
-                                          )
-                                        }
-                                      >
-                                        <span className="facilityActionLabel">
-                                          {line.paused ? "Resume" : "Pause"}
-                                        </span>
-                                      </Button>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
+                          )}
+                        {((building && onCancel) || (!building && onPause)) && (
+                          <div
+                            className="facilityActions"
+                            role="group"
+                            aria-label="Facility actions"
+                          >
+                            {building && onCancel && (
+                              <Button
+                                className="facilityCancelConstruction"
+                                variant="outlined"
+                                startIcon={
+                                  <AppIcon glyph={XCircleIcon} weight="fill" />
+                                }
+                                aria-label={`Cancel construction of ${line.name}`}
+                                onClick={() => setCancelLineId(line.id)}
+                              >
+                                <span className="facilityActionLabel">
+                                  Cancel construction
+                                </span>
+                              </Button>
+                            )}
+                            {!building && onPause && (
+                              <Button
+                                variant="outlined"
+                                startIcon={
+                                  <ConceptIcon
+                                    concept={line.paused ? "play" : "pause"}
+                                  />
+                                }
+                                aria-label={`${line.paused ? "Resume" : "Pause"} ${line.name}`}
+                                onClick={() =>
+                                  onPause(line.id, line.name, !!line.paused)
+                                }
+                              >
+                                <span className="facilityActionLabel">
+                                  {line.paused ? "Resume" : "Pause"}
+                                </span>
+                              </Button>
                             )}
                           </div>
                         )}
-                      </RemovableDraggable>
-                    );
-                  })}
-                </RemovableDragList>
-              )}
-            </Droppable>
-          </DragDropContext>
+                      </div>
+                    )}
+                  </div>
+                </RemovalCollapse>
+              );
+            })}
+          </TransitionGroup>
         </section>
       )}
 
@@ -1520,42 +1128,12 @@ export default function TransmissionPanel({
       )}
       {projectsOnly && !!unbuiltCorridors.length && (
         <section aria-label="Connection projects">
-          <ConstructionBuildHeader
-            capacityLabel="Construction tier"
-            capacity={intertieTierLabel(tier)}
-            sliderValue={tier}
-            sliderMin={1}
-            sliderMax={maxTier}
-            sliderDisabled={maxTier === 1}
-            sliderValueText={intertieTierLabel}
-            onSliderChange={setTier}
-            sort={sort}
-            sortOptions={sortOptions}
-            sortLabel="Sort interties"
-            onSortChange={(value) => setSort(value as IntertieSortKey)}
-          />
-          <List
-            ref={projectsRef}
-            dense
-            className="cardList transmissionProjects"
-          >
-            {projects.map(({ quote: corridor }) => {
+          <List dense className="cardList transmissionProjects">
+            {unbuiltCorridors.map((corridor) => {
               const company = acquisitionTargetForCorridor(corridor.id);
               const offer = company
                 ? utilityOffer(game, company.id)
                 : undefined;
-              const affordableTier =
-                now &&
-                purchaseTerms(corridor.buildCost, true, game.interestRate)
-                  .downpayment > now.cash
-                  ? largestAffordableBuildSize(
-                      Array.from({ length: tier - 1 }, (_, index) => index + 1),
-                      now.cash,
-                      (candidate) =>
-                        buildQuote(corridor.id, candidate)?.buildCost ??
-                        Infinity,
-                    )
-                  : undefined;
               const capacities = intertieDirectionalCapacities(
                 corridor.id,
                 intertieContext,
@@ -1567,7 +1145,6 @@ export default function TransmissionPanel({
                   corridor={corridor}
                   importCapacityW={capacities.importCapacityW}
                   exportCapacityW={capacities.exportCapacityW}
-                  constructionKgco2eTotal={corridor.constructionKgco2eTotal}
                   year={game.date.year}
                   cash={now?.cash}
                   interestRate={game.interestRate}
@@ -1579,17 +1156,6 @@ export default function TransmissionPanel({
                       : undefined
                   }
                   onReview={() => setReviewId(corridor.id)}
-                  onUseMaxSize={
-                    affordableTier === undefined
-                      ? undefined
-                      : () => {
-                          revealResizedRow(
-                            adjacentMarketForCorridor(corridor.id)?.name ||
-                              corridor.name,
-                          );
-                          setTier(affordableTier);
-                        }
-                  }
                 />
               );
             })}
@@ -1650,7 +1216,7 @@ export default function TransmissionPanel({
           onClose={() => setReviewId(null)}
           titleId="intertie-review-title"
           loanButtonId={`approve-intertie-${review.id}`}
-          title={`Build ${reviewMarket?.name} · ${intertieTierLabel(tier)}?`}
+          title={`Build ${reviewMarket?.name ?? review.name}?`}
           cash={now?.cash ?? 0}
           buildCost={review.buildCost}
           interestRate={game.interestRate}
@@ -1692,6 +1258,6 @@ export default function TransmissionPanel({
           onPurchase={approve}
         />
       )}
-    </div>
+    </Panel>
   );
 }

@@ -14,6 +14,8 @@ import { selectTutorialActions } from "../../reducers/Tutorial";
 const pendingConnectionLabel = "A connection to review";
 
 export function gameToolForCard(card: CardNameType): GameTool | undefined {
+  // Old in-session destinations still resolve, without opening a retired Build tab.
+  if (card === "BUILD_INTERTIES") return "AGREEMENTS";
   return card.startsWith("BUILD_")
     ? "BUILD_GENERATORS"
     : GAME_TOOLS.find((tool) => tool.id === card)?.id;

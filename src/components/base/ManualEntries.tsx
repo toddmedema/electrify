@@ -1139,13 +1139,12 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           supply first.
         </p>
         <p>
-          In scenarios where{" "}
-          <GameNavigationLabel destination="BUILD_GENERATORS">
-            Build
+          Where available, open{" "}
+          <GameNavigationLabel destination="AGREEMENTS">
+            Trade
           </GameNavigationLabel>{" "}
-          offers regional connections, compare their costs and capacities there.
-          Once a connection is operating, set buying and selling alongside your
-          connections.
+          and scroll to <strong>Available Interties</strong> to compare costs
+          and capacities. Manage approved interties in <strong>Fleet</strong>.
         </p>
         <p>
           A regional connection carries power. Trades set the price, capacity

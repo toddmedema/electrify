@@ -20,12 +20,11 @@ import { territoryDemandShares } from "../helpers/Territories";
 import { currentTick } from "../helpers/GameSelectors";
 import { parseSave, serializeSave } from "../SaveGame";
 import { encodeSave } from "../SaveEncoding";
-import { accessContextForGame } from "../data/IntertieAccess";
-import { inheritedConnection } from "../helpers/PowerAgreements";
 import {
-  intertieBuildQuote,
-  intertieUpgradeQuote,
-} from "../helpers/Transmission";
+  accessContextForGame,
+  effectiveCorridor,
+} from "../data/IntertieAccess";
+import { inheritedConnection } from "../helpers/PowerAgreements";
 import type {
   GameType,
   TransmissionLineOperatingType,
@@ -57,17 +56,12 @@ function ready(targetId: UtilityTargetId): GameType {
   return game;
 }
 
-function legacyPortfolio(tier = 1, pendingUpgrade = false) {
+function legacyPortfolio() {
   const game = ready("valley-electric");
   const context = accessContextForGame(game);
   const lines = ["vt-champlain-valley", "vt-champlain-ridge"].map(
     (corridorId, index): TransmissionLineOperatingType => {
-      const quote = intertieBuildQuote(
-        corridorId,
-        game.date.year,
-        tier,
-        context,
-      )!;
+      const quote = effectiveCorridor(corridorId, context)!;
       expect(quote).toBeDefined();
       const terms = purchaseTerms(quote.buildCost, true, game.interestRate);
       currentTick(game)!.cash -= terms.amountDue;
@@ -84,31 +78,6 @@ function legacyPortfolio(tier = 1, pendingUpgrade = false) {
         currentFlowW: 0,
         paused: index === 1,
       };
-      if (pendingUpgrade && index === 0) {
-        const upgrade = intertieUpgradeQuote(
-          line,
-          game.date.year,
-          1,
-          1,
-          context,
-        )!;
-        expect(upgrade).toBeDefined();
-        const financing = purchaseTerms(
-          upgrade.buildCost,
-          true,
-          game.interestRate,
-          line.loanAmountLeft,
-        );
-        currentTick(game)!.cash -= financing.amountDue;
-        line.buildCost += upgrade.buildCost;
-        line.loanAmountLeft += financing.loanAmount;
-        line.loanMonthlyPayment = financing.monthlyPayment;
-        line.upgrade = {
-          ...upgrade,
-          yearsToBuildLeft: upgrade.yearsToBuild / 2,
-          constructionKgco2eEmitted: upgrade.constructionKgco2eTotal / 2,
-        };
-      }
       return line;
     },
   );
@@ -162,155 +131,77 @@ function expectRetainedInvestment(
   return retained;
 }
 
-it.each([1, 2, 3, 4])(
-  "retains migrated Tier %i corridor investments when both utilities are acquired after reload",
-  (tier) => {
-    const raw = legacyPortfolio(tier);
-    const original = cloneDeep(raw);
-    const parsed = parseSave(raw);
-    expect(parsed).not.toBeNull();
-    expect(raw).toEqual(original);
-    let game = persisted(parsed!.game);
-    expect(game.territoryNetwork!.legacyConnections).toEqual(
-      raw.game.transmission.lines,
-    );
-    for (const key of ["timeline", "monthlyHistory", "date"] as const)
-      expect(game[key]).toEqual(raw.game[key]);
-    expect(game.utilityExpansion).toEqual({
-      ...raw.game.utilityExpansion,
-      sellerFleet: "authored",
-    });
-    expect(game.transmission!.lines).toEqual([]);
-    const investments = cloneDeep(game.territoryNetwork!.legacyConnections);
-    expect(investments.filter((line) => line.buildCost > 0)).toHaveLength(2);
-    for (const [index, targetId] of (
-      ["valley-electric", "ridge-electric"] as const
-    ).entries()) {
-      const quote = acquisitionQuote(game, targetId)!;
-      const cash = currentTick(game)!.cash;
-      const customers = currentTick(game)!.customers;
-      const financed = index === 0;
-      const minute = game.date.minute;
-      game = copyOfficialGame(
-        reducer(
-          game,
-          acquireUtility({ targetId, financed, quoteKey: quote.quoteKey }),
-        ),
-      );
-      expect(currentTick(game)!.cash).toBeCloseTo(
-        cash - (financed ? quote.financedCashDue : quote.cashDue),
-        5,
-      );
-      expect(currentTick(game)!.customers).toBeCloseTo(
-        customers + quote.customers,
-        6,
-      );
-      expect(game.date.minute).toBe(minute);
-      expect(
-        territoryDemandShares(game, currentTick(game)!)[targetId],
-      ).toBeGreaterThan(0);
-      for (const investment of investments)
-        expectRetainedInvestment(game, investment);
-      expect(game.transmission!.lines).toEqual([]);
-      game = persisted(game);
-      const before = JSON.stringify(game);
-      generateForecastTimeline(
+it("retains migrated corridor investments when both utilities are acquired after reload", () => {
+  const raw = legacyPortfolio();
+  const original = cloneDeep(raw);
+  const parsed = parseSave(raw);
+  expect(parsed).not.toBeNull();
+  expect(raw).toEqual(original);
+  let game = persisted(parsed!.game);
+  expect(game.territoryNetwork!.legacyConnections).toEqual(
+    raw.game.transmission.lines,
+  );
+  for (const key of ["timeline", "monthlyHistory", "date"] as const)
+    expect(game[key]).toEqual(raw.game[key]);
+  expect(game.utilityExpansion).toEqual({
+    ...raw.game.utilityExpansion,
+    sellerFleet: "authored",
+  });
+  expect(game.transmission!.lines).toEqual([]);
+  const investments = cloneDeep(game.territoryNetwork!.legacyConnections);
+  expect(investments.filter((line) => line.buildCost > 0)).toHaveLength(2);
+  for (const [index, targetId] of (
+    ["valley-electric", "ridge-electric"] as const
+  ).entries()) {
+    const quote = acquisitionQuote(game, targetId)!;
+    const cash = currentTick(game)!.cash;
+    const customers = currentTick(game)!.customers;
+    const financed = index === 0;
+    const minute = game.date.minute;
+    game = copyOfficialGame(
+      reducer(
         game,
-        currentTick(game)!.cash,
-        currentTick(game)!.customers,
-        3,
-      );
-      expect(JSON.stringify(game)).toBe(before);
-      const paid = investments[index + 1];
-      for (const field of [
-        "capacityW",
-        "buildCost",
-        "annualOperatingCost",
-      ] as const) {
-        const malformed = JSON.parse(JSON.stringify(serializeSave(game)));
-        malformed.game.territoryNetwork.legacyConnections.find(
-          (line: { id: number }) => line.id === paid.id,
-        )[field] += 1;
-        expect(parseSave(malformed)).toBeNull();
-      }
-    }
-  },
-);
-
-it.each([0, 1])(
-  "preserves a migrated paid pending upgrade acquired after %i elapsed ticks",
-  (elapsed) => {
-    const raw = legacyPortfolio(1, true);
-    let game = parseSave(raw)!.game;
-    expect(game.territoryNetwork!.legacyConnections).toEqual(
-      raw.game.transmission.lines,
-    );
-    for (let tick = 0; tick < elapsed; tick++) tickState(game);
-    game = persisted(game);
-    const investment = cloneDeep(
-      game.territoryNetwork!.legacyConnections.find(
-        (line) => line.corridorId === "vt-champlain-valley",
-      )!,
-    );
-    expect(investment.upgrade).toBeDefined();
-    game = buy(game, "valley-electric");
-    expectRetainedInvestment(game, investment);
-    game = persisted(game);
-    const resumed = persisted(game);
-    const withoutArchive = cloneDeep(game);
-    withoutArchive.territoryNetwork!.legacyConnections = [];
-    for (let tick = 0; tick < 3; tick++) {
-      tickState(game);
-      tickState(resumed);
-      tickState(withoutArchive);
-      for (const field of [
-        "supplyW",
-        "availableSupplyW",
-        "reserveW",
-        "expensesOM",
-      ] as const)
-        expect(currentTick(game)![field]).toBe(
-          currentTick(withoutArchive)![field],
-        );
-    }
-    expect(persisted(resumed)).toEqual(JSON.parse(JSON.stringify(game)));
-    const retained = game.territoryNetwork!.legacyConnections.find(
-      (line) => line.id === investment.id,
-    )!;
-    expect({ ...retained, loanAmountLeft: investment.loanAmountLeft }).toEqual(
-      investment,
-    );
-    expect(retained.loanAmountLeft).toBeLessThan(investment.loanAmountLeft);
-    expect(retained.loanAmountLeft).toBeCloseTo(
-      loanBalanceAfterTicks(
-        investment.loanAmountLeft,
-        investment.loanMonthlyPayment,
-        investment.interestRate,
-        3,
+        acquireUtility({ targetId, financed, quoteKey: quote.quoteKey }),
       ),
+    );
+    expect(currentTick(game)!.cash).toBeCloseTo(
+      cash - (financed ? quote.financedCashDue : quote.cashDue),
+      5,
+    );
+    expect(currentTick(game)!.customers).toBeCloseTo(
+      customers + quote.customers,
       6,
     );
+    expect(game.date.minute).toBe(minute);
+    expect(
+      territoryDemandShares(game, currentTick(game)!)[targetId],
+    ).toBeGreaterThan(0);
+    for (const investment of investments)
+      expectRetainedInvestment(game, investment);
+    expect(game.transmission!.lines).toEqual([]);
+    game = persisted(game);
+    const before = JSON.stringify(game);
+    generateForecastTimeline(
+      game,
+      currentTick(game)!.cash,
+      currentTick(game)!.customers,
+      3,
+    );
+    expect(JSON.stringify(game)).toBe(before);
+    const paid = investments[index + 1];
     for (const field of [
-      "targetCapacityW",
+      "capacityW",
       "buildCost",
       "annualOperatingCost",
-      "yearsToBuild",
-      "yearsToBuildLeft",
-      "constructionKgco2eTotal",
-      "constructionKgco2eEmitted",
     ] as const) {
       const malformed = JSON.parse(JSON.stringify(serializeSave(game)));
-      const upgrade = malformed.game.territoryNetwork.legacyConnections.find(
-        (line: { id: number }) => line.id === investment.id,
-      ).upgrade;
-      upgrade[field] =
-        field === "constructionKgco2eEmitted"
-          ? upgrade.constructionKgco2eTotal + 1
-          : upgrade[field] * 100;
+      malformed.game.territoryNetwork.legacyConnections.find(
+        (line: { id: number }) => line.id === paid.id,
+      )[field] += 1;
       expect(parseSave(malformed)).toBeNull();
     }
-  },
-);
+  }
+});
 
 it.each<UtilityTargetId>(["valley-electric", "ridge-electric"])(
   "%s persists exact ownership, customers, debt and assets through save/resume",

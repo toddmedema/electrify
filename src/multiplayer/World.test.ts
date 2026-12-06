@@ -116,7 +116,6 @@ test("resuming hands saved companies to the players who claimed them", () => {
     title: "Bankrupt",
     month: 3,
   };
-  world.edges[0].approval = "1";
   const restored = restoreWorld(checkpointWorld(world), "claimed", [
     { id: "1", name: "Grace" },
     { id: "9", name: "Hedy" },
@@ -129,7 +128,7 @@ test("resuming hands saved companies to the players who claimed them", () => {
     "0",
   ]);
   expect(Object.keys(restored.outcomes)).toEqual(["0"]);
-  expect(restored.edges[0]).toMatchObject({ a: "1", b: "9", approval: "9" });
+  expect(restored.edges[0]).toMatchObject({ a: "1", b: "9" });
   const peers = restored.grids[0].multiplayer!.peers!;
   expect(peers.map((p) => [p.id, p.name, p.corridor.adjacentMarketId])).toEqual(
     [
@@ -242,7 +241,6 @@ test.each([2, 3, 4])(
           (line) =>
             line.corridorId.startsWith("peer:") &&
             line.yearsToBuildLeft === 0 &&
-            !line.upgrade &&
             line.loanAmountLeft === 0,
         ),
       ).toBe(true);
@@ -353,42 +351,6 @@ test("running gas supplies a neighbor's shortage and settles both energy and mon
     recorded.expensesImports,
   );
 });
-test("shared upgrade needs both owners, charges once, and never changes capacity on disconnect", () => {
-  const world = create(2),
-    edge = world.edges[0],
-    initial = edge.capacityW;
-  const cash = world.grids.map((g) => currentTick(g)!.cash);
-  command(world, 0, {
-    kind: "action",
-    name: "upgradeTransmissionLine",
-    payload: { corridorId: `peer:${edge.id}`, financed: false },
-  });
-  expect(world.grids[0].transmission!.lines[0].upgrade).toBeUndefined();
-  command(world, 1, {
-    kind: "action",
-    name: "upgradeTransmissionLine",
-    payload: { corridorId: `peer:${edge.id}`, financed: false },
-  });
-  expect(world.grids[0].transmission!.lines[0].upgrade?.targetCapacityW).toBe(
-    initial * 1.5,
-  );
-  world.grids.forEach((g, i) =>
-    expect(currentTick(g)!.cash).toBeLessThan(cash[i]),
-  );
-  expect(edge.capacityW).toBe(initial);
-  expect(
-    command(world, 0, {
-      kind: "action",
-      name: "upgradeTransmissionLine",
-      payload: { corridorId: `peer:${edge.id}`, financed: false },
-    }),
-  ).toMatch(/already upgrading/);
-  const saved = checkpointWorld(world);
-  expect(
-    restoreWorld(saved, "upgrading").grids.map((g) => g.transmission),
-  ).toEqual(world.grids.map((g) => g.transmission));
-});
-
 test("the normal catalog supports storage and host prices override forged client quotes", () => {
   const world = create(2);
   const before = currentTick(world.grids[0])!.cash;
@@ -1072,25 +1034,6 @@ test("a shared tick imports paid charging energy after customer service and resu
     world.grids[1].facilities.find((facility) => facility.name === "Battery")!
       .currentWh,
   );
-});
-
-test("only the other owner is asked to approve a requested link upgrade", () => {
-  const world = create(2);
-  command(world, 0, {
-    kind: "action",
-    name: "upgradeTransmissionLine",
-    payload: { corridorId: `peer:${world.edges[0].id}`, financed: false },
-  });
-  const peer = (seat: string) =>
-    roomView(world, seat).game!.multiplayer!.peers![0];
-  expect(peer("0")).toMatchObject({
-    upgradeRequestedBy: "Player 0",
-    upgradeRequestedBySelf: true,
-  });
-  expect(peer("1")).toMatchObject({
-    upgradeRequestedBy: "Player 0",
-    upgradeRequestedBySelf: false,
-  });
 });
 
 test("every difficulty can be chosen and mirrored for a co-op game", () => {

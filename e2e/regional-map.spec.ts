@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 import {
+  openAvailableInterties,
   openBuild,
   openCustomSetup,
   openFacilityInspectorDetails,
@@ -261,14 +262,14 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(
     build.getByRole("heading", { name: "Build", exact: true }),
   ).toBeFocused();
-  await build.getByRole("tab", { name: "Interties", exact: true }).click();
+  const available = await openAvailableInterties(page);
   await expect(
-    build.getByRole("button", {
+    available.getByRole("button", {
       name: "Review purchase of Pacific Northwest intertie",
       exact: true,
     }),
   ).toBeVisible();
-  await build.getByRole("button", { name: "Close Build", exact: true }).click();
+  await page.getByRole("button", { name: "Close Trade", exact: true }).click();
   await expect(map).toBeVisible();
 });
 

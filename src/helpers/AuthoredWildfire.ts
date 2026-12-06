@@ -74,7 +74,7 @@ export const AUTHORED_WILDFIRES: Readonly<
     outageDefinitionId: "wildfire-intertie:outage",
     title: "Wildfire in the foothills",
     message:
-      "A wildfire is burning in the foothills. Facilities you built on burning tiles lose output for about eight hours. The northern intertie is also cut by 90%.",
+      "A wildfire is burning in the foothills. Facilities you built on burning tiles lose output for about eight hours. The northern intertie is limited to 4 MW.",
   },
 };
 

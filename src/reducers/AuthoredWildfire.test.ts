@@ -128,13 +128,13 @@ it.each([
       0,
     );
     expect(titles.indexOf("Wildfire in the foothills")).toBeLessThan(
-      titles.indexOf("Northern intertie capacity down 90%"),
+      titles.indexOf("Northern intertie limited to 4 MW"),
     );
     expect(
       game.eventLog.find(({ title }) => title === "Wildfire in the foothills")!
         .message,
     ).toBe(
-      "A wildfire is burning in the foothills. Facilities you built on burning tiles lose output for about eight hours. The northern intertie is also cut by 90%.",
+      "A wildfire is burning in the foothills. Facilities you built on burning tiles lose output for about eight hours. The northern intertie is limited to 4 MW.",
     );
     expect(
       game.worldEvents.active.map(({ definitionId }) => definitionId),

@@ -237,10 +237,6 @@ it("rejects valley wire commands without changing supplier deliveries or cash", 
       name: "buildTransmissionLine",
       payload: { corridorId: "vt-champlain-regional", financed: true },
     },
-    {
-      name: "upgradeTransmissionLine",
-      payload: { corridorId: line.corridorId, financed: true },
-    },
     { name: "togglePauseTransmissionLine", payload: line.id },
   ].entries()) {
     expect(

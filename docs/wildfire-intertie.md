@@ -1,10 +1,9 @@
 # Wildfire intertie mission
 
 Scenario 111 now tests preparation for losing a pivotal import route. It starts with a
-completed, debt-free 40 MW Northern intertie and an intentionally import-dependent local
-fleet. In January and February 2025, the northern route retains 10% of its nameplate
-capacity (a 4 MW surviving-route cap); it returns to normal in March. The restriction applies in both trade directions,
-before the ordinary weather rating. Upgrading the same route cannot raise this cap.
+completed, debt-free 60 MW Northern intertie and an intentionally import-dependent local
+fleet. In January and February 2025, the northern route is limited to 4 MW in both trade
+directions before weather derating. It returns to normal in March.
 The Desert connection remains an independent alternative.
 
 Co-op retains this authored outside connection alongside the player links, so the outage
@@ -25,9 +24,8 @@ are retained for saved runs, achievements and links.
 
 Prepare replacement supply before the outage. The shared difficulty rule applies:
 three months in a row below 90%, 95%, 97%, 99% or 99.5% demand served ends the run,
-from Intern through CEO. Buying more capacity on the affected route retains its 90%
-restriction. Local generation, storage, demand programs and independent connections use
-the ordinary construction and dispatch systems; there is no preparedness purchase.
+from Intern through CEO. Local generation, storage, demand programs and independent
+connections use the ordinary construction and dispatch systems.
 
 The route restriction is the mission's only economic effect on the intertie. The former
 smoke calendar, small service-energy reductions, arbitrary generator penalties,
@@ -46,7 +44,7 @@ The regional map shows a wildfire when the outage begins, so the cut route has a
 cause. It is authored rather than rolled. The Valley's seeded fire model is separate and does
 not run here. The fire is the same on every seed and difficulty, whatever the player has built:
 
-- **When.** It starts the minute the "Northern intertie capacity down 90%" phase begins
+- **When.** It starts the minute the "Northern intertie limited to 4 MW" phase begins
   (January 2025), and only while the scenario's authored story effects are on. A control run
   without them has no fire. In the months before, forest on the map reads dry or parched from
   the representative-day weather. On the seeds the tests check, forest is parched in at least
@@ -77,7 +75,7 @@ not run here. The fire is the same on every seed and difficulty, whatever the pl
   still beats neglecting on every one. Neglect is unchanged by the fire.
 - **Story.** The log entry says a wildfire is burning in the foothills, that facilities the
   player built on burning tiles lose output for about eight hours, and that the northern
-  intertie is also cut by 90%. It names no real fire, gives no cause and says nothing about
+  intertie is limited to 4 MW. It names no real fire, gives no cause and says nothing about
   wind. The toast's View button centres the map on the origin, only for this scenario's own
   outage.
 
@@ -85,7 +83,7 @@ The model stays simple on purpose. Cities are not combustible, so the fire never
 them, and it does not model distribution poles, service lines, precautionary shutoffs or
 evacuation load. The route outage is a Pacific Northwest tie (the Bootleg fire above), hundreds
 of kilometres beyond the map, so the map fire does not cause it. Nothing on the map restores the
-intertie: firebreaks, hardening or the burn ending leave the 90% restriction in place until
+intertie: firebreaks, hardening or the burn ending leave the 4 MW restriction in place until
 March. The fire lasts about ten game hours; the line stays down for the two outage months.
 
 Saves and co-op use the existing `territoryWeather` field, so there is no new save field or
@@ -108,11 +106,11 @@ company sees the same fire and that a forged checkpoint is refused. `EventToasts
 checks that the toast centres on the fire only in the official scenario.
 
 `WildfireIntertie.test.tsx` exercises the real forecast and owning transmission API: the
-starting connection works, the route loses 90% capacity, other routes remain available,
+starting connection works, the route is limited to 4 MW, other routes remain available,
 imports and exports obey the same limit, and normal capacity returns after the outage.
 The compact forecast worker transport retains the restriction. Negative or nonfinite saved limits are rejected.
 
-`WildfireIntertieBalance.sim.test.tsx` compares neglect, affected-route upgrades and viable
+`WildfireIntertieBalance.sim.test.tsx` compares neglect and viable
 preparation plans using the real reducer, across both difficulty endpoints and multiple
 seeds. It includes seeds whose opening fleet stands in the fire's path and seeds where a plant
 built without choosing a tile does (no change in either case). Existing economy tests retain

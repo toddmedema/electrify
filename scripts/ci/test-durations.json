@@ -24,7 +24,7 @@
   "src/reducers/ConstructionEmissions.test.tsx": 6.368,
   "src/reducers/CustomGame.test.tsx": 5.131,
   "src/reducers/ForecastDraft.test.tsx": 5.921,
-  "src/reducers/IntertieUpgrade.test.tsx": 15.124,
+
   "src/reducers/MajorScenarioChoices.test.tsx": 25.22,
   "src/reducers/ScenarioEnd.test.tsx": 9.59,
   "src/reducers/TickWorkingState.test.tsx": 7.142,

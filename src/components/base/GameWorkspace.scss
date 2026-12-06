@@ -273,8 +273,7 @@
   .insights > .scrollable,
   .eventLog > .scrollable,
   .scenarioDetails > .scrollable,
-  .buildFacilities .cardList,
-  .buildFacilities .constructionInterties {
+  .buildFacilities .cardList {
     padding-bottom: var(--game-dock-clearance);
     scroll-padding-bottom: var(--game-dock-clearance);
   }

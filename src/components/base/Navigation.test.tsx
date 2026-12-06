@@ -6,7 +6,7 @@ import { delta, markEventsRead } from "../../reducers/Game";
 import {
   ActiveWorldEventType,
   GameType,
-  TransmissionCorridorDefinitionType,
+  TransmissionProjectType,
 } from "../../Types";
 import Navigation, { MapEventStatus } from "./Navigation";
 import {
@@ -272,7 +272,7 @@ describe("Navigation", () => {
       id: "1",
       name: "Player 1",
       locationId: "SF",
-      corridor: {} as TransmissionCorridorDefinitionType,
+      corridor: {} as TransmissionProjectType,
       ...update,
     });
     store.dispatch(delta({ multiplayer: { seat: "0", peers: [peer()] } }));

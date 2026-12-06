@@ -33,7 +33,6 @@ import reducer, {
   generateNewTimeline,
   sellFacility,
   togglePauseTransmissionLine,
-  upgradeTransmissionLine,
   recordExpansionMilestones,
   tickState,
 } from "./Game";
@@ -276,15 +275,6 @@ it("rejects obsolete line mutations after utility acquisition", () => {
     reducer(
       game,
       buildTransmissionLine({
-        corridorId: "vt-champlain-valley",
-        financed: true,
-      }),
-    ),
-  ).toEqual(game);
-  expect(
-    reducer(
-      game,
-      upgradeTransmissionLine({
         corridorId: "vt-champlain-valley",
         financed: true,
       }),

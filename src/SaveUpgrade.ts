@@ -491,6 +491,8 @@ const migrations: readonly Migration[] = [
   (save) => save,
   // 33 -> 34: only new solo runs opt in to sampled terrain. Prior boards keep their terrain.
   (save) => save,
+  // 34 -> 35: interties have fixed construction terms. Validate saved lines against those terms.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

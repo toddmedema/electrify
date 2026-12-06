@@ -11,15 +11,13 @@ const WILDFIRE_ACCESS_V1: FrozenStartingIntertieAccessType = {
     {
       corridorId: "california-north",
       capacityW: 40e6,
-      availableSupplyW: 40e6,
-      importAccessWByTier: [40e6, 45e6, 50e6, 55e6],
+      availableSupplyW: 45e6,
       availableDemandW: 5e6,
     },
     {
       corridorId: "california-south",
       capacityW: 15e6,
-      availableSupplyW: 15e6,
-      importAccessWByTier: [15e6, 17e6, 19e6, 21e6],
+      availableSupplyW: 17e6,
       availableDemandW: 7.5e6,
     },
   ],
@@ -50,14 +48,13 @@ export function validFrozenStartingIntertieAccess(
         !row ||
         typeof row !== "object" ||
         Array.isArray(row) ||
-        Object.keys(row).length !== 5 ||
+        Object.keys(row).length !== 4 ||
         Object.keys(row).some(
           (key) =>
             ![
               "corridorId",
               "capacityW",
               "availableSupplyW",
-              "importAccessWByTier",
               "availableDemandW",
             ].includes(key),
         ) ||

@@ -53,7 +53,7 @@ for (const theme of ["dark"] as const) {
     for (const { category, from, open } of [
       { category: "Generators", from: "w", open: "g" },
       { category: "Storage", from: "r", open: "Shift+s" },
-      { category: "Interties", from: "q", open: "g" },
+      { category: "Generators", from: "q", open: "g" },
     ]) {
       for (const close of ["button", "Escape"]) {
         await page.keyboard.press(from);

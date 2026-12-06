@@ -59,25 +59,9 @@ import {
   validResilienceRecord,
   validUpgradeInProgress,
 } from "./helpers/BuildValidation";
-import {
-  TICKS_PER_MONTH,
-  INTERTIE_UPGRADE_STEP,
-  MAX_INTERTIE_UPGRADES,
-  MONTHS,
-  PRICED_FUELS,
-} from "./Constants";
-import {
-  corridorConstructionKgco2e,
-  intertieUpgradeQuote,
-  supplyAtDemandBoundary,
-} from "./helpers/Transmission";
-import {
-  GameType,
-  SaveGameType,
-  IntertieUpgradeType,
-  TransmissionCorridorDefinitionType,
-  TransmissionLineOperatingType,
-} from "./Types";
+import { TICKS_PER_MONTH, MONTHS, PRICED_FUELS } from "./Constants";
+import { supplyAtDemandBoundary } from "./helpers/Transmission";
+import { GameType, SaveGameType, TransmissionLineOperatingType } from "./Types";
 import { validMeaningfulDecisions } from "./helpers/MeaningfulDecisions";
 import {
   intertiesEnabledForScenario,
@@ -85,8 +69,6 @@ import {
 } from "./data/AdjacentMarkets";
 import { FINANCES_TUTORIAL_ID, getScenario } from "./data/Scenarios";
 import { FORECASTING_TUTORIAL_ID } from "./data/TutorialConstruction";
-import { pow } from "./helpers/Pow";
-import { log } from "./helpers/Libm";
 
 /**
  * Saving and restoring a game.
@@ -157,108 +139,8 @@ function validConstruction(
   );
 }
 
-/**
- * Capacity must be the corridor's authored rating times a whole number of upgrade steps, within
- * the allowed count. Compared as a ratio rather than by equality: the reducer compounds
- * `capacityW * 1.5` one upgrade at a time, and recomputing the same power here is a different
- * floating-point operation that need not agree to the last bit.
- */
-function validUpgradedCapacity(capacityW: number, corridorW: number): boolean {
-  if (!(corridorW > 0) || !(capacityW > 0)) return false;
-  const steps = Math.round(
-    log(capacityW / corridorW) / log(INTERTIE_UPGRADE_STEP),
-  );
-  if (steps < 0 || steps > MAX_INTERTIE_UPGRADES) return false;
-  return (
-    Math.abs(capacityW / (corridorW * pow(INTERTIE_UPGRADE_STEP, steps)) - 1) <=
-    1e-9
-  );
-}
-
-/** Reconstruct the same quotes used by live purchases, including the pending job's cost. */
-function validLineInvestment(
-  line: Partial<TransmissionLineOperatingType>,
-  corridor: TransmissionCorridorDefinitionType,
-  year: number,
-  context?: IntertieAccessContext,
-): boolean {
-  // Acquisition closes new upgrade orders, but preserves tiers and jobs already paid for.
-  // Reconstruct their canonical investment terms independently of today's order eligibility.
-  const investmentContext = context?.ownedUtilityCorridors?.length
-    ? { ...context, ownedUtilityCorridors: undefined }
-    : context;
-  let expected = {
-    corridorId: corridor.id,
-    capacityW: corridor.capacityW,
-    annualOperatingCost: corridor.annualOperatingCost,
-  };
-  let buildCost = corridor.buildCost;
-  let yearsToBuild = corridor.yearsToBuild;
-  let constructionKgco2e = corridorConstructionKgco2e(corridor);
-  const steps = Math.round(
-    log(line.capacityW! / corridor.capacityW) / log(INTERTIE_UPGRADE_STEP),
-  );
-  for (let step = 0; step < steps; step++) {
-    const quote = intertieUpgradeQuote(expected, year, 1, 1, investmentContext);
-    if (!quote) return false;
-    expected = {
-      ...expected,
-      capacityW: quote.targetCapacityW,
-      annualOperatingCost: quote.annualOperatingCost,
-    };
-    buildCost += quote.buildCost;
-    yearsToBuild += quote.yearsToBuild;
-    constructionKgco2e += quote.constructionKgco2eTotal;
-  }
-  if (
-    !approximatelyEqual(line.annualOperatingCost, expected.annualOperatingCost)
-  )
-    return false;
-  if (line.upgrade !== undefined) {
-    if (
-      typeof line.upgrade !== "object" ||
-      line.upgrade === null ||
-      line.yearsToBuildLeft !== 0
-    )
-      return false;
-    const quote = intertieUpgradeQuote(expected, year, 1, 1, investmentContext);
-    const upgrade = line.upgrade;
-    if (
-      !quote ||
-      ![
-        "targetCapacityW",
-        "buildCost",
-        "annualOperatingCost",
-        "yearsToBuild",
-      ].every((key) =>
-        approximatelyEqual(
-          upgrade[key as keyof IntertieUpgradeType],
-          quote[key as keyof typeof quote],
-        ),
-      )
-    )
-      return false;
-    if (
-      !Number.isFinite(upgrade.yearsToBuildLeft) ||
-      upgrade.yearsToBuildLeft <= 0 ||
-      upgrade.yearsToBuildLeft > quote.yearsToBuild ||
-      !validConstruction(upgrade, quote.constructionKgco2eTotal)
-    )
-      return false;
-    buildCost += quote.buildCost;
-  }
-  return (
-    approximatelyEqual(line.buildCost, buildCost) &&
-    line.loanAmountLeft! <=
-      maxLoanAmount(buildCost) + Math.max(1, buildCost) * 1e-9 &&
-    line.yearsToBuildLeft! <= yearsToBuild &&
-    validConstruction(line, constructionKgco2e)
-  );
-}
-
 export function validTransmissionLine(
   raw: unknown,
-  year: number,
   context?: IntertieAccessContext,
 ): raw is TransmissionLineOperatingType {
   if (typeof raw !== "object" || raw === null) return false;
@@ -284,8 +166,17 @@ export function validTransmissionLine(
       (value) =>
         typeof value === "number" && Number.isFinite(value) && value >= 0,
     ) &&
-    validUpgradedCapacity(line.capacityW!, corridor.capacityW) &&
-    validLineInvestment(line, corridor, year, context) &&
+    line.capacityW === corridor.capacityW &&
+    approximatelyEqual(line.buildCost, corridor.buildCost) &&
+    approximatelyEqual(
+      line.annualOperatingCost,
+      corridor.annualOperatingCost,
+    ) &&
+    line.loanAmountLeft! <=
+      maxLoanAmount(corridor.buildCost) +
+        Math.max(1, corridor.buildCost) * 1e-9 &&
+    line.yearsToBuildLeft! <= corridor.yearsToBuild &&
+    validConstruction(line, corridor.constructionKgco2eTotal) &&
     Number.isInteger(line.minuteCreated) &&
     line.interestRate! <= 1 &&
     line.loanMonthlyPayment! <= corridor.buildCost &&
@@ -902,11 +793,7 @@ export function parseSave(
       !Array.isArray(transmission.lines) ||
       transmission.lines.some(
         (line) =>
-          !validTransmissionLine(
-            line,
-            game.date!.year,
-            accessContextForGame(game as GameType),
-          ),
+          !validTransmissionLine(line, accessContextForGame(game as GameType)),
       ) ||
       new Set(transmission.lines.map(({ id }) => id)).size !==
         transmission.lines.length ||
@@ -921,10 +808,7 @@ export function parseSave(
       !Array.isArray(legacy) ||
       legacy.some(
         (line) =>
-          !validTransmissionLine(line, game.date!.year, {
-            ...accessContextForGame(game as GameType),
-            territoryNetwork: true,
-          }),
+          !validTransmissionLine(line, accessContextForGame(game as GameType)),
       ) ||
       new Set(legacy.map((line) => line.id)).size !== legacy.length ||
       new Set(legacy.map((line) => line.corridorId)).size !== legacy.length

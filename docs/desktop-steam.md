@@ -468,7 +468,7 @@ external controller and display. A browser viewport or Linux Xvfb run is not a s
   compatibility overrides, or a community configuration. Verify the Linux executable and all
   bundled assets, audio, overlay and text entry. Confirm the published default bindings arrive.
 - **Every player flow:** complete the tutorial path and a challenge; create a custom game and
-  choose a city; buy/resize/upgrade facilities; reorder plants and interties; change pricing and
+  choose a city; buy/resize/upgrade facilities; reorder plants; change pricing and
   programs; inspect charts; answer event/policy decisions; rename/load/delete a save; navigate
   installed mods and Workshop; host, join, reconnect and resume co-op. No flow may require touch
   or a physical keyboard. Check mod import/template dialogs with Steam's automatic native-dialog
@@ -600,15 +600,11 @@ Starting, reconnecting, and restoring a save require everyone to select a runnin
 controls keep working while paused. Save & Quit uses the normal top-left menu; guests request
 a fresh whole-match checkpoint from the host before leaving.
 
-Every company starts with an operating tier 1 intertie to every other player, including islands.
-The normal intertie list and upgrade dialogs show these players. NPC market connections and
-NPC fallback supply are removed for the match. Four companies have three human connections
-each and six shared physical edges overall.
-Starting connection budgets are 25% of opening peak demand, divided across the fixed roster.
-Upgrades use the normal tier progression and construction accounting, require both owners'
-approval, and charge each owner their half using cash or financing. Initial connections are
-free and their combined annual O&M is $0.005 per installed watt. These starting multiplayer
-calibrations need human balance testing.
+In non-territorial co-op, every company starts with an operating intertie to every other player,
+including islands. Four companies have three peer connections each and six shared physical
+connections overall. Each connection has a fixed capacity and maintenance cost. In territorial
+co-op, both companies approve and pay for their halves of a shared-border connection before
+construction starts.
 
 The common market serves customers first, protects a 2% reserve, then helps neighbors before
 optional storage charging. Running thermal plants can increase output within their original

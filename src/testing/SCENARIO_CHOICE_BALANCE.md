@@ -10,8 +10,7 @@ prices, technology scope, installation impact, and measured outcomes are documen
 [the winterization design and research](../../docs/winterization.md).
 
 **Wildfire redesign:** the wildfire preparedness, restoration-cost and passive-grid comparisons
-below are historical. Scenario 111 now starts with a pivotal Northern intertie that loses 90%
-of its capacity; see [the current mission design](../../docs/wildfire-intertie.md).
+below are historical. Scenario 111 now starts with a pivotal Northern intertie that is limited to 4 MW during the outage; see [the current mission design](../../docs/wildfire-intertie.md).
 
 **Historical results:** the cash table and Wildfire keep-cash comparison below predate the
 scenario-sized intertie calibration. See the [current intertie balance report](../../docs/intertie-balance.md)

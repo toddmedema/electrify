@@ -1,5 +1,7 @@
-import { intertieBuildQuote } from "../helpers/Transmission";
-import { accessContextForGame } from "../data/IntertieAccess";
+import {
+  accessContextForGame,
+  effectiveCorridor,
+} from "../data/IntertieAccess";
 import { getMonthlyPayment } from "../helpers/Financials";
 import cloneDeep from "lodash.clonedeep";
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
@@ -173,14 +175,13 @@ it("host uses its own facility price and reserves each land site", () => {
 it("does not expose player managed wires in the valley co-op", () => {
   const world = ready();
   const corridorId = world.grids[0].multiplayer!.peers![0].corridor.id;
-  for (const name of ["buildTransmissionLine", "upgradeTransmissionLine"])
-    expect(
-      command(world, "0", {
-        kind: "action",
-        name,
-        payload: { corridorId, financed: false },
-      }),
-    ).toBeDefined();
+  expect(
+    command(world, "0", {
+      kind: "action",
+      name: "buildTransmissionLine",
+      payload: { corridorId, financed: false },
+    }),
+  ).toBeDefined();
   expect(
     world.grids[0].transmission!.lines.every(
       (line) => line.buildCost === 0 && line.annualOperatingCost === 0,
@@ -196,10 +197,8 @@ it("grandfathers prior company-local land rights through the recognized schema13
     "coop-2-34d99333d49691071b390dc49bfe6c73e43562c61b9fcbf7974f5996b10deaca";
   for (const game of old.grids) {
     game.territoryNetwork = { version: 1 };
-    const quote = intertieBuildQuote(
+    const quote = effectiveCorridor(
       "vt-champlain-uplands",
-      2005,
-      1,
       accessContextForGame(game),
     )!;
     game.transmission.lines.push({

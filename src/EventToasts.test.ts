@@ -133,7 +133,7 @@ describe("event toasts", () => {
     const outage = event({
       importance: "CRITICAL",
       concept: "danger",
-      title: "Northern intertie capacity down 90%",
+      title: "Northern intertie limited to 4 MW",
       storyPhaseKey: "story:111:wildfire-intertie:outage",
     });
     const current = game([outage, ...history], 101, "PAUSED");
@@ -154,7 +154,7 @@ describe("event toasts", () => {
     };
     // Without a map fire the outage has no place to show, so the toast shows the whole grid.
     expect(eventToastForUpdate(before, current)).toMatchObject({
-      message: "Paused: Northern intertie capacity down 90%",
+      message: "Paused: Northern intertie limited to 4 MW",
       mapFocus: {},
     });
     current.territoryWeather = {

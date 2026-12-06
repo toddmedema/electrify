@@ -51,6 +51,9 @@ export function GameDate({
     );
   }
 
+  // Keep elapsed revolutions across midnight, but honor the displayed time in
+  // imported saves with synthetic clocks.
+  const clockMinutes = Math.floor(date.minute / 1440) * 1440 + date.minuteOfDay;
   const day = isDaylightAt(date.minuteOfDay, getSunriseSunset(date, location));
   return (
     <span
@@ -65,11 +68,11 @@ export function GameDate({
         {dialMarks}
         <span
           className="gameClockHourHand"
-          style={{ transform: `rotate(${(date.minuteOfDay % 720) / 2}deg)` }}
+          style={{ transform: `rotate(${clockMinutes / 2}deg)` }}
         />
         <span
           className="gameClockMinuteHand"
-          style={{ transform: `rotate(${(date.minuteOfDay % 60) * 6}deg)` }}
+          style={{ transform: `rotate(${clockMinutes * 6}deg)` }}
         />
       </span>
       <span className="gameClockReadout">

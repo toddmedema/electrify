@@ -33,11 +33,7 @@ import {
   getTerritoryTile,
   ownsTerritoryTile,
 } from "./helpers/TerritoryTiles";
-import { accessContextForGame } from "./data/IntertieAccess";
-import {
-  intertieBuildQuote,
-  intertieUpgradeQuote,
-} from "./helpers/Transmission";
+import { accessContextForGame, effectiveCorridor } from "./data/IntertieAccess";
 import { inheritedConnection } from "./helpers/PowerAgreements";
 import { acquisitionQuote } from "./helpers/Expansion";
 import { projectionSignature } from "./helpers/Projection";
@@ -52,9 +48,7 @@ import { expandFacility } from "./reducers/GameActions";
 import { modScenario } from "./mods/ModScenario";
 import { modPackage } from "./testing/ModFixtures";
 
-function legacyPortfolio(
-  state: "building" | "paused" | "upgrade" = "building",
-) {
+function legacyPortfolio(state: "building" | "paused" = "building") {
   const game = createGame({ scenarioId: 116, seed: 61 });
   game.utilityExpansion!.sellerFleet = "authored";
   currentTick(game)!.cash = 3e9;
@@ -64,10 +58,8 @@ function legacyPortfolio(
     financed: true,
     quoteKey: acquisition.quoteKey,
   });
-  const quote = intertieBuildQuote(
+  const quote = effectiveCorridor(
     "vt-champlain-uplands",
-    2005,
-    1,
     accessContextForGame(game),
   )!;
   const line = {
@@ -84,19 +76,6 @@ function legacyPortfolio(
     currentFlowW: 0,
     paused: state === "paused",
   };
-  if (state === "upgrade") {
-    const upgrade = intertieUpgradeQuote(
-      line,
-      2005,
-      1,
-      1,
-      accessContextForGame(game),
-    )!;
-    Object.assign(line, {
-      buildCost: line.buildCost + upgrade.buildCost,
-      upgrade: { ...upgrade, yearsToBuildLeft: upgrade.yearsToBuild / 2 },
-    });
-  }
   game.transmission!.lines = [
     inheritedConnection("champlain", 1),
     inheritedConnection("valley-electric", 2),
@@ -228,7 +207,7 @@ it.each([22, 23])(
   },
 );
 
-it.each(["building", "paused", "upgrade"] as const)(
+it.each(["building", "paused"] as const)(
   "converts a %s land project to immediate rights without changing cash, history, debts or paid investment",
   (state) => {
     const raw = legacyPortfolio(state);
@@ -239,11 +218,7 @@ it.each(["building", "paused", "upgrade"] as const)(
     for (const line of raw.game.transmission.lines)
       expect({
         corridor: line.corridorId,
-        valid: validTransmissionLine(
-          line,
-          2005,
-          accessContextForGame(raw.game),
-        ),
+        valid: validTransmissionLine(line, accessContextForGame(raw.game)),
       }).toEqual({ corridor: line.corridorId, valid: true });
     expect({
       territory: validTerritoryNetwork(upgraded.game as GameType),

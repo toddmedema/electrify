@@ -26,7 +26,6 @@ import type {
 import "../Store";
 import gameReducer, {
   buildTransmissionLine,
-  upgradeTransmissionLine,
   buildFacility,
   delta,
   initGame,
@@ -115,13 +114,6 @@ export type ScheduledSimActionType =
   | {
       month: number;
       type: "intertie";
-      corridorId: string;
-      financed: boolean;
-      tier?: number;
-    }
-  | {
-      month: number;
-      type: "intertie-upgrade";
       corridorId: string;
       financed: boolean;
     };
@@ -691,17 +683,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
           case "selling":
             state = cloneDeep(gameReducer(state, setSellingRule(action.rule)));
             break;
-          case "intertie-upgrade":
-            state = cloneDeep(
-              gameReducer(
-                state,
-                upgradeTransmissionLine({
-                  corridorId: action.corridorId,
-                  financed: action.financed,
-                }),
-              ),
-            );
-            break;
           case "intertie":
             state = cloneDeep(
               gameReducer(
@@ -709,7 +690,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
                 buildTransmissionLine({
                   corridorId: action.corridorId,
                   financed: action.financed,
-                  tier: action.tier,
                 }),
               ),
             );

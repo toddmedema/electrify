@@ -29,7 +29,7 @@ import {
 } from "@mui/material";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { DragHandleGlyph } from "../base/Glyphs";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   DragDropContext,
@@ -485,11 +485,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                     props.onRowClick(facility.id, event);
                 }}
               >
-                <AppIcon
-                  glyph={DotsSixVerticalIcon}
-                  weight="fill"
-                  aria-hidden
-                />
+                <DragHandleGlyph aria-hidden />
                 {icon}
                 {snapshot.isDragging &&
                   props.bulkSelected &&
@@ -735,7 +731,6 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
     sourceIndex: number,
     destinationIndex: number | null,
     resumeSpeed: GameType["speed"],
-    intertie?: boolean,
   ) => void;
   onAgreementDragEnd: (
     move: ReprioritizePowerAgreementAction | null,
@@ -743,14 +738,10 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
   ) => void;
   onSelect: (id: FacilityOperatingType["id"] | null) => void;
   onStorageBuild: () => void;
-  onTransmissionBuild: (
-    corridorId: string,
-    financed: boolean,
-    tier?: number,
-  ) => void;
+  onTransmissionBuild: (corridorId: string, financed: boolean) => void;
   onTransmissionCancel?: (id: number) => void;
   onTransmissionPause?: (id: number, name: string, paused: boolean) => void;
-  onTransmissionUpgrade: (corridorId: string, financed: boolean) => void;
+
   onUtilityAcquire?: (
     payload: AcquireUtilityAction,
   ) => boolean | Promise<boolean>;
@@ -1232,15 +1223,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       (this.liveSelectionCount() > 1 || this.selectionModeActive())
     )
       this.clearSelection();
-    if (result.source.droppableId === "interties") {
-      this.props.onFacilityDragEnd(
-        result.source.index,
-        result.destination?.index ?? null,
-        this.speedBeforeDrag,
-        true,
-      );
-      return;
-    }
     const bulk = this.draggedIds.length > 1;
     if (bulk && result.destination) {
       for (const move of facilityGroupMoves(
@@ -1273,7 +1255,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       onTogglePause,
       onPause,
       onTransmissionBuild,
-      onTransmissionUpgrade,
+
       onBuyingRule,
       onSellingRule,
       selectedFacilityId,
@@ -1354,10 +1336,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                         onBuyingRule={onBuyingRule}
                         onSellingRule={onSellingRule}
                       />
-                      <Typography variant="body2">
-                        Open Fleet to manage existing interties or choose
-                        Interties in Build to add a connection.
-                      </Typography>
+                      {!!game.transmission?.lines.length && (
+                        <Typography variant="body2">
+                          Open Fleet to manage existing interties.
+                        </Typography>
+                      )}
                     </section>
                   ) : (
                     <Typography variant="body2">
@@ -1377,6 +1360,17 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   </section>
                 )}
                 {territoryNetwork && <PowerAgreements game={game} />}
+                {!territoryNetwork && intertiesAvailable && (
+                  <TransmissionPanel
+                    game={game}
+                    projectsOnly
+                    onBuild={onTransmissionBuild}
+
+                    onAcquire={this.props.onUtilityAcquire}
+                    onBuyingRule={onBuyingRule}
+                    onSellingRule={onSellingRule}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -1556,7 +1550,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                           <TransmissionPanel
                             game={game}
                             onBuild={onTransmissionBuild}
-                            onUpgrade={onTransmissionUpgrade}
+
                             onAcquire={this.props.onUtilityAcquire}
                             onCancel={
                               this.props.onTransmissionCancel &&
@@ -1565,8 +1559,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                             onPause={this.props.onTransmissionPause}
                             onBuyingRule={onBuyingRule}
                             onSellingRule={onSellingRule}
-                            onBeforeDragStart={this.onBeforeDragStart}
-                            onDragEnd={this.onDragEnd}
                           />
                         </section>
                       </RemovalCollapse>

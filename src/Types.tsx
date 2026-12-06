@@ -69,6 +69,10 @@ export interface TransmissionCorridorDefinitionType {
   solarDerateFraction: number;
 }
 
+export interface TransmissionProjectType extends TransmissionCorridorDefinitionType {
+  constructionKgco2eTotal: number;
+}
+
 export interface TransmissionLineOperatingType {
   paused?: boolean;
   id: number;
@@ -97,24 +101,6 @@ export interface TransmissionLineOperatingType {
    * from the corridor's cost per watt at purchase rather than stored per corridor, since the
    * authored data carries no route length.
    */
-  constructionKgco2eTotal?: number;
-  constructionKgco2eEmitted?: number;
-  /**
-   * Work in progress to widen a line that is already carrying power. The line keeps running at
-   * its present rating throughout and steps up on the day the work finishes, which is how a
-   * real reconductoring goes: crews restring one circuit at a time rather than taking the
-   * interconnector down for a year. Absent unless an upgrade is under way.
-   */
-  upgrade?: IntertieUpgradeType;
-}
-
-export interface IntertieUpgradeType {
-  targetCapacityW: number;
-  buildCost: number;
-  /** What the widened line will cost to run, replacing the current figure on completion. */
-  annualOperatingCost: number;
-  yearsToBuild: number;
-  yearsToBuildLeft: number;
   constructionKgco2eTotal?: number;
   constructionKgco2eEmitted?: number;
 }
@@ -1063,7 +1049,6 @@ export interface FrozenStartingIntertieAccessType {
     corridorId: string;
     capacityW: number;
     availableSupplyW: number;
-    importAccessWByTier: [number, number, number, number];
     availableDemandW: number;
   }[];
 }
@@ -1720,17 +1705,13 @@ export interface GameType {
       id: string;
       name: string;
       locationId: string;
-      corridor: TransmissionCorridorDefinitionType;
+      corridor: TransmissionProjectType;
       availableSupplyW?: number;
       ratingW?: number;
       /** Host projection of both completed, operating endpoints of this peer link. */
       connected?: boolean;
       /** Host-owned visibility anchors; includes this peer's acquired utility cells. */
       territoryTileIds?: TerritoryTileId[];
-      upgradeRequestedBy?: string;
-      /** This player asked for the pending upgrade and waits on the other owner. */
-      upgradeRequestedBySelf?: boolean;
-      upgradeProposalRevision?: number;
       border?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       endpoints?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       connectionRequestedBy?: string;

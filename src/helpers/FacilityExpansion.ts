@@ -58,7 +58,7 @@ export function financeFacilityExpansionQuote(
   interestRate: number,
   months: number,
 ): ReadyFacilityExpansionQuote {
-  const terms = purchaseTerms(quote.cost, true, interestRate, 0, months);
+  const terms = purchaseTerms(quote.cost, true, interestRate, months);
   return {
     ...quote,
     amountDue: terms.amountDue,
@@ -609,7 +609,7 @@ export function validFacilityExpansion(
       reviewed[18] !== raw.loan.months ||
       raw.loan.months !== facilityLoanMonths(facility.lifespanYears) ||
       raw.loan.loanAmountTotal !==
-        purchaseTerms(raw.cost, true, raw.loan.interestRate, 0, raw.loan.months)
+        purchaseTerms(raw.cost, true, raw.loan.interestRate, raw.loan.months)
           .loanAmount
     )
       return false;

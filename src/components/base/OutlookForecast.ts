@@ -324,7 +324,7 @@ export function computeOutlook<K extends OutlookKind>(
         sellingRule: game.transmission?.sellingRule || "SURPLUS",
         lines: (game.transmission?.lines || [])
           .filter((l) => l.yearsToBuildLeft <= 0)
-          .map((l) => ({ ...l, upgrade: undefined })),
+          .map((l) => ({ ...l })),
       },
     },
     now.cash,

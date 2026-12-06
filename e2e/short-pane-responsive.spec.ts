@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { openPane, openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openPane, openFleet } from "./layout";
 
 test("a live resize switches tablet, foldable and desktop game controls", async ({
   page,
@@ -57,8 +57,7 @@ for (const theme of ["dark"] as const) {
     await page.goto("/?scenario=100");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const facilities = page.locator(".facilities:visible").last();
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByRole("button", {
         name: "Review purchase of Pacific Northwest intertie",

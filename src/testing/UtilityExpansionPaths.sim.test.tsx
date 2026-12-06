@@ -191,15 +191,7 @@ function applyScheduled(
         payload: {
           corridorId: action.corridorId,
           financed: action.financed,
-          tier: action.tier,
         },
-      });
-      break;
-    case "intertie-upgrade":
-      command(world, seat, {
-        kind: "action",
-        name: "upgradeTransmissionLine",
-        payload: { corridorId: action.corridorId, financed: action.financed },
       });
       break;
     case "tile": {
