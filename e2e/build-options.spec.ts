@@ -99,7 +99,7 @@ test("ordinary starting hills offer general technologies and retain special-site
         name: `${name} technology preview`,
         exact: true,
       });
-      await expect(preview).not.toContainText("Not buildable on this tile");
+      await expect(preview.locator(".buildOptionWarning")).toHaveCount(0);
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: "Choose sites", exact: true }),
@@ -112,15 +112,15 @@ test("ordinary starting hills offer general technologies and retain special-site
     });
     // Nuclear fits the hill, but the starting budget cannot cover its down payment.
     await expect(nuclear).toBeDisabled();
-    await expect(nuclear).toHaveAttribute("title", /Insufficient cash/);
+    await expect(nuclear).toHaveAttribute("title", /Not enough cash\./);
     await nuclear.focus();
     const nuclearPreview = rail.getByRole("region", {
       name: "Nuclear technology preview",
       exact: true,
     });
     await expect(nuclearPreview.getByRole("table")).toBeVisible();
-    await expect(nuclearPreview).not.toContainText(
-      "Not buildable on this tile",
+    await expect(nuclearPreview.locator(".buildOptionWarning")).toHaveText(
+      "Not enough cash.",
     );
     await expect(
       rail.getByRole("button", {
@@ -138,7 +138,9 @@ test("ordinary starting hills offer general technologies and retain special-site
       });
       // A global technology preview keeps its details for comparing other sites.
       // It still explains why the inspected tile cannot host this technology.
-      await expect(preview).toContainText("No sites available");
+      await expect(preview.locator(".buildOptionWarning")).toHaveText(
+        "No suitable sites.",
+      );
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
         preview.getByRole("button", { name: /^Review purchase of/ }),
@@ -293,7 +295,7 @@ for (const theme of ["dark"] as const) {
   });
 }
 
-for (const theme of ["light"] as const) {
+for (const theme of ["light", "dark"] as const) {
   for (const [scenarioId, place] of [
     [103, "Pittsburgh"],
     [108, "Madrid"],
@@ -302,6 +304,9 @@ for (const theme of ["light"] as const) {
     test(`geothermal stays disabled without sites in ${place} in ${theme}`, async ({
       page,
     }, info) => {
+      test.skip(
+        theme === "dark" && (scenarioId !== 116 || !!info.project.use.hasTouch),
+      );
       await page.addInitScript((mode) => {
         localStorage.setItem("theme", mode);
         localStorage.setItem("audioEnabled", "false");
@@ -328,7 +333,7 @@ for (const theme of ["light"] as const) {
             exact: true,
           });
           await expect(trigger).toBeDisabled();
-          await trigger.hover();
+          await trigger.focus();
           const preview = rail.getByRole("region", {
             name: "Geothermal technology preview",
             exact: true,
@@ -336,7 +341,27 @@ for (const theme of ["light"] as const) {
           const geothermal = preview.locator(
             '[data-build-option="Geothermal"]',
           );
-          await expect(preview).toContainText("No sites available");
+          const warning = preview.locator(".buildOptionWarning");
+          await expect(warning).toHaveText("No suitable sites.");
+          await expect(
+            warning.locator('svg[aria-hidden="true"]'),
+          ).toBeVisible();
+          expect(
+            await warning.evaluate((element) => {
+              const range = document.createRange();
+              const text = [...element.childNodes].find(
+                (node) =>
+                  node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+              );
+              if (!text) return false;
+              range.selectNode(text);
+              const bounds = element.getBoundingClientRect();
+              const rectangles = [...range.getClientRects()];
+              return (
+                rectangles.length === 1 && rectangles[0].right <= bounds.right
+              );
+            }),
+          ).toBe(true);
           await expect(geothermal.getByRole("table")).toBeVisible();
           await expect(
             geothermal.getByRole("button", { name: /^Review purchase of/ }),
@@ -355,7 +380,7 @@ for (const theme of ["light"] as const) {
               (element) => element.scrollWidth - element.clientWidth,
             ),
           ).toBeLessThanOrEqual(1);
-          await reviewScreenshot(page, {
+          await reviewScreenshot(preview, {
             path: info.outputPath(`tile-forbidden-geothermal-${theme}.png`),
             animations: "disabled",
             scale: "css",

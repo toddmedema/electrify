@@ -1821,11 +1821,11 @@ for (const [scenarioId, width] of [
     const peak = scenarioId === 106 ? 50e6 : 1e9;
     const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
-      scenarioId === 106 ? "Retain the community" : "Keep power flowing";
+      scenarioId === 106 ? "Retain the community" : "Keep the power flowing";
     const target =
       scenarioId === 106
         ? "Keep ≥90% of customer baseline by Dec 2035"
-        : "Serving less than 95% of demand for 3 months in a row ends the run.";
+        : "Don't have more than 5% blackouts 3 months in a row.";
     const showGoal = async (page: Page) => {
       const panel = page.getByRole("region", { name: "Scenario", exact: true });
       await openPane(

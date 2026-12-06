@@ -5997,6 +5997,12 @@ $homeSmokeCycle: 5.6s;
   font-weight: 400;
   color: var(--font-color-faded);
 }
+.facilities .facilitySectionLabel > .facilitySectionTitle {
+  flex-shrink: 0;
+  font-size: var(--font-size-body2);
+  font-weight: 600;
+  color: var(--font-color-primary);
+}
 .facilities .fleetAgreementsHeading {
   flex-wrap: wrap;
 }
@@ -8777,12 +8783,6 @@ option {
 .facilities .facilityDispatchHeader {
   min-height: 48px;
   padding-block: 4px;
-  .facilitySectionTitle {
-    flex-shrink: 0;
-    font-size: var(--font-size-body2);
-    font-weight: 600;
-    color: var(--font-color-primary);
-  }
 }
 .facilitySelectionBar {
   display: flex;

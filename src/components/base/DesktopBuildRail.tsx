@@ -19,6 +19,7 @@ import { sliderTickToW, wToSliderTick } from "../../helpers/BuildSizing";
 import { formatWatts, formatWattHours } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { getBuildAvailability } from "./BuildAvailability";
+import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
@@ -315,11 +316,13 @@ export default function DesktopBuildRail({
     !busy &&
     (project?.name === facility.name ||
       (sites.get(facility.name)?.minimumDue ?? Infinity) <= cash);
-  const disabledReason = (facility: FacilityShoppingType) =>
-    canChoose(facility) || busy
-      ? undefined
-      : (sites.get(facility.name)?.reason ??
-        "Insufficient cash to start construction.");
+  const disabledReason = (facility: FacilityShoppingType) => {
+    if (canChoose(facility) || busy) return undefined;
+    const reason = sites.get(facility.name)?.reason;
+    return reason
+      ? buildRailSiteReason(reason, isStorage(facility) ? "Energy" : "Power")
+      : "Not enough cash.";
+  };
   const clearTimer = React.useCallback(() => {
     if (dismissTimer.current !== undefined) clearTimeout(dismissTimer.current);
   }, []);
@@ -551,11 +554,22 @@ export default function DesktopBuildRail({
   // An inspected tile without a slot can explain why more precisely than the quote.
   const unavailableSiteReason =
     siteAvailability?.remaining === 0 ? siteAvailability.reason : undefined;
-  const previewSiteIssue = quote?.facility
+  const quotedSiteIssue =
+    !quote?.facility && (unavailableSiteReason ?? quote?.reason);
+  const previewSiteIssue = !option
     ? undefined
-    : (unavailableSiteReason ??
-      quote?.reason ??
-      (option && disabledReason(option)));
+    : quotedSiteIssue
+      ? buildRailSiteReason(
+          quotedSiteIssue,
+          isStorage(option) ? "Energy" : "Power",
+        )
+      : quote?.facility
+        ? quote.connectionCost +
+            quote.facility.buildCost * DOWNPAYMENT_PERCENT >
+          cash
+          ? "Not enough cash."
+          : undefined
+        : disabledReason(option);
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
       return undefined;

@@ -1,3 +1,7 @@
+import {
+  SOLVENCY_GOAL,
+  RELIABILITY_GOAL_TITLE,
+} from "../../helpers/ObjectiveGoalCopy";
 import { CUSTOMER_BATTERIES } from "../../data/CustomerBatteries";
 import { useCurrency, useMoney } from "./CurrencyContext";
 import * as React from "react";
@@ -1281,9 +1285,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           for your targets.
         </p>
         <p>
-          You fail if you go bankrupt or serve less than 90% of demand three
-          months in a row (95% on Expert). See{" "}
-          <EntryLink to={MANUAL_ENTRY.BLACKOUTS}>Blackouts</EntryLink>.
+          {SOLVENCY_GOAL} {RELIABILITY_GOAL_TITLE}. Check your goals for how
+          much demand can go unserved. In some scenarios,{" "}
+          <EntryLink to={MANUAL_ENTRY.BLACKOUTS}>blackouts</EntryLink> lower
+          your score without ending your run.
         </p>
         <p>
           The tables below show how points add up across Service, Financial
