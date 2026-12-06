@@ -1278,6 +1278,7 @@ function build(
         ? [
             {
               mesh: raised,
+              terrainRelief: true as const,
               ...(terrain === "mountain"
                 ? { material: "mountain" as const }
                 : terrain === "hills"
