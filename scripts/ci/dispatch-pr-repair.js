@@ -270,6 +270,8 @@ async function dispatchRepair({
   request,
   state,
   safetyHelper,
+  validationHelper,
+  coordinationHelper,
   repository,
   agentId,
   templateId,
@@ -477,7 +479,7 @@ async function dispatchRepair({
         agent_id: agentId,
         agent: {
           instructions,
-          tools,
+          tools: [...tools, { type: "programmatic_tool_calling" }],
           multi_agent: complex
             ? { enabled: true, max_concurrent_subagents: 1 }
             : { enabled: false },
@@ -486,7 +488,7 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [safetyHelper],
+          files: [safetyHelper, validationHelper, coordinationHelper],
         },
         metadata: { ...scope, head, base, key, dispatch, delivery: "runner" },
         input: JSON.stringify({
@@ -587,6 +589,20 @@ async function main(filename, env) {
       data: readFileSync(path.join(__dirname, "pr-repair-safety.cjs")).toString(
         "base64",
       ),
+    },
+    validationHelper: {
+      type: "inline",
+      path: "/workspace/pr-repair-runner.cjs",
+      data: readFileSync(path.join(__dirname, "pr-repair-runner.cjs")).toString(
+        "base64",
+      ),
+    },
+    coordinationHelper: {
+      type: "inline",
+      path: "/workspace/pr-repair-coordination.cjs",
+      data: readFileSync(
+        path.join(__dirname, "../dev/coordination.js"),
+      ).toString("base64"),
     },
     repository,
     agentId,

@@ -13,6 +13,16 @@ const safetyHelper = {
   data: "dGVzdA==",
 };
 
+const validationHelper = {
+  ...safetyHelper,
+  path: "/workspace/pr-repair-runner.cjs",
+};
+
+const coordinationHelper = {
+  ...safetyHelper,
+  path: "/workspace/pr-repair-coordination.cjs",
+};
+
 function mockGitState() {
   const commits = new Map();
   const refs = new Map();
@@ -172,6 +182,8 @@ function fixture({
       request,
       state,
       safetyHelper,
+      validationHelper,
+      coordinationHelper,
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
@@ -212,11 +224,12 @@ test("separate sessions for separate PRs with a single agent for routine repairs
       server_label: "github",
       allowed_tools: ["pull_request_read"],
     },
+    { type: "programmatic_tool_calling" },
   ]);
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
-    files: [safetyHelper],
+    files: [safetyHelper, validationHelper, coordinationHelper],
   });
   assert.equal(routine.vault_ids, undefined);
   assert.deepEqual(JSON.parse(routine.input).failed, [

@@ -13,12 +13,10 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
    the legacy durable session and template. Revoke the obsolete Git push token when no other
    authorized deployment uses it. The workflow no longer attaches a Vault or dispatches to the
    durable session.
-2. Create a fresh OpenAI-hosted template that prepares `/workspace/electrify` with Node 26, Git LFS
-   3.2 or newer, public assets, and dependencies. Bootstrap from the public repository without a Git
-   credential helper or authenticated clone. Give the template no GitHub tokens, SSH or deploy keys,
-   Vault attachments, or other repository write access. The agent uses public GitHub endpoints and
-   the saved GitHub MCP connector's read-only PR and CI tools where available. The wake runner
-   supplies bounded excerpts from failed Test Code jobs on the exact PR head when logs are available.
+2. Create and smoke-test a fresh [hosted toolchain template](#prepare-the-hosted-toolchain).
+   Keep its sandbox free of GitHub credentials, SSH or deploy keys, and Vault attachments. The agent
+   uses public GitHub endpoints and the saved GitHub MCP connector's read-only PR and CI tools.
+   The wake runner supplies bounded excerpts from failed Test Code jobs on the exact PR head.
 3. Set `PR_REPAIR_AGENT_ID` to the saved agent ID and `PR_REPAIR_READ_ONLY_TEMPLATE_ID` to the new
    template ID. Keep the `OPENAI_API_KEY` Actions secret. Confirm the key can read the agent and
    read, list, and create sessions. Old template and Vault settings have no effect on this workflow.
@@ -30,6 +28,58 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
    to enable repair. GitHub may require a maintainer to approve **Test Code** after repairs pushed
    with `GITHUB_TOKEN`. Keep GitHub's branch rules in place and approve the PR's workflow run when
    needed. [GitHub token behavior](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+
+## Prepare the hosted toolchain
+
+Generate the Agents API template request from a checked-out default branch whose full Git
+commit SHA is `REVISION`:
+
+```sh
+node scripts/ci/pr-repair-template.js --revision "$REVISION" > repair-template.json
+```
+
+The request pins CI's Node version, installs Git LFS, ripgrep, jq and tini, and seeds a checkout
+from the public repository. Before the first model turn, its setup script installs the locked
+dependencies, checks LFS assets, installs the CI Playwright headless shell and its Linux
+dependencies, and launches a synthetic camera and WebGL2 smoke test. The template sets
+`PLAYWRIGHT_BROWSERS_PATH` for both setup and later repair commands. For restricted egress,
+pass `--browser-mirror` with an approved HTTPS base URL that serves both Playwright's locked
+Chromium and FFmpeg artifacts. Playwright still selects the exact revisions from Electrify's
+lockfile.
+
+Submit the request to `POST /v1/agents/environments/templates` with the `OpenAI-Beta: agents=v1`
+header. For a smoke test without a model turn, send this body to
+`POST /v1/agents/environments` using the returned template ID:
+
+```json
+{
+  "environment": {
+    "type": "openai_hosted",
+    "environment_template_id": "YOUR_TEMPLATE_ID"
+  }
+}
+```
+
+Read `GET /v1/agents/environments/<environment-id>` until the environment is `connected` or
+`failed`. After setup succeeds, test the validation handoff in a disposable session on the
+prepared checkout. Attach the worker and its coordination module using the paths in
+`dispatch-pr-repair.js`, start a small validation plan, and confirm that the programmatic wait
+returns its terminal result after the
+start call has exited. Switch `PR_REPAIR_READ_ONLY_TEMPLATE_ID` after both checks pass. Repeat
+them when changing the template or updating the installed Playwright revision.
+[OpenAI hosted environments](https://developers.openai.com/api/docs/guides/agents-api/environments/openai-hosted)
+
+## Validation handoff
+
+The agent gives the supervised worker the candidate's exact base and selected gates. The
+worker runs `check:repair` once, including prepush, and requests verified resume for valid
+prior gate and renderer evidence. Compatible Playwright cases share one run per runner,
+project and file. Every requested case must pass on its first attempt.
+
+The programmatic tool waits for a terminal JSON result without calling the model between
+status reads. The result identifies the tested head and base. Failures include a bounded
+excerpt and a path to the sandbox log. An interrupted wait can resume with the same run ID.
+A lost worker signals its surviving test supervisor before another run can be attempted.
 
 ## Checkpoints and retries
 
