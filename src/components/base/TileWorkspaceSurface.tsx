@@ -116,6 +116,7 @@ export default function TileWorkspaceSurface({
     facility && facility.peakW > 0 ? outputW / facility.peakW : 0;
   const titleId = React.useId();
   const surface = React.useRef<HTMLElement>(null);
+  const heading = React.useRef<HTMLHeadingElement>(null);
   const window = inspector?.window;
   const stacked = !!window;
   const mapOwnsReturnFocus = !!inspector;
@@ -152,9 +153,18 @@ export default function TileWorkspaceSurface({
     const target = initialFocusSelector
       ? map?.querySelector<HTMLElement>(initialFocusSelector)
       : undefined;
-    if (target) target.focus({ preventScroll: true });
-    else if (!focusInitialDialogAction(surface.current, { force: true }))
-      surface.current?.focus({ preventScroll: true });
+    if (target) {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    // Controller users can immediately confirm the primary action; pointer,
+    // touch and keyboard users first land on the selected tile's context.
+    if (
+      document.documentElement.hasAttribute("data-controller-input") &&
+      focusInitialDialogAction(surface.current, { force: true })
+    )
+      return;
+    heading.current?.focus({ preventScroll: true });
   }, [focusKey, front, hidden, initialFocusSelector, mapRef, stacked]);
   return (
     <section
@@ -207,7 +217,13 @@ export default function TileWorkspaceSurface({
           </>
         )}
         <div className="tileWorkspaceHeadingText">
-          <Typography id={titleId} component="h3" variant="h6">
+          <Typography
+            id={titleId}
+            component="h3"
+            variant="h6"
+            tabIndex={-1}
+            ref={heading}
+          >
             {titleIconSrc ? (
               <img
                 className="tileWorkspaceTitleIcon"
