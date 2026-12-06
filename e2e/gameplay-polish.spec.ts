@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { returnToTerritoryMap } from "./layout";
+import { openAvailableInterties, returnToTerritoryMap } from "./layout";
 import { editSavedGame } from "./save-fixture";
 import { getDateFromMinute } from "../src/helpers/DateTime";
 
@@ -118,4 +118,30 @@ test("a tapped city gives more of the mobile inspector to its demand chart", asy
   await expect(
     inspector.getByRole("button", { name: "Close tile" }),
   ).toBeInViewport({ ratio: 1 });
+});
+
+test("Trade help explains where to build and manage interties", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile-390px");
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const available = await openAvailableInterties(page);
+  const help = available.getByRole("button", {
+    name: "How power trading works",
+    exact: true,
+  });
+  await help.tap();
+  const popover = page.getByRole("dialog", { name: "Manual help" });
+  await expect(
+    popover.getByRole("heading", { name: "Trade", exact: true }),
+  ).toBeVisible();
+  const directions = popover.getByText(
+    /scroll to Available Interties to compare costs and capacities/,
+  );
+  await expect(directions.locator(".gameNavigationLabel")).toHaveText("Trade");
+  await expect(directions).toContainText("Manage approved interties in Fleet.");
+  await popover.getByRole("button", { name: "close", exact: true }).tap();
+  await expect(popover).toHaveCount(0);
+  await expect(help).toBeFocused();
 });

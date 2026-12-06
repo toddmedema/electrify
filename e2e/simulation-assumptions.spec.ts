@@ -57,7 +57,9 @@ for (const theme of ["dark"] as const) {
       page.getByRole("heading", { name: "Trade", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(/set buying and selling alongside your connections/),
+      page.getByText(
+        /scroll to Available Interties to compare costs and capacities/,
+      ),
     ).toBeVisible();
     const sources = page.locator(".manual-sources a");
     await expect(sources.first()).toBeVisible();

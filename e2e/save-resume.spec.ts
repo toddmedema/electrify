@@ -38,10 +38,13 @@ test("cold Continue keeps the spinning plug up until the saved game is ready", a
 
   // Start a fresh JavaScript runtime while keeping this real IndexedDB save. Hold
   // the workspace code rather than the weather, so it outlasts the data load.
-  const release = Promise.withResolvers<void>();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   const workspaceChunk = /\/static\/js\/map-workspace(?:\.[^/]+)?\.chunk\.js$/;
   await page.route(workspaceChunk, async (route) => {
-    await release.promise;
+    await held;
     await route.continue();
   });
   await page.goto("/");
@@ -79,7 +82,7 @@ test("cold Continue keeps the spinning plug up until the saved game is ready", a
       )
       .toBeLessThanOrEqual(1);
   } finally {
-    release.resolve();
+    release();
   }
   await expect(clock).toHaveAttribute("data-game-minute", String(minute));
   await expect(saveState).toHaveAttribute("data-active-save-id", saveId!);

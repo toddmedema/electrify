@@ -9146,6 +9146,11 @@ option {
 
     .transmissionProjects {
       display: block;
+      padding-bottom: 16px;
+
+      @media (max-width: 599px) {
+        padding-bottom: 12px;
+      }
     }
   }
 }
