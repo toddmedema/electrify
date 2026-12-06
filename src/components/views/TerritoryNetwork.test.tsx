@@ -33,6 +33,7 @@ import {
 import * as territoryMapState from "../../helpers/TerritoryMapState";
 import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { currentTick } from "../../helpers/GameSelectors";
+import { cityDemandByType } from "../../helpers/CityDemand";
 import {
   formatCount,
   formatPurchasePrice,
@@ -46,10 +47,11 @@ import {
 } from "../base/GameWorkspaceContext";
 import { workspaceLayout } from "../../WorkspaceLayout";
 import TerritoryNetwork from "./TerritoryNetwork";
-import gameReducer, { buildFacility } from "../../reducers/Game";
+import gameReducer, { buildFacility, delta } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import { GENERATORS } from "../../data/Facilities";
+import { getScenario } from "../../data/Scenarios";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { getHydroAvailability } from "../../data/HydroSites";
 import { acquisitionQuote, transferUtility } from "../../helpers/Expansion";
@@ -302,6 +304,78 @@ it("keeps inspection on its activated tile while map focus moves", () => {
   ).toHaveFocus();
 });
 
+it("exposes only the guided Fleet action during the solar decision even from the map menu", () => {
+  const game = createGame({ scenarioId: 0 });
+  const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+  const tutorialStep = steps.findIndex((step) => step.action === "Pause Solar");
+  expect(tutorialStep).toBeGreaterThanOrEqual(0);
+  const solar = game.facilities.find(({ name }) => name === "Solar")!;
+  const { store } = show({ ...game, inGame: true, tutorialStep });
+  const mapTile = screen.getByRole("button", {
+    name: `Inspect ${solar.tileId}`,
+  });
+
+  fireEvent.contextMenu(mapTile);
+  expect(
+    screen.queryByRole("menuitem", { name: "Pause" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: "Sell" }),
+  ).not.toBeInTheDocument();
+
+  act(() => store.dispatch(delta({ tutorialStep: steps.length })));
+  fireEvent.contextMenu(mapTile);
+  expect(screen.getByRole("menuitem", { name: "Sell" })).toBeVisible();
+});
+
+it("keeps connection purchases out of the tutorial's price preview menu and inspector", () => {
+  const game = createGame({ scenarioId: 1 });
+  const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+  const tutorialStep = steps.findIndex(
+    (step) => step.phase === "CONNECTION_PRICES",
+  );
+  expect(tutorialStep).toBeGreaterThanOrEqual(0);
+  const { store } = show({ ...game, inGame: true, tutorialStep });
+  const views = territoryMapState.territoryMapBoard(game, true).views;
+  const view = views.find(
+    ({ tile, connectable }) => connectable && !tile.city,
+  )!;
+  const tile = screen.getByRole("button", { name: `Inspect ${view.tile.id}` });
+
+  fireEvent.contextMenu(tile);
+  expect(
+    screen.queryByRole("menuitem", { name: /^Connect/ }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(tile);
+  expect(
+    within(surface()).queryByRole("button", { name: /^Connect/ }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.keyDown(surface(), { key: "Escape" });
+  act(() => store.dispatch(delta({ tutorialStep: steps.length })));
+  fireEvent.contextMenu(
+    screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
+  );
+  expect(screen.getByRole("menuitem", { name: /^Connect/ })).toBeVisible();
+});
+
+it.each(["Check connection prices", "Select 1× to watch construction advance"])(
+  "keeps the Generators catalogue closed while players %s",
+  async (action) => {
+    const game = createGame({ scenarioId: 1 });
+    const steps = getScenario(game.scenarioId)!.tutorialSteps!;
+    const tutorialStep = steps.findIndex((step) => step.action === action);
+    expect(tutorialStep).toBeGreaterThanOrEqual(0);
+    const { requestProject } = show({ ...game, tutorialStep });
+
+    requestProject();
+    await act(async () => Promise.resolve());
+    expect(
+      screen.queryByRole("region", { name: "Build" }),
+    ).not.toBeInTheDocument();
+  },
+);
+
 it("retries a failed planner load when Build reopens during the compact exit transition", async () => {
   const matchMedia = window.matchMedia;
   jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -464,13 +538,26 @@ it.each([
   "valley-electric:city",
   "ridge-electric:city",
   "parcel-1:city",
-] as const)("shows a demand profile before owning %s", (id) => {
+] as const)("shows peak demand for %s before purchase", (id) => {
   const game = ready();
   show(game);
   inspect(id);
-  expect(surface()).toHaveTextContent("Estimated demand");
+  const city = getTerritoryTile(id, game)!;
+  const profile = game.timeline.map((tick) =>
+    Object.values(cityDemandByType(game, tick, city.territoryId, false)).reduce(
+      (sum, watts) => sum + watts,
+      0,
+    ),
+  );
+  const peak = formatWatts(Math.max(...profile));
+  expect(peak).not.toBe(formatWatts(profile[0]));
+  expect(surface()).toHaveTextContent(`Peak demand${peak}`);
+  const chart = within(surface()).getByRole("region", {
+    name: "City demand by use",
+  });
+  expect(within(chart).queryByRole("heading")).not.toBeInTheDocument();
   expect(
-    within(surface()).getByRole("img", {
+    within(chart).getByRole("img", {
       name: /predicted electricity demand by customer or use type/,
     }),
   ).toHaveAccessibleName(/Residential:/);
@@ -771,7 +858,8 @@ it.each([undefined, 1280])(
     expect(
       await screen.findByText(/Constructing transmission lines/),
     ).toBeVisible();
-    expect(await screen.findByText(/Under construction .* left/)).toBeVisible();
+    expect(await screen.findByText("Under construction")).toBeVisible();
+    expect(within(surface()).getByText("Expected online")).toBeVisible();
     expect(
       within(surface()).queryByRole("button", { name: "Cash" }),
     ).not.toBeInTheDocument();

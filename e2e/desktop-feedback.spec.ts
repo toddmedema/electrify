@@ -228,10 +228,9 @@ test("fresh desktop sound is on, local menu cues require user input, and saved m
   await settleInput(page);
   expect(await menuSources()).toHaveLength(0);
   await captureMenu();
+  // The first control below Play is the always-on Tutorials button.
   await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("button", { name: "Play online", exact: true }),
-  ).toBeFocused();
+  await expect(page.getByRole("button", { name: /Tutorials/ })).toBeFocused();
   await expect
     .poll(async () => (await menuSources()).length)
     .toBeGreaterThan(0);

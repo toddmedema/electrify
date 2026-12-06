@@ -28,7 +28,7 @@ import {
   TerritoryTileId,
   MapWorkspaceView,
 } from "../../Types";
-import Facilities, { fleetChartHeight } from "./Facilities";
+import Facilities from "./Facilities";
 import TransmissionPanel from "./TransmissionPanel";
 import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
@@ -2290,17 +2290,6 @@ describe("mouse facility selection", () => {
   });
 });
 
-describe("fleetChartHeight", () => {
-  it.each([
-    [360, 640, 207],
-    [768, 1024, 244],
-    [1024, 768, 196],
-    [1440, 900, 225],
-  ])("sizes a %ix%i window to %ipx", (width, height, expected) => {
-    expect(fleetChartHeight(width, height)).toBe(expected);
-  });
-});
-
 it("hides sale for a retained facility while leaving its operating controls available", () => {
   const game = cloneDeep(createGame({ scenarioId: 100 }));
   const facility = game.facilities[0];
@@ -2427,10 +2416,15 @@ it.each(["FLEET", "FACILITIES"] as const)(
       undefined,
       initialView,
     );
-    if (initialView === "FACILITIES")
+    if (initialView === "FACILITIES") {
       await user.click(
         screen.getByRole("button", { name: `Inspect ${plant.tileId!}` }),
       );
+      const inspector = screen.getByRole("dialog", { name: plant.name });
+      await user.click(
+        within(inspector).getByRole("button", { name: /^Details$/ }),
+      );
+    }
     await user.click(screen.getByRole("button", { name: "Upgrade capacity" }));
     const review = screen.getByRole("dialog", {
       name: `Upgrade ${plant.name} capacity?`,

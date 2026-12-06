@@ -541,9 +541,7 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
     exact: true,
   });
   await expect(
-    diagnosis.getByText(
-      /^About [\d.,]+[kMGT]?W short at .+ in this month’s sample$/,
-    ),
+    diagnosis.getByText(/^[\d.,]+[kMGT]?W short at .+ this month$/),
   ).toBeVisible();
   await diagnosis.getByRole("button", { name: "Close grid status" }).click();
   await reviewScreenshot(
@@ -566,7 +564,7 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   const countBefore = (await readSavedGame(page))!.facilities.length;
   await openBuildGenerators(page);
   await page
-    .getByRole("button", { name: /Select site for/ })
+    .getByRole("button", { name: /^(Choose sites|Select site) for / })
     .first()
     .click();
   const project = await selectOwnedProjectSite(page);

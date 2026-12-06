@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
-import { openTutorialFleet, startTutorialMission } from "./tutorial-fixture";
+import {
+  openTutorialFleet,
+  startTutorialMission,
+  tutorialCoal,
+} from "./tutorial-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 for (const theme of ["light"] as const) {
@@ -12,6 +16,27 @@ for (const theme of ["light"] as const) {
     const content = page.locator(".tutorialHudContent");
     const prompt = content.locator(".tutorialPrompt");
     await expect(prompt).toBeVisible();
+    const hud = page.locator(".tutorialHud");
+    const chart = page.locator("#chartSupplyDemand");
+    const fleet = page.locator("#tool-FLEET");
+    await expect(hud).toHaveAttribute("data-placement", "left");
+    await expect
+      .poll(async () => {
+        const [box, target, panel] = await Promise.all([
+          hud.boundingBox(),
+          chart.boundingBox(),
+          fleet.boundingBox(),
+        ]);
+        if (!box || !target || !panel) return false;
+        const gap = panel.x - box.x - box.width;
+        return (
+          gap > 0 &&
+          gap <= 24 &&
+          box.y < target.y + target.height &&
+          box.y + box.height > target.y
+        );
+      })
+      .toBe(true);
     const availableWidth = (await content.boundingBox())!.width;
     expect((await prompt.boundingBox())!.width).toBeGreaterThanOrEqual(
       availableWidth - 1,
@@ -22,3 +47,37 @@ for (const theme of ["light"] as const) {
     });
   });
 }
+
+test("the Coal readout prompt leaves the facility inspector clear", async ({
+  page,
+}, info) => {
+  test.skip(
+    Boolean(info.project.use.hasTouch),
+    "The phone HUD is in the header.",
+  );
+  await startTutorialMission(page, 0);
+  const coal = tutorialCoal(page);
+  await expect(coal).toHaveClass(/tutorialTarget/);
+  await coal.click();
+  const hud = page.locator(".tutorialHud");
+  const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(hud).toContainText("Read the plant’s output");
+  await expect(hud).toHaveAttribute("data-placement", "left");
+  await expect
+    .poll(async () => {
+      const [card, prompt] = await Promise.all([
+        inspector.boundingBox(),
+        hud.boundingBox(),
+      ]);
+      return Boolean(card && prompt && prompt.x + prompt.width < card.x);
+    })
+    .toBe(true);
+  await inspector.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(
+    inspector.getByRole("button", { name: "Details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await reviewScreenshot(page, {
+    path: info.outputPath("tutorial-inspector-clearance.png"),
+    animations: "disabled",
+  });
+});

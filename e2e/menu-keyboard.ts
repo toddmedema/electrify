@@ -41,6 +41,10 @@ export async function openSettingsWithKeyboard(page: Page): Promise<void> {
   });
   await expect(start).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("button", { name: "Tutorials", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   const friends = page.getByRole("button", {
     name: "Play online",
     exact: true,
@@ -93,10 +97,12 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await expect(scale).toHaveValue("1");
   // Arrow keys carry focus on past a dropdown, and back, instead of opening or changing it;
   // Enter, Space and a controller's A open it.
+  const advanced = page.getByRole("button", {
+    name: "Advanced display",
+    exact: true,
+  });
   await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("switch", { name: "Sound", exact: true }),
-  ).toBeFocused();
+  await expect(advanced).toBeFocused();
   await expect(scale).toHaveValue("1");
   await page.keyboard.press("ArrowUp");
   await expect(scale).toBeFocused();
@@ -112,7 +118,16 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await page.keyboard.press("Tab");
   await expect(scale).toHaveValue("1");
   await expect(page.locator("html")).toHaveCSS("font-size", "16px");
+  await expect(advanced).toBeFocused();
+  // The desktop renderer can expose additional display controls before Sound.
   const sound = page.getByRole("switch", { name: "Sound", exact: true });
+  for (
+    let i = 0;
+    i < 8 && !(await sound.evaluate((el) => el === document.activeElement));
+    i++
+  ) {
+    await page.keyboard.press("Tab");
+  }
   await expect(sound).toBeFocused();
   await expect(sound).not.toBeChecked();
   await page.keyboard.press("Enter");
@@ -140,14 +155,14 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
     name: "Tutorials",
     exact: true,
   });
-  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowDown");
   await expect(tutorials).toBeFocused();
-  // Up wraps from Tutorials to the final menu control, including Explore links.
+  await page.keyboard.press("ArrowUp");
+  await expect(start).toBeFocused();
+  // Up wraps from the first action to the final menu control, including Explore links.
   const last = page.locator("#menuCard button,#menuCard a[href]").last();
   await page.keyboard.press("ArrowUp");
   await expect(last).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(tutorials).toBeFocused();
   await page.keyboard.press("ArrowDown");
 
   await expect(start).toBeFocused();

@@ -1,89 +1,200 @@
-import { GROUND_HEX_CORNERS } from "./Projection";
-import type { Vec3 } from "./Types";
+import type { TerrainType } from "../../../Types";
+import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
+import { GROUND_HEX_CORNERS, tilePosition3D } from "./Projection";
+import { RELIEF_EDGE_STEPS, reliefGrid, reliefNormal } from "./ReliefMesh";
+import type { HillSite, Vec3 } from "./Types";
 
-const HILL_SADDLE_ELEVATION = 0.087;
-export const FOOTHILL_SADDLE_ELEVATION = 0.162;
-
-// Different bearings and heights keep the long shoulder and short face from repeating.
-const CRESTS: readonly Vec3[] = [
-  [-0.12, 0.227, 0.06],
-  [0.14, 0.205, -0.07],
-  [0.02, 0.252, -0.17],
-  [0.06, 0.235, 0.12],
-];
-const SPURS = [
-  0.84, 0.99, 0.76, 0.9, 0.83, 0.67, 0.87, 1, 0.81, 0.94, 0.7, 0.92,
-];
-
-const RIM = GROUND_HEX_CORNERS.flatMap(([x, z], edge): Vec3[] => {
-  const [nextX, nextZ] =
-    GROUND_HEX_CORNERS[(edge + 1) % GROUND_HEX_CORNERS.length];
-  return [
-    [x, 0, z],
-    [(x + nextX) / 2, 0, (z + nextZ) / 2],
-  ];
+export const FOOTHILL_RIM_ELEVATION = 0.222;
+const FOOTHILL_CORNER_ELEVATION = 0.155;
+const APPROACH_WIDTH = 0.72;
+const APRON_WIDTH = 0.28;
+export const FOOTHILL_APPROACH_SLOPE = 0.27;
+const EDGES = GROUND_HEX_CORNERS.map(([ax, az], edge) => {
+  const [bx, bz] = GROUND_HEX_CORNERS[(edge + 1) % HEX_NEIGHBORS.length];
+  const [q, r] = HEX_NEIGHBORS[edge];
+  const [nx, , nz] = tilePosition3D({ q, r });
+  return { ax, az, dx: bx - ax, dz: bz - az, nx, nz };
 });
 
-/** Loft broad turf shoulders over the shared saddles. Corners stay at grade so any
- * mixture of flat, wet, and elevated tiles can meet at a hex vertex. */
+const smooth = (t: number) => {
+  const u = Math.max(0, Math.min(1, t));
+  return u * u * (3 - 2 * u);
+};
+
+/** Lift a mixed hill/mountain corner when all three tiles carry relief. */
+export function foothillCorner(
+  edge: number,
+  reliefEdges: number,
+  otherEdges: number,
+) {
+  const acrossCorner = (1 << edge) | (1 << ((edge + 5) % 6));
+  return (reliefEdges & acrossCorner) === acrossCorner &&
+    (otherEdges & acrossCorner) !== 0
+    ? FOOTHILL_CORNER_ELEVATION
+    : 0;
+}
+
+type GroundEdge = { ax: number; az: number; dx: number; dz: number };
+
+// A mountain approach can reach past the first ring of neighboring hills.
+const AXIAL_OFFSETS = [-2, -1, 0, 1, 2];
+const HILL_NEIGHBORHOOD = AXIAL_OFFSETS.flatMap((q) =>
+  AXIAL_OFFSETS.filter((r) => Math.abs(q + r) <= 2).map((r) => [q, r] as const),
+);
+
+function gradeWidth(neighbor: TerrainType | undefined) {
+  if (neighbor === "ocean") return 0.28;
+  return neighbor === "river" || neighbor === "lake" ? 0.45 : 0.42;
+}
+
+/** Sample one surface across the board. Nearby contacts contribute from either
+ * side of a hill join, even when their tiles are outside the current view. */
+function hillSurface(site: HillSite | undefined, variant: number) {
+  const q = site?.q ?? 0;
+  const r = site?.r ?? 0;
+  const [worldX, , worldZ] = tilePosition3D({ q, r });
+  const grades: (GroundEdge & { width: number })[] = [];
+  const foothills: (GroundEdge & {
+    nx: number;
+    nz: number;
+    start: number;
+    end: number;
+  })[] = [];
+  for (const [dq, dr] of HILL_NEIGHBORHOOD) {
+    if ((dq || dr) && site?.terrainAt.get(`${q + dq},${r + dr}`) !== "hills")
+      continue;
+    const [x, , z] = tilePosition3D({ q: dq, r: dr });
+    const neighbors = HEX_NEIGHBORS.map(([eq, er]) =>
+      site?.terrainAt.get(`${q + dq + eq},${r + dr + er}`),
+    );
+    let mountainEdges = 0;
+    let reliefEdges = 0;
+    for (const [index, neighbor] of neighbors.entries()) {
+      if (neighbor === "mountain") mountainEdges |= 1 << index;
+      if (neighbor === "hills" || neighbor === "mountain")
+        reliefEdges |= 1 << index;
+    }
+    for (const [index, neighbor] of neighbors.entries()) {
+      const { ax, az, dx, dz, nx, nz } = EDGES[index];
+      const edge = { ax: x + ax, az: z + az, dx, dz };
+      if (neighbor === "mountain") {
+        foothills.push({
+          ...edge,
+          nx,
+          nz,
+          start: foothillCorner(index, reliefEdges, mountainEdges),
+          end: foothillCorner((index + 1) % 6, reliefEdges, mountainEdges),
+        });
+      } else if (
+        neighbor !== "hills" &&
+        Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) <= 1
+      ) {
+        grades.push({ ...edge, width: gradeWidth(neighbor) });
+      }
+    }
+  }
+
+  return (x: number, z: number) => {
+    const wx = x + worldX + variant * 1.27;
+    const wz = z + worldZ;
+    // A broad wandering ridge carries smaller cross-slopes and shallow swales.
+    const bend = Math.sin(2.1 * wz - 0.8 * wx);
+    const ridge = Math.sin(4.7 * wx + 1.6 * wz + 1.05 * bend);
+    const crossSlope = Math.sin(6.3 * wz - 2.6 * wx + ridge * 0.7);
+    const rolling =
+      0.134 +
+      0.052 * ridge +
+      0.035 * crossSlope +
+      0.016 * Math.sin(9.5 * wx + 6.9 * wz + bend);
+    let grade = 1;
+    let flatDistance = Infinity;
+    for (const { ax, az, dx, dz, width } of grades) {
+      const px = x - ax;
+      const pz = z - az;
+      const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
+      const distance = Math.hypot(px - dx * t, pz - dz * t);
+      flatDistance = Math.min(flatDistance, distance);
+      grade *= smooth(distance / (width * (0.94 + 0.12 * bend)));
+    }
+    if (flatDistance < 1e-8) return 0;
+    const turf = rolling * grade;
+    let turfShare = 1;
+    let sum = 0;
+    let totalWeight = 0;
+    for (const { ax, az, dx, dz, nx, nz, start, end } of foothills) {
+      const px = x - ax;
+      const pz = z - az;
+      const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
+      const distance = Math.hypot(px - dx * t, pz - dz * t);
+      if (distance >= APPROACH_WIDTH) continue;
+      // Match the mountain's two straight rim segments at the join, then
+      // round their peak into a broad shoulder as the apron runs downhill.
+      const along = 2 * t - 1;
+      const offset = Math.abs(along);
+      const round = Math.min(0.55, 2.5 * distance);
+      const roundedOffset =
+        offset < round ? (round + (offset * offset) / round) / 2 : offset;
+      const rim =
+        FOOTHILL_RIM_ELEVATION +
+        ((end - start) / 2) * along -
+        (FOOTHILL_RIM_ELEVATION - (start + end) / 2) * roundedOffset;
+      if (distance < 1e-8) return rim;
+      // The lighting sample just beyond the join should continue uphill.
+      const beyond = px * nx + pz * nz;
+      if (distance < 0.003 && t > 0 && t < 1 && beyond > 0)
+        return rim + FOOTHILL_APPROACH_SLOPE * beyond;
+      const proximity =
+        1 - smooth((distance - APRON_WIDTH) / (APPROACH_WIDTH - APRON_WIDTH));
+      // Give the near apron a continuous climb, while tapering to grade
+      // where this slope also meets flat land or a shore.
+      const shore = smooth(flatDistance / Math.min(0.24, 0.7 * distance));
+      const weight = proximity / (distance * distance);
+      turfShare *= 1 - proximity * shore;
+      sum += Math.max(0, rim - FOOTHILL_APPROACH_SLOPE * distance) * weight;
+      totalWeight += weight;
+    }
+    return totalWeight
+      ? turf * turfShare + (sum / totalWeight) * (1 - turfShare)
+      : turf;
+  };
+}
+
+/** Use the same lattice on both sides of a shared edge, including its corners. */
 export function buildHillRelief(
   face: (vertices: readonly Vec3[]) => void,
-  hillEdges: number,
-  mountainEdges: number,
+  site: HillSite | undefined,
   variant: number,
-  padHalfWidth = 0,
+  hexPad: number,
+  squarePad: number,
 ) {
-  const rim = RIM.map(([x, , z], i): Vec3 => {
-    const edge = i % 2 ? 1 << ((i - 1) / 2) : 0;
-    const y =
-      mountainEdges & edge
-        ? FOOTHILL_SADDLE_ELEVATION
-        : hillEdges & edge
-          ? HILL_SADDLE_ELEVATION
-          : 0;
-    return [x, y, z];
-  });
-  const [crestX, crestHeight, crestZ] = CRESTS[variant];
-  let leanX = 0;
-  let leanZ = 0;
-  for (const [x, y, z] of rim) {
-    leanX += x * y;
-    leanZ += z * y;
-  }
-  const crest: Vec3 = [crestX + leanX, crestHeight, crestZ + leanZ];
-  const ring = (shoulder: boolean) =>
-    rim.map(([x, y, z], i): Vec3 => {
-      const spur = SPURS[(i + variant * 5) % SPURS.length];
-      const reach = shoulder ? 0.72 + spur * 0.1 : 0.29 + spur * 0.14;
-      const height = shoulder ? crestHeight * spur * 0.56 : crestHeight * spur;
-      return [
-        crest[0] + (x - crest[0]) * reach,
-        height + y * (shoulder ? 0.68 : 0.23),
-        crest[2] + (z - crest[2]) * reach,
-      ];
-    });
-  const shoulder = ring(true);
-  const brow = ring(false);
-  // Wide facilities use a circular clearance envelope. An inscribed hex
-  // leaves room for slopes to meet the shared rim outside that envelope.
-  const pad = padHalfWidth
-    ? rim.map(([x, , z]): Vec3 => [
-        x * padHalfWidth * 2,
-        0,
-        z * padHalfWidth * 2,
-      ])
-    : undefined;
-  for (let i = 0; i < rim.length; i++) {
-    const next = (i + 1) % rim.length;
-    if (pad) {
-      face([rim[i], pad[i], rim[next]]);
-      face([rim[next], pad[i], pad[next]]);
-      continue;
+  const naturalHeight = hillSurface(site, variant);
+  const height = (x: number, z: number) => {
+    if (!squarePad) return naturalHeight(x, z);
+    const distance = Math.max(Math.abs(x), Math.abs(z)) - squarePad;
+    if (distance <= 0) return 0;
+    const inset = 0.5 - Math.max(...EDGES.map(({ nx, nz }) => x * nx + z * nz));
+    const runout = Math.min(0.19, Math.max(1e-8, inset * 1.15));
+    return naturalHeight(x, z) * smooth(distance / runout);
+  };
+  if (!hexPad) {
+    reliefGrid(height, (a, b, c) => face([a, c, b]));
+  } else {
+    const steps = RELIEF_EDGE_STEPS;
+    for (const { ax, az, dx, dz } of EDGES) {
+      for (let col = 0; col < steps; col++) {
+        const x = ax + dx * (col / steps);
+        const z = az + dz * (col / steps);
+        const bx = ax + dx * ((col + 1) / steps);
+        const bz = az + dz * ((col + 1) / steps);
+        const a: Vec3 = [x, height(x, z), z];
+        const b: Vec3 = [bx, height(bx, bz), bz];
+        const pad = 2 * hexPad;
+        const c: Vec3 = [x * pad, 0, z * pad];
+        const d: Vec3 = [bx * pad, 0, bz * pad];
+        face([a, b, c]);
+        face([b, d, c]);
+      }
     }
-    face([rim[i], shoulder[i], rim[next]]);
-    face([rim[next], shoulder[i], shoulder[next]]);
-    face([shoulder[i], brow[i], shoulder[next]]);
-    face([shoulder[next], brow[i], brow[next]]);
-    face([brow[i], crest, brow[next]]);
   }
+  return reliefNormal(height);
 }

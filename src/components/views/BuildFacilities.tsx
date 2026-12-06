@@ -13,6 +13,7 @@ import {
 } from "../../reducers/Game";
 import { snackbarOpen } from "../../reducers/UI";
 import { corridorsForLocation } from "../../data/AdjacentMarkets";
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { accessContextForGame } from "../../data/IntertieAccess";
 import { intertieBuildQuote } from "../../helpers/Transmission";
@@ -33,10 +34,12 @@ const categories = [
 
 export default function BuildFacilities({
   category,
+  buildGuide,
   onCategoryChange,
   onPickSite,
 }: {
   category?: string;
+  buildGuide?: TutorialBuildGuide;
   onCategoryChange?: (category: (typeof categories)[number][0]) => void;
   onPickSite?: (facility: FacilityShoppingType) => void;
 }): React.JSX.Element {
@@ -53,19 +56,28 @@ export default function BuildFacilities({
     !!game.transmission &&
     (!!game.multiplayer || corridorsForLocation(game.location).length > 0);
   // Isolated grids have nothing to connect to, so the tab would only ever be empty.
-  const visibleCategories = categories.filter(
-    ([name]) => intertiesAvailable || name !== "BUILD_INTERTIES",
+  const guidedCategory = buildGuide
+    ? buildGuide.storage
+      ? "BUILD_STORAGE"
+      : "BUILD_GENERATORS"
+    : undefined;
+  const visibleCategories = categories.filter(([name]) =>
+    guidedCategory
+      ? name === guidedCategory
+      : intertiesAvailable || name !== "BUILD_INTERTIES",
   );
   const localCategory = !onCategoryChange && !!onPickSite;
   const [projectCategory, setProjectCategory] = useToolState<
     (typeof categories)[number][0]
   >(localCategory ? "project.category" : undefined, "BUILD_GENERATORS");
-  const active = introductoryChoices
-    ? "BUILD_GENERATORS"
-    : visibleCategories.find(
-        ([name]) =>
-          name === (localCategory ? projectCategory : (category ?? card)),
-      )?.[0] || "BUILD_GENERATORS";
+  const active =
+    guidedCategory ??
+    (introductoryChoices
+      ? "BUILD_GENERATORS"
+      : visibleCategories.find(
+          ([name]) =>
+            name === (localCategory ? projectCategory : (category ?? card)),
+        )?.[0] || "BUILD_GENERATORS");
   const intertiesRef = useToolScroll<HTMLDivElement>(`build.${active}.scroll`);
   const close = closeTool ?? (() => dispatch(navigate("FACILITIES")));
   const gesture = React.useRef<{ id: number; x: number; y: number } | null>(
@@ -171,10 +183,16 @@ export default function BuildFacilities({
         }}
       >
         {active === "BUILD_GENERATORS" && (
-          <BuildGeneratorsContainer onPickSite={onPickSite} />
+          <BuildGeneratorsContainer
+            onPickSite={onPickSite}
+            buildGuide={buildGuide}
+          />
         )}
         {active === "BUILD_STORAGE" && (
-          <BuildStorageContainer onPickSite={onPickSite} />
+          <BuildStorageContainer
+            onPickSite={onPickSite}
+            buildGuide={buildGuide}
+          />
         )}
         {active === "BUILD_INTERTIES" && (
           <div ref={intertiesRef} className="scrollable constructionInterties">

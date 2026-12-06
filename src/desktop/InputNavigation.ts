@@ -156,10 +156,18 @@ function spatialDestination(
   };
   const scrolling = vertical ? scrollParent(target) : undefined;
   const pane = target.closest("[data-game-tool],.gameMapStage");
+  const locationMap =
+    direction === "up"
+      ? target.closest(".worldMapControls")?.closest(".worldMap")
+      : null;
   const cx = (from.left + from.right) / 2;
   const cy = (from.top + from.bottom) / 2;
   const candidates = controls.flatMap((element) => {
     if (element === target) return [];
+    // Back exits a location marker to the zoom controls. Up must let the
+    // player continue to the setup fields above the map.
+    if (locationMap?.contains(element) && element.matches(".worldMapMarker"))
+      return [];
     // Up/Down follows this pane to its boundary; Left/Right crosses columns.
     const otherPane = element.closest("[data-game-tool],.gameMapStage");
     if (vertical && pane && otherPane && pane !== otherPane) return [];

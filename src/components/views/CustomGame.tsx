@@ -692,12 +692,33 @@ export default function CustomGame(props: Props): React.JSX.Element {
     });
   };
 
+  const startAction = (props.coop ? (
+            <CoopStartButton
+              coop={props.coop}
+              disabled={startDisabled}
+              onStart={startGame}
+            />
+          ) : (
+            <Button
+              className="scenarioStartButton"
+              size="large"
+              variant="contained"
+              color="primary"
+              startIcon={<AppIcon glyph={PlayCircleIcon} />}
+              disabled={startDisabled}
+              onClick={startGame}
+            >
+              Start game
+            </Button>
+          ));
   const editor = (
     <div className={local ? undefined : "scrollable"}>
       <>
+        {!local && <div className="customSetupHeader"><Typography variant="h6" component="h2">Location</Typography><div className="customSetupActions">{startAction}</div></div>}
         <fieldset className="coopFieldset" disabled={guest}>
           {!local && (
             <LocationPicker
+              showHeading={false}
               locations={selectableLocations}
               value={location}
               loading={citiesLoading}
@@ -993,13 +1014,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               >
                 Facilities
               </Typography>
-              {scenario.startingFleetSource === "regional" ? (
-                <Typography variant="caption" color="textSecondary">
-                  Starting facilities follow the regional capacity mix until you
-                  edit the fleet. Where available fuels cannot fill the grid,
-                  the model may substitute gas backup.
-                </Typography>
-              ) : (
+              {scenario.startingFleetSource !== "regional" && (
                 <Button
                   disabled={guest}
                   onClick={() => {
@@ -1243,13 +1258,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
             </section>
           </div>
         </fieldset>
-        <div
-          className={
-            local
-              ? "customSetupActions couchSetupActions"
-              : "customSetupActions"
-          }
-        >
+        {local && <div className="customSetupActions couchSetupActions">
           {local && fleetSizing && fleet.status !== "error" && (
             <Typography role="status">Sizing the starting grid…</Typography>
           )}
@@ -1270,26 +1279,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Button>
               </>
             )}
-          {props.coop ? (
-            <CoopStartButton
-              coop={props.coop}
-              disabled={startDisabled}
-              onStart={startGame}
-            />
-          ) : (
-            <Button
-              className="scenarioStartButton"
-              size="large"
-              variant="contained"
-              color="primary"
-              startIcon={<AppIcon glyph={PlayCircleIcon} />}
-              disabled={startDisabled}
-              onClick={startGame}
-            >
-              Start game
-            </Button>
-          )}
-        </div>
+          {startAction}
+        </div>}
       </>
 
       <VictoryConditionsDialog

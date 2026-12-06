@@ -2,6 +2,19 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { IconButton, Typography } from "@mui/material";
 import AppIcon from "./AppIcon";
+import { FacilityOperatingType, isStorage } from "../../Types";
+import { facilityPermanentlyShutdown } from "../../helpers/Financials";
+import {
+  formatPercent,
+  formatWattsOfPeak,
+  formatWattHoursOfPeak,
+} from "../../helpers/Format";
+import {
+  facilityOperatingStatus,
+  type FacilityMapStatusKind,
+} from "./FacilityMapStatus";
+import FacilityRowIcon, { type FacilityActivityType } from "./FacilityRowIcon";
+import FlowBar from "./FlowBar";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import {
   MapWorkspacePanelContext,
@@ -29,6 +42,7 @@ type SurfaceProps = {
   /** Changes only for explicit activation or a new kind of tile content. */
   focusKey: React.Key;
   subtitle?: React.ReactNode;
+  operatingFacility?: { facility: FacilityOperatingType; minute: number };
   wide?: boolean;
   initialFocusSelector?: string;
   returnFocusSelector?: string;
@@ -50,6 +64,17 @@ export function TileInspectionSurface({
   return tray ? createPortal(surface, tray) : surface;
 }
 
+const facilityActivity: Record<
+  Exclude<FacilityMapStatusKind, "unknown">,
+  FacilityActivityType
+> = {
+  construction: "UPGRADING",
+  paused: "PAUSED",
+  producing: "RUNNING",
+  idle: "IDLE",
+  charging: "CHARGING",
+};
+
 /** A nonmodal surface for tile information and the map's build and project decisions. */
 export default function TileWorkspaceSurface({
   id,
@@ -61,6 +86,7 @@ export default function TileWorkspaceSurface({
   titleIcon,
   focusKey,
   subtitle,
+  operatingFacility,
   wide,
   initialFocusSelector,
   returnFocusSelector = ".territoryMapBuyToggle",
@@ -70,6 +96,24 @@ export default function TileWorkspaceSurface({
 }: SurfaceProps & {
   inspector?: { map: React.RefObject<HTMLElement>; window?: MapTileWindow };
 }) {
+  const facility = operatingFacility?.facility;
+  const storage = facility && isStorage(facility) ? facility : undefined;
+  const status =
+    operatingFacility &&
+    facilityOperatingStatus(
+      operatingFacility.facility,
+      operatingFacility.minute,
+    );
+  const outputW =
+    operatingFacility &&
+    !facilityPermanentlyShutdown(
+      operatingFacility.facility,
+      operatingFacility.minute,
+    )
+      ? operatingFacility.facility.currentW
+      : 0;
+  const outputFraction =
+    facility && facility.peakW > 0 ? outputW / facility.peakW : 0;
   const titleId = React.useId();
   const surface = React.useRef<HTMLElement>(null);
   const window = inspector?.window;
@@ -147,9 +191,27 @@ export default function TileWorkspaceSurface({
         }
       }}
     >
-      <header className="tileWorkspaceHeading">
-        <div>
-          <Typography id={titleId} component="h3" variant="h6">
+      <header
+        className={`tileWorkspaceHeading${facility ? " tileWorkspaceFacilityHeading" : ""}`}
+      >
+        {facility && status && status.kind !== "unknown" && (
+          <>
+            {status.kind !== "construction" && (
+              <FlowBar fraction={outputFraction} />
+            )}
+            <FacilityRowIcon
+              facility={facility}
+              activity={facilityActivity[status.kind]}
+              dimmed={status.kind === "construction"}
+            />
+          </>
+        )}
+        <div className="tileWorkspaceHeadingText">
+          <Typography
+            id={titleId}
+            component="h3"
+            variant="h6"
+          >
             {titleIconSrc ? (
               <img
                 className="tileWorkspaceTitleIcon"
@@ -164,11 +226,35 @@ export default function TileWorkspaceSurface({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" color="textSecondary">
+            <Typography
+              variant="body2"
+              color="textSecondary"
+              className="tileWorkspaceSubtitle"
+            >
               {subtitle}
             </Typography>
           )}
         </div>
+        {facility && status && (
+          <div className="tileWorkspaceFacilityReadout">
+            <span className="tileFacilityOutput">
+              {formatWattsOfPeak(outputW, facility.peakW)}
+              {!storage &&
+                ` · ${formatPercent(Math.min(1, Math.abs(outputFraction)))}`}
+            </span>
+            {" · "}
+            <span className="tileFacilityStatus">{status.label}</span>
+            {storage && (
+              <>
+                {" · "}
+                <span>
+                  {formatWattHoursOfPeak(storage.currentWh, storage.peakWh)}{" "}
+                  stored
+                </span>
+              </>
+            )}
+          </div>
+        )}
         {(!inspector || showClose) && (
           <IconButton aria-label={closeLabel} onClick={onClose}>
             <AppIcon glyph={XIcon} weight="bold" />

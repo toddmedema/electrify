@@ -9,6 +9,7 @@ import {
   spansBelow,
   splitPastProjected,
   stepTicks,
+  verticalLinePlugin,
   xAxis,
   yAxis,
 } from "./UPlotHelpers";
@@ -33,6 +34,8 @@ export interface Props {
   id?: string;
   title: string;
   hideTitle?: boolean;
+  interactiveTooltip?: boolean;
+  selectedMonth?: number;
   timeline: ChartData[];
   format: (n: number) => number | string;
   formatProjected: (n: number) => number | string;
@@ -76,6 +79,7 @@ interface State {
   multiyear: boolean;
   startingYear?: number;
   months: number[];
+  selectedX: number | null;
   past: Array<number | null>;
   projected: Array<number | null>;
   /** Stretches a red band spends below zero, split by what drew it */
@@ -161,7 +165,7 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
       {
         stroke: chartPalette().demand,
         width: getState().projectedNote ? 2.5 : 2,
-        points: { show: false },
+        points: { show: getState().selectedX !== null, size: 6 },
         spanGaps: false,
       },
       {
@@ -171,7 +175,7 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
         width: 2,
         dash: getState().projectedNote ? [6, 4] : [4, 4],
         paths: anchoredForecastPaths(1),
-        points: { show: false },
+        points: { show: getState().selectedX !== null, size: 4 },
         spanGaps: false,
       },
     ],
@@ -180,6 +184,11 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
       bandsPlugin(() => getState().pastSpans, chartPalette().blackout),
       bandsPlugin(() => getState().projectedSpans, chartPalette().blackout),
       bandsPlugin(() => getState().warningSpans, chartPalette().blackout),
+      verticalLinePlugin(
+        () => getState().selectedX,
+        chartPalette().demand,
+        0.65,
+      ),
     ],
   };
 }
@@ -252,6 +261,10 @@ const ChartFinances = (props: Props): React.JSX.Element => {
     multiyear,
     startingYear: props.startingYear,
     months,
+    selectedX:
+      props.selectedMonth === undefined
+        ? null
+        : financeXValue({ month: props.selectedMonth }, props.startingYear),
     past: split.past,
     projected: split.projected,
     pastSpans: props.negativeNote ? spansBelow(months, split.past) : [],
@@ -282,6 +295,7 @@ const ChartFinances = (props: Props): React.JSX.Element => {
         buildOptions={buildOptions}
         syncKey={props.syncKey}
         tooltip={tooltip}
+        interactiveTooltip={props.interactiveTooltip}
       />
     </>
   );

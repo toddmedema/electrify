@@ -49,7 +49,6 @@ function props(overrides: Partial<Props> = {}): Props {
     audioEnabled: true,
     hasSavedGame: false,
     hasSavedGames: false,
-    hasUnfinishedTutorials: false,
     onAudioChange: jest.fn(),
     onContinue: jest.fn(),
     onTutorials: jest.fn(),
@@ -156,14 +155,14 @@ describe("MainMenu", () => {
     expect(onStart).toHaveBeenCalled();
     expect(screen.queryByText("Continue")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Tutorials" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Tutorials" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Saves" }),
     ).not.toBeInTheDocument();
   });
 
-  it("offers unfinished tutorials between Continue and Play", async () => {
+  it("offers the tutorial below Continue and Play, always", async () => {
     const onSavedGames = jest.fn();
     const onTutorials = jest.fn();
     renderMainMenu(
@@ -171,7 +170,6 @@ describe("MainMenu", () => {
         {...props({
           hasSavedGame: true,
           hasSavedGames: true,
-          hasUnfinishedTutorials: true,
           onSavedGames,
           onTutorials,
         })}
@@ -190,14 +188,25 @@ describe("MainMenu", () => {
     ).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Continue",
-      "Tutorials",
       "Play",
+      "Tutorials",
       "Saves",
     ]);
     await userEvent.click(screen.getByRole("button", { name: "Tutorials" }));
     expect(onTutorials).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Saves" }));
     expect(onSavedGames).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the button after a stored campaign checkpoint", () => {
+    const { rerender } = renderMainMenu(<MainMenu {...props()} />);
+    expect(
+      screen.getByRole("button", { name: "Tutorials" }),
+    ).toBeInTheDocument();
+    rerender(<MainMenu {...props({ resumeTutorials: true })} />);
+    expect(
+      screen.getByRole("button", { name: "Resume tutorials" }),
+    ).toBeInTheDocument();
   });
 
   it("offers the library when only finished, unplayable saves exist", () => {
@@ -233,13 +242,13 @@ describe("MainMenu", () => {
     const user = userEvent.setup();
     renderMainMenu(<MainMenu {...props()} />);
     const play = screen.getByRole("button", { name: "Play" });
-    const settings = screen.getByRole("button", { name: "Settings" });
+    const tutorials = screen.getByRole("button", { name: "Tutorials" });
     await user.keyboard("{ArrowDown}");
-    expect(settings).toHaveFocus();
+    expect(tutorials).toHaveFocus();
 
     // Animated layout can send a boundary event without the player moving the pointer.
     fireEvent.pointerOver(play);
-    expect(settings).toHaveFocus();
+    expect(tutorials).toHaveFocus();
 
     // Deliberate pointer movement still selects the button under the pointer.
     await user.hover(play);
