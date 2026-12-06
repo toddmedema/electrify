@@ -8,6 +8,7 @@
   --game-dock-icon-size: 1.5rem;
   --game-dock-label-size: var(--font-size-caption-sm);
   --game-dock-label-line: 1rem;
+  --territory-map-control-size: 48px;
   // The dock and 24px of air above it.
   --game-dock-clearance: calc(
     var(--game-dock-button-height) + 24px + var(--game-dock-bottom)
@@ -298,6 +299,21 @@
 }
 .app_container:has(.gameWorkspace) .snackbar-above-nav {
   bottom: calc(var(--game-dock-clearance) + 8px) !important;
+}
+
+// The construction notice stays available while the next lesson points to a map control.
+.app_container:has(.snackbar-above-nav)
+  .gameWorkspace:not([data-desktop-map="true"])
+  .territoryMapBuyToggle.tutorialTarget {
+  top: 8px;
+  bottom: auto;
+}
+
+.app_container:has(.gameWorkspace:not([data-desktop-map]) .territoryMapControl)
+  .snackbar-above-map-controls {
+  bottom: calc(
+    var(--game-dock-clearance) + var(--territory-map-control-size) + 8px
+  ) !important;
 }
 
 html:has(

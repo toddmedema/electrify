@@ -1,22 +1,80 @@
-import type { DateType } from "../../Types";
-import { formatHour } from "../../helpers/DateTime";
+import type { ClockType, DateType, LocationType } from "../../Types";
+import {
+  formatClockTime,
+  formatHour,
+  getSunriseSunset,
+} from "../../helpers/DateTime";
+import { isDaylightAt } from "./DayNightRibbon";
 import "./GameCalendar.scss";
 
-/** Shared calendar markup keeps solo and the couch shell on the same presentation. */
+const dialMarks = Array.from({ length: 12 }, (_, hour) => (
+  <span
+    key={hour}
+    className="gameClockMark"
+    style={{ transform: `rotate(${hour * 30}deg)` }}
+  />
+));
+
+/** Shared calendar markup keeps solo games and the couch shell on the same presentation. */
 export function GameDate({
   date,
+  location,
+  clockType = "analog",
   showTime,
 }: {
   date: DateType;
+  location: LocationType;
+  clockType?: ClockType;
   showTime: boolean;
 }) {
+  const calendar = `${date.month} ${date.year}`;
+  const clockTime = formatClockTime(date);
+  if (clockType === "digital") {
+    return (
+      <span
+        className="weak gameStatusValue"
+        role="group"
+        aria-label="Game clock"
+        data-game-minute={date.minute}
+        title={`${calendar}, ${clockTime}`}
+      >
+        <span>
+          {calendar}
+          {showTime && (
+            <span className="gameStatusHour" aria-hidden="true">
+              , {formatHour(date)}
+            </span>
+          )}
+        </span>
+        <span className="srOnly">{clockTime}</span>
+      </span>
+    );
+  }
+
+  const day = isDaylightAt(date.minuteOfDay, getSunriseSunset(date, location));
   return (
-    <span className="weak gameStatusValue" data-game-minute={date.minute}>
-      <span>
-        {date.month} {date.year}
-        {showTime && (
-          <span className="gameStatusHour">, {formatHour(date)}</span>
-        )}
+    <span
+      className="gameAnalogClock gameStatusValue weak"
+      role="group"
+      aria-label="Game clock"
+      data-game-minute={date.minute}
+      data-clock-light={day ? "day" : "night"}
+      title={`${calendar}, ${clockTime}`}
+    >
+      <span className="gameClockFace" aria-hidden="true">
+        {dialMarks}
+        <span
+          className="gameClockHourHand"
+          style={{ transform: `rotate(${(date.minuteOfDay % 720) / 2}deg)` }}
+        />
+        <span
+          className="gameClockMinuteHand"
+          style={{ transform: `rotate(${(date.minuteOfDay % 60) * 6}deg)` }}
+        />
+      </span>
+      <span className="gameClockReadout">
+        <span className="gameClockDate">{calendar}</span>
+        <span className="srOnly">{clockTime}</span>
       </span>
     </span>
   );

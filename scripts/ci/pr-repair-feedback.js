@@ -9,9 +9,6 @@ const query = `query($owner:String!,$repo:String!,$number:Int!,$threads:[ID!]!) 
   repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
     id state isDraft isCrossRepository headRefOid
     baseRef { target { oid } }
-    comments(first:25,orderBy:{field:UPDATED_AT,direction:DESC}) {
-      nodes { author { __typename login } updatedAt body }
-    }
     reviews(last:12,author:"coderabbitai",states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]) {
       nodes { author { __typename login } submittedAt commit { oid } }
     }
@@ -35,8 +32,7 @@ function cooldown(pull, head, now) {
   );
   let until = 0;
   for (const { author, body, updatedAt } of pull.comments?.nodes ?? []) {
-    if (!fromBot(author) || typeof body !== "string" || !body.includes(marker))
-      continue;
+    if (!fromBot(author) || typeof body !== "string") continue;
     const stamp = date(updatedAt);
     if (
       !Number.isFinite(stamp) ||
@@ -45,10 +41,14 @@ function cooldown(pull, head, now) {
       stamp <= now - limit
     )
       continue;
-    const duration =
-      /Please wait \*\*((?:\d{1,4}\s+(?:hours?|minutes?|seconds?)(?:\s*(?:,|and)\s*)?){1,3})\*\* before requesting another review\./i.exec(
-        body,
-      );
+    const duration = body.includes(marker)
+      ? /Please wait \*\*((?:\d{1,4}\s+(?:hours?|minutes?|seconds?)(?:\s*(?:,|and)\s*)?){1,3})\*\* before requesting another review\./i.exec(
+          body,
+        )
+      : body.includes("<!-- coderabbit-ai-generated:v1 -->") &&
+        /Review rate limited\. More included reviews will be available in (\d{1,4} (?:hours?|minutes?|seconds?))\./i.exec(
+          body,
+        );
     if (!duration) continue;
     const seconds = [
       ...duration[1].matchAll(/(\d+)\s+(hours?|minutes?|seconds?)/gi),
@@ -65,7 +65,7 @@ function cooldown(pull, head, now) {
 function readyRepairs(
   records,
   readPull,
-  { now = Date.now(), log = notice } = {},
+  { now = Date.now, log = notice } = {},
 ) {
   return records.flatMap((record) => {
     const { pr, head, base, threadIds = [], ownerThreadIds = [] } = record;
@@ -114,7 +114,7 @@ function readyRepairs(
       log(`#${pr}: no scoped repair remains.`);
       return [];
     }
-    const until = cooldown(pull, head, now);
+    const until = cooldown(pull, head, typeof now === "function" ? now() : now);
     if (until) {
       log(
         `#${pr}: CodeRabbit cooldown until ${new Date(until).toISOString()}; no repair session started.`,
@@ -127,47 +127,77 @@ function readyRepairs(
   });
 }
 
+function github(args) {
+  return JSON.parse(
+    execFileSync("gh", ["api", ...args], {
+      encoding: "utf8",
+      timeout: 20_000,
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    }),
+  );
+}
+
+function readSnapshot(repository, pr, ids, read = github, clock = Date.now) {
+  const [owner, repo] = repository.split("/");
+  const since = new Date(clock() - limit).toISOString();
+  const comments = [];
+  // The per-issue endpoint filters on last update, including edits to older comments.
+  for (let page = 1; page <= 8; page++) {
+    const entries = read([
+      "--method",
+      "GET",
+      `repos/${repository}/issues/${pr}/comments`,
+      "-f",
+      `since=${since}`,
+      "-F",
+      "per_page=25",
+      "-F",
+      `page=${page}`,
+    ]);
+    if (!Array.isArray(entries) || entries.length > 25) return null;
+    for (const e of entries) {
+      if (!e || !Number.isFinite(date(e.updated_at))) return null;
+      comments.push({
+        author: { __typename: e.user?.type, login: e.user?.login },
+        updatedAt: e.updated_at,
+        body: e.body,
+      });
+    }
+    if (entries.length < 25) break;
+    if (page === 8) return null; // Incomplete window: defer, never dispatch.
+  }
+  const result = read([
+    "graphql",
+    "-f",
+    `query=${query}`,
+    "-f",
+    `owner=${owner}`,
+    "-f",
+    `repo=${repo}`,
+    "-F",
+    `number=${pr}`,
+    ...(ids.length
+      ? ids.flatMap((id) => ["-F", `threads[]=${id}`])
+      : ["-F", "threads[]"]),
+  ]);
+  const pull = result.data?.repository?.pullRequest;
+  if (result.errors?.length || !pull?.id || !Array.isArray(result.data.nodes))
+    return null;
+  return {
+    ...pull,
+    comments: { nodes: comments },
+    reviewThreads: result.data.nodes,
+  };
+}
+
 function main([filename, output], repository) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") || !filename || !output)
     throw new Error("Missing repository or repair snapshot paths");
-  const [owner, repo] = repository.split("/");
   const records = JSON.parse(readFileSync(filename, "utf8"));
   const ready = readyRepairs(records, (pr, ids) => {
     try {
-      const result = JSON.parse(
-        execFileSync(
-          "gh",
-          [
-            "api",
-            "graphql",
-            "-f",
-            `query=${query}`,
-            "-f",
-            `owner=${owner}`,
-            "-f",
-            `repo=${repo}`,
-            "-F",
-            `number=${pr}`,
-            ...(ids.length
-              ? ids.flatMap((id) => ["-F", `threads[]=${id}`])
-              : ["-F", "threads[]"]),
-          ],
-          {
-            encoding: "utf8",
-            timeout: 20_000,
-            maxBuffer: 4 * 1024 * 1024,
-            stdio: ["ignore", "pipe", "ignore"],
-          },
-        ),
-      );
-      const pull = result.data?.repository?.pullRequest;
-      if (
-        result.errors?.length ||
-        !pull?.id ||
-        !Array.isArray(result.data.nodes)
-      )
-        return null;
-      return { ...pull, reviewThreads: result.data.nodes };
+      return readSnapshot(repository, pr, ids);
     } catch {
       // One unavailable snapshot shouldn't dispatch stale work or block other PRs.
       return null;
@@ -185,4 +215,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { cooldown, readyRepairs };
+module.exports = { cooldown, readyRepairs, readSnapshot };

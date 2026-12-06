@@ -1,5 +1,4 @@
-// Behavior of the wake workflow's digest: when a PR counts as running, settling, actionable or already
-// sent. The jq programs and the pagination helper live in the workflow's "Build digest" step, so these
+// Behavior of the wake workflow: when a PR counts as running, settling, or actionable. The jq programs and the pagination helper live in the workflow's "Build digest" step, so these
 // tests pull them out of the real file and run them on sample PR data. They need jq (preinstalled on
 // GitHub's Ubuntu runners) and bash.
 const { test } = require("node:test");
@@ -116,7 +115,7 @@ test(
     const snapshot = { mergeable: "CONFLICTING", threads: 1 };
     const entries = records([
       pr(1, { ...snapshot, contexts: [queued(ago(30))] }),
-      pr(2, { ...snapshot, contexts: [passed()] }),
+      pr(2, { ...snapshot, contexts: [passed(), failedCheck("lint")] }),
       pr(3, {
         ...snapshot,
         contexts: [check("CodeRabbit", "IN_PROGRESS", null, ago(30))],
@@ -129,6 +128,7 @@ test(
     assert.equal(entry.head, "2".padEnd(40, "a"));
     assert.equal(entry.base, "b".repeat(40));
     assert.deepEqual(entry.threadIds, ["PRRT_0"]);
+    assert.deepEqual(entry.failed, ["lint"]);
   },
 );
 
@@ -163,7 +163,6 @@ test(
     assert.deepEqual(entry.ownerThreadIds, ["PRRT_owner"]);
     assert.deepEqual(entry.threadIds, ["PRRT_bot"]);
     fixture.reviewThreads.nodes = [thread("PRRT_owner", owner)];
-    assert.equal(jqJson(program("ACTIONABLE"), records([fixture])).length, 0);
     assert.equal(
       jqJson(program("SCOPED_ACTIONABLE"), records([fixture])).length,
       1,
@@ -266,150 +265,6 @@ test(
       "CI is still running, so the review is not the thing to wait for",
     );
     assert.equal(settling([pr(1, { contexts: [passed()] })]), false);
-  },
-);
-
-test(
-  "a conflict is reported while CI runs; failures and threads wait for it",
-  { skip: skipJq },
-  () => {
-    const actionable = (prs) => jqJson(program("ACTIONABLE"), records(prs));
-    const midCI = actionable([
-      pr(1, {
-        mergeable: "CONFLICTING",
-        threads: 2,
-        contexts: [running(ago(60)), failedCheck("lint")],
-      }),
-      pr(2, { threads: 1, contexts: [running(ago(60))] }),
-      pr(3, { contexts: [running(ago(60)), failedCheck("lint")] }),
-    ]);
-    const only1 = only(midCI);
-    assert.equal(only1.pr, 1, "only the conflicted PR is reported mid-CI");
-    assert.deepEqual(
-      [only1.conflict, only1.failed, only1.threads],
-      [true, [], 0],
-    );
-
-    const done = actionable([
-      pr(1, {
-        mergeable: "CONFLICTING",
-        threads: 2,
-        contexts: [passed(), failedCheck("lint")],
-      }),
-      pr(2, { threads: 1, contexts: [passed()] }),
-      pr(3, { contexts: [passed()] }),
-    ]);
-    assert.deepEqual(
-      done.map((e) => [e.pr, e.conflict, e.failed, e.threads]),
-      [
-        [1, true, ["lint"], 2],
-        [2, false, [], 1],
-      ],
-    );
-  },
-);
-
-test(
-  "an entry is news when its reported state changes, including once CI finishes",
-  { skip: skipJq },
-  () => {
-    const keyed = (items, seen, force = "") => {
-      const file = path.join(tmp, "seen.json");
-      fs.writeFileSync(file, JSON.stringify(seen));
-      return jqJson(program("KEYED"), items, [
-        "--slurpfile",
-        "seen",
-        file,
-        "--arg",
-        "force",
-        force,
-      ]);
-    };
-    const actionable = (prs) => jqJson(program("ACTIONABLE"), records(prs));
-    const conflicted = (contexts) =>
-      actionable([pr(1, { mergeable: "CONFLICTING", threads: 2, contexts })]);
-
-    const midCI = keyed(conflicted([running(ago(60))]), []);
-    assert.equal(only(midCI).new, true);
-    const seen = midCI.map((e) => e.key);
-
-    assert.equal(
-      only(keyed(conflicted([running(ago(30))]), seen)).new,
-      false,
-      "the same state is not sent twice",
-    );
-    assert.equal(
-      only(keyed(conflicted([passed()]), seen)).new,
-      true,
-      "threads held back mid-CI are news once CI finishes",
-    );
-    assert.equal(
-      only(keyed(conflicted([running(ago(30))]), seen, "true")).new,
-      true,
-      "a forced send repeats an unchanged state",
-    );
-  },
-);
-
-test(
-  "the sent record keeps the newest 500 keys without duplicates",
-  { skip: skipJq },
-  () => {
-    const seen = Array.from({ length: 500 }, (_, i) => `k${i}`);
-    const kept = jqJson(
-      program("REMEMBER"),
-      [{ key: "fresh" }, { key: "k499" }],
-      [
-        "--slurpfile",
-        "seen",
-        (() => {
-          const file = path.join(tmp, "full.json");
-          fs.writeFileSync(file, JSON.stringify(seen));
-          return file;
-        })(),
-      ],
-    );
-    assert.equal(kept.length, 500);
-    assert.equal(kept[0], "k1", "the oldest key is dropped");
-    assert.deepEqual(kept.slice(-2), ["k499", "fresh"]);
-  },
-);
-
-test(
-  "the message marks new entries and names every reason, and holds nothing run-specific",
-  { skip: skipJq },
-  () => {
-    const message = jq(
-      program("MESSAGE"),
-      [
-        {
-          pr: 7,
-          sha: "abc1234",
-          failed: ["lint", "tests"],
-          conflict: true,
-          threads: 3,
-          new: true,
-        },
-        {
-          pr: 9,
-          sha: "def5678",
-          failed: [],
-          conflict: true,
-          threads: 0,
-          new: false,
-        },
-      ],
-      ["-r", "--arg", "repo", "owner/name"],
-    );
-    assert.equal(
-      message,
-      [
-        "WAKE: open PRs in owner/name that need work. Handle only these, per your standing instructions. Entries marked [new] changed since the last wake.",
-        "- #7 head abc1234 [new]: failing checks: lint; tests | merge conflict with base | 3 unresolved CodeRabbit thread(s)",
-        "- #9 head def5678: merge conflict with base",
-        "",
-      ].join("\n"),
-    );
   },
 );
 
@@ -575,10 +430,8 @@ test(
           GITHUB_EVENT_NAME: "workflow_dispatch",
           GITHUB_REF: "refs/heads/master",
           GITHUB_OUTPUT: output,
-          SESSION_ID: "sess_fixture",
           PR_REPAIR_AGENT_ID: "agent_fixture",
-          PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: "template_fixture",
-          PR_REPAIR_VAULT_IDS: "vault_fixture",
+          PR_REPAIR_READ_ONLY_TEMPLATE_ID: "template_fixture",
           PR_REPAIR_SCOPED_READY: "",
           PING: "false",
           ...extra,
@@ -593,11 +446,17 @@ test(
       assert.equal(paused.mode, "paused=true", event);
       assert.match(paused.stdout, /PR-scoped repair is paused/);
     }
-    const misconfigured = run({ PR_REPAIR_VAULT_IDS: "" });
+    const misconfigured = run({
+      PR_REPAIR_SCOPED_READY: "true",
+      PR_REPAIR_READ_ONLY_TEMPLATE_ID: "",
+    });
     assert.equal(misconfigured.status, 1);
     assert.equal(misconfigured.mode, "");
-    assert.equal(run({ PING: "true" }).mode, "scoped=true");
-    assert.equal(run({ PR_REPAIR_SCOPED_READY: "true" }).mode, "scoped=true");
+    assert.equal(
+      run({ PING: "true", PR_REPAIR_READ_ONLY_TEMPLATE_ID: "" }).status,
+      0,
+    );
+    assert.equal(run({ PR_REPAIR_SCOPED_READY: "true" }).status, 0);
     for (const ref of ["refs/tags/master", "refs/heads/Master"]) {
       const rejected = run({ GITHUB_REF: ref, PING: "true" });
       assert.equal(rejected.status, 1, ref);
@@ -606,10 +465,9 @@ test(
     assert.equal(
       run({
         PR_REPAIR_AGENT_ID: "",
-        PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: "",
-        PR_REPAIR_VAULT_IDS: "",
+        PR_REPAIR_READ_ONLY_TEMPLATE_ID: "",
       }).mode,
-      "scoped=false",
+      "paused=true",
     );
     assert.equal(workflow.jobs.wake.permissions.contents, "write");
     assert.equal(workflow.jobs.rerun.permissions.contents, undefined);

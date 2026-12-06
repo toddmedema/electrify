@@ -1,10 +1,10 @@
-import type { TerrainWeather } from "../../../helpers/TerritoryDisasters";
+import type { TerrainType } from "../../../Types";
 import type { MapWeather } from "./MapWeather";
 
 export type Vec3 = readonly [number, number, number];
 export type RGB = readonly [number, number, number];
 
-/** Unindexed, flat-normal triangles in tile-width units; y is physical height. */
+/** Unindexed triangles in tile-width units; y is physical height. */
 export interface MapMesh {
   positions: Float32Array;
   normals: Float32Array;
@@ -21,7 +21,9 @@ export interface ModelPart {
     | "ocean-water"
     | "watershed-water"
     | "river-water"
+    | "hill"
     | "mountain"
+    | "forest-canopy"
     | "map-border"
     | "map-border-glow";
   /** Tile-width offsets at empty and full storage, respectively. */
@@ -53,8 +55,14 @@ export interface MapWireConnection {
   midY: number;
   lowY: number;
 }
+export interface HillSite {
+  q: number;
+  r: number;
+  terrainAt: ReadonlyMap<string, TerrainType>;
+}
 export interface TerrainModelOptions {
-  weather?: TerrainWeather;
+  hillSite?: HillSite;
+  weather?: "scorched";
   /** Zero for untouched land; otherwise reserve at least this width around the center. */
   footprint?: number;
   /** Stable tile artwork choice for terrain with art variants. */
@@ -136,10 +144,11 @@ export interface MapFrame {
   /** Fraction of the player grid's demand served by the current tick. */
   cityService: number;
   weather?: MapWeather;
-  /** At slower speeds, distribute a simulated lighting step across the next tick interval. */
+  /** Blend weather and lighting over a bounded window while the game clock runs. */
   lightingTransitionMs?: number;
   visible: boolean;
   motionAllowed: boolean;
+  prefersReducedMotion?: boolean;
   playbackRate: number;
 }
 export interface RendererDiagnostics {

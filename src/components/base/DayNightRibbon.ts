@@ -13,6 +13,16 @@ export interface DayNightSegment {
   day: boolean;
 }
 
+export function isDaylightAt(
+  minuteOfDay: number,
+  sun: SunriseSunsetType,
+): boolean {
+  if (sun.daylight !== "normal") return sun.daylight === "polar-day";
+  return sun.sunrise <= sun.sunset
+    ? minuteOfDay >= sun.sunrise && minuteOfDay < sun.sunset
+    : minuteOfDay >= sun.sunrise || minuteOfDay < sun.sunset;
+}
+
 /** Clip each calendar day's solar intervals to the plotted window, including windows
  * crossing midnight and locations whose daylight itself crosses midnight. */
 export function dayNightSegments(
@@ -46,12 +56,7 @@ export function dayNightSegments(
       const to = cuts[i];
       if (from >= to) continue;
       const minute = (from + to) / 2 - midnight;
-      const day =
-        sun.daylight === "polar-day" ||
-        (sun.daylight === "normal" &&
-          (sun.sunrise <= sun.sunset
-            ? minute >= sun.sunrise && minute < sun.sunset
-            : minute >= sun.sunrise || minute < sun.sunset));
+      const day = isDaylightAt(minute, sun);
       const previous = segments[segments.length - 1];
       if (previous?.day === day && previous.end === from) previous.end = to;
       else segments.push({ start: from, end: to, day });

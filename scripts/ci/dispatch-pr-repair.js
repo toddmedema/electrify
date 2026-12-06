@@ -1,7 +1,9 @@
+const { execFile } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
-const { execFileSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
+const { promisify } = require("node:util");
+const { scopedRun, scopedRunArgs, summarize } = require("./failures");
 const {
   dispatchState,
   githubRequest,
@@ -9,14 +11,73 @@ const {
   sessionIdPattern,
 } = require("./pr-repair-state");
 
+const {
+  delivery,
+  githubGitTransport,
+  githubPullRequest,
+  maxBundleBytes,
+  verifiedRefs,
+} = require("./pr-repair-delivery");
+
 const sessionsPath = "/agents/sessions";
 const version = "electrify-pr-repair-v1";
 const shaPattern = /^[a-f0-9]{40}$/;
-const triagePath = "/workspace/pr-repair-triage/failures.cjs";
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
-const maxBundleBytes = 1024 * 1024;
 const maxAttemptsPerHead = 2;
-const githubTools = ["pull_request_read", "add_issue_comment"];
+const githubTools = ["pull_request_read", "get_job_logs"];
+
+function ciEvidenceReader(repository, readPullRequest, runGh) {
+  return async (repair) => {
+    const { head, pr, failed } = repair;
+    const { headRef } = verifiedRefs(
+      await readPullRequest(pr),
+      repository,
+      repair,
+    );
+    const branch = headRef.slice("refs/heads/".length);
+    const { workflow_runs } = JSON.parse(
+      await runGh(scopedRunArgs(repository, branch, head)),
+    );
+    const run = scopedRun(workflow_runs, pr, head);
+    if (
+      !run ||
+      run.head_branch !== branch ||
+      run.status !== "completed" ||
+      run.conclusion !== "failure" ||
+      !Number.isSafeInteger(run.id) ||
+      run.id < 1 ||
+      !Number.isSafeInteger(run.run_attempt) ||
+      run.run_attempt < 1
+    )
+      return;
+
+    const log = await runGh([
+      "run",
+      "view",
+      String(run.id),
+      "--repo",
+      repository,
+      "--attempt",
+      String(run.run_attempt),
+      "--log-failed",
+    ]);
+    const lines = [];
+    for (const [job, { gates, tests, errors }] of summarize(log)) {
+      if (!failed.includes(job)) continue;
+      lines.push(job, ...gates, ...tests, ...errors);
+    }
+    // Forward only parsed diagnostics, stripping URLs that may carry signed credentials.
+    const summary = lines
+      .join("\n")
+      .replace(/https?:\/\/[^\s<>"'`]+/gi, "[URL omitted]")
+      .replace(
+        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
+        "[token omitted]",
+      )
+      .slice(0, 6_000);
+    if (summary) return { run: run.id, attempt: run.run_attempt, summary };
+  };
+}
 
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -48,33 +109,6 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
       chunks.push(chunk);
     }
     return Buffer.concat(chunks, size);
-  };
-}
-
-function pinnedTriage({ revision, ref, branch, root }) {
-  if (
-    !shaPattern.test(revision ?? "") ||
-    !branch ||
-    ref !== `refs/heads/${branch}`
-  )
-    throw new Error(
-      "PR repair triage must come from the pinned default branch",
-    );
-  const git = (args) =>
-    execFileSync("git", args, {
-      cwd: root,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  if (git(["rev-parse", "--verify", "HEAD"]).toString().trim() !== revision)
-    throw new Error("PR repair dispatcher is not at the pinned revision");
-  // failures.js only imports Node built-ins. Add any future repository imports
-  // here as fixed paths loaded from this same tree, never from the feature checkout.
-  return {
-    type: "inline",
-    path: triagePath,
-    data: git(["show", `${revision}:scripts/ci/failures.js`]).toString(
-      "base64",
-    ),
   };
 }
 
@@ -186,11 +220,7 @@ async function readBundle(request, session, checkpoint) {
   );
   if (content.length !== artifact.size_bytes)
     throw new Error("Repair bundle size changed");
-  return {
-    type: "inline",
-    path: "/workspace/pr-repair.bundle",
-    data: content.toString("base64"),
-  };
+  return content;
 }
 
 function restrictedTools(savedTools) {
@@ -234,12 +264,11 @@ async function dispatchRepair({
   request,
   state,
   safetyHelper,
-  triageHelper,
-  trustedRevision,
   repository,
   agentId,
   templateId,
-  vaultIds,
+  deliver,
+  readCiEvidence,
   instructions,
   records,
   ping = false,
@@ -307,17 +336,11 @@ async function dispatchRepair({
     }
 
     const previous = await knownSessions(request, scope, history, listed);
-    if (hasMore || previous.length >= maxAttemptsPerPr) {
-      log(`#${pr}: repair attempt limit reached.`);
-      return;
-    }
+    if (hasMore)
+      throw new Error("Too many sessions to verify the latest receipt");
     const headAttempts = previous.filter(
       (session) => session.metadata.head === head,
     );
-    if (headAttempts.length >= maxAttemptsPerHead) {
-      log(`#${pr}: repair attempt limit reached for this head.`);
-      return;
-    }
     if (
       previous.some(
         (session) =>
@@ -344,28 +367,55 @@ async function dispatchRepair({
       if (turn.status === "completed")
         checkpoint = await readCheckpoint(request, latest.id, turn.id);
     }
-    const resume =
+    const runnerCandidate =
       checkpoint?.status === "validated" &&
-      checkpoint.commit &&
-      latest.metadata.key === key &&
-      latest.metadata.base === base;
-    const bundle = resume
-      ? await readBundle(request, latest, checkpoint)
-      : null;
-    if (resume && !bundle) {
-      log(
-        `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect it before retrying.`,
-      );
+      Boolean(checkpoint.commit) &&
+      latest.metadata.delivery === "runner" &&
+      history.sessions[0] === latest.id &&
+      latest.metadata.head === head;
+    if (runnerCandidate && latest.metadata.base === base) {
+      if (!force && history.deliveryAttempt === latest.id) {
+        log(
+          `#${pr}: delivery was already attempted; inspect the previous run before retrying with force.`,
+        );
+        return;
+      }
+      const bundle = await readBundle(request, latest, checkpoint);
+      if (!bundle) {
+        log(
+          `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect the session.`,
+        );
+        return;
+      }
+      const attempted = await state.write(pr, history, {
+        ...history,
+        deliveryAttempt: latest.id,
+      });
+      const pushed = await deliver({
+        pr,
+        head,
+        base,
+        commit: checkpoint.commit,
+        bundle,
+      });
+      await state.write(pr, attempted, { ...attempted, lastDelivered: pushed });
+      log(`#${pr}: delivered and verified ${pushed}.`);
       return;
     }
-    const retrySkippedBase =
-      checkpoint?.status === "skipped" && latest.metadata.key === key;
     if (
-      !bundle &&
+      previous.length >= maxAttemptsPerPr ||
+      headAttempts.length >= maxAttemptsPerHead
+    ) {
+      log(`#${pr}: repair attempt limit reached.`);
+      return;
+    }
+    // A validated bundle for this head must be rebuilt when its base advances.
+    // Other sessions still deduplicate by the original repair snapshot.
+    if (
       !force &&
       previous.some(
         ({ metadata }) =>
-          metadata.key === key && (!retrySkippedBase || metadata.base === base),
+          metadata.key === key && (!runnerCandidate || metadata.base === base),
       )
     ) {
       log(`#${pr}: this repair snapshot was already dispatched.`);
@@ -390,6 +440,14 @@ async function dispatchRepair({
           summary: checkpoint?.summary ?? "",
         }
       : null;
+    let ciEvidence;
+    if (failed.length && readCiEvidence) {
+      try {
+        ciEvidence = await readCiEvidence(repair);
+      } catch {
+        log(`#${pr}: failed CI diagnostics were unavailable.`);
+      }
+    }
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
@@ -402,31 +460,24 @@ async function dispatchRepair({
         agent: {
           instructions,
           tools,
-          multi_agent:
-            complex && !bundle
-              ? { enabled: true, max_concurrent_subagents: 1 }
-              : { enabled: false },
+          multi_agent: complex
+            ? { enabled: true, max_concurrent_subagents: 1 }
+            : { enabled: false },
           text: { format: { type: "text" }, verbosity: "low" },
         },
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [
-            safetyHelper,
-            ...(failed.length && !bundle ? [triageHelper] : []),
-            ...(bundle ? [bundle] : []),
-          ],
+          files: [safetyHelper],
         },
-        metadata: { ...scope, head, base, key, dispatch },
-        vault_ids: vaultIds,
+        metadata: { ...scope, head, base, key, dispatch, delivery: "runner" },
         input: JSON.stringify({
           repository,
           ...repair,
-          trustedRevision,
+          ciEvidence,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
-          resumeCommit: bundle ? checkpoint.commit : null,
         }),
       },
     });
@@ -436,9 +487,7 @@ async function dispatchRepair({
       pending: null,
       sessions: [session.id, ...history.sessions],
     });
-    log(
-      `#${pr}: started ${session.id}${bundle ? " to deliver the validated commit" : ""}.`,
-    );
+    log(`#${pr}: started ${session.id}.`);
   }
 
   const errors = [];
@@ -459,25 +508,35 @@ async function main(filename, env) {
   const {
     GITHUB_REPOSITORY: repository,
     PR_REPAIR_AGENT_ID: agentId,
-    PR_REPAIR_ENVIRONMENT_TEMPLATE_ID: templateId,
-    PR_REPAIR_VAULT_IDS: vaultList,
+    PR_REPAIR_READ_ONLY_TEMPLATE_ID: templateId,
     OPENAI_API_KEY: apiKey,
   } = env;
-  const vaultIds = vaultList?.split(",").map((id) => id.trim()) ?? [];
+  const ping = env.PING === "true";
   if (
     !/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") ||
     !/^agent_[A-Za-z0-9]+$/.test(agentId ?? "") ||
-    !templateId ||
-    !vaultIds.length ||
-    vaultIds.some((id) => !/^[A-Za-z0-9_-]+$/.test(id))
+    (!ping && !templateId)
   )
     throw new Error(
-      "Missing or invalid repository, agent, template, or vault IDs",
+      "Missing or invalid repository, agent, or read-only template ID",
     );
-  const ping = env.PING === "true";
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
   if ((ping || records.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
+  const readPullRequest = githubPullRequest(repository, env.GH_TOKEN);
+  const runGh = async (args) => {
+    const { stdout } = await promisify(execFile)("gh", args, {
+      env: {
+        PATH: env.PATH,
+        GH_TOKEN: env.GH_TOKEN,
+        GH_PROMPT_DISABLED: "1",
+        GH_NO_UPDATE_NOTIFIER: "1",
+      },
+      timeout: 60_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    return stdout;
+  };
   await dispatchRepair({
     request: openaiRequest(apiKey),
     state: dispatchState(
@@ -491,19 +550,17 @@ async function main(filename, env) {
         "base64",
       ),
     },
-    triageHelper: records.length
-      ? pinnedTriage({
-          revision: env.GITHUB_SHA,
-          ref: env.GITHUB_REF,
-          branch: env.PR_REPAIR_DEFAULT_BRANCH,
-          root: path.resolve(__dirname, "../.."),
-        })
-      : undefined,
-    trustedRevision: env.GITHUB_SHA,
     repository,
     agentId,
     templateId,
-    vaultIds,
+    deliver: records.length
+      ? delivery(
+          repository,
+          readPullRequest,
+          githubGitTransport(repository, env.GH_TOKEN),
+        )
+      : undefined,
+    readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
     instructions: readFileSync(
       path.join(__dirname, "pr-repair-instructions.md"),
       "utf8",
@@ -522,9 +579,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = {
-  dispatchRepair,
-  openaiRequest,
-  pinnedTriage,
-  readCheckpoint,
-};
+module.exports = { ciEvidenceReader, dispatchRepair, openaiRequest };

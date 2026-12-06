@@ -1,14 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  ciEvidenceReader,
   dispatchRepair,
   openaiRequest,
-  pinnedTriage,
 } = require("./dispatch-pr-repair");
-const { execFileSync, spawnSync } = require("node:child_process");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { dispatchState } = require("./pr-repair-state");
 
 const safetyHelper = {
@@ -16,13 +12,6 @@ const safetyHelper = {
   path: "/workspace/pr-repair-safety.cjs",
   data: "dGVzdA==",
 };
-
-const triageHelper = {
-  type: "inline",
-  path: "/workspace/pr-repair-triage/failures.cjs",
-  data: "dGVzdA==",
-};
-const trustedRevision = "7".repeat(40);
 
 function mockGitState() {
   const commits = new Map();
@@ -76,7 +65,11 @@ const savedTools = [
   {
     type: "mcp",
     server_label: "github",
-    allowed_tools: ["pull_request_read", "merge_pull_request"],
+    allowed_tools: [
+      "pull_request_read",
+      "merge_pull_request",
+      "add_issue_comment",
+    ],
   },
 ];
 
@@ -89,6 +82,7 @@ function fixture({
 } = {}) {
   const posts = [];
   const logs = [];
+  const deliveries = [];
   const state = mockGitState();
   const created = new Map();
   const request = async (route, options) => {
@@ -168,18 +162,19 @@ function fixture({
       request,
       state,
       safetyHelper,
-      triageHelper,
-      trustedRevision,
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
-      vaultIds: ["vault_test"],
+      deliver: async (candidate) => {
+        deliveries.push(candidate);
+        return candidate.commit;
+      },
       instructions: "Repair one pull request.",
       records: [record],
       log: (line) => logs.push(line),
       ...options,
     });
-  return { dispatch, posts, logs, sessions, state, created };
+  return { dispatch, posts, logs, deliveries, sessions, state, created };
 }
 
 test("separate sessions for separate PRs with a single agent for routine repairs", async () => {
@@ -202,15 +197,108 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
-    files: [safetyHelper, triageHelper],
+    files: [safetyHelper],
   });
-  assert.deepEqual(routine.vault_ids, ["vault_test"]);
+  assert.equal(routine.vault_ids, undefined);
   assert.deepEqual(JSON.parse(routine.input).failed, [
     "CPU tests and static checks",
   ]);
   assert.equal(JSON.parse(routine.input).pr, 27);
   assert.equal(JSON.parse(complex.input).pr, 28);
   assert.notEqual(posts[0].key, posts[1].key);
+});
+
+test("dispatch passes exact-head CI evidence only to sessions with failures", async () => {
+  const { dispatch, posts } = fixture();
+  const seen = [];
+  const ciEvidence = { run: 103, attempt: 2, summary: "Failed assertion" };
+  await dispatch({
+    records: [record, { ...record, pr: 28, failed: [], conflict: true }],
+    readCiEvidence: async (repair) => {
+      seen.push(repair);
+      return ciEvidence;
+    },
+  });
+  assert.deepEqual(
+    seen.map(({ pr, head }) => ({ pr, head })),
+    [{ pr: record.pr, head: record.head }],
+  );
+  assert.deepEqual(JSON.parse(posts[0].body.input).ciEvidence, ciEvidence);
+  assert.equal(posts[0].body.vault_ids, undefined);
+  assert.equal(JSON.parse(posts[1].body.input).ciEvidence, undefined);
+});
+
+test("CI evidence is tied to the failed head and attempt and omits raw logs", async () => {
+  const repository = "toddmedema/electrify";
+  const branch = "codex/change";
+  const repo = { full_name: repository, default_branch: "master" };
+  const run = {
+    id: 103,
+    run_attempt: 2,
+    head_sha: record.head,
+    head_branch: branch,
+    event: "pull_request",
+    pull_requests: [{ number: record.pr, head: { sha: record.head } }],
+    status: "completed",
+    conclusion: "failure",
+  };
+  const calls = [];
+  const evidence = ciEvidenceReader(
+    repository,
+    async () => ({
+      number: record.pr,
+      state: "open",
+      draft: false,
+      head: { ref: branch, repo, sha: record.head },
+      base: { ref: "master", repo, sha: record.base },
+    }),
+    async (args) => {
+      calls.push(args);
+      if (args[0] === "api")
+        return JSON.stringify({
+          workflow_runs: [
+            {
+              ...run,
+              id: 104,
+              pull_requests: [{ number: 99, head: { sha: record.head } }],
+            },
+            run,
+          ],
+        });
+      return [
+        "CPU tests and static checks\tTest\tordinary log output",
+        "CPU tests and static checks\tTest\tFAIL src/Example.test.tsx",
+        "CPU tests and static checks\tTest\tError: https://example.test/?signature=private",
+        "Unrelated job\tTest\tFAIL src/Unrelated.test.tsx",
+      ].join("\n");
+    },
+  );
+  assert.deepEqual(await evidence(record), {
+    run: 103,
+    attempt: 2,
+    summary:
+      "CPU tests and static checks\nsrc/Example.test.tsx\nError: [URL omitted]",
+  });
+  assert.ok(
+    calls[0].includes(
+      `repos/${repository}/actions/workflows/workflow.yml/runs`,
+    ),
+  );
+  assert.ok(calls[0].includes(`head_sha=${record.head}`));
+  assert.ok(calls[0].includes(`branch=${branch}`));
+  assert.deepEqual(calls[1], [
+    "run",
+    "view",
+    "103",
+    "--repo",
+    repository,
+    "--attempt",
+    "2",
+    "--log-failed",
+  ]);
+  run.head_sha = "d".repeat(40);
+  assert.equal(await evidence(record), undefined);
+  assert.equal(calls.length, 3, "a stale head must not download its job logs");
 });
 
 test("dispatch skips unchanged snapshots and reads the compact checkpoint when the head changes", async () => {
@@ -248,24 +336,6 @@ test("dispatch skips unchanged snapshots and reads the compact checkpoint when t
     base: record.base,
     ...checkpoint,
   });
-});
-
-test("reconsiders a skipped snapshot when the target base has changed", async () => {
-  const { dispatch, posts, sessions } = fixture({
-    checkpoint: { status: "skipped", commit: null, summary: "Base moved" },
-  });
-  await dispatch();
-  sessions.push({
-    id: "sess_test1",
-    status: "idle",
-    metadata: posts[0].body.metadata,
-  });
-  await dispatch();
-  assert.equal(posts.length, 1);
-  const base = "c".repeat(40);
-  await dispatch({ records: [{ ...record, base }] });
-  assert.equal(posts.length, 2);
-  assert.equal(JSON.parse(posts[1].body.input).base, base);
 });
 
 test("keeps a PR locked during provisioning, even when the head changes", async () => {
@@ -387,11 +457,11 @@ test("only one racing wake can reserve a PR, both initially and after completion
   assert.equal(posts.length, 2);
 });
 
-test("retry delivers a verified candidate from an artifact without adding it to model input", async () => {
+test("an already validated bundle goes to the trusted writer without a second sandbox", async () => {
   const commit = "c".repeat(40);
   const bundle = Buffer.from("bundle bytes");
-  const { dispatch, posts, sessions } = fixture({
-    checkpoint: { status: "validated", commit, summary: "Push denied." },
+  const { dispatch, posts, sessions, deliveries, state } = fixture({
+    checkpoint: { status: "validated", commit, summary: "Checks passed." },
     bundle,
   });
   await dispatch();
@@ -400,27 +470,47 @@ test("retry delivers a verified candidate from an artifact without adding it to 
     status: "idle",
     metadata: posts[0].body.metadata,
   });
-  await dispatch();
-  const retry = posts[1].body;
-  assert.equal(JSON.parse(retry.input).resumeCommit, commit);
-  assert.equal(JSON.parse(retry.input).headAttempt, 2);
-  assert.deepEqual(retry.environment.files, [
-    safetyHelper,
-    {
-      type: "inline",
-      path: "/workspace/pr-repair.bundle",
-      data: bundle.toString("base64"),
-    },
+  assert.equal((await state.read(record.pr)).lastDelivered, undefined);
+  await dispatch({ records: [{ ...record, failed: ["Lint"] }] });
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
+  assert.deepEqual(deliveries, [
+    { pr: record.pr, head: record.head, base: record.base, commit, bundle },
   ]);
-  assert.ok(!retry.input.includes(bundle.toString("base64")));
-  assert.notEqual(posts[0].key, posts[1].key);
-  sessions.unshift({
-    id: "sess_test2",
-    status: "failed",
-    metadata: retry.metadata,
-  });
+  await dispatch();
+  assert.equal(
+    deliveries.length,
+    1,
+    "a wake does not repeat a claimed delivery",
+  );
+  assert.equal(posts.length, 1);
   await dispatch({ force: true });
-  assert.equal(posts.length, 2, "manual runs respect the per-head limit");
+  assert.equal(deliveries.length, 2);
+  assert.equal(posts.length, 1);
+});
+
+test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {
+  const { dispatch, posts, sessions, deliveries } = fixture({
+    checkpoint: { status: "validated", commit: "c".repeat(40) },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const base = "d".repeat(40);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.deepEqual(deliveries, []);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.base, base);
+  assert.equal(JSON.parse(posts[1].body.input).headAttempt, 2);
+  await dispatch({ records: [{ ...record, base }] });
+  assert.equal(
+    posts.length,
+    2,
+    "a repeat wake must not create another session",
+  );
 });
 
 test("missing validated bundle does not cause the model to redo the repair", async () => {
@@ -437,138 +527,6 @@ test("missing validated bundle does not cause the model to redo the repair", asy
   assert.equal(posts.length, 1);
   assert.match(logs.at(-1), /no usable bundle/);
 });
-
-test("owner threads stay scoped IDs and distinguish a new repair snapshot", async () => {
-  const { dispatch, posts, created } = fixture();
-  await dispatch();
-  assert.equal(
-    JSON.parse(posts[0].body.input).trustedRevision,
-    trustedRevision,
-  );
-  created.get("sess_test1").status = "idle";
-  await dispatch({
-    records: [
-      { ...record, ownerThreadIds: ["PRRT_Owner"], threadIds: ["PRRT_Bot"] },
-    ],
-  });
-  const message = JSON.parse(posts[1].body.input);
-  assert.deepEqual(message.ownerThreadIds, ["PRRT_Owner"]);
-  assert.deepEqual(message.threadIds, ["PRRT_Bot"]);
-  assert.notEqual(posts[0].body.metadata.key, posts[1].body.metadata.key);
-  await assert.rejects(
-    dispatch({
-      records: [
-        {
-          ...record,
-          ownerThreadIds: Array.from({ length: 31 }, (_, i) => `PRRT_${i}`),
-        },
-      ],
-    }),
-    /Invalid repair record/,
-  );
-  assert.equal(posts.length, 2);
-});
-
-test(
-  "pinned triage runs the Git blob, not the feature file or npm script",
-  {
-    skip: process.platform === "win32",
-  },
-  (t) => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trusted-triage-"));
-    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-    const git = (...args) =>
-      execFileSync("git", args, {
-        cwd: tmp,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-    const program = path.join(tmp, "scripts/ci/failures.js");
-    fs.mkdirSync(path.dirname(program), { recursive: true });
-    fs.copyFileSync(path.join(__dirname, "failures.js"), program);
-    git("init", "-b", "master");
-    git("add", "scripts/ci/failures.js");
-    git(
-      "-c",
-      "user.name=fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-m",
-      "trusted",
-    );
-    const revision = git("rev-parse", "HEAD");
-    const source = {
-      root: tmp,
-      revision,
-      ref: "refs/heads/master",
-      branch: "master",
-    };
-    fs.writeFileSync(
-      program,
-      'throw new Error("feature branch override executed");',
-    );
-    fs.writeFileSync(
-      path.join(tmp, "package.json"),
-      JSON.stringify({ scripts: { "ci:failures": "exit 77" } }),
-    );
-    const file = pinnedTriage(source);
-    assert.equal(file.path, triageHelper.path);
-    assert.throws(
-      () => pinnedTriage({ ...source, ref: "refs/heads/Master" }),
-      /pinned default branch/,
-    );
-    assert.throws(
-      () => pinnedTriage({ ...source, revision: "1".repeat(40) }),
-      /not at the pinned revision/,
-    );
-    const entry = path.join(tmp, "outside-feature", "failures.cjs");
-    fs.mkdirSync(path.dirname(entry));
-    fs.writeFileSync(entry, Buffer.from(file.data, "base64"));
-    const head = "a".repeat(40);
-    const other = "b".repeat(40);
-    const gh = path.join(tmp, "gh");
-    fs.writeFileSync(
-      gh,
-      [
-        "#!/bin/sh",
-        'case "$1 $2" in',
-        `"pr view") echo '{"state":"OPEN","isDraft":false,"isCrossRepository":false,"headRefName":"fix/pr","headRefOid":"${head}"}' ;;`,
-        `"api --method") case "$*" in *"head_sha=${head} -f branch=fix/pr"*) echo '{"workflow_runs":[{"id":55,"event":"pull_request","head_sha":"${head}","pull_requests":[{"number":17,"head":{"sha":"${head}"}}]}]}' ;; *) exit 43 ;; esac ;;`,
-        '"run view") echo "$MOCK_RUN_JSON" ;;',
-        "*) exit 44 ;;",
-        "esac",
-      ].join("\n"),
-      { mode: 0o700 },
-    );
-    const run = (sha) =>
-      spawnSync(process.execPath, [entry, "--snapshot", "17", head], {
-        cwd: tmp,
-        env: {
-          PATH: `${tmp}:${process.env.PATH}`,
-          GH_REPO: "toddmedema/electrify",
-          MOCK_RUN_JSON: JSON.stringify({
-            headSha: sha,
-            headBranch: "fix/pr",
-            attempt: 1,
-            status: "completed",
-            conclusion: "success",
-            url: "https://example.invalid/run/55",
-          }),
-        },
-        encoding: "utf8",
-      });
-    const ok = run(head);
-    assert.equal(ok.status, 0, ok.stderr);
-    assert.match(ok.stdout, /Test Code run 55/);
-    const wrong = run(other);
-    assert.equal(wrong.status, 3);
-    assert.equal(wrong.stdout, "");
-    assert.match(wrong.stderr, /does not match the supplied PR head/);
-  },
-);
 
 test("connection tests use a tool-free disposable session with no repair metadata", async () => {
   const { dispatch, posts, sessions } = fixture();
@@ -596,4 +554,49 @@ test("failed API responses omit response text and oversized artifacts are reject
     () => oversized("/bundle", { binary: true }),
     /exceeds 1 MiB/,
   );
+});
+
+test("a failed writer leaves no verified receipt; a later reservation preserves an existing receipt", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await assert.rejects(
+    dispatch({
+      deliver: async () => {
+        throw new Error("writer failed");
+      },
+    }),
+    /writer failed/,
+  );
+  const attempted = await state.read(record.pr);
+  assert.equal(attempted.lastDelivered, undefined);
+  await dispatch({ force: true });
+  const verified = await state.read(record.pr);
+  assert.equal(verified.lastDelivered, commit);
+  await state.write(record.pr, verified, {
+    sessions: verified.sessions,
+    pending: null,
+  });
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
+});
+
+test("only valid, deduplicated owner thread IDs enter the limited read-only repair session", async () => {
+  const { dispatch, posts } = fixture();
+  await dispatch({
+    records: [{ ...record, ownerThreadIds: ["PRRT_1", "PRRT_1"] }],
+  });
+  assert.deepEqual(JSON.parse(posts[0].body.input).ownerThreadIds, ["PRRT_1"]);
+  await assert.rejects(
+    dispatch({ records: [{ ...record, ownerThreadIds: ["not a valid id"] }] }),
+    /Invalid repair record/,
+  );
+  assert.equal(posts.length, 1);
 });

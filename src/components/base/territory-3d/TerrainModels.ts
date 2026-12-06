@@ -1,5 +1,6 @@
-import { tintTerrainMesh } from "./TerrainWeatherMaterials";
+import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import type { TerrainType } from "../../../Types";
+import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
 import { buildHillRelief } from "./HillModels";
@@ -8,6 +9,7 @@ import { buildMountainRelief, mountainProfile } from "./MountainModels";
 import { PALETTE } from "./Palette";
 import { GROUND_HEX_CORNERS as HEX, GROUND_RADIUS } from "./Projection";
 import type {
+  HillSite,
   MapMesh,
   MapModel,
   ModelPart,
@@ -40,8 +42,8 @@ const cache: Record<
 /** Hydro shore lakes must not reuse a normal lake slot. */
 const damShoreLakes: (MapModel | undefined)[] = [];
 
-let mountainFloor: MapMesh | undefined;
-let hillFloor: MapMesh | undefined;
+let reliefFloor: MapMesh | undefined;
+const hillModels = new WeakMap<HillSite["terrainAt"], Map<string, MapModel>>();
 /** Shore radius at each corner, per closed-lake art variant. */
 const LAKE_CORNERS = [
   [0.73, 0.76, 0.69, 0.75, 0.7, 0.74],
@@ -222,6 +224,7 @@ function raisedFace(
 /** Grade only the square itself. Keep the original heights on the extensions
  * of its cut lines so they don't cut four visible gullies through the slopes. */
 function hillFace(builder: MeshBuilder, face: readonly Vec3[], clear: number) {
+  if (!face.some((point) => point[1] > 1e-9)) return;
   if (!clear) {
     surface(builder, face, PALETTE.grass);
     return;
@@ -1111,6 +1114,7 @@ function build(
   lakeEdges = 0,
   damShore = false,
   foothillEdges = 0,
+  hillSite?: HillSite,
 ): MapModel {
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
@@ -1119,12 +1123,9 @@ function build(
   const relief = new MeshBuilder();
   const water = new MeshBuilder();
   let supportY: number | undefined;
+  let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
-    terrain === "mountain"
-      ? mountainFloor
-      : terrain === "hills"
-        ? hillFloor
-        : undefined;
+    terrain === "mountain" || terrain === "hills" ? reliefFloor : undefined;
   if (!sharedFloor)
     substrate(
       floor,
@@ -1143,37 +1144,63 @@ function build(
       // The ocean shader derives depth, texture and foam from nearby land.
       ground(water, PALETTE.oceanDeep);
       break;
-    case "mountain":
-      if (!sharedFloor) ground(floor, PALETTE.rock);
-      supportY = buildMountainRelief(
+    case "mountain": {
+      if (!sharedFloor) ground(floor, PALETTE.grass);
+      const mountain = buildMountainRelief(
         relief,
         bucket,
         mask,
         variant,
         foothillEdges,
       );
+      supportY = mountain.supportY;
+      slopeNormal = mountain.normal;
       break;
-    case "hills":
+    }
+    case "hills": {
       if (!sharedFloor) ground(floor, PALETTE.grass);
       supportY = 0;
       // The wider square cut intersects diagonal edges. A hexagonal pad
-      // clears the structure radius and retains the neighboring saddle.
-      const hexPad =
-        clear > 0.325 && (mask || foothillEdges) ? Math.min(clear, 0.49) : 0;
-      buildHillRelief(
+      // clears the structure radius and retains the neighboring slope.
+      const joined =
+        hillSite &&
+        HEX_NEIGHBORS.some(([dq, dr]) => {
+          const neighbor = hillSite.terrainAt.get(
+            `${hillSite.q + dq},${hillSite.r + dr}`,
+          );
+          return neighbor === "hills" || neighbor === "mountain";
+        });
+      const hexPad = clear > 0.325 && joined ? Math.min(clear, 0.49) : 0;
+      const normal = buildHillRelief(
         (face) => hillFace(relief, face, hexPad ? 0 : clear),
-        mask,
-        foothillEdges,
+        hillSite,
         variant,
         hexPad,
+        hexPad ? 0 : clear,
       );
+      if (!hexPad) slopeNormal = normal;
       break;
+    }
     case "plains":
       ground(floor, PALETTE.grass);
       buildFarms(floor, relief, variant, clear);
       break;
   }
   const raised = relief.build();
+  if (slopeNormal) {
+    const normals = new Map<string, Vec3>();
+    for (let i = 0; i < raised.positions.length; i += 3) {
+      const x = raised.positions[i];
+      const z = raised.positions[i + 2];
+      const key = `${x},${z}`;
+      let normal = normals.get(key);
+      if (!normal) {
+        normal = slopeNormal(x, z);
+        normals.set(key, normal);
+      }
+      raised.normals.set(normal, i);
+    }
+  }
   const surfaceWater = water.build();
   const waterPart: ModelPart = {
     mesh: surfaceWater,
@@ -1190,10 +1217,9 @@ function build(
   for (let i = 1; i < raised.positions.length; i += 3)
     height = Math.max(height, raised.positions[i]);
   const floorMesh = sharedFloor ?? floor.build();
-  if (terrain === "mountain") mountainFloor = floorMesh;
-  if (terrain === "hills") hillFloor = floorMesh;
+  if (terrain === "mountain" || terrain === "hills") reliefFloor = floorMesh;
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${damShore ? ":dam-shore" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}`,
     parts: [
       { mesh: floorMesh, castsShadow: false, receivesShadow: true },
       ...(raised.positions.length
@@ -1202,8 +1228,12 @@ function build(
               mesh: raised,
               ...(terrain === "mountain"
                 ? { material: "mountain" as const }
-                : {}),
-              castsShadow: true,
+                : terrain === "hills"
+                  ? { material: "hill" as const }
+                  : {}),
+              // Dropping a shallow slope onto the flat receiver gives the
+              // hillside a dark outline along the same edge it grades into.
+              castsShadow: terrain !== "hills",
               receivesShadow: false,
             },
           ]
@@ -1227,7 +1257,7 @@ function scorchedRelief(model: MapModel): MapModel {
     key: `${model.key}:scorched`,
     parts: model.parts.map((part) => ({
       ...part,
-      mesh: tintTerrainMesh(part.mesh, "ash"),
+      mesh: scorchTerrainMesh(part.mesh),
     })),
   };
   scarredModels.set(model, scarred);
@@ -1247,25 +1277,43 @@ export function getTerrainModel(
       return floor.build();
     });
   const requested = options?.footprint ?? 0;
-  const scorched =
-    options?.weather === "burning" || options?.weather === "scorched";
+  const scorched = options?.weather === "scorched";
   const variant = (options?.variant ?? 0) & 3;
   const bucket =
     requested > 0.8 ? 3 : requested > 0.65 ? 2 : requested > 0.55 ? 1 : 0;
-  if (terrain === "mountain" || terrain === "hills") {
+  if (terrain === "hills") {
+    const profile = requested > 0 ? bucket : -1;
+    const site = options?.hillSite;
+    let model: MapModel;
+    if (site) {
+      let models = hillModels.get(site.terrainAt);
+      if (!models) {
+        models = new Map();
+        hillModels.set(site.terrainAt, models);
+      }
+      const key = `${site.q},${site.r}:${profile}`;
+      model =
+        models.get(key) ?? build("hills", profile, 0, 0, 0, false, 0, site);
+      models.set(key, model);
+    } else {
+      model = cache.hills[variant * 5 + profile + 1] ??= build(
+        "hills",
+        profile,
+        0,
+        variant,
+      );
+    }
+    return scorched ? scorchedRelief(model) : model;
+  }
+  if (terrain === "mountain") {
     const edges = (options?.adjacentEdges ?? 0) & 63;
     const foothills = (options?.foothillEdges ?? 0) & 63 & ~edges;
-    const profile =
-      terrain === "mountain"
-        ? mountainProfile(requested)
-        : requested > 0
-          ? bucket + 1
-          : 0;
-    const art = terrain === "mountain" && profile ? 0 : variant;
-    const index = ((art * 5 + profile) * 64 + foothills) * 64 + edges;
-    const model = (cache[terrain][index] ??= build(
+    const profile = mountainProfile(requested);
+    const art = profile ? 0 : variant;
+    const index = ((art * 4 + profile) * 64 + foothills) * 64 + edges;
+    const model = (cache.mountain[index] ??= build(
       terrain,
-      terrain === "hills" ? profile - 1 : profile,
+      profile,
       edges,
       art,
       0,

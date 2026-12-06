@@ -69,7 +69,7 @@ export default function ResultLeaderboard({
 
   const current: Standing = {
     uid: uid || "",
-    displayName: displayName || "You",
+    displayName,
     score: currentScore,
     rank,
     current: true,

@@ -1,16 +1,10 @@
 const { execFileSync } = require("node:child_process");
 const { appendFileSync } = require("node:fs");
-const { openaiRequest, readCheckpoint } = require("./dispatch-pr-repair");
-const {
-  dispatchState,
-  githubRequest,
-  sessionIdPattern,
-} = require("./pr-repair-state");
+const { dispatchState, githubRequest } = require("./pr-repair-state");
 
 const limit = 20;
 const recentMs = 14 * 24 * 60 * 60 * 1000;
 const shaPattern = /^[a-f0-9]{40}$/;
-const scopeVersion = "electrify-pr-repair-v1";
 
 const deliveryQuery = `query($owner: String!, $name: String!, $pr: Int!, $sha: String!) {
   repository(owner: $owner, name: $name) {
@@ -142,45 +136,9 @@ function mergeStatus(pr, commit, belongs) {
   return "unknown";
 }
 
-async function latestDelivery(request, repository, pr, sessions) {
-  for (const id of sessions) {
-    if (!sessionIdPattern.test(id)) throw new Error("Invalid repair receipt");
-    const route = `/agents/sessions/${id}`;
-    const entry = await request(route);
-    if (
-      entry.id !== id ||
-      entry.metadata?.workflow !== scopeVersion ||
-      entry.metadata?.repository !== repository ||
-      entry.metadata?.pr !== String(pr) ||
-      !shaPattern.test(entry.metadata?.head)
-    )
-      throw new Error("Out-of-scope repair receipt");
-    if (entry.status !== "idle") continue;
-    const {
-      data: [turn],
-    } = await request(`${route}/turns?order=asc&limit=1`);
-    if (
-      turn?.status !== "completed" ||
-      turn.subagent_id ||
-      typeof turn.id !== "string" ||
-      !/^[A-Za-z0-9_-]{1,150}$/.test(turn.id)
-    )
-      continue;
-    const checkpoint = await readCheckpoint(request, id, turn.id);
-    if (
-      checkpoint?.status === "repaired" &&
-      checkpoint.commit &&
-      checkpoint.commit !== entry.metadata.head
-    )
-      return checkpoint.commit;
-  }
-  return null;
-}
-
 async function followThrough({
   github,
   state,
-  openai,
   repository,
   now = Date.now(),
   signal,
@@ -219,9 +177,8 @@ async function followThrough({
       continue;
     let delivered;
     try {
-      const { sessions } = await state.read(number);
-      delivered = await latestDelivery(openai, repository, number, sessions);
-      if (!delivered) continue;
+      ({ lastDelivered: delivered } = await state.read(number));
+      if (!shaPattern.test(delivered)) continue;
       const result = github([
         "api",
         "graphql",
@@ -258,7 +215,7 @@ async function followThrough({
       );
     } catch {
       lines.push(
-        `- #${number}${delivered ? ` delivered \`${delivered}\`` : ""}: could not verify repair follow-through.`,
+        `- #${number}${delivered ? ` unconfirmed repair checkpoint \`${delivered}\`` : ""}: could not verify repair follow-through.`,
       );
     }
   }
@@ -276,11 +233,7 @@ async function followThrough({
 
 async function main(env = process.env) {
   const repository = env.GITHUB_REPOSITORY;
-  if (
-    !/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") ||
-    !env.GH_TOKEN ||
-    !env.OPENAI_API_KEY
-  )
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? "") || !env.GH_TOKEN)
     throw new Error("Missing repository or read credentials");
   // Leave time to write a partial summary before the Actions job can time out.
   const budgetMs = 240_000;
@@ -295,7 +248,6 @@ async function main(env = process.env) {
     signal,
     repository,
     state: dispatchState(githubRequest(env.GH_TOKEN, repository, boundedFetch)),
-    openai: openaiRequest(env.OPENAI_API_KEY, boundedFetch),
     github: (args) =>
       JSON.parse(
         execFileSync("gh", args, {

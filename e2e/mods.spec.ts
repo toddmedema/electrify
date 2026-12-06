@@ -391,6 +391,22 @@ for (const [theme, winning] of [
     await appbar
       .getByRole("button", { name: "fast speed", exact: true })
       .click();
+    if (winning) {
+      const completion = page.getByRole("region", {
+        name: "Construction complete",
+        exact: true,
+      });
+      await advanceExampleTo(page, completion);
+      await expect(
+        completion.getByRole("button", {
+          name: "Show Natural Gas Peaker on map",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await completion
+        .getByRole("button", { name: "Resume", exact: true })
+        .click();
+    }
     const choice = page.getByRole("dialog", {
       name: /Negotiate the data-center connection/,
     });

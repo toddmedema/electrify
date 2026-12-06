@@ -148,3 +148,65 @@ test("passes through only still-unresolved in-scope thread IDs and drops a feedb
     ],
   );
 });
+
+test("checks every page of the recent comment window and defers an incomplete window", () => {
+  const { readSnapshot } = require("./pr-repair-feedback");
+  const other = {
+    user: { type: "User", login: "somebody" },
+    updated_at: when(-5),
+    body: "comment",
+  };
+  const seen = [];
+  const snapshot = readSnapshot(
+    "owner/repo",
+    1,
+    [],
+    (args) => {
+      if (args[0] === "graphql")
+        return { data: { repository: { pullRequest: pull() }, nodes: [] } };
+      assert.ok(args.includes("repos/owner/repo/issues/1/comments"));
+      assert.ok(args.includes(`since=${when(-3600)}`));
+      seen.push(args.at(-1));
+      return args.includes("page=1")
+        ? Array(25).fill(other)
+        : [
+            {
+              user: { type: "Bot", login: bot.login },
+              updated_at: when(-10),
+              body: notice().body,
+            },
+          ];
+    },
+    () => now,
+  );
+  assert.deepEqual(seen, ["page=1", "page=2"]);
+  assert.equal(cooldown(snapshot, head, now), now + 393000);
+  assert.equal(
+    readSnapshot(
+      "owner/repo",
+      1,
+      [],
+      () => Array(25).fill(other),
+      () => now,
+    ),
+    null,
+  );
+});
+
+test("uses the time after each PR fetch, including a notice posted during the read", () => {
+  let current = now;
+  const ready = readyRepairs(
+    [{ pr: 1, head, base, failed: ["check"] }],
+    () => {
+      current += 2000;
+      return pull([
+        {
+          ...notice(bot, when(1)),
+          body: "<!-- coderabbit-ai-generated:v1 -->\nReview rate limited. More included reviews will be available in 13 minutes.",
+        },
+      ]);
+    },
+    { now: () => current, log() {} },
+  );
+  assert.deepEqual(ready, []);
+});

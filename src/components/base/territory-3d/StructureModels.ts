@@ -17,6 +17,7 @@ import {
   windows,
   type FacilityStructureKind,
 } from "./StructureMesh";
+import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -29,6 +30,7 @@ import type {
 } from "./Types";
 
 const models = new Map<string, MapModel>();
+const fittedModels = new WeakMap<MapModel, Map<string, MapModel>>();
 const TAU = Math.PI * 2;
 const steamMesh = new MeshBuilder()
   .cylinder([0, -0.016, 0], 0.024, 0.034, 0.035, P.smoke, 6)
@@ -572,6 +574,293 @@ function solar(
   );
 }
 
+function slopeFeeders(
+  mesh: MeshBuilder,
+  terrain: MapModel,
+  locations: readonly (readonly [number, number])[],
+  lowPostHeight: number,
+): readonly Vec3[] {
+  const mountain = terrain.parts.some(
+    ({ material }) => material === "mountain",
+  );
+  return locations.map(([x, z]): Vec3 => {
+    const ground = surfaceHeight(terrain, x, z);
+    if (!mountain) {
+      const terminal: Vec3 = [x, ground + lowPostHeight, z];
+      feederPosts(mesh, [terminal], ground - 0.006);
+      return terminal;
+    }
+    // Give mountain spans a legible take-off point above the rock around the pole.
+    const shoulder = surfaceClearance(terrain, x, z, 0.025, 0.025);
+    const cap = shoulder + 0.12;
+    const foot = ground - 0.025;
+    mesh
+      .cylinder([x, foot, z], 0.022, 0.016, shoulder + 0.008 - foot, P.rock, 6)
+      .cylinder(
+        [x, shoulder + 0.008, z],
+        0.013,
+        0.009,
+        cap - shoulder - 0.018,
+        P.steelShade,
+        6,
+      )
+      .box([x, cap - 0.016, z], [0.039, 0.008, 0.016], P.steel)
+      .cylinder([x, cap - 0.01, z], 0.012, 0.01, 0.01, P.cream, 6);
+    return [x, cap, z];
+  });
+}
+
+const trackerCrossSlope = -0.32;
+
+function trackerPoint([x, y, z]: Vec3, across: number, up = 0): Vec3 {
+  return [x, y + across * trackerCrossSlope + up, z + across];
+}
+
+function trackerCenterlines(
+  terrain: MapModel,
+  rows: readonly number[],
+  width: number,
+  halfDepth: number,
+): Vec3[][] {
+  const moduleCount = 2 * Math.round(width / 0.116);
+  const step = width / moduleCount;
+  const clearance = 0.035;
+  const ground = rows.map((z) =>
+    Array.from({ length: moduleCount + 1 }, (_, index) =>
+      surfaceClearance(
+        terrain,
+        index * step - width / 2,
+        z,
+        step / 8,
+        halfDepth,
+        0,
+        trackerCrossSlope,
+      ),
+    ),
+  );
+  // Step the rows evenly up the site's cross grade. A steep forward rise would
+  // stack their silhouettes in the map view.
+  const mean = (samples: number[]) =>
+    samples.reduce((sum, sample) => sum + sample, 0) / samples.length;
+  const end = rows.length - 1;
+  const crossGrade =
+    (mean(ground[end]) - mean(ground[0])) / (rows[end] - rows[0]);
+  const crossStep = Math.max(-0.65, Math.min(0.18, crossGrade));
+  const offsets = rows.map((z) => z * crossStep);
+  const heights = ground[0].map((_, station) =>
+    Math.max(...ground.map((heights, row) => heights[station] - offsets[row])),
+  );
+
+  // Smooth the highest ground beneath the array into one curve shared by all rows.
+  const weights = [1, 6, 15, 20, 15, 6, 1];
+  const curve = heights.map(
+    (_, index) =>
+      weights.reduce(
+        (sum, weight, offset) =>
+          sum +
+          weight *
+            heights[Math.max(0, Math.min(moduleCount, index + offset - 3))],
+        0,
+      ) / 64,
+  );
+
+  // Clear any remaining crest while keeping the height changes identical across the rows.
+  let lift = 0;
+  for (const [row, z] of rows.entries()) {
+    for (let index = 0; index < moduleCount; index++) {
+      const start = curve[index];
+      const end = curve[index + 1];
+      const required = surfaceClearance(
+        terrain,
+        (index + 0.5) * step - width / 2,
+        z,
+        step / 2,
+        halfDepth,
+        (end - start) / step,
+        trackerCrossSlope,
+      );
+      lift = Math.max(lift, required - offsets[row] - (start + end) / 2);
+    }
+  }
+  return rows.map((z, row) =>
+    curve.map((height, index) => [
+      index * step - width / 2,
+      height + offsets[row] + lift + clearance,
+      z,
+    ]),
+  );
+}
+
+function addTrackerRow(
+  body: MeshBuilder,
+  glints: MeshBuilder,
+  terrain: MapModel,
+  line: readonly Vec3[],
+  halfDepth: number,
+  paneled: boolean,
+  damaged: boolean,
+  stage?: FacilityConstructionStage,
+) {
+  for (let index = 1; index < line.length - 1; index += 2) {
+    const [x, y, z] = line[index];
+    const ground = surfaceHeight(terrain, x, z) - 0.009;
+    const top = y - 0.021;
+    if (stage !== undefined && stage < 3)
+      body.box([x, ground + 0.011, z], [0.021, 0.022, 0.023], P.rock);
+    if (stage !== 0)
+      body.box(
+        [x, (top + ground) / 2, z],
+        [0.011, top - ground, 0.011],
+        P.steelShade,
+      );
+  }
+  if (stage === 0) return;
+
+  for (let index = 0; index < line.length - 1; index++) {
+    const start = line[index];
+    const end = line[index + 1];
+    const strip = (half: number, top: number, bottom: number, color: RGB) => {
+      const a = trackerPoint(start, -half, top);
+      const b = trackerPoint(start, half, top);
+      const c = trackerPoint(end, half, top);
+      const d = trackerPoint(end, -half, top);
+      const e = trackerPoint(start, -half, bottom);
+      const f = trackerPoint(start, half, bottom);
+      const g = trackerPoint(end, half, bottom);
+      const h = trackerPoint(end, -half, bottom);
+      body
+        .quad(a, b, c, d, color)
+        .quad(f, e, h, g, P.steelShade)
+        .quad(d, h, e, a, P.steel)
+        .quad(b, f, g, c, P.steel);
+      if (index === 0) body.quad(a, e, f, b, P.steelShade);
+      if (index === line.length - 2) body.quad(c, g, h, d, P.steelShade);
+    };
+    // The spine bends at the same bearings as the glass and is visible before panel install.
+    strip(0.007, -0.008, -0.022, P.steel);
+    if (!paneled) continue;
+
+    const cracked = damaged && index === Math.floor((line.length - 1) * 0.58);
+    strip(halfDepth, 0, -0.009, cracked ? shatteredBacking : P.solar);
+    if (cracked) {
+      const center: Vec3 = [
+        (start[0] + end[0]) / 2,
+        (start[1] + end[1]) / 2,
+        start[2],
+      ];
+      body
+        .triangle(
+          trackerPoint(start, -halfDepth * 0.82, 0.0015),
+          trackerPoint(start, halfDepth * 0.65, 0.0015),
+          trackerPoint(center, -halfDepth * 0.5, 0.0015),
+          fracturedGlass,
+        )
+        .triangle(
+          trackerPoint(center, halfDepth * 0.74, 0.0015),
+          trackerPoint(end, halfDepth * 0.83, 0.0015),
+          trackerPoint(end, -halfDepth * 0.42, 0.0015),
+          P.steel,
+        );
+    } else if (stage === undefined) {
+      glints.quad(
+        trackerPoint(start, -halfDepth * 0.84, 0.001),
+        trackerPoint(start, -halfDepth * 0.69, 0.001),
+        trackerPoint(end, -halfDepth * 0.69, 0.001),
+        trackerPoint(end, -halfDepth * 0.84, 0.001),
+        P.solar,
+      );
+    }
+    // A thin cell divider makes the panels distinct without opening a gap.
+    const seam: Vec3 = [
+      end[0] - (end[0] - start[0]) * 0.03,
+      end[1] - (end[1] - start[1]) * 0.03,
+      end[2],
+    ];
+    body.quad(
+      trackerPoint(seam, -halfDepth, 0.0016),
+      trackerPoint(seam, halfDepth, 0.0016),
+      trackerPoint(end, halfDepth, 0.0016),
+      trackerPoint(end, -halfDepth, 0.0016),
+      P.steel,
+    );
+  }
+}
+
+function slopeSolar(
+  terrain: MapModel,
+  damaged: boolean,
+  size: FacilitySize,
+  stage?: FacilityConstructionStage,
+): MapModel {
+  const { rows, width, feederX, feederZ } = solarLayouts[size];
+  const racks = new MeshBuilder();
+  const glints = new MeshBuilder();
+  const halfDepth = size === "small" ? 0.032 : 0.041;
+  const centerlines = trackerCenterlines(
+    terrain,
+    rows,
+    width + 0.036,
+    halfDepth,
+  );
+  for (const [row, line] of centerlines.entries()) {
+    const paneled =
+      stage === undefined ||
+      stage === 3 ||
+      (stage === 2 && row < Math.ceil(rows.length / 2));
+    addTrackerRow(
+      racks,
+      glints,
+      terrain,
+      line,
+      halfDepth,
+      paneled,
+      damaged && row % 2 === 1,
+      stage,
+    );
+  }
+  const kind = damaged ? "solar-hail-damaged" : "solar";
+  if (stage !== undefined && stage < 3) return facilityModel(kind, racks, []);
+
+  // The collectors run below ground between the array and its overhead feeder posts.
+  const terminals = slopeFeeders(
+    racks,
+    terrain,
+    [
+      [-feederX, 0],
+      [feederX, 0],
+      [0, -feederZ],
+      [0, feederZ],
+    ],
+    0.049,
+  );
+  const cabinetX = feederX + 0.012;
+  const cabinetZ = 0.053;
+  const cabinetY = surfaceClearance(terrain, cabinetX, cabinetZ, 0.024, 0.025);
+  const cabinetBase = surfaceHeight(terrain, cabinetX, cabinetZ) - 0.013;
+  racks
+    .box(
+      [cabinetX, (cabinetY + cabinetBase) / 2, cabinetZ],
+      [0.048, cabinetY - cabinetBase, 0.05],
+      P.rock,
+    )
+    .box([cabinetX, cabinetY + 0.021, cabinetZ], [0.048, 0.042, 0.05], P.steel);
+  if (stage === 3) {
+    const workZ = cabinetZ + 0.053;
+    const workY = surfaceHeight(terrain, cabinetX, workZ);
+    racks.box(
+      [cabinetX, workY + 0.008, workZ],
+      [0.034, 0.034, 0.049],
+      P.timber,
+    );
+  }
+  return facilityModel(
+    kind,
+    racks,
+    terminals,
+    stage === undefined ? [effect(glints.build(), "pulse")] : [],
+  );
+}
+
 const turbineWhite: RGB = [1, 1, 1];
 
 /** A small solid loft: rounded +X leading edge, thin -X trailing edge. */
@@ -640,35 +929,118 @@ function windBlade(spanScale: number, chordScale: number): MapMesh {
   return mesh.build();
 }
 
+function windFoundation(
+  body: MeshBuilder,
+  terrain: MapModel,
+  size: FacilitySize,
+  stage?: FacilityConstructionStage,
+): Vec3 {
+  const radius = 0.044 * windDesigns[size].tower;
+  // Pick a crest near the center while keeping the mast and rotor upright.
+  let x = 0;
+  let z = 0;
+  let score = surfaceHeight(terrain, x, z);
+  for (const sx of [-0.14, 0, 0.14]) {
+    for (const sz of [-0.105, 0, 0.105]) {
+      const candidate =
+        surfaceHeight(terrain, sx, sz) - Math.hypot(sx, sz) * 0.1;
+      if (candidate <= score) continue;
+      x = sx;
+      z = sz;
+      score = candidate;
+    }
+  }
+  const deck = surfaceClearance(terrain, x, z, radius, radius) + 0.015;
+  let foot = surfaceHeight(terrain, x, z);
+  for (let side = 0; side < 8; side++) {
+    const angle = (side * TAU) / 8;
+    foot = Math.min(
+      foot,
+      surfaceHeight(
+        terrain,
+        x + Math.cos(angle) * radius,
+        z + Math.sin(angle) * radius,
+      ),
+    );
+  }
+  body.cylinder(
+    [x, foot - 0.007, z],
+    radius,
+    radius * 0.89,
+    deck - foot + 0.007,
+    P.rock,
+    8,
+  );
+  if (size === "large") {
+    // Two service cabinets have small, independent pads downslope of the mast.
+    for (const side of [-1, 1]) {
+      const sx = side * 0.147;
+      const sz = 0.133;
+      const ground = surfaceHeight(terrain, sx, sz) - 0.016;
+      const top = surfaceClearance(terrain, sx, sz, 0.031, 0.034) + 0.008;
+      body.box(
+        [sx, (ground + top) / 2, sz],
+        [0.062, top - ground, 0.068],
+        P.steelShade,
+      );
+      if (stage === undefined || stage >= 2)
+        body.box([sx, top + 0.022, sz], [0.058, 0.044, 0.064], P.cream);
+    }
+  }
+  return [x, deck, z];
+}
+
+function slopeWindTerminals(
+  body: MeshBuilder,
+  terrain: MapModel,
+  size: FacilitySize,
+): readonly Vec3[] {
+  const span = size === "large" ? 0.25 : 0.21;
+  return slopeFeeders(
+    body,
+    terrain,
+    [
+      [-span, 0],
+      [span, 0],
+      [0, -span],
+      [0, span],
+    ],
+    0.055,
+  );
+}
+
 function onshoreWindConstruction(
   size: FacilitySize,
   stage: FacilityConstructionStage,
+  terrain?: MapModel,
 ): MapModel {
   const { mast, tower } = windDesigns[size],
     large = size === "large",
-    deck = large ? 0.045 : 0.035,
     width = large ? 0.335 : size === "small" ? 0.128 : 0.16,
     depth = large ? 0.205 : width - 0.01,
     baseRadius = 0.026 * tower,
     body = new MeshBuilder();
-  body.box([0, deck / 2, 0], [width, deck, depth], P.steel);
-  if (large) {
+  const [x, deck, z] = terrain
+    ? windFoundation(body, terrain, size, stage)
+    : [0, large ? 0.045 : 0.035, 0];
+  if (!terrain) body.box([0, deck / 2, 0], [width, deck, depth], P.steel);
+  if (large && !terrain) {
     for (const x of [-0.117, 0.118])
       body.box([x, deck + 0.009, 0.027], [0.069, 0.018, 0.092], P.steelShade);
   }
   if (stage === 0) {
     body.cylinder(
-      [0, deck, 0],
+      [x, deck, z],
       0.048 * tower,
       0.048 * tower,
       0.009,
       P.steelShade,
       8,
     );
-    for (const x of [-1, 1])
-      for (const z of [-1, 1])
+    for (const dx of [-1, 1])
+      for (const dz of [-1, 1])
         body.cylinder(
-          [x * 0.026 * tower, deck + 0.009, z * 0.026 * tower],
+          [x + dx * 0.026 * tower, deck + 0.009, z + dz * 0.026 * tower],
           0.007 * tower,
           0.007 * tower,
           0.017 * tower,
@@ -680,10 +1052,10 @@ function onshoreWindConstruction(
   const partial = stage === 1,
     height = partial ? mast * 0.42 : mast,
     topRadius = (partial ? 0.0214 : 0.015) * tower;
-  body.cylinder([0, deck, 0], baseRadius, topRadius, height, turbineWhite, 8);
+  body.cylinder([x, deck, z], baseRadius, topRadius, height, turbineWhite, 8);
   if (partial) {
     body.cylinder(
-      [0, deck + height, 0],
+      [x, deck + height, z],
       0.032 * tower,
       0.031 * tower,
       0.013 * tower,
@@ -691,7 +1063,7 @@ function onshoreWindConstruction(
       8,
     );
     body.cylinder(
-      [0, deck + height + 0.013 * tower, 0],
+      [x, deck + height + 0.013 * tower, z],
       0.021 * tower,
       0.021 * tower,
       0.002,
@@ -703,11 +1075,11 @@ function onshoreWindConstruction(
 
   const nacelleY = deck + mast - 0.005;
   body.box(
-    [0, nacelleY, 0],
+    [x, nacelleY, z],
     [0.07 * tower, 0.045 * tower, 0.1 * tower],
     turbineWhite,
   );
-  if (large) {
+  if (large && !terrain) {
     body.box([-0.117, 0.072, 0.027], [0.069, 0.054, 0.092], P.steelShade);
     body.box([-0.117, 0.101, 0.027], [0.073, 0.008, 0.097], P.cream);
     body.box([0.118, 0.064, 0.027], [0.064, 0.04, 0.092], P.steelShade);
@@ -715,12 +1087,12 @@ function onshoreWindConstruction(
   if (stage === 2) {
     // The open drive face marks the next installation before the rotor goes up.
     body.box(
-      [0, nacelleY, 0.058 * tower],
+      [x, nacelleY, z + 0.058 * tower],
       [0.054 * tower, 0.037 * tower, 0.022 * tower],
       P.steelShade,
     );
     body.box(
-      [0, nacelleY, 0.071 * tower],
+      [x, nacelleY, z + 0.071 * tower],
       [0.02 * tower, 0.022 * tower, 0.012 * tower],
       P.timber,
     );
@@ -728,13 +1100,18 @@ function onshoreWindConstruction(
   }
 
   // Park the exact completed rotor without starting its operating motion.
-  const finished = getStructureModel("wind", [], size);
+  const finished = getStructureModel("wind", [], size, undefined, terrain);
   const rotor = finished.parts.find((part) => part.motion === "rotor");
   if (rotor) body.merge(rotor.mesh, rotor.position, [0, 0, -Math.PI / 12]);
   // One edge post is still open while the rest of the yard is landed.
   const [, , , front] = finished.terminals;
-  body.box([front[0] + 0.04, 0.02, front[2]], [0.045, 0.04, 0.04], P.timber);
-  return facilityModel("wind", body, feederPosts(body, finished.terminals));
+  const standX = front[0] + 0.04;
+  const standY = terrain ? surfaceHeight(terrain, standX, front[2]) : 0;
+  body.box([standX, standY + 0.02, front[2]], [0.045, 0.04, 0.04], P.timber);
+  const terminals = terrain
+    ? slopeWindTerminals(body, terrain, size)
+    : feederPosts(body, finished.terminals);
+  return facilityModel("wind", body, terminals);
 }
 
 const windDesigns = {
@@ -803,12 +1180,18 @@ function offshoreConnections(
   ];
 }
 
-function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
+function wind(
+  kind: "wind" | "offshore-wind",
+  size: FacilitySize,
+  terrain?: MapModel,
+): MapModel {
   const offshore = kind === "offshore-wind",
     body = new MeshBuilder();
   const { mast, tower, span, chord } = windDesigns[size],
-    platform = offshoreDecks[size],
-    deck = offshore ? platform.height : size === "large" ? 0.045 : 0.035;
+    platform = offshoreDecks[size];
+  const [x, deck, z] = terrain
+    ? windFoundation(body, terrain, size)
+    : [0, offshore ? platform.height : size === "large" ? 0.045 : 0.035, 0];
   if (offshore) {
     const { legX, legZ, width, depth } = platform;
     const legFootY = size === "large" ? 0.009 : 0.006;
@@ -850,27 +1233,27 @@ function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
         4,
       );
     }
-  } else if (size === "large") {
+  } else if (!terrain && size === "large") {
     body.box([0, deck / 2, 0], [0.335, deck, 0.205], P.steel);
     body.box([-0.117, 0.072, 0.027], [0.069, 0.054, 0.092], P.steelShade);
     body.box([-0.117, 0.101, 0.027], [0.073, 0.008, 0.097], P.cream);
     body.box([0.118, 0.064, 0.027], [0.064, 0.04, 0.092], P.steelShade);
-  } else {
+  } else if (!terrain) {
     const width = size === "small" ? 0.128 : 0.16;
     body.box([0, deck / 2, 0], [width, deck, width - 0.01], P.steel);
   }
 
   body.cylinder(
-    [0, deck, 0],
+    [x, deck, z],
     0.026 * tower,
     0.015 * tower,
     mast,
     turbineWhite,
     8,
   );
-  const pivot: Vec3 = [0, deck + mast - 0.005, 0.045 * tower];
+  const pivot: Vec3 = [x, deck + mast - 0.005, z + 0.045 * tower];
   body.box(
-    [0, pivot[1], 0],
+    [x, pivot[1], z],
     [0.07 * tower, 0.045 * tower, 0.1 * tower],
     turbineWhite,
   );
@@ -894,7 +1277,9 @@ function wind(kind: "wind" | "offshore-wind", size: FacilitySize): MapModel {
   );
   const terminals = offshore
     ? offshoreConnections(body, size)
-    : feederPosts(body, edgeTerminals(body, deck + 0.03));
+    : terrain
+      ? slopeWindTerminals(body, terrain, size)
+      : feederPosts(body, edgeTerminals(body, deck + 0.03));
   return facilityModel(kind, body, terminals, [
     {
       mesh: rotor.build(),
@@ -1221,6 +1606,53 @@ function airborne(
       },
       windows(body, 0, 0.08, hallDepth / 2 + 0.003, hallWidth - 0.09),
     ],
+  );
+}
+
+function slopeAirborne(
+  terrain: MapModel,
+  size: FacilitySize,
+  stage?: FacilityConstructionStage,
+): MapModel {
+  const { baseWidth, baseDepth } = kiteDesigns[size];
+  const flat = getStructureModel("airborne-wind", [], size, stage);
+  const [base, ...details] = flat.parts;
+  const platform =
+    surfaceClearance(terrain, 0, 0, baseWidth / 2, baseDepth / 2) + 0.011;
+  const body = new MeshBuilder().merge(base.mesh, [0, platform, 0]);
+  for (const x of [-baseWidth * 0.43, baseWidth * 0.43]) {
+    for (const z of [-baseDepth * 0.39, baseDepth * 0.39]) {
+      const bottom = surfaceHeight(terrain, x, z) - 0.012;
+      body.box(
+        [x, (platform + bottom) / 2, z],
+        [0.026, platform - bottom, 0.026],
+        P.steelShade,
+      );
+    }
+  }
+  const terminals = flat.terminals.map(([x, y, z]): Vec3 => [
+    x,
+    y + platform,
+    z,
+  ]);
+  for (const [x, y, z] of terminals) {
+    const bottom = surfaceHeight(terrain, x, z) - 0.006;
+    body.cylinder(
+      [x, bottom, z],
+      0.014,
+      0.01,
+      Math.min(y - 0.016, platform + 0.008) - bottom,
+      P.steelShade,
+    );
+  }
+  return facilityModel(
+    "airborne-wind",
+    body,
+    terminals,
+    details.map((part) => {
+      const [x, y, z] = part.position ?? [0, 0, 0];
+      return { ...part, position: [x, y + platform, z] };
+    }),
   );
 }
 
@@ -3525,20 +3957,30 @@ function isCityKind(kind: StructureKind): kind is CityStructureKind {
 
 const facilityFactories: Record<
   FacilityStructureKind,
-  (size: FacilitySize, stage?: FacilityConstructionStage) => MapModel
+  (
+    size: FacilitySize,
+    stage?: FacilityConstructionStage,
+    terrain?: MapModel,
+  ) => MapModel
 > = {
-  solar: (size, stage) => solar(false, size, stage),
-  "solar-hail-damaged": (size, stage) =>
-    solar(stage === undefined, size, stage),
-  wind: (size, stage) =>
+  solar: (size, stage, terrain) =>
+    terrain
+      ? slopeSolar(terrain, false, size, stage)
+      : solar(false, size, stage),
+  "solar-hail-damaged": (size, stage, terrain) =>
+    terrain
+      ? slopeSolar(terrain, stage === undefined, size, stage)
+      : solar(stage === undefined, size, stage),
+  wind: (size, stage, terrain) =>
     stage === undefined
-      ? wind("wind", size)
-      : onshoreWindConstruction(size, stage),
+      ? wind("wind", size, terrain)
+      : onshoreWindConstruction(size, stage, terrain),
   "offshore-wind": (size, stage) =>
     stage === undefined
       ? wind("offshore-wind", size)
       : offshoreWindConstruction(size, stage),
-  "airborne-wind": airborne,
+  "airborne-wind": (size, stage, terrain) =>
+    terrain ? slopeAirborne(terrain, size, stage) : airborne(size, stage),
   gas: (size, stage) =>
     stage === undefined ? thermal("gas", size) : gasConstruction(size, stage),
   "gas-combined-cycle": (size, stage) =>
@@ -3578,6 +4020,7 @@ export function getStructureModel(
   growth: readonly CityGrowthSector[] = [],
   size: FacilitySize = "medium",
   stage?: FacilityConstructionStage,
+  terrain?: MapModel,
 ): MapModel {
   // These technologies share operating artwork with their conventional counterparts.
   const resolvedKind =
@@ -3598,17 +4041,22 @@ export function getStructureModel(
     facility && stage !== undefined
       ? `${variant}:construction:${stage}`
       : variant;
-  const cached = models.get(key);
+  let cache = models;
+  if (terrain) {
+    cache = fittedModels.get(terrain) ?? new Map();
+    fittedModels.set(terrain, cache);
+  }
+  const cached = cache.get(key);
   if (cached) return cached;
   const result = isCity
     ? city(citySizes[resolvedKind], growth, key)
     : resolvedKind === "tower"
       ? tower()
-      : facilityFactories[resolvedKind](size, stage);
-  const keyed =
-    result.key === `structure:${key}`
-      ? result
-      : { ...result, key: `structure:${key}` };
-  models.set(key, keyed);
+      : facilityFactories[resolvedKind](size, stage, terrain);
+  const modelKey = terrain
+    ? `structure:${key}:on:${terrain.key}`
+    : `structure:${key}`;
+  const keyed = result.key === modelKey ? result : { ...result, key: modelKey };
+  cache.set(key, keyed);
   return keyed;
 }

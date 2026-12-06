@@ -3,7 +3,6 @@ const { test } = require("node:test");
 const { followThrough, requiredStatus } = require("./pr-repair-follow-through");
 
 const repository = "toddmedema/electrify";
-const base = "a".repeat(40);
 const delivered = "b".repeat(40);
 const newer = "c".repeat(40);
 const merge = "d".repeat(40);
@@ -119,7 +118,6 @@ function fixture({
 } = {}) {
   const githubReads = [];
   const stateReads = [];
-  const openaiReads = [];
   const entry = (number, full_name, updatedAt = now) => ({
     number,
     head: { repo: { full_name } },
@@ -157,67 +155,21 @@ function fixture({
     state: {
       async read(number) {
         stateReads.push(number);
-        return {
-          sessions: [
-            "sess_pending",
-            "sess_blocked",
-            "sess_delivered",
-            "sess_older",
-          ],
-        };
+        return { lastDelivered: delivered };
       },
     },
-    async openai(route, options) {
-      assert.equal(options, undefined, "checkpoint inspection is read-only");
-      openaiReads.push(route);
-      const id = route.split("/")[3];
-      if (!route.includes("/turns"))
-        return {
-          id,
-          status: id === "sess_pending" ? "running" : "idle",
-          metadata: {
-            workflow: "electrify-pr-repair-v1",
-            repository,
-            pr: "7",
-            head: base,
-          },
-        };
-      if (!route.includes("/items"))
-        return { data: [{ id: "test_turn", status: "completed" }] };
-      return {
-        data: [
-          {
-            type: "message",
-            role: "assistant",
-            phase: "final_answer",
-            status: "completed",
-            content: [
-              {
-                type: "output_text",
-                text: JSON.stringify({
-                  status: id === "sess_blocked" ? "validated" : "repaired",
-                  commit: delivered,
-                  summary: "private marker should not be printed",
-                }),
-              },
-            ],
-          },
-        ],
-      };
-    },
   };
-  return { args, githubReads, stateReads, openaiReads };
+  return { args, githubReads, stateReads };
 }
 
 test("reports the latest pushed receipt, not active or locally validated work, and never treats green as merged", async () => {
-  const { args, githubReads, stateReads, openaiReads } = fixture();
+  const { args, githubReads, stateReads } = fixture();
   const summary = await followThrough(args);
   assert.match(summary, /required CI \*\*green\*\*; PR \*\*open\*\*/);
   assert.match(summary, new RegExp(delivered));
   assert.doesNotMatch(summary, /private marker|merged|sess_/);
   assert.equal(githubReads.length, 2);
   assert.deepEqual(stateReads, [7]);
-  assert.ok(!openaiReads.some((route) => route.includes("sess_older")));
 });
 
 test("tracks actual merges separately when the merged head differs from the delivered commit", async () => {
@@ -257,21 +209,26 @@ test("a green commit not seen on the PR cannot be reported as a verified deliver
   );
 });
 
-test("a cross-PR receipt cannot cause a check lookup or expose API error details", async () => {
+test("an attempted or validated but unverified repair is not a delivery", async () => {
   const { args, githubReads } = fixture();
-  args.openai = async () => ({
-    id: "sess_pending",
-    metadata: {
-      workflow: "electrify-pr-repair-v1",
-      repository,
-      pr: "123",
-      head: base,
-    },
+  args.state.read = async () => ({
+    sessions: ["sess_x"],
+    deliveryAttempt: "sess_x",
   });
-  const summary = await followThrough(args);
-  assert.match(summary, /#7: could not verify repair follow-through/);
-  assert.doesNotMatch(summary, /sess_pending|123/);
+  assert.match(await followThrough(args), /No verified deliveries/);
   assert.equal(githubReads.length, 1);
+});
+
+test("an unavailable GitHub membership check never claims a delivery", async () => {
+  const { args } = fixture();
+  const github = args.github;
+  args.github = (params) => {
+    if (params[1] === "graphql") throw new Error("private error");
+    return github(params);
+  };
+  const summary = await followThrough(args);
+  assert.match(summary, /#7 unconfirmed repair checkpoint .*could not verify/);
+  assert.doesNotMatch(summary, /delivered|private error/i);
 });
 
 test("keeps completed entries when the reporting budget expires", async () => {

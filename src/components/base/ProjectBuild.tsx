@@ -45,6 +45,7 @@ import { useBuildForecast } from "./BuildForecast";
 import { useMoney } from "./CurrencyContext";
 import { useUnits } from "./UnitsContext";
 import { formatMass } from "../../helpers/Units";
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import { directEmissionsPerMWh } from "./BuildPreviewComparison";
@@ -52,8 +53,7 @@ import { useTerritoryTilePurchases } from "./TerritoryTilePurchases";
 import ConceptIcon from "./ConceptIcon";
 import { MapProjectPanel } from "./MapPanelWindow";
 import TileConnectionBuildStatus from "./TileConnectionBuildStatus";
-import ManualLink from "./ManualLink";
-import { MANUAL_ENTRY } from "./ManualEntries";
+import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
 
@@ -64,6 +64,8 @@ export default function ProjectBuild({
   compatibleSites,
   siteConstructionMonths,
   catalogue,
+  buildGuide,
+  sitePromptRef,
   buildCategory,
   onCategoryChange,
   onProject,
@@ -78,6 +80,8 @@ export default function ProjectBuild({
   compatibleSites: number;
   siteConstructionMonths?: string;
   catalogue: boolean;
+  buildGuide?: TutorialBuildGuide;
+  sitePromptRef?: React.Ref<HTMLParagraphElement>;
   buildCategory?: CardNameType;
   onCategoryChange?: (category: CardNameType) => void;
   onProject: (project: ProjectSelection) => void;
@@ -97,6 +101,7 @@ export default function ProjectBuild({
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
   const [paymentMethod, setPaymentMethod] = React.useState<"cash" | "loan">();
+  const cashLeftId = React.useId();
   const loanTermsId = React.useId();
   const lock = React.useRef(false);
   const alive = React.useRef(true);
@@ -209,25 +214,12 @@ export default function ProjectBuild({
     getTutorialStep(game)?.phase === "FORECASTING_BUILD"
       ? facility
       : undefined;
+  const emitsWhenOperating =
+    facility && !isStorage(facility) && directEmissionsPerMWh(facility) > 0;
   const loanLeads =
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
-  const loanLabel = payment && (
-    <span className="projectLoanLabel">
-      Loan
-      <span id={loanTermsId}>
-        <span>
-          {(payment.loan.interestRate * 100).toFixed(2)}%/yr ·{" "}
-          {payment.loan.loanMonths / 12} yr
-        </span>
-        <span>
-          {!connection && <>{price(payment.loan.required)} now + </>}
-          {money(payment.loan.terms.monthlyPayment)}/mo
-        </span>
-      </span>
-    </span>
-  );
   return (
     <MapProjectPanel
       catalogue={catalogue}
@@ -240,6 +232,7 @@ export default function ProjectBuild({
       {catalogue ? (
         <BuildFacilities
           category={buildCategory}
+          buildGuide={buildGuide}
           onCategoryChange={onCategoryChange}
           onPickSite={(option) => onProject(selectProject(option))}
         />
@@ -286,15 +279,30 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll">
+            {payment && (
+              <BuildPaymentComparison
+                availableCash={availableCash}
+                cashDue={payment.cash.required}
+                loanDue={payment.loan.required}
+                monthlyPayment={payment.loan.terms.monthlyPayment}
+                interestRate={payment.loan.interestRate}
+                loanMonths={payment.loan.loanMonths}
+                cashLeftId={cashLeftId}
+                loanTermsId={loanTermsId}
+              />
+            )}
             {ready && !regionalTileCoordinates(ready.tile.id) && (
               <p className="projectLocation">
                 {territoryTileLabel(ready.tile)}
-                {network && ` · ${territoryMapLabel(ready.tile.territoryId)}`}
+                {network && territoryMapLabel(ready.tile.territoryId)
+                  ? ` · ${territoryMapLabel(ready.tile.territoryId)}`
+                  : ""}
               </p>
             )}
             {!candidate && compatibleSites > 0 && (
               <p
                 className="projectSitePrompt"
+                ref={sitePromptRef}
                 data-storage={project?.peakWh !== undefined || undefined}
               >
                 Choose a highlighted site.
@@ -357,12 +365,6 @@ export default function ProjectBuild({
                   )}
                   {!connection && (
                     <div>
-                      <dt>Cash purchase</dt>
-                      <dd>{price(payment.cash.required)} now</dd>
-                    </div>
-                  )}
-                  {!connection && (
-                    <div>
                       <dt>Build cost</dt>
                       <dd>{price(ready.facility.buildCost)}</dd>
                     </div>
@@ -372,21 +374,19 @@ export default function ProjectBuild({
                     <dd>{output}</dd>
                   </div>
                 </dl>
+                {emitsWhenOperating && (
+                  <p className="projectLocation">
+                    Greenhouse gases from this plant count toward your utility’s
+                    grid-wide emissions total. Terrain and grid access can
+                    change project cost, timing, and output.
+                  </p>
+                )}
                 {connection && (
                   <p className="projectLoanTerms">
                     Both start together. The facility comes online when both are
                     ready.
                   </p>
                 )}
-                <p className="manual-help-region projectLoanTerms projectLoanHelp">
-                  <ManualLink
-                    entry={MANUAL_ENTRY.INTEREST_RATES}
-                    label="interest rate"
-                    region
-                  >
-                    How loan interest works
-                  </ManualLink>
-                </p>
                 {!isStorage(ready.facility) && onUpdateProject && (
                   <div
                     className="projectBuildOptions"
@@ -427,13 +427,6 @@ export default function ProjectBuild({
                     )}
                   </div>
                 )}
-                {!connection && payment.cash.remaining < 0 && (
-                  <p role="status">
-                    {payment.loan.remaining < 0
-                      ? `${money(-payment.loan.remaining)} more cash needed for a loan.`
-                      : `${money(-payment.cash.remaining)} more cash needed to pay in full.`}
-                  </p>
-                )}
               </>
             )}
             {message && (
@@ -471,7 +464,7 @@ export default function ProjectBuild({
                       }}
                     />
                   }
-                  label={loanLabel}
+                  label="Loan"
                   disabled={!!progress}
                 />
               </RadioGroup>
@@ -483,10 +476,11 @@ export default function ProjectBuild({
               )}
               <Button
                 variant="contained"
+                aria-label={`Connect & build · ${price(combinedPayment.required)}`}
                 disabled={!!progress || combinedPayment.remaining < 0}
                 onClick={() => void confirm(combinedMethod === "loan")}
               >
-                Connect &amp; build · {price(combinedPayment.required)}
+                Connect &amp; build
               </Button>
             </div>
           )}
@@ -504,6 +498,9 @@ export default function ProjectBuild({
               <Button
                 variant={loanLeads ? "outlined" : "contained"}
                 disabled={!!progress || payment.cash.remaining < 0}
+                aria-describedby={
+                  payment.cash.remaining < 0 ? cashLeftId : undefined
+                }
                 onClick={() => void confirm(false)}
                 startIcon={<ConceptIcon concept="money" fontSize="small" />}
               >
@@ -513,12 +510,11 @@ export default function ProjectBuild({
                 variant={loanLeads ? "contained" : "outlined"}
                 disabled={!!progress || payment.loan.remaining < 0}
                 onClick={() => void confirm(true)}
-                className="projectLoanPayment"
                 aria-label="Loan"
                 aria-describedby={loanTermsId}
                 startIcon={<ConceptIcon concept="finances" fontSize="small" />}
               >
-                {loanLabel}
+                Loan
               </Button>
             </div>
           )}

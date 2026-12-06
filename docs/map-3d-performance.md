@@ -80,7 +80,7 @@ are lab reports, following `e2e/frame-budget.spec.ts`. The production CI matrix
 runs the functional `e2e/map-3d.spec.ts` suite. Callback cadence cannot prove physical presentation, a 60 Hz
 headless callback stream cannot demonstrate 120 Hz, and viewport emulation cannot
 certify a phone GPU. Report those limits together with results. The Valley map,
-build rail and inspection styles increase the main CSS gzip baseline from 30,800
+left bar and inspection styles increase the main CSS gzip baseline from 30,800
 to 34,118 bytes. The existing 10% tolerance sets its ceiling at about 37.5 kB.
 JavaScript keeps its existing ceilings and the production build uses the existing
 four Terser compression passes.

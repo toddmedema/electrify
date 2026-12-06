@@ -1,3 +1,4 @@
+import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { TransitionGroup } from "react-transition-group";
 import {
   getInterfaceScale,
@@ -405,6 +406,12 @@ export function GeneratorBuildItem(
   const constructionKgco2eTotal =
     (generator.constructionKgco2ePerW || 0) * generator.peakW;
   const buildTileId = props.tileId ?? props.territoryAvailability?.tileId;
+  const buildLocation = [
+    props.territoryId && territoryName(props.territoryId),
+    buildTileId && territoryBuildTileName(buildTileId, props.game, generator),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const outputShape =
     props.outputShape ||
     expectedMonthlyOutputShape(
@@ -905,7 +912,6 @@ export function GeneratorBuildItem(
         loanMonths={facilityLoanMonths(quote.lifespanYears)}
         cashDisabled={!buildable}
         loanDisabled={!buildable}
-        cashLabel="Cash option"
         upkeepLabel="Maintenance"
         upkeepPerMonth={estimatedAnnualOperatingCost(quote) / 12}
         onlineInMonths={Math.round(generator.yearsToBuild * 12)}
@@ -925,11 +931,8 @@ export function GeneratorBuildItem(
           <>
             {props.territoryId && !props.lockedTile && (
               <Typography variant="body2" sx={{ px: 2, mb: 2 }}>
-                Build in {territoryName(props.territoryId)}
-                {buildTileId
-                  ? ` · ${territoryBuildTileName(buildTileId, props.game, generator)}`
-                  : ""}
-                . Output serves your company power pool.
+                {buildLocation ? `Build in ${buildLocation}. ` : ""}Output
+                serves your company power pool.
               </Typography>
             )}
             {props.hydroAvailability?.selected && (
@@ -1174,6 +1177,7 @@ export interface DispatchProps {
 export type Props = StateProps &
   DispatchProps & {
     lockedTileId?: TerritoryTileId;
+    buildGuide?: TutorialBuildGuide;
     onPickSite?: (facility: GeneratorShoppingType) => void;
   };
 
@@ -1197,7 +1201,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     (props.lockedTileId
       ? getTerritoryTile(props.lockedTileId, game)?.territoryId
       : undefined) ?? rememberedTerritoryId;
-  const { onPickSite } = props;
+  const { onPickSite, buildGuide } = props;
   const territoryNetwork = hasTerritoryNetwork(game) && !onPickSite;
   const memoryKey = onPickSite ? "project.generators" : "generators";
   const specialSite = territoryNetwork
@@ -1308,9 +1312,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
       territoryNetwork || territorial ? tileId : undefined,
     );
   const minimumGenerators = quoteGenerators(sliderTickToW(minTick));
-  const sizedGenerators = quoteGenerators(sliderTickToW(shownSliderTick))
+  const sizedGenerators = quoteGenerators(
+    buildGuide?.size ?? sliderTickToW(shownSliderTick),
+  )
+    .filter(({ name }) => !buildGuide || name === buildGuide.name)
     .map((generator) =>
-      shownExactSizes[generator.name] !== undefined
+      !buildGuide && shownExactSizes[generator.name] !== undefined
         ? quoteGenerators(shownExactSizes[generator.name]).find(
             (candidate) => candidate.name === generator.name,
           ) || generator
@@ -1525,28 +1532,30 @@ function BuildGenerators(props: Props): React.JSX.Element {
           onTileChange={setTileId}
         />
       )}
-      <ConstructionBuildHeader
-        capacity={valueLabelFormat(shownSliderTick)}
-        capacityLabel={onPickSite ? "Generator capacity" : undefined}
-        capacityShortLabel={onPickSite ? "Power" : undefined}
-        sliderValue={shownSliderTick}
-        sliderValueText={valueLabelFormat}
-        sliderMin={minTick}
-        sliderMax={maxTick}
-        sort={sort}
-        sortOptions={sortOptions}
-        onSliderChange={(value) => {
-          setSliderTick(value);
-          setExactSizes({});
-          if (value !== sliderTick) props.onSizeChange?.();
-        }}
-        onSliderCommit={
-          getTutorialStep(game)?.phase === "GENERATOR_POWER"
-            ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
-            : undefined
-        }
-        onSortChange={(value) => setSort(value as GeneratorSortKey)}
-      />
+      {!buildGuide && (
+        <ConstructionBuildHeader
+          capacity={valueLabelFormat(shownSliderTick)}
+          capacityLabel={onPickSite ? "Generator capacity" : undefined}
+          capacityShortLabel={onPickSite ? "Power" : undefined}
+          sliderValue={shownSliderTick}
+          sliderValueText={valueLabelFormat}
+          sliderMin={minTick}
+          sliderMax={maxTick}
+          sort={sort}
+          sortOptions={sortOptions}
+          onSliderChange={(value) => {
+            setSliderTick(value);
+            setExactSizes({});
+            if (value !== sliderTick) props.onSizeChange?.();
+          }}
+          onSliderCommit={
+            getTutorialStep(game)?.phase === "GENERATOR_POWER"
+              ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+              : undefined
+          }
+          onSortChange={(value) => setSort(value as GeneratorSortKey)}
+        />
+      )}
       {!forecast && (
         <Typography role="status" variant="caption" sx={{ px: 2, py: 1 }}>
           Calculating output and energy costs…

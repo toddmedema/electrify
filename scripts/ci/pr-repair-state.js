@@ -39,6 +39,10 @@ function validState(state) {
     state.sessions.length <= maxAttemptsPerPr &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
+    (state.lastDelivered === undefined ||
+      shaPattern.test(state.lastDelivered)) &&
+    (state.deliveryAttempt === undefined ||
+      state.sessions.includes(state.deliveryAttempt)) &&
     (state.pending === null ||
       (typeof state.pending === "string" && claimPattern.test(state.pending)))
   );
@@ -82,6 +86,10 @@ function dispatchState(request, anchor) {
 
     async write(pr, before, state) {
       const ref = refFor(pr);
+      state = {
+        ...state,
+        lastDelivered: state.lastDelivered ?? before.lastDelivered,
+      };
       if (!validState(state))
         throw new Error(`Invalid repair state for #${pr}`);
       if (!before.tip && !shaPattern.test(anchor))
@@ -99,7 +107,12 @@ function dispatchState(request, anchor) {
         parents: [before.tip ?? anchor],
         message:
           commitPrefix +
-          JSON.stringify({ sessions: state.sessions, pending: state.pending }),
+          JSON.stringify({
+            sessions: state.sessions,
+            pending: state.pending,
+            lastDelivered: state.lastDelivered,
+            deliveryAttempt: state.deliveryAttempt,
+          }),
       });
       if (!shaPattern.test(commit.sha))
         throw new Error(`Invalid new repair state commit for #${pr}`);

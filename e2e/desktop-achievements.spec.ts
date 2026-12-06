@@ -1,4 +1,8 @@
-import { readTutorialSupplyChart } from "./tutorial-fixture";
+import {
+  completeTutorialSolarDemonstration,
+  readTutorialSupplyChart,
+  selectTutorialLesson,
+} from "./tutorial-fixture";
 import { expect, test } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -28,13 +32,17 @@ test("a real tutorial completion journals First Spark offline and survives relau
   };
   try {
     const page = desktop.page;
-    await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+    await selectTutorialLesson(page, 0);
     await readTutorialSupplyChart(page);
     await page
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
+    await completeTutorialSolarDemonstration(page);
+    await page
+      .getByRole("button", { name: "normal speed", exact: true })
+      .click();
     await expect(
-      page.getByRole("heading", { name: /Mission complete!/ }),
+      page.getByRole("heading", { name: /Chapter complete!/ }),
     ).toBeVisible({ timeout: 60000 });
     await expect
       .poll(async () => (await read()).earned)

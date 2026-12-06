@@ -1,6 +1,6 @@
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
-import { tintTerrainMesh } from "./TerrainWeatherMaterials";
+import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import { GROUND_RADIUS } from "./Projection";
 import type {
   MapMesh,
@@ -122,6 +122,7 @@ const edgeCanopies = layouts.map(({ edgeOffset }) =>
     const b = corners[(edge + 1) % EDGES];
     return {
       mesh: edgeMesh,
+      material: "forest-canopy",
       position: [
         (a[0] + (b[0] - a[0]) * edgeOffset) * 0.94,
         0,
@@ -133,7 +134,7 @@ const edgeCanopies = layouts.map(({ edgeOffset }) =>
   }),
 );
 const models: Partial<
-  Record<"healthy" | "dry" | "parched" | "scorched", (MapModel | undefined)[]>
+  Record<"healthy" | "scorched", (MapModel | undefined)[]>
 > = {};
 let ground: MapMesh | undefined;
 
@@ -151,19 +152,14 @@ export function getForestModel(
   const layout = (options?.variant ?? 0) & (layouts.length - 1);
   const canopyIndex = layout * CLEAR_WIDTHS.length + bucket;
   const index = canopyIndex * (1 << EDGES) + edges;
-  const appearance =
-    options?.weather === "burning"
-      ? "scorched"
-      : (options?.weather ?? "healthy");
+  const appearance = options?.weather ?? "healthy";
   const appearanceModels = (models[appearance] ??= []);
   const cached = appearanceModels[index];
   if (cached) return cached;
 
   const burned = appearance === "scorched";
-  const tint =
-    appearance === "dry" || appearance === "parched" ? appearance : undefined;
   const halfWidth = CLEAR_WIDTHS[bucket] / 2;
-  // Other seam masks and weather tints share this interior, including its geometry.
+  // Seam masks share the same interior. Dryness shades the canopy in the renderer.
   const interiors = burned ? burnedCanopies : canopies;
   const interior = (interiors[canopyIndex] ??= canopy(
     halfWidth,
@@ -176,26 +172,22 @@ export function getForestModel(
       !!(edges & (1 << edge)) &&
       clearsPad(position[0], position[2], EDGE_RADIUS, halfWidth),
   );
+  const canopyPart: ModelPart = {
+    mesh: interior.mesh,
+    material: burned ? undefined : "forest-canopy",
+    castsShadow: true,
+    receivesShadow: false,
+  };
   return (appearanceModels[index] = {
     key: `terrain:forest:${layout}:${bucket}:${edges}${appearance === "healthy" ? "" : `:${appearance}`}`,
     parts: [
       {
-        mesh: burned ? tintTerrainMesh(groundMesh, "ash") : groundMesh,
+        mesh: burned ? scorchTerrainMesh(groundMesh) : groundMesh,
         castsShadow: false,
         receivesShadow: true,
       },
-      ...(interior.mesh.positions.length
-        ? [
-            {
-              mesh: tint ? tintTerrainMesh(interior.mesh, tint) : interior.mesh,
-              castsShadow: true,
-              receivesShadow: false,
-            },
-          ]
-        : []),
-      ...border.map((part) =>
-        tint ? { ...part, mesh: tintTerrainMesh(part.mesh, tint) } : part,
-      ),
+      ...(interior.mesh.positions.length ? [canopyPart] : []),
+      ...border,
     ],
     terminals: [],
     footprint: 1,

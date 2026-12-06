@@ -726,7 +726,6 @@ describe("UPlotChart resizing", () => {
           totalSteps={3}
           canGoBack
           onBack={jest.fn()}
-          onExit={jest.fn()}
           onNext={next}
         />
       </>,

@@ -17,6 +17,7 @@ import {
 } from "./Game";
 import { TICK_MS } from "../Constants";
 import { GameType, MonthlyHistoryType, ScenarioType } from "../Types";
+import { applyPresentation } from "./Settings";
 import * as User from "./User";
 
 /**
@@ -54,6 +55,8 @@ function tick(state: GameType): GameType {
  * so that's the stretch worth paying for.
  */
 function playOutOnTheStore(state: GameType, untilMonth: number) {
+  const store = getStore();
+  const { autoPauseOnFacilityCompletion } = store.getState().settings;
   // The loop paces itself off the wall clock, which stands still inside a synchronous test - so
   // the clock is what gets driven here, one tick's worth per dispatch
   let wallClockMs = 0;
@@ -61,23 +64,26 @@ function playOutOnTheStore(state: GameType, untilMonth: number) {
     .spyOn(performance, "now")
     .mockImplementation(() => wallClockMs);
   try {
-    getStore().dispatch(resume(state));
-    getStore().dispatch(loaded()); // Marks the game live, the way the loading screen does
-    getStore().dispatch(setSpeed("FAST"));
+    // These unattended runs advance to scenario milestones without stopping at commissioning.
+    store.dispatch(applyPresentation({ autoPauseOnFacilityCompletion: false }));
+    store.dispatch(resume(state));
+    store.dispatch(loaded()); // Marks the game live, the way the loading screen does
+    store.dispatch(setSpeed("FAST"));
     // Bounded so that a tick loop which stops advancing fails the assertion below rather than
     // hanging the suite
     for (
       let i = 0;
-      i < 10000 && getStore().getState().game.date.monthsElapsed < untilMonth;
+      i < 10000 && store.getState().game.date.monthsElapsed < untilMonth;
       i++
     ) {
       wallClockMs += TICK_MS.FAST * 2;
-      getStore().dispatch(tickAction());
+      store.dispatch(tickAction());
     }
   } finally {
     now.mockRestore();
+    store.dispatch(applyPresentation({ autoPauseOnFacilityCompletion }));
   }
-  expect(getStore().getState().game.date.monthsElapsed).toBe(untilMonth);
+  expect(store.getState().game.date.monthsElapsed).toBe(untilMonth);
 }
 
 describe("ending a scenario from inside the reducer", () => {

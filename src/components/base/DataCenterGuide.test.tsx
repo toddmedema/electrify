@@ -230,6 +230,20 @@ it("keeps time paused while exploring tools and exits the tour with Escape", asy
   expect(testStore.getState().game.speed).toBe("PAUSED");
 });
 
+it("lets players exit the tour and start the clock in the same game", () => {
+  const testStore = mount();
+  fireEvent.click(screen.getByRole("button", { name: "Start tour" }));
+  fireEvent.click(screen.getByRole("button", { name: "Exit tour" }));
+  expect(
+    screen.queryByRole("region", { name: "Step 1 of 8" }),
+  ).not.toBeInTheDocument();
+  expect(testStore.getState().game.inGame).toBe(true);
+  act(() => {
+    testStore.dispatch(setSpeed("FAST"));
+  });
+  expect(testStore.getState().game.speed).toBe("FAST");
+});
+
 it("does not offer tips when Mission 1 is in synced progress", () => {
   achievementJournal.merge({ ...emptyRecord(), tutorials: [TUTORIALS[0].id] });
   const testStore = mount();

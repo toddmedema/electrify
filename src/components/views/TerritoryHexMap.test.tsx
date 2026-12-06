@@ -387,7 +387,7 @@ it("explains and colors physical building eligibility without guessing from terr
   expect(vacant).toHaveAccessibleDescription("Plains");
   expect(hoverColor(map.target("champlain:city"))).toBe("var(--blackout-red)");
   const capital = map.target("champlain:city");
-  expect(capital).toHaveAccessibleName("Inspect You territory · Burlington");
+  expect(capital).toHaveAccessibleName("Inspect territory · Burlington");
   expect(capital).not.toHaveAccessibleDescription();
   expect(capital).toHaveAttribute("data-tooltip", "Burlington");
   expect(hoverColor(map.target(occupied.tile.id))).toBe("var(--blackout-red)");
@@ -421,6 +421,21 @@ function readySites(...ids: TerritoryTileId[]) {
     }),
   );
 }
+
+it("hides city names while rapid connection prices are visible and restores them on exit", () => {
+  const map = show();
+  const capital = within(map.target("champlain:city"));
+  expect(capital.getByText("Burlington", { exact: true })).toBeVisible();
+
+  map.buyMode();
+  expect(
+    within(map.target("green-uplands:site-0")).getByText(/^\$/),
+  ).toBeVisible();
+  expect(capital.queryByText("Burlington", { exact: true })).toBeNull();
+
+  map.buyMode();
+  expect(capital.getByText("Burlington", { exact: true })).toBeVisible();
+});
 
 it("uses project candidates for construction and connection quotes for Rapid eligibility", () => {
   const sites = readySites("champlain:site-13", "green-uplands:site-0");
@@ -498,6 +513,11 @@ it("shows full terrain-specific capital costs on owned and unconnected project m
     const sites = readySites("champlain:site-13", "green-uplands:site-0");
     const map = show(1e9, false, "champlain:city", sites);
     await screen.findByTestId("map-scene");
+    const capital = map.target("champlain:city");
+    expect(capital).toHaveAccessibleName("Inspect territory · Burlington");
+    expect(
+      within(capital).queryByText("Burlington", { exact: true }),
+    ).toBeNull();
     for (const [id, quote] of sites) {
       const target = map.target(id);
       const price = formatPurchasePrice(projectSiteCapitalCost(quote));
@@ -986,17 +1006,23 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
 
 it("shifts weather with the ground when the camera pans", () => {
   const map = show();
+  const initialTransform = map.stage.style.transform;
   const anchored = () => {
     const match = map.stage.style.transform.match(
       /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/,
     );
     expect(match).not.toBeNull();
-    expect(map.viewport.style.getPropertyValue("--map-weather-pan-x")).toBe(
-      `${match![1]}px`,
+    const style = map.viewport.style;
+    const scale = Number(style.getPropertyValue("--map-weather-scale"));
+    const offsetX = parseFloat(
+      style.getPropertyValue("--map-weather-offset-x"),
     );
-    expect(map.viewport.style.getPropertyValue("--map-weather-pan-y")).toBe(
-      `${match![2]}px`,
+    const offsetY = parseFloat(
+      style.getPropertyValue("--map-weather-offset-y"),
     );
+    expect(scale).toBeCloseTo(Number(map.viewport.dataset.cameraScale), 8);
+    expect(offsetX * scale).toBeCloseTo(Number(match![1]), 5);
+    expect(offsetY * scale).toBeCloseTo(Number(match![2]), 5);
   };
   anchored();
   fireEvent.pointerDown(map.viewport, {
@@ -1014,7 +1040,7 @@ it("shifts weather with the ground when the camera pans", () => {
     clientY: 30,
     pointerId: 1,
   });
-  expect(map.stage.style.transform).not.toBe("");
+  expect(map.stage.style.transform).not.toBe(initialTransform);
   anchored();
 });
 
@@ -1281,6 +1307,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     expect(ownsTerritoryTile(map.store.getState().game, idOf(keyboard))).toBe(
       true,
     );
+    map.buyMode();
     const company = map.target("valley-electric:city"),
       companyLabel = within(company).getByText("Winooski");
     fireEvent.pointerMove(companyLabel, {

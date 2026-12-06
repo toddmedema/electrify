@@ -45,7 +45,7 @@ it("loads the public top three current completed scores for the played scenario 
   expect(screen.getByRole("status")).toHaveTextContent("Loading scores");
   await screen.findByText("Grid planner");
   const table = screen.getByRole("table", { name: "Leaderboard · Expert" });
-  expect(within(table).getByText("Anonymous")).toBeInTheDocument();
+  expect(within(table).getAllByText("Anonymous")).toHaveLength(2);
   expect(within(table).getByText("10k")).toBeInTheDocument();
   expect(mockGetDocs).toHaveBeenCalledWith([
     "scores",
@@ -65,7 +65,7 @@ it("keeps this run visible on an empty board and during a network failure", asyn
   );
   expect(
     await screen.findByRole("row", { name: "This run" }),
-  ).toHaveTextContent("You540");
+  ).toHaveTextContent("Anonymous540");
   unmount();
   invalidateLeaderboards();
   mockGetDocs.mockRejectedValueOnce(new Error("offline"));
@@ -76,7 +76,7 @@ it("keeps this run visible on an empty board and during a network failure", asyn
     await screen.findByText("Leaderboard unavailable right now."),
   ).toBeInTheDocument();
   expect(screen.getByRole("row", { name: "This run" })).toHaveTextContent(
-    "You540",
+    "Anonymous540",
   );
 });
 

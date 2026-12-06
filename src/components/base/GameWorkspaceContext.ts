@@ -1,5 +1,5 @@
 import { createContext, useContext, type RefObject } from "react";
-import type { CardNameType } from "../../Types";
+import type { CardNameType, GameToolType } from "../../Types";
 import type { WorkspaceLayout } from "../../WorkspaceLayout";
 
 /** Close a tool while leaving the other map windows open. */
@@ -34,6 +34,8 @@ export const MapWorkspacePanelContext = createContext<
       showTile?: (close: () => void) => void;
       hideTile?: () => void;
       tileWindow?: MapTileWindow;
+      /** Retained dock tools, including windows hidden by the compact layout. */
+      openPanels?: readonly GameToolType[];
       projectRequested?: boolean;
       projectBlocked?: boolean;
       buildCategory?: CardNameType;

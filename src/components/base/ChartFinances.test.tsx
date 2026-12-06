@@ -84,15 +84,37 @@ it("shades projected failure periods even when the score is positive and explain
     fillRect: jest.fn(),
     restore: jest.fn(),
   };
-  options.plugins.at(-1).hooks.draw({
+  const frame = {
     ctx,
     bbox: { left: 0, top: 10, width: 300, height: 100 },
     valToPos: (value: number) => value * 100,
-  });
+  };
+  for (const plugin of options.plugins) plugin.hooks.draw(frame);
   expect(ctx.fillRect).toHaveBeenCalledWith(200, 10, 100, 100);
   expect(chart.tooltip(0, chart.state)).not.toContain("Projected loss");
   expect(chart.tooltip(1, chart.state)).toContain("Projected loss");
 });
+
+it.each([undefined, 1])(
+  "limits single-month point markers to the inspected trend (%s)",
+  (selectedMonth) => {
+    render(
+      <ChartFinances
+        title="Profit"
+        timeline={[{ month: 1, year: 2020, value: 100, projected: false }]}
+        selectedMonth={selectedMonth}
+        formatProjected={String}
+        format={String}
+      />,
+    );
+    const chart = (UPlotChart as jest.Mock).mock.calls[0][0];
+    const options = chart.buildOptions({
+      getState: () => chart.state,
+      scale: 1,
+    });
+    expect(options.series[1].points.show).toBe(selectedMonth !== undefined);
+  },
+);
 
 it("uses the axis formatter only for ticks and preserves inspection precision", () => {
   render(

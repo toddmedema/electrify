@@ -114,6 +114,71 @@ describe("EventLog", () => {
     expect(screen.getByText("Built a plant.")).toBeVisible();
   });
 
+  it("reveals blackout history after following its evidence link and keeps saved filters", async () => {
+    const user = userEvent.setup();
+    jest.spyOn(Globals, "isPaneLayout").mockReturnValue(false);
+    const savedFilters = JSON.stringify(["PROJECTS"]);
+    localStorage.setItem("eventHistoryFilters", savedFilters);
+    const onEvidenceReady = jest.fn();
+    const props = {
+      events: [
+        {
+          id: 3,
+          kind: "BLACKOUT_OVER" as const,
+          label: "Jan",
+          message: "Outage cleared.",
+        },
+        {
+          id: 2,
+          kind: "BLACKOUT" as const,
+          label: "Jan",
+          message: "Outage began.",
+        },
+        {
+          id: 1,
+          kind: "BUILD" as const,
+          label: "Jan",
+          message: "Solar built.",
+        },
+      ],
+      onOpen: jest.fn(),
+      onSelect: jest.fn(),
+      onEvidenceReady,
+    };
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", history: "BLACKOUTS" } as const,
+    };
+    const view = render(<EventLog {...props} evidenceRequest={request} />);
+    const history = screen.getByRole("region", { name: "Event history" });
+    expect(within(history).getByText("Outage began.")).toBeVisible();
+    expect(within(history).getByText("Outage cleared.")).toBeVisible();
+    expect(within(history).getByText("Solar built.")).toBeVisible();
+    expect(onEvidenceReady).toHaveBeenCalledWith(request, history);
+    view.rerender(<EventLog {...props} />);
+    expect(within(history).getByText("Outage began.")).toBeVisible();
+    expect(localStorage.getItem("eventHistoryFilters")).toBe(savedFilters);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Filter event history, Blackouts, Projects",
+      }),
+    );
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: "Blackouts" }),
+    );
+    expect(
+      within(history).queryByText("Outage began."),
+    ).not.toBeInTheDocument();
+    expect(localStorage.getItem("eventHistoryFilters")).toBe(savedFilters);
+
+    view.unmount();
+    render(<EventLog {...props} />);
+    expect(screen.queryByText("Outage began.")).not.toBeInTheDocument();
+    expect(screen.getByText("Solar built.")).toBeVisible();
+  });
+
   it("ignores a malformed saved filter preference", () => {
     localStorage.setItem(
       "eventHistoryFilters",

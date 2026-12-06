@@ -43,6 +43,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import {
   closeTileSurface,
+  openFacilityInspectorDetails,
   openPane,
   readTerritoryMapCamera,
   returnToTerritoryMap,
@@ -485,14 +486,14 @@ async function confirmTileBuild(
   await inspectTile(page, tile);
 }
 
-async function expectCityDemand(surface: Locator) {
+async function expectCityDemand(surface: Locator, showHeading = true) {
   const demand = surface.getByRole("region", {
     name: "City demand by use",
     exact: true,
   });
-  await expect(
-    demand.getByRole("heading", { name: "Demand by use" }),
-  ).toBeVisible();
+  const heading = demand.getByRole("heading", { name: "Demand by use" });
+  if (showHeading) await expect(heading).toBeVisible();
+  else await expect(heading).toHaveCount(0);
   await expect(demand).toContainText("Residential");
   await expect(demand).toContainText("Industrial");
   await expect(
@@ -653,7 +654,9 @@ for (const theme of ["dark"] as const) {
       const city = getTerritoryTile("champlain:city", game)!;
       const surface = await inspectTile(page, city);
       await page.getByRole("button", { name: "Fleet", exact: true }).click();
-      await expect(surface).toHaveCount(floating ? 1 : 0);
+      // Opening a page from the nav bar moves attention off the map, so the tile and its
+      // card close in every layout; the map itself still persists beneath the tools.
+      await expect(surface).toHaveCount(0);
       await expect(
         page.getByRole("region", { name: "Fleet", exact: true }),
       ).toBeVisible();
@@ -724,16 +727,38 @@ for (const theme of ["dark"] as const) {
       getTerritoryTile(hydro.tileId, before)!,
     );
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Generating ·/,
+      "Generating",
     );
+    const output = surface.locator(".tileWorkspaceHeading .tileFacilityOutput");
+    await expect(output).toBeInViewport();
+    await expect(output).toHaveText(/\S+\/\S+W · \d+%$/);
+    await expect(
+      surface.locator(".tileWorkspaceHeading .outputProgressBar"),
+    ).toBeVisible();
+    const details = surface.getByRole("button", {
+      name: "Details",
+      exact: true,
+    });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      surface.getByRole("region", { name: "Economics" }),
+    ).toBeHidden();
+    await reviewScreenshot(surface, {
+      path: info.outputPath("facility-operating.png"),
+      animations: "disabled",
+    });
+    await details.click();
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      surface.getByRole("region", { name: "Economics" }),
+    ).toBeVisible();
     await inspectTile(page, getTerritoryTile(oil.tileId, before)!);
-    await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Idle · Current output: 0\//,
-    );
+    await expect(surface.locator(".tileFacilityStatus")).toHaveText("Idle");
+    await expect(output).toHaveText(/^0\/\S+W · 0%$/);
     await inspectTile(page, getTerritoryTile(biomass.tileId, before)!);
     await surface.getByRole("button", { name: /^Pause / }).click();
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Operation paused ·/,
+      "Operation paused",
     );
     const paused = (await readSavedGame(page))!;
     expect(
@@ -761,8 +786,16 @@ for (const theme of ["dark"] as const) {
     const review = await reviewTileBuild(page, "Wind");
     await confirmTileBuild(page, review, site);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
-      /^Under construction ·/,
+      "Under construction",
     );
+    await expect(surface.getByText("Expected online")).toBeInViewport();
+    await expect(
+      surface.getByRole("button", { name: "Cancel construction of Wind" }),
+    ).toBeInViewport();
+    await reviewScreenshot(surface, {
+      path: info.outputPath("facility-construction.png"),
+      animations: "disabled",
+    });
     const built = (await readSavedGame(page))!;
     const plant = built.facilities.find(
       (facility) => facility.tileId === site.id,
@@ -1057,10 +1090,14 @@ for (const theme of ["dark"] as const) {
         view.operatingFacility.yearsToBuildLeft === 0,
     )!;
     const surface = await inspectTile(page, occupied.tile);
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^(Pause|Resume) / }),
     ).toBeEnabled();
+    await expect(surface.getByRole("button", { name: /^Sell / })).toHaveCount(
+      0,
+    );
+    await openFacilityInspectorDetails(surface);
+    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(surface.getByRole("button", { name: /^Sell / })).toBeEnabled();
     await expect(
       surface.getByRole("button", { name: "Inspect plant", exact: true }),
@@ -1094,8 +1131,8 @@ for (const theme of ["dark"] as const) {
     )!.equityPrice;
     const ridge = getTerritoryTile("ridge-electric:city", initial)!;
     const surface = await inspectTile(page, ridge);
-    await expect(surface).toContainText("Estimated demand");
-    await expectCityDemand(surface);
+    await expect(surface).toContainText("Peak demand");
+    await expectCityDemand(surface, false);
     await expect(surface.getByText("Customers", { exact: true })).toBeVisible();
     const acquire = surface.getByRole("button", {
       name: `Acquire (${formatPurchasePrice(purchasePrice)})`,
@@ -1353,7 +1390,7 @@ for (const theme of ["dark"] as const) {
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     for (const label of [
       "Build cost",
-      "Cash purchase",
+      "Due now",
       "Estimated online",
       "Expected output",
     ]) {
@@ -1529,8 +1566,10 @@ for (const theme of ["dark"] as const) {
       currentTick(commissioned)!.cash - buildQuote.buildCost,
       1,
     );
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
     await expect(surface.locator(".tileWorkspaceHeading h3")).toBeFocused();
+    await expect(
+      surface.getByText("Expected online", { exact: true }),
+    ).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^Cancel construction of / }),
     ).toBeEnabled();
@@ -1616,7 +1655,9 @@ for (const theme of ["dark"] as const) {
       currentTick(before)!.cash - quote.buildCost,
       1,
     );
-    await expect(surface.locator(".facilityDetails")).toBeVisible();
+    await expect(
+      surface.getByText("Expected online", { exact: true }),
+    ).toBeVisible();
     await expect(
       surface.getByRole("button", { name: /^Cancel construction of / }),
     ).toBeEnabled();
@@ -1627,6 +1668,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       resumed.getByRole("heading", { name: "Battery", exact: true }),
     ).toBeVisible();
+    await openFacilityInspectorDetails(resumed);
     await expect(
       resumed.getByRole("region", { name: "Construction", exact: true }),
     ).toContainText(formatWattHours(capacityWh));
@@ -2033,7 +2075,7 @@ test("normal valley play saves across the first year and resumes from IndexedDB"
   await expect(page.getByText("Save failed", { exact: true })).toHaveCount(0);
 });
 
-test("keyboard focus reveals a zoomed-out tile beside the build rail", async ({
+test("keyboard focus reveals a zoomed-out tile beside the left bar", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");

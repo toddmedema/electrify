@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
+  ClockType,
   SettingsType,
   ScreenEdgePaddingType,
   ThemeChoiceType,
@@ -70,6 +71,8 @@ export interface DispatchProps {
   onSoundEffectsVolumeChange: (change: number) => void;
   onUnitsChange: (change: UnitSystemType) => void;
   onThemeChange: (change: ThemeChoiceType) => void;
+  onClockTypeChange: (change: ClockType) => void;
+  onCompletionPauseChange: (enabled: boolean) => void;
   onInterfaceScaleChange: (change: number) => void;
   onScreenEdgePaddingChange: (change: ScreenEdgePaddingType) => void;
   onBack: () => void;
@@ -201,7 +204,7 @@ export default function Settings(props: Props): React.JSX.Element {
             boxSizing: "border-box",
           }}
         >
-          <SettingsGroup id="preferences-settings" title="Preferences">
+          <SettingsGroup id="display-settings" title="Display">
             <Stack divider={<Divider flexItem />}>
               <SettingRow
                 label="Appearance"
@@ -267,7 +270,67 @@ export default function Settings(props: Props): React.JSX.Element {
                     ))}
                 </Select>
               </SettingRow>
+            </Stack>
+            <Divider />
+            <Accordion
+              disableGutters
+              elevation={0}
+              sx={{ "&:before": { display: "none" } }}
+            >
+              <AccordionSummary
+                expandIcon={<ChevronDownGlyph />}
+                aria-controls="advanced-display-settings"
+                id="advanced-display-toggle"
+              >
+                <Typography sx={{ fontWeight: 600 }}>
+                  Advanced display
+                </Typography>
+              </AccordionSummary>
+              <AccordionDetails id="advanced-display-settings" sx={{ p: 0 }}>
+                <SettingRow
+                  label="Screen-edge padding"
+                  description="Moves the interface away from screen edges if your display crops them. Saved on this device."
+                  stackOnMobile
+                >
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    value={normalizeScreenEdgePadding(
+                      props.settings.screenEdgePadding,
+                    )}
+                    aria-label="Screen-edge padding"
+                    onChange={(_event, value: ScreenEdgePaddingType | null) =>
+                      value !== null && props.onScreenEdgePaddingChange(value)
+                    }
+                    sx={{
+                      width: { xs: "100%", sm: "auto" },
+                      "& .MuiToggleButton-root": { flex: 1 },
+                    }}
+                  >
+                    {SCREEN_EDGE_PADDINGS.map((padding) => (
+                      <ToggleButton key={padding} value={padding}>
+                        {padding}%
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                </SettingRow>
+              </AccordionDetails>
+            </Accordion>
+            {desktopApp && (
+              <React.Suspense
+                fallback={
+                  <Typography sx={{ p: 2 }}>
+                    Loading display settings…
+                  </Typography>
+                }
+              >
+                <DesktopDisplaySettings />
+              </React.Suspense>
+            )}
+          </SettingsGroup>
 
+          <SettingsGroup id="preferences-settings" title="Preferences">
+            <Stack divider={<Divider flexItem />}>
               <SettingRow label="Sound" description="Music and effects">
                 <Switch
                   color="primary"
@@ -334,66 +397,44 @@ export default function Settings(props: Props): React.JSX.Element {
                   ))}
                 </ToggleButtonGroup>
               </SettingRow>
+
+              <SettingRow label="Clock type">
+                <Select
+                  native
+                  value={props.settings.clockType ?? "analog"}
+                  inputProps={{ "aria-label": "Clock type" }}
+                  onChange={(event) =>
+                    props.onClockTypeChange(
+                      event.target.value === "digital" ? "digital" : "analog",
+                    )
+                  }
+                  sx={{ minWidth: "7rem" }}
+                >
+                  <option value="analog">Analog</option>
+                  <option value="digital">Digital</option>
+                </Select>
+              </SettingRow>
+
+              <SettingRow
+                label="Auto pause on facility completion"
+                description="Pause when a new facility comes online in solo play."
+              >
+                <Switch
+                  color="primary"
+                  slotProps={{
+                    input: {
+                      "aria-label": "Auto pause on facility completion",
+                    },
+                  }}
+                  checked={props.settings.autoPauseOnFacilityCompletion ?? true}
+                  onChange={(_, enabled) =>
+                    props.onCompletionPauseChange(enabled)
+                  }
+                />
+              </SettingRow>
             </Stack>
           </SettingsGroup>
 
-          <SettingsGroup id="display-settings" title="Display">
-            <Accordion
-              disableGutters
-              elevation={0}
-              sx={{ "&:before": { display: "none" } }}
-            >
-              <AccordionSummary
-                expandIcon={<ChevronDownGlyph />}
-                aria-controls="advanced-display-settings"
-                id="advanced-display-toggle"
-              >
-                <Typography sx={{ fontWeight: 600 }}>
-                  Advanced display
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails id="advanced-display-settings" sx={{ p: 0 }}>
-                <SettingRow
-                  label="Screen-edge padding"
-                  description="Moves the interface away from screen edges if your display crops them. Saved on this device."
-                  stackOnMobile
-                >
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={normalizeScreenEdgePadding(
-                      props.settings.screenEdgePadding,
-                    )}
-                    aria-label="Screen-edge padding"
-                    onChange={(_event, value: ScreenEdgePaddingType | null) =>
-                      value !== null && props.onScreenEdgePaddingChange(value)
-                    }
-                    sx={{
-                      width: { xs: "100%", sm: "auto" },
-                      "& .MuiToggleButton-root": { flex: 1 },
-                    }}
-                  >
-                    {SCREEN_EDGE_PADDINGS.map((padding) => (
-                      <ToggleButton key={padding} value={padding}>
-                        {padding}%
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                </SettingRow>
-              </AccordionDetails>
-            </Accordion>
-            {desktopApp && (
-              <React.Suspense
-                fallback={
-                  <Typography sx={{ p: 2 }}>
-                    Loading display settings…
-                  </Typography>
-                }
-              >
-                <DesktopDisplaySettings />
-              </React.Suspense>
-            )}
-          </SettingsGroup>
           <SettingsGroup
             id="leaderboard-settings"
             title={desktopApp ? "Steam" : "Leaderboard"}

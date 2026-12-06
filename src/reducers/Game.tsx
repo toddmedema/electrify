@@ -1,3 +1,7 @@
+import {
+  hasCompactTutorialMap,
+  tutorialStartingTile,
+} from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
@@ -5,7 +9,11 @@ import {
   projectReview,
   withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
-import { expandFacility, cancelFacilityExpansion } from "./GameActions";
+import {
+  expandFacility,
+  cancelFacilityExpansion,
+  tutorialCampaignRestart,
+} from "./GameActions";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -109,6 +117,7 @@ import {
   BLACKOUT_OVER_TOAST,
   BLACKOUT_TOAST_PREFIX,
   blackoutToastCanShow,
+  observeFastForwardBlackout,
 } from "../helpers/BlackoutToast";
 import {
   matchesStartingFacility,
@@ -242,6 +251,7 @@ import {
   PayloadAction,
 } from "@reduxjs/toolkit";
 import {
+  deriveExpandedSummary,
   getDateFromMinute,
   getMonthYearFromMinute,
   getTimeFromTimeline,
@@ -333,6 +343,10 @@ import {
 } from "../helpers/Transmission";
 import { DEMAND_TYPES, demandByTypeAt } from "../data/DemandProfiles";
 import { combineStoryEffects, resolveStoryAtDate } from "../data/WorldEvents";
+import {
+  FORECASTING_HEAT_WAVE_KEY,
+  FORECASTING_HEAT_WAVE_MONTH,
+} from "../data/OfficialScenarioRules";
 import { getRawSolarIrradianceWM2, getWeather } from "../data/Weather";
 import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
@@ -420,7 +434,12 @@ import {
 } from "../helpers/Commitment";
 import { getViableLocationsRemaining } from "../data/FacilitySites";
 import {
+  FORECASTING_TUTORIAL_ID,
+  isForecastingProject,
+} from "../data/TutorialConstruction";
+import {
   CUSTOM_SCENARIO_ID,
+  FINANCES_TUTORIAL_ID,
   getNextTutorial,
   getScenario,
   getTutorialStep,
@@ -637,6 +656,24 @@ function logGameEvent(
   return true;
 }
 
+/** Map-linked construction entries represent actual commissioning, including pre-roll. */
+export function facilityCompletionsSince(
+  log: readonly GameEventType[],
+  previousEventId: number,
+): number[] {
+  const facilities: number[] = [];
+  for (const event of log) {
+    if (event.id <= previousEventId) break;
+    if (
+      event.kind === "CONSTRUCTION" &&
+      event.actionTarget?.card === "FACILITIES" &&
+      event.actionTarget.facilityId !== undefined
+    )
+      facilities.push(event.actionTarget.facilityId);
+  }
+  return facilities.reverse();
+}
+
 function announceConstructionCompletion(
   state: GameType,
   facility: FacilityOperatingType,
@@ -648,8 +685,17 @@ function announceConstructionCompletion(
   logGameEvent(state, "CONSTRUCTION", message, {
     actionTarget: { card: "FACILITIES", facilityId: facility.id },
   });
+  const minute = state.date.minute;
+  const facilityId = facility.id;
   setTimeout(() => {
-    getStore().dispatch(snackbarOpen(message));
+    const store = getStore();
+    const { facilityCompletionPause } = store.getState().ui;
+    if (
+      facilityCompletionPause?.minute === minute &&
+      facilityCompletionPause.facilityIds.includes(facilityId)
+    )
+      return;
+    store.dispatch(snackbarOpen(message));
   }, 0);
 }
 
@@ -1757,7 +1803,7 @@ export const gameSlice = createSlice({
   name: "game",
   initialState: initialGame,
   reducers: {
-    tick: (state) => {
+    tick: (state, action: PayloadAction<boolean | undefined>) => {
       if (!state.inGame || state.speed === "PAUSED" || state.multiplayer) {
         tickLoopRunning = false;
         return;
@@ -1776,6 +1822,10 @@ export const gameSlice = createSlice({
       );
       previousTickMs = nowMs;
       const simulationStepMs = TICK_MS[state.speed];
+      const lessonPauseMinute =
+        state.tutorialStep >= 0
+          ? getTutorialStep(state)?.pauseAtMinute
+          : undefined;
       // Catch-up ticks share one private state. Snapshotting the modified draft again for every
       // step recursively copied the whole forecast and fleet, magnifying a dropped frame into
       // a more expensive next frame.
@@ -1788,9 +1838,25 @@ export const gameSlice = createSlice({
         accumulatedTickMs + simulationStepMs * TICK_SNAP >=
         simulationStepMs
       ) {
+        const previousEventId = working.eventLog[0]?.id ?? 0;
         if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
         else tickState(working, currentRunSaveEffects());
         accumulatedTickMs -= simulationStepMs;
+        if (
+          lessonPauseMinute !== undefined &&
+          working.date.minute >= lessonPauseMinute
+        )
+          working.speed = "PAUSED";
+        if (
+          action.payload &&
+          working.eventLog[0]?.id !== previousEventId &&
+          facilityCompletionsSince(working.eventLog, previousEventId).length
+        ) {
+          working.speed = "PAUSED";
+          // Leaving an open Build catalogue must preserve the new commissioning pause.
+          if (speedBeforeBlockingCard !== undefined)
+            speedBeforeBlockingCard = "PAUSED";
+        }
         if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
           if (snapshot) adoptTickWorkingState(state, snapshot, working);
           tickLoopRunning = false;
@@ -2168,8 +2234,11 @@ export const gameSlice = createSlice({
 
       const utilityExpansion = isUtilityExpansionGame(state);
       if (utilityExpansion || isTutorialMapGame(state)) {
+        const tutorialStarter =
+          isTutorialMapGame(state) && hasCompactTutorialMap(scenario.id);
         state.territoryNetwork = {
           version: 3,
+          ...(tutorialStarter ? { tutorialStarter: true } : {}),
           landPurchases: [],
           tilePurchases: [],
           legacyTiles: [],
@@ -2177,6 +2246,7 @@ export const gameSlice = createSlice({
         };
         state.facilities.forEach((facility) => {
           facility.territoryId = "champlain";
+          if (tutorialStarter) facility.tileId = tutorialStartingTile(facility);
         });
         if (!assignTerritoryTiles(state))
           throw new Error("Invalid starting tile placement");
@@ -2232,6 +2302,11 @@ export const gameSlice = createSlice({
         );
       }
       state.timeline = reforecastSupply(state);
+      if (state.scenarioId === FINANCES_TUTORIAL_ID && !state.customScenario) {
+        state.tutorialFinanceOpeningProfit = deriveExpandedSummary(
+          summarizeTimeline(state.timeline, state.startingYear),
+        ).profit;
+      }
       resolveAutomaticScenarioChoices(state);
       if (pendingScenarioChoice(state)) setForegroundSpeed(state, "PAUSED");
       // Establish the comparison before time moves. A fleet that was already dearer on day one
@@ -2410,6 +2485,8 @@ export const gameSlice = createSlice({
       applyCancelRetrofit(state, action.payload);
     },
     setSpeed: (state, action: PayloadAction<SpeedType>) => {
+      if (action.payload !== "PAUSED" && getTutorialStep(state)?.resultReview)
+        return;
       if (
         state.tutorialIntertieStress?.active &&
         getTutorialStep(state)?.phase !== "INTERTIE_STRESS_SUPPLY" &&
@@ -2562,11 +2639,24 @@ export const gameSlice = createSlice({
       return restored;
     });
     builder.addCase(loaded, (state) => {
+      // Saves made during August before the tutorial had a scheduled heat wave missed its
+      // month-boundary activation. Announce it on load and change only the remaining frames.
+      const restoreHeatWave =
+        state.scenarioId === FORECASTING_TUTORIAL_ID &&
+        !state.storyEffectsDisabled &&
+        state.date.monthsElapsed === FORECASTING_HEAT_WAVE_MONTH - 1 &&
+        !state.worldEvents.checkedKeys.includes(FORECASTING_HEAT_WAVE_KEY) &&
+        !state.reportedEventKeys.includes(FORECASTING_HEAT_WAVE_KEY) &&
+        !state.worldEvents.occurrences.some(
+          ({ key }) => key === FORECASTING_HEAT_WAVE_KEY,
+        );
+      if (restoreHeatWave) updateWorldEvents(state);
+      const refreshFuture = state.rulesChanged || restoreHeatWave;
       // A continued run's stored future belongs to another simulation. Once the data tables have
       // loaded, recompute every future stage under this runtime while retaining the frame already
       // played and all history. Repeating this on later loads also handles subsequent rule changes
       // after the original shareable identity has been removed.
-      if (state.rulesChanged) {
+      if (refreshFuture) {
         state.timeline = reforecastWeatherAndPrices(state, false, true);
         state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
         state.timeline = reforecastSupply(
@@ -2591,7 +2681,7 @@ export const gameSlice = createSlice({
           !hasPreparedGeneratorCommitment(currentTick, facility.id)
         );
       });
-      if (!state.rulesChanged && needsCommitmentForecast) {
+      if (!refreshFuture && needsCommitmentForecast) {
         const forecast = reforecastSupply(state, true);
         state.timeline = original(state.timeline)!.map((tick, i) => {
           const recorded = { ...tick };
@@ -4484,19 +4574,23 @@ export function tutorialCompleteDialog({
   title,
   message,
   nextTutorial,
+  campaign,
 }: {
   title: string;
   message?: string;
   nextTutorial?: ScenarioType;
+  campaign?: {
+    handoff?: string;
+    exit: () => void;
+    next?: () => void;
+  };
 }) {
-  // The sequence position already lives in the mission name ("Mission 2: Generators"); fold the
-  // total into it so the handoff says where the player is without a separate progress line.
   const nextName = nextTutorial?.name.replace(
-    /^(Mission \d+):/,
-    `$1 of ${TUTORIALS.length}:`,
+    /^Mission (\d+):/,
+    `${campaign ? "Chapter" : "Tutorial"} $1 of ${TUTORIALS.length}:`,
   );
   return dialogOpen({
-    title: `🎉 ${title}`,
+    title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
     message: (
       <div className="tutorialCompleteContent">
         {message && <p>{message}</p>}
@@ -4504,6 +4598,7 @@ export function tutorialCompleteDialog({
           <div className="tutorialNextPreview">
             <strong>Up next: {nextName}</strong>
             <span>{nextTutorial.summary}</span>
+            {campaign?.handoff && <span>{campaign.handoff}</span>}
           </div>
         )}
       </div>
@@ -4515,11 +4610,17 @@ export function tutorialCompleteDialog({
     tertiaryLabel: "Keep playing",
     tertiaryAction: () => getStore().dispatch(dialogClose()),
     secondaryLabel: "Main menu",
-    secondaryAction: () => getStore().dispatch(quit()),
-    actionLabel: nextTutorial ? "Next tutorial" : undefined,
-    action: nextTutorial
-      ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+    secondaryAction: campaign?.exit ?? (() => getStore().dispatch(quit())),
+    actionLabel: nextTutorial
+      ? campaign
+        ? "Next chapter"
+        : "Next tutorial"
       : undefined,
+    action: campaign
+      ? campaign.next
+      : nextTutorial
+        ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
+        : undefined,
   });
 }
 
@@ -4841,7 +4942,8 @@ export function* tickStatePhases(
     // looking at Finances or Forecasts. Fire on the edges only, never per tick.
     // Edge-detected against the slice, so a sustained blackout announces itself once rather than
     // four times an hour of game time, and a resumed save picks up the one it was taken during
-    const inBlackout = now.supplyW < now.demandW;
+    const shortfallW = now.demandW - now.supplyW;
+    const inBlackout = shortfallW > 0;
     const wasInBlackout = state.blackout !== undefined;
     if (inBlackout) {
       if (!state.blackout) {
@@ -4849,14 +4951,14 @@ export function* tickStatePhases(
         logGameEvent(
           state,
           "BLACKOUT",
-          `Blackout: ${formatWatts(now.demandW - now.supplyW)} short.`,
+          `Blackout: ${formatWatts(shortfallW)} short.`,
         );
       }
       // What the lights being out is actually costing, in the same units the score is docked in.
       // Accumulated per tick rather than worked out at the end, since the gap moves the whole
       // time the blackout lasts
       state.blackout.unservedWh +=
-        ((now.demandW - now.supplyW) / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
+        (shortfallW / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
     } else if (state.blackout) {
       // The toast that says this vanishes in four seconds and the pulsing bar stops the moment
       // it's over, so without this a player who was looking elsewhere never learns what it cost
@@ -4867,26 +4969,42 @@ export function* tickStatePhases(
       );
       delete state.blackout;
     }
-    if (!state.multiplayer && inBlackout !== wasInBlackout) {
+    if (
+      !state.multiplayer &&
+      !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
+      inBlackout !== wasInBlackout
+    ) {
       const retainsCustomers = getScenario(
         state.scenarioId,
         state.customScenario,
       )?.retainCustomersDuringShortages;
       const message = inBlackout
-        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(now.demandW - now.supplyW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
+        ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(shortfallW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
+      const {
+        scenarioId,
+        seed,
+        date: { minute },
+      } = state;
       setTimeout(() => {
         // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
         // UNDO" toast. There's only one snackbar slot, so stealing it would take the undo away
         // at the exact moment the player most wants it. The pulsing top bar and the red sky band
         // already carry the blackout, so this toast yields rather than competes. It still
         // replaces the previous blackout toast, which would otherwise be stale.
-        if (!blackoutToastCanShow(getStore().getState().ui.snackbar)) {
+        const store = getStore();
+        const { game, ui } = store.getState();
+        if (
+          !game.inGame ||
+          game.scenarioId !== scenarioId ||
+          game.seed !== seed ||
+          game.date.minute < minute ||
+          Boolean(game.blackout) !== inBlackout ||
+          !blackoutToastCanShow(ui.snackbar)
+        ) {
           return;
         }
-        getStore().dispatch(
-          snackbarOpen({ message, open: true, timeout: 4000 }),
-        );
+        store.dispatch(snackbarOpen({ message, open: true, timeout: 4000 }));
       }, 0);
     }
 
@@ -5226,6 +5344,7 @@ export function* tickStatePhases(
         // Tutorials are intentionally unscored even when completed, so retain their guided
         // failure dialog rather than putting one tutorial attempt on the global leaderboard.
         if (isTutorial) {
+          const campaign = state.tutorialCampaign;
           getGameEffects().logEvent("scenario_end", {
             id: scenarioId,
             type: failure.outcome === "fired" ? "blackouts" : "bankrupt",
@@ -5240,7 +5359,11 @@ export function* tickStatePhases(
                 notCancellable: true,
                 actionLabel: "Try again",
                 action: () =>
-                  getStore().dispatch(quit({ toScenarioList: true })),
+                  getStore().dispatch(
+                    campaign
+                      ? tutorialCampaignRestart()
+                      : quit({ toScenarioList: true }),
+                  ),
               }),
             );
           }, 1);
@@ -7579,6 +7702,18 @@ function* supplyFacilitiesFinancesPhases(
         // down, and those watts are deliberately left out of the company's supply, so
         // crediting them here would book revenue nobody was paid for. Its potential keeps
         // accruing though -- being switched off is exactly what a capacity factor is for
+        if (
+          state.scenarioId === FORECASTING_TUTORIAL_ID &&
+          !state.customScenario &&
+          !state.tutorialForecastFirstSupply &&
+          generatedWh > 0 &&
+          isForecastingProject(g)
+        ) {
+          state.tutorialForecastFirstSupply = {
+            facilityName: g.name,
+            minute: now.minute,
+          };
+        }
         g.lifetimeWh += generatedWh;
         g.lifetimePotentialWh += (g.peakW / ticksPerHour) * GAME_TO_REAL_YEARS;
         g.lifetimeRevenue += deliveredW * revenuePerSuppliedW;

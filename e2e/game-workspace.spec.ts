@@ -1195,6 +1195,32 @@ test("desktop map windows restore after narrowing around the active tool", async
   await expect(map).toHaveAttribute("data-test-mounted", "kept");
 });
 
+test("restoring desktop dock tools keeps the map tile selected", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startGame(page, "light");
+  await openFleet(page);
+  const map = page.locator(".gameWorkspace");
+  const tile = map
+    .locator('[data-map-facility="Coal"][data-owned="true"]')
+    .first();
+  await tile.press("Enter");
+  const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
+  await expect(inspector).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(map).not.toHaveAttribute("data-map-windows", "true");
+  await expect(inspector).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(map).toHaveAttribute("data-map-windows", "true");
+  await expect(inspector).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Fleet", exact: true }),
+  ).toHaveAttribute("data-map-window-front", "false");
+});
+
 for (const theme of ["dark"] as const) {
   test(`header and desktop speed changes preserve focus in ${theme}`, async ({
     page,
@@ -1406,6 +1432,47 @@ for (const theme of ["light"] as const) {
     await expect(
       page.locator('.insights [data-layer="financeDetails"]'),
     ).toBeInViewport();
+    await expect(
+      page.getByRole("region", { name: "Finance details evidence" }),
+    ).toBeFocused();
+  });
+
+  test(`desktop profit opens the finance details while the clock runs in ${theme}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop-chromium");
+    await startGame(page, theme, 111);
+    const insights = page.getByRole("region", {
+      name: "Insights",
+      exact: true,
+    });
+    const details = insights.getByRole("region", {
+      name: "Finance details evidence",
+    });
+    // Leave the planning forecast mounted so the running-clock shortcut tests
+    // revealing and focusing finance even on slow forecast workers.
+    await openPane(
+      insights,
+      page.getByRole("button", { name: "Insights", exact: true }),
+    );
+    await expect(insights.locator("#insightsPreset")).toBeVisible();
+    await expect(details).toHaveCount(0);
+
+    const clock = page.locator("#appbar [data-game-minute]");
+    const before = Number(await clock.getAttribute("data-game-minute"));
+    const fast = page.getByRole("button", { name: "fast speed", exact: true });
+    await fast.click();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await page
+      .locator("#appbar")
+      .getByLabel(/^Monthly profit forecast/)
+      .click();
+    await expect(details).toBeFocused();
+    await expect(details).toBeInViewport();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () => Number(await clock.getAttribute("data-game-minute")))
+      .toBeGreaterThan(before);
   });
 }
 

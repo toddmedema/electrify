@@ -162,6 +162,35 @@ function reproduce(tests) {
   ];
 }
 
+function scopedRunArgs(repository, branch, head) {
+  return [
+    "api",
+    "--method",
+    "GET",
+    `repos/${repository}/actions/workflows/workflow.yml/runs`,
+    "-f",
+    "event=pull_request",
+    "-f",
+    `head_sha=${head}`,
+    "-f",
+    `branch=${branch}`,
+    "-F",
+    "per_page=100",
+  ];
+}
+
+function scopedRun(runs, pr, head) {
+  return runs.find(
+    (run) =>
+      run.head_sha === head &&
+      run.event === "pull_request" &&
+      run.pull_requests?.some(
+        (linked) =>
+          String(linked.number) === String(pr) && linked.head?.sha === head,
+      ),
+  );
+}
+
 function snapshotRun(argv) {
   const [, pr, head] = argv;
   if (
@@ -191,30 +220,10 @@ function snapshotRun(argv) {
     !pull.headRefName
   )
     throw new Error("Scoped CI triage snapshot changed");
-  const { workflow_runs: runs } = JSON.parse(
-    gh([
-      "api",
-      "--method",
-      "GET",
-      `repos/${repository}/actions/workflows/workflow.yml/runs`,
-      "-f",
-      "event=pull_request",
-      "-f",
-      `head_sha=${head}`,
-      "-f",
-      `branch=${pull.headRefName}`,
-      "-F",
-      "per_page=100",
-    ]),
+  const { workflow_runs } = JSON.parse(
+    gh(scopedRunArgs(repository, pull.headRefName, head)),
   );
-  const match = runs.find(
-    (run) =>
-      run.head_sha === head &&
-      run.event === "pull_request" &&
-      run.pull_requests?.some(
-        (linked) => String(linked.number) === pr && linked.head?.sha === head,
-      ),
-  );
+  const match = scopedRun(workflow_runs, pr, head);
   if (!Number.isSafeInteger(match?.id) || match.id < 1)
     throw new Error(
       `No ${workflow} run linked to PR #${pr} at the supplied head`,
@@ -595,4 +604,12 @@ if (require.main === module)
     console.error(error.message);
     process.exitCode = process.argv[2] === "--snapshot" ? 3 : 1;
   }
-module.exports = { main, summarize, reproduce, parseLine, summarizeHistory };
+module.exports = {
+  main,
+  summarize,
+  reproduce,
+  parseLine,
+  summarizeHistory,
+  scopedRunArgs,
+  scopedRun,
+};

@@ -108,3 +108,30 @@ it.each([
     expect(label).toContain("Demand: 100MW");
   },
 );
+
+it("hides wind while keeping the temperature and hovered time in the daily tooltip", () => {
+  jest.mocked(UPlotChart).mockClear();
+  const weatherTimeline = timeline.map((tick) => ({
+    ...tick,
+    temperatureC: 18,
+    windKph: 40,
+  }));
+  const chart = (hideWind = false) => (
+    <ChartSupplyDemand
+      {...forecastProps}
+      timeline={weatherTimeline}
+      location={LOCATIONS.SF}
+      hideWind={hideWind}
+    />
+  );
+  const { rerender } = render(chart());
+  const inspectedLabel = () => {
+    const props = jest.mocked(UPlotChart).mock.lastCall![0];
+    return props.tooltip!(1, props.state, 45);
+  };
+  expect(inspectedLabel()).toContain("Weather: 18°C · Windy 40 km/h");
+  rerender(chart(true));
+  expect(inspectedLabel()).toContain("12:45 AM");
+  expect(inspectedLabel()).toContain("Weather: 18°C");
+  expect(inspectedLabel()).not.toContain("Windy");
+});

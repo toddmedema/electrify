@@ -1,11 +1,14 @@
 import { expect, test } from "./fixtures";
 import { openPane, openBuild, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
+import { reviewScreenshot } from "./review-screenshot";
+import { buildTutorialProject } from "./tutorial-fixture";
 
 for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
     page,
   }, info) => {
+    test.setTimeout(90_000);
     await page.addInitScript((theme) => {
       localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
@@ -15,19 +18,12 @@ for (const theme of ["light"] as const) {
         document.documentElement.dataset.motionSeen = `${document.documentElement.dataset.motionSeen || ""} ${name}`;
       });
     }, theme);
-    await page.goto("/?scenario=100");
+    await page.goto("/?scenario=116");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
-    await openBuild(page);
-    await page
-      .getByRole("button", { name: /^Review purchase of / })
-      .first()
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Pay cash" })
-      .click();
+    await buildTutorialProject(page, "Solar");
+    await openFleet(page);
     await expect(page.locator("html")).toHaveAttribute(
       "data-motion-seen",
       /facilityArrival/,
@@ -42,11 +38,19 @@ for (const theme of ["light"] as const) {
       );
       plant.yearsToBuildLeft = 0.00005;
       plant.paused = true;
+      const other = save.game.facilities.find(
+        (candidate) => candidate !== plant,
+      )!;
+      other.yearsToBuildLeft = plant.yearsToBuildLeft;
       return plant.id;
     });
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openFleet(page);
+    const completion = page.getByRole("region", {
+      name: "Construction complete",
+    });
+    await expect(completion).toHaveCount(0);
     await expect(pane.locator(".facilityReadyLabel")).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-motion-seen",
@@ -62,17 +66,52 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
+    await expect(completion).toBeVisible();
+    const completedSites = completion.getByRole("button", {
+      name: /Show .* on map/,
+    });
+    await expect(completedSites).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await reviewScreenshot(completion, {
+      path: info.outputPath("completion-pause.png"),
+    });
+    await completedSites.first().click();
+    const inspector = page.locator(".tileWorkspaceInspector:visible");
+    await expect(
+      inspector.getByRole("heading", { name: "Solar" }),
+    ).toBeVisible();
+    await expect(completedSites).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await reviewScreenshot(page, {
+      path: info.outputPath("completion-inspection.png"),
+    });
+    await inspector.getByRole("button", { name: "Close tile" }).click({
+      trial: true,
+    });
+    await completion
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
+    await expect(completion).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "normal speed", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({
       path: info.outputPath(`commissioned-${theme}.png`),
     });
     await page.getByRole("button", { name: "pause", exact: true }).click();
+    await openFleet(page);
     await expect(row.locator(".facilityStatus")).toContainText("paused");
     expect(
       await row.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
     await expect(row.locator(".facilityReadyLabel")).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await row.locator(".facilityDisclosure").click();
+    if (await row.locator(".facilityDetails").isVisible())
+      await row.locator(".facilityDisclosure").click();
     await row.locator(".facilityDisclosure").click();
     await expect(row.locator(".facilityDetails")).toHaveCSS(
       "animation-name",

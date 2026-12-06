@@ -91,9 +91,22 @@ export default function MapWorkspace({
     raisedToClose?: boolean;
   }>(() => ({ card, destination, windows: destination ? [destination] : [] }));
   const windows = floating ? stack.windows : stack.windows.slice(-1);
-  const openPanels = windows.filter(isDockTool);
+  const topWindow = windows.at(-1);
+  const dockTools = React.useMemo(
+    () => stack.windows.filter(isDockTool),
+    [stack.windows],
+  );
+  const openPanels = React.useMemo(
+    () =>
+      floating
+        ? dockTools
+        : topWindow && isDockTool(topWindow)
+          ? [topWindow]
+          : [],
+    [dockTools, floating, topWindow],
+  );
   const visiblePanels = projectCoversTool ? [] : openPanels;
-  const active = projectCoversTool ? undefined : windows.at(-1);
+  const active = projectCoversTool ? undefined : topWindow;
   // Navigation remembers the last dock tool even when a tile covers it. Teach
   // the tool the player actually sees, excluding the temporary raise on Close.
   const viewed = stack.raisedToClose ? undefined : active;
@@ -305,6 +318,7 @@ export default function MapWorkspace({
       returnToMap,
       showTile,
       hideTile,
+      openPanels: dockTools,
       tileWindow: floating
         ? {
             tray,
@@ -323,6 +337,7 @@ export default function MapWorkspace({
     }),
     [
       buildCategory,
+      dockTools,
       floating,
       hideTile,
       inspectionFront,

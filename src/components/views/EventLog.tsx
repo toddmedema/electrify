@@ -169,6 +169,14 @@ export default function EventLog(props: Props): React.JSX.Element {
       ?.name ??
     "your company";
   const { evidenceRequest, facilityDragActive, onEvidenceReady } = props;
+  const target = evidenceRequest?.target;
+  const requestsBlackouts =
+    typeof target === "object" &&
+    target.card === "EVENTS" &&
+    target.history === "BLACKOUTS";
+  const [showBlackoutsForVisit, setShowBlackoutsForVisit] =
+    React.useState(false);
+  const revealBlackouts = requestsBlackouts || showBlackoutsForVisit;
   const openedForEvidence = React.useRef(!!evidenceRequest);
   const evidenceAnchor = React.useRef<HTMLDivElement>(null);
   const historyAnchor = React.useRef<HTMLElement>(null);
@@ -180,12 +188,21 @@ export default function EventLog(props: Props): React.JSX.Element {
       request.target.card === "EVENTS" &&
       !facilityDragActive
     ) {
+      if (requestsBlackouts) setShowBlackoutsForVisit(true);
       onEvidenceReady?.(
         request,
-        operations ? historyAnchor.current : evidenceAnchor.current,
+        operations || requestsBlackouts
+          ? historyAnchor.current
+          : evidenceAnchor.current,
       );
     }
-  }, [evidenceRequest, facilityDragActive, onEvidenceReady, operations]);
+  }, [
+    evidenceRequest,
+    facilityDragActive,
+    onEvidenceReady,
+    operations,
+    requestsBlackouts,
+  ]);
   const { events, onOpen, onSelect, upcoming = [], ongoing = [] } = props;
   const laterUpcoming = operations ? upcoming.slice(1) : upcoming;
   const [historyFilters, setHistoryFilters] = React.useState<
@@ -203,9 +220,26 @@ export default function EventLog(props: Props): React.JSX.Element {
   const [filterAnchor, setFilterAnchor] = React.useState<HTMLElement | null>(
     null,
   );
-  const activeFilters = EVENT_HISTORY_FILTERS.filter((filter) =>
-    historyFilters.includes(filter.value),
+  const activeFilters = React.useMemo(
+    () =>
+      EVENT_HISTORY_FILTERS.filter(
+        ({ value }) =>
+          historyFilters.includes(value) ||
+          (revealBlackouts && value === "BLACKOUTS"),
+      ),
+    [historyFilters, revealBlackouts],
   );
+  const toggleHistoryFilter = (filter: EventHistoryFilterType) => {
+    if (filter === "BLACKOUTS") {
+      setShowBlackoutsForVisit(false);
+      if (revealBlackouts && !historyFilters.includes(filter)) return;
+    }
+    setHistoryFilters((saved) =>
+      saved.includes(filter)
+        ? saved.filter((value) => value !== filter)
+        : [...saved, filter],
+    );
+  };
   const allSelected = activeFilters.length === EVENT_HISTORY_FILTERS.length;
   const filterLabel = allSelected
     ? "All events"
@@ -217,14 +251,10 @@ export default function EventLog(props: Props): React.JSX.Element {
     const filtered = events.filter(
       (event) =>
         event.id !== tutorialOpening?.id &&
-        EVENT_HISTORY_FILTERS.some(
-          (filter) =>
-            historyFilters.includes(filter.value) &&
-            filter.kinds.includes(event.kind),
-        ),
+        activeFilters.some((filter) => filter.kinds.includes(event.kind)),
     );
     return tutorialOpening ? [tutorialOpening, ...filtered] : filtered;
-  }, [events, historyFilters, tutorialOpening]);
+  }, [activeFilters, events, tutorialOpening]);
   // An effect may only return a cleanup function. Redux dispatch returns the dispatched action,
   // so the expression-bodied form returned an object here; React later tried to call that object
   // while unmounting this phone-only pane and crashed the app to a blank screen.
@@ -343,7 +373,7 @@ export default function EventLog(props: Props): React.JSX.Element {
           <section
             id={operations ? "operationsHistory" : undefined}
             ref={historyAnchor}
-            tabIndex={operations ? -1 : undefined}
+            tabIndex={operations || revealBlackouts ? -1 : undefined}
             className="eventLogSection eventHistory"
             aria-labelledby="eventHistoryTitle"
           >
@@ -416,18 +446,12 @@ export default function EventLog(props: Props): React.JSX.Element {
                   <MenuItem
                     key={filter.value}
                     role="menuitemcheckbox"
-                    aria-checked={historyFilters.includes(filter.value)}
-                    selected={historyFilters.includes(filter.value)}
-                    onClick={() => {
-                      setHistoryFilters((selected) =>
-                        selected.includes(filter.value)
-                          ? selected.filter((value) => value !== filter.value)
-                          : [...selected, filter.value],
-                      );
-                    }}
+                    aria-checked={activeFilters.includes(filter)}
+                    selected={activeFilters.includes(filter)}
+                    onClick={() => toggleHistoryFilter(filter.value)}
                   >
                     <ListItemIcon className="eventHistoryFilterCheck">
-                      {historyFilters.includes(filter.value) && (
+                      {activeFilters.includes(filter) && (
                         <AppIcon
                           glyph={CheckIcon}
                           weight="bold"

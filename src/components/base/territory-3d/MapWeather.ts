@@ -1,4 +1,5 @@
 import { isLegacyEraGame } from "../../../data/LegacyEra";
+import { isFirstTutorialGame } from "../../../data/Scenarios";
 import { getWeather } from "../../../data/Weather";
 import { currentTick } from "../../../helpers/GameSelectors";
 import { RUNOFF_COEFFICIENT, snowFraction } from "../../../helpers/Hydro";
@@ -16,6 +17,7 @@ export interface MapWeather {
   wind: number;
   waterLevel: number;
   snowpack: number;
+  dryness?: number;
 }
 
 type BasinWeather = Pick<
@@ -58,6 +60,13 @@ export function mapWeather(
   };
 }
 
+// Mission 1 teaches with coal and sun only. Rain, snow and wind would be weather the
+// opening fleet can't act on, so the map stays dry and still there; clouds remain because
+// they drive the solar output the lesson is about.
+function missionOnePresentation(weather: MapWeather): MapWeather {
+  return { ...weather, rain: 0, snowfall: 0, wind: 0 };
+}
+
 export function readMapWeather(game: GameType): MapWeather {
   const reading = getWeather(
     game.date,
@@ -66,5 +75,10 @@ export function readMapWeather(game: GameType): MapWeather {
     game.location.id,
     isLegacyEraGame(game),
   );
-  return mapWeather(reading, currentTick(game));
+  const weather = {
+    ...mapWeather(reading, currentTick(game)),
+    dryness: unit(game.territoryWeather?.dryness ?? 0),
+  };
+  if (isFirstTutorialGame(game)) return missionOnePresentation(weather);
+  return weather;
 }

@@ -60,6 +60,13 @@ export const initialSettings: SettingsType = {
   // Following the OS is the only default that is right for both kinds of player without being
   // asked, and it is what every other app on their machine does
   theme: getStorageChoice("theme", THEME_CHOICES, "system"),
+  clockType: getStorageChoice(
+    "clockType",
+    ["analog", "digital"] as const,
+    "analog",
+  ),
+  autoPauseOnFacilityCompletion:
+    getStorageBooleanOrUndefined("autoPauseOnFacilityCompletion") ?? true,
   interfaceScale: storedInterfaceScale(),
   screenEdgePadding: storedScreenEdgePadding(),
 };

@@ -335,7 +335,7 @@ export type StoryActionTargetType =
       eventKey?: string;
       layer?: "FINANCES" | "SUPPLY_DEMAND" | "FUEL_PRICES";
     }
-  | { card: "EVENTS" };
+  | { card: "EVENTS"; history?: "BLACKOUTS" };
 
 export type EvidenceTargetType =
   | "supply-demand"
@@ -854,8 +854,12 @@ export interface TutorialStepType {
   // isn't repeated when stepping backwards, since nothing would undo it - navigation
   // belongs in `card`, which works in both directions
   onNext?: () => Action;
+  /** A final reading step that keeps the completed evidence on screen before continuing. */
+  resultReview?: NavigateActionType;
   /** Hold a completed live demonstration at its result for the next step. */
   pauseOnAdvance?: boolean;
+  /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
+  pauseAtMinute?: number;
   // Name an explicit transition when continuing starts a fresh challenge.
   nextLabel?: string;
   // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
@@ -863,14 +867,21 @@ export interface TutorialStepType {
   target?: string;
   // Reopen the map inspection for this starting asset when reviewing the step.
   reviewFacilityAssetId?: string;
+  /** Isolate this starting facility's pause control while general Fleet actions are hidden. */
+  facilityPauseAssetId?: string;
+  /** A worked project for a step that teaches building rather than siting or sizing. */
+  buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
   // The action or reading target, displayed after the context in content.
   action: string;
   content: React.JSX.Element;
+  /** Recap for earlier chapters when the live prompt depends on the chapter's grid. */
+  reviewText?: string;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
+    | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"
     | "INTERTIE_STRESS_PREPARE"
@@ -934,8 +945,14 @@ export type TutorialUiIdType =
   | "build" // Build button, and its hotkeys
   | "menu" // the ⋮ game menu
   | "speed" // speed buttons, and their hotkeys
+  | "inspector" // selected site or facility details
   | "facilityActions" // row actions (Pause, Sell, Move) and drag handles
+  | "date" // the game date and time
   | "yearProgress" // the thin year progress bar
+  | "gridStatus" // reserve and shortfall readouts
+  | "balance" // cash and the monthly profit forecast
+  | "mapLayers" // map annotations
+  | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
 export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
@@ -943,13 +960,24 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
   build: [".button-buildFacility"],
   menu: [".gameMenuButton"],
   speed: ["#speedChangeButtons"],
+  inspector: [".tileWorkspaceInspector"],
   facilityActions: [".facilityActions", ".facilityDragHandle"],
+  date: [".gameStatus [data-game-minute]"],
   yearProgress: ["#yearProgressBar"],
+  gridStatus: [".gridStatusButton"],
+  balance: [".gameBalance"],
+  mapLayers: [".territoryMapLayerToggle"],
+  rapidConnection: [".territoryMapBuyToggle"],
   sidePanes: ["#insightsPane", "#eventsPane"],
 };
 
 export function isGatedStep(step: TutorialStepType): boolean {
-  return !!(step.advanceOn || step.advanceOnAction || step.capstone);
+  return !!(
+    step.advanceOn ||
+    step.advanceOnAction ||
+    step.capstone ||
+    step.pauseAtMinute !== undefined
+  );
 }
 
 // A walkthrough moving between two steps. Both ends are named because Back and Next need
@@ -960,6 +988,7 @@ export interface TutorialStepChangeType {
   tutorialSteps: TutorialStepType[] | undefined;
   scenarioId: number;
   currentCard: CardNameType;
+  practice?: boolean;
 }
 
 export type ScenarioThemeType =
@@ -1593,6 +1622,8 @@ export interface GameType {
   territoryWeather?: import("./helpers/TerritoryWildfire").TerritoryWeatherState;
   territoryNetwork?: {
     version: 3;
+    /** Fresh tutorial runs start with a smaller set of connected home lots. */
+    tutorialStarter?: true;
     landPurchases: {
       territoryId: LandTerritoryId;
       minute: number;
@@ -1764,6 +1795,14 @@ export interface GameType {
   interestRate: number;
   creditPremium: number;
   tutorialStep: number;
+  /** This walkthrough belongs to the resumable tutorial campaign. */
+  tutorialCampaign?: true;
+  /** Earliest purchase ID earned in the current chapter of a carried grid. */
+  tutorialChapterFirstFacilityId?: number;
+  /** The first month’s profit forecast at the starting rate in the Finances tutorial. */
+  tutorialFinanceOpeningProfit?: number;
+  /** First live delivery from a newly purchased generator in the Forecasting tutorial. */
+  tutorialForecastFirstSupply?: { facilityName: string; minute: number };
   tutorialIntertieStress?: {
     active: boolean;
     startsMinute: number;
@@ -1822,6 +1861,7 @@ export type ThemeModeType = "light" | "dark";
 export type ThemeChoiceType = ThemeModeType | "system";
 
 export type ScreenEdgePaddingType = 0 | 2 | 4;
+export type ClockType = "analog" | "digital";
 
 export interface SettingsType {
   audioEnabled?: boolean;
@@ -1833,6 +1873,8 @@ export interface SettingsType {
   steamTimelineEnabled?: boolean;
   units: UnitSystemType;
   theme: ThemeChoiceType;
+  clockType?: ClockType;
+  autoPauseOnFacilityCompletion?: boolean;
   // Explicit device multiplier; absent in older fixtures means 100%.
   interfaceScale?: number;
   // Percent of the shorter screen edge, shared by the app frame and overlays.
@@ -2045,6 +2087,14 @@ export interface MapFocusTarget {
   inspectFacilityId?: number;
 }
 
+export interface FastForwardBlackoutSummary {
+  count: number;
+  firstShortfallW: number;
+  peakShortfallW: number;
+  ongoing: boolean;
+  dismissed?: boolean;
+}
+
 export interface UIType {
   feedback?: import("./Feedback").FeedbackContext;
   /** Set while this player chooses a co-op game together with their lobby. */
@@ -2069,6 +2119,12 @@ export interface UIType {
     step: number;
     returnCard: CardNameType;
     returnSpeed: SpeedType;
+  };
+  fastForwardBlackouts?: FastForwardBlackoutSummary;
+  facilityCompletionPause?: {
+    facilityIds: number[];
+    minute: number;
+    resumeSpeed: Exclude<SpeedType, "PAUSED">;
   };
   dialog: DialogType;
   snackbar: SnackbarType;

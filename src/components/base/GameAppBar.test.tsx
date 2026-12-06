@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   deriveExpandedSummary,
+  getDateFromMinute,
   getTimeFromTimeline,
   MINUTES_PER_MONTH,
   summarizeTimeline,
@@ -76,6 +77,30 @@ afterEach(() => {
 });
 
 describe("GameAppBar", () => {
+  it("presents precise game time and local daylight on an analog face", () => {
+    const game = createGame({ scenarioId: 101 });
+    renderAppBar({
+      game: {
+        ...game,
+        inGame: true,
+        date: getDateFromMinute(735, game.startingYear),
+      },
+    });
+    const clock = screen.getByRole("group", { name: "Game clock" });
+    expect(clock).toHaveTextContent("12:15 PM");
+    expect(clock).toHaveAttribute("data-clock-light", "day");
+    expect(clock).not.toHaveTextContent("·");
+  });
+
+  it("keeps the digital date and time when the player selects Digital", () => {
+    const game = createGame({ scenarioId: 101 });
+    renderAppBar({ game: { ...game, inGame: true }, clockType: "digital" });
+    const clock = screen.getByRole("group", { name: "Game clock" });
+    expect(clock).toHaveTextContent(
+      `${game.date.month} ${game.date.year}, 12 AM`,
+    );
+  });
+
   it("labels the calendar progress with the simulated year", () => {
     const game = createGame({ scenarioId: 101 });
     renderAppBar({
@@ -560,7 +585,7 @@ describe("GameAppBar", () => {
     fireEvent.click(status);
     expect(
       await screen.findByRole("dialog", { name: "Grid status" }),
-    ).toHaveTextContent("About 120MW short");
+    ).toHaveTextContent(/120MW short at .* this month/);
     mockPaneLayout = true;
   });
 

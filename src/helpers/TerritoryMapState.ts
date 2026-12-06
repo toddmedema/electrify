@@ -69,13 +69,14 @@ export interface TerritoryTileView {
 const authoredValleyTiles = new Set(VALLEY_BOARD);
 
 /** Only an unmodified, built-in solo board can opt into the inland shader. */
-export function territoryMapBoard(game: GameType) {
-  const views = territoryTileViews(game);
+export function territoryMapBoard(game: GameType, guidedTutorial = false) {
+  const views = territoryTileViews(game, guidedTutorial);
   const authoredInland: true | undefined =
     !game.customScenario &&
     !game.multiplayer &&
     hasTerritoryNetwork(game) &&
-    views.length === VALLEY_BOARD.length &&
+    (views.length === VALLEY_BOARD.length ||
+      (guidedTutorial && game.territoryNetwork?.tutorialStarter)) &&
     views.every(({ tile }) => authoredValleyTiles.has(tile))
       ? true
       : undefined;
@@ -83,7 +84,10 @@ export function territoryMapBoard(game: GameType) {
 }
 
 /** One truthful foreground per cell; peer structures are projected by the shared world. */
-export function territoryTileViews(game: GameType): TerritoryTileView[] {
+export function territoryTileViews(
+  game: GameType,
+  guidedTutorial = false,
+): TerritoryTileView[] {
   const readDisaster = readTerritoryDisasters(game);
   const owns = createTerritoryTileOwnership(game);
   const pending = pendingTileConnections(game);
@@ -106,7 +110,8 @@ export function territoryTileViews(game: GameType): TerritoryTileView[] {
       claim,
     ]),
   );
-  return scenarioMapTiles(game).map(({ tile, visibilityDistance }) => {
+  const visible = scenarioMapTiles(game, guidedTutorial);
+  return visible.map(({ tile, visibilityDistance }) => {
     const isOwned = owns(tile);
     const retainedClaim = retainedClaims.get(`${tile.q},${tile.r}`);
     const claim =
@@ -130,21 +135,25 @@ export function territoryTileViews(game: GameType): TerritoryTileView[] {
             ? tile.territoryId
             : undefined
         : undefined;
+    const unclaimedHomeLot =
+      !isOwned &&
+      game.territoryNetwork?.tutorialStarter &&
+      tile.territoryId === "champlain";
     const ownerKey = isOwned
       ? "you"
       : claim
         ? `peer:${claim.seat}`
-        : !isLandTerritoryId(tile.territoryId)
+        : !unclaimedHomeLot && !isLandTerritoryId(tile.territoryId)
           ? tile.territoryId
           : municipal && `municipal:${municipal.city.id}`;
     const utility =
-      tile.territoryId === "champlain" ||
+      (!unclaimedHomeLot && tile.territoryId === "champlain") ||
       tile.territoryId === "valley-electric" ||
       tile.territoryId === "ridge-electric"
         ? UTILITY_AREAS[tile.territoryId]
         : undefined;
     const ownerName = isOwned
-      ? "You"
+      ? ""
       : (claim?.name ?? utility?.name ?? municipal?.name ?? "Unowned land");
     const operatingFacility = isOwned ? facilities.get(tile.id) : undefined;
     const peerFacility =
@@ -154,7 +163,7 @@ export function territoryTileViews(game: GameType): TerritoryTileView[] {
           : game.multiplayer?.tileFacilities?.[tile.id]
         : undefined;
     const asset =
-      !isOwned && !claim && tile.startingAssetId
+      !isOwned && !claim && !unclaimedHomeLot && tile.startingAssetId
         ? inherited.find((asset) => asset.assetId === tile.startingAssetId)
         : undefined;
     const facility: TileFacilityView | undefined =

@@ -1,6 +1,7 @@
+import { render, screen } from "@testing-library/react";
 import { store } from "../Store";
 import { getPlayedScenarioIds } from "../LocalStorage";
-import { tutorialCompleteDialog, delta } from "../reducers/Game";
+import { quit, tutorialCompleteDialog, delta } from "../reducers/Game";
 import { TUTORIALS } from "../data/Scenarios";
 import { UnknownAction } from "@reduxjs/toolkit";
 import { SCENARIOS } from "../data/Scenarios";
@@ -280,7 +281,7 @@ it("exiting an unfinished tutorial does not mark it complete", () => {
   store.dispatch(
     delta({ inGame: true, scenarioId: TUTORIALS[0].id, tutorialStep: 1 }),
   );
-  mapDispatchToProps(store.dispatch).onTutorialEnd(TUTORIALS[0].tutorialSteps);
+  store.dispatch(quit());
   expect(store.getState().game.inGame).toBe(false);
   expect(getPlayedScenarioIds()).not.toContain(TUTORIALS[0].id);
 });
@@ -303,4 +304,22 @@ it.each(TUTORIALS)("keeps the completed $name setup playable", (scenario) => {
   expect(store.getState().ui.dialog.open).toBe(false);
   expect(store.getState().game).toEqual(before);
   expect(store.getState().game.inGame).toBe(true);
+});
+
+it("says tutorial, not mission, in the end-of-tutorial dialog", () => {
+  store.dispatch(
+    delta({ inGame: true, scenarioId: TUTORIALS[0].id, tutorialStep: 1 }),
+  );
+  store.dispatch(
+    tutorialCompleteDialog({
+      title: "Mission complete!",
+      nextTutorial: TUTORIALS[1],
+    }),
+  );
+  const dialog = store.getState().ui.dialog;
+  expect(dialog.title).toBe("🎉 Tutorial complete!");
+  const { unmount } = render(<>{dialog.message}</>);
+  expect(screen.getByText(/Tutorial 2 of/)).toBeInTheDocument();
+  expect(screen.queryByText(/Mission \d+ of/)).not.toBeInTheDocument();
+  unmount();
 });

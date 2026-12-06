@@ -38,7 +38,6 @@ function props(overrides: Partial<TutorialHudProps> = {}): TutorialHudProps {
   return {
     desktop: false,
     onBack: jest.fn(),
-    onExit: jest.fn(),
     onNext: jest.fn(),
     step: objective(),
     stepIndex: 0,
@@ -323,10 +322,8 @@ describe("TutorialHud", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     rerender(<TutorialHud {...hudProps} stepIndex={2} />);
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Exit" }));
     expect(hudProps.onBack).toHaveBeenCalledTimes(1);
     expect(hudProps.onNext).toHaveBeenCalledTimes(1);
-    expect(hudProps.onExit).toHaveBeenCalledTimes(1);
   });
 
   it("has no redundant Next for gates", () => {
@@ -607,6 +604,96 @@ describe("TutorialHud", () => {
     expect(screen.queryByTestId("tutorial-target-ring")).toBeNull();
     requestFrame.mockRestore();
     cancelFrame.mockRestore();
+  });
+
+  it("moves one floating prompt with its target and restores the header when the target is gone", () => {
+    jest.useFakeTimers();
+    const target = document.createElement("button");
+    target.id = "tutorial-target";
+    stubRect(target, 450, 590, 510, 630);
+    const alternative = document.createElement("button");
+    alternative.id = "alternate-target";
+    alternative.style.visibility = "hidden";
+    stubRect(alternative, 800, 430, 860, 470);
+    attach(target, alternative);
+    const step = objective({ target: "#tutorial-target, #alternate-target" });
+    const hudProps = props({ desktop: true, step });
+    const { rerender } = render(<TutorialHud {...hudProps} />);
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(prompt, 0, 0, 360, 160);
+
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    expect(screen.getAllByTestId("tutorial-target-ring")).toHaveLength(1);
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("411px");
+    stubRect(target, 450, 570, 510, 610);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("391px");
+
+    stubRect(target, 450, 800, 510, 840);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-placement");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("");
+
+    stubRect(target, 450, 590, 510, 630);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    expect(screen.getAllByTestId("tutorial-target-ring")).toHaveLength(1);
+    alternative.style.visibility = "visible";
+    act(() => jest.advanceTimersByTime(17));
+    expect(screen.getAllByTestId("tutorial-target-ring")).toHaveLength(2);
+    expect(prompt).not.toHaveAttribute("data-placement");
+    alternative.style.visibility = "hidden";
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    expect(screen.getAllByTestId("tutorial-target-ring")).toHaveLength(1);
+
+    rerender(<TutorialHud {...hudProps} desktop={false} />);
+    expect(screen.getByRole("region", { name: /Step/ })).toBe(prompt);
+    expect(prompt).not.toHaveAttribute("data-placement");
+  });
+
+  it("keeps the prompt in the header while a tool window covers the target", () => {
+    jest.useFakeTimers();
+    const target = document.createElement("button");
+    target.id = "tutorial-target";
+    stubRect(target, 450, 590, 510, 630);
+    const coveringPanel = document.createElement("section");
+    coveringPanel.className = "gameToolPanel";
+    const hits = jest.fn().mockReturnValue([target]);
+    const previous = Object.getOwnPropertyDescriptor(
+      document,
+      "elementsFromPoint",
+    );
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: hits,
+    });
+    attach(target, coveringPanel);
+    const { unmount } = render(
+      <TutorialHud {...props({ desktop: true, step: objective({}) })} />,
+    );
+    try {
+      const prompt = screen.getByRole("region", { name: /Step/ });
+      stubRect(prompt, 0, 0, 360, 160);
+      act(() => jest.advanceTimersByTime(17));
+      expect(prompt).toHaveAttribute("data-placement", "top");
+
+      hits.mockReturnValue([coveringPanel, target]);
+      act(() => jest.advanceTimersByTime(17));
+      expect(prompt).not.toHaveAttribute("data-placement");
+      expect(screen.getByTestId("tutorial-target-ring")).not.toBeVisible();
+
+      hits.mockReturnValue([target]);
+      act(() => jest.advanceTimersByTime(17));
+      expect(prompt).toHaveAttribute("data-placement", "top");
+      expect(screen.getByTestId("tutorial-target-ring")).toBeVisible();
+    } finally {
+      unmount();
+      if (previous)
+        Object.defineProperty(document, "elementsFromPoint", previous);
+      else Reflect.deleteProperty(document, "elementsFromPoint");
+    }
   });
 
   it("restores target hooks overwritten by a render without replacing its ring", () => {
