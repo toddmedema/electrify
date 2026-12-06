@@ -133,14 +133,14 @@ const edgeCanopies = layouts.map(({ edgeOffset }) =>
     };
   }),
 );
-const models: Partial<
+type ForestModels = Partial<
   Record<"healthy" | "scorched", (MapModel | undefined)[]>
-> = {};
-let ground: MapMesh | undefined;
+>;
+const models = new WeakMap<MapMesh, ForestModels>();
 
 export function getForestModel(
   options: TerrainModelOptions | undefined,
-  buildGround: () => MapMesh,
+  groundMesh: MapMesh,
 ): MapModel {
   const requested = options?.footprint ?? 0;
   const maxBucket = CLEAR_WIDTHS.length - 1;
@@ -153,7 +153,9 @@ export function getForestModel(
   const canopyIndex = layout * CLEAR_WIDTHS.length + bucket;
   const index = canopyIndex * (1 << EDGES) + edges;
   const appearance = options?.weather ?? "healthy";
-  const appearanceModels = (models[appearance] ??= []);
+  const groundModels = models.get(groundMesh) ?? {};
+  models.set(groundMesh, groundModels);
+  const appearanceModels = (groundModels[appearance] ??= []);
   const cached = appearanceModels[index];
   if (cached) return cached;
 
@@ -166,7 +168,6 @@ export function getForestModel(
     layouts[layout],
     burned,
   ));
-  const groundMesh = (ground ??= buildGround());
   const border = (burned ? [] : edgeCanopies[layout]).filter(
     ({ position }, edge) =>
       !!(edges & (1 << edge)) &&
@@ -178,8 +179,10 @@ export function getForestModel(
     castsShadow: true,
     receivesShadow: false,
   };
+  const climate = options?.groundClimate ?? "temperate";
+  const groundKey = climate === "temperate" ? "" : `:${climate}`;
   return (appearanceModels[index] = {
-    key: `terrain:forest:${layout}:${bucket}:${edges}${appearance === "healthy" ? "" : `:${appearance}`}`,
+    key: `terrain:forest:${layout}:${bucket}:${edges}${groundKey}${appearance === "healthy" ? "" : `:${appearance}`}`,
     parts: [
       {
         mesh: burned ? scorchTerrainMesh(groundMesh) : groundMesh,

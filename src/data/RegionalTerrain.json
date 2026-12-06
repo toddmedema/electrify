@@ -1,0 +1,1712 @@
+{
+  "radius": 12,
+  "tileKm": 10,
+  "regions": {
+    "Abidjan": [
+      5.36,
+      -4.0083,
+      "lush",
+      "ffffooooooooofffffooooooooofffff.oooooooooffffffoooooooooofffffffooooooooooffffffffoooooooooofffffffffooooooooooffffffffffoooooooooofffffffffffooooooooooffffffffffffooooooooooffffffffffffooooooooooofhfffffffff..ooooooooooofhfffffffff...ooooooooooofffffffffff.h..ooooooooofffffffffffhff.oooooooofffffffffffffffooooooofffffffffffffffoooooofffffffffffffff.oooofffffffffffffff.oooffffffffffffffffoofffffffffffff.ffofffffffffffffffffffffffffffffffffffffffhffffffffffffffhfff"
+    ],
+    "AbuDhabi": [
+      24.4539,
+      54.3773,
+      "arid",
+      "o............oo...........................o.oooo..........ooooooo..........ooooooo...........oooooooo...........ooooooooo...........oooooooooo...........oooooooooo............ooooooooooo............ooooooooooo.............ooooooooooo..............ooooooooooo.............oooooooooo.............ooooooooo.............ooooooooo............oooooooo............ooooooo............ooooooo...........oooooo...........oooooo..........ooooo..........ooooo.........oooo"
+    ],
+    "Abuja": [
+      9.0765,
+      7.3986,
+      "dry",
+      "........hfffh........hhfffhh.....f.hhhfhfh.......hh.h.fffh.........hhhfhhhf.....h....fhffffh..h.h.hh...hfhhf..hh..h.h.h...hhhhh...f..h...h.....hhhhhh..h.h....hh..h.hhhhhh...h.h...hh.hhhh..hh.hh...hhh.......h.h...hhhhh.f..hh.........hh..hhh...hh..h..........hhhh.h...hhh..hhh.....hhhhh..h...hh...hhf...hhfhh.......hh.h.f....hfhh........h.hh......hh........h.........hh.......hfff..h.h.hhh..h..h.ffhhff.hhhh.h..hh..hh....hh.....h......h.h.............h.....h......hhh...h"
+    ],
+    "Accra": [
+      5.6037,
+      -0.187,
+      "dry",
+      "ffffffooooooofffffffoooooooffffffffooooooofffffffffoooooooffffffff.ooooooooffffffff.oooooooooffffffff..ooooooooofffffffff..ooooooooofffffffff..ooooooooooffffhhhff..ooooooooooofffhhhhhf..hooooooooooohffhhhhhf....ooooooooooohffmmhffffh..oooooooooooohhfmfffhhhh..ooooooooooohhhhffhhhh...oooooooooohhhhhhhhh...oooooooooohhhhhhhh...oooooooooohhhhhhh....ooooooooohhhhhh.....oooooooo.hhhh......ooooooo.hhh.......oooooo.hh........ooooohh.........o.ooh.h........ooo.........ffoo"
+    ],
+    "AddisAbaba": [
+      9.03,
+      38.74,
+      "temperate",
+      "mhhhhhh.hhhmhmhhmhhhhhhhmhmmhmhhhhhhhhmhmhhhmmhhmhhhhhhmm.hhmhhhhhhhhhmmm.hhmmmmhhh..hhhmmhhhhmmhhmh....hhhmhhh.mhmmhhhh....hhhhh...hmhmmhhhhh.h.hhhh....mhmmmhhhhhh.hhhhhh..hhhmmm.hhhhhhmhhhhmh..hhhmmmmmmmhhhhhhhhhhh..hhhhmm.mmmmmhhhhhhhhhhh.hhhhh..hhmmmmhh.hhhmhhhhhhhhhhhhhmmmmhhhhhhm.hhhh.hhhhhhhmmhhhhh.hhhhhhhhhhmhhhh.hhhm..hhhmhhhhhmmh....hhhhhhhhhhhhhhmmh...h.mmmhhhhhhhhmm....hmmmmhhhh.mhm...hhhhmmhhmh.mmm...hhmmmmhmhhmmh.hhhhhmmhhhhmmh.h..hmmhhhhmmmhhhmmmmhhh"
+    ],
+    "Adelaide": [
+      -34.9285,
+      138.6007,
+      "lush",
+      "....oooooo..f.....oooooo.hf......oooooooho.......ooooohooo.......ooooohhooo......oooooo.hhooo.....oooooooohhhoooh..h..ooooooohhh.ooo.h....ooooooohhhhoooo....oooooooo..hhh.oooo....oooooooohhhhhh.oooo..h.o..ooo..hhhfh....ooo..h......f..hhhhh.......ohh..........hh.hh.......hh........hhh.hh.......h........hhhhhh..........h..hhhhhhhhhh.....hhhhh..hhf.hhh......h..hh.hhhhhhh........h.hhh.hh..h.....h...h.hhh........hhhhhhh.....h...hhhhh..........hh.h.......f"
+    ],
+    "Ahmedabad": [
+      23.0225,
+      72.5714,
+      "dry",
+      "...........................................................................................................................................................................................................................f.......................ff................f.....ff..................f...................ff...f...............f....f...................f........................................h....................................h..............h.........hhhh.......f"
+    ],
+    "Albuquerque": [
+      35.0844,
+      -106.6504,
+      "arid",
+      "hhhhh.hhhhhhhh.hhhhhhhhhhhh.hhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhhmmhhh.hhhhmhhhhhhhmhhh.hhhhhhh.hh.hh.hh.h.hhhh...hhh..mhhhhhhh.hhhhh.hhh..hhhhhh.hh..h...hhh.h.hhmhhhhhh.hh...hhhhhhhhhhhh.hhhhh.hhhmhhhh...h.hhhhhhhh.hhhmmhhh.hhh.h.hhh.hhhhh.hhmhhhh.h....hhhhhhhhhhhhhhhh.....hhhhhmhhhhhhmmhhhh..hhfhhhmhhhhhhhmmhhhh......mhhhhhhhhhhhhhh......hhhhhhhhhhhh........hhhhhhhhhhh...h.hh.hhhhhhhhhh..hhhhh.hhhhhhhh.hh..h.hhmhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhmhhhhfhhh.hhmmhhhhhhhhh"
+    ],
+    "Alexandria": [
+      31.2001,
+      29.9187,
+      "arid",
+      "ooo........h.ooooo.........ooooooo.....h..oooooooo......h.oooooooo.........ooooooooo.........oooooooooo.........oooooooooo..........oooooooooo........h..ooooooooooo.........hhooooooooooo............oooooooooooo............oooooooooooo.............ooooooooooo.............ooooooooooo............ooooooooooo...........ooooooooooo..........oooooooooo..........oooooooo...........ooooooooo.........ooooooooo........oooooooo........oooooooo.......oooooooo......ooooooo"
+    ],
+    "Algiers": [
+      36.7538,
+      3.0588,
+      "dry",
+      "ooomhhhhhhmhhoooohmhm.hhhhhoooohhmmhhhhhmhooooohhmmhhhhmmhoooooohhmhhhhhhhhooooooomhhhhhhhhhhoooooooof.hmhhhhhhhoooooooooh.hmhhhhhhhoooooooooohhmhhhhhhhhooooooooooh.hmhhhhhhhhoooooooooo.h.hmhhhhhhhhooooooooooohh.mhhhhhhhh.ooooooooooohh.hhhhhhhhhh.oooooooooooo..hhmhhhhmhhoooooooooooo.hhhhh.hhhhoooooooooooo.hhhhhhhhhoooooooooooohhmhhhhhhoooooooooooohhhhh.hhooooooooooo.hhhhmhhoooooooooohhhhhmmhoooooooooohhhhhmmoooooooooohhhhhmoooooooooohhhmhoooooooooohhhmoooooooooohhm"
+    ],
+    "AliceSprings": [
+      -23.698,
+      133.8807,
+      "arid",
+      ".hh..hh.h....hhhh..hhhh....hhhhh...hhh....hhhhhh....hh......hhhhh.h..hh....h.h.hhhh.h...........h.hhh..h..............hhh..h................h.h..................hh......................h......................hh.......................h........................h....h..................hh......................h.h.h.h.......h......h..h..hh.....hhhh...hhh.hhhh......h..hhhhhh.hh......hh..hhhhhh..........h..hhhh......h...hhh.hhh.........hh..hh........hhh..hh.......hh...hh"
+    ],
+    "Almaty": [
+      43.222,
+      76.8512,
+      "temperate",
+      "mmmmmhmmmmmmhmmmmmmhhmmmh.h..mhmmmmmmmm..h...hhmmmmmmmh..h...hhhhmmmmmhh...h...hhhmhmmmmhh...hh...hhhmmmmmmh.....hh...hhmmmhmmmh....h.h...h.hmhmmmmmh......hh.....hmmmmmmmh....hhhhh.....hmmmmmmm.......h........hmmmmmmh..........h......hmmmmmmh.................mmmmmmmh.......h.......hmmmmmmmh..........h..hmmmmmmmm.......hhh...hhmmmmmmm...h...h....mmmmmmmmm.hh.h.....hhmmmmmmmmhhhh.....hmmmmmmmm..hh....hhmmmmmmmh.h......mmmmmmm........hmmmmmm..hh....hmmmmh.hhhh...hmmmh"
+    ],
+    "Amman": [
+      31.9454,
+      35.9284,
+      "dry",
+      "o..hhhhhhhhhmo..hhhhhhhhhh....hhhhhhhhmh.m..hhhhhhhhmh.hmm..hhhhhhhhmohmmmmf.hhhhhhhmoommmhhh.hhhhhhhhhommmhhh..hhhhhhhmmhhmhmhhhhh.hhhhhhmmhhhmhhmh.h...hhhhhhmhhhhmhhh.h.hh..hh.hhhhhmmmmh..h.h.....hhhhmhhmmmhhh....h.hh...hhhhhhmmmhhhhh.h..h.h.h..hhhhhhmhmhhhhh..h......hhhmmhhhhhhhh...hh.h....hmhhhhhhhh.hh...hhhh..mhhh.hhhh...hh.......hhhh.hhh..............h.h...................hhhh............hhhhhhh.h........hhhhhhh.h....hhhhhhhhhhhh.h.hhhmhhhhhh....hmhhhhhhhh"
+    ],
+    "Amsterdam": [
+      52.3676,
+      4.9041,
+      "temperate",
+      "oooooooo.....oooooooo......ooooooooo......oooooooo........ooooooooo........ooooooooo.........ooooooooo........f.oooooooooof.........oooooooooo...........oooooooooo............ooooooooo..........f...ooooooooo...............oooooooof................ooooooo.......fff.......oooo.........f.........ooof.............f....oo...........ff.ff..fo............ffff...o...........fffff..............f................f............................................................f"
+    ],
+    "Anchorage": [
+      61.2181,
+      -149.9003,
+      "lush",
+      "mmffh.oofffffmhff..oofffhhhmhhhh.oofffffhhhhhhhhoo.fffffhhhhhhhhfooffffffmmhhhfhhfooffffffhmmhh.hhhfoooffffhmmmmhhhffhf.ooffffhmmmmmhhmhhhh..oofffmmmmmmmffhhhmm...oo..mmhhmmmmhffffhmf...f..mmmhmmmmmhhffffffff..ffhmmmmmmmmmhhhhhfffff.f.hmmmmmmmmmmhhhffffffffffhmmmmmmmmmmmhffffffffffhmmmmmmmmmmmffffffhff.mmmmmmmmmmmmffffhhhfhhmmmmmmmmmmhfhhmmhmf.mmmmmmmmmhhhhhhhhmhfmmmmmmmmhhhmmhhmhmhmmmmmmmohmmmmmmhmmmmmmmmhhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    ],
+    "Ankara": [
+      39.9334,
+      32.8597,
+      "dry",
+      "hhhhhhhhhh...hmhhhhhhhhh.hhhhhmhhhhhhh.hhhhhhhhh.hhhhhhhhhmhhh.hhhhhhhhhhhhmmhh.hhhhhhhhhhhh.hhhhhhhhhhhhhhhhhh.mhhmhhhhh.hhhhhhhhhhhhhmhhhmmhhhhh..hhhhhhhhhhhhhmhhhhhhhhhhhh.hhhhhmhhhhhhhhhhhhhhhh.hhhhhhhhhhh.hhhhhhhhhhhhmhhhhhmmhhhhhhhhhhh.hhhhhhhhhhmhhhhhhhhhhhhhhh..hhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhmhhhhhhhhhhhhhhhhhhhmmhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhmhhhhh.hhhhhhhhmmhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhh"
+    ],
+    "Antananarivo": [
+      -18.8792,
+      47.5079,
+      "temperate",
+      "h..hhhhhhmhhh...hhhhhhhhhhhh.hhhhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhmhh.hhhhhhhhhhhhhhhmh.hhhhhhhhhh.hhhhhhh..hhhh.hhhh.hhh.hhhh....hhmmhhhhhhhh.hhhhh..hhhhhhhhhhhh....hhhhh...hhhmhhhhhh.hhh..hh.hhhhhhmhhhhhhhhh.hh...hhh.hhhmhhhhmhhhhhhhhh.hhhh...hhhhhhhhhhhhhhhhhhh.fhhhmhhhhhhhhhhhhh..h.hmhhhhhhhhhhhhhhh..hhhhhhhhhhhhhhhhhh..hhhh.hfhhhhmhhh.hhhhhh.....hhhhh.hh.hhh.....fhhh.hhhhhh....h.hhhh.hhhhh...hhffhhhhhhhh...ffhhmhhh....h.hfhmhh.hh.hhhhhfhhh"
+    ],
+    "Astana": [
+      51.1694,
+      71.4491,
+      "dry",
+      "......................................................................................................................................................................................................................................................h.......................h......................h....................h.....................h...................................h...................hh..............................hh.............hhh...........hhh..........hhh"
+    ],
+    "Asuncion": [
+      -25.2637,
+      -57.5759,
+      "lush",
+      "ffffff..f.f.f..ffffff..f.ff.ffffffff...ff...ffffffff.f.ff.f.fff.f..ff...f..ffffff.......ff....fff.ff......fff....fff..f......fff........ff......ff.......ff....ff....fff.......f.f....ffff.ffff....h.hff.fff....ffhff.ff.hh.....ff.......ff.fh..hfhf..............ffffff.....h.....f.....fffhhhf...hhh.........fhhhhhhhhh.hh.f.......ffhhfhfhhfhh.f......f...fhfh..........ff.hf..hff...f...ff....fffh....f.fff............ffff............ff............f........ffff............ffh"
+    ],
+    "Athens": [
+      37.9838,
+      23.7275,
+      "dry",
+      "mmhmmmhmhmhoommmhmhfhoooooohmhmhmhhhoohooooohmhhhhhhmhoooohooofhhhmhhhfoooomhoohmhmmhhhh.oooommmhohmhhoohhhhoooohmmmhommooooohoooooohhhmmhhhhoohhoooooooohhh.hhmmm.hohooooooooomhmhhhhhhh.oooooooooooomhfhhh.hhhhh.ooooooooooohmofhhhhhhmhhmhhhoooooooohmhoo.mhhhmhhhhhhoooooohhmhmmohhhmhhhhh.ohohhohmhhhhhhhhhhhoooohhohoooommhhmhhhhooooohoooooommmmhhhhhhhoooooooooohmmhhhhhhhoooohoooommhhooommhoooooooohohoooomhohooooooooooooooohhmhooooooooooooohhoooooooooooooo.hooooooooooo"
+    ],
+    "Atlanta": [
+      33.749,
+      -84.388,
+      "lush",
+      "hhfhhffffffffhffhhffhffffffhhffhffffffffffhhffhfffffffffhfhfhfffffhffffffhffffhffffffffffffffffffhfffffffffffhffhffffffffhfffffffhffhffffhhffhfffffffffffhffffhffffffffffffffffhffffffffffffffffffffffhhffffffffffffffffffffffhhfffhfffffffffffffffffffffffhhffffffffffffffffffffhhhffffffffffffffffffhhfhhhffffffffffffffffhfhffffffffffffffffffhfhhhfffffffffffffffhhhffffffffffffffffhhfffffhffffffffffhhfffffffffffffffhhffffffffffffffhhfffffffffffffhfffhfffffffffhhfhfffffffff"
+    ],
+    "Auckland": [
+      -36.8485,
+      174.7633,
+      "temperate",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo...oooooooooooooh.hhhh.hhhhhhhfhhhhhhhh.hhhhhh..f..h..hfhhh..hh..hh...h......hf......hh..h...h......h..ff....hh..hh......h..hhffff...hh.hhhh.hhhh.hhhfo.o..hhhhhhhhh.h.hhhh.foooffhhh......oooo.h.oooof.o.o....hooooooooooooooohh.hh.ooooooooooohhhhhhhoooohooom.hhhhhmhhooooooohhhhhhhhhfoooohoooho.hhhhooohhhhoooofoooooohhooooohooooooooooooooooo"
+    ],
+    "Austin": [
+      30.2672,
+      -97.7431,
+      "lush",
+      "..fh.hfffff....hfhffffff...fh..fhfffff....hh...f.hffff...f.fh..hhhhfff...ffhhhhh.hfffhff...f..hhfhhhhhfffh...ff.ffhfhhhfffffh..f.f.fhfffff.fhfffh....f...fhfhhffhhffff.........ffhhfhhffhfhf..........fffffffhhffhf.................fffffff..ff.f..f.....f....ff.f.f.ff.ff.......ff..fff...ffff.f......ffff.ff....f...fff...ffffff......fff.ff......ff.......ff........ff...........f.f.fff............f..fff.....f.......f........................ff.ff.........ff..f........ff"
+    ],
+    "Baghdad": [
+      33.3152,
+      44.3661,
+      "arid",
+      "..........................................................................................................................................................................................................................................................................................................................................................................................................................................................h..h"
+    ],
+    "Baku": [
+      40.4093,
+      49.8671,
+      "arid",
+      ".............hh............hmmhhhhhh....oohhhhhhh.hh...ooohhhhhhhh.h...oooohhhhhhhhhhh..ooooohhhhhhhhhhhhooooooommhhhhhhhh.ooooooooohmmhhhhhh.hoooooooooomhhhmhhhhhhhoooooooooohhhhmhhhhhhhooooooooooo..ooo......hhooooooooooooooooooooo..hoooooooooooooooooooooo....oooooooooooooooooooo...oooooooooooooooooooo....ooooooooooooooooooo...ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Baltimore": [
+      39.2904,
+      -76.6122,
+      "lush",
+      "f.hh.hffffffff.hhfffffffffff.hhfffffffffffffhhffffffffffffffhhhffffffffffff..hhhfffffffffffff.hhhhffffff.fffffff.hhh.fffffffffffffffhhhh...ffffhfffffffffhhhf...fffffffffffo.ffhhh....ffffhfffffo..fff.hh...ffffffffff..f.fff...hh.hffffff..fffffff.f..fhh..ffffffh...of.ff...f.fh..ffffffff...ff....ffhh.ff..ffhf.fff....ffhfff.ffffffff......f.h.hhf.fffhff.f.ffff.f...hhffhfff.ffff.ff..fh..fhff.ffff.fh...h.f.ff.ffff.fh..h..ffff.f......hh..fff......hhffffff.....ohfffffhf.ff"
+    ],
+    "Bamako": [
+      12.6392,
+      -8.0029,
+      "dry",
+      "...hhh........hhhhhhh......h.hhh.fh.......hh.hhhhh........h.hhhhh.............hhhhhh.............hhhhhh..........h....hhhhh..........h.....hhhhh...................hh.................h..hh..................hh.hh........................h.......................h.......................h.....................hh.............h......h..........................................................h.................h...............h"
+    ],
+    "BandarSeriBegawan": [
+      4.9031,
+      114.9398,
+      "lush",
+      "oooo.ffffffffoooooffffffffhooooooffffhhhffooooooofffhhffffoooooooofffffffhhoooooooofffffffhhmoooooooooffffffhmmmooooooooofffffhhhmmhoooooooooffffhhhhmmmhoooooooooofffhhfhhmhhhoooooooooofffhhhfhhhmhmoooooooooo.fffhhhhhhmhmhoooooooooooffffhhhhmmhmhmoooooooooooffffhhhmhhhmmooooooooooffffhhhmhmmhhoooooooooo..ffhhmmhmhmoooooooooo..fhhhmmmhhooooooofoooofhhmhhhhooooooffooofmmmmhmhooooooof.oofmmmmmhooooooffffhhmmhhhoooooffffhhhmmhhooooffffhhhmmhhoooofffhhhmmhhooofffhhmmhmh"
+    ],
+    "Bangkok": [
+      13.7563,
+      100.5018,
+      "dry",
+      "...fhhhhhh....f.....hh.......h.f.f..f...ooh......fff...ooohf...fffff...oooo.....fffff.ooooooo......f.ff..ooooooo......f.fff.oooooooo......f.fff..oooooooo.h......ff....ooooooooh..............oooooo..................ooooo..h.................ooo...hh.................o.f.hhf...................hh..................f.hhhf...................h..f...............fff......ff.....f..fff......ff.....f..ff.....f........fffh..hh........fffh..hhh......fffh.hhhh.....fffhhhmmhhff.f.f"
+    ],
+    "Barcelona": [
+      41.3851,
+      2.1734,
+      "dry",
+      "hhhhhoooooooohhhmh.oooooooo.hhhmh.oooooooo.hhhmhhooooooooo..hhhhh.ooooooooohhhhhhhhoooooooooohhhhhhhhhooooooooooh.hhhhhhhhoooooooooohhhhhhhhhhhoooooooooomhhhhhhhhhhooooooooooomhhhhhhhhhhhooooooooooommhhhhhhhhhh.ooooooooooommmhhhhhhhhhhoooooooooooommmhhhhhhhhhoooooooooooommmhhhhhhhhhooooooooooommmhhhhhmhhooooooooooomhhhhhhmhhhoooooooooommhhhhhmhhoooooooooommhmhhhhhhooooooooomhmmmmhfhooooooooomhhhhhfhhoooooooomhhmhhfhoooooooohmhfhhhfooooooohhhhhhhooooooohhh..hooooooo"
+    ],
+    "Beijing": [
+      39.9042,
+      116.4074,
+      "dry",
+      "mmmhhhmh.....mmmhhhmh......mmmhmhmhh......hhmmmmmhh.......hhmmmmhmh........hhhhmmmhmh.........hhmhmmmmh.........hhhhmhhmhm..........mhhhhmhmhh...........hmhhhhhhhhh...........hhhm.hmhmh.............hhmm.hmhhhh.............hhhmh.hm.................hhhhhhhh................hhhhhhhh...............hhhhhhhh..............hhhhhmh..............hhhhhhh.............hhhmmh.hh..........hhhmmhhhh.h.......hhhhffhhhhh......hhmh.mhmhhh.....hhhhhhhhhhhh...hhhhhhhhhh.h..hhhhhhhmhh.h"
+    ],
+    "Beirut": [
+      33.8938,
+      35.5018,
+      "lush",
+      "ooooooooooooooooooooooooooooooooooooooooo.oooooooooooooohhoooooooooooooohhhooooooooooooo.hhhmooooooooooooohhhhhmooooooooooooohhhhhhhooooooooooooohhhhmhmhooooooooooooohhmhhmhhhooooooooooooommmmmmhhhhoooooooooooo.mhmmmmm.hh.oooooooooooo.mmmmhmmhhhh.oooooooooooommmhhmmh.h..oooooooooohmmmhmhmhhh..oooooooohmmmmhmhhhh.hhooooooohmmmmmhhmhh.h.oooooohhmmhmhhmmhh..oooooohmmmmhmmhmh..ooooohmmmmhmmhhh..oooofmmmmhmmm.hm.o...hmmmmmmhhhhhhh.hmmhmmmhmhmhhfhhmmmhhmmhhhhhhhmhhmmhhhh"
+    ],
+    "Belem": [
+      -1.4558,
+      -48.4902,
+      "lush",
+      "ffffffoffffffffffffoffffffffffff..ffffffffff.fffofffffff.fffffff..ffffff.fff.fffffoffffffffff.......ffffffffffff........offfffffffff.....ffffofffffffffff......fffoffffffffffff......fffofffffffffffff......ff.offffffffffffff.......ffoff.ffffffffffff......ffoff.fffffffff.ff.....f.offfffffffffffff...fffooffffffffffffff..fffooffffffffffffff.ffoooffffffffffffff..ooofffffffffffff.ooooffffffffffffffooo.fffffffffffffoo.fffffffff.fffoofffffffff.fffo.ffffffffffffoffffffffffff"
+    ],
+    "Belgrade": [
+      44.7866,
+      20.4489,
+      "temperate",
+      ".hhhhhhhhhhmh...h.hhhhhmhhhf...hhhhhhhhhhhff...hhhhhhhhhhh.ff...hhhhhhhhhhh.h.......hhhhhhhhh.h........hhhhhhhh...hh....f....hhhhhhh...hh....f...hhhhhhhh....hh......h.hhhmhhhh.....h......fffhhhhhhhh......h.....hhhh..hhhhhh.......h....hhhfh.hhhhhhh............hhhh..hhhhhh...........f..hf.hh.hhh..............h...hh.f................hhfhh...............hhhhh..........ff.hhhhhh..........hfhhhhhh...........hhhhhh........h..hhhhh.......hh..hhhh.........hhhhh.....hhhhhhhh"
+    ],
+    "Bengaluru": [
+      12.9716,
+      77.5946,
+      "dry",
+      "ff.hh..h......f.hh.fff....hfff....fff...hhff...h.ffff.hh.hff.......fffhhh...ff....hhffhhhhhhhhff..f.hhhhhhhhhhhm.fff...h.h.fhhfhhhmh..fff..h.h.h..hhhhhhh....f.......f.hhhhhhhh..h..hh......hh..hhmh.h...hhhh....hh....hhhhh.h.h.hh..h..........hhhh..h..h...h.........h.hh...h......h...........hhh........hh.......hhh.hhf....hhh.......hhh.hh....hhh.......hhhh.....h.h.....h...hhhh..............hh.hh..hhh.h........hhhhhh...........hh............hh...h..h....hhhh..hhhh.....h"
+    ],
+    "Bergen": [
+      60.3913,
+      5.3221,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooh.hoooooooooooooo.ffhfhoooooooooooooo.fhhhhhooooooooooof.fhhhfhmhhoooooooooo.hhohhmhhhhhhooooooooffhhfhhhhhmmmhhmoooooooffhhhmhhhhhmmmmmmmoooh..hffhmhmmhhhmmmmmmmoohhhhhhhhhhmmmhmmhmhmmoohhhhhmmmhmmmmmmhmmmmhhmhhhmmmmhhmmmmmmmhmhhhmhhhmmmhmmmmmmmmmhhhmhhmhmmhhmmmmhhmhhhmmmmmmmmmmmhhhhmhhmhhhhmmmmmhhhhmhmmmhmmmmmmhhhhmmmmmhmmmmmmmhhmhmmmhmhhmhmmhhmmmhmhmmhmhh"
+    ],
+    "Berlin": [
+      52.52,
+      13.405,
+      "lush",
+      "ff..f...ffff...f..f.f.f.fff......fffff.fff....f..fffff......ff.ffff......f.f...f.ff...f.ffff......ff..ff.f.....f.....f....f.fff..ff..f........ffffff.ff.f..ff......fff.fff.hfff...ff...fffff.ffff..fff..ffff....fff..fff..f.f...ffffffffff.f.fffff.fff.fffff....ffffffffffff.ffffffff..fff.ffffff.ff.fffffffffff..ffff..fff..ffffffffffff.fffffff..fffffff.fff..ffff......fff.h.f...fff........f......ff.f........ff....fff......h...f...ff.....f.ff...fff.....ffffff.ff...ffff.ffhff"
+    ],
+    "Bogota": [
+      4.711,
+      -74.0721,
+      "temperate",
+      "mmmhhh..hmmmmmmmhhhhhhmmmmmmmmhhhh.hhmmmmhmmhh.hhhhhmmmmhmmmhhhmhhhmhmmmmhmmhh.mmmmhmmmmmmhmmhhhhmmmmhmmmmmhhhmmhhhhmmmmhmmmmmmmhmmmhhhmmmhmmmmmmmmmmmmmmhhmmmmmmmmmhmmhmmhmmm..hmmmmmmh...hmmmmmmmhhh.hhmmhmmmh...mmmmmmmh....hmmhhmhmmhhhmmmmmmmm....hmmhhhhmmhhhhmmmmmmmhf..mhhhhmmmmhhmmmmmmmm....hmmmmmmmhhhmhhmmmmh...mhmmmmmhhhmmmmmmmh...mhmmmmhhmmmmmhmmhh..mmmmhhhhhmhmhmmhhh.mmmmhhhhmmmmmmhhhfmhhhhhmmmmmmmhhm.hhhmhhmmmmmmhhhhmhmhmmmmmmmhhhhmhmhhmmmmmmhhhmmhmmmmmmmhhh"
+    ],
+    "Boston": [
+      42.3601,
+      -71.0589,
+      "lush",
+      "hffhhhfffffffhhfhhhffhffffffhhhhfhhfhffhffhhhhhhhffffhffffhhfhfhhfffffffffofffffhhfhhffh..ffohfhfhhhfffffffffffohfhhhhhhfffffffffffohhhhhffffffffffffffo.hhhhhffffffffffffffoffhhhhhfffffffffffffffo.fhhhhhfffffffffffffffffoohffhhfffffff..fffffffffoofhhhfffffff..fffffffffoohhhhfffffff.oofoooooffofhhffffffffoooooooooffhfhfffffffoooooooooofhhffff..ffoooooo.o.fhffffooooooooooofffffffoooooooooooooofffooooooooooooooffoooooooooooooofooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Brasilia": [
+      -15.7975,
+      -47.8919,
+      "dry",
+      "hhh.hhhhhh.hhhhhhhhhh.h...hhhhhhhhhhhhhhh.hhhhhhhhhhhhhhh.hhhhhhh.hhhhhhhhhhhfhh.hhhhhhhhhhh.hhhhhh.hhhhh.hhhhhh.h..hhhhhhhhhhhhhhhhh.h.hhhhhhhh..hhhh.hhhhh.h.hhhhhhhh.hhhhhhhhhh.hhhhhhhhhhhhhh.h.hhhhh..hhhhhh..hh.hh...hh.hh..h..hhhh.hhhhhh.......hhhhhhhhhhhhhhhh....h...hhhhhhfhhhhhhhh.......hhhhhhhhhhhhh.hhhhhh...hhhhhhhhhhhh.h...hhh.hhhhhhhhhhhh....hhhhhhhhhhhhhhhh....hhh.hhhh.hhh.hh...hhhhhhhmmhhh....h.h.hhhh..hhh......hhm.hh.hhhhhhhhhhmhhhhhhhhhhhhhh.hhhhhhhhhh"
+    ],
+    "Bridgetown": [
+      13.1939,
+      -59.5432,
+      "lush",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohh.ooooooooooooooooooooohhhoooooooooooooooooooooooh.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Brisbane": [
+      -27.4698,
+      153.0251,
+      "lush",
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmmmhhhhhhhhhhhmmhhhmhhhhhhhfhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhh..h.hhhhhhhhmhhhhhh..hh..hhhhhhmmhhhhhhf.hf.hhh.hhhmmhhh.hhhhhhhffhh.hhhhmhhhhhhhhhhhhhfffffhhhhh.hhhhh.hhhhhhh..ffhmhhhh.hhhhhhhhhhfh...f.hhh..h.fohhhhhfhhff...fhf.f.oo.oohhhhhhfff...f.fffoooooohhhhhfff.oo..hhfoooooohhhhfff.ooo.hfooooooohhffffoooffffoooooooff.oooohhoooooooooofoooooofooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Brussels": [
+      50.8503,
+      4.3517,
+      "temperate",
+      "...................................f...............f.....h.........f..f..............fh...ff...f........fh....ffo...........fh..ffh.o................fhfho..............f..fhhho..............fh.ffhhhoo........ff.f...h.hhhffo............fff.h.hhhhffo...........fff..fh.hfhh..........f.f....f..hhh..........ff.....h.hhh.....fff..f.....h..fh.......f..f.....h.hh.........ff....fhhh......f.fff....hhh.......ffff...hhh....f.fff.ff..h......f...ff.hhh....fff..f...h......f....f"
+    ],
+    "Bucharest": [
+      44.4268,
+      26.1025,
+      "temperate",
+      "...........h.............h..............hh.............hhh..............h.h..............h.hhh..............hhhhhhh............h.hhhhhff...........h..hhhhhhff.........h....fhhhhhh..........f......hhmhhhh..................hhmhhhhff............f....mhhhh............h.h....mhhh....ff.......h.f...hhhhh..f...........f..hhhhhh..........f....mhhhhh..........h..fhhhhh....f......h..hhhhh...........h.hhhh............hhhhh............hhh............hh............hh"
+    ],
+    "Budapest": [
+      47.4979,
+      19.0402,
+      "lush",
+      "...hhh.h....f...hhhhh.....h.hf.hhhh.....h.....fhhh.....h...f...f.h................hh................hh.................hh.h..............hhhh.h................hhh................h...h.h.h.........ffh......hhhhhh.....f.....h......hhhhhh.....ff.f...hh....hhhhh...ff........hhh..hhhhhhhh...fff....hhhh.hhfhhfff....f..f.hhhhhh.hhh.h.f.......hhhhhhhhfh..........hhhh.hhh.....f.....hhhf.hhhh.........hhhhhhhhh........hhhhhfhhh.......h.hhhhhhh......h.hhhh.h......hhffhhhf"
+    ],
+    "BuenosAires": [
+      -34.6037,
+      -58.3816,
+      "temperate",
+      "..........................................................................................................................................f.....................f..........................................ffff......................fff.....................ff.......f..............f.............................o....................ooo.......f............oo..................oo.................o.o...........f....oo"
+    ],
+    "Buffalo": [
+      42.8864,
+      -78.8784,
+      "lush",
+      "..f......hfhf.........hfffh..........hfffh.f........hffffh..f.......fhhhfhhf..........hhhhhhhfh.........fhhhhhhhhh.h........hhhhhhhh....h.......fhhhhhhhh............ffhhhhhhhh..f.o..hf...ffhhhhhhhhh....oo....ff.fhhfhfhhhhh....ooo...f...hhhhhhhhhhh....oo..f.f..fhhhhfhhhhh...ooo..h.fffhhhffhhhhh.f.ooo.ffffffhhhfhhhhh..oooo.ff.ffhhhhfhhhh..oooo.fff.ffhhhhhhh..ooo..fff.ffhhhhhh..ooo..f.f.ffhhhhh..ooo.fff..fhhhhh.oooo..ffff.hhhh.oooo..fffff.hh.oooo..fff.f.h.ooooofffffhh"
+    ],
+    "BurlingtonVT": [
+      44.4759,
+      -73.2121,
+      "lush",
+      "fffhhhhhfhhhhfffhfhfhhhhhhhhhfhfhhhhhhhhhhhhhfffhhhhhhhhhhhhfhffhhmmhmhhhhhhhhhhhhhhmmhhhhhhhfhhhhhhmmhmhhhhhhhhfhhhhhhhhmmhhhhfhhhhffhhhhhhhhhhhh.ffhhhh..hhhhhhhhhhh.hffhmhmh..fhhhhhhhhhfhhfhhhhhhh...fhhhhhff.ffhhhhhhhhhhff..ffhhf.fffhhhmhhhhhhhhf...ffff.ffhfhhhhhhhhhhhf....fff.fhhhhmhhhhhhhh......f.hhhhhhhhhhhhhh.....ffhhhhhhmhhhhhhh.....fhhhhhhhhhhhhhh.....hfhhhhhhhhhhhh...fhhhhhhhhhhhhhh..fhhhmhhhhhhhhhhffhhmhhhhhhhhhhhfhhhhhhhhhhhhhhhfhhhhhhhhhhhhfhhhhhhhhhhhh"
+    ],
+    "Busan": [
+      35.1796,
+      129.0756,
+      "lush",
+      "hhhhhhhoooooohhhfhfoohooooohhffhhhho.ooooohhhfhhh.hooooooohhhfhhhhfhfoooooohhhhhhhhhhhhoooooohhhhhhhhfhhhooooooohhhhhfhhhfhhooooooohmhhhf.hhhh.oooooooohhhhhhhhhhhhhhoooooooffohhhhmhhh.hhh.ooooohhhoohhfhhhhhhhhhhooooohhoooohhh.hhhhhhhhh.ooooffooooohhhhhhhhhhhhhooooooooooohmhhhhmmmhhhooooooooooohhfhhhhhhhfooooooooooohffhhhhhfhooooooooooohhhhhhhhhooooooooooohhhhhhhhooooooooooohhhhhhoooooooooooohhhhfoooooooooooofhhoooooooooooooohoooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "CAMountains": [
+      38.93,
+      -120.03,
+      "lush",
+      ".........hhhh..hfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhmhhhhhhhhhhhhhhhhhmhmhhhhhhmhhmmhhmhhhhmmhmhhhhmmhmmhhmhmhmhmmhhhmmhhmhhmhhmmhmmhhhmhmhmmmhhmmmmhhhmmhhmhhhhmmhmmhhhhhmmhhhhhhmhhhhhhhhmhmhmmmmhmmhhmhhhmmhhhhh.hmmmmhhhmmmmmhh.hhhhmmhmmhhhhmmmmhhhh..mhhmmmmhhhhmhhmmmmmh.mmhmmmhhhhmmmmhmmmhhhhmmmmhmhhmmhhhhmhhmmhhhhmmhmmmhhhmmmhhhhhhhhhmhhhhhhhhhhhhmhhmhhhh.hhhhmhhhhhhhhhh.hhhmmmmmhmhh.mhhhmmmmmh.hhhhhhhh.hhhm.hhhhhhhhh"
+    ],
+    "Cairo": [
+      30.0444,
+      31.2357,
+      "arid",
+      "......hh............h..............hh......h......hh......hhh......h...........h....h..................hh......h............h.....hh..........hh.....hhh............h......hhh.........hhh..h...hhhh..................hhhhh.h..............hhhhhhhh.hhh............hhhhhhhhhh.h...........hhhhhhhh..hh...........hh.hhhhhhh............hh..hhhhhh.............h....hm.............hhh.hh.............hhhhh.........h...hhh............hhhhh............hhh.........hhhhm.........hh"
+    ],
+    "Calgary": [
+      51.0447,
+      -114.0719,
+      "temperate",
+      "mmmmmmmmmmmmmmmhmmmmmmmmmhmmmmmmmmmmmmmmhhmmmmmmmmmmhmmhhhmmmmmmmmmmmhmhmmmmmmmmmhmhhhmhhhhhhhhmmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh..hh..hhhhhhhhhh..hhh.....h..hhhhhhhh..hhhhhh........fhhhfh....hh...hh........fhhh.h...h..............f.hh.............hh....h.....hhhhh.....hh.....................hh.h................hh..............h................h.................hh..h.hh....hh......h.......hhh.h......h....h..h......hhh.hhhh..h"
+    ],
+    "Canberra": [
+      -35.2809,
+      149.13,
+      "temperate",
+      "hhhhhhhhhmhhhhhhhhhhhhmhhhhhhhhhhmhhmhhhhhhhhhhhmmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhmmmhhhmh.hhhhhhhhhhhmhhhhhhhhhhhhhhhhhhmhhmmmhhhhhhh...hhhhhhhhhhhhhhmhhhhhm..hhhhhhhhhhhhhhhhhhhmhhh.hhhhhhhhh.hhhhhhhhhhmhhh.........hhhhhhhhhhmmhhh.hh.hhhhh.hh.hhhhhmhhhhhhhhh.hhhhhhhhhhmhhhhhhh.h.hhhh.hhhh.mmhhhhhhhhhhhhhhhh...hmhhhhhhhh..hh.hfhfhhhfhh.hhh.h..hfffhhhf.h.hh...hffffmhhhhhhhh.hhfffhmhhfh.hhhfhfhhhhhhhh.hhhfhhhhhhhh.hhhfhhhhhhhf"
+    ],
+    "Cancun": [
+      21.1619,
+      -86.8515,
+      "dry",
+      "ffffffffffffffffffffffffff.f.fffffffffffoofffffffffffffooofffffffffffff.ooo.fffffffffffffoffoo.ffffffffffff.ffoooo.fffffffffff.fffooooo..fffffffffooffoooooo...ffffffff.oofooooooooofoffffffffooooooooooooo.ffffffffoooooooooooooooo.fffff.foooooooooooooooooofffff.ooooooooooooooooooooo..oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "CapeTown": [
+      -33.9249,
+      18.4241,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohhhhooooooooooooooooooomh.ooooooooooooooooooooomh.oooooooooo...oo.oooo.....oohhooooo...hhhhhhhhh....mhooooo.....hh..hh.hhhmhh.ooo......hh..hhhmmhhhhoo......hhh..hmmhmhhmh.....hhhhhhhhmhhhhm..hh.hh..hmmmmhhhhhhhhhh..mmmmmmhhh.....hmmmmmmmmhh...mhhhhhhmhmmhhmmmmmmmh..hhmhmmhmhmmhhhhh"
+    ],
+    "Caracas": [
+      10.4806,
+      -66.9036,
+      "dry",
+      "hmmh.hhhhhh.hohmm..hhhmhhffoohmmh.hhhhhfhfooohmm..hhhhhfhhoooommmhhhmhhh.hfooooommmhmhhhhhhhfoooooommmhmhhhhhhh.oooooohmmmhhhhhhhh..ooooooohmmmhhmhmh....oooooooommmmhhhmhhh...ooooooooommhmhhhhhhh...oooooooooommhmhhmhhhh...ooooooooooomhhmhhhhhhh...ooooooooooomhhmfhhmhh...ooooooooooomhhhhhmmhh..oooooooooohmhmhhhmhhh.oooooooooohmhhhfhmhh.oooooooooohmmhhfhhhhoooooooooohmhhffmmhoooooooooofmhfffmhoooooooooohhhfffhoooooooooofhffffooooooooooofoofooooooooooooooooooooooooooo"
+    ],
+    "Casablanca": [
+      33.5731,
+      -7.5898,
+      "dry",
+      "ooooo........ooooo........hoooooo.......hhooooooo......hhhooooooo.h.hhhhhh.ooooooooh...h...hhoooooooo........hh.ooooooooo.....h.h...ooooooooo.h....hh.h..oooooooooo.....hh..h.hoooooooooooh....hh..h.hooooooooooo......hhh.h.hooooooooooooh....hhh...h.ooooooooooo.h...h.hh..h.ooooooooooo....hhhhh..hoooooooooo.hh.hhhhhhhhooooooooooh.hhhhhhhh.ooooooooo.h..hhhhhhhooooooooohhhhhhh.hhoooooooo.hh.hhhhhhoooooooo.hhhhhhhhooooooof.hhhhhhhoooooo.hhhhhhhhooooo..h.hhhhhoooo...hhhhhh"
+    ],
+    "Cebu": [
+      10.3157,
+      123.8854,
+      "lush",
+      "of.hmhmmmooho.f.hhhmhoohmmo..f.mmmhoohhmoo.hhhhhhho.mhmooof.mmhhmoohmmhoooohhhmmhmoohmmoooooohhmhhmhoohhhooohfoohmmmhmooohhhoooofooo.mmmhhhoohhhoohhfhooo..hhhhhoohhhoofhhhhoooo.ffhhhoohhhooohfhhhoooooofffooohhhhooohfhhhooooooo.fooohmhhfoofhhhhhooooooooooohhhh..ofhhhhmooooo.oooohhhhfoofhfhhmhooo..ooohhmhooo.fhfhhhooffoofhhhoooo.offfhfhofoohhhoooooo.o.fhhooohfhooooooooooofoooffoooooohoooo.oooofoooooohhooooooooooooooohooooofhoooofhhhooofffhhohhhhoooomhhhhhhhfoooohhhhh"
+    ],
+    "Charlotte": [
+      35.2271,
+      -80.8431,
+      "lush",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhffffffffffffffffhhhffffffffffffffffhhffffffffffffffhffhhhffffffffffffffffffhhffffffffffffffffffffhffffffffffffffffffhhfffffffffffffffffffffhhhfffffffffffffffffffffhhhhfffffffffffffffffffffhhhffffffffffffff.ffffffhhhfffffffffff.ff.ffffffhhfffffffffff..ffffffhhfffff.ffffff.ffffffhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffhfffffffffffffffffhfffffffffffhfffffffffffffhffffffffffffhffffff"
+    ],
+    "Chengdu": [
+      30.5728,
+      104.0668,
+      "temperate",
+      "mmmmmhhhhhmhmmmmmmmhhhfhmh.mmmmmhhhhhffh.fmmmmmmhffhfhffffmmmmmmhffhhfhffhfmmmmmhhfffh...fhhfmmmmmmh...hh...ffffmmmmmmf....f..ffh.ffmmmmmmff...h.hfhh.fffmmmmmmff..f.fhfhh..ffhmmmmmhfffffffffhf..fhhhmmmmmmffff....fhfffffhhhmmmmmmh.f.....hhffffffhfhmmmmmhh..f...hhfffffffhhmmmmmh..f...hh.ffffffffmmmmm......hhfffffff.fmmmh......hhhfff.f...mmm......hh.fffff..fmm.....hhh..ffffff.m....fhhh.ffffffffh...fhhh.ffffffff....hh...fffffhf......fffffff........ffffffffh....fffffhff"
+    ],
+    "Chennai": [
+      13.0827,
+      80.2707,
+      "dry",
+      "h.h.........................h.............hhh.............hhh............oohh.h...........ooohhh.............ooo.hhh.h.....f....ooooh.hh.hh.f......ooooooh.hhmfh...f.f..ooooooo..h.mhh........oooooooo...hhhh.......oooooooooo.............oooooooooooof.....f.....oooooooooooo...........oooooooooooo....ff...ooooooooooooo...f.oooooooooooooooo..oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "ChiangMai": [
+      18.7883,
+      98.9853,
+      "dry",
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmhmhhhhmmmmmhhhhmmhmmmhhfmhhhhhhmhhmhmhhhhhmhhmhhhmmmmmhhhhhhhhhhhhmmmmmhhmmmfhhhmmhhhhhhhhhfhhhhhhhhhmmhhhmmmhhffhhhhhhhhmmhhhhhhhhhffhhhhhhmmhmhhmmmhhhhhffhhhhhfhfhmmhhmhmhhmhmff.hhhhhfhhmmhhmhmhhmhmm.f.hhhhffhhmhmmhhhhmhhffff.hhhh...hmhmhhhhhmhhhhfhhhhhffhhhmhhhhmhhhhhhhhhhhh.hhhhhmmhfhmhhhmmhhhhhfhfhhhhhhmhmmhhmmhhhhhhhmhhhhhmhmmmhfhhhhhhmhhhmmhhhmhfhhhhhhhmhhmhhhhhfhhhmhhhmhmhhhhhhmhhhhhhhhhmhhmmhhhfhhhhhhhmmhhhhhhhhhmhmh.f..hhh"
+    ],
+    "Chicago": [
+      41.8781,
+      -87.6298,
+      "temperate",
+      ".......f..........................................................................................f...................f.fff.......f.........ffff.........f...fff...fff.f........f...fff......fff.........ff..f........ff..f....f.....fff......ff..........f...fff......f....f.......f.........fff....................ff....................f...................ff..................ff................ff...............f.f.............ff.............f.fff.........f.fff........fff.f"
+    ],
+    "Chittagong": [
+      22.3569,
+      91.7832,
+      "lush",
+      ".fff.....oooo.fff.....ooooofff..f.....oooof.f...f...oooooo...........oooooo.ff......ooooooooo..fff.....oooooooooff..f.....oooooooo.offf.f...f..oooooo.fffffff....f..ooooof.ffff..fff...f..ooooo....fff.f.fff.o..oo.....fffffff..fff.ffffff.fffffffhhhhhffffffhhhfffffffffffffhhfffffffffffffffffhhhhhhfffffffffffffffhhhhmhhfffffffffffffffhhhhhhfhhfffhhhhhfhhhhhhhhfhhhhhfffffhhhhhhhmffhhhhhhhhhhhhhhhhhhhhffhhhhhhhhhhhhhffhhhhhhhhhhhhhhhhhhhhhhmmhhhhhhhhhhhhhmhmhhhhhhhhhhhhmm"
+    ],
+    "Chongqing": [
+      29.4316,
+      106.9123,
+      "lush",
+      ".h.h.hhhmhhhh.hhhhhhhhmhhhh.hhhhhhhhhmhhhhhh.hhhhhhhhmmmhhfhhhffhhhmmhhhmmmfhhhfhhhhhhhhmhhmmffhhhhhhhhhhmhhhhhmfffhhhhhhhhhhhhhmhmhfffhhhhhhhhhhmhhmmmhhhffhhhhhhhhhhhhhmmmhhmfffhhhhhhhhhhhhhmmmhhmhf.fhhhhhhhhhhhhhmmmhhmhhff.fhhhhhhhhhhhhhmmmhhhhmf.hhmhhhhhhhhhhhhmhhhhmmfhhmhhhhhhhhhhhmhhhhmmmfhmmhhhhhhhhhhmhhhmhmmfmmhhhmhhhhhmmmhmmmmmmmh.hhfhhhhmmmmhmmmmmhfmhhhhhhhmmmmmhmmhhhhfhhhhhmmmmmmmmhhhfhhhhhmmhmmmmmhmhhhhhhmmmmmmmmm..fhhhhmmmmmmmfhhhhhhmmhmmmmhhhhhhmmmhhmm"
+    ],
+    "Christchurch": [
+      -43.5321,
+      172.6362,
+      "temperate",
+      "hmhhh....oooommmh.....ooooommmmh.....ooooohmmmh.....oooooomhmmhh....ooooooommmmhh.....ooooooommmhmhh.....ooooooommmmmhh.....oooooooommmmmhh......oooooooommmmmmh.......oooooooommmmmmhh.......oooooooomhmmmmhh....hhhhoooooooommmmmmmmh....hhhmoooooooommmmmhhmh....hhhmooooooommhmhhhhh.ooo.hhooooooommmmhhhh.ooooo.ooooooommmh.hhhooooooooooooohmh.hhhooooooooooooommh.hhhoooooooooooohh.hhhooooooooooooh.mhhhooooooooooohhhhhooooooooooohhhhooooooooooohhhooooooooooohhooooooooooo"
+    ],
+    "Cleveland": [
+      41.4993,
+      -81.6944,
+      "lush",
+      "..........fff..........ffff..........fhfff..f...f......f.f......f..f.f...hf...........f..hhh........ff...f..............f..fff....ff.........f...f.f...ff.........fffhfffffffff..........fffhfffffffff.............hhhffff.fff.............hhhfff...fff............hhffff.f..ff...........hffffffff..f..........fhffffffffff..f......fhhffffffff..........fhffhffffff.........fffhffffff........ffffffffff........fffff.ffh.......ffffffhhf.......ffffffff.......fffffhh......fhf.fhf"
+    ],
+    "Cologne": [
+      50.9375,
+      6.9603,
+      "lush",
+      "....hhhhhh.hhff..hhhhhh.hhhfff..h.hhhhfhhhffffh.h.hhhhhhhh..f...hhhhffhhhhh.....f..hhhhhhhhhh........hhhhhhfhhhh........hhhhhfhhh.hh....ff..h...hhhhhhhhh.........h...hhhhhhhhh..........f...hhhhhhhhh.f.........ffhhfhhhhhhfh...............hhhhhhhhhh.......f.fffhfhhhhhhhhhh....f.fh.hhhhfhhfhhhhhh...ffffhhhhhhhh.fhhhhh..ffffhhhfhhfhhhhhhhh..ffffhhhfhhhhhhhhhh.fffffhhhhhhhhhhhhh.ff.ffhhhhhhhhhhhh....f.hhhhhhhhhhh...f.hhhhhhhhhhh....hhhhhhhhhhh....hfhhhhhhhh....hfhhhhhhh"
+    ],
+    "Colombo": [
+      6.9271,
+      79.8612,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooooffffff.ooooooooooooo.ffffffffffoooooooooooo..fffhfhhffffooooooooo.ffffffffhhhhhhoooooooffffffffhhhhhhhhooooffffffffhhhhhhhhhhoo.ffffffffhhhfhhhhmhfffffffffhhhhhmhhhmmffffffffhhhhhmmmhhmfffffffhhhmmmmmmmhffffffhhhmhmhmhhhffffffhhhhhhhhmhfffhfhhhhhmmhmmfffffmhhmmmmmhfhhhhhmhhmmmh"
+    ],
+    "Columbus": [
+      39.9612,
+      -82.9988,
+      "temperate",
+      "..fff.f........fffff.f...ff....ff......fff.....f........fh.....f.......ffhf.....f........hhhf..............fhfhf...............hffhf...h...........fhhfff....h............hffff.................fhffff...............h..hfffff..........ff.....ffffffff........f.fff.h.ffffffff.........ffff...fffffff................ffffff...........f...ffffff......f...f.f.ffffff.....f.f.ffffffffff.......f.fffffffff..fff.f..ffffffff.ffff.ffffffffff.hfffffhfffffff.fffffffffffff....fffffffff"
+    ],
+    "Copenhagen": [
+      55.6761,
+      12.5683,
+      "temperate",
+      "oooooo.oo....ooooo...oo....o.fo.....oo....oo..............ooo....f........ooooo............oooooo............oooooo...........oohoooooooo.........oooooooooooo.......o..ooooooooooooo.f....ooooooooooooooooof.......oooooooooooooooooffff...o..oooooooooooooof.f.f......oooooooooooooo.foooo....ooooooooooo............ooooooooo.............ooooooo....ff....fh.oooooohh...hf..h.hf.ooooo.hfffff.......oo...hffffff.........fffffffffff...hffffffffhhhh..fffffffh....oofffffff...ooo"
+    ],
+    "Cordoba": [
+      -31.4201,
+      -64.1888,
+      "temperate",
+      "hmmmmhhhmmmmhmhhhhhhhmmmmhhhh....hhmmmhhhhhhh.hhmmmmhhhh..hhhhhhmmhmhhhh...hhhhhhhhhmhhhhhhhh.hhmhhmmmmhhhhhh....hhhhhhhhhhhhh.......hhhhhmmhhhhh.........hhhhhhhhhhh............hhhhhhhhhhh............hhhhhhhhhh.............hhhhhhhhhh..............hhhmmmhhhh..............hhhhhhhhh..............hhhhhhhhh.............hhhhhhh..............hhhhhh..............hhh.h..............hhhh..............h"
+    ],
+    "Dakar": [
+      14.7167,
+      -17.4677,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooooooooo..oooooooooooooooooooooo..ooooo.....ooooooooooo...........oooooooooo...........ooooooooo...........ooooooooo.h........oooooooo..........ooooooo..........oooooo..........ooooo..........oooo..........ooo"
+    ],
+    "Dallas": [
+      32.7767,
+      -96.797,
+      "temperate",
+      "ffffffff.ff..ff....fff.fffffff.h..h..f.......f.............f.f.................f.....f............f.f...............................f.......ff...........ff.....f.f.ff.........f......ff..f.........ff......................ff.............f.........f............f.fff.......f...f.......f.......ff.ff.f...............fff.f...............f..fff.......f..........f...........f.....f............f......f.........ff.....f.......ff..ff..............ff..........f..ff......f....ff"
+    ],
+    "Damascus": [
+      33.5138,
+      36.2765,
+      "dry",
+      "oooohhhmhhhhhoooohhhhhhomhhooohhhhhmhhmhhhooofhhhhhhhhhhh.ooohhhhhhmhhhhh.hooohmmhhmmhhh.....ooohmmmhmmhhh.....hoo.hhhmhmmhhhh....hhooohmmmhhmh.hh....hhhooommmmhhhmhh....hhhhhoohmmmmhhhhh.hh...hhhhhoommmmmhmmhh.hh....hhhhhoohmmmmhmmmhh.h..hhhhhhhhohmmhmhhmhmh.....h.hhhhhhmmmmhhmhhhh.....hhhhhhhmmmhhmhhhm.......hhh.hmmmhmhhhhh........h.mhmhmhmhhhh.hh......mmhhmmhhm.h........mhmmmhhmhhh.h......hhmhhm.hh.......hmhhhmh.h.......hhhhhhhhh.......h.hmh.h........hhhhhhh"
+    ],
+    "DarEsSalaam": [
+      -6.7924,
+      39.2083,
+      "dry",
+      ".ffhhffffhhfffff.fffffhhfff.f..fffffhhfffhh.f..ffffhhf.h.h.h....ffffhh..h.h.......ffhhhf...ffhfff....ff.hff..fhhhh.......f.hhhfffh.fffhh.......hh.fffff...hhh.......fh..fff....hhhf.......hh.ff.f.oo.ohfh.......ff..f..f..o.ooh.....oo....h......oooo..f..oooooo..........ooooo.oooo.ooooooo...foooooooooo...ooooooooooooooooooo.f..ooooooooooooooffffffffooooooooooo.fffffff.oooooooooof.fffffooooooooooo.ooo.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Darwin": [
+      -12.4634,
+      130.8456,
+      "dry",
+      "ooooooooffff.oooooooofffff.oooooooofffffffooooooooo.ffffffooooooooo..f.f.ffooooooo.fff...ffffooooooo.ffff.fhhhhhoooooooo.ffff.fhhhfffoooooooooffffffffffffoooooooofffffffffffhhffooooooofffffffffffff.fffooooooo.ffffff.f..f.ffffffoooooo.ffffffff.fffffffffoooooo.fffffff.ff.fffff.ooooo.fffffff..ffffffffoooofffffffff...fffffffooffffffffffff.ffffffofffff...ffffffffffooo.ff...ffffffffffoofff.fffffffffffooo.o..fff.ffffffooooo....ffffffoooooo..ffffffooooooo..fffffooooooo.fff"
+    ],
+    "Davao": [
+      7.1907,
+      125.4553,
+      "lush",
+      "...f...hhhhhhf.......f.fhhhmhfff..fhhhmmmhmhhfh..f.hhmmmhhmhhhf...fhmhmmhhhmmhhfhffhhhmmhmhhhmhhhhhhffhmhfhhhhhmmhhhhhhhhhmmhffhmhhmhhhfhhhhmhmmmhffhhmhhmhhfhhhhhmmmmmhooohhoommhffhhhmmmmmmmoooooooommmhhhmmmmhhmmhooooooooommhh.hmhmhhhhhfoooooooooommh.mmhhmmmhhhohoooooooohh.mmhmhhhhhfhhhooooooohhhmhmhhhffffhoooooohhhhmmmmmhfffoooo.fohmmhhhhhhhffffhhhmhhhmmhhhhhhfffhmhmmhhhmhhhhhhhhhhhmmmhhhhhhhhfhhhhhmmhmmmhohffhhhhhmmmmmmmoffhhhhfhmmmmmmhffhhhhhmmmmmhhffhhmmhmmmmhh"
+    ],
+    "Delhi": [
+      28.6139,
+      77.209,
+      "dry",
+      "............h.............h.............hh..............h...............hh..............hh................h..................h...................h..................................................................h.....................f.................................................................................................................................................................................f..............f"
+    ],
+    "Denpasar": [
+      -8.65,
+      115.2167,
+      "lush",
+      "ooooooooooooofhooooooooooooffffoooooooooooffhhhoooooooooooh.hfhh.oooooooooohoooohhooooooooooohhooooooooooooooooohhhffoooooooooooooooohhmh.ooooooooooooooooo.mmhhooooooooooooooooooommhhh.oohooooooooooooooohmhhhhf.hoooooooooooooooohhhhh...ooooooooooooooooommmhhh.oooooooooooooooohmmhhhhohoooooooooooooohmhhhhhhhhoooooooooooommhhhmoohoooooooooooohmmmmhooooooooooooooohmmhooooh.ooooooooooomhooofhhooooooooooooooohhhoooooooooooooohhhooooooooooh..hfoooooooo.hmhh.oooooooofhmhh"
+    ],
+    "Denver": [
+      39.7392,
+      -104.9903,
+      "dry",
+      "mmhhmmhhh...hmmmmmmmhhhhhhmmhmmhhmh.hhhhhhhmmmmmhhhhhhhhhhhhmmhhmmmmmmhhhhhmhhmmmmmmmmhmmhhhmhhhhmmmmmmhhmhhhhmmhhhhmmmmmmhhhhhhhhmmmmmmmmhhmmhhhhhhhmmhhhmmhmmhhhhhhmhmmmhhhhhhhmmmhhhmmhhhhhhhhhhhhhmmmhmhhhmhhhhhhhhhh.hhh.mmmmhmmm.h.h...hhh..hhh.hmhmmmhhh..h...hh...hhhhhhmmmhh............hh.hhhhhh...........hhh....hhh..........h.hhhh.h..............hhhh..............hh.h....................................hh..............h............h..........................h"
+    ],
+    "Detroit": [
+      42.3314,
+      -83.0458,
+      "temperate",
+      "fffff.....f..fffff.........fff.ff.....f....fffff.....ff......ff.....fff.......fffff.............fffffff..f.........ffffffff...........fffffff.ff............fffffffff.......f..ff.ffffffff............fffffffffff............f.ff.fffffff.............f.ff.fffff...............fffffffff..f...........ffffffff................f............................................fff...............f...............ff.............f..f............f"
+    ],
+    "Dhaka": [
+      23.8103,
+      90.4125,
+      "temperate",
+      "....f...f.....f................f..............f.ff.f...........fff.......ff...f....f......fff.................f...............ff..ff..........f.f..ff...ff............f..f.........ff..f..f.f.....fff...........f....f.fffffff......ffff.......ffffffff...fffffffff.f.....fffffffffffffff.f......fff.fff.fffffffff.....fff.f....fffffff.....ffff....f..fffff...ff...ff......fff......fff.......f.f...fffff....f........ffff...........fffff..........fffff..........fffh........ffffh"
+    ],
+    "Doha": [
+      25.2854,
+      51.531,
+      "arid",
+      "...hh..h..h....h..............oooo........o.ooo...........oooo.............oo.................................o..................o..................o.ooo................ooo...................ooo.ooo................oo.ooooo................o..ooooooo............oooooo.ooooo.........o.oooooo.oooo..........ooooooooooooo.......ooooooooooooooooo.ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Dubai": [
+      25.2048,
+      55.2708,
+      "arid",
+      "oooooooo.....oooooooo......oooooooo.......oooooooo........ooooooooo........ooooooooo.........oooooooooo.........oooooooooo..........ooooooooooo..........ooooooooooo...........ooooooooooo............oooooooooooo............oooooooooooo............hooooooooooo...........hhoooooooooo.............ooooooooo.........hhhhooooooooo........hhhhoooooooo........hhhhooooooo........hhhhoooooo.......hhhhhoooooo......hhhhhooooo....hhhhmmhooooo..hhhhhhh.oooo.hmmhhhhhoooo.hmmmhmh.o"
+    ],
+    "Dublin": [
+      53.3498,
+      -6.2603,
+      "temperate",
+      "....hh..hh..h....hh..h...hh.....hh.hhhhhh.......h.hhhh.hh..........hhh.hh................h...h..........h.hhh..o...........hh.hh..oo...........hhhhhh.ooo.h.........hhhhhh.oooo..h........hhhhhhoooooo....hh......hhhhhooooooohh..hh.......hhhooooooooo.h....hh.....ooooooooooo.h....hh...oooooooooooo.hh....ooooooooooooooohhhhhoooooooooooooooohhhh.ooooooooooooooo.hh.ooooooooooooooo.hhooooooooooooooohhooooooooooooooo..oooooooooooooo.oooooooooooo.o.ooooooooooo..ooooooooooo"
+    ],
+    "Durban": [
+      -29.8587,
+      31.0218,
+      "lush",
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhohhhhmhhhhhhhhoohhhmmhhhhhhhhooohhhhhhhmhhhhhoooohhhhhhhhmhhhhooooohhhhhhhhhhhhhoooooohhhhhhhhhhhhhooooooo.mhhhhhhhhhhhoooooooohhhhhhhhhhhhfooooooooohhhhhhhhhhhhhoooooooooohhhhhhhhhhhh.ooooooooooohhhhhhhhhhhhhoooooooooooomhhhhhhhhh.hoooooooooooohhhhhhhhhhhoooooooooooohhhhhhhhhfoooooooooooohhhhhhhhfoooooooooooommhhhhhfoooooooooooohhhhhh.oooooooooooohhhhh.oooooooooooohhhhfoooooooooooohhhhoooooooooooohh.hoooooooooooh..ooooooooooohfooooooooooo"
+    ],
+    "Edinburgh": [
+      55.9533,
+      -3.1883,
+      "temperate",
+      "hh.hh..hhhhhhhhhhh.h.hhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhh.hhhhhhhhhh.hhhhhh.hhhhhhhhhh.hhhhhhh.hhhhhhhhhhhhmhhhhhhhh.hhhhhhhh.hhhhhhhh.h.h.hhhhhhh.hhmhhhh..hhhhhhhhhhhhhhmmhmhhhh.hhhhhhhhhhhhhhhhhhh.hhhh.h.hhhhhhhhhhhhhhhhhhhh..hhhhhhhhhhhhhhhhhhhhhhh.ohhhhh.hhhhhhhhhhh.hhh.oohhhh.hhhhhhhhhhhhhhh.o.hhhhhhhhhhhhhhhh.hh.o.hhh..hhhhhhhhhh.hhoooh...hhhhhhh.hhooooooohh.hhhhhh.h.oooooooooo..hh...oooooooooooohhhhoooooooooooohh.oooooooooooohhoooooooooooo.oooooooooooo"
+    ],
+    "Fairbanks": [
+      64.8378,
+      -147.7164,
+      "lush",
+      "fff....fhhhhhhhh.ff.ffhhhhhhhh.ff.fffhhhhmhhf..f.ff..mhhhhhhff.ffh....hhhhmhhh.ffffh..ffhhhhmhhf..fffhfffffhhhmmmhhff..hhh.ffffhhmmmhhhhhffmhhh....fhhhmmhhhhhhfhhhhf...fffhhhhhhhhhhhhmhhh...fhffhhmhhhhhhhhhhhhhf.ffffffhhhhhhhhhhhhhhhh.f.ffffhfhhhhhhhhhhhhhhhhffffffhffhh.hhhhhhhhhhhhffffhhhhhfhhhhhhhhhhhhhfhhhhhhhf.hhhhhhhhhhhhhhhhhhhhfhhhmhhhhhhhhhhhhhhhhhhmmhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhmhmmhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhmhhhhhmhhhhhhhhhhhhhhhhh"
+    ],
+    "Fortaleza": [
+      -3.7319,
+      -38.5267,
+      "dry",
+      "hh.h.....h...hhhh......h...mhh......hmmh...h.......hmhhh...........hmhh....f.ff.....hhhhh.....fff......hhhh.......ffff...h..hhh.....oo...ff..h.fh........ooooo.ff.hhhhh........oooooooofh.f.ff...f....oooooooooo....f..fffff..oooooooooooo..f...ffff...oooooooooooo...ffffffff.oooooooooooooooo..f.fffooooooooooooooooooo..foooooooooooooooooooo.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Frankfurt": [
+      50.1109,
+      8.6821,
+      "lush",
+      "fhhhhhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhhhfhhh.hhhh.hhhhhhhhh..hhhhhfhhhhhhhh.ffhhhhhhhhh.hhh..f.fhhhhhhhhhh.h......hfhhhh.hhhh..h....h..hhhhhhhhhfhh..ffhhfh.hhhhhhhhhh....hhhhh...hhhhhhhhhhhff.hhhhhhhh.hhhhhhhhhhh.fff.hhhhhfh.hhhhhhhhhhhhfff.hhhhhfhhhhhhhhhhfhhh.fffhhhhhhfhhhhhhhfhhhh..fffhhhh...hhhhhhh..h...hhhhhhhfhhhhhhhh...hhhhhhhhhhhhhhhhhfhhhhhhhhhhf...hhh.hfhhhhhhhh.h.h.hf.hfhhhhhhhhhhhhhhhhh.hhhhhhhh.h..hh.hhhhhhhhhh...hhhhhhhhhhhh...hhhhhhhhhhhhhhhfhh.hhhhhh.f"
+    ],
+    "Fresno": [
+      36.7378,
+      -119.7871,
+      "dry",
+      "hhhhhhmhhhhhhhhhhhhhhhhmhhhhmmhhhmhmhhhhhhhhhhhhhhmmhhhmhh.hhhhhhmhmmh.hhh.........h.hh.hhh.h.........................f.............f....f.f.............f....f................f..f..ff.fff.............h..ff.......ff........hh.hh.....f...........f..hhhhhhhh..............f.hhhhhhhh..........f...hhmhhhhhhhhh.h.f.f.hhhhhmhhhhhhhhhhhhhhhhhhhmhmmhhhhmhhhhhhhhhmhmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhhmhmmmmmmmmmmmmmmmmmhhhmmmmmmmmhmmmmmhhmmmmmmmmmmmmmmmhmmmmmmmmmmmmhmmmmm"
+    ],
+    "Fukuoka": [
+      33.5904,
+      130.4017,
+      "lush",
+      "ooooofoooooo.ooooohhofhhhhhooooohfhfhhhhhooooooohhhfhohhooooooo.ohhmhhhhhohooooooofhhhhhhhhmhoooofoofhhhhhhhfmmoooooffoohhmhh..oo.ohooooooooo.hhh.....o.hoooooooooomhh...hh.h.hoooooooooofmhh..hhhh..hoooooooooofhhmh.hhh..hhhooooooooooof.hh.hhhhhhmhhooooooooooohhhh.hhhhhhmhoooooooo.hhhhhhhhhhhhmhoooooooo.hhhhmhhhhhhhhoooooooofhhhhhhhhhmmhoooooooo.hhhhhhhhhmhoooooooo.hh.hhhhhhhooooooo.h.f.hhhmhhooooohhh.ooo.hhhmooohhhh.oooo.hhhoohhhhhf.ooohhhohhhhhffooohhhoohhhhh.ooohh"
+    ],
+    "Gaborone": [
+      -24.6282,
+      25.9231,
+      "dry",
+      ".................................................hh..............hhhh............h.hh....h............hh.hhhhhh..........hh.hhhhh.hh......h..h.h.h...h.hh......hh..hhh...h.hhhh...........h.....h.hhhh.....h......hhhhh...ffhh.........h...hhh.......hh.........h....hh.......h.........h....hh......f.............h......................h.....h..............hhh...................h...................................h...............hh..............h"
+    ],
+    "Geneva": [
+      46.2044,
+      6.1432,
+      "lush",
+      "hh.hhh.hhhhhhhh......hhhhhmhh......hhhhhhmhh....f.hhhhhhmmh.....f.hhhhhhmmmh.....hhhhmmhhmmmm......hhmhmhhmhmmmm.f...hhhhhmmhhmmmmmm....hhhhhhmmmhmmmmmmm....hhhhhhmhhhmmmmmmmm....hhhhhhmhhhhmmmmmmmm..ffhhhhhmmhhhmmmmmmmmmm.fffhhhhhmmhfmhmmmmmmmmmmhff.hhhhhhmfhhmmmmmmmmmmfffhfhhhhmfhhhmmmmmmmmmfhhhhhhhmhhmmmmmmmmmmmhhhh.hhmh.hmmmmmmmmmmhhf.hhmhh.mmmmmmmmmmhhhhhmhhh.mmmmmmmmmhhhhmhhhhmmmmmmmmmhhhhmhhhmmmmmmmmmhhhmhhhmmmmmmmmmhhmhhhhmmmmmmmmhmhhhhmmmmmmmmhm.hhhmmmmmmm"
+    ],
+    "Georgetown": [
+      6.8013,
+      -58.1551,
+      "lush",
+      "fffffhffffffffffffhffffffffffhffffffffffffffffffhffffffffffffffffhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.....fff.f.ff.fffffff........f.fffffffffo..o..............ff..fffo.o................f.fffooooooooo...........ff.oooooooooooo........ffooooooooooooo....f...oooooooooooooooo..f.ooooooooooooooooo..ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Gothenburg": [
+      57.7089,
+      11.9746,
+      "lush",
+      "oo......ooooooo.....oooooooooo...oo..oooooooo.oooo...oooo.oooo.oooof..ooooooooooooooo.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooffoff......f.oooooo.ffff.ffffff.ff.fhooof.ffffffffffffffffhfhho.fffffffffhhffffhfffffhffffffffhhfffffffffffffffhhfhfhhffhfffhffffffhfffffffhfffhffffffffffffffffhfhfhffffffffffffffffhfhhffffffhf.hfffffffhhfffffh.ff.f..ffffhffff.......ffffhhhfff..f..ffffhffhf.f...ff.fffhhf....ffh.fffff"
+    ],
+    "Guadalajara": [
+      20.6597,
+      -103.3496,
+      "temperate",
+      "mhhhhhhhhmmhhmhhhhhhhhhmhmhmhmmhmhmhhmmmmmmmmhhmmmmhhmhhhmhmhmhhhhmhhmhmmmhhmhhmmm..hmhhmhhhhmhmh.hh.hhhmmmhmhhmmmhhhmmhhhh.hh.hhhhmmmhhmhmh.hhhhmmhhhhhmmmmmhmhhhhhhhmhmhhhhhhmmmmmmmhmhhhhhhhmmhhmmmmmmhmmhmmhhhhhhmh.hhhmmmmmmmhhhmmhhh....h..hhhmmmhhmhhhhmmmhhhhhhh.hhhmhhmhhhhhhhmmhhhhhhh..hhmhh.hhhmmmhhhhhhh.h..h.hhhhhhmmhhhhhhhhhhh.hhhhhhmhhhhhhhhhhhh..mhhhmhmmhhhh.hh.h...mmmhmhhhhhhhhhhh..mhhmhhhhhhhh.hh..hhmhhhhhh.hh.hhhhmhhhhh.h...hhhmhhh..hh.h.hhhhhhhh..hhh.h"
+    ],
+    "Guangzhou": [
+      23.1291,
+      113.2644,
+      "temperate",
+      "hhhfhhhfff.ffhhhhhhhfffh.ffhhhhfhfhhffhffhhhhh.fhfhhmffhhhmhhhh.ffhhhf.fhhhhhhhhmhh.hhhf..fhfhhhhhhhhh.hfhh.ffhhhhhhhh.h....f....ff.hhhhfh.ff........hhhhhhhhfhh..f........hf.hhhhhhhh...........hhh..hmhhmhhfff.........ff..ohmhhh..ff..............ohhhhhm.fh...h.f...f.....hhhhhhhhh..hh.........hhhhhhhhhhfhhh...h..h..hhhhhfhhhfhhh..fhh.hhfhhhhffffhhff...fhh.hhhhhfhfhhhhf...hh.fhhhhhhhhfhhf...h.fhhhhhhmhhhhh.fhhfhhhhhmhhhhmffhhhfhhhmhmhhhhhhfhfhhhmhhhhhhhfhhhhhhhhhhhmh"
+    ],
+    "GuatemalaCity": [
+      14.6349,
+      -90.5069,
+      "lush",
+      "hhhf.ff...ooomhhhff.....ooommmhhh......ooohmmmmhhhh....ooohmmmmmhhhh....ooohmmhmmmhhhh....ooohhmmmhmmmhhh....ooohhhhhmhhmmhhh....ooohhhhhmhhhmmmmmhh..foommmmhhmhhhhmmmmmm...fohmmhmhhhhhhmhmhhmhh...ommmhhmmhmhmhhmhhmmmhh..fmmmmhhmmmhhhhhhhhhmhmhmhhmmmhmhmmmhhhhmmhmmhmmhmmmmmmmhhmmhmhmmmhhhmmhhmhmmmmmhmmhhmhmmhmhhmhhhmmmmmmmhhhmhmmhhhhmhhmmmmmhmmhhmmmmmhhhmhmfhmmmmmhmmhhhmhhhmhhmmhhmmmmmhhhhhhhhhmmmhmmmmhmhhhhhmmmhmmmhhhh.hhhmmmmhmmmhmmhhhhmmmmmmmmmmmmhmhmmmmmmmhhmmm"
+    ],
+    "Guayaquil": [
+      -2.1894,
+      -79.8891,
+      "dry",
+      "...ooooooooooo....ooooooooooo.....ooooo..ooo...hhhh.oo.h.oo..h..hhh...ffh.ohf....fff..ffff.o.hhhhfhffh....ff.o.fhhhhhhhhff.f..ffo.ffhhhhhhhhffff.fffo.fhmhhhhhhhhhfffffff.ffhmmhhhhh..hhhhfffffffhhmmmhhhhhh..hhhhffffffhmmmmmhhhhhh....f....ffffmmmmmmhhfh...........h.fmmmmmhhhf............h.hmmmmhh...........ff...mmmhhf...........f...hmmhh.....ff...fff.fhmmmhf....ff...ffffhmmmhf....ff...fffhmmmm..........hhhmmmm.....hfhmmmmmmmmf.fhhhmmmmmmmmm.hmmmmmmmmmmmmfmmmmmmmmmmmm"
+    ],
+    "HNL": [
+      21.3099,
+      -157.8581,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooh..ooooooooooooooooooommm.oooooooooooooooooooohhh.oooooooooooooooooooohhhhhooooooooooooooooooohhmmhhooooooooooooooooooooh.fhooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohhooooooooooooooooohhhohhoooooooooooooohhohoooooooooooooommooooooooooooooommoooooooooooooomooooooooooooooooooooooooooo"
+    ],
+    "Halifax": [
+      44.6488,
+      -63.5752,
+      "lush",
+      "ffffffffooooofffffffffooooofffffffffoooooofffffffff.oooooohfffffffffooooooofhfffffff.oooooooohhfffhfh.oooooooooohhhfffffffoooooooooooh.hhhhffffooooooooooohh.hhffffffoooooooooohhh.ffhffffffoooooooooohhoofffhffffffoooooooooofhhooffhffhfffoooooooooooffh.ffffffhffooooooooooohfhfffhhhffffoooooooooohfh.ffffhfffoooooooooohhh.ffffhfffooooooooohhh.fffhffffoooooooohhhhhfhfffffooooooofhhhhfhhfff.oooooohhhfhhhffffoooooohhhfhhfffffooooohhffhfffff.oooohhhfffffffoooohhhffffffoooo"
+    ],
+    "Hamburg": [
+      53.5511,
+      9.9937,
+      "lush",
+      "...................ff.....f.....f.......f...............f...........f.f...f......f....f.f.fff............fffffff..............ffffff..............ffffff.............fffffffff.............ffffffffff............fffffff.fffff...........f....ff.f.f.............fff...f.f..f......f.....fff...ffff..........f...ff...ffff.....f...f.....f...ff....f........fff..f.....f...........ffff.........f......f.fo...f........ff..o..hh.o........foo.h.o.....f...oo...o.....f..o...oo.....f"
+    ],
+    "Hanoi": [
+      21.0285,
+      105.8542,
+      "temperate",
+      "hmmmmmhmhhhhhmmhmmmmmmmhhhhhmmhhmhmmmmhhhhhmmhmhhhhhmhhhhfhhhhhhmhhhmfhhhh.mhhhhhhhhhmmhhhhhhhhhhhmhhhhhmhhfhhhfffffhhhhhhhhhhff.ffhfffff.fffhfhhfhhh....hfffff.fff.....hh.....hhhhhf...f.............hhhhhhf.................hhhhhmmhf....ff.........ohhhhhmmhh...............hhhhfhff...............hffhfff...............hhhffff..............hhhhfhff......f...f.mhhhhhff..........ohhhhhhfffhh......ohhhhhhfhfhhhf....hhhhhhhhfhhh....hhhhhhhfhhhhhf.hhhhhhhhhhhhhhhhhhhhhfhhhhh"
+    ],
+    "Harare": [
+      -17.8252,
+      31.0335,
+      "temperate",
+      "h.f.......h..h.fh..........f.............h.hhh..........h.....h..............................h..h...............h...................h....hh.............h.....hh...f...........hh..hh.................hh..hhh.............h...h.hhh.hhh.............h.hhhhhhhhhhhhff........h.hhhhhhhhhhh.hh.....h....h..hhh.hh.hhhhh..hhhhhh.hhh.hhhh..hhhh.h.hhhhh.h.hhhh.h.hhhh.h..h.hh.hhh..hh..h.hhh.hh.h.h...hh..h.hhhhhh.hhhhhh..hhhh.hhh.h..hh.h.hh..hhhhhhhhhhhhhhhhhhhhhh...hhhhhhh.hhhh.hh"
+    ],
+    "Harbin": [
+      45.8038,
+      126.534,
+      "temperate",
+      "...................................................................................................................................................................................................................................................h.......................h....................hhhhf..h.............hhhhhhh..............hhhhhhf.............hhhhhhh..............hhhhh..............hhhh.............hhhh.............hhh.....f.hh.....h.......hh....h...h...hh...h"
+    ],
+    "Havana": [
+      23.1136,
+      -82.3666,
+      "dry",
+      "oo.fhhf..f...ooo.fhh.......oooofhhh.......ooooofhh..f.....oooooofhh.f.....oooooooofh..f......ooooooofff.........oooooooo.h...f......ooooooooofh..........oooooooooo............ooooooooooo........ff..ooooooooooo.ffh...o.....oooooooooooo.fhh...o....fooooooooooooffhh...o....oooooooooooffhff...oo..oooooooooooffhfhf..offooooooooooofh..hf.f..oooooooooooohhfh.ff.oooooooooooofhff.ffoooooooooooofhf.h.ooooooooooooh.fhhoooooooooooooffhooooooooooooffhoooooooooooo.fooooooooooo"
+    ],
+    "Helsinki": [
+      60.1699,
+      24.9384,
+      "lush",
+      "fffffooooooofffffffooooooffffffff.ooooo.fffffffff.ooooofffffffffffooooofffff.fffffffoooooffff.ffffffffooooofff.fffffffffffoooooffffffffffffffffooooof..ffffffffffffffoooo.offffffffffffffffoooooooffffffffffffffffooooooofffffffffffffffff.oooooofffff.fffffffffffffooooooffff.ffffffffffffooooooofff.ffffffffffff.oooooofffffffffffffffoooooooofffffffffffffooooooooffffffffffffooooooofffffffffffooooooofffffffffffooooooffffffffffooooooffffffffffoooooffffffffffoooofffffffff.ooo"
+    ],
+    "HoChiMinhCity": [
+      10.8231,
+      106.6297,
+      "dry",
+      "......ff..fff.......ff..ff.........ffff.f..........ffffff..........fffffff............ffffff............fffffff.........f...ffff....f.f.........fffff.f..ff.f......ff......f.oofffhff.....f........oooffff.fffff.f........ooooffff..ffff....ffff.ooooooffffffffff.....fff.ooooohffffffff....fffff.ooooffffffffff....f.h..oooffffffffff..fffhhf.oofffffffffffffffff.ooffffffffffffhhfff.offffffffffhfhhfffofffffffffffffffffffffffffffhffhffhhhhhhhffffffhffffhfhfffffffffhhffff.ffhfh"
+    ],
+    "Hobart": [
+      -42.8821,
+      147.3272,
+      "lush",
+      "hhhhhhhmhoooommmmhhhhhmoooomhhhhmmhhhmhooohhhhhhhmmmhhhooohmhhhmhhmmhmhhooohmmhhhhmmmmmhfoooohhhhhhhmmhhhhhooooohhhmmmhhmhhhhhfooooohhmhhmmmhmhhhhhhhoooohhhhhhhhhhmhhhhh.ooooohhhhhhhhhmhhhhhfooooooohhfhhhhhhmmmhhhfoooooooohhhhhh.hhhhhhhfoooooooooo.hhhhhhhhhhhhfo.hooooooohhhhhhhhhhh..fhhhoooooofmhfhhhhhhhh.fhhhooooomhhhhhhhhhhhhhhhooooommhhhhhhhhhhhhoooooohh.hhhhhhhhooooooooh.hhhhhhhfhooooooohhhhhhhhhhooooooohhhhm.oooooooooohhhh.oooooooooohhhoohoooooooohhfhhoooooooo"
+    ],
+    "HongKong": [
+      22.3193,
+      114.1694,
+      "lush",
+      "hh...hooooooo.hhf.h.ooooooo.f.hh.hoooooooo.f.f..h.oooooooo...hh.hhooooooooo...hhh..o.hooooooo....hhh..o.oooooooo.....ff..ooooooooooo.........hooooooooooof..f......hooooooooooo........fhhhoo.ooooooooh...h.hf.hhfhoo.ooooooooh...hh.hhhhhhh.ooooooooooff...hh.h.hhh.oooooooooof....h..hhhh.ooooooooooh...hhh.h.hhoooooooooomff.hhh.hofoooooooooohhffhhhhhhhooooooooohhh.hhfhhhooooooooohfffhhh.oooooooooom...fhh.hoooooooohfhffhhhh.oooooofhhfhhhhhoooooohhhfmhhhoooooohhmfmhhoooooo"
+    ],
+    "Honiara": [
+      -9.4456,
+      159.9729,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooofoooooooooooooooohfoooooooooooooooooffoooooooooooooooooooooooooo.oooooooooooooooofhhhmhooooooooooooooohhhhmmmoooooooooooooooomhhhmmmmoooooooooooooooohhhhmmmmooooooooooooooohooohmhmmoooooooooooooooooooofhhhmooooooohooooooooooofhhhmh.oooohooooooooooofhhhmmhooohoooofhhoooofhhhmmhoohooooofhhoooffhhmmhoooooooohhoooo.fhmh.oooooooofooooooohhooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooofhhhhhfooo"
+    ],
+    "Houston": [
+      29.7604,
+      -95.3698,
+      "lush",
+      "ffff.........fff............f..............ff........ffff...f......fffffff.......f....f.fff.......f.f.....ffff.o.........f..f.fff..o...........fff.....oof..f.....f.ff......ooo..fffff..ffffff.f...ooof.f.fffff..f..f.....oooo...f.fffff.f.fff....oooooffffffffffff...ff...oooo.fffffffffff..f....oooofffffffffffff......oooff.ffffffff.ff....ooofffffffff..f.....oooffffffff..f.....oooffffffffffff....oofffffffff.f.....offfffffff......offfffffff......fffffffff.....ffffffff..f"
+    ],
+    "Hyderabad": [
+      17.385,
+      78.4867,
+      "dry",
+      ".................h......h..hhh.......h..h....h.....hhh.......h........h.........hhh.....................................................................................h.....h................h....hh................hh....hhh.....................hhhfh..............hhh....h.h............hhh........h...........h........................................................h.............................h................................hh..................h"
+    ],
+    "Indianapolis": [
+      39.7684,
+      -86.1581,
+      "lush",
+      "..fff......ff..f.ff..ffffff..ffff.fffffffff.fffffffffffffff.f.fffffffffffff...f.fffffffffffff.......f...fffffff............fffffffff...........fffffff................ffffff..................fff..fff...........ff.......ffff..........ff.f.......ffff..........fff........fff.........ff........fff...........f..........f....................f.................f.f................ff................fhf................f..............f.........................................f"
+    ],
+    "Iqaluit": [
+      63.7467,
+      -68.517,
+      "temperate",
+      "hhhhhh.hhhhhhhhhh..hh..hhhhhhhh....hhhhhhhhhh..hhhhhhhhhhhhhh...hhhhhhhhhhh..hhhhh.hhhhhhhhhhhhhhhhhhhhhhhhhhhhh..hh..hhhhh..hhhhhhh.....hhhhhmhhhhhhhhhh....hhhhhhhhhhhhh.hhhh.......hhhhhhhhhmmmhhhh.....h..h.h.oo.oohhhhhhh...h....h.hhh.ooo.h..hhhh..h.hhhhhhhhhhhh..oooooh.hh..hhhh.hhhhhhh.ooooohhh.hhhhhhhhhhh...ooo.h....h.hh.hhhhhhhhhhoh...hhh...hhhhhhhhhhhhhh..hh..hhhhhhhhhhhh...hh...hh.hhhhhhh....h...hh.hhhh.h.......h...hhh...........hh.hh.h....h...........hh..hhh"
+    ],
+    "Islamabad": [
+      33.6844,
+      73.0479,
+      "temperate",
+      "mhh.....h..h.hmh.....h...hhmhh...hhhh..hhhhmhhh........hhhhhhhhh.....h...h..hhhhh..........hh...h..hh..hh.....hh.....hh.h.hh.h....hhfh......h..h......hhhmh....h....h......h.hhmmmhh.hh..h....h...h.hhhhmmhhhmhhh...h....h.h..mhhhmhmhhhhh..h.......h.fmmhmmhhhhhhm.......hh..hmmmmmhhhhhhhhhhh.fhh...mmmmmhmmhhhhhhhhhff.h.mmmmhmhhhhmhmhhhhhhhhmmmhhhhmmmmmmhhhhhhhhmmhhmmmmmmmhhhhhhhmmmhmmmmmmmhmmhhhhmmmmhmhmmmhmmhhmhmmmmmmmmmmmmmmhhmmmmmmmmmmmhmhmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    ],
+    "Istanbul": [
+      41.0082,
+      28.9784,
+      "lush",
+      "hoooooohhhh..hhooooooohhh....hooooooohhh.h...hooooooomhh.h..h..ooooooohhhhh...hhoooooo.ohhhhh...fh.oooooooohh.hhhhffhhhoooooooohhhmmhhhhfhhhhooooohhohfmmfhhhhhhhhhoooohhmhhhmmoooofffhhh.oooomhmmhhhhooooooff.hh.oooohhmmhhhhoooooooo.fhh..foohmfmhhhmooooooooohh.hh.o.hmhmhhhooooooooohhh.hhhhhhfmhhooooooooofhhhhhhhmhmhhoooooooooffhhhhhmhhmhoooooooooohhhhhhhmhmoooooooooofhhhhhhmmooooooooooffhhhhmmoooooooooofhhhhhmoooooooooofhhhhhooooooooooffhfhooooooooooff.hoooooooooofff"
+    ],
+    "Jacksonville": [
+      30.3322,
+      -81.6557,
+      "lush",
+      "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffoofffffffffffffffffffooooofffffffffff.fffoooooooofffffffffff.oooooooooofffffff.fooooooooooooffff..foooooooooooooff...foooooooooooooff.f.ooooooooooooo...oooooooooooooo..oooooooooooooo.ooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Jaipur": [
+      26.9124,
+      75.7873,
+      "dry",
+      ".........................................................h..........................................................h.............................................................h..............................................h....................h..hh.......hh..........h..hh....h.h...........h.h.........h.h........hh....h...h.....hh.....hh....hh.....hh....hhhh..hhhh...hh..hhhh..hhhhhh...h.......hh.hhhh...........hhhh....h.....hhhhhhh..h.....hhh..h.......hhh"
+    ],
+    "Jakarta": [
+      -6.2088,
+      106.8456,
+      "lush",
+      "ohffffhhhhoooohmmhhhhhhhhooohhhhfhhhhhhhohohhhmhfhhhhhmhhho.hhhhffhmmmmmhhhohh.fffffhhmmmhhhhooho...fffhhmhhhhhhoooo....ffhhhmmhhhhhooooo....ffhhhmhhhhhhooooooo....fffhhmmhmhhooooooo.......hhmmmhmhmoooooooo......fhmmhhhhmhooooo..o.o.....hhhhhhmhhmooooooooooo...f.hhhh.hhhooooooooooo....fhmhhh.hooooooooo......fhhhhhhoooooooo......ffhhhmhooooooooo......ffhmmooooooooo......fhhhooooooooo.......fhoooooooooo......foooooooooooo....oooooooooooof..oooooooooooof.oooooooooooo"
+    ],
+    "Jeddah": [
+      21.4858,
+      39.1925,
+      "arid",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooo...........oooooo..oooo............oooo.o...o...............oooo........h......h....o.o......hh.hh....hhhhho.......hh..hh...hhh..o.....hhhh.hhh..hh..h....h.hh..hhhh.h..hm...h..hh.h..hhhhhhmh..h.hhhhh.hhh.hhm.h..hhh.hhhhhhhmm.hhhhhhhhhhhhmhmhhhhhhhhhhhhhmmhhhhhhhhhmhhmhhhhhhhhhhhmhh"
+    ],
+    "Jerusalem": [
+      31.7683,
+      35.2137,
+      "dry",
+      "oooooo....hh.oooooo....h.hhoooooo.......hhoooooo......hhhhoooooo....h.hhhhhoooooo....hh.hhhhhooooooo...hhhhhhhhhoooooo....hhhh.hhhh.oooooo...hhhhhhhhhhhhoooooo...hhhhhhhhmh.mmoooooo...hhhhhhhmmohmmhooooo...hhhhhhhhm..mmmmhooooo.fhhhhhhhhmh.hmmhmhhoooo..hhhhhhhhmoommhhhhhoo...hhhhhmhhhomhhhhh..ohhhhhhhhmhh.hmhmhhhhhhhhhhhmmmhhhmmhhmh.hhhhhhhhhhhmmhmhh..h.hh.hhmhhhmmmm.......hhhhhmmmhhhh....hhhhhhmhmhhhhh.h...hhmhhhmhhhhh..h.mhhhhhhhhhhh.hhhhhhhhhhh.h...hh.hhhh...hh"
+    ],
+    "Johannesburg": [
+      -26.2041,
+      28.0473,
+      "temperate",
+      ".......hhh........hh..h.........hh...h......h...hh.hhh....h..h..hh.h.......hh.hh..hh.........hhhhh..hhh.........hhhhhh.h.hh............hhhhhh..h............hhhh.hh.hh.............hhhhh.h.hh..hhh.........hhhhhh.hh.hhh.........h..hhhhhh.h.hhh........h..h.hhhhhhh..hhhh.......hhhhhhhhhh....hhh.hh..hh.hhhhhh.....hh..h.....h.hh.h.........h.....h.hhh...............h.hhhhh..............hhh.h....h.....hhhh.h............h.h..h........hhhhh..hh.....h..h.hhhh.....hhh..hhhh"
+    ],
+    "Kabul": [
+      34.5553,
+      69.2075,
+      "dry",
+      "mhhmhhmhmhhhhmmhhhhmmmhmhhhmmmhhhhmmmmhmhhmhhhhmmhmhmhmhhhmmmmmhmmmmmhmmmmmmmmhmhmmmmhhhhhmhmmmmmmhmmmmmhhh.hmmhmmmmmmhmmhmhhhhhhhhhmmmmmmmmmmhmhhhhhmmhhmmmmhmmmmmmmhhhhmmmmmmmmmmmmmmmmhmhhhhmmhmmmmmmmmmmmmmmhhhhmmmmhhmmmmmmmmmmmmmmhh.hhhmmmmmmmmmmmmmmmmmmhh..hhmmmhmmmmhmmmmmmmm.mmhmmhmmmmmmmmmmmmmmh.hmmmmmmmmmmmhhmmmmmh.hmmmmhmhhmmmmmmmmmmhmhmhhhmhmhmmmmmmmmmmmhhmmhhmmhhmmmmmmmmmmmmmhhmmhhhmmmmmmmmmmmhhmmhhmmmmmmmmmmmhhmhhmmmmmmmmmmhhhhhmmmmmmmmmmmmhhmmmmmmmmmmmmh"
+    ],
+    "Kampala": [
+      0.3476,
+      32.5825,
+      "lush",
+      ".......h...........hh...............f...f....h.......ffff.hf...f.h....fff...hf..f....f...f...hhf.f.fff..f...ff..hhhhhhff.f.f..........hhhhhhfff...............hhhhfff................fffffff...h.............hfff.....fh............ffff....ffff............ffff....fff.............fff.f...ffh............ffff.f.ffhh..........fff..ffhhfhf............ffffffhff...........fffffhh..f........fffffhhhh.........ffffff.........ffffff.hhff.....ffffffffff....ffffffffff....fff.fffff"
+    ],
+    "Kano": [
+      12.0022,
+      8.592,
+      "dry",
+      ".......................................................h.................................................................................................................h..................................................hh.......................hh.......................h"
+    ],
+    "KansasCity": [
+      39.0997,
+      -94.5786,
+      "lush",
+      ".....................f........f.f............f..................ff.......f.....f..ff.....f.f.....fff........f..f.......f......f.f............fff...................fff............f.hfff.ffff...............hf..fffff................f..ff.ff............f..f..fffffff......f...f.f........fff......ff..f...........f.....................................ff.......f.........f........f.......f.f.................f.............f...........f.................................f"
+    ],
+    "Karachi": [
+      24.8607,
+      67.0011,
+      "arid",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooooo.oooooooooooooooooooo..oooooo..oooooooooooo.....ooo...oooooooooo...............o.oo...............hh.....................h.h...................hhhh...............hhhh.hh...............hh.hhh.h.............hmhhh.hhh..h........hh.hhhhhhhhh.......hhhhhh..h.h.......hhhhh....hhh.....hhhh.h..h.......hhhhh..........hh...h.h......hh.hh.h"
+    ],
+    "Kathmandu": [
+      27.7172,
+      85.324,
+      "lush",
+      "mffhhh.......mm.fhhh.......mmh.fhhh.......hhmhffhhhf......hhmmhhfhhhf......mhmmmmmhhhhhf.....mmhhmmmmmhhhhf.....mmmmhmmmmmmhhhff....mmmmhhmhmmmmmhhhf....mmmmmhhmhmmmmmhhhf....mmmmmmmhmmmmmmmhhhh....mmmmmmmmmmmmmmmmmhhhf...mmmmmmmmmmmm.hmmmmfhhf...mmmmmmmmmmmmhhhmmmhhhhh.mmmmmmmmmmmmmmmmmmhhhhhmmmmmmmmmmmmhhmmmmmhhhmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhmmmmmmmmmmmmmmhhhmmmmmmmmmmmmmmhmmmmmmmmmmmhhhmmhmmmmmmm"
+    ],
+    "Khartoum": [
+      15.5007,
+      32.5599,
+      "arid",
+      ".......................................................................................................................................................................................................................................................................................................................................................................h..................h"
+    ],
+    "Kigali": [
+      -1.9441,
+      30.0619,
+      "dry",
+      "hhmh.hmhhhhhh.hh.hmhhhhhhhh....hmhmhhh.hhh.....hhhhhhhhhhhh.hhmhhhhhhhhhhhhmhhmmhmhhhhh.hhhhhmhmmhhhmhhh.hhhhhhhhhmhhhhmhhhhhhhhhhhhhmmmhhmhhhhhhhhhfhhhhhmhmmmmmmhhhhhh..hhhhhhhmmhhhmmhhhhh.h.hhhhhhhhhmmhhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhh..hhhhhhh.hmmhhhhhhhhhhhhh..fhhhhh.mhhhhhhhhhhhhhh.hhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhh.h.hhhhhhhhhhhhhhhh.hhhhhhhhhhhhhh.hhhhhhhhhh..h.hhhhhh...hhhhhhhhhhhhhhhhhhhhhhhh"
+    ],
+    "Kingston": [
+      17.9714,
+      -76.7931,
+      "lush",
+      "oooooooooooooffhoooooooooooh.mmooooooooooohhhhhooooooooooohhmmmmooooooooooohhhhhhhfoooooooooohhhhhmh..hooooooooo.hhhhhhhfhhoooooooooo.hhhhhhhfo.oooooooooooohhhhhhhh.oooooooooooooomhhhhh.hoooooooooooooooohhhhhh..ooooooooooooooooohhhhhhhooooooooooooooooooohhhmmmhooooooooooooooooohhmmmmhoooooooooooooooooohmmmhooooooooooooooooohmmmhoooooooooooooooohhmmfoooooooooooooooohhh.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Kinshasa": [
+      -4.4419,
+      15.2663,
+      "dry",
+      "...hhhh.h.h..h.h.hhhhh.fhhhh.f..hhhh..hhhhhhh.ff..hh..f.hhhhff.ff..hh.....hhhh....f.hh...h..hh...f..ffhh..h.....hh..fhff.fh.........fhh.hhhhhfhff..ff.f.h.hhhhfhfhfh..fhfffffh.fhhhhhfhhfhhffff.fffhhh.fhhhhhhhfhhhfffffffhh..hhhhhhhhhhhhhhffffhhh...hhhhhhhhhhh...ffhhfhh..h.hhhhhhhhhh..hhhf.hh.h..hhhhhhhhh..hhhhhhhhh..hhh...hhhf.hhhhhhhh.hhh.....hhhhhhh..h.hhhh....hhhhhh..h.hhhhh....hh.......hhh......hh...hh...h......h.hhh...hh.....hhh....hhhhhhhhhhhhhhhh..hhhh.hh"
+    ],
+    "Kolkata": [
+      22.5726,
+      88.3639,
+      "dry",
+      ".fff........................f.....f........f.....fff............f.fff..f...f....f.ffff.............fffffff....ff........ffff.f.....f........fffff......ff..........ffff.....ff...........ffffff..fffff..........ff.fff...fffff..........ff..f.....fffff.........ff........fffff........ffffff....fffff.......ffff.f.....ffff.......fffffff...ffff.f..ff..fffff....fff...ffff.ff.ffff..ff.....f..f...fff.ff...f.ff.f.......f.ff.....f......fff....f...ff..ffff..f.........fff..fff"
+    ],
+    "Krakow": [
+      50.0647,
+      19.945,
+      "lush",
+      ".ffffhhhhhhmhffffffhhhhhhmhfff...hhhhhhhhhffff.f.hmhmhhhhhfffffffhhhhhhhhmh..ffff..hhhhhhhhmmf.ffffff.hhhmhfhhmmfff..ff...hhhhhfhhmmfff.fffff.hhhhhhhhhmmff.fffffhh.hhhhhhhhhmhfff..fffhhh.fhhhhmhhhhh..ffffhhh.h.ffhhhhhhhhhhf...fffff..h.hhhhhhhhhhhhf..fh..hh.hf.hfhhhhhmhhhf.f.f........fhhhhhhhhhff.ff..h....fffhhhhhhhfffff...h....ffhhhhhh.ff.f.......ffhhhhhhfff....h....ffhffhhf.f..........fhhhh.ff...f....f.fffff.f..f.hh..ff.hhfh.f..f......hhhh.hf.ff..f.hhhhhfhfff..fff"
+    ],
+    "KualaLumpur": [
+      3.139,
+      101.6869,
+      "lush",
+      "oooooooooo...oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo..o..oooooooooooooo...fffoooooooof....o..ffffffoooooof...ffffff.ffff.oooooffffffffff..fffff.foooffffffffff...fffffff.oofffffffffff..fffhffffff.ffffffhfffhh...fhhffffff.fffffhhffhhhhhhhhhmhffffhhhfhmhhhmmhhmhhmhmhhffmmmmmhmmmmmmmhhmhhhhhfhmhmmhmmmhhhmhhmhffhfmmhmmmmhhmmmmhhhffffhhmhhffhffhhhhhffffhfffhfffffffhhffffffhmmhhfhfffffffffhmmmhhffffffffffhmmhffffffffffhfhhhfffffffffhhhfffffffhhh"
+    ],
+    "KuwaitCity": [
+      29.3759,
+      47.9774,
+      "arid",
+      "..................................................................................................................................................................h.....................h......................................................o.o.oooo...........o..oooooooooo.............oooooooooo..............oooooooo.............oooooooo...........ooooooooo..........ooooooooo.........ooooooooo.......oooooooooo.......ooooooooo.......oooooooo.......ooooooo......ooooooo"
+    ],
+    "Kyiv": [
+      50.4501,
+      30.5234,
+      "lush",
+      "...f............f.f...........f...........ff.ff...........ff.ff.............ff.ff...ff...f...f.ffff...........fff.ffff....f.......f.f..fff.f..f..........f..fff.ffffff.............fff.fff.ff.........ffff.ffff.f.ffff.......ffffff.ff.fffhffff.f....fff.ffffff.ff.ff..ffff.h.fffff.fffff.f.....ffffhhf.ff.ffff.........fffffff..ff.ff........ff.fffffff.............fffff...........f..ffff.f............ff.f...............f...ff.............f"
+    ],
+    "LA": [
+      34.0522,
+      -118.2437,
+      "dry",
+      "hooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooohh..ooooooooooooohhh.hhoooooooh.ooohmhhhhhooooooohhooommmhhhhmoooooooohooohmmmhhhhmoooooooooooohhmhmhhhhhoohhoooooooohmmmmhhh.hh....oooooooommhhhhhmh.h.....oooooooohmhhmhhhhhhhh......oooooommhhmhhhhmhh.h....hhoooommhhhhhhhmmh.hh.hh.hhh.mhh.hhmhhhmhhhhhhhhhhhmh..hhhhhmmhhhhhmmmhmmh....hmmmhhh.hhmhhhhh....hmmmmh..hhhhhhh....hmmmmhh.hhhh.h.hh.hhmmmh.h.hhh.h...hhhmmhhhhh.hh.h.hhhmmhhhhhh.hh.hhhhmmmh.h...h.hhmmmm"
+    ],
+    "LaPaz": [
+      -16.4897,
+      -68.1193,
+      "temperate",
+      "hhh...hhhh...h.h..........hhm.hh.......h..hh...mh..hhhh.hhhh....mmhhhhhhhhhhh...h.mhhhhhhhhhh.hhh..h.mhhhhhhhhhhh.hh.h.hhhhhhhhhhhhhhhhmh.hhh...hhh.hhh..mhh..hhh.....hhh.hh..hmmhhhhhhhhhhhhhhhhhmhhhmmmmmmmhhhhhhhmhmmmmhmh.mmmmmmmmmhhhmmmmmmmmmmhh.mmmmmmmmmmhmmmmmmmmmmmhhmmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmhhmhmhmmmmmmmmmmmhmhmmmmmmmmmmmmmmmmmhmmhmmmmmmmmhmmmmmhmmmmmmmmmhhhmmmmmmm"
+    ],
+    "Lagos": [
+      6.5244,
+      3.3792,
+      "dry",
+      "...oooooooooof.o.oooooooooof....oooooooooo......oooooooooohfffff.oooooooooohffffff.oooooooooohffffff..oooooooooo.hfffff.f.oooooooooo..ffffffffooooooooooo....fffffffooooooooooo...f.fffff.fooooooooooo...ff.fff....ooooooooooohf..ff.ff.....ooooooooooofh.fffffff....oooooooooohhh.fffff.f...ooooooooof..f.ffffffff.ooooooooh.ffhfffffffffooooooo..fffhffffffffoooooo..ffffffffffffooooo.ffffffffffff.ooooffffffff.fffff.ooffffffffffffhf.of.ffffffffffff.f..fffffffffff..fffhfffffff"
+    ],
+    "Lahore": [31.5204, 74.3587, "dry", ""],
+    "LasVegas": [
+      36.1699,
+      -115.1398,
+      "arid",
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhh.hmhhmhmmhhhhhhhhhhmmhhmhhhhhhh.hhh..h.hhhhmhmhhhhhhhhhhhh.hmhhhmmhhmmmmmhhhmmmhhhmhhhhhmhmmmmmmhmhmmhhhhhhhhmmmmmmmmhhhhhhhhhhhhhhhmmmmhhhhhmhhhhhhhmhmhhmmmmhhhhhmhhhhhmmhhhm.h.hhhhhhhhmhmhmhhmhhhhhhmhhhhh.hhhhhhmmhhhhmhhhhhhhmmmh.hhhhhmhhmmmmhmhmhhmmhhhhhhhhhhhhhhhmhmhhmmhmhhhhhmmhhhhhhhh.hmmmmhhhhhmmhhhhhmhmmmhmhh.hhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhmmhhhh.hhhhhhhhhhhhhhhhhhhhhhhmmhmhhmhh.hhhhhmhmhhmmmhhmmhhhhmmhmhhhhmmhhhmm"
+    ],
+    "Lhasa": [
+      29.652,
+      91.1721,
+      "temperate",
+      "mmmmmmmmmhhhmmmmmmmmmmhhhhmmmmmmmmmmmmh.hmhhhmmmmmmhhhhhhhhhmmhmhmmmhhhhhhmhmmhmmhmmmmmmmhhhmmmhhmhhhmmhmmmmhhhhhmhhmhmmhmmhmmmmmhhhmmmmmmmmmmmmmmmmmhhhhmhmmmmmmmmmmmmmmmmmhhhhhmhhmmmmmhhmmmmmmmmmhhmmmmmhmmmmmhmmmmhmmmmmhhhmhmhhhmmmmmhmmmmhmmmmmhmhhmhmhmmmmmmhmhmmhmmmmmmmhmmmhhmhhmmmmmmmmmmmmmhmmmmmmmhhmmmhmmmmmmmmhmmmmmmmmmhmmhmhmmmmmmhmhmmmmmmmmmmmmmmmmmmhmmmmmmmmmmhmmmmmhhhmmhmmmmmmmhhmmmhmmmmhmmmmmmmhhmmhhhmmmmmmmmmmhmmhhmmhmmmmmhmmhhhmmmhhmmhhhmhhhmmmhhhmhhhhh"
+    ],
+    "Lima": [
+      -12.0464,
+      -77.0428,
+      "arid",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.h..ooooooo..hoooooooooohhhhhoooohhhhhh.oh.h.h.hhhhhmhhhhhmhhhhhhhhmhhhmhhhhhhhmmmmmmmhhmmmmmmmhhmhmhhmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhmmmmmmmhmmmmmmmmmmmmmmmhmhmmmmhhmmhmhhhhhhmmhhmhhhhhhhhhhhhmmm"
+    ],
+    "Lisbon": [
+      38.7223,
+      -9.1393,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohooooooooooo.oooooooo.hhoo.hooooffhhoooooooo.hhh..hoooo.hf.hooooooo..hhh...hoo.hhh...ooooooh.hhhh..h....hhh..oooo.hfhhhh.........h..oooohhhhhh.....f......ooofh.hh...f..ff.f...oohfff........hh.h..ohhhf......f.......fhhhh...f....hh..hfhhhh.h.f....hh..hhh..hf....h....hh..hff.....hh.fh.hff........f.hhff...h..f"
+    ],
+    "London": [
+      51.5074,
+      -0.1278,
+      "temperate",
+      "h.....hff...o.h..h.......oo.h..hh...h...oo..h......hhh..oo...h......fhh.oooh....h....hhhh.ooo.....hh.ffff..h.ooo.....hh..fff...h.ooo.......h.ffhh.f.hhooo......h.f..fh.fffhh.oo........f...fh.fh..hooo.............hh.fhf..ooo.............fhh.f...oooo......h..f....hhff.fhooo..........f...hh.....oo.............hhhh...oo.....h........hhh...o.....h.........hh..o...............hhho.................h...h........o...h............o..............oo..f........oo.oof........o.oo"
+    ],
+    "Luanda": [
+      -8.839,
+      13.2894,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.hhoooooooooo..hh......ooooooooooo..h.h.....ooooooooooo...h.......ooooooooooo........ffhfooooooooooo...h.h...fhffoooooooooooo......hhhhfffooooooooooo....hh..fhfffoooooooooo..h.hh...hfhhoooooooo..h....ffh.fhh....f....h.hhfhffhhhfffhffffhhfhfffffffffffffffffhffhfffff.hfffffhfffhhfffffff.ffffhfhffffffhff...ffhfhfffffffff.h.hhhhfffhhhfh...hhhhfhfhhfhhhhhhhhhhhhf"
+    ],
+    "Lucknow": [
+      26.8467,
+      80.9462,
+      "temperate",
+      ".............................................................................................................................................f.....................f....................ff.....................ff......................f"
+    ],
+    "Lusaka": [
+      -15.3875,
+      28.3228,
+      "temperate",
+      "............h............hh............hhh.........h.h..hh............hhhhh..h.........hhhhhh...............hhhh.........h...hhhhhh.........h.h..h.hhhhh.........h..h.fhhhhhh...........h..hhhhhhhhh.h.......f.....hhhhhhhh...........f.....hhhhhhhh..h.............hhhhhh....h............hhhhhhhf................hh.hm.f.........f.......hhm..............h..hhhm..........hh..h.hhhm.......hhhh.h.hhhhh....hhhmhfhhhhhhm....hh.hhhhh.hhm...fhhhhmhh..hh....mfhmhhhfhh...m..h.hhhhh"
+    ],
+    "Lyon": [
+      45.764,
+      4.8357,
+      "temperate",
+      "hhhhhhhfhhhhh.hhhhhhhhhhhhh.hhhhhmhhhhhhmhhhhmmmhhfhhhhhhhhhhhhhmmhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhh...hhhhmmhhhhhhhhhhh..hhhhhhhhh.h.....hhhhhhhhmhhhh.hh...hhhhhhhhhhhhhhhhhmh...hhhhhhhhhhhhhhhhhmmmhh...hhhhhhhhhhhhhhhhmhmh...hhhhhhhhh.hhhhhhmmmmmh..hhhhhh.hh..hhhhhhmmmm.hhhhhh....h..hhhhmmmmm.hhhhh....f.hhhhhhmmhmhh.hh......hhfhhhmmmmh.h......hhmhhhhhmmm.h.....hhhhhmhhmmmm.f....hhhhhmhmmmmm....hhhhhhmmhmmmm..fhhhhhmmmhhmmm..hhhhhmhhhmmmmfhhhhmhmhhhmmmhhhhmhhhhhmmm"
+    ],
+    "Madrid": [
+      40.4168,
+      -3.7038,
+      "dry",
+      "hhmhhhhhhhhhhmhhmhh..hhhhhhhmmmhmh.hhhh.hhhhmhmhh...hhhhhhhhhmhmhhh..hhhhhhhhhhhhhh....hhhhhh.hhhhhhhhh..hhh.h.h..hhhhhhhh..hhhh.h....h.hhhhhh.h............hhhhmhh....hhh.....f.h.hhhmfhhh..hhh.h.h..ff...hmmhhh.h.hhh........f...hhmmhh.h.hhhh.......ff.hhmmmhh..hhhhhh.....h...hhmmmhh.h.hh.hh.......hhmmhhh.h.h.hhhh..h...hhmhhhhhhh.hhhhhh..h.hmhhhhhhh.h.hhh.h.hhmhhmhhhh.h.hhh.h..hmhhhhhhhhhhhhhhhhmhmhhhh.hhhhhhhhhhhhhhhhh.hhhhhhh.hhhhhhhhhhhhh.hhhhh.hhhhhhhhhhhhhhhhhhhh"
+    ],
+    "Male": [
+      4.1755,
+      73.5093,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooooooooooooooooooooooooooooooo.oooooooooooooooooo.ooooo..ooooooo.ooo.ooooooooooooooooooooooooooooooooooooooooo.oooooooooooooo..oooooooooooooooooo.....ooooooooooooooooooo.....oooooooooooooooooo..o..oooooooooooooooooo..oo.ooooooooooooooooo.....ooooooooooooooooooo..oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Managua": [
+      12.115,
+      -86.2362,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooofffoooooooooooooooh.fhfoooooooooooooomh....fhf.hf.ooooooommh.h..f.fhhhfffooooofhmhhh..hhhhhhhhhhhoooffhfhmh.hhhhhhhhhhhhhfo...fh.hh..hhhhhhhhhhhfhh.hhhh..f..hfhhhhhf.hhf.hhhhhhhh.....f..hhmff....fhhmhhhhh....hhhhhh..h..hhhhhhhh...........mhmhmmhhhhhhh.........hmhhm.hhhhhhh.........hh.hhhhhhhhhfh.....hhhhhhhhhhhhhh.f..hhhhhhhhhhhhhh..fhmmhhhhhhhhhh.ffhhmhmhhhhhhhhhhhhmhhhhhhhhhhhhmh.fhhhfhhhf"
+    ],
+    "Manama": [
+      26.2285,
+      50.586,
+      "arid",
+      ".h............h.............h..........................................................................oooo....o..........oooooooooo..........oooo.oooo.............o....o.....oo.....................ooooooo.o...............ooooooooo.......o........oooooooo................oooooooo.oooo..........oooooooooooo..........ooooooooooo..o.......ooooooooooooo.......oooooooooooo.......ooooooooooooo.....oooooooooooooooo.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Manassas": [
+      38.7509,
+      -77.4753,
+      "lush",
+      "hh.hhhhffhfffhh.hhmmffhffffhhhhhmmhfffffffhhhh.mmhffffffffhhhhhhmhfffffffffhhhhhhhhffffffffffhhhhhhhffffffffffffhhf.fhhhffffffffffffhhh..fhffffffffffffffhhf.f.hhfhffffffffffffhhhff.h..fffffffffffffffhh...hh.hfffffffffffffffhfff.hhfffffffffffffffffhfff.hhfffffffffffffffffhfffhhfhfffffffffff.fff.ffh.h.ffffffffffff.ff.hhhhffffff.fffffffffhhhh.fffff.fffffffffhh.ffffffffffffffffh..fffffffffffffff...fffffffffffo.f..ffffffffffo..ffffffhffff..f.ff.fff..fffffffffffh..ooffff"
+    ],
+    "Manaus": [
+      -3.119,
+      -60.0217,
+      "lush",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff..fffffffffffffffffffff.fff.ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.f.fffffffffffffffffffff.fffffffffffffffffffffffff.fffff.ffffffffffffffff.fffff.fffffffffffffff.ffffffffffffffffffffffffffffffffffffffff.f.fffffffffffffffff..fffffffffffffffff.ffffffffffffff..fffffffffffffff.fffffffffffffffffffffffffff"
+    ],
+    "Manchester": [
+      53.4808,
+      -2.2426,
+      "temperate",
+      "oo.hhhhhhhhhhooo.hhhhhhhhhhoooo.hhhhhhhhhhooooohhhhhh...hhooooo.hhhhh....hhoooooo...h.....hh.ooooo......h.......ooooo.....hh........ooo.o.............h..o..o....h.....h.h.hh..hh......hh......h.....hhhho..h.hhh.f.hhhh......hhhh.hhhhhh...hhhhh......hhhfhhhhhhhhhhhhhh......hhhhhhhhhhhhhhhhhh...hhhhhhhh.hhhhhhhhhh.....hhhhhhhhhhhhhhh......hhhhhhhhhhhhhhh...h.hhhhhhhhh.....hf...hhhhhhhh....h.....hhhhhh.h.........hhhh.............................h............hhh"
+    ],
+    "Manila": [
+      14.5995,
+      120.9842,
+      "lush",
+      "ooooooooooho.oooooooooooooooooooooooooooooooooooooooooofoomhmooooooooohh.oo.mhhhohhoohh.hooohhhhhhmhmhoohhhhfhhomhhhhmhhhhohhhhhhhfhhmmhh.h.hoo.fhhhfhhhmhhhhh...oooo.hhhhhhfhmhhhhh....ooo..hhhhhhfhmhhhhh.....oo...hhmhmffhfhh.f.............hhfhffoof...h........hff..hmhfoo........ffhhhh.hffhmhfo.......fhhhhhhhhhhhhh......fhhhhmhhhhhfhhhh....hhhhmmmmhhhfhhhh...hhhhhmmhmhhhhhho.hhhhhmhhhhhhooofohhhhmhhmmmhfooooomhhhhhhooooooooommhoooooooooooommoooooofhhfoohoooooohhhhoo"
+    ],
+    "Maputo": [
+      -25.9692,
+      32.5732,
+      "dry",
+      "hhhhhhhhff..mhhhhhfhfffhhhhhhfhhfffhhhhhhhhhhfff..hhhhhhff..hhf...hhhhh.fffh.hffhhhhhhh..fffffh..hhhhhhh..f.ffffff..hhhhhh..ffffhfff.h..hhhhhh..fffffff.....hhh.fhh..ffffff...f..hhh.......ffff.ff..fo..hh.........ff.f..ffooo.hh...ff...........fooooo...fff.f........ffoooooo.ffff..f....o..f.oooooof.hf.......o..foooooooffff....fooo.ooooooooff.....foooooooooooof.....foooooooooooo.f...ffooooooooooo....ffooooooooooo...ff.oooooooooo....foooooooooo.f...oooooooooff..ooooooooo"
+    ],
+    "Marrakesh": [
+      31.6295,
+      -7.9811,
+      "dry",
+      "hhhhhhhhmmmmhh...hhhmmmmmmh.hh.h..hhmmmmmhh.hh.h..hmmmmmm.hhh.h....mmmmmmmhhhhh..h..hmmmmmhmhh.h......hhmmmmmmmmhhh.......h.hmmmmmmh.h........hhhhmmmmmhm.hh...hh...hhhhmmmmmmm..hh..hhh....hhmmmmhhhm...h...hhh...hhhmmmhhhhh....hh...h....hhmmmhhhhhh..h..h...hh...hmmmmhhhhh.hhh......h..hhmmmhhhhh.hh.....hhh.hhmmmmhhhhhhh.....hh..hhmmmhhhhhh......hh..hhmmmhhh.hhh...hh..hhmmmmmhhh..h..hh..hhhmmmmhhh.h..h...hmmmmmhh.....h..hhmhmh.........hhhmhm.h.....hhhhhmmh.....hhhhhmm"
+    ],
+    "Marseille": [
+      43.2965,
+      5.3698,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooofooooooooooooooo...oooooooooooooo....oooooooooooooo.h....oooooooooooooh......oooooooooooooh.......ooooooooooooohh.......ooooooooooooohhhfhf..fhooooooooooooohhhh.hh.f.hooooooooooooohhffffhhhhhh.hoooooooooooh...fhhhhhhhhhoooooooooo..fhmhhhhhhhhhhhooooooohhhhhhhhhhhhmhhhoooooohmmhhmhhhhhhhhh.ooooohmhhmhhhhhhhhhh..ooohmhhhhhhhhhhhhhoooohhhhhhhhhhhhhhhooohmmhhhhhhhhhhhhoommmhhhhhmhhhhhoohhhhhhmhhhhhhhommhhmmhhhhhhoommmmmmhhmhhoo"
+    ],
+    "Medan": [
+      3.5952,
+      98.6722,
+      "lush",
+      "mmmhmmmhhhmhhmmmmmmhhmmhhmhmmmhmmhmhhmhhhmmmmmmmmmmmhmhhhhmmmmmmmmmmhhhmhhhmmmmhmhmmmmhhmmmmhmmmmhhhffhmhhhhm..hhhhhfffffhhmhhfhh.hhffffffffffhhmhhhhhhhmfffffffffffhhhmmhhhhhhffffffffffffhhhhhhhhhhhfffffffffff.ffhhhhmmhhhmffff..fffff..ffffhhhhhhhmof.oo..ffff..fffffhhhhhhooooooo.fff..ffffffffffoooooooooo.f.fffffffffooooooooooo..f.ffffffoooooooooooo...fffffoooooooooooooffffffoooooooooooooo.fffooooooooooooooo..oooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Medellin": [
+      6.2442,
+      -75.5812,
+      "lush",
+      "ffhhhhhhmhhmmfmhhhhhmmmmmmmmmmhhhmmmmmmmmmmmmmmmmmmmmmmmmmhhhhmmmmmmmmmmmmmhhhmmmhhmmmmhmmmmmhmmmmhhhhmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmhmmmmmmmhmmmmmmmmmmmmhmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmhhmmmmmmmmmmmmmmmmmmmmmmmmmmhmhhhhmmmmmmmmmmmmmmmmmhmmhhhhmmmmmmmmmmmmhmmhhmmh.hhmmmmmmhmmmmhhhhhhmhhhmmmhmmhhmmmmhhhhhmmhhhmmhmhhhmmmhhhhhmmhhmmmmhmhhmmmhhmmhhhhmmhmhmhhmmmmhhhmmhhhhhhhhhmmmmmmhhmhmhhmhh.hmmmmmhhmhhhmhh.hhhmhhhhhhhhhhfmmmmhhhhhhhhhfmmhhhhhhhhhh"
+    ],
+    "Melbourne": [
+      -37.8136,
+      144.9631,
+      "temperate",
+      ".......hhoooohhh.....hfoooohffh.....fooooo..f.h..h...ooooo.hh..hh..h.oooooohh.h.fh.....oooooohhf.h.hh......ooooohhfh.hh.......fhfooofhhhhhh....o...hh.ooo.hhhhhhh....ooooh..ooofhhhhhhh....ooo..h..ooohh....hhh.....o.f.f..ooohhhhh.hhhhh........f.h..of..hhhhhh...f......fhh..f..hhhhh...fffh....hhh...hhh.hhh.hfhhhh..hh..fhhh.hhhhhhhhhhh...hhff..hhhhhh..hhhh..hhf..hhhhhhhhmhhhh..h...hhhhhhmmmhhhh.h.hhhhhhhhmmhhhhh.hhhhhhmhhhhhhhhhhhhhhhmmmhhhhhhhhhhhhhmhhhhmmhhhhhhmhhhhmm"
+    ],
+    "Memphis": [
+      35.1495,
+      -90.049,
+      "lush",
+      ".f.f.......f.ff....................................fff.........f...fff...ff......ff..ff...........ff.f..f......f.....f........ffffff....f.........fffffff...........f.fffffffff.f..........fffffffffff.f..........ffffffffffff.f...f.....ffffffffffffffff.......ffffffffffffffff........ffffffffffffff........f.ffffffffffff......fff.fffffffffff.....fffff.fffffffff.....ff...fffffffff...........fffffff...ff..ff.fffffff...ff..fffffffff...f...fffffffff......fffffff.......ffffff"
+    ],
+    "Mendoza": [
+      -32.8895,
+      -68.8458,
+      "arid",
+      "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhhhmmmmmmmmmmhhhhhh.mmmmmmmmmmhhhhh..hmmmmmmmmmmhhhh.h.hhmmmmmmmmmhmhhhhh.hh.mmmmmmmmmhmhhhh..hhhhmmmmmhmmmmmmhhh..hh.hhmmmhmhmmhmmmh.h..h.hhhhmmmhhhmmmmmmhhhhhhhhhhhhhhhhhhhhmmmmhhhh.hhhhhh..hhhhhhmmmhh.......hhhh..mmmhhmmhhh.............mmmmmmmhh.............mmmmhhh..............mhmhh...............mmhh...............hhh...............hh"
+    ],
+    "MexicoCity": [
+      19.4326,
+      -99.1332,
+      "temperate",
+      "mmhhhhmhmmmmmmhhmmhmhmhhmmhhhhhmhmmhhhhmmhhhhhhmhmmhhhhhmmhhhh.hhhmmhmmhhhmhhhhh.hhhhmhhmh..hhhh..h..h.hmmmhhhhhhhhmh.h...hhmmhhhhhhmhhhmhmmhhmmmmhhmhhhhhhh.hhhhhmhmhhmhhhhhhhhhhhhhhhhmmhmmhmmhhhhh.hhhhhhhhhhhhhhmmmhhhhhhhhmhhhhhhhhh...hhhhhhhhhhhhhhhhhhhh.hh.h.hhhmmhhhhhhhhhhhh..h..hhhhmmmhhhhhh.hhh..h..hmmmmmmhhhhh.hmh..h.hhmmmmmmhhhhhhhhh.hhhhmmmmhhhhhhhhhhh.hhhhhhhhhh..hhhhh.hhhhhhhh....hhmh.hhhhhhhhhhhhmhmhhhhhh...hhhhhhmhhhhhhhhhhhmmmhmhhhhhhhhhhhh..hhhhhhhhh"
+    ],
+    "Miami": [
+      25.7617,
+      -80.1918,
+      "lush",
+      "f..ffffff....ffffffffff......f.f..ffff...o..........ff.foo...........f...oo............f..ooof............ffooooff...........ff.oooo..f..........ff.ooooo...............ooooooo...........ff..oooooooo............f..ooooooooo..............ooooooooooo........f...oooooooooooo...........oooooooooooo.........ooooooooooooo.......oooooooooooooof....ooooooooooooooo....ooooooooooooooo..oooooooooooooooooooooooooooooo...oooooooooooo....oooooooooooo...oooooooooo....ooooooooo"
+    ],
+    "Milan": [
+      45.4642,
+      9.19,
+      "temperate",
+      "mh..hhffhhhhhmmh..hhffhhhhhmmhh..hh.ffhhhhmmmhh..hh...hhhhmmmh....h....hhhhmmmhh......h..hhhhmmmmh.........hhhmhmmmhhh........hhmhmmmmmmhf.........hhmmmmmmmmmhhff..f...hhhmmmmmmmmhhhf.......hhhhmmmmmmmmmmmhf.......hhhhhhmmmmmmmhhhf..........hhhhmmmmmmmmmmhh..........hhhhmmmmmmmmhf..........hhhmmmmmmmmhh..........hhmmmmmmmmmh...........mmmmmmmmmh..........mmmmmmmmmh.........mmmmmmmmmhh.......mmmmmmmmmmh......mmmmmmmmmmmh....mmmmmmmmmhhh...mmmmmmmmmhhh..mmmmmmmmmmm"
+    ],
+    "Milwaukee": [
+      43.0389,
+      -87.9065,
+      "temperate",
+      ".......................................................f.f..........f...fff........f......ff..............ff..f........fff.f.ff..fff.......fffff....f.f..........fff.....ff...........f.fff..................f.ff...f................ff..................h..fffffff................f.f...................f....................f...................f..................f"
+    ],
+    "Minneapolis": [
+      44.9778,
+      -93.265,
+      "lush",
+      ".....................................................h..............f................f..........................f..f...........f.....f.........f.........f....f..ffffff..................fffh.............fff..ffffff...............fff.fffff...f.......f....fffffffhf........ffff..fffffffff.fff.....ff....fff.fffff.hhf..fff.ff.fff.fff....hhh.f....fff.ffff.f.fhhh....fffff.....f..fhff..ff.f.....ff.hhf..fffhff....fh.ffffff..fff.fffffff.fffff.fff.f.fffffff.fffff.fffffff.fffff"
+    ],
+    "Minsk": [
+      53.9006,
+      27.559,
+      "temperate",
+      ".fh..........fff............ffffff........fffffffff.......fffffffff..f.....f..ffffffffff.....hh.f.fffffff.......h.f..hfhhf....f.....f.h....fff..fffff....fff.h...ff....ffffff..f..ff.ff.f.....f.ffffffffffff.ff.f.....ffff..fff.ff.ffff........ffffff.fffff.fffff..ff.....ffff.fffffffffffff....ffffffff..fffhf.fff..fffffffff..fffff...f.fffffffff.ffffff....fffffff...fffffff.f.ff.ffffffffffffffffff.ffffffff.ffffff.f...ffffffffffffff.ffffffff..fffffffffff..fffffffffff..ffffff"
+    ],
+    "Mombasa": [
+      -4.0435,
+      39.6682,
+      "dry",
+      "...hhh.hf.fff.hh..hh.h.fhfohhhhhhhh..hffoo.h..hhh....f.ooo..h.......fff.ooo....h.....ffffoooo..........hfffoooof......h...hfffooooff..........hhhfoooo.............hhffoooooo.o..........hhffooooooooo..........h..ooooooooooo.............oooooooooooo.........hh.oooooooooooo........fhf.ooooooooooo.....h.hhhoooooooooooo......fffoooooooooooo....hhffoooooooooooof.hfhfooooooooooooof.fh.ooooooooooooof.ffooooooooooooof.f.oooooooooooof..oooooooooooo.foooooooooooo.oooooooooooo"
+    ],
+    "Monterrey": [
+      25.6866,
+      -100.3161,
+      "dry",
+      "h..hhhhmhhh..hhhhhhhhhhhhhmhhhmhhhmhhhhhhmhhhhmmhhhhmhh..hh.hhhhhhmmhh..hhh..hh.hhhhhhhh..hhhhh..hhhhmmmhhmhhh..mhhhhhhhmmhmmmhhmmmhhhhh.hhmhmhmmmmmmhmhh.hhhhhhhhmmmmmmmmmmmhh...hmhhhmhmmmmmmmmmmmmmh...hhh.mmhmmmmmmmmmmmmmhh.hhhmmhmhhhmhhmmmmmmhmhhh.hmhmmhh...hhhhffhffhhh.hmmmhhh....ff.fhfhhf.hmmmmhhh....ff.f..fhfh.hhhhhhhhh..f....f.h.hhhhhhhhhhh........hmhmmhhhhmmhhh.....fh...hmhmhhhh..........hhhhhh.......h...hhhh..............h"
+    ],
+    "Montevideo": [
+      -34.9011,
+      -56.1645,
+      "temperate",
+      "..........oooooo......ooooo..ooooo..oooooo......oo..oooooo.....ooo..ooooooo.......ooooooooooo.f.oooooooooooooooo.....ooooooooooooooo.......oooooooooooooo.........ooooooooooooo...........oooooooooooo.......f....oooooooooooo.............ooo..ooooooo.............oo..ooooooo.....f......ooooooooooo............oooooooooo...........oooooooooo...........ooooooooo............ooooooo...........foooooo..........h..oooo........hhh..ooo......hhh.h.foo......hhhh...of.....hhhh"
+    ],
+    "Montreal": [
+      45.5017,
+      -73.5673,
+      "temperate",
+      "ff..fffffhhhh....ffffffhhfhh...fff..fhhhhhhh........hhhhhhfhhf..f..ffhhhhhhfhhhf......fhhhhhhhhhfh..h....hhhhhhhhhhfhh.ff...fhhhhhffhhhhhhf.hf....ffhhff.hhhfhhhf.ff...ffff..ffhhhhhhh...ff...ff...fhhhhhhhhhhff..f.....f.hhhhhhhhhfhh..f.h.....ffhhhhmhhhhhhhh..........fhhhhhhhhhfhh...........hfhmhhhhhfh.f..f.....fhhhhhhhhhh..f...hh..ffhhhhhhhhh.f......hfhfhhhhhhf..f......fhhhhhhhfh........fhfhhhhhh........fhhfhhhh........fffhhhhh......ffffhhhf.....fffffhfffff....fffhhh"
+    ],
+    "Moscow": [
+      55.7558,
+      37.6173,
+      "lush",
+      "ffffffffffff.ff..fffffffhfffffffffffffffhff.fffffffffffffhffffffffffffffffhhfffffffffffffff..ffffffffffffffffffhfhfffffffffffffffffhffffffffffffffffffffhfffffffffffffffffffffhfffffffffffff.ffffffffhfff.ffffffff.f..ffff.ffhfff.fffffff...ffff....ffhfffffffffffff.ffff..fffffff.hffffffffff.....f.ffff.hhffffffffff.....fffffffffffffffffffffffffhffffffffffffffffff.hfffffffffffffffffffffffffffffffffff.fffffffff.fffffhfffffffffffffffhffffffffffffffhfffffffffffffffffffffffff"
+    ],
+    "Mumbai": [
+      19.076,
+      72.8777,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohhoooooooooooooooohhhhhoooooooooooooof.fhhhhhoooooooooooo..hhhhhhhhhoooooooooo....ff.hhhh..hooooooooo.f..hf..hhhh.hhhoooooo.f..hhf.hhhhhhhmmhooo.ffffhhhhh.hhhhmhhhho.f.hhfhh...hhhhmmhhhhfffhhhhhh..hhhhmhhhhhhhhh......fh..mhhhhhffh.f.fhf.fhhmhh...h.hfffhhf.fhmhhhh.hhhhhh..h.fhhhhh.hhhhhhfhhhmhhhh.hhhhhhfhhmhhhhhhhhhhmmmmhhhh.hhh.hmhhmh"
+    ],
+    "Munich": [
+      48.1351,
+      11.582,
+      "lush",
+      "f....hhhmmmmm.fh.hhh.hmmmmm....hhh..hmmmmm.ff..hh.h.mmmmmm........h.hhmmmmm...fff..h.hhmmmmmm..ffhf...fhh.mmmmmmh..fff..fhhh.hhmmmmmhh.ff.....hhf.mhmmmmm.h.......fffhfhmhmmmmm.hh...f....fhhhhmhmmmmmhh.h.......ffhffhmmmhmmmhhhfhh........fhhhmmhmmmm.hhhh..f.....fhhhmmmmmmmhfh.........ff.ffmmmmmmh.hh........fh..hmhmmmhhfh.hf....fhfh.hmmmmhhf.f..hh...hhf.hmmmfhf....f...hh...hhm.fh....h.......hmm.ff..........hhfhhh....h...hffh.h....fhf...hffhhhh.....f..f...hh...h.f..h.h"
+    ],
+    "Murmansk": [
+      68.9585,
+      33.0827,
+      "lush",
+      "fhhfffhhhhhhhffhhffffhhhhhhfffffffffffhhhhhffhfhffffhhhhhhhh.hhhhhffhhhhmhhhhhhhhhhhffhfhhhhfhhfhhfhhhfhhhhhhhhfhhhh.hffhhhhhhhhhfffhh.h.hfhhhhhfhhhfffhhhhhhh.fhhhhhhhhhhfhhfhhh.h.hhfhhhhhfhhhhhhfhhoohhhhhhhhhhhhhhhhhhhhhfohhhhhhhhhhhhhhhfhhhhhhffohhhhhhhhfhhhhfff..hffffhhhhh.hhhhhfhfhhh...ffhhhh.hohh.fffh....h..hho.hhoohhhhh....h.h...oohooooohh........h.ooooooohhhh....h...ooooooohhhh......hoooooooo.hh.h....oooooooo.hhhhhh.oooooooooh.h.hhoooooooo.hhh.hooooooooohh"
+    ],
+    "Muscat": [
+      23.588,
+      58.3829,
+      "arid",
+      "hhhmmmmmmh....hhhmmmhmmh......hhhmmmmhhh......hhhmmmhhhh..o....hhhmmhhhhh..oo.....hmmhhhhhh..oooo...hmmhhhhhhhhhooooo...mmhhhhhhhhhhoooooo..hhmhhhhhhhh.hoooooooo.hhhmhmhhhh.hhooooooooo..hmmhhhhhh..hoooooooooo.hhmhmmmhhhhhhoooooooooooo.hhhhmmmhmhhhoooooooooooohhhhhmmmmmmmoooooooooooohhhmmhhmmhhooooooooooooohhmmhhmmmooooooooooooooooooo.hoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Nagoya": [
+      35.1815,
+      136.9066,
+      "temperate",
+      "hhh.hhhhhhmmmhhhhhhhhhhhhhhhhhh.hhhfhhhhhhhhhm.hhhhhmhhhhfhhhmh..fhhhhhhhhohmhh...hhhhh..hhhf.mm...hmmmf.oo.hhfohhhh..hhhmh.oooohfooommhhhhhmh..ooooooooohhmhmmmhmhh.o.ffoooooohhhmhmmm..........ooooo.hhmhmmh........hohooooo.hhmhmhhh.......hhf.ooooomhhhhhhhf......hhh.foooomhmhhhhhfhhhhhhhhh.oooommmhhhmhhfhhhhhhhh.ooommhmhhhhhhhhhhhhhh..omhmmhhhhhhhhhmhhh...mhhhhhhhhhhhhhhhh..hhhhmhhmhmmhhhmhhfhhhhmmmhmhhhmmmhhhhmmhhmmmmmmmhhhhhmmhmhmmhmmmmhmmhhhmmmmmmmmmmhmhmmmmmmmmh"
+    ],
+    "Nairobi": [
+      -1.2921,
+      36.8219,
+      "temperate",
+      ".h.hhmmm..hhh...hhhmh...hhh.hhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhmhhhhh.hhhhhhhhhhhhhhhhh.hhhhhmhhmhhhmhhhhhhhhhmmmhhhhhhhhhhhh..hhh.hhhhhhhhhhhhhhh...hhh..mm.hhhhmhhhhh...hhh...hhh.hhhhmhhhhh....h.h.h.hhhhhhhmhhhhh.h.....hhhh.hhh...hhhhhh.......hhhhhhmhhhhhhhh..h.hh.hhhhh.mmmmmhhhhh....hhhhhhhhmhhmhhhhf....hhmhhhhhmmmhhhhh.....hhhmmhhhhhhhhhh..hhhhh.hhhhhhhhhhhhhhhh...hhhhhhhhhhhhhhhhhhhhhhh..hhhh..hhhhhhhh........h.hmhhh.....h...hhhhhh...hh"
+    ],
+    "Naples": [
+      40.8518,
+      14.2681,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohooooooooooooooooohoooooooooooooooooomhoooooooooooooooooommhhoooooohoooooooooohmmmmooooooooooooooooohfhmm.....hoooooooooooomhh.mmhh...hoohooooooooomhhmhhmhf..hhhohooooooooommmmmhhhh...mmmmoooooooohmmhmmhmhhh.h.moooohhoommmmmmhhhhmhmhm.o.hhmhmhhmmmhhmmmmhmm..hmhhhhmmmmmhmhmhmmmhhmmhhhmmmmmhhhhmmmmhmmhhhhhhhhhhhhhmmmhmmhhhhhhhhhhhhhmmhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhmmhhhhhhmhhhhhhhhhhhhhhhhhhhhh"
+    ],
+    "Nashville": [
+      36.1627,
+      -86.7816,
+      "lush",
+      "fffffffffffffffffffffffff.ffffffffffffff.ffffffffffffffffffffffffffffffffffffffffffffff.ffffffffffffffffffffffffffffffffffffffffffff..fffffffffffffffffff....fffffffff.ff.ffffff....ffffffffffffff.fffff....fffffffffff...ffffffff....ffff.ffhffff.fff.fff.....ffffffffffhfffffffff....fhffffffffhffffffff....fffffffffff..hffff....h.ff.fhfhh...fff....fh.f..hfhh..hfff...ffh.f.fffh..ffff...fff..hffh...ff.fffffhhhfffhfff..ffff.fffhhffff..fffffffffff...ffffffffhf.f..ff.ffffhfff"
+    ],
+    "Nassau": [
+      25.0343,
+      -77.3963,
+      "dry",
+      "....offf.o........ffffff..fo....ff.ff...ffo.......f...fff.oo...ff...f.o.fffoo.fffff.....f....oo...ff.ffffooooooooooooo..oooooooooooooooooooooooooooooooooooo.ooooooooooooooooo.oo...ooooo.ooooooooooo.oo....ooooof..oooo..o.oooo.fo.oooooo....o.....ooooooooo.ooooo.o.......oooooooooooooo.oo.....ooooooooooooooo.oo........ooooooooooooo...oooo.oooooooooooo..oooooo.oooooooo.oo.ooooooffoooooo..ooo.oooof.oooo....o..o.oooooooo.f....oo.hooooooffo......ooooo...h.....oooooooo"
+    ],
+    "NewOrleans": [
+      29.9511,
+      -90.0715,
+      "temperate",
+      "fffff.......offffff.......offfffff.......o....f.f........of..fff.f........offf..fff..f......offfff.fff........oofffffffff.........ooffffffffff........ooofffffffffff........oooffffff..f.f........ooooffffff.......f......oooofffffff...............oo.fffffff......f..........ffffffff...f...........ffffffff..............fffffffff............fffffffff...........fffffffff..........fffffffff.........fffffffff........fffffffff.......ffffffff.......ffffffff...oo.ffffffff.oo"
+    ],
+    "NewYork": [
+      40.7128,
+      -74.006,
+      "temperate",
+      "hfhf.fff.ffffh.hhfhfffff.ffhffhhhfffff.fffhhhhh.hffff.ffffhhhhhfhhhffffffffhhhhhhfffffffffff.fhhfhhhhfffffffff.ofhhhhhhhff.ffffffooofhhhhfhhfhf.ffff.oooohhhhfhhhfhf.ffffoooooohhhhfhfhfh....ffooooooofhhhhhhhhhh...oooooooooohhhh.hhhhh.....oooooooooohhhffhhhhf....oooooooooohhffhhhffh....ooooooooohffhhhhfhfff...ooooooofffhhhhhffff..ooooooohhhhhfffhoff..oooooohhhhfffhffff..oooooffhhffffoffff.oooohhhffhhfo.ff.oooohhhhfff.offf.ooohhhfff.oofffooohhhhfh.oofffoofhhhhfooo.ffo"
+    ],
+    "Niamey": [13.5116, 2.1254, "dry", ""],
+    "Noumea": [
+      -22.2758,
+      166.458,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooof.oooooooooooooooooohf....ooooooooooooooohhfhhh....oooooooooooohhmhhf..foo..oooooooooohmhhhhhh.hhooooo.ooooooo.hhmmmmmmmhh.ooo.ooooooooohhhhmmmmhmmhoo.ooo...ooooohmmmmmmmhhhf..o...oooooohhmmmhhhhhhooooooooooo..ohhhhhhhooooooooooooooohhhhhfooooooooooooooohhhh.ooooooooooooooooooooooooooooooooooooooofoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Novosibirsk": [
+      55.0084,
+      82.9357,
+      "lush",
+      "fff.f.....fff.f.fff.f..fff..ff.ffff...ff.......ff....ff...f.f...f.....f....fffffff.....f.....ff.f.f......f..f...fff.................fffff................fffff.................ffffff...............f.fffffff..ff...f......f..fffffff..ffh.fhff..f.ffffffff.f...ff.hffhfh.f.ffffffff..ffffffhffffff.fffffff.ffffffhfhffhffhfffffff.ffffffffffhhhhffffff.ff.ffhffhhfffffffffhf..hhffhhhhfff.fffff.fhfffffhhf...fhf..hfffffhhfffff...h.ff...f.fffff..hff..f...ffff.ff.....ffffff.ffh"
+    ],
+    "Osaka": [
+      34.6937,
+      135.5023,
+      "temperate",
+      "hohhooh...ooohfooooofoooooohhooooohhoooooohhhoooofhhooohoohhh.ooohhhooohhhhhhhf.ooohooofhhhhhmhhhh..ohooh.hhhhhhhmmhhh..hooohhhhmhhhhhmhhhhhh.oo.hhhmhhhhmhhhhhhfhhoo.hmhhhhmhhhhhhhhhhfhho.hhhhhmhmhhhhhhhhhhhhh...hhhhhmmhhhhhhhhhhhhhh...hmhhhmmhhoohhhhhhhhhhh..hhhhmmmhhhohhhhhhhhhhhhh.hhhmmmmhohhhhhhhhhh.hhhhhmhmhhohhhhhhhhhhhhhhhhmmmfoohhhhhhhhhhhhhhhhhhooohhhhmm.hhhhhhhhhhohhhhmh.hhhhhhhhhhohhhhm.hffhhhhhhh.hmh....hhhh...hhhm...hmhmf.o..hhh.hhhmhf.ooohhhhmmm...ooo"
+    ],
+    "Oslo": [
+      59.9139,
+      10.7522,
+      "lush",
+      "hmhhhmmhhhhhfmmhmhhhmhhhhhfhmhhmhhhhhhhhhfhhhhmhhhhhhhhh.ohhmmmhhmhmhhhhffohhhhhhhhhhhhhhff.ohhmmhhhmhhhhhfffooommhmhhhhmhhhhf.foofohmmmhhhhhhhhhh.ffffffhhmhhhhhhhhhhhffffffffhhmmhhhhfhhhhffffhfhhhhhmhhmmhhhhhhhffhhhhhfhffhhhmhhhhhhhhhhfh.h.ffhffhmhhhhhhhhhhhhfhffhhfhfffhmhhhhhhhhhhhhhhhhhffffhhhhhhhhhhfhhhhhhhhffhhhhfhhhhfffhhhhfhhhhhhhhhhhhfh.hhhhhhfhhhhhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhfhhhhfh.hhhhhhhhhhhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhhhhhhhfhfhfhhhhhhhhhhhhhhhhhhhhhh"
+    ],
+    "Ouagadougou": [
+      12.3714,
+      -1.5197,
+      "dry",
+      "..............................................................................................h...................h"
+    ],
+    "PIT": [
+      40.4406,
+      -79.9959,
+      "lush",
+      "fffffffffhhhfffffff.fhhhhfffffff.fffhfhfffffffffffhhfffffffffffffhfhhffffff.fffhfffhffffffffff..ffffhhfffffffffhff.ffhhhfffffffffhhhffffffhfffffffffffhhhffffffhfffffffffffhhhhffff.ffhhfffffffffhhfhhfffffffhhhhhhffhffhhhhhhfffffhhhfffhhffhfhhhhhhhhffhhhhfffffffhfffhhhhhhhhffffffffffhffffhhhhhhhhhfffffffffffffhhhhhhhfffffffffffffffhhh.hffffffffffhhfffhhhfh.fffffff.hffffhhhfh.hhhhhhhhffffhhhfhfhffffhhffffhhhhhhffffffhfffhhhhhhffffffhfhfhhhhhfffffffhfhhhhhfhffhhhhfhffh"
+    ],
+    "Palermo": [
+      38.1157,
+      13.3615,
+      "lush",
+      "oooooooooooooooooooooooooooooooh.h...oooooooooo...h..oooooooooohhhhhh.ooooooooooohhhhhhh.oooooooooohhhhhhhhhooooooooooommhhhhhmhhhooooooooooohhhhmhhhhh.ooooooooooohhhhmmhhhhhhooooooooohmmhhhhmmhhhhhoooooooooohmmhmhhhhhhhhhooooooooooohhmhhhhhhhhhhhoooooooooooohhmhhhhhhhhhoooooooooooooomhhhhhhhhoooooooooooooohhhhhhhhoooooooooooooommmhhhhooooooooooooohmmmmhhooooooooooooohmmhhhooooooooooooohmmmhooooooooooooohmhhooooooooooooohmhooooooooooooommooooooooooooomooooooooooooh"
+    ],
+    "PanamaCity": [
+      8.9824,
+      -79.5199,
+      "lush",
+      "hhfhhhhf.oooohhfhhhhhf.ooooohhfffhhhh.ooooohhffhhmhhfooooooohffhhhhhh.ooooooooffhhhhmh.ooooooooofffhhhhmhooooooooooofff..hhhfoooooooooooffff...h.ooooooooooooohfff.f.ooooooooooooooo.fffhhhooooooooooooooooo.hhhhhfoooooooo.oooooooofhhhhh.oooooooofooooooooomhhfhh.oooooofooooooooohhhhhm.oooooo..ffooooohmhhhhh...oooooffooooo.hhhhmh.f.ooooofooooo.hhhhh.f.ooooooooooo.hhhhh.hhffooooooooohhhhhhhhhfhooooooohfhhh.hhmhhfoooooffhhhfhhmhfooooo.hhhhfhmhmoooooofhhhf.hmoooooohhhhfff"
+    ],
+    "Papeete": [
+      -17.5516,
+      -149.5585,
+      "lush",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohhooooooooooooooooooooohooooooooooooooooooooooooommoooooooooooooooooooooommmhooooooooooooooooooooommmhhooooooooooooooooooommhmhooooooooooooooooooooohooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Paramaribo": [
+      5.852,
+      -55.2038,
+      "lush",
+      "ff..fffffffff.ff..ffffffffho.ffffffffffffhoo..ffffffffhfhfoooffffffffffffhhooo.ffffffffffffhhooooffffffffffffffhooooof.fffffffffhfhfooooo.f.ffffffffffff.oooooo.ffffffffffffffhooooooo.f.fffffffffffhhooooooooo.ff.fffffffffhfoooooooooo.f..ffffffffhffooooooooo..f.fffffffffffooooooooo...fffffffffffoooooooo..ffffffffffffoooooooo..fffffffffffooooooooooffffffffffoooooooooofffffffffoooooooo.o..ffffffoooooooooooffffffooooooooooofffffoooooooooo.ffffoooooooooo..ffoooooooooo..f"
+    ],
+    "Paris": [
+      48.8566,
+      2.3522,
+      "temperate",
+      ".f.ff.f......ff.............f..................................f.........ffhh...f..........ffhhfhhh..ff.......fffhhhhh..ffff.........h...hh..hfff.........ff...fhh.ff..f........h......hhhf....f...f..h..hh....hfhh.f..fff....h...hhh.h.f...f.fff..........h.h.hhh......f............h.fh...f..ff.h.hh.....fhff..f.f.....hhh......fff....f...fh.h......f....h..............h....h....h.......fh..hhh.........hfh.f..h...fh....fhh....h...h......h..hhh..h...hfhh...hffh....hhhhh.hff"
+    ],
+    "Perth": [
+      -31.9505,
+      115.8605,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooffoooooooooooooofff.oooooooooooooo.....oooooooooooooo....hhooooooooo.ooo.....hhfooooooooooooo....hhhhhoooooooooooo....hhfffhhooooooooooo...f.hfffffhhoooofo.fff.....hhffhfffh.hfff.f.ff....hhhfhhffffh.....fffff.hhhffffffffh......ff.hhhhhhfffffh.f...h.hhhhhfhhffffffhhhhf.ffhhfffffff..f....f.hfhhh.ffff.hh...hhhfhhhh.ff......h.fhfhhhh..hhh....fffhhhh.hhhhh.......h"
+    ],
+    "Philadelphia": [
+      39.9526,
+      -75.1652,
+      "lush",
+      "hffffffff....fhhfhhfff...ff..fh.fhhf..ffff..f...fff..f.ff.h...hh.fff........h.....ffff........hh.hhf.fff......oohfhhf.ffff.f.f....ooh..hhfffffhf.f.fff..fhh.hhhhhfff.f..ffff.f.hhf.hhffhffffffffffff.ohhf.hhffffff.fffffffffoohhh.fhhfffff..ffffff..ooohhhhfffffff.fffffffffooohhh.hffhffffffffffff.oofhhfhffffffffffffff.oohh.hhhfffffffffff..oohffhhffhfffffffff.oohhhhhhhfffffffff.oohhhhffhff.fffff.oohhhhffffffffff.oohhhfhffffffff.oohhhff.ffffffooohhfhf.ffffoooohfff.ffffoooo"
+    ],
+    "PhnomPenh": [
+      11.5564,
+      104.9282,
+      "dry",
+      "hhhhhhhhh.h.hfmhhhh..hh....hhhhhh..hhh....h.hhh....hhh....h..........hh.hh.hh..h...h........hmm...h...hh........mmm.......h.........hmm...................hh..h................h.hh...................h.....................................ff.........f............f.........................f..............................h....................f.........................f..................ff...........fff...............fh...f.........ff...f...fffff.ff..ff..fffffff..ff..ffff"
+    ],
+    "Phoenix": [
+      33.4484,
+      -112.074,
+      "arid",
+      "hhhhhh....hhh.h.hhhh...hhhh.....hh.....hhhhhhh..hhh..hhhh.hhh.h..hhh.hhhhh..hhh...hhhhhhhhh.hhh.hh....hhhhh.h.hh.hhh..hh.......hhh..h.hh..hhh.h....hhh.hhhhhhh..hh.hmhh.....h..mhhhhh......h.........hhhhhhhhh....hh...h.....hhhmhhhhh.....h...h......hhhhmhh.h...h....hh....h.hmmmmhhhh......hh....h.hhmmmhhhhhh..........hhhhhhhhhhhhhh.....hhhhhhhhhhhhhhhhh...hhhhhhhhmmhhhhhhmhhhhhhhmhmhhmhhhhhhhhhhhhmhhmmhmmmhhmmhhmhmhmmmmmmhmhhhhhmmmmmhhhhmhmhmhhhhhmmmmhhhhhhhhhhhhmmhmhh"
+    ],
+    "PortAuPrince": [
+      18.5944,
+      -72.3074,
+      "dry",
+      "ohhhhhoooooooooomhhhooooooooooomhhhoooooooooooohmhhooooooohhoooohmmhhoooooohhhhooohmmhooooooooohhhooohmhhoooooooooo.mhooohhmhoooooooooooohhoofhhmhooooooooooooooooohmmhoooooooooooohhhoooohmmmhoooooooooo.hmmmmfoommmmhooooooohof..hmmmmhh.mmmmhooooooomhf..hhmmmhm.mmmmhoooooohhhhhhhhhmhm.hmmmmhh.o.hmmhmmmmhhmmhhmmmmhhhhhhmhhmmmhhmhmhmmmmmmhhhh..hhhhmmhmhhmmmmhhhh.hhhh.mmmm.hhmmmhmhhh...hmmmmhohmmhhhhhhhhhmmmmm..hmhhhhh.hhhhmmm..hmhhhmh..hmhmm.hhhhhhmh.hmmmh..hhmhmmhhhhh"
+    ],
+    "PortLouis": [
+      -20.1609,
+      57.5012,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohoooooooooooooooooooohhooooooooooooooooooo.hhhooooooooooooooooooo.hhhhoooooooooooooooooooohhhhhooooooooooooooooooofhhhhoooooooooooooooooofhhhhoooooooooooooooooofh.oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "PortMoresby": [
+      -9.4438,
+      147.1803,
+      "lush",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooofffffoo.o.oooooooooooofffff......ooooooooooooffhffffff.hhoooooooooooofhhfffffffhh..ooooooooooohhhhhhhfffffhffffhffoooomhhmhhhhffhhmmmhhhhffoomhmmhhmhhhhhhhhhhhhffommmmmmhhhhhhhhhhffhhfmmmmmmmmmhmmhhhhhhhhmmmmmmmmmhmmmmhhhhhmmmmmmmmhmmmmmhhhhmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhmmmhmm"
+    ],
+    "Portland": [
+      45.5152,
+      -122.6784,
+      "lush",
+      "oooohhhhhhhhhooohhhhhhmhhhhoohhhhhhhhhhhh.ohhhhhhhhhhh....hhhhhhhhhh...h...hmhhhhhhhh.hhhh..hhhhhhhhhhh.hh.h.hhhhhhhhhhhhhf....hhhmmhhhhhhhhhhhh...hhhhmmfhhhhhhh..hhh..hhhmhhhhhmhhfhhh.fhff.hhhhmmmhhhhhhhhhhhhhfhhhhmmhhmhhhhhhhhhhhh.hhfhhhmhmhmmmmhhhhhhhhf.f.fhfhhmhmmhmmhhhhhhmhfffhhfhhhmmmmmhhhhhhhhhhhhhhhhmhmhmhhhhhhhhhhhhmhhhmhhhhhmfhhhhhhhhhhmhhmmhhhhhhhhmmmhhhmmmhmhhhhhhmhhmhhhmmmhmmhhhhhhmmhhhhhmmmmmmhhmhmhmhhhmmhmhhhmmhhmmhhhhhmhhhmmhmhmhhmhhhhhhmhmhhhhhhhhh"
+    ],
+    "Porto": [
+      41.1579,
+      -8.6291,
+      "lush",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohooooooooooooooof.fooooooooooooooo..fhoooooooooooooooffff.oooooooooooooo..ffffhoooooooooooooo..fffhhhooooooooooooof.hhhhhhhhoooooooooooo.hhhhhhmhfhhooooooooo...hhhhhmhhmhhhmooooooohf.hhhhhhmmhmhhhhoooohhhhhhhhhhhhhhhhhhhoohhmhhhhhhhhhmmhhhhhhhhhhhhhhhhhhhmhmhhhhhhhhmhhhhhhhhhmhhhhhhhhhmmhhhhhhmmmmhhhhfmmmmmhhhhmmhhhhhhhmmmmmhhhmmhhhhhhmhhmmhhmmmhhhhhhmhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhm"
+    ],
+    "PortoAlegre": [
+      -30.0346,
+      -51.2177,
+      "temperate",
+      "....hhhhhhh......hhhhhhh........hhhhhhf.....f..h.hhhhh.....h.f..h.hhhfh......h.f.ffhhhff....of...f..hhhhhff....oh....f..fhhhf.f..ooohffffff..hhhh...ooo..h..fffff..f.....oooo..hhhhhhfff.....ffooooo..hhhhhhhff....f.f.oooo...hhhhhhhhf....hh.f.ooo...ohhhhhhfhf...hfff..oo...ohhhhhhff..f.fff.......ohhhhhhfh.hhf.........ohhhhhhhhhhf..h......ohhhhhhhhhh..h......ohhhhhhmfhh..h.....ohhhhhmhhhh.......ohhhhmhhhhhh.....ohhhhmhhhhhh...oo.hh..hhhhhh..oo.hhh.hmmmh..ooh.hhhmmmh..oo"
+    ],
+    "Prague": [
+      50.0755,
+      14.4378,
+      "temperate",
+      "hhhhfhf.hhhhhhhfhhh.hh.hhhhhh.hhhhhhhhhhhhhhh.hhhhhhh.h.hhmhhhhhhhhhhh..hhhhhhh.h.hhhhhh.hhh.hhh...hhhhhhh.f.hhhhhh.hh.hhhhhhhhf.f.hhhmh.hhhhhhhfhhhhff.fhhhhhhhh.fhhhh.hhh...hhhhmhh..hh..hhh.hhhhhh.hhhhfhhh...hhhhhhhhhhh.fh.hhmhh.h.hhh.hhhhhh.fhhhhhhhhhh...h..hhhhhhh.h.hhhhhhhhhh..hhhhhh.f.hhhhhhhhhhhhhf..h.hh.hh.hhhhhhhff......hhfhhhhhhhh.ff......hhh.h..h.hh.hf.hf.....hh.h.hhhhfh.h...fhhhh.hhhhhhhhh.....hhfhhhhhhhh.......hhhhhhhhhh......hhhhhhhhh..fh.hhhmhhhhh..ff"
+    ],
+    "Pune": [
+      18.5204,
+      73.8567,
+      "dry",
+      "oooo.hfhhhhhhoo.hhhhhhhhhhh.fhhhhhhhhhhhhhhhhhhhhhhhhhhhhhfhhhhhhh.hhhhhmhh.f.hhhhfmhhhhhmhmh.hhhhhhfhmhhmmmhmhhh.hhhhmhmhhmmhhhhhhh.hhhhhmhhhhhhhhhhhhhh.hhhhmhhhhhhhhhhhh.h.....f.mhhhhhhhhhhhhhhhhh.ffhhmhh..hhhhhh.hh.hhhhhf.fhmhhhh...hhhh..hh....hh.hhhhhhh...hhhh...hhh.h..mhhhh.....h.hh....h.hfmhhhhhhh...h......h.mhhhhhhh.....h.......hmhh...h............hhh.....h....h.....hhhhh.............hhhhhhhh.........hhh.hhhh........hh..hhh........hh.h.h...h....hh.......h"
+    ],
+    "Queenstown": [
+      -45.0312,
+      168.6626,
+      "temperate",
+      "mmmmmmhhmmmhhmmmmmmmfhmhhhhmmmmmmmhhhmhhhhommmmmmhhhmhhhhhommhmmmhhhhh.hhhhohmmmmmhhhhhh.hhhhoommmmmmmmhmmhhh..hoommmmmmhmhmmhmhh...oommmmmmmmmmmmhmmhhh.oohmmmmmmmmmmmhhmhhhh.oohmmmmmmmmmmmmmmmhmhh.ooommmmmmmmmmmmmmhmmhh.mooommmmmmmmmmmmmmmmmhhhmhoommmmmmmmmmmmmmhmhhmhhhohmmmmmmmmmmmmmmhmmhhhhhhmmmmmmmmmmmmmmmmhhmhmmmmmmmmmmmmmmmhhhhhhmmmmmmmhmmmhmmhhhhhhmmmmmmmhhmmmmhhhhhhmmmmmmmhhmhhhhhhhhmmmmmmmmhhmm.hhmhmmmmmmmmhmmhhhh.mmmmmmmmmmhhhh.mmmmmhmmmhhhhhmmmmhmmmmmmmh"
+    ],
+    "Quito": [
+      -0.1807,
+      -78.4678,
+      "lush",
+      "fffffhhhhmmmmfffffhhhhmmmmmfffhhhmmmmmmmhhfffhhhmmmmmmhmmmfhhfhhmmmmmmmhmmmfhhhhhhhhmmmhmmhhmfhhhhhhhhmmmmmhhmmm.hhhhhhhmmmmmhhhmhmhhfhhhhhmmmmmmhhmhhhhmhhhhhhhhhmmmmhmmmhhmmmhhhmmhhmmmmmmmmmhhmmmmmhhmmmmmhhmmmhhhmhhhmmmmmhhhmmmmhhmmmmhhmhhhmmmmmhfmmmmmmmmmmmhmmhhhhmmmmhhhmmmmmmmmmhmmhmmhmmmmhhhhmmmmmmmmmhhmmmmmmmhmmmmmmmmmmmmhmhmmmmhhmmmmmmhmmhmhhmmmmmmhmmmmmhmmmmmhmmmmmmhmmmmmhmmhmmmmmmmmmmmmmmmmhhmmmmmmmmmmmmmmmmmmmmmhmmmmmmmmhmmmmmhhmmmmhmmmmmhhmhmhhhmmmmmhhhhm"
+    ],
+    "Recife": [
+      -8.0476,
+      -34.877,
+      "lush",
+      ".hhhhhhh...h.h..hhhhhh.....h.hhhhhhh..f.f...hhhhhhhh....f.h.hh.hhhh....f..ohhhh..hhhh.hfffooohh.hhh.hhh.hfffoooohhhh...hhh.f.ffooooo.hhhh...hhhfh.ooooooo.hhhh.....ffffooooooooh.hhh...hfff.foooooooooh..h....ffff.ooooooooooo.h..h....fff.oooooooooooo........fff.oooooooooooo......hfffooooooooooooo..h..hffoooooooooooooo......ooooooooooooooo..ff.ooooooooooooooof.fooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Reykjavik": [
+      64.1466,
+      -21.9426,
+      "temperate",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooo...oooooooohoooooooo....oooooooohoooooooooo.h.oooooooommoooooooooohhhooooooooomm.oooooooo.hh.ooooooooohhh.ooooooo.hhh.ooooooooohhh......hmhhhhoooooooo.hmh....hhhmhhh..oooooo.hhhhh.hmhhhhhh...oooo.hhmhh.hhhhh.h......o.hhhhhhhhmhhhh.......hhhhhhhhhhmhh...h.hhhmhhhhhhhh....hhhhhhhhmmhhh.hh.hhhhhhhhmhhhhhhhhhhh..hmhhhhhhhhmhh..mmhhhhhh.hh..hmhhhmhhhh"
+    ],
+    "Riga": [
+      56.9496,
+      24.1052,
+      "lush",
+      "fff..fff...f.ff.fffff.f...fff.fffff.f.fff.ff..fffff.......fff.f.ffff......ff.fffff.f...........fhff.............ffffffff.fff........offffffffffff........oooo.oooffffff........oooooooooofffff........oooooooooooffffffff....fofooooooooof.fffffff..f..oooooooooofffffffffffff.oooooooooofffffffffffffooooooooofffffffffffffoooooooffffffffffffffooooofffffffffffffffoooffffffffffffffffoffffffffffffffffffffff.fffffffffffffffffffffffffffffffffffhfffffhffff.ffhfffffff.fffffhfffff"
+    ],
+    "RioDeJaneiro": [
+      -22.9068,
+      -43.1729,
+      "dry",
+      "mhhmooooooooohmmhhooooooooomhmmooooooooooohhmm.hoooooooooohhhhm..oooooooooo.hhhhhooooooooooooh.hhhh..foooooooooohhhhhh..fhoooooooooohhhhhh.hhh.oooooooooohhhhhhf.mmhooooooooooohhhhhmmhh.hhooooooooooohhhhhhmmf..hhooooooooooohhhhhhhhh...hoooooooooooohhhhhhhmhf..hhoooooooooohhhhhhmmmff.h.ooooooooohhhhhmhmhfffhooooooooohhhhhhmmf...hoooooooohhhhmhmh.f.hhooooooohhhhhhmh.hhhhoooooohhhhhmhfhhhh.ooooohhhhmmmmhh.h.oooohhhhhhmmhf...ooohhhhhmmhh....oohhhhhhmhf....fhhhhhhmf"
+    ],
+    "Riyadh": [
+      24.7136,
+      46.6753,
+      "arid",
+      ".........................hh............hhh.........h..hhhh..........hhhhhhh.......h..hh.hhhhh..h......h.hh.hhhhh.hhhhhhhh.hhhhhhhhhh..hhh..hhhhhhhhhhhhhh..h...hhhhhhhhhhhhhhh....h......hhhhhhhhhh......hhhhh...hhhhhh..h..................................................................hhhh......hhh.hh.....h..............hhh.....................................................................................h.................h"
+    ],
+    "Rome": [
+      41.9028,
+      12.4964,
+      "dry",
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.ooooooooooooooooooh..o..oooooooooooooohh.hhhh.ooooooooooooohhh.hhhhh...oooooooooohhhh.hhhh...fh...oooooohhhhhhhhhh........oooooohhh.hhhhhhhh..hhf...o.ooohhhhhhhhfhh..hhhh....ooohhhhhhhhfhh.hhhmmmhhhoohhhmhhhhhhhhhhhmmmmm.ohhhhhmhmhmmmmhhmmhmhhhhhmhmmhhhhmmmhhfmhmhmhmhhhhhhmhmmhhhhhhhhmmmhmhhmmmmmhh.mmmmmmmmmhhmmmmhmmmhhmhmmmmhhmmmhmhmmhmhmmmmhmmmmmmhmmmmmmhmmmmmmmmmmhhmmmm"
+    ],
+    "Rotterdam": [
+      51.9244,
+      4.4777,
+      "temperate",
+      "ooooooo......ooooooo......fooooooo........oooooooo........oooooooo.........oooooooo..........oooooooo...........oooooooo...........fooooooooo......fff..fooooooooo........ff.ffooooooooo.........ff.ffooooooooo..........f...foooooooooo...........ffffooooooooo..........ffff.oooooooo...............oooooo............fff.ooooo...............foooo................oof.......f........o.......fff...................................f..f........ff.ff..f.......ffff.........fff.f"
+    ],
+    "RutlandVT": [
+      43.6106,
+      -72.9726,
+      "lush",
+      "hhhhhhhhhfffhhhhhhhhhffffhhhhhhhhhhhfffhhhhfhhhhhhhffhfhhhhhhhhhhhhffhhhhhhhhhhhhhhhffhhhhhhhhhhhhhhhhfhhhhhmhhhhmhhhhhhhhhhhhhmhhhhhmmhhhhhmhhhhhhhhhhhhhmmmhhhhhfhhhhhhhhhhhhmhhmhhhhhhhhhhmhhhhhhhhhhhhhhhffhhhhhhhhhhhhhhhhhhhhh.fffhhhhhhhhhhhhhhhhhhhhfhfhmhhmhhhhhhhhhhfhhffhhhhhhhhhhhhhhhhhhh..ffhhhhhhhhhhhhhhhhhhffhhhmhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhmmhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhmmhhhf"
+    ],
+    "SF": [
+      37.7749,
+      -122.4194,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo..oooooooohhhhhoohhhhhhhhhooohhhhhhhhhoohhhhhhhhhmh.hhhhhhhhhho.hhhhhhhhhhhhhh...hhmmmh.hhhh...hhhh.........hmhhhhhhhhmhh..hhhhh....hhhhmhhhhh...hhhhhhhmmmhhhmmhmmh.hhhhhhhhmmhhhhhhhhhhhh.hhmhhhmhhhhhhhhhh...hhhhhhhhhmhhhhhh....hhhhhmhhhhhhh........hhhhhh............fh...........................ff.........f..f"
+    ],
+    "SJU": [
+      18.4671,
+      -66.1185,
+      "lush",
+      "ofhhhh..oooooohhhhhhhoooooooohhhhhhhooooooooohhhhhmhoooooooooohhhmhhfooooooooooo.hhmmhfoooooooooooo.hhhmhhooooooooooooohhhhmhh.ooooooooooooo.hhhhmhfoooooooooooooofhhhhhh.ooooooooooooooofhhhhhhooooooooooooooooo..hhhhhoooooooooooooooooo..hhhhhoooooooooooooooooo.fhhhfoooooooooooooooooof.mmfooooooooooooooooooofmhooooooooooooooooooofhf.foooooooooooooooooooffoooooooooooooooooofoooooooooooooooooooooooooooooooooofoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Sacramento": [
+      38.5816,
+      -121.4944,
+      "dry",
+      "h...hh.......hhhhhhh..hhhhhmmhhhmh..hhhhhhmhmmhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhh...hhhhhhhhhhhhhmh......hhhhhhmmmmmh..........hhhhhhhhh.............hhfhhh................h...ff..............ff...................ff.ff....................ff.f.f.f..h.................ff....h..f...........hhhf...ff......f....hhhhhh........hhhhhhhhhhhhh.h.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhhhhhhmhhhhhhhhhhhhhhhmhhhhhmhmhhhmhmhhhhhhmhmmmmhhhhhmhh"
+    ],
+    "SaltLakeCity": [
+      40.7608,
+      -111.891,
+      "dry",
+      "....hhhhhmhhh...hmhhhhhhmhh...hmm...hhmmhhhhhhmh.mmmmhhhhhhh.hh.hmmmhhhhhhm.hhhh.mmmhh...mhmh.hh....hhhhmmhhhhhh.h....hh..mmmh.hh.mm......hh.hmmmhhhhhmmh..........mmhhhmh.hmmhh..hh...hh.hhhhh...mmhmhhmmmh..hh...hmmmmmmmhmhhhmh.......hhhmmmmmhhmhmhhh.....hh.mmmmmmmmhhhhmhh......hmmhhhmmmhmhhhhhh..hmmmmmhmhhhhmmmmhhh.mmmmmhmmhhmhhhhhmmhhmmhhhmmhhhhmmmhmhmmh.hmmhhhhhhhhmhhhhmhmmhhhhhhhhhmmhhmhmmhmhhhhhhhhmhhhhmhmhhhhhhhhhhhhmmhhhh.h..hhhmhhmhhh.hhhhhmhhhmhhhhhhhhhhhmh"
+    ],
+    "Salvador": [
+      -12.9777,
+      -38.5016,
+      "lush",
+      "h.f.hhfhffhff..h.hhffhfhff.hhhhf.ffhfff.oohh...fffhffffooo.....fffhff..oooo......ffhfofoooooo.......hffooooooooo.h.....hffoooooooooo.hh..hhhfffoooooooooo...hhhhfhffooooooooooo...h.hhhf.foooooooooooo..hh..hhfoffoooooooooooo.....fhhffoo.oooooooooooo...h.h..fff.fooooooooooo...hh...ffffooooooooooo..hh....fff.oooooooooo.hh...f...fooooooooooh...ffff.foooooooooof.fffffffoooooooooofffffffffoooooooooffffffffooooooooofffffffoooooooooffffffooooooooofffffoooooooooffffooooooooo"
+    ],
+    "SanAntonio": [
+      29.4241,
+      -98.4936,
+      "lush",
+      "h...........fh......fff.fffhh....f.ff.fff.hhff..f.ff..ff.fhhhffffffffffff.fffhhff.fffff.fffffhhfhhff.ff.ff.f.ff.fh.hhhfffffff.ff...ffffhfhhf...ff..ff.ffffh.ffffhff..f...fffff..hh.hhhfh.ff.ff.fff...f..fhhhffhhfffff...f....f...fh.hhhfff.fff...f...ff.h.fh.hfffff..f........f...hhffffff...f........h..ff.ffff............hh.hhfffff...........ffhh.ffhh...ff.f....f.hfffhf....f..f...hffffffh...f......hffffff..ff..f...ffffff....f.....hfff......f....hfff..........fhf.....f"
+    ],
+    "SanDiego": [
+      32.7157,
+      -117.1611,
+      "dry",
+      "ooooooooooooohoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooohooohoooooooooo.o.hhhhhhhhh.hhhhoooooohh..hhhhhhhhhhmhhhhhh...h.hhhhhhhhhhhmmhhhmh.hhhhhhhhmhhmhhhhhmhhhhhh.hhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhmmmmhhhhhhhhhhhhhhhmhhhhhhhmhhhhhhhhhhhhhmmmmhhhhhhhhhhmmhhhhmmmhhhmhhmmmmmmhhhhmmmhmhmhhmmhhhhhmmmmhhhhhhhhh"
+    ],
+    "SanJoseCR": [
+      9.9281,
+      -84.0907,
+      "lush",
+      "hhhhooooooooofhhhoooooooooof.hhfoooooooooofh.h.ooooooooooohhh.ooohhfooooooomhhh.hfhhhhooooooommmmmhhhhhhhooooooohmmmmmhhhmmhffoooooohhmmmhhmhmmmhhffooooohhmmmhhhhhhmmmmhh.oooofhhhhhmmhhhmmmmmmhhhooofffh.hmmmhhmmmmmmmmhmmhf.ffff.hmmmhhhhhmmmmhhhhmh.fffffhhmmmhhhmmhmmhhhhhfffffhhhmmmmmmmmmmmmmhhfffhhhhhmmmmmmmmmmmmmmhhfhffhhhmmmmhmmmmmmmhfffffffhhmmhmmmmmmmffffffffhhmhhmmmmmmhhfffffffhhhmhmmmmhhfff.ffffhhmmmmmffffffhfffhhmmmhfffffffffffhhhmfff.ooooffffhhoooooooooooff"
+    ],
+    "SanSalvador": [
+      13.6929,
+      -89.2182,
+      "dry",
+      "ooooooooooooo.ooooooooooooo..oooooooooooooh..foooooooooooomhhhhfooooooooooommhmmhf.oooooooooommhhhmh.hoooooooooohmmhmmhhhhoooooooooohhhmhmmmhhhoooooooooomhhhhhmmhmmhoooooooooohhhhmhhhhhmmhhooooooooohhm.hhmhhhhmhh.foooooooomhhh..hhhhhmhhh...ooooooo.hhhhhmhhhhhhhh..foooooohhhhhhm.hhhhhhhh.f.oooohhmmmhh.hmhhhmmh...ooomhmmhmh.hhhhhmhhhffoohhhmmmmhhhhhhhhhhhf.hmmmmmmmhhhhhmmmhffmmmmmhmhhhhhhhmmhfmhhmmmhhhhhhhhhmmmhmmmhmhhhhhhhhmmmmmhmmmmhhhhhhmmmmmmmmmhmmmfmmhhhhhhmmhmh"
+    ],
+    "Santiago": [
+      -33.4489,
+      -70.6693,
+      "dry",
+      "oooo.hhhhh..hooooohhhhhhhhhoooo.hhh.hhmmmhoohhhhhhhmhhmmh.hhhhhhhhhhhmmmhh.hhhhhhmhhhmmmmmhhmohfhhhhhhhmmmmmhhmmohhhhhmhhhhmhmmh.hmm.hhhhmmhhhh.hhmhhmhmm.hhhmhmmmmmhhh.hmmhmmmhmmhhmmmmmhhh.mmmmmmmmmhhhhmmmmmm..hhhmmmmmmmmmhmhmhmmmhh...hhmmmmmmmmmmhmmmhmmhhhhmhmmmmmmmmmmmmmmmhhhhhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmhhmmmmmmmmmmmmmmmmhmhhhmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    ],
+    "SantoDomingo": [
+      18.4861,
+      -69.9312,
+      "lush",
+      "hmmhooooooooohhhhoooooooooohhh..oooooooooohmmhhooooooooooommmmm.h..oooooooommmmhmhhhooooooooohmmmmhmmhfooooooooomhmmmmmmmhfooooooooohhmmmhhhmhhfooooooooohmhmmmhhhhhhoooooooooohhmmhhhmhhhfooooooooooohf.hhhhhhhhf.ooooooooooohf...hhhhhhf.oooooooooooohf...hhhhh...ooooooooooohhh.f.hh.....fooooooooohhhfhfhh.f..ffoooooooohhhhhhhhff...fooooooohhh.hhfhf....foooooofh..hhfhh...f.ooooo.f..hhfhh....ooooooohffhhfh....foooo.hhfhhhh...f.ooohhhohhh.....foo.hhofhh.h...fohhhofhhhhh"
+    ],
+    "SaoPaulo": [
+      -23.5505,
+      -46.6333,
+      "temperate",
+      "..hhhhhhmhhmh...hhhhhhhhmmf.h..hhhhhmhhmho.h..hhhhhhhhhh.o....hhhhhhhhhfooof...hhffhhffmffooo.h..hhhffhhhfmfoooo....fhhhhfhhhmhfoooo....hfhhhhhhffmhooooo....hhhhh.fffffmhooooo....hhhhhh...ffhmoooooo...hh..hhhh...ffhfoooooo.....hh.hhhh...fm.foooooo...hhhffhhh...fhhffooooofhhhh..fhhh..ffmmhooooo.hhhh.hhhhh...hmhooooo.hhh.hhhhhf..fhh.oooohhhh..fhhfhhffmfoooohhhhhhhhhhfhfhmfooohhhhmhhhfhfh.hmfoohhhhhhhhh..hhhmhohhhhhmhh..hhhhmhhhhhmhh..fhhhhmmhhhhhh.hhhhfmhmhhhh.hhhhhf"
+    ],
+    "Sapporo": [
+      43.0618,
+      141.3545,
+      "lush",
+      "oooohhhh.ooohoooohhhh.oooohooooohhhhooooooooooohhhhhoooooooooooomhhmhhhhoooooomhhhmhhhhhhhoooooommhmhhmhmhhhooooooohmhmhhhhhhmh.ooooooooohhhhhmhhhmfoooooooooooofhmhhhmhhoooooooooooooohmhhmmhmfoooooooooooooooommhhhhhoooooooooooooooooo.hhhhff.oooooooooooooooo...h..ff.ooooooooooooooh.....ffhh..oooooooohhhh...h.hhhhfhfoooohhhhh..hhhhhhhhhhooomhmhhh.hhhhhhhhhhoohmhhhm.hhhhhhhhhmoohmhhhhhhhhmhhhmhohhhh.hhhhmmhhhhmhhf..hhhhmmhhhhmhhhhhhhhmhhhhhmhhhhhmhhhhhhhmhhhhhhhhmhhhh"
+    ],
+    "Seattle": [
+      47.6062,
+      -122.3321,
+      "lush",
+      "mmmhhhfffhhfhmhmhhhfffhhhfhmmmmmhhfhhhhffhmmmmmmhhfhhhfhhhmmmmmmmhhffffhhmhmmmmmmmhhffffhfhhhmmmhmmmmfffffhffhhhommmmmmmfhfhhffffhhmoohmmmmmhhfffhfffhhhhoo.hhmmmhhhffhhfhhhmmhooo.hhhfhhhfhfhhhhhmhmhooooohhhhhffhhhhfhmmmmmmhfoooffhhff..hhfh.mmmmmmmffoofhhfhfhfhhfhhmmmmmmhffo.hffhhfhhhmhhhmmmmmmhhhhhfhfhhfhhhmmhmmmhmfh..hhhhhhhhhmmmhmmhm..hhhhfhhhmhmmmmhhhhhhmhhmhhhmmmmmmmhmmmmmhmmmmmmmmmmmmmhmmhmmmmmhmmmmmmmhmmhmmmmmmmmmmmmmhmmmmmmmmmhmmmmmmmmmmmhhmmmmmmmmmmmmmmmmmm"
+    ],
+    "Seoul": [
+      37.5665,
+      126.978,
+      "lush",
+      "ooooooooooff..oooooooooff......ooh.ooffh.h......o..o.ff.hh......oo.oo.ffhhh.......o.f.o..h..h........fof......hhhhh..hhf....f...h.hhh.h..fhh.........h.hhhhhh...f.....fh....hhhhhhhh.....h.fh.....hhh..hhfhh......hhhhhh.hhh.hhhh.hhhfffhhhhhhhhhhh.hhhhhh.hhhfhhhhhhhhhfhhhhhh.hhhh.fhhhhfhhhhhh.hhhhhhh.hffhhhhhhhhh.fhhhhhhhhhffhhhhhhhh.fhhhhhhhhhhhhhhhhhhhhhhhhhhhfhhhmhhhhhhhhhhhhhhfhhmmhhhhhhhhhhh.hhhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    ],
+    "Seville": [
+      37.3891,
+      -5.9845,
+      "dry",
+      "...oooooooooo...foooooooooo..fff.ooooooooo.h.....ooooooooo.h....f...oo.....hhhh..h...........hh.hhh.............hhhhhhhh.f......h...hhhhhhhh...........hhhhhhhhhhh.......h.hhhmhhhhhhhhh.h.....hhhhhmhh.hhhhhhhh.h....h.hhhhhhhhhhhhhhhhh........hhhhhhhhhhhhhhhh.......hhhmhmhhhhhhhhh.hf.....hhhhhmm..hhhhhhhhfh...hhhhhhh.hhhhhhhh..h..fhhhhhm..hhhhhhhhhh..fhhhhh..hhhhhhh......hhhh..hhfhhhf..h..hhhh.hhhhhhhf..h.hhhh.hhhhhhhfhh.hhh...hhhhfff...hhf.hhhhhhfffhhhhhhhhhhhhhhhhh"
+    ],
+    "Shanghai": [
+      31.2304,
+      121.4737,
+      "temperate",
+      ".hh..ff.........h...........ff..............f..........o...............oo................oo................oooo................ooooo...............oooooo................oooooo................ooooooo.................oooooo...................oooooo.......f...........oooooo..................oo.oo.................ooooo.................oooo................oooo...............ooo...............oooo.............oooo..o.....o.ooooooo.ooooo.oooooooooooooooooooooooooooooooooo"
+    ],
+    "Shenzhen": [
+      22.5431,
+      114.0579,
+      "lush",
+      "f.fhhf..hoooohh..hfh.hoooooff.ff.h.f.ooooof.....h..h.ooooo.....hhhhh.o.oooo......hhh...hooooo.......h.h.oo.ooooo......f..f.ooooooooo...........ohooooooooh..f..f.....hhoo.ooooohhf...h.....hh.oohooooofhhh..fh.hf.fhhho.oooooohffhf..hf.fhhhhhhoooooooohhhff...hh.hhhhfoooooooohhhf...fh..hhhhoooooooohfhh...hhh.ho.oooooooohhhmfffhhf.hfhooooooohhhfhf.hh.hhhhoooooohhhhfffhhfhh.oooooohhhmffhhhh.ooooooohhmm.fffhfhhooooohfhh.hffhhhhoooohfhfhffhhhhoooofhhhhhfmhhhooofhhhhhhmhfooo"
+    ],
+    "Singapore": [
+      1.3521,
+      103.8198,
+      "lush",
+      "oo.ffffffffffooo.fffff.ffffoooooo....o..ffooooooo.o.fffo.fooooooooooffff...fooooooohffff.oooofffooooooh..foooooofffff...ooooo.ffooooffffffffffooo.ffoooooffffffffff.oo..hfooooofffffffhfff..offffo.oooffffffffh.f..o.ff.ooofoohfffffffff..f.offfffff.o.fffhhffff....o..ffffffo.ffhhhfffffff.of.f....ooffhhhhhfffff.oo.f...oohfhfhfhfffff.ooffff..ffffhfffffff.offffffffffffffffffooffffffffffffffooooofff.o.ooooooooooooooohooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Sofia": [
+      42.6977,
+      23.3219,
+      "lush",
+      "hhhhmhmmhmhmhhhhmhhhhmmhhmhmmhmhhhhmmmhhhhhhmmhhhhhmhhhhhmhmmhhhmhhmmhhmmmmhhmmmmhhhhhhhmhhhmmmhhhhhhhhhhhhhmhmmmmhmhmhhhhhhhhmmmmmmhhhmmhhhhhhhhhmmmmmhmhhhhhhhhhh.hhhmmmmmhmmmmmhmhhhhhhhmhhhmhmmhhhmmmmmhhhhhhhmmhhhmmmhhhhhhmmmmhhhhh..hhhhhmmhhhhhhhhhhmmhmhh..hhhhhmmmhmhhhhhhhmhmhhh.hhhhhhmhhm..hhhhmhhhhhhhhhhhhmmmh.hhhhmmmmmhhhhhhh.hm..hhhmmhhhmmhhhhhh.h...hhhhhhhmmmmmhhh.....hhhhhhhmhhmhh..h..hhhhhhhmhhmh.h...hhhhhhhmmhmh.h..hhhhhhhmhmh...hhhhhhmhmmh..hh..hhhhhmm"
+    ],
+    "StLouis": [
+      38.627,
+      -90.1994,
+      "lush",
+      "ffffffffffffffffffffffffffhfffffffffffffffffhf.fffffhffffh.ffh.ffffffffffff...fff.ffffffff.f..f.fffffhffffffffhhf.fffffffffhfffhhfff.fff..ffhfffhfffffhffff.ff.f.fffffhhh.hhf..f...hfff.ffff..f.....f.....hhh....f........ff.f..fffhfff.ff.f.......ff.f.ff..f..fff.ff........ff...f...ff..ff.........f.......ff.ff.....f..f........f..........f.f.f...f.f.............f...f.f...............f....................f.......f......fff.....f.f.....f...f...ff.........f"
+    ],
+    "StPetersburg": [
+      59.9311,
+      30.3609,
+      "lush",
+      "oofffffffffff.offffff.fffffooooffhffffffffooooofhfffffffffooooofhfffffffffffooooffhff.ffffff.ffffofffhffffffffffffffho.fff.fffffffffffffffoofff.ffffffffffffffffo.ffh.fffffffffffffffffo...f.ffffffffffffffffffff...fffffffffffffffffffff.....fffffffffffffhfffffff.fffffffffffffffffhffffffffffffffffffffhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.fff.....fffffff...........fffffff..........fffffff.........fffffff.........ffffff........f.ffff..........fff"
+    ],
+    "Stockholm": [
+      59.3293,
+      18.0686,
+      "lush",
+      "ffffffffffff.fffffffffffooo.ffffffffff.oooffffffffffffoooof.f.ffffffff.ooooff.f.ffffffff.oooofffffffffffff.ooooofff.fffffffff..ooooofff..fffffff.ffoooooofff..f.ffffffffooooooofffff.ffffffffffoooooooffffff.ffffffffffooooooofffffffffffffffffooooooooffff..ffffffffffoooooooofff.ffffffffffo.oooooooffffffffffffff.ooooooofffffffffffff.ooooooofffffffffffffoooooooffffffffffo.ooooooofffffffffoooooooooffffffffoooooooooffffff..oooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Surabaya": [
+      -7.2575,
+      112.7521,
+      "dry",
+      ".fhh..hh.hhfh.fhhh....hhhfhh.hfhh...hhmhhhhf..fhh...hmmhhhfh....f...hmmmhhf.hh.......hmmmmhff..hh..hff..mmmhhhhho..f...f...hhmmhhhhhooo.f.......hmmhhmmmmoooo.f.......hhhhmmmmmooooof.........f.mmhmhhoooooo.f.......f.fmmmmhhooooooo.........o.fhmmh..oooooo...fff...oo..hhhhfoooooooo..h...oooo..hmhooooooooffff.oooooo.hhooooooooffh..ooooo..mooooooo.hfh..ooooo.mooooooo.hff.oooooohooooooo.hfffooooooooooooofhfh..ooooooooooo.hfh..ooooooooooohhh.ooooooooooohhh.oooooooooohhh.o"
+    ],
+    "Suva": [
+      -18.1248,
+      178.4501,
+      "lush",
+      "foooooooooooohhoooomooooooohhhooooooooooohhhhhhoooooooooohhhhhhhooooooooohohhhhhhhfoooooooohhhhhhmhhhfooooooo.h.hhhhhhhhhfhoooooohhofhhhhmhhhhoooooo...oohhhhhmmhhhfooooo.o.ooo.hhmhhmhhhhooooooooooooo.hhhhhhhhhhoooooooooooooo.hhmhhhhhhhoooooooooooooohmhhhhhhfhfoooooooooooo.hhhhhhhffffooooooooooo.hhhhhhffffoooooooooooooo.hhf...oooooooooooo.oooo.o.ooooooooooo.oooohhooooooooooooooooohoooooooooooooooooooooooooooo.ooooo.ooo.h.oooooo.oo.ooohhooooooooooo.oooooooooooooh.ooo"
+    ],
+    "Sydney": [
+      -33.8688,
+      151.2093,
+      "lush",
+      "fhmmhmhf..hhhhhhmhhhhhh.hhhhhmmhmhhhhhhhm.hmhhhhhhhhhhhhhohhhhhhhhhhhhhhfoohhhmmhhhhhhfh.oooohhhhhhhh..hhh.ooooohhhhhhh...hhhooooooohhhhhhh...hfhoooooooohhhhhhff...hhhoooooooohhhhhh.f....hfooooooooohhhhhhfffhh..foooooooooohhfhffhhhhff..ooooooooooohhhhhhhhhhhh.ooooooooooofhhhhhhhhfhoooooooooooohffhhhhhhooooooooooooohhhhhhhfooooooooooooohhhhhhh.oooooooooooohhhhffooooooooooooofhhffooooooooooooohhffooooooooooooohffoooooooooooooffooooooooooooo.oooooooooooooooooooooooooo"
+    ],
+    "Taipei": [
+      25.033,
+      121.5654,
+      "lush",
+      "oooooohhhhmmmoooooo.hhhmmmmooooooofhmmmmmmooooooofhmmmmmmmooooooofhmmmmmmmmooooooo.hhmmmmmmmmooooooo.hhhmmmmmmmmooooooo.hhhmmmmmmmmhoooooooo..hmmmmmmmmoooooooooo.hhmmmmmmmmmooooooooooohhhmmmhmmmooooooooooooooh.hhmmhmmooooooooooooooohhhhhm.hmooooooooooooooohmmhhm..oooooooooooooooohhhhhmooooooooooooooooooohhhooooooooooooooooooohhoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Tallinn": [
+      59.437,
+      24.7536,
+      "lush",
+      "ooooo.fo...ffooooooffff.fffooooooof.ff.ff.ooooooofffff.ff.oooooooffffffff..foooooo.ffffffff..ffoooooofffffffffffff.ooooo.ffffffffffffffooooooffffffffff..ffffoooooofffff.ffffffffff.ooooof.ffffffffffffffffooooooffffffffffffffffff.oooo.o..ffffff.f.fffffffoooooof.fffffffffffffffffooooof..ffff..ff.fffffoooooofffffffffffffffoooooooffffff..fffff.oooooofffff.ffffff.fooooooffffffffffffooooooffff.f.f.fffooooooofff..fffffoooooooff..fffffooooooo.fffffffoooooooofffff.oooooooof"
+    ],
+    "Tashkent": [
+      41.2995,
+      69.2401,
+      "dry",
+      "...................................................................................................................................h..................hhm.................hmmhh.................hhmhhh.................hhmmmhh.....h............hhmhmmh.......h.h....hhhhhmhmmh....hhhhh....hhhhhhmmhm...hhhhh..h.hhmhhhhmmm..hhhhhhhhhhhmmmmhmmm..hhh.hmmhhmmmmmhmmm..hhhhhmmhhmmmmmmmm.hhhhhmmhhmmmmmhmm.hmhhhmmmmmmmmmmm.hmhmmmmmmmmmmmhhhhmmmmmmmmmmmmhhmmmmmmmmmmhmhhmmmmmmmmmmh"
+    ],
+    "Tbilisi": [
+      41.7151,
+      44.8271,
+      "dry",
+      "mmhmmhhhmhhmhmmhmhhmhmhmmhmmmhmmhmhmmmmmmmmmhhmmhmmmhhmmmmhhmhhhhhhhhhhhmmmhhmhmmhhhmhmhmmmmmhhhmmmhhmmhhhmmmhmmhhhhmmmhhhhhhhmmhhmmmhhhhhhmhmhhhmhmmhhmmmmhhhhhmmhhhhhhhmhhmmmmmmmhmhhhmhhhh.hhhhmmhhmmmmmhhhhhhmmhh.hhhhhmmmmmmmmmhhhhhhhhhh.hhhhhhmhmmmmmmhhhhhmhhh..h..hhhhmmmmmmmhhhhhhhhhhhhhhhhmmmmmmmhhhmhhhhhhhhhhhmmmmmmmhmhmmhhhhhhhhhmmmmmmhmmmhmh.hhhhhhmmmmmmhhhhmhhhhhhhhmmmmmmmm.hhmhhhhhhmmmmmmmmhhhhmhhhhmmmmmmmmmh.hhhhhmmmmmmmmmmh.f.hmmmmmmmmmmh..fmmmmmmmhmmmhf"
+    ],
+    "Tegucigalpa": [
+      14.0723,
+      -87.1921,
+      "dry",
+      "mhhhmhhhhhmoommhhhhhhhff.homhmmhhhhhfffhoohhhhmhhhfhhfh...mmhhhhhhhhh..ff.fmmhmhmmmhmhhh.f..fmhhhmmhhmmmhmhh....hmmmmhhmmhhhmhhhh.hhmhhmmmhmhhhmhhhmhhhmhmhhmhhfmmmhmmmmhmhmhhhmmmmhmmmhhhhhhhhhhhmmhhhhhhhmmmhhhhhhmhmmmmhmhhhhmhmhmhhmhmhmmhmmhmhhmhhhmhhhhhmmhhmhmhhmhmhhhmhmhmhhhhhhhmmmmhmmhmhhmmhhmhhhh.hhmmhmmhhhhhhhmhhhhhhhhhmhhhhhhhhhhhhhhhhhhhmmhhhhhhhhhmmmhhhhhhmhhhhhhmmhmmmhhmfhhhhhhmhmmhmhhhhmhhhmmhhhhhhmmmmhhhhhhhhhhhhhmmmhhhhhhmhhmmhhhhmhhhhhhhmmhhhhmhhhhhhmm"
+    ],
+    "Tehran": [
+      35.6892,
+      51.389,
+      "dry",
+      "hhhhhhhhh.....hhhh..hhhhh....hhhh..hhhhh.....mhhhh.hhh.hh....hmhhhh.hmh..h......hhhhhhhhh....hh...hh..h.hhh.....hmmhh.h..hh..hh.....mmmmhh...f....hh.....mmmhmhhhh....h........mmmmmmmhmmh..hh....h...mmmmmmmmmmmh........hhh.mmmmmmmmmmmhhh.......hhhhmmmmmmmmmmmhhmh..hh..hh.mmmmmmmmmmmhhmhh..h....mmmmmmmmmmmhhhmhh.h...mmmmmmmmmmmhhhmhhhh..mmmmmmmmmmmhhmmhhhh.hmmmmmmmmmmmhhmmmhhhmmmmmmmmmmmmhhmhhmmmmmmmmmmmmmhhmhommmmmmmmmmmmmmmohmmmmmmmmhmmhmohhmmmmmmmmhmmofhmmmmmmmmhh"
+    ],
+    "TelAviv": [
+      32.0853,
+      34.7818,
+      "dry",
+      "ooooooooooo..ooooooooooo...oooooooooooo...oooooooooooo....oooooooooooo.....oooooooooooo......ooooooooooooo.....hooooooooooooo....h..ooooooooooooo...hhh..ooooooooooooo..hhhhhhhoooooooooooo...hhhhhhhhoooooooooooo...hhhhhhhhhoooooooooooo....hhhhhhhmhoooooooooo...hhhhhhhhmh.ooooooooo...hhhhhhhmm.hoooooooo..hhhhhhhhmoomooooooh..hhhhhhhmhommooooohhhhhhhhmmhhmmhooohhhhhhhmmmhhhmmhooohhhhhhhhhhhhhmho..hh..hhhhhmmmmhhhhhhhhhhhmmhhhhhhhhhhhhmmmhhhhhmhhhhmmhhmhhhhmhhhhhhhhhhh"
+    ],
+    "Tijuana": [
+      32.5149,
+      -117.0382,
+      "dry",
+      "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo.oooooooooooooooooooo.hmooooooooo.ohhhhhhhhho.mmhooooooohh..hhhhhhhhhmhhmhhh...f..hhhhhhhhhhhhmmhmhhhhhhhhhhmhhmhhhhhhmhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmmhmhmmhhhh.hhhhhhhmmhhhmhhhhhhhhhhhmmhhmmmmhhhhhh.hhhhmhhhhhmmhhhhhmhmmmmmmhhhmmmmmmmmhhhhhhhhhmhhhhhhmhhh.hh"
+    ],
+    "Tokyo": [
+      35.6762,
+      139.6503,
+      "temperate",
+      "mmmmmhh.omhmhmm.mhmmmhhhmmohmhhhmmmmhmhmoohmmhmmhmhmhhooohhmmmmmmhhmmooooohhhmmmmhmmhhooooooomhmmmhhhmmhhooooooommmhmmmhhmmh.ooooooomhmhhmmmhhh...ooooooohfhmhhmhhh....h.oohfoomhhhhhhhh.......ohhhooohm...hhh.......ofhhhoooohhh....f.......o.hhhfoooommmh..........o.fhhhoooommhh.........oofhhhhooomhhh...........hfhfooohmhh..........fhfffoomhhh......fffff..ooohh..........ff.ooooh....h..f.fff.ooooh...hhfff.ff.oooo..hhhff...ff.oooffhffffff...foohhhff.ff....oohhf...ooooooo"
+    ],
+    "Toronto": [
+      43.6532,
+      -79.3832,
+      "temperate",
+      ".................................f...f..........................fff........f...f.fff.h............fffffhh....f........fhhh...h..f...f....fhh......h...f..ffhfhhh.........hf...fhhhhhhff.....oo...f.f.ff.hff........ooo...f..fh.f.ff...f.....oo..h.f.ffhf..hh..hfh..fooo.fh.fffh.fhh..f....f.ooo..ffffffhf...ff..f.oooo.fffffhff.ffffhh..ooooff.f.ff.ff.ffh...ooo.f.fff..ff.f....oooo.f..f...f......oooo.ffff...f.hh..oooo..f....ffhf..oooo.ff..fhff...ooooff.fff.h...oooff..ffhh...oo"
+    ],
+    "Tripoli": [
+      32.8872,
+      13.1913,
+      "dry",
+      "..........hh...........hhh.o.........hhhhhooo.........hhhhooooo........hh..oooooo........hhh.ooooooo.......hhhh.oooooooo......hhhhhhooooooooo........hhhhoooooooooo......hhhhhhooooooooooo.....hh.hhhhooooooooooo......h..hh..oooooooooooo.....hh......oooooooooooo....hh......oooooooooooo....h....h.ooooooooooooo...hh....ooooooooooooo..hhh...ooooooooooooo..hhhh.ooooooooooooo..h...oooooooooooooo.hh.oooooooooooooo.h.ooooooooooooooo.oooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Tromso": [
+      69.6492,
+      18.9553,
+      "temperate",
+      "ooooooohoohmmoooooooohhmmmmoooooohhmhhmmmmoooooohhhhhmmhmmooooooohmhhmmmhmmooooooohhhhhmmhmmmooooooohhhhmhhhmmhhoooooooohhhhmhhhmmmhooooooooohhhmhmhmmmhmooooooooohhmhhmmhmmmmmooooooooommmmmmhhmmmhhhooooooooohmmhmmmhmmmmhhhoooooooooohmmmmmmmmmhmhhhooooooohhhhhhmmmmmmmhhhhoooooohhhhmhmmmmmmhhhhhooooohhhhhhmhmmmmmmhhhooooohhhhhmhmmmmmmhhhooooh.hhmommmmmmhhhhooooohhhommmmmmmhhhoooomhmohmmmmhmhhhooooooooohhmmmmhhoooohhmhmhhmmmmhooooomhhhmmmhhhoooooooommmmhhooooohoomhhmh"
+    ],
+    "Tucson": [
+      32.2226,
+      -110.9747,
+      "arid",
+      "hhhh....h.....hh.h.h.hhhh.hh..hhh.hhmhh.hhh..hhhhhhmh.hhhh..h.hhhmhmh.hhhhh.hhh.hhhmhh.h.hhhhh.h....hhhhhhhhhhhh..h.hh..hhhhhhhhhh.h.....hhhhhhhhhhhhhhhh......hh...hhhhhmhhhhhh........hh.hhhhmmhhhhh.....h....hh...hmhhhhhhhh...h..hhhh....hhhhhhhhhh.....hhhhhhh...hhhhhhmmm..hhhhhhhhmhhhhhhhhhhhhhhhhhhh.hmmmmmmhhmh.hhhhhhhhhhhmmhmmhhhhhh.hhhhhhhhhhhhhh.hhhhhmhhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhhhmhmmmmhhhhhhhmhhhhhhmhhmhhh..hhhhhhhhhhmh...hhhhmhhh......hmmmhmmhhhhhh"
+    ],
+    "Tunis": [
+      36.8065,
+      10.1815,
+      "dry",
+      "hmh.hhhhhhhhhhhmhhhhhhhhhm.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhh..hhhhhhhhhhhhhhh..oh.hhhhh.hh..hhh...oohhhhhhh.h.hhhh....oohhhhhhh.hh..hhhh..hooohhh.hh..hhhhhhh...hoooohhhhh.hh.hh..hh....oooohh.hh.hhh.hhhh..ooooooooohh.h..h..hhhh.oooooooooooofhh....hhhhhoooooooooooohh.o..o...hhoooooooooooohoooo.fhhhooooooooooooooooo.hhh.ooooooooooooooohhh..ooooooooooooooohh..oooooooooooooo.h.oooooooooooooo....oooooooooooooh.hoooooooooooooooooooooooooooooooooooooooooooooo"
+    ],
+    "Ulaanbaatar": [
+      47.8864,
+      106.9057,
+      "temperate",
+      "hhhhhhhhhh.hhh.hhhhhhhhhh.hhhhhhhhhhhhhhhhhhhhhhh.hhhhhhhhhhhh.hhhhhhhhhhh.hhhhhhhhhhhhh.hh.hhhhhhhhh.hhhhhhhhh.hhhhhhhhh.hhhhhh.h.hhhhhhhhhhhhhhhhhhh.h.hhhhhhhhhhhhhhhhh.h.h.hhhhhhhhhhhhhhhh.hhh..hhhhhhhhhhhh.mhhhh.hh.hhhhhhhhhhhhhhhhhhhhh....hhhhhhhhhhhhhhhhhhhhh..hh.hhhhhhhhhhhhhhhhhh.hhhh..hhhhhhhhhhhmh.hhhhhh.hhhhhhhhhhhhhhhhhhh..hhhhhmhhhhhhhhhhhh..hhhhmmhhhhhhhhhhh.hmhhhmhhhhhhhhhhh.hhhhhhhhmhhhhhhh.hhmmhmmhmmhhhhhh.hhhhhhhhhhhhhh.hhhhmhhhhhhhh.hhhmhhhhhhhhh"
+    ],
+    "Urumqi": [
+      43.8256,
+      87.6168,
+      "dry",
+      "mmmmmmmmmhmmhhmmmmmmmmmhhhmhhmmmmmmmmmmmhhhhhhmmmhhmmmmhmhhhhhhmmmmmmmmmmmm.hhhhhhhhmmmhmmmmm..hhhhhhhhhmmhmmmmm...hhhmhhhhhmhhhmmhm....hhhhhhhhhmmhhmhhh.......hhhhhhhmhhhhmhh.........hhhhhhmhhmmmhh.........hhhhh.hmmhmmhhh...........hhhhh.hmhhhhhh...........hhmmhhhmhmmhh.........hhhmmmhhhmmmmh.........hhmmmmhhhhmhh........hhhmmmmhhhmmh........hhmmmmmmhhmm........hmmmmmmmhhh........hmmmmmmmmh........hmmmmmmmm........hhhmmmmm........hhhmmmm........hhhhmm.........hhhh"
+    ],
+    "Ushuaia": [
+      -54.8019,
+      -68.303,
+      "lush",
+      "mmhhmmhmhh.oommmhmmmhmhh..ommmhmmmhhhhhhhommmmhmmhhhhh...ommmmmmmmhmmhhh.oommmmmmmmhhhhhhhhoohmmmmmmmmmmmhmhh.ooohmmmmmmmmhmmmhmhh.ohmommmmmmmmhmmmhhhhhohhhmmmmmmmmmmmhh.hhhoohhhhmmmmmmmhmmoh.o.oo..hhhhhhmmmhmm.hhhhooo..hh..hhhhhhmhmmmohhhh.oo..hh..fhhhhmmhmmmhhhmh.oooh....hhhhhhmmhmhmhhh.oooo...h.hhhhhmmhmmmhhh.oo..h.hhhhhhmmmmmhhhhoo...h..hhhfhmmhhhhhhh.....hhhhhhhhhhhhoh...fh.hhhhhhhm.h.oh.hhhhhhhhhhhhhho...hhh.hhhhhhhhh.hhhhhhhhhhhhhh.....hhhhhhhhhooo..hhhhfhhh"
+    ],
+    "Vancouver": [
+      49.2827,
+      -123.1207,
+      "lush",
+      "hmmmmhhhhmhmommmhmmmmhhmhhhfhmmmmmmhhhhhhhooffhmhhhhmhmhhhooo.hhmmmmhhhhhhohmhfohhhhmmhhhhhfohhhmooofhffhhhh.ooomhhohooooffffhf.hhoommhhmhhoooooohfhohffohmhmmmmhooooooohohhfo.mmmmmmmhmhoo...oofhhhhhmmmmmmmmmhhhh...ooohhh..mmmmmmmmmhmm.h.hff.fo...hmmmmmmmmmmmmhhhhhf.hhhhhmmmmmmmmmmmmhhff..fhmmhmmmmmmmmmmmmh.hf..hmmmmmmmmmmmmmmmhhh..mmmmmmmmmmmmmmmmmhhhmmmmmmmmmmmmmmmmhmhmmmmmmmmmmmmmmmmmmhmmmmmmmmmmmmmmmmhhmmmmmmmmmmmmmmm.mmmmmmmmmmmmmhmmmmmmmmmmmmmmmmmhmmmmmmmmmmmm"
+    ],
+    "Vienna": [
+      48.2082,
+      16.3738,
+      "temperate",
+      "hhhhhmhmmmmhhhhhhhhmhhhmhmmhhh.hhhhhhmmhhhhhhh.hhmmhmmhhhhhhhhh.hhhmmmhmhhfhhhhhhhhmhhmmmmhhffhhhhh.hhhhhhhhhhhh..hhhhh.hhhhhhhhhhh.h.hhhhh.hhhhhhhhhhhh.hh.hhhhf.hhhhh.hhh.h......hhhh.hhhh..hhhh.........h.hhfhhh..h.h..ff.fh..ffh.hh.hh...hh........h..hh.h.hhh....h........h.f....fhh...f...........hh..hh..............f.h...h......h....f..hhh..hh...f.h.......hh..h.....fhh...ff.f..h.f.fffhh........hh..fffhh.......h.....fhh......hhhfhh.hh......hh.fhhhhh.....hhhhhhhh.h"
+    ],
+    "Vientiane": [
+      17.9757,
+      102.6331,
+      "dry",
+      "hhhfhfhh.hhh.hhffhhhhhf.h..hhfhhhhhfh.....hhhhhhhfffh.....hhhhhhhhhhhh....hhhhhhhhhhf.....hhhhhhfhhhhhf..hfhhh.hmhfhhhhhfhff....fhhhhhfhhhhhhhh......hhh.mhhhhhhhhhf...........hhhhhhhhhhff......f....mhhhhhfhhhhf....f.f.....hhhhhhhffff..............hhhhhhf...f.....f.......hhfhffff...............hfhmhfhhhff...........hhhhfmmhmh.f.........mmhmmmmhhhff...f....mhmmhhhhhhff.......hhmmhhhhhfffff..f.mmhmhmhfffffff...mmhmmmmffffff.f.mhhhhmhfffffff.hhmmhmhffffff.mmmmmmfffffff"
+    ],
+    "Vilnius": [
+      54.6872,
+      25.2797,
+      "lush",
+      "......fffffffff....ffffffffff..f.fffffff..f...ffhffffff.f.f....f.f..ffff....fff....ffff.f..f....fff.f.ffff....ff...ff..ffffff...f..f....f...ffffff..f..fff...ff...ffffff..f..ff....fffffff.ffff.f..fff.....f..ffhffff.ff..f.f...ff...f...ff.f.fffff.fff..f...fff.fffff.ff.fffff....f..f.ffffhffffffffffff...fff.ffhff.h...ff.ffff..ffffhff..fh.h.f....ffffff...f.hf.hf..ffffffff.fff....f..ffffffffffffffh..ffff.ffff.f..ffffffffffffff.fff.fffhff.ffffff.fff.....fffffffff.ff.ffffff"
+    ],
+    "Vladivostok": [
+      43.1332,
+      131.9113,
+      "lush",
+      "hhhhhh..ooooohhhhhhh.oooooohhhhhhhhh.ooooohhhhhhhhhhhooooohhhhhhhhhhooooooohhhhhhhhh.o.oooooohhhhhhhhhf.oooooooohhfhhhhhhhoooooooooohhhhhhhhhh.oooooooooohhhhhhhhhhho.ooooooooohhhhhhhhhh.ohoooooooooohhhhhhhhhhhohhoooooooooohhhhhhhhhhhoh.ooooooooooohhhhhhhh.f.hhoooohoooooohhh.hfhhhffhoofffoooooo.h..hh.hhfhh.hhh.ooooo.....hhhfhhfhhhh.oooo...hhhhhhhhhhmhhhfoo...fhhhhhhhhhmhhhoo..hfhhhhhhhmmmhhhh...hhhhhhhmhhmhhm.hhhhhhhhhhhmhhhh.hhhhhhhhhhhhhh.hhhhhhmhhhmmhhhhhhhhhhhhm"
+    ],
+    "Warsaw": [
+      52.2297,
+      21.0122,
+      "lush",
+      ".......f..f..........ffff.f..........ff..fff..........ffhfff.....f.....ff.h..f....ff.f..ff......ff...fff..ff.............fff.fff..........ff..ff.f..f...........ff..fff...fff..........ff.fff..ffffff.....f.....f..fff.fffff......ffff.fff.ff..ff..f..ff........fffffffffff...f.........ffffff..f..ff........ff..f.ff.f....f......f...ff.f....ff....ff...f.f.ffff....f.....fff...f..f...ff..fff.f....f.f...ff..ffff........f.f..f.ff.......f.....ff.f.....f......f........ff...f"
+    ],
+    "Wellington": [
+      -41.2865,
+      174.7762,
+      "lush",
+      "hmmmhhmhmmhoohmhmhhhmmhhooohmhmmhhhhhmooooohhmmh.hhhhoooooohhhhmhhh.h.ooooooohhhhm..ho.ooooooohhhhhhhoooooooooooohhhhhhhooooooooooooohhhhmhh.oooooooooooooohoohhhhooooooooooooooooooooo.ooooooooooooooooooooooooohhoooooooooooooooooooooohhhhoooooooooooooooooooohhhhooooooooooooooooooohhhhhohhooooooooooooooohhhmhhhmoooooooooooohhhmm.mhhooooooooooo.hhhh.hhhhooooooooo.hhmh..hhhoooooooo.hmmmhhhhhooooooo.hmmmh.hhhhoooo...mmmh.hhhhooo...hhhh..hhhooo..hhhhhhhhh.oo.hhhhhhhhh.oo"
+    ],
+    "WhiteRiverJunctionVT": [
+      43.6489,
+      -72.3193,
+      "lush",
+      "hhhhfhfhhhhhhhhhhfhhhhhmhhhhhhmhhhhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhmhhhhhhhhh.hhhhhhhhhhhhhhhh..fhhhhhhhhhhhhhhhh.ffhhhhmhhhhhhhhhhfhf.hhhhhhhhhhhhhhhhfffhhmhhhhhhhhhhhhhhhhfffhhhmhhhhhhhhhhhhhhhhhhhhhmmhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhhhhhhhhhhhffmhhhhhhhhhhhhhhhhhfhhffmhhhhhhhhhhhhhhhhfhhffhhhhhhhhhhhhhhhhhfhffhhhhhhhhhmhhhhhhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhhmhhhhfhhfhhhhhhhhmmhmhhffhhhhhhhhmmhmhhhhhhhhhhhhhhhhhhhhhhhhhhhhmmhhhhhfhhmhmmhhhhhhf"
+    ],
+    "Windhoek": [
+      -22.5597,
+      17.0832,
+      "dry",
+      "hhhhhhhhhh.h.hhhhhhhhhh....hhhhhhhhhhh.h..hhhhhhhhhhh.hh..hhhhhhhhhhhh.hh..hhhhhhhhhhhh.hh...hhhhhhhhhhh.h..h...h.hhhhhh..h..h.hhh...h.hhhhhhhh...h.........h.hhhhhhhhh.hh...........hhhhhhhhhh.h.........hhhhhhhhhhhh.h.........h.h..hhhhhhhhhhh..hh.........h.hhhhh..hhh..hh......hhhhhhhhh.hhhh..h.hh...hhhhhhhhhhhhh...h.....hhhhhh.hhh.h...h.....hhh.......hh........hhhh......h........hhh.......h.....hh.........h.....h........................hh..............h"
+    ],
+    "Winnipeg": [
+      49.8951,
+      -97.1384,
+      "temperate",
+      "....hhhhhhhhh..................................................f.................................................................................................................................ff............................f...................f.f.ffff................ff..ffff...............ffff.f.............fffffff............fffffffff............f.fffffffff....ff..ffffffff......f...ffffffff....ff..ffffff.ff..ffff.fff..ffff..fffff.fffffff.ffffffffffffffffffffffffff"
+    ],
+    "Wuhan": [
+      30.5928,
+      114.3055,
+      "temperate",
+      "...........ff...........fff...........fffh............ffhh.............fhhh..............fhhh..............fffhh...............f.fhh.........f.....ffffhhh.........f.fffffffhhhf............ffffffhhhhff............ffffffhhhhfff.............fffhhhhhh.f...........ff..fhfhhhh....fhh.......f....hhhf..hhhhf..........h.hhhfhhhhfhf........hh.hhfhhhfff........f.h.fhf...ffff........hfhh..hff...hh..hfhfhh.fff...hh..f.h.hfhhf...hhh..fhhhhhff.hhhhhhfffhhh..hhhhhfhhhhhhhhhmhhhhhh"
+    ],
+    "Xian": [
+      34.3416,
+      108.9398,
+      "dry",
+      "h.hmmmmhhmmmm.h.hmmmmmhmmmmh..hhmmmmmhmmmmhh..h.hmmmmmmmmmhhh.....mmmmmmhmmhhhh.....mmmmmhhmmhhhhh.h...mmmmhhhhhhhhhh..h...mmmmmmmhmhhhhhh..h...hmmmhmmmmhhhhhhh..h...mmmhhmmhhhhhhhhhh......mmmmhhmhhhhhhhhhhhh...hhhmmmhhmmhhhhhhhhhh.hh..hhhmmhmhhhmhhhhhhhh.....hhhhmhhhhhhhhhhhhhh....hhhhhmhhhhhhhhhhhh.....mhhmhhhhhhhhhhhhh....hhhhhhhhhhhhhhhh....hhhhmhhhhhhhhhhh....hhmmmhhhhhhhhh.....hhmmhhfhhhhhh.....hmmmhhhhhhmh.....mmmhhhhhhh......mmhhhhhhh.h....mmhhhhhhhh...hmmh"
+    ],
+    "Yakutsk": [
+      62.0355,
+      129.6755,
+      "lush",
+      "ffffffffff.fhfffffffffffhhhfffffffffhffhhhfffffffffhffhhffffffffffffhffhfhfffffffffffhhfffffffffffffffffhh.ffffhfffffffffffhh.fffffffffffffffffff.fffffhhfffff.ffffffhhffffffhffffff..fffffhffffffffhhffffffffffffh..fffffffhfffffffffffffh.fffffhfffffffffffffffh..fffffffffhhfffffffffh.ffffffffffffffffhhhfh.ffffffffffffffhf...hfffffffffffffh...ffffffffffffffff.fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ],
+    "Yangon": [
+      16.8661,
+      96.1951,
+      "lush",
+      "............f..........................................ooo..........f..o.oo....f.........o.oo...........f.....oo.........ffff....ooo..........fff....oooo..................oooo...................oooo...................ooooo.........fff........ooooo......fff...........oooo..fffhfff........o..ooohffffffff........o..oofhhffffff.......oo..ohfffffff.......oooooffffff........oooo.ffff..........oo.offff........ooooof.........ooooo............ooo......f...........fffff"
+    ],
+    "Yellowknife": [
+      62.454,
+      -114.3718,
+      "lush",
+      "fffffff....f.fff.ffff.......f..ffffffff...ff...fffffff....ff....ff.ffff....f.ffffffffff.ff...ffff..fffffff.f....ffffff.ff.f.fff.....ffffffff.............ffffffffff............ffffffffffff............fffffff.ffff............ffffffffffffff..........fffffffffffffffffff.....ffff.fffffffffffffff...ffffffffffffffffffffffffffffffffffffffff..fffffffffffffffffff.fffffffffffffffffffhfffffffffffffffffffffffffffffffffffffffffffffffffff.ffffffffffffff.ffffhffffffff.ffff..ffffff"
+    ],
+    "Yerevan": [
+      40.1792,
+      44.4991,
+      "dry",
+      "hmmhhhhhhhmhhmhmhmhhhmhhhmh.mmmmmhhmhhmmmhhmmmhmmhmhhhhmmhhhhhmhhmmmmhhhhhhhmhhhhhhhmmm.hmmmhhhhhhhhh.hhmmmhhhhmhhhhhhhh...hmmmhmhhhhh.hhhhhh..hhmmmmhhhhhh.hhhmhhh...hmmhmhmhhhhhhhmmmmh....hhhhmmh.hhhhhhhmhmmhh.h....h.h...hhhhhhhmmmhhhhhhhhhh.hhh.mmmhhhhmhmhhmhhhmmmhhmhhmmmhmhmhmhhhmmmmmhhmmmhhmmmmmhmmhhmmmmmmmmhmh.hmmmmmmhhmhhmhhmmmmhhmhmmmhhhhmmmhhmmmhhmmhmmmhhhhhhhhmmmmhmmmmmmhhhhh.fhmmmmmhhhmmmh....hhhhhmhhmmmmhh...hhhhhhmmmmhhmmh.hhhhhmmhhmmmmmhhmhhmhmhhhmmmhm"
+    ],
+    "Zagreb": [
+      45.815,
+      15.9819,
+      "lush",
+      "hhhmmhhhhhhhhhhhhmhhhhhhhhhhhhhhhhhmhhhmhhhhhhhhhhhhhhhhhhhhhfhmhmhffhhhhhhhhhhhhhhfhfffhfhfhmhhhhhhmhhfffhhhhhhmmmhhhhmmhffhhh.hhhhhhhhhhhfhhhffhhffhhhhmhhhhhhhhhhfffffhhhhhhhmmmhhhhhhhhfffffhhhhhhmhmmhhhhhfhh.ffffhhhhhfhmhhmmfhhfffmh.fffhhhhhhfhfhhmh.hhffhh..ffffffhhhhhhhh.hhhhfhhf..ffffffhhfh.h.fhhhfh.f....fff.hfhfh.hhhhff..fhhffffhf.fffh.hh.ffffhfffhfh..hf..hhf..fff..fhf..ff..hff......fhfhf....hffff...hhffhf....hffffffhffffh.f....hffhffff.ff.ff...ff.hh.ffff"
+    ],
+    "Zurich": [
+      47.3769,
+      8.5417,
+      "lush",
+      "hhhm.hhhmmmmmhhhhhhhhhhmmmmffhhhhhhhhmmmmmhfhhhm.hhhhmmmmm..hhhhhhhhhmmmmmm.hhhhhhfhhhmmmmmmm.ff.hhhhhhhhmmmmmmm.fhhhhhhhhhhmmmmmmmm..hmhhhhhhhhhmmmmmmmm...mhhmhhhhhhmmmmmmmmm.hfmhhhhhhhhhmmmmmmmmmm..fhmhhhhhhhhhhmmmmmmmmm.hhhhhhhhhhhhhhhmmmmmmmmmhhhmhhhhhhhhhhhmmmmmmmmmhhmhhhhhhhhhhhhmmmmmmmmhhhhhhhhhhhhhhmmmmmmmmhhh..hhhhhhhhhmmmmmmmh.fhhhhfhhhhhhmmmmmmhhhhhhhhhhhhhmmmmmmhhhhhhhhfhhhhmmmmmhhhhhfhff..mhmmmmhhhhf.hh.f..mmmmhhhf..hhhhmmmmmfhh..fhhhhhmmmfhh.hfh.hhmmm"
+    ]
+  }
+}

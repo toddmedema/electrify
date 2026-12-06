@@ -1,3 +1,4 @@
+import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { RGB } from "./Types";
 
 export function rgb(hex: string): RGB {
@@ -46,3 +47,29 @@ export const PALETTE = {
   timber: rgb("#796B56"),
   smoke: rgb("#D2DDDA"),
 } as const;
+
+export const GROUND_PALETTES = {
+  arid: {
+    turf: rgb("#D6B78B"),
+    forestFloor: rgb("#BF9F77"),
+    duneGrass: rgb("#D8C395"),
+  },
+  dry: {
+    turf: rgb("#C8C696"),
+    forestFloor: rgb("#A9AE80"),
+    duneGrass: rgb("#CABF8A"),
+  },
+  temperate: {
+    turf: PALETTE.grass,
+    forestFloor: PALETTE.grassShade,
+    duneGrass: PALETTE.duneGrass,
+  },
+  lush: {
+    turf: rgb("#98C38A"),
+    forestFloor: rgb("#7CA77C"),
+    duneGrass: rgb("#A5B97F"),
+  },
+} satisfies Record<
+  RegionalGroundClimate,
+  { turf: RGB; forestFloor: RGB; duneGrass: RGB }
+>;

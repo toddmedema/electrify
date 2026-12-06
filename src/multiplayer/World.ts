@@ -1,3 +1,4 @@
+import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import { upgradeSave } from "../SaveUpgrade";
 import {
   getFacilityTile,
@@ -302,7 +303,9 @@ export function matchScenario(spec: MatchSpec): {
         scenario.mod.parameters.difficulty !== spec.difficulty)) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
-      ((spec.territorialVersion !== 1 && spec.territorialVersion !== 2) ||
+      ((spec.territorialVersion !== 1 &&
+        spec.territorialVersion !== 2 &&
+        spec.territorialVersion !== CURRENT_REGIONAL_MAP_VERSION) ||
         !validCoopCustomScenario(spec.customScenario))) ||
     (spec.scenarioId === CUSTOM_SCENARIO_ID) !== !!spec.customScenario ||
     !DIFFICULTY_IDS.includes(spec.difficulty) ||
