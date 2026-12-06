@@ -159,6 +159,13 @@ function minimumPurchase(
     : monthlyEnergy(minimumMWh);
 }
 
+function minimumPurchaseCaption(version: number): string | undefined {
+  if (version === 2)
+    return "You pay for available power even when you don’t use it.";
+  if (version === 3)
+    return "You pay for unused energy up to the monthly minimum, based on power available.";
+}
+
 function DetailValue({
   value,
   caption,
@@ -766,13 +773,16 @@ export default function PowerAgreements({
                     />
                   ) : (
                     <BuildDetailRow
-                      label="Min payment"
+                      label="Minimum purchase"
                       value={
                         <DetailValue
                           value={minimumPurchase(
                             review.receipt.termsVersion,
                             review.minimumMWhPerMonth,
                             review.deliverableW,
+                          )}
+                          caption={minimumPurchaseCaption(
+                            review.receipt.termsVersion,
                           )}
                         />
                       }

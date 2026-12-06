@@ -37,7 +37,8 @@ for (const theme of ["dark"] as const) {
     await expect(
       page
         .locator(".tileWorkspaceProject")
-        .getByText("Cash purchase", { exact: true }),
+        .getByRole("table", { name: "Cash and loan comparison" })
+        .getByRole("row", { name: /^Due now/ }),
     ).toBeVisible();
     await expect(
       page
@@ -50,6 +51,7 @@ for (const theme of ["dark"] as const) {
         .first()
         .evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
+    await expect(cashButton()).toBeEnabled();
     const cashBounds = (await cashButton().boundingBox())!;
     expect(cashBounds.height).toBeGreaterThanOrEqual(minimumTarget);
     await page.screenshot({

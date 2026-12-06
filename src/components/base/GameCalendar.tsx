@@ -1,9 +1,5 @@
 import type { ClockType, DateType, LocationType } from "../../Types";
-import {
-  formatClockTime,
-  formatHour,
-  getSunriseSunset,
-} from "../../helpers/DateTime";
+import { formatClockTime, getSunriseSunset } from "../../helpers/DateTime";
 import { isDaylightAt } from "./DayNightRibbon";
 import "./GameCalendar.scss";
 
@@ -20,33 +16,23 @@ export function GameDate({
   date,
   location,
   clockType = "analog",
-  showTime,
 }: {
   date: DateType;
   location: LocationType;
   clockType?: ClockType;
-  showTime: boolean;
 }) {
   const calendar = `${date.month} ${date.year}`;
   const clockTime = formatClockTime(date);
   if (clockType === "digital") {
     return (
       <span
-        className="weak gameStatusValue"
+        className="gameDigitalClock gameStatusValue weak"
         role="group"
         aria-label="Game clock"
         data-game-minute={date.minute}
         title={`${calendar}, ${clockTime}`}
       >
-        <span>
-          {calendar}
-          {showTime && (
-            <span className="gameStatusHour" aria-hidden="true">
-              , {formatHour(date)}
-            </span>
-          )}
-        </span>
-        <span className="srOnly">{clockTime}</span>
+        {calendar}, <span className="gameDigitalTime">{clockTime}</span>
       </span>
     );
   }

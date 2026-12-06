@@ -1,8 +1,11 @@
 import {
   captureCrossplayInvite,
   clearCrossplayInvite,
+  clearDesktopUpdateInvite,
   crossplayInviteLink,
   parseCrossplayInvite,
+  rememberDesktopUpdateInvite,
+  restoreDesktopUpdateInvite,
   steamInviteLink,
 } from "./CrossplayInvite";
 
@@ -11,6 +14,7 @@ const key = "electrify-crossplay-invite";
 
 afterEach(() => {
   clearCrossplayInvite();
+  clearDesktopUpdateInvite();
   sessionStorage.clear();
 });
 
@@ -61,6 +65,25 @@ test("keeps an invite through sign-in and expires or clears the handoff", () => 
   );
   expect(captureCrossplayInvite()).toBeUndefined();
   expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+test("a Steam update handoff survives renderer storage reset but expires", () => {
+  const now = Date.now();
+  const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    rememberDesktopUpdateInvite(token);
+    sessionStorage.clear();
+    expect(captureCrossplayInvite()).toBeUndefined();
+    expect(restoreDesktopUpdateInvite()).toBe(token);
+    clock.mockReturnValue(now + 10 * 60_000);
+    expect(restoreDesktopUpdateInvite()).toBeUndefined();
+    clock.mockReturnValue(now);
+    expect(restoreDesktopUpdateInvite()).toBeUndefined();
+    rememberDesktopUpdateInvite("invalid");
+    expect(restoreDesktopUpdateInvite()).toBeUndefined();
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test("an optional Steam destination opens the same invite in the native join prompt", () => {
