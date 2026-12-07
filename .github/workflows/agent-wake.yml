@@ -1,9 +1,9 @@
 # Wakes the Electrify repair agent when a PR needs work.
 #
 # Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
-# repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions).
+# pr-repair-delivery environment secret OPENAI_API_KEY.
 # Each eligible PR gets a fresh credential-free sandbox. The default-branch workflow
-# delivers verified Git bundles using its short-lived GitHub token.
+# delivers verified Git bundles using a repository-scoped GitHub App token.
 
 # A "Test Code" run that fails on a pull request first gets its failed jobs rerun once, without involving
 # the agent: a test that passes on retry still fails the run, and the agent's token cannot rerun jobs.
@@ -25,6 +25,8 @@ on:
   workflow_run:
     workflows: ["Test Code"]
     types: [completed]
+  issue_comment:
+    types: [created]
   push:
     branches: [master]
   schedule:
@@ -35,6 +37,12 @@ on:
         description: "Retry a dispatch or delivery that was already attempted"
         type: boolean
         default: false
+      retry_pr:
+        description: "Retry only this eligible PR, including one extra attempt if capped"
+        type: string
+      retry_head:
+        description: "Full current head SHA required for retry_pr"
+        type: string
       ping:
         description: "Connection test only: start a tool-free session"
         type: boolean
@@ -109,6 +117,7 @@ jobs:
     name: wake-repair-agent
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: pr-repair-delivery
     # After the rerun, so a PR being rerun already shows as running. A failed or skipped rerun still wakes.
     needs: rerun
     permissions:
@@ -122,15 +131,20 @@ jobs:
     concurrency:
       group: wake-repair-agent
       cancel-in-progress: false
-    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
-    # the digest, so their events skip the job instead of spending eight minutes settling. Manual runs must
-    # use the default branch's copy of this file.
+    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs skip
+    # the automatic rerun job. A maintainer can wake repair immediately with an exact-head PR comment.
     if: >-
       !cancelled()
       && !inputs.delivery_canary
+      && (github.event_name != 'issue_comment'
+        || (github.event.issue.pull_request
+          && github.event.comment.user.type == 'User'
+          && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+          && startsWith(github.event.comment.body, '/approve-repair ')))
       && (github.event_name != 'workflow_run'
         || (github.event.workflow_run.conclusion != 'cancelled'
-          && github.event.workflow_run.head_repository.full_name == github.repository))
+          && (github.event.workflow_run.head_repository.full_name == github.repository
+            || github.event.workflow_run.event == 'pull_request')))
       && (github.event_name != 'workflow_dispatch'
         || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
@@ -177,6 +191,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PING: ${{ github.event.inputs.ping }}
+          COMMENT_PR: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
 
@@ -208,7 +223,7 @@ jobs:
               pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  number isDraft isCrossRepository headRefOid mergeable
+                  number isDraft headRefOid mergeable
                   baseRef { target { oid } }
                   repository { owner { __typename ... on User { id } } }
                   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -261,14 +276,14 @@ jobs:
             cat "$out"
           }
 
-          # Open same-repo PRs (drafts only if INCLUDE_DRAFTS), each with all of its checks and threads.
+          # A comment wake considers only its own PR. Scheduled wakes also pick up pending approvals.
           fetch() {
             local prs="$RUNNER_TEMP/prs.json" extra="$RUNNER_TEMP/extra.json" ctx thr n
             ctx='.commits.nodes[0].commit.statusCheckRollup.contexts'
             thr='.reviewThreads'
             all_nodes "$PRS_QUERY$CTX_FRAGMENT$THREAD_FRAGMENT" '.data.repository.pullRequests' \
-              | jq -c --arg drafts "$INCLUDE_DRAFTS" \
-                  'unique_by(.number) | map(select((.isCrossRepository | not) and ($drafts == "true" or (.isDraft | not))))' \
+              | jq -c --arg drafts "$INCLUDE_DRAFTS" --arg pr "$COMMENT_PR" \
+                  'unique_by(.number) | map(select(($pr == "" or (.number | tostring) == $pr) and ($drafts == "true" or (.isDraft | not))))' \
                   > "$prs.next"
             mv "$prs.next" "$prs"
             for n in $(jq -r ".[] | select($ctx.pageInfo.hasNextPage // false) | .number" "$prs"); do
@@ -362,37 +377,65 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/pr-repair-feedback.js "$RUNNER_TEMP/actionable.json" "$RUNNER_TEMP/ready.json"
 
+      - name: Mint the repository-only repair delivery token
+        id: delivery-token
+        if: >-
+          steps.mode.outputs.paused != 'true'
+          && github.event.inputs.ping != 'true'
+          && vars.PR_REPAIR_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PR_REPAIR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Dispatch repair sessions and deliver validated candidates
         if: steps.mode.outputs.paused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_REPAIR_DELIVERY_APP_SLUG: ${{ steps.delivery-token.outputs.app-slug }}
+          PR_REPAIR_DELIVERY_TOKEN: ${{ steps.delivery-token.outputs.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PING: ${{ github.event.inputs.ping }}
           FORCE: ${{ github.event.inputs.force }}
+          RETRY_PR: ${{ inputs.retry_pr }}
+          RETRY_HEAD: ${{ inputs.retry_head }}
         run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/ready.json"
 
   delivery-canary:
-    if: github.event_name == 'workflow_dispatch' && inputs.delivery_canary
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && inputs.delivery_canary
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: pr-repair-delivery
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: false
+      - name: Mint the repository-only repair delivery token
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PR_REPAIR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
+          permission-contents: write
       - name: Push and verify the disposable branch
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
         run: node scripts/ci/pr-repair-delivery.js
 
   repair-follow-through:
     name: Report delivered repair status
     # This read-only job never starts a session or waits for checks/review/merge.
     if: >-
-      vars.PR_REPAIR_SCOPED_READY == 'true'
+      github.event_name != 'issue_comment'
+      && vars.PR_REPAIR_SCOPED_READY == 'true'
       && vars.PR_REPAIR_AGENT_ID != ''
       && vars.PR_REPAIR_READ_ONLY_TEMPLATE_ID != ''
       && github.event.inputs.delivery_canary != 'true'

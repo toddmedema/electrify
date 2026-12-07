@@ -4,6 +4,7 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
+const { repairAuthorization } = require("./pr-repair-authorization");
 const { codeRabbitResolver } = require("./pr-repair-feedback");
 const {
   dispatchState,
@@ -69,7 +70,7 @@ function openaiRequest(apiKey, fetchImpl = fetch) {
 
 function listParams(metadata) {
   return new URLSearchParams({
-    limit: String(maxAttemptsPerPr + 1),
+    limit: String(maxAttemptsPerPr + 2),
     order: "desc",
     ...Object.fromEntries(
       Object.entries(metadata).map(([key, value]) => [
@@ -271,12 +272,14 @@ async function dispatchRepair({
   templateId,
   deliver,
   resolveReviews,
+  authorize,
   readCiEvidence,
   readCiBaseline,
   instructions,
   records,
   ping = false,
   force = false,
+  retry,
   runId,
   log = (line) => process.stdout.write(`${line}\n`),
 }) {
@@ -299,6 +302,22 @@ async function dispatchRepair({
     return;
   }
 
+  if (retry) {
+    if (
+      !Number.isSafeInteger(retry.pr) ||
+      retry.pr < 1 ||
+      !shaPattern.test(retry.head)
+    )
+      throw new Error("A retry requires a PR number and full current head SHA");
+    records = records.filter(
+      ({ pr, head }) => pr === retry.pr && head === retry.head,
+    );
+    if (!records.length) {
+      log(`#${retry.pr}: the selected head is no longer eligible for repair.`);
+      return;
+    }
+    force = true;
+  }
   if (!records.length) {
     log("No open PR needs work. No sessions started.");
     return;
@@ -339,6 +358,17 @@ async function dispatchRepair({
       ownerThreadIds,
       reviewThreads = [],
     } = repair;
+    async function authorizedScope() {
+      const scope = await authorize(repair);
+      if (!scope)
+        log(
+          `#${pr}: maintainer approval required on this PR: /approve-repair ${head}`,
+        );
+      return scope;
+    }
+    // Keep unapproved PRs out of OpenAI lookups and the repair state ledger.
+    // Recheck at the point of dispatch or delivery after any slow CI lookups.
+    if (!(await authorizedScope())) return;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([
       head,
@@ -435,10 +465,18 @@ async function dispatchRepair({
         );
         return;
       }
+      const source = await authorizedScope();
+      if (!source) return;
       const bundle = await readBundle(request, latest, checkpoint);
       if (!bundle) {
         log(
           `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect the session.`,
+        );
+        return;
+      }
+      if (source === "fork") {
+        log(
+          `#${pr}: fork repair ${checkpoint.commit} is available in ${latest.id} for manual delivery.`,
         );
         return;
       }
@@ -480,7 +518,13 @@ async function dispatchRepair({
         : headAttempts.length >= maxAttemptsPerHead
           ? "repair attempt limit reached for this head."
           : undefined;
-    if (attemptLimit) {
+    const extraAttempt = Boolean(
+      attemptLimit &&
+      retry &&
+      !history.manualRetry &&
+      previous.length <= maxAttemptsPerPr,
+    );
+    if (attemptLimit && !extraAttempt) {
       const staleNotice =
         runnerCandidate && latest.metadata.base !== base
           ? ` Validated commit ${checkpoint.commit} remains in ${latest.id}. The base advanced; review the candidate before delivery.`
@@ -592,10 +636,13 @@ async function dispatchRepair({
         }
       }
     }
+    const source = await authorizedScope();
+    if (!source) return;
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
       sessions: previous.map(({ id }) => id),
+      ...(extraAttempt ? { manualRetry: true } : {}),
       ...(reviewThreads.length
         ? {
             reviewScope: {
@@ -627,7 +674,7 @@ async function dispatchRepair({
         agent_id: agentId,
         agent: {
           instructions,
-          tools,
+          tools: source === "fork" ? [] : tools,
           multi_agent: complex
             ? { enabled: true, max_concurrent_subagents: 1 }
             : { enabled: false },
@@ -645,6 +692,7 @@ async function dispatchRepair({
         input: JSON.stringify({
           repository,
           ...repair,
+          ...(source === "fork" ? { fork: true } : {}),
           ciEvidence: ciEvidence ? ciDiagnostics : undefined,
           ciBaseline,
           headAttempt: headAttempts.length + 1,
@@ -663,6 +711,7 @@ async function dispatchRepair({
           await state.write(pr, history, {
             pending: null,
             sessions: history.sessions,
+            ...(extraAttempt ? { manualRetry: false } : {}),
           });
         } catch (releaseError) {
           throw new Error(
@@ -716,6 +765,10 @@ async function main(filename, env) {
   const records = ping ? [] : JSON.parse(readFileSync(filename, "utf8"));
   if ((ping || records.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
+  if (records.length && !env.PR_REPAIR_DELIVERY_TOKEN)
+    throw new Error(
+      "Configure the repository-only GitHub App for repair delivery",
+    );
   const readPullRequest = githubPullRequest(repository, env.GH_TOKEN);
   const runGh = async (args) => {
     const { stdout } = await promisify(execFile)("gh", args, {
@@ -757,9 +810,15 @@ async function main(filename, env) {
       ? delivery(
           repository,
           readPullRequest,
-          githubGitTransport(repository, env.GH_TOKEN),
+          githubGitTransport(repository, env.PR_REPAIR_DELIVERY_TOKEN),
         )
       : undefined,
+    authorize: repairAuthorization({
+      repository,
+      readPull: readPullRequest,
+      runGh,
+      appSlug: env.PR_REPAIR_DELIVERY_APP_SLUG,
+    }),
     resolveReviews: codeRabbitResolver(repository),
     readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
     readCiBaseline: ciBaselineReader(repository, runGh),
@@ -770,6 +829,10 @@ async function main(filename, env) {
     records,
     ping,
     force: env.FORCE === "true",
+    retry:
+      env.RETRY_PR || env.RETRY_HEAD
+        ? { pr: Number(env.RETRY_PR), head: env.RETRY_HEAD }
+        : undefined,
     runId: env.GITHUB_RUN_ID,
   });
 }
