@@ -502,6 +502,25 @@ it("waits for context activation and leaves older/native-unavailable editions us
   expect(getInputPresentation().active).toBe(false);
 });
 
+it("accepts a native menu frame during a pending context reply", async () => {
+  const activate = jest.fn();
+  render(
+    <main className="base_main">
+      <button onClick={activate}>Play</button>
+    </main>,
+  );
+  const f = bridge();
+  (f.desktop.setInputContext as jest.Mock).mockReturnValue(
+    new Promise(() => {}),
+  );
+  stop = startDesktopInput(store, f.desktop);
+  screen.getByRole("button", { name: "Play" }).focus();
+  f.emit({ actions: ["confirm"], context: "Gameplay" });
+  expect(activate).not.toHaveBeenCalled();
+  f.emit({ actions: ["confirm"], context: "Menu" });
+  expect(activate).toHaveBeenCalledTimes(1);
+});
+
 it.each(["aria-hidden", "hidden", "inert"])(
   "activates an existing dialog before the first Back when its ancestor loses %s",
   async (attribute) => {

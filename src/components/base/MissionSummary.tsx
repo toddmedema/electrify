@@ -259,7 +259,7 @@ export default function MissionSummary({
             <span
               className="missionSummaryHeadline"
               id={goalId}
-              title={`${goal.label}: ${goal.current}. ${goal.target}. ${goal.timing}`}
+              title={`${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`}
             >
               {goal.compact}
             </span>

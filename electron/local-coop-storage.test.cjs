@@ -84,6 +84,22 @@ for (const count of [2, 3, 4]) {
     }));
 }
 
+test("local company logos round-trip while duplicate or malformed logos are rejected", () =>
+  fixture(async ({ store }) => {
+    const checkpoint = world();
+    checkpoint.seats[0].utilityLogo = "sunburst";
+    checkpoint.seats[1].utilityLogo = "clipped-bolt";
+    const saved = await store.save(checkpoint);
+    assert.deepEqual(await store.select(saved.id), checkpoint);
+    for (const invalid of ["sunburst", "../bolt", 12]) {
+      const next = structuredClone(checkpoint);
+      next.revision++;
+      next.seats[1].utilityLogo = invalid;
+      await assert.rejects(store.save(next), /logical company roster/);
+    }
+    assert.deepEqual(await store.select(saved.id), checkpoint);
+  }));
+
 test("offline account saves need no Steam service and account ownership cannot be forged", () =>
   fixture(async ({ store, directory }) => {
     const saved = await store.save(world());

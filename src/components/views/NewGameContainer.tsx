@@ -24,7 +24,8 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
-      if (coop()) coopControls()?.back();
+      if (store.getState().ui.coop?.local) dispatch(navigateBack());
+      else if (coop()) coopControls()?.back();
       else if (store.getState().game.inGame) void quitSavedGame();
       else dispatch(navigateBack());
     },
@@ -48,7 +49,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         dispatch(
           navigate({
             name: "NEW_GAME_DETAILS",
-            url: scenarioDetailsUrl(d.scenarioId),
+            url: store.getState().ui.coop?.local
+              ? undefined
+              : scenarioDetailsUrl(d.scenarioId),
           }),
         );
       }

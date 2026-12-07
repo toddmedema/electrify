@@ -2,10 +2,10 @@
 {
   "version" "3"
   "title" "Electrify: semantic actions"
-  "description" "Navigate with the D-pad or left stick. Confirm, back, pause, speed, panes, build, and charts are independently rebindable."
+  "description" "Navigate with the D-pad or left stick. Confirm, back, pause, speed, map panning, panes, build, and charts are independently rebindable."
   "controller_type" "controller_neptune"
   "major_revision" "1"
-  "minor_revision" "1"
+  "minor_revision" "2"
   "actions"
   {
     "Menu"
@@ -41,6 +41,10 @@
         "Gameplay_pause" "#Action_pause"
         "Gameplay_speedUp" "#Action_speedUp"
         "Gameplay_speedDown" "#Action_speedDown"
+        "Gameplay_panUp" "#Action_panUp"
+        "Gameplay_panDown" "#Action_panDown"
+        "Gameplay_panLeft" "#Action_panLeft"
+        "Gameplay_panRight" "#Action_panRight"
         "Gameplay_previousPane" "#Action_previousPane"
         "Gameplay_nextPane" "#Action_nextPane"
         "Gameplay_build" "#Action_build"
@@ -66,6 +70,10 @@
       "Action_pause" "Pause or resume"
       "Action_speedUp" "Increase speed"
       "Action_speedDown" "Decrease speed"
+      "Action_panUp" "Pan map up"
+      "Action_panDown" "Pan map down"
+      "Action_panLeft" "Pan map left"
+      "Action_panRight" "Pan map right"
       "Action_previousPane" "Previous pane"
       "Action_nextPane" "Next pane"
       "Action_build" "Build facility"
@@ -151,6 +159,7 @@
       "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_down" } } } }
       "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_left" } } } }
       "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_right" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousPane" } } } }
     }
   }
   "group"
@@ -161,8 +170,8 @@
     {
       "button_escape" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menu" } } } }
       "button_menu" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_menuAlt" } } } }
-      "left_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousPane" } } } }
-      "right_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextPane" } } } }
+      "left_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedDown" } } } }
+      "right_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedUp" } } } }
     }
   }
   "group"
@@ -189,8 +198,11 @@
     "mode" "dpad"
     "inputs"
     {
-      "dpad_north" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedUp" } } } }
-      "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_speedDown" } } } }
+      "dpad_north" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panUp" } } } }
+      "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panDown" } } } }
+      "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panLeft" } } } }
+      "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panRight" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextPane" } } } }
     }
   }
   "preset"
