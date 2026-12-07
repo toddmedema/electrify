@@ -276,6 +276,33 @@ test("only the scheduled 20-year boundary pauses for a CEO handover and continua
   ).toMatchObject({ deadlineMonth: 239 });
 });
 
+test("a CEO handover records the closed term before opening transactions", () => {
+  const game = prepareClosingProtocolGeneration(firstCompany());
+  const openingGrant = 1e6;
+  const openingMinute = game.date.minute + TICK_MINUTES;
+  game.worldEvents.occurrences.push({
+    key: "handover-opening-grant",
+    definitionId: "handover-opening-grant",
+    startsMinute: openingMinute,
+    endsMinute: openingMinute + MINUTES_PER_MONTH,
+    attributes: { ruleEvent: true, upfrontGrant: openingGrant },
+    effects: {},
+  });
+
+  expect(tickState(game)?.outcome).toBe("completed");
+  const closed = game.monthlyHistory[0];
+  const nextOpeningCash = game.timeline[0].cash;
+  expect(nextOpeningCash).toBe(closed.cash + openingGrant);
+  expect(game.campaign?.completedTerms[0]).toMatchObject({
+    closingCash: closed.cash,
+    closingCustomers: closed.customers,
+    debrief: { finalCash: closed.cash, finalCustomers: closed.customers },
+  });
+
+  const next = reducer(game, continueLegacyCampaign());
+  expect(next.timeline[0].cash).toBe(nextOpeningCash);
+});
+
 test("a paused handover preserves customers and price memory before forecasting future ticks", () => {
   const game = closingCompany();
   const closing = game.timeline[0];

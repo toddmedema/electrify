@@ -4990,12 +4990,10 @@ export function* tickStatePhases(
           state.worldEvents.occurrences,
           objectiveResults,
         );
-        const closingFrame =
-          getTimeFromTimeline(state.date.minute, state.timeline) ?? now;
         debrief.startingCash = campaign.openingCash;
         debrief.startingFleet = cloneDeep(campaign.openingFleet);
-        debrief.finalCash = closingFrame.cash;
-        debrief.finalCustomers = closingFrame.customers;
+        debrief.finalCash = cash;
+        debrief.finalCustomers = customers;
         campaign.completedTerms.push({
           generationIndex: campaign.generationIndex,
           scenarioId: state.scenarioId,
@@ -5008,8 +5006,8 @@ export function* tickStatePhases(
           goalCostIndex: campaign.goalCostIndex,
           emissionsBudgetTonnes: campaign.emissionsBudgetTonnes,
           inheritedDemandMultiplier: campaign.inheritedDemandMultiplier,
-          closingCash: closingFrame.cash,
-          closingCustomers: closingFrame.customers,
+          closingCash: cash,
+          closingCustomers: customers,
           closingDebt: getTotalDebt([
             ...state.facilities,
             ...(state.transmission?.lines ?? []),
