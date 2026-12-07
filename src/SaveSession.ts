@@ -1082,13 +1082,16 @@ function afterLoaded(): void {
   void active.flush().catch(() => undefined);
 }
 
-/** Hold the writer for the run whose clock is about to advance. */
-export function bindRunOutcomeSave() {
-  const bound = active;
-  return bound && !bound.terminal
-    ? (game: GameType, victory: VictoryType) =>
-        bound.outcome(game, savedRunResult(victory))
-    : undefined;
+/** Only the installed solo store may finish its current save. */
+export function saveRunOutcome(game: GameType, victory: VictoryType): void {
+  if (
+    active &&
+    !active.terminal &&
+    !active.suspended &&
+    active.generation === generation &&
+    getStore().getState().game === game
+  )
+    active.outcome(game, savedRunResult(victory));
 }
 
 export const saveSessionMiddleware: Middleware = () => (next) => (action) => {

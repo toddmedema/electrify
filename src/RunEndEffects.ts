@@ -1,3 +1,4 @@
+import { saveRunOutcome } from "./SaveSession";
 import { chapterCompletion } from "./components/tutorials/ChapterPrompts";
 import { tutorialCompleteDialog } from "./components/tutorials/CompleteDialog";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
@@ -83,12 +84,11 @@ export function presentMonthEnd(
   store: RunEndStore,
   game: GameType,
   verdict: MonthEndVerdict,
-  save?: (game: GameType, victory: VictoryType) => void,
 ): void {
   if (verdict.outcome === "inProgress") return;
   const victory = scoredMonthEnd(game, verdict);
   if (victory) {
-    save?.(game, victory);
+    saveRunOutcome(game, victory);
     presentRunVictory(store, victory);
     return;
   }

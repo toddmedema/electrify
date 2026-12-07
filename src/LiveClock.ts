@@ -1,5 +1,4 @@
 import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
-import { bindRunOutcomeSave } from "./SaveSession";
 import type { RunEffectDispatch } from "./RunEndEffects";
 import { facilityCompletionsSince, tick } from "./reducers/Game";
 import {
@@ -92,7 +91,6 @@ export const liveClockMiddleware: Middleware<
       return next(action);
 
     const continuingGroup = groupingBlackouts;
-    const saveOutcome = bindRunOutcomeSave();
     const batch = isFastForward(game.speed)
       ? createBlackoutBatch(
           continuingGroup && before.ui.fastForwardBlackouts?.ongoing,
@@ -190,8 +188,7 @@ export const liveClockMiddleware: Middleware<
         } else api.dispatch(snackbarOpen(notice.message));
       }, 0);
     }
-    if (receipt.verdict)
-      presentMonthEnd(api, after.game, receipt.verdict, saveOutcome);
+    if (receipt.verdict) presentMonthEnd(api, after.game, receipt.verdict);
     return result;
   };
 };

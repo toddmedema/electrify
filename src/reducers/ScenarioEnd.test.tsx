@@ -160,8 +160,7 @@ describe("ending a scenario from inside the reducer", () => {
         upgrade === "changed-rules" ? true : undefined,
       );
       expect(getPlayedScenarioIds()).not.toContain(scenario.id);
-      const save = jest.fn();
-      jest.spyOn(SaveSession, "bindRunOutcomeSave").mockReturnValue(save);
+      const save = jest.spyOn(SaveSession, "saveRunOutcome");
       const log = jest.spyOn(runEffects, "logEvent");
       const credit = jest.spyOn(runEffects, "recordScenarioPlayed");
       const detached = cloneDeep(migrated!.game);
