@@ -92,47 +92,21 @@ it("gives regional and municipal sellers stable, seed-specific opening ages", ()
 
 it("updates the listing and financed purchase when a seller's generators are older", () => {
   const game = ready();
-  const original = cloneDeep(game);
-  original.utilityExpansion!.sellerFleet = "authored";
-  const originalPurchase = utilityOffer(original, "valley-electric")!;
   const purchase = utilityOffer(game, "valley-electric")!;
-  const totalPlantValue = (state: GameType) =>
-    acquisitionAssets(state, "valley-electric")!.reduce(
-      (sum, plant) => sum + facilityCashBack(plant, state.date.minute),
+  const totalPlantValue = (openingBookValue: boolean) =>
+    acquisitionAssets(game, "valley-electric", openingBookValue)!.reduce(
+      (sum, plant) => sum + facilityCashBack(plant, game.date.minute),
       0,
     );
-  expect(purchase.equityPrice).not.toBe(originalPurchase.equityPrice);
-  expect(purchase.equityPrice - originalPurchase.equityPrice).toBeCloseTo(
-    totalPlantValue(game) - totalPlantValue(original),
+  expect(totalPlantValue(false)).not.toBe(totalPlantValue(true));
+  expect(purchase.equityPrice - 410e6).toBeCloseTo(
+    totalPlantValue(false) - totalPlantValue(true),
     4,
-  );
-  expect(utilityOffer(game, "parcel-1")!.equityPrice).toBeLessThan(
-    utilityOffer(original, "parcel-1")!.equityPrice,
   );
   const bought = buy(game);
   expect(
     parseSave(serializeSave(bought))?.game.utilityExpansion?.loans,
   ).toEqual(bought.utilityExpansion!.loans);
-});
-
-it("retains existing regional purchases and municipal listings from schema 25", () => {
-  const game = ready();
-  game.utilityExpansion!.sellerFleet = "authored";
-  const originalOffer = utilityOffer(game, "parcel-1");
-  const bought = buy(game);
-  const save = JSON.parse(JSON.stringify(serializeSave(bought)));
-  const legacy = cloneDeep(save);
-  legacy.schemaVersion = 25;
-  delete legacy.game.utilityExpansion.sellerFleet;
-  const restored = parseSave(legacy);
-  expect(restored).toEqual(parseSave(save));
-  expect(utilityOffer(restored!.game, "parcel-1")).toEqual(
-    expect.objectContaining({ equityPrice: originalOffer!.equityPrice }),
-  );
-  legacy.game.utilityExpansion.sellerFleet = "unknown";
-  expect(
-    parseSave({ ...legacy, schemaVersion: save.schemaVersion }),
-  ).toBeNull();
 });
 
 it("requires a current quote and enough cash without a connection before changing any state", () => {
@@ -335,50 +309,46 @@ it("keeps Valley's 2017 reduction dated and notices once, without resetting it o
   ).toHaveLength(2);
 });
 
-it.each([1, 2] as const)(
-  "uses cheaper acquired nuclear rights first and bills version %s terms for a partial company load",
-  (termsVersion) => {
-    const readyGame = ready();
-    readyGame.transmission!.inheritedAgreementTerms = termsVersion;
-    const game = buy(readyGame);
-    for (const facility of game.facilities) facility.paused = true;
-    const next = game.timeline[1];
-    next.demandW = 200e6;
-    for (const type of DEMAND_TYPES)
-      next.demandByType[type] = type === "Residential" ? next.demandW : 0;
-    const offers = entitlementSources(game, next);
-    expect(
-      offers
-        .filter((source) => source.utilityId === "champlain")
-        .reduce((sum, source) => sum + source.capacityW, 0),
-    ).toBeLessThanOrEqual(300e6);
-    expect(
-      offers
-        .filter((source) => source.utilityId === "valley-electric")
-        .reduce((sum, source) => sum + source.capacityW, 0),
-    ).toBeLessThanOrEqual(350e6);
-    tickState(game);
-    const now = currentTick(game)!;
-    expect(now.entitlementImportedW).toBe(200e6);
-    const purchaseCostPerHour =
-      termsVersion === 1
-        ? 200e6 * 40
-        : offers.reduce(
-            (sum, source) => sum + source.capacityW * source.pricePerMWh,
-            0,
-          );
-    expect(now.expensesImports).toBeCloseTo(
-      ((purchaseCostPerHour / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS) / 1e6,
-      4,
-    );
-    expect(now.importedKgco2e).toBe(0);
-    expect(offers.slice(0, 2).map((source) => source.id)).toEqual([
-      "champlain-nuclear",
-      "valley-nuclear",
-    ]);
-    expect(offers[0].capacityW + offers[1].capacityW).toBe(247e6);
-  },
-);
+it("uses cheaper acquired nuclear rights first and bills deliveries for a partial company load", () => {
+  const readyGame = ready();
+
+  const game = buy(readyGame);
+  for (const facility of game.facilities) facility.paused = true;
+  const next = game.timeline[1];
+  next.demandW = 200e6;
+  for (const type of DEMAND_TYPES)
+    next.demandByType[type] = type === "Residential" ? next.demandW : 0;
+  const offers = entitlementSources(game, next);
+  expect(
+    offers
+      .filter((source) => source.utilityId === "champlain")
+      .reduce((sum, source) => sum + source.capacityW, 0),
+  ).toBeLessThanOrEqual(300e6);
+  expect(
+    offers
+      .filter((source) => source.utilityId === "valley-electric")
+      .reduce((sum, source) => sum + source.capacityW, 0),
+  ).toBeLessThanOrEqual(350e6);
+  tickState(game);
+  const now = currentTick(game)!;
+  expect(now.entitlementImportedW).toBe(200e6);
+  let remaining = 200e6;
+  const purchaseCostPerHour = offers.reduce((sum, source) => {
+    const delivered = Math.min(remaining, source.capacityW);
+    remaining -= delivered;
+    return sum + delivered * source.pricePerMWh;
+  }, 0);
+  expect(now.expensesImports).toBeCloseTo(
+    ((purchaseCostPerHour / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS) / 1e6,
+    4,
+  );
+  expect(now.importedKgco2e).toBe(0);
+  expect(offers.slice(0, 2).map((source) => source.id)).toEqual([
+    "champlain-nuclear",
+    "valley-nuclear",
+  ]);
+  expect(offers[0].capacityW + offers[1].capacityW).toBe(247e6);
+});
 
 it.each([
   { targetId: undefined, annualOM: 40e6 },
@@ -411,6 +381,21 @@ it.each([
     }
   },
 );
+
+it("announces inherited supply expiry exactly once at the end of the term", () => {
+  const game = ready();
+  game.date = getDateFromMinute(239 * MINUTES_PER_MONTH, 2005);
+  recordExpansionMilestones(game);
+  expect(game.reportedEventKeys).not.toContain("scenario-116-contract-expiry");
+  game.date = getDateFromMinute(240 * MINUTES_PER_MONTH, 2005);
+  recordExpansionMilestones(game);
+  recordExpansionMilestones(game);
+  expect(
+    game.eventLog.filter(
+      ({ title }) => title === "Inherited power purchases ended",
+    ),
+  ).toHaveLength(1);
+});
 
 it("does not announce ordinary network upkeep as a dated event", () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });

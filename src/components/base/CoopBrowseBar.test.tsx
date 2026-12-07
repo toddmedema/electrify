@@ -320,7 +320,8 @@ test("choosing together drops the personal recommendations", () => {
     within(screen.getByTestId("challenge-list")).getAllByTestId(
       /^mission-row-/,
     ),
-  ).toHaveLength(SCENARIOS.length - TUTORIALS.length);
+  ).toHaveLength(SCENARIOS.length - TUTORIALS.length - 1);
+  expect(screen.queryByTestId("mission-row-116")).not.toBeInTheDocument();
   // A guest's rows show the catalog without pretending to open anything.
   expect(
     within(screen.getByTestId("challenge-list")).queryAllByRole("button"),

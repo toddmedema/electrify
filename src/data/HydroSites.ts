@@ -387,14 +387,6 @@ export function validHydroClaims(state: HydroState): boolean {
       !Array.isArray(state.commissionedHydroSiteIds)
     )
       return false;
-    if (
-      state.territoryNetwork &&
-      (!Array.isArray(state.territoryNetwork.landPurchases) ||
-        state.territoryNetwork.landPurchases.some(
-          (receipt) => !receipt || typeof receipt !== "object",
-        ))
-    )
-      return false;
     const owned = new Set(
       state.utilityExpansion.acquisitions.map(({ targetId }) => targetId),
     );

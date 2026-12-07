@@ -21,8 +21,7 @@ show the actual facility controls. City tiles show customers and demand by use.
 
 Across the Valley opens with a fixed 196-hex board. Terrain and structures
 desaturate over three distance bands from the company's land. New connections
-stay within the board. Older saves retain their paid sites beyond its edge.
-The board uses the same versioned coordinates in single-player and co-op.
+stay within the board. Custom co-op has its own shared regional board.
 
 Open any competitor's tile and choose **Acquire** to review its deal. A shared
 border between a connected tile and any of the seller's sites enables confirmation. The same review
@@ -45,7 +44,7 @@ weather, expiry and minimum bills remain; no line is built or upgraded to sign.
 Inherited third-party contracts retain their own dates and replacement windows.
 
 An available tile can be purchased when it touches a physically owned company
-tile. Acquired utility land and retained paid property both qualify as company
+tile. Acquired utility land and purchased tiles both qualify as company
 land for adjacent connections within the board.
 Prices use 2005 dollars, indexed by the existing seeded CPI:
 
@@ -95,8 +94,7 @@ as soon as the tile is live.
 The **Rapid connection mode** icon displays prices and supports repeated purchases
 while the map stays open. Toggle it off, press Escape with focus on the map, or
 start planning a project to exit. Dragging, changing focus and using the arrow keys
-leave cash available. Both purchase entry points share pending payments. In co-op,
-the host confirms the claim before the work appears on either map.
+leave cash available. Both purchase entry points share pending payments.
 
 The historical industrial, wind and open-land labels all describe ordinary
 building land. Any ordinary onshore generator or storage technology can use those
@@ -169,37 +167,9 @@ technology allowance; omitting the facility returns the greatest physical
 allowance for inventory displays. `tileFitsFacility` applies it at site selection
 and authoritative purchase validation.
 
-Schema 14 converts schema 13 physical projects into frozen legacy capital records.
-Every paid legacy uplands project grants immediate land rights, including paused,
-unfinished or upgraded projects. Original investment, construction progress,
-financing schedules and debt remain recorded. Cash, acquired assets, locations,
-agreements and history are retained. No refund or extra fee is booked; no future
-wire construction, upkeep or congestion runs. Land is counted once rather than in
-both its receipt and legacy project. Original loan payments continue to move cash
-into equity. Schema 15 generalizes receipts and site budgets for all parcels while
-preserving this progress. Existing oversized projects remain; new purchases use
-the current site limits. Schema 16 assigns retained facilities to separate
-compatible hexes deterministically. Retained fleets exceeding today's authored
-budgets receive individual legacy overflow hexes rather than losing assets or
-stacking several facilities on one cell. Construction and paused projects reserve
-their cell immediately; cities cannot be built over. Schema 17 adds individual
-tile receipts. Earlier whole-area purchases retain every previously paid-for cell
-and their exact capital value, without extra charges or refunds. Schema 18 keeps
-previously paid individual receipts under their original visibility rule while
-requiring owned physical adjacency for new purchases. Inland water is a lake;
-previously installed offshore plants retain their output and finances, with no
-right to build a replacement offshore plant on the lake.
+Construction and paused projects reserve their cell immediately. Cities cannot be
+built over. Inland water supports only its designated hydro sites.
 
-In co-op, the host serializes purchases independently for each tile. The first
-valid accepted claim owns that tile; another company keeps its cash and cannot
-build there. Room views and restored worlds derive ownership from receipts.
-Recognized published schema 13, 14, 15, 16 and 17 rules
-identities have ordered migrations; existing duplicate uplands rights are
-preserved because those maps were company-local. New land claims are exclusive.
-Utility acquisitions remain separate company choices. Discovered tiles show
-the acquiring company's current facilities, including new construction.
-If several companies acquire the same utility, each sees its own fleet there.
-Other viewers see the first acquirer in room roster order. Automatic peer market
-quantities remain bounded, without player wire controls or new wire fees. Buying
-and selling choices remain available under Trade → Co-op trade,
-including when a restored company previously disabled either direction.
+Across the Valley and its modded variants run in single-player. On custom co-op
+maps, the host resolves competing claims in command order. Each player's map
+fades from their own property, including land they claim during play.

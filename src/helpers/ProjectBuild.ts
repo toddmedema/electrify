@@ -178,7 +178,7 @@ export function projectSiteQuote(
       connectionCost: 0,
     };
   }
-  const tile = getTerritoryTile(tileId, game);
+  const tile = getTerritoryTile(tileId);
   if (!tile) return { reason: "Choose a discovered site." };
   if (
     !tileFitsFacility(tile, project) ||

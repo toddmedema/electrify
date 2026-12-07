@@ -1,6 +1,10 @@
-import { UTILITY_AREAS } from "../../data/UtilityExpansion";
+import {
+  UTILITY_AREAS,
+  UTILITY_CONTRACT_END_YEAR,
+} from "../../data/UtilityExpansion";
 import { utilityPlanning } from "../../helpers/UtilityPlanning";
 import {
+  AGREEMENT_SIGNING_END_MINUTE,
   connectionAgreements,
   utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
@@ -77,9 +81,11 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           ? `${source.name} will end`
           : `${source.name} will fall to ${formatWatts(source.nominalW * source.deliverability)} deliverable`,
       )
-      .join(
-        "; ",
-      )}. Regional connections will remain available for market purchases.`,
+      .join(". ")}. ${
+      change.year === UTILITY_CONTRACT_END_YEAR
+        ? `If you keep playing, build replacement supply or sign a trade that starts before January ${UTILITY_CONTRACT_END_YEAR}.`
+        : "Build replacement supply or look for offers in Trade."
+    }`,
     concept: "forecast",
     importance: "NOTABLE",
     actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -100,8 +106,12 @@ function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
           title: `${UTILITY_AREAS[id].name}: ${source.name} ${phase === "start" ? "begins" : "ends"}`,
           message:
             phase === "start"
-              ? `Signed replacement coverage of ${formatWatts(source.nominalW * source.deliverability)} will begin on the existing regional connection.`
-              : `Signed replacement coverage of ${formatWatts(source.nominalW * source.deliverability)} will end. The regional connection will remain available for market purchases.`,
+              ? `Your signed trade will start delivering up to ${formatWatts(source.nominalW * source.deliverability)}.`
+              : `Your signed trade for up to ${formatWatts(source.nominalW * source.deliverability)} will end. ${
+                  source.endMinute < AGREEMENT_SIGNING_END_MINUTE
+                    ? "Build replacement supply or look for offers in Trade."
+                    : "Plan enough generation to cover the lost supply."
+                }`,
           concept: phase === "start" ? "supply" : "forecast",
           importance: "NOTABLE",
           actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },

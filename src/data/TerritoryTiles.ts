@@ -368,15 +368,10 @@ const valleyBoardById = new Map<string, TerritoryTileDefinition>(
 
 export function getGeneratedTerritoryTile(
   id: unknown,
-  retainPurchasedLand = false,
 ): TerritoryTileDefinition | undefined {
   if (typeof id !== "string") return undefined;
   const mapped = valleyBoardById.get(id);
-  if (
-    mapped?.id.startsWith("frontier:") &&
-    !(retainPurchasedLand && isValleyWaterScenery(mapped))
-  )
-    return mapped;
+  if (mapped?.id.startsWith("frontier:")) return mapped;
   const position = frontierCoordinates(id);
   if (!position) return undefined;
   const tile = territoryTileAt(position.q, position.r);

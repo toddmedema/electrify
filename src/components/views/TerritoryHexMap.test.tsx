@@ -13,6 +13,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { useAppSelector } from "../../Store";
 import { createGame } from "../../testing/Simulator";
+import { loadSimData } from "../../testing/SimData";
 import reducer, { delta } from "../../reducers/Game";
 import { acquireTile } from "../../reducers/GameActions";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -28,6 +29,12 @@ import {
   type TerritoryMapTileKey,
 } from "../../helpers/TerritoryMapState";
 import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
+import {
+  multiplayerClaimQuote,
+  multiplayerTerritoryViews,
+} from "../../helpers/MultiplayerTerritory";
+import { applyCommand, createWorld, roomView } from "../../multiplayer/World";
+import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import type { GameType, TerritoryTileId } from "../../Types";
 import { TICK_MINUTES } from "../../Constants";
@@ -483,28 +490,6 @@ it("keeps foreign company hover colors ahead of project eligibility", () => {
   expect(hoverColor(map.target("ridge-electric:city"))).toBe(
     "var(--territory-owner-ridge)",
   );
-  act(() => {
-    map.store.dispatch(
-      delta({
-        multiplayer: {
-          seat: "0",
-          tileOwners: {
-            "green-uplands:site-2": { seat: "1", name: "Birch Utility" },
-            "green-uplands:site-3": { seat: "2", name: "Cedar Utility" },
-          },
-        },
-      }),
-    );
-  });
-  expect(hoverColor(map.target("green-uplands:site-2"))).toBe(
-    "var(--territory-owner-peer-0)",
-  );
-  expect(hoverColor(map.target("green-uplands:site-3"))).toBe(
-    "var(--territory-owner-peer-1)",
-  );
-  expect(map.target("green-uplands:site-2")).toHaveAccessibleDescription(
-    / · Birch Utility/,
-  );
 });
 
 it("shows full terrain-specific capital costs on owned and unconnected project markers without spending", async () => {
@@ -653,7 +638,7 @@ it.each([1280, 360])(
   },
 );
 
-it("describes unconnected land and peer claims without repeating local ownership", () => {
+it("describes unconnected land without repeating local ownership", () => {
   const map = show();
   map.buyMode();
   tap(map.target("green-uplands:site-0"));
@@ -663,49 +648,59 @@ it("describes unconnected land and peer claims without repeating local ownership
   expect(map.target("green-uplands:site-1")).toHaveAccessibleDescription(
     "Forest · Unconnected",
   );
-  act(() => {
-    map.store.dispatch(
-      delta({
-        multiplayer: {
-          seat: "0",
-          tileOwners: {
-            "green-uplands:site-2": { seat: "1", name: "Birch Utility" },
-          },
-        },
-      }),
-    );
-  });
-  expect(map.target("green-uplands:site-2")).toHaveAccessibleDescription(
-    / · Birch Utility/,
-  );
-  expect(map.target("green-uplands:site-1")).toHaveAccessibleDescription(
-    "Forest · Unconnected",
-  );
 });
 
-it("refreshes a stationary fallback tooltip after a peer claims its tile", async () => {
-  const map = show();
-  const tile = map.target("green-uplands:site-2");
+it("updates the tooltip and company color after a peer claims a tile", async () => {
+  loadSimData("SF");
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "map-tooltip",
+    "opening",
+  );
+  const local = roomView(world, "0").game!;
+  const peer = roomView(world, "1").game!;
+  const candidate = multiplayerTerritoryViews(peer).find(
+    ({ tile }) =>
+      multiplayerClaimQuote(peer, tile.id) &&
+      !multiplayerClaimQuote(local, tile.id),
+  )!.tile;
+  const quote = multiplayerClaimQuote(peer, candidate.id)!;
+  const store = configureStore({ reducer: { game: () => local } });
+  const surface = (game: GameType) => (
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={multiplayerTerritoryViews(game)}
+          selected={candidate.id}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>
+  );
+  const { rerender } = render(surface(local));
+  const tile = screen
+    .getAllByRole<HTMLButtonElement>("button")
+    .find((button) => button.dataset.mapTarget === candidate.id)!;
   fireEvent.pointerMove(tile, { pointerId: 1, clientX: 100, clientY: 100 });
   await waitFor(() =>
-    expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "Plains · Unconnected",
-    ),
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Unconnected"),
   );
-  act(() => {
-    map.store.dispatch(
-      delta({
-        multiplayer: {
-          seat: "0",
-          tileOwners: {
-            "green-uplands:site-2": { seat: "1", name: "Birch Utility" },
-          },
-        },
-      }),
-    );
-  });
-  expect(tile).toHaveAccessibleDescription("Plains · Birch Utility");
-  expect(screen.getByRole("tooltip")).toHaveTextContent(/ · Birch Utility/);
+
+  expect(
+    applyCommand(world, "1", {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: 1,
+      command: { kind: "action", name: "acquireTile", payload: quote },
+    }),
+  ).toBeUndefined();
+  rerender(surface(roomView(world, "0").game!));
+  const owner = world.seats[1].name;
+  expect(tile).toHaveAccessibleDescription(new RegExp(owner));
+  expect(screen.getByRole("tooltip")).toHaveTextContent(owner);
+  expect(hoverColor(tile)).toBe("var(--territory-owner-peer-0)");
 });
 
 it("shows the tile status tooltip on keyboard focus and dismisses it on blur", () => {

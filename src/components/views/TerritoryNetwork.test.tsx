@@ -532,7 +532,7 @@ it.each([
   const game = ready();
   show(game);
   inspect(id);
-  const city = getTerritoryTile(id, game)!;
+  const city = getTerritoryTile(id)!;
   const profile = game.timeline.map((tick) =>
     Object.values(cityDemandByType(game, tick, city.territoryId, false)).reduce(
       (sum, watts) => sum + watts,
@@ -914,62 +914,6 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   expect(currentTick(store.getState().game)!.cash).toBe(1e9);
 });
 
-it("only reviews a dragged project at the position resolved by its quote", async () => {
-  const game = ready();
-  const local = {
-    id: "champlain:legacy-100",
-    territoryId: "champlain",
-    q: 20,
-    r: -20,
-    terrain: "plains",
-    siteKind: "industrial",
-    maxPeakW: 40e6,
-  } as const;
-  const peer = { ...local, q: 21 };
-  game.territoryNetwork!.legacyTiles!.push(local);
-  game.multiplayer = {
-    seat: "host",
-    legacyTiles: [{ tile: peer, seat: "guest", name: "Neighbor" }],
-  };
-  // The fixed board currently disallows connecting retained aliases. Exercise
-  // the drop boundary with stale eligibility and the real company-local quote.
-  const views = territoryTileViews(game).map((view) =>
-    view.tile === peer ? { ...view, connectable: true } : view,
-  );
-  const stub = jest
-    .spyOn(territoryMapState, "territoryMapBoard")
-    .mockReturnValueOnce({ views, authoredInland: undefined });
-  const { store } = show(game, 1280);
-  stub.mockRestore();
-  const wind = screen.getByRole("button", { name: "Choose sites for Wind" });
-  const peerSite = screen.getByRole("button", {
-    name: "Inspect retained:21:-20",
-  });
-  const localSite = screen.getByRole("button", {
-    name: "Inspect retained:20:-20",
-  });
-  const dataTransfer = { setData: jest.fn() };
-  expect(wind).toHaveAttribute("draggable", "true");
-
-  fireEvent.dragStart(wind, { dataTransfer });
-  fireEvent.drop(peerSite);
-  await act(async () => Promise.resolve());
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(localSite).toHaveAttribute("aria-pressed", "false");
-  fireEvent.dragEnd(wind);
-
-  fireEvent.dragStart(wind, { dataTransfer });
-  fireEvent.drop(localSite);
-  await act(async () => Promise.resolve());
-  expect(localSite).toHaveAttribute("aria-pressed", "true");
-  expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
-  expect(store.getState().game.facilities).toEqual(game.facilities);
-  expect(store.getState().game.territoryNetwork!.tilePurchases).toEqual(
-    game.territoryNetwork!.tilePurchases,
-  );
-  expect(currentTick(store.getState().game)!.cash).toBe(1e9);
-});
-
 it.each([
   [1023, 1],
   [1280, 1.5],
@@ -1112,7 +1056,7 @@ it.each([
     const maximum =
       name === "Hydro"
         ? getHydroAvailability(game, 8e7, "parcel-7", siteId).largest!.maxPeakW
-        : territoryTilePowerLimit(getTerritoryTile(siteId, game)!);
+        : territoryTilePowerLimit(getTerritoryTile(siteId)!);
     const { store } = show(game, 1280);
     inspect(siteId);
     fireEvent.click(screen.getByRole("button", { name: /Power:/ }));
