@@ -43,6 +43,8 @@ function shouldReplaceInitialFocus(
 
 function isUnfocusable(element: HTMLElement): boolean {
   return (
+    !!element.closest("[hidden],[inert],[aria-hidden=true]") ||
+    element.matches("[aria-disabled=true]") ||
     element.hasAttribute("disabled") ||
     (element instanceof HTMLButtonElement && element.disabled)
   );
@@ -75,13 +77,11 @@ function initialDialogAction(dialog: HTMLElement): HTMLElement | null {
     dialog.querySelectorAll<HTMLButtonElement>("button"),
   ).filter((button) => !button.closest("[aria-hidden='true']"));
   const enabled = buttons.filter((button) => !isUnfocusable(button));
-  const pool = enabled.length ? enabled : buttons;
-  const actionable = pool.filter((button) => !isChromeControl(button));
-  const candidates = actionable.length ? actionable : pool;
+  const actionable = enabled.filter((button) => !isChromeControl(button));
+  const candidates = actionable.length ? actionable : enabled;
   return (
-    candidates.find((button) =>
-      button.classList.contains("MuiButton-contained"),
-    ) ??
+    candidates.find((button) => button.hasAttribute("data-dialog-primary")) ??
+    candidates.find((button) => button.matches(".MuiButton-contained")) ??
     candidates[0] ??
     null
   );
@@ -90,13 +90,15 @@ function initialDialogAction(dialog: HTMLElement): HTMLElement | null {
 export function focusInitialDialogAction(
   node: HTMLElement | null,
   options?: { force?: boolean },
-): void {
+): boolean {
   const dialog = resolveDialog(node);
-  if (!dialog) return;
+  if (!dialog) return false;
   const active = document.activeElement;
-  if (!options?.force && !shouldReplaceInitialFocus(dialog, active)) return;
+  if (!options?.force && !shouldReplaceInitialFocus(dialog, active))
+    return false;
   const target = initialDialogAction(dialog);
   // This runs after the open animation, so the player may already have scrolled
   // a long dialog such as Settings. Moving focus must not scroll it back.
   if (target && target !== active) target.focus({ preventScroll: true });
+  return !!target && document.activeElement === target;
 }

@@ -194,6 +194,12 @@ async function installSteamBridge(
         }),
         setDisplay: async () => display,
         couchRequest: async () => ({ available: steamEdition, devices: [] }),
+        setInputContext: async () => ({
+          connected: steamEdition,
+          actions: [],
+          glyphs: {},
+        }),
+        onInput: noop,
         onMultiplayerEvent: noop,
         onStateChanged: noop,
         onGameFocusChanged: noop,

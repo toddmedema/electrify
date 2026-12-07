@@ -726,9 +726,7 @@ it("explains why construction is unavailable when inspecting a city", () => {
   const preview = screen.getByRole("region", {
     name: "Wind technology preview",
   });
-  expect(
-    within(preview).getByText("Cities add demand and have no building slot."),
-  ).toBeVisible();
+  expect(within(preview).getByText("Can't build on cities.")).toBeVisible();
   expect(
     within(preview).queryByText(/Compared with typical/),
   ).not.toBeInTheDocument();

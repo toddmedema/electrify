@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
+import { TUTORIALS } from "../src/data/Scenarios";
 import {
   buildTutorialProject,
   completeTutorialSolarDemonstration,
@@ -65,6 +66,61 @@ async function inspectCoal(page: Page) {
   await expect(
     page.getByRole("dialog", { name: "Coal", exact: true }),
   ).toBeVisible();
+}
+
+for (const lesson of TUTORIALS) {
+  test(`mobile chapter dock keeps equal-width actions: ${lesson.name}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await startMission(page, lesson.id);
+    const dock = page.getByRole("navigation", { name: "Game actions" });
+    const startStep = lesson.tutorialSteps?.[0];
+    const hide = startStep?.hideUi ?? [];
+    const prior = TUTORIALS.slice(0, TUTORIALS.indexOf(lesson));
+    const revealed = new Set([
+      ...prior.flatMap(({ tutorialSteps }) =>
+        (tutorialSteps ?? []).flatMap(
+          ({ revealActions }) => revealActions ?? [],
+        ),
+      ),
+      ...(startStep?.revealActions ?? []),
+    ]);
+    const visible = [...revealed].filter((tool) =>
+      tool === "BUILD_GENERATORS"
+        ? !hide.includes("build")
+        : !hide.includes("nav"),
+    );
+    if (visible.length) {
+      await expect(dock).toBeVisible();
+      const layout = await dock.evaluate((nav) => {
+        const bounds = nav.getBoundingClientRect();
+        const buttons = Array.from(nav.querySelectorAll("button"))
+          .map((button) => button.getBoundingClientRect())
+          .filter((box) => box.width > 0);
+        return {
+          widths: buttons.map(({ width }) => width),
+          unusedWidth: bounds.right - buttons.at(-1)!.right,
+          overflow: nav.scrollWidth - nav.clientWidth,
+        };
+      });
+      expect(layout.widths.length).toBe(visible.length);
+      expect(
+        Math.max(...layout.widths) - Math.min(...layout.widths),
+      ).toBeLessThanOrEqual(1);
+      expect(Math.abs(layout.unusedWidth)).toBeLessThanOrEqual(2);
+      expect(layout.overflow).toBeLessThanOrEqual(1);
+      if (lesson.id === 112) {
+        await reviewScreenshot(dock, {
+          path: info.outputPath("trade-tutorial-dock.png"),
+          animations: "disabled",
+          scale: "css",
+        });
+      }
+    } else {
+      await expect(dock).toBeHidden();
+    }
+  });
 }
 
 test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied", async ({
@@ -1051,6 +1107,20 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
     name: "Trade dispatch order",
   });
   const rows = dispatchOrder.getByRole("listitem");
+  const headings = fleet.locator(".facilitySectionTitle");
+  await expect(headings).toHaveText(["Plants & storage", "Trade"]);
+  const matchingStyle = await headings.evaluateAll(([plants, trade]) => {
+    const a = getComputedStyle(plants);
+    const b = getComputedStyle(trade);
+    return (
+      a.color === b.color &&
+      a.fontSize === b.fontSize &&
+      a.fontWeight === b.fontWeight
+    );
+  });
+  expect(matchingStyle).toBe(true);
+  // Trade is now after the plant rows; it remains reachable in the same Fleet scroller.
+  await agreementHeading.scrollIntoViewIfNeeded();
   await expect(agreementHeading).toBeInViewport();
   await expect(rows).toHaveCount(3);
   await expect(

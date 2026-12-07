@@ -10,6 +10,7 @@ import NewGameDetailsContainer, {
   mapDispatchToProps,
   mapStateToProps,
 } from "./NewGameDetailsContainer";
+import { getHistoryApi } from "../../Globals";
 import { store } from "../../Store";
 
 jest.mock("./NewGameDetails", () => ({
@@ -100,4 +101,20 @@ it("updates the connected picker immediately when synced wins unlock another lev
     );
   });
   expect(screen.getByText("Employee/Employee")).toBeInTheDocument();
+});
+
+it("consumes the browser entry for local co-op details without popping Redux twice", () => {
+  (store.getState as jest.Mock).mockReturnValue({
+    ...state,
+    ui: { coop: { local: true, role: "host" } },
+  });
+  const back = jest.spyOn(getHistoryApi(), "back").mockImplementation(() => {});
+  try {
+    const dispatch = jest.fn();
+    mapDispatchToProps(dispatch).onBack();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+  } finally {
+    back.mockRestore();
+  }
 });

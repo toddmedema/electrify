@@ -33,7 +33,7 @@ test("a current shortage never replaces the two pinned requirements or repeats t
   expect(screen.getByRole("button", { name: /Stay solvent/ })).toBeVisible();
   expect(
     screen.getByRole("button", {
-      name: /Keep power flowing/,
+      name: /Keep the power flowing/,
     }),
   ).toBeVisible();
   expect(screen.queryByText("Blackout")).not.toBeInTheDocument();
@@ -53,7 +53,7 @@ test("players can choose concurrent goals and their choices survive remount", as
   view.unmount();
   render(<OperationsPriorities {...passed} />);
   expect(
-    screen.getByRole("button", { name: /Keep power flowing/ }),
+    screen.getByRole("button", { name: /Keep the power flowing/ }),
   ).toBeVisible();
   expect(
     screen.queryByRole("button", {

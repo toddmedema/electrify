@@ -370,8 +370,19 @@ class CouchViews {
       this.selectSharedController(selected.seatId, selected.frame.id);
       return selected.frame;
     }
+    if (this.setup && !this.confirmOnly)
+      return sharedMenuFrame(
+        this.bindings.keys(),
+        this.bindings,
+        devices,
+        this.shellOwner(),
+      )?.frame;
     const owner = this.bindings.get(this.shellOwner());
-    const frame = devices.find((device) => device.id === owner);
+    const frame =
+      devices.find((device) => device.id === owner && device.connected) ??
+      (this.setup && this.confirmOnly
+        ? devices.find((device) => device.connected && device.actions.length)
+        : devices.find((device) => device.id === owner));
     if (!frame) return;
     return this.setup && this.confirmOnly
       ? {
@@ -491,11 +502,11 @@ class CouchViews {
           if (this.seats.get(seat.id) !== seat) return;
           this.lost(seat, "renderer-crash");
         });
-        wc.on("did-start-loading", () => {
-          if (seat.port) this.lost(seat, "renderer-reload");
+        wc.on("did-frame-navigate", (_event, _url, _code, _text, mainFrame) => {
+          if (mainFrame && seat.port) this.lost(seat, "renderer-reload");
         });
         wc.on("did-finish-load", () => {
-          if (this.seats.get(seat.id) !== seat) return;
+          if (this.seats.get(seat.id) !== seat || seat.port) return;
           wc.setZoomMode("isolated");
           wc.setZoomFactor(this.layout.zoom);
           const portGeneration = seat.generation;
@@ -564,8 +575,9 @@ class CouchViews {
    */
   lost(seat, reason) {
     if (this.seats.get(seat.id) !== seat) return;
-    seat.port?.close();
+    const port = seat.port;
     seat.port = undefined;
+    port?.close();
     seat.vibrationEnabled = false;
     this.input()?.stopVibration?.(this.bindings.get(seat.id));
     // The old generation can never send another accepted command after reload/crash.
