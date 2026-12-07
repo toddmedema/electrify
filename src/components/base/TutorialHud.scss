@@ -407,7 +407,12 @@
   &[data-placement="left"]::after,
   &[data-placement="right"]::after {
     top: var(--tutorial-arrow);
-    transform: translateY(-50%) rotate(45deg);
+    // Keep the rotated box inside the HUD. Its shadows paint the tip and its border
+    // past the edge without making the card horizontally scrollable.
+    background: transparent;
+    box-shadow:
+      6px -6px var(--bg-raised),
+      6.7px -6.7px var(--border-subtle);
   }
 
   &[data-placement="top"]::after {
@@ -421,13 +426,13 @@
   }
 
   &[data-placement="left"]::after {
-    right: -5px;
-    border-width: 1px 1px 0 0;
+    right: 3px;
+    transform: translateY(-50%) rotate(45deg);
   }
 
   &[data-placement="right"]::after {
-    left: -5px;
-    border-width: 0 0 1px 1px;
+    left: 3px;
+    transform: translateY(-50%) rotate(225deg);
   }
 }
 
