@@ -437,6 +437,27 @@ export async function openCustomSetup(page: Page) {
   ).toBeVisible();
 }
 
+/** Open Trade's construction section without leaving another catalog in the foreground. */
+export async function openAvailableInterties(page: Page) {
+  const build = page.getByRole("region", { name: "Build", exact: true });
+  if (await build.isVisible())
+    await build
+      .getByRole("button", { name: "Close Build", exact: true })
+      .click();
+  const trade = page.getByRole("region", { name: "Trade", exact: true });
+  const dockTrade = page.locator("#agreementsNav");
+  await waitForPaneOrNav(trade, dockTrade);
+  if (
+    !(await trade.isVisible()) ||
+    (await trade.getAttribute("data-map-window-front")) === "false"
+  )
+    await dockTrade.click();
+  await expect(trade).toBeVisible();
+  const available = trade.getByRole("region", { name: "Available Interties" });
+  await expect(available).toBeVisible();
+  return available;
+}
+
 /** Open the saved-game library from the menu and wait for its screen. */
 export async function openSavedGames(page: Page) {
   await page.getByRole("button", { name: "menu", exact: true }).click();

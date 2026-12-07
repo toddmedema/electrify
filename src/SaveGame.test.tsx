@@ -584,6 +584,75 @@ describe("SaveGame", () => {
     expect(parseSave(islanded)).toBeNull();
   });
 
+  it.each([false, true])(
+    "keeps a paid schema-35 intertie and its unfinished work (upgrade: %s)",
+    (upgrading) => {
+      const california = createGame({ scenarioId: 100, seed: 61 });
+      // Schema 35 terms for the 150 MW California Northern intertie. The
+      // remaining work fits in one tick so completion is exercised after load.
+      const remaining = 0.0001;
+      const upgrade = {
+        targetCapacityW: 225e6,
+        buildCost: 13.5e6,
+        annualOperatingCost: 1219694.690293404,
+        yearsToBuild: 0.45,
+        yearsToBuildLeft: remaining,
+      };
+      const line = {
+        id: 1,
+        corridorId: "california-north",
+        name: "Northern intertie",
+        capacityW: 150e6,
+        buildCost: upgrading ? 67.5e6 : 54e6,
+        annualOperatingCost: 1.08e6,
+        yearsToBuildLeft: upgrading ? 0 : remaining,
+        minuteCreated: 0,
+        financed: true,
+        loanAmountLeft: 20e6,
+        loanMonthlyPayment: 420000,
+        interestRate: 0.05,
+        currentFlowW: 0,
+        ...(upgrading ? { upgrade } : {}),
+      };
+      const save = {
+        ...serializeSave(california),
+        schemaVersion: 35,
+        game: {
+          ...california,
+          transmission: { ...california.transmission!, lines: [line] },
+        },
+      };
+      const loaded = parseSave(save);
+      expect(loaded?.game.transmission?.lines[0]).toMatchObject(line);
+      expect(save.game.transmission.lines[0]).not.toHaveProperty(
+        "legacyIntertie",
+      );
+      const grid = loaded!.game;
+      const encoded = JSON.parse(JSON.stringify(serializeSave(grid)));
+      expect(parseSave(encoded)?.game).toEqual(
+        JSON.parse(JSON.stringify(grid)),
+      );
+      const altered = JSON.parse(JSON.stringify(save));
+      altered.game.transmission.lines[0].buildCost += 1000;
+      expect(parseSave(altered)).toBeNull();
+      const resumed = parseSave(encoded)!.game;
+      tickState(grid);
+      tickState(resumed);
+      expect(grid.transmission).toEqual(resumed.transmission);
+      expect(grid.transmission!.lines[0]).toMatchObject({
+        capacityW: upgrading ? upgrade.targetCapacityW : line.capacityW,
+        buildCost: line.buildCost,
+        yearsToBuildLeft: 0,
+      });
+      expect(grid.transmission!.lines[0].loanAmountLeft).toBeGreaterThan(0);
+      expect(grid.transmission!.lines[0].loanAmountLeft).toBeLessThan(
+        line.loanAmountLeft,
+      );
+      expect(grid.transmission!.lines[0]).not.toHaveProperty("upgrade");
+      expect(parseSave(serializeSave(grid))).not.toBeNull();
+    },
+  );
+
   it("validates the commitment forecast it carries beside the timeline", () => {
     // A month's rollover forecasts afresh, which is what attaches the commitment metadata
     const played = createGame(OPTIONS);

@@ -56,7 +56,10 @@ function validState(state) {
   return (
     state &&
     Array.isArray(state.sessions) &&
-    state.sessions.length <= maxAttemptsPerPr &&
+    (state.manualRetry === undefined ||
+      typeof state.manualRetry === "boolean") &&
+    state.sessions.length <=
+      maxAttemptsPerPr + Number(state.manualRetry === true) &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
     (state.lastDelivered === undefined ||
@@ -117,6 +120,7 @@ function dispatchState(request, anchor) {
       state = {
         ...state,
         lastDelivered: state.lastDelivered ?? before.lastDelivered,
+        manualRetry: state.manualRetry ?? before.manualRetry,
         reviewScope: Object.hasOwn(state, "reviewScope")
           ? state.reviewScope
           : before.reviewScope,
@@ -145,6 +149,7 @@ function dispatchState(request, anchor) {
             sessions: state.sessions,
             pending: state.pending,
             lastDelivered: state.lastDelivered,
+            manualRetry: state.manualRetry,
             deliveryAttempt: state.deliveryAttempt,
             reviewScope: state.reviewScope,
             pendingReview: state.pendingReview,

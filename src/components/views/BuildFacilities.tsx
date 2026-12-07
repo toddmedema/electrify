@@ -1,35 +1,16 @@
-import { hasTerritoryNetwork } from "../../helpers/Territories";
-import { intertieApprovedMessage } from "../../helpers/BuildConsequences";
 import * as React from "react";
-import { useToolScroll, useToolState } from "../base/GameToolMemory";
+import { useToolState } from "../base/GameToolMemory";
 import { Tab, Tabs } from "@mui/material";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
-import {
-  buildTransmissionLine,
-  setBuyingRule,
-  setSellingRule,
-  upgradeTransmissionLine,
-} from "../../reducers/Game";
-import { snackbarOpen } from "../../reducers/UI";
-import { corridorsForLocation } from "../../data/AdjacentMarkets";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { getTutorialStep } from "../../data/Scenarios";
-import { accessContextForGame } from "../../data/IntertieAccess";
-import { intertieBuildQuote } from "../../helpers/Transmission";
 import type { FacilityShoppingType } from "../../Types";
 import BuildGeneratorsContainer from "./BuildGeneratorsContainer";
 import BuildStorageContainer from "./BuildStorageContainer";
-import TransmissionPanel from "./TransmissionPanel";
-import {
-  GameToolCloseContext,
-  GameBuildCompleteContext,
-} from "../base/GameWorkspaceContext";
-
 const categories = [
   ["BUILD_GENERATORS", "Generators", "Generator"],
   ["BUILD_STORAGE", "Storage", "Storage"],
-  ["BUILD_INTERTIES", "Interties", "Intertie"],
 ] as const;
 
 export default function BuildFacilities({
@@ -46,27 +27,17 @@ export default function BuildFacilities({
   reviewAtSelectedSite?: boolean;
 }): React.JSX.Element {
   const dispatch = useAppDispatch();
-  const closeTool = React.useContext(GameToolCloseContext);
-  const completeBuild = React.useContext(GameBuildCompleteContext);
   const game = useAppSelector((state) => state.game);
   const card = useAppSelector((state) => state.card.name);
   const introductoryChoices =
     getTutorialStep(game)?.phase === "GENERATOR_CHOICES";
-  const intertiesAvailable =
-    !game.multiplayer?.territorial &&
-    !hasTerritoryNetwork(game) &&
-    !!game.transmission &&
-    (!!game.multiplayer || corridorsForLocation(game.location).length > 0);
-  // Isolated grids have nothing to connect to, so the tab would only ever be empty.
   const guidedCategory = buildGuide
     ? buildGuide.storage
       ? "BUILD_STORAGE"
       : "BUILD_GENERATORS"
     : undefined;
-  const visibleCategories = categories.filter(([name]) =>
-    guidedCategory
-      ? name === guidedCategory
-      : intertiesAvailable || name !== "BUILD_INTERTIES",
+  const visibleCategories = categories.filter(
+    ([name]) => !guidedCategory || name === guidedCategory,
   );
   const localCategory = !onCategoryChange && !!onPickSite;
   const [projectCategory, setProjectCategory] = useToolState<
@@ -80,8 +51,6 @@ export default function BuildFacilities({
           ([name]) =>
             name === (localCategory ? projectCategory : (category ?? card)),
         )?.[0] || "BUILD_GENERATORS");
-  const intertiesRef = useToolScroll<HTMLDivElement>(`build.${active}.scroll`);
-  const close = closeTool ?? (() => dispatch(navigate("FACILITIES")));
   const gesture = React.useRef<{ id: number; x: number; y: number } | null>(
     null,
   );
@@ -197,35 +166,6 @@ export default function BuildFacilities({
             reviewAtSelectedSite={reviewAtSelectedSite}
             buildGuide={buildGuide}
           />
-        )}
-        {active === "BUILD_INTERTIES" && (
-          <div ref={intertiesRef} className="scrollable constructionInterties">
-            <TransmissionPanel
-              game={game}
-              projectsOnly
-              onBuyingRule={(rule) => dispatch(setBuyingRule(rule))}
-              onSellingRule={(rule) => dispatch(setSellingRule(rule))}
-              onUpgrade={(corridorId, financed) =>
-                dispatch(upgradeTransmissionLine({ corridorId, financed }))
-              }
-              onBuild={(corridorId, financed, tier) => {
-                dispatch(buildTransmissionLine({ corridorId, financed, tier }));
-                const corridor = intertieBuildQuote(
-                  corridorId,
-                  game.date.year,
-                  tier,
-                  accessContextForGame(game),
-                );
-                if (corridor)
-                  dispatch(
-                    snackbarOpen(
-                      intertieApprovedMessage(corridor.yearsToBuild),
-                    ),
-                  );
-                (completeBuild ?? close)();
-              }}
-            />
-          </div>
         )}
       </div>
     </div>

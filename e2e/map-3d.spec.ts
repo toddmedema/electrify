@@ -11,6 +11,7 @@ import {
   openMapProjectCatalogue,
   openPane,
   returnToTerritoryMap,
+  selectTerritoryMapTile,
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
@@ -70,9 +71,17 @@ test("hydro details omit the site name in Fleet and on the map", async ({
 
   await page.getByRole("button", { name: "Close Fleet", exact: true }).click();
   const map = page.getByRole("region", { name: "Regional map workspace" });
-  await map
-    .getByRole("button", { name: "Inspect Hydro on map", exact: true })
-    .click();
+  const hydroTarget = map.getByRole("button", {
+    name: "Inspect Hydro on map",
+    exact: true,
+  });
+  // The opening Hydro is a frontier tile that can project outside the mobile
+  // viewport from the home-centered camera, so frame it before selecting.
+  await selectTerritoryMapTile(
+    page,
+    getTerritoryTile(await hydroTarget.getAttribute("data-territory"))!,
+    map,
+  );
   const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
   await openFacilityInspectorDetails(inspector);
   const mapDetails = inspector.locator(".facilityDetails");
@@ -1014,17 +1023,19 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           return { top: box.top - map.top, right: map.right - box.right };
         });
         expect(corner).toEqual({ top: 8, right: 8 });
-        const distanceFromFocus = await capital.evaluate((element) => {
+        const tileOffset = await capital.evaluate((element) => {
           const tile = element.getBoundingClientRect();
           const map = element
             .closest(".territoryMapViewport")!
             .getBoundingClientRect();
-          return Math.hypot(
-            tile.x + tile.width / 2 - map.x - map.width / 2,
-            tile.y + tile.height / 2 - map.y - map.height * 0.35,
-          );
+          return Math.abs(tile.x + tile.width / 2 - map.x - map.width / 2);
         });
-        expect(distanceFromFocus).toBeLessThan(1);
+        expect(tileOffset).toBeLessThan(1);
+        // The enlarged city card should never intercept a tap on its selected marker.
+        const labelBounds = (await label.boundingBox())!;
+        expect(inspectorBox.y + inspectorBox.height).toBeLessThanOrEqual(
+          labelBounds.y,
+        );
         const [start, ...movement] = await positions.evaluate((p) =>
           p.finish(),
         );

@@ -9,11 +9,15 @@ import type { FacilityUpgradeType, FrontierTerritoryId } from "../Types";
 import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
+import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
+import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
+import { selectProject } from "../helpers/ProjectBuild";
 import { regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import {
+  multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerOwnedTileIds,
   multiplayerTerritoryClaimable,
@@ -515,6 +519,51 @@ test("a host orders competing claims and charges only the winning company", () =
   expect(() => hydrateWorld(incomplete)).toThrow(/invalid grids/i);
 });
 
+test.each(["Wind", "Battery"])(
+  "the catalog and host quote the same automatically selected terrain for %s",
+  (name) => {
+    const world = create(4);
+    const candidates = world.seats.map(({ id }) => {
+      const game = roomView(world, id).game!;
+      const catalog =
+        name === "Wind" ? GENERATORS(game, 5e6, [], []) : STORAGE(game, 100e6);
+      const quote = catalog.find((candidate) => candidate.name === name)!;
+      const site = multiplayerBuildAvailability(game, quote).tileId!;
+      return {
+        id,
+        game,
+        quote,
+        site,
+        terrain: multiplayerTerritoryTile(game, site)?.terrain,
+      };
+    });
+    const candidate = candidates.find(
+      ({ terrain }) =>
+        terrain === "forest" || terrain === "hills" || terrain === "mountain",
+    );
+    expect(candidate).toBeDefined();
+    const { id, game, quote, site } = candidate!;
+    const placed = getBuildFacilityQuote(game, quote, undefined, site)!;
+    expect(quote.buildCost).toBe(placed.buildCost);
+    expect(quote.yearsToBuild).toBe(placed.yearsToBuild);
+    expect(
+      action(world, id, "buildFacility", {
+        facility: selectProject(quote),
+        financed: false,
+        reviewKey: facilityConstructionReview(game, quote, false, site).key,
+      }),
+    ).toBeUndefined();
+    const beforeIds = new Set(game.facilities.map(({ id }) => id));
+    const built = roomView(world, id).game!.facilities.find(
+      (facility) => !beforeIds.has(facility.id),
+    );
+    expect(built).toMatchObject({
+      tileId: site,
+      buildCost: quote.buildCost,
+    });
+  },
+);
+
 test("construction is booked on an owned vacant tile only and exact placements survive restore", () => {
   const world = create();
   const [own, peer] = world.grids;
@@ -756,35 +805,6 @@ test("two bordering owners co-sign atomically, restore the crossing and trade on
     endpoints: { here: resumed.crossing!.b, there: resumed.crossing!.a },
   });
   expect(hydrateWorld(save(world)).edges[0]).toEqual(resumed);
-
-  const upgrade = (seat: string, decision: object) =>
-    action(world, seat, "upgradeTransmissionLine", {
-      corridorId,
-      financed: false,
-      ...decision,
-    });
-  expect(upgrade("new0", { intent: "propose" })).toBeUndefined();
-  const firstUpgrade = world.revision;
-  expect(
-    upgrade("new0", { intent: "withdraw", proposalRevision: firstUpgrade }),
-  ).toBeUndefined();
-  expect(upgrade("new0", { intent: "propose" })).toBeUndefined();
-  const secondUpgrade = world.revision;
-  expect(
-    upgrade("new1", { intent: "accept", proposalRevision: firstUpgrade }),
-  ).toMatch(/proposal changed/i);
-  expect(
-    roomView(world, "new1").game!.multiplayer!.peers![0]
-      .upgradeProposalRevision,
-  ).toBe(secondUpgrade);
-  expect(hydrateWorld(save(world)).edges[0].approvalRevision).toBe(
-    secondUpgrade,
-  );
-  expect(
-    upgrade("new1", { intent: "accept", proposalRevision: secondUpgrade }),
-  ).toBeUndefined();
-  expect(resumed.approvalRevision).toBeUndefined();
-  expect(world.grids[0].transmission!.lines[0].upgrade).toBeDefined();
 
   currentTick(world.grids[1])!.cash = -1e12;
   for (let i = 0; i < 2 * TICKS_PER_DAY && !world.outcomes["new1"]; i++)

@@ -83,3 +83,8 @@ co-op checkpoints pick their board from the saved match specification.
 
 Recognized published custom co-op identities can be upgraded when their state
 can still be validated.
+
+Schema 36 uses fixed projects for new intertie purchases. Older solo interties
+retain their purchase price, debt, operating terms, and remaining construction.
+If widening was already under way, the line keeps operating at its purchased
+rating until that work finishes.

@@ -14,6 +14,13 @@ import { GameType, ScenarioType } from "../Types";
 
 jest.setTimeout(60000);
 
+// These tests drive the reducer directly. Discard the live tick scheduled by loaded().
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
+});
+
 // Rise of Renewables, entirely inside the recorded weather and price data
 const OPTIONS = { scenarioId: 101, seed: 8675309 };
 const PLAYED_MONTHS = 6;

@@ -40,8 +40,8 @@ function renderDialog(
 
 describe("PurchaseReviewDialog", () => {
   it("quotes the same terms the reducer books", () => {
-    renderDialog({ refinancedBalance: 500000 });
-    const terms = purchaseTerms(2000000, true, 0.05, 500000);
+    renderDialog();
+    const terms = purchaseTerms(2000000, true, 0.05);
     expect(
       screen.getByText(`${formatPurchasePrice(2000000)} now`),
     ).toBeInTheDocument();
@@ -50,9 +50,6 @@ describe("PurchaseReviewDialog", () => {
       screen.getByText(/ now \+ /, { selector: "strong" }),
     ).toHaveTextContent(
       `${formatPurchasePrice(terms.downpayment)} now + ${formatMoneyConcise(terms.monthlyPayment)}/mo`,
-    );
-    expect(screen.getByText(/Includes refinancing/)).toHaveTextContent(
-      /^New loan: 5% for 30 years\. Includes refinancing/,
     );
     expect(screen.getByText("Online in")).toBeInTheDocument();
     expect(

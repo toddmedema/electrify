@@ -202,7 +202,12 @@ test("a required billed-rate miss terminates at its first irrevocable completed 
     seed: input.seed,
   };
   const result = runSimulation(options);
-  const analysis = runSimulation({ ...options, endOnDecidedObjective: false });
+  const analysis = runSimulation({
+    ...options,
+    months: 8,
+    endOnDecidedObjective: false,
+  });
+  expect(analysis.months).toHaveLength(8);
   expect(analysis.firedAtMonth).toBe(6);
   expect(analysis.objectiveResults[0].status).toBe("failed");
   expect(result.firedAtMonth).toBe(1);

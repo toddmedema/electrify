@@ -225,7 +225,8 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
         type: "build",
         build: { name: "Natural Gas Peaker", peakW: 250000000, financed: true },
       },
-      ...line("spain-portugal-upgrade", 31, 30),
+      // Buy the connection early enough for the late drought.
+      ...line("spain-portugal-upgrade", 31, 24),
       ...dispatch([1, 2, 7], 11),
       { month: 47, type: "toggle", facilityId: 1 },
       ...programs(44),
@@ -265,7 +266,8 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
     },
     scheduledActions: [
       rate(0.115),
-      ...line("south-africa-mozambique-upgrade", 8, 7),
+      // Order at opening so the line commissions before the sustained shedding.
+      ...line("south-africa-mozambique-upgrade", 8),
       ...dispatch([1, 2, 3]),
       { month: 59, type: "toggle", facilityId: 1 },
       ...programs(58),

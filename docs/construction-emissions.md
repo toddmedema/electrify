@@ -48,21 +48,21 @@ of the year it was actually built rather than drifting as the technology improve
 
 ## Generators, kgCO2e per watt of nameplate
 
-| Option                     | Value | Ref year |     k | Floor |
-| -------------------------- | ----: | -------: | ----: | ----: |
-| Coal                       |  0.32 |     2025 |     0 |     — |
-| Natural Gas Peaker         |  0.06 |     2025 |     0 |     — |
-| Natural Gas CC             |  0.09 |     2025 |     0 |     — |
-| Oil                        |  0.15 |     2025 |     0 |     — |
-| Biomass                    |  0.45 |     2025 |     0 |     — |
-| Nuclear                    |  0.30 |     2025 |     0 |     — |
-| Geothermal                 |  0.95 |     2025 |     0 |     — |
-| Enhanced Geothermal        |  1.00 |     2025 |  0.12 |  0.38 |
-| Wind                       |  0.42 |     2025 |     0 |     — |
-| Offshore Wind              |  0.65 |     2025 |     0 |     — |
-| Airborne Wind              |  0.20 |     2025 |     0 |     — |
-| Solar                      |  0.60 |     2025 | 0.055 |  0.12 |
-| Hydro                      |   2.0 |     2025 |     0 |     — |
+| Option              | Value | Ref year |     k | Floor |
+| ------------------- | ----: | -------: | ----: | ----: |
+| Coal                |  0.32 |     2025 |     0 |     — |
+| Natural Gas Peaker  |  0.06 |     2025 |     0 |     — |
+| Natural Gas CC      |  0.09 |     2025 |     0 |     — |
+| Oil                 |  0.15 |     2025 |     0 |     — |
+| Biomass             |  0.45 |     2025 |     0 |     — |
+| Nuclear             |  0.30 |     2025 |     0 |     — |
+| Geothermal          |  0.95 |     2025 |     0 |     — |
+| Enhanced Geothermal |  1.00 |     2025 |  0.12 |  0.38 |
+| Wind                |  0.42 |     2025 |     0 |     — |
+| Offshore Wind       |  0.65 |     2025 |     0 |     — |
+| Airborne Wind       |  0.20 |     2025 |     0 |     — |
+| Solar               |  0.60 |     2025 | 0.055 |  0.12 |
+| Hydro               |   2.0 |     2025 |     0 |     — |
 
 The peaker coefficient represents a simple-cycle plant. The combined cycle adds a heat-recovery
 steam generator, a steam turbine, a condenser and a cooling tower to the same gas turbines, so its
@@ -126,21 +126,7 @@ construction activity, but does not validate the game's international cost-to-ca
 The current formula yields roughly 0.05–0.13 kgCO2e/W across authored corridors. This is a
 model output, not an observed uncertainty interval.
 
-An upgrade is charged the corridor's own per-watt intensity on the watts it adds, not on the whole
-line over again.
-
-## How upgrades relate to actual projects
-
-The game's 1.5x steps, limited count, escalating cost, construction time and technology/neighbor
-ceilings are a simplified upgrade policy. DOE describes advanced reconductoring that can double
-capacity on suitable lines, sometimes within 1–3 years and without new rights of way. That supports
-offering an upgrade, but does not mean every corridor can repeatedly increase capacity by the
-same factor. [DOE resource adequacy report, page 21](https://www.energy.gov/sites/default/files/2024-04/2024%20The%20Future%20of%20Resource%20Adequacy%20Report.pdf).
-
-Structure condition, clearances, terminal equipment and system constraints remain important.
-DOE's conductor scan explicitly notes that some projects need substation work or replacement
-structures. Keeping the old rating available during construction is a game simplification, not a
-promise that real construction needs no outages. [DOE advanced conductor scan, executive summary](https://www.energy.gov/sites/default/files/2024-08/Advanced%20Conductor%20Report%20December%202023.pdf).
+The purchase charges the corridor's reference per-watt intensity across the project's full capacity.
 
 ## What is excluded, and why
 

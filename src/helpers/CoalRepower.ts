@@ -189,7 +189,6 @@ export function coalRepowerPurchaseTerms(
     quote.cost,
     financed,
     interestRate,
-    0,
     facilityLoanMonths(quote.target.lifespanYears),
   );
 }

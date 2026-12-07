@@ -1367,7 +1367,7 @@ export const SCENARIOS: ScenarioType[] = [
     icon: "wildfire emergency",
     locationId: "LA",
     summary: "Wildfire will cut your power imports in early 2025.",
-    threat: "Your existing northern intertie will lose 90% of its capacity.",
+    threat: "Your existing northern intertie will be limited to 4 MW.",
     themes: ["Extreme weather"],
     ownership: "Public",
     startingYear: 2022,

@@ -37,7 +37,7 @@ export default function MapWorkspace({
   memory: sharedMemory,
 }: {
   memory?: Map<string, unknown>;
-} = {}) {
+}) {
   const dispatch = useAppDispatch();
   const card = useAppSelector((state) => state.card);
   const settings = useAppSelector((state) => state.settings);
