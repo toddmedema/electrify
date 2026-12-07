@@ -1,3 +1,4 @@
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
   useTerritoryBuildDestination,
@@ -457,8 +458,9 @@ export interface DispatchProps {
   onBuildStorage: (
     storage: StorageShoppingType,
     financed: boolean,
-    territoryId?: TerritoryId,
-    tileId?: TerritoryTileId,
+    territoryId: TerritoryId | undefined,
+    tileId: TerritoryTileId | undefined,
+    reviewKey: string,
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
 }
@@ -652,21 +654,17 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             interestRate={game.interestRate}
             location={game.location}
             onBuild={(financed: boolean) => {
-              if (territoryNetwork)
-                return props.onBuildStorage(
-                  g,
-                  financed,
-                  territoryId,
-                  tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                );
-              if (territorial)
-                return props.onBuildStorage(
-                  g,
-                  financed,
-                  undefined,
-                  tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                );
-              return props.onBuildStorage(g, financed);
+              const site =
+                territoryNetwork || territorial
+                  ? (tileId ?? territoryAvailabilityByName.get(g.name)?.tileId)
+                  : undefined;
+              return props.onBuildStorage(
+                g,
+                financed,
+                territoryNetwork ? territoryId : undefined,
+                site,
+                facilityConstructionReview(game, g, financed, site).key,
+              );
             }}
             onBuilt={completeBuild ?? onBack}
           />

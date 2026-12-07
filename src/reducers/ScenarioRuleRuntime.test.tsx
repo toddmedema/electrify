@@ -1,3 +1,4 @@
+import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import cloneDeep from "lodash.clonedeep";
 import { DIFFICULTY_IDS, TICKS_PER_MONTH } from "../Constants";
 import { GENERATORS } from "../data/Facilities";
@@ -468,13 +469,10 @@ test("a paused original remains targeted, but selling it and reusing its ID neve
   )!;
   const forged = {
     ...quote,
-    yearsToBuild: 0,
     startingAssetId: original.startingAssetId,
     assetId: original.startingAssetId,
   };
-  state = cloneDeep(
-    reducer(state, buildFacility({ facility: forged, financed: false })),
-  );
+  state = cloneDeep(buildFacilityWithDuration(state, forged, 0));
   expect(state.facilities).toHaveLength(1);
   expect(state.facilities[0].id).toBe(original.id);
   expect(state.facilities[0].startingAssetId).toBeUndefined();
@@ -547,16 +545,13 @@ test("a same-minute ID-reusing replacement is detached even when the original wa
     (facility) => facility.name === "Natural Gas Peaker",
   )!;
   state = cloneDeep(
-    reducer(
+    buildFacilityWithDuration(
       state,
-      buildFacility({
-        facility: {
-          ...quote,
-          yearsToBuild: 0,
-          startingAssetId: original.startingAssetId,
-        } as GeneratorShoppingType,
-        financed: false,
-      }),
+      {
+        ...quote,
+        startingAssetId: original.startingAssetId,
+      } as GeneratorShoppingType,
+      0,
     ),
   );
   expect(state.facilities[0].id).toBe(original.id);

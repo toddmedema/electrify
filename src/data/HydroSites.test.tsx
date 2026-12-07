@@ -1,3 +1,4 @@
+import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS } from "../Constants";
 import {
@@ -35,12 +36,8 @@ function state(): GameType {
   s.timeline.forEach((t) => (t.cash = 1e12));
   return s;
 }
-function quote(s: GameType, watts: number, yearsToBuild = 1) {
-  return {
-    ...GENERATORS(s, watts, [], []).find((g) => g.name === "Hydro")!,
-    buildCost: 1000,
-    yearsToBuild,
-  };
+function quote(s: GameType, watts: number) {
+  return GENERATORS(s, watts, [], []).find((g) => g.name === "Hydro")!;
 }
 it("chooses smallest fitting site, exact fit, lexical ties, no pooling and rejects invalid watts", () => {
   expect(bestFitHydroSite(sites, 20 * MW)?.id).toBe("25");
@@ -160,10 +157,7 @@ it("releases cancellations but commissioning and sale preserve claims; projectio
   expect(sold.commissionedHydroSiteIds).toContain(largest.id);
   expect(getHydroAvailability(sold, largest.maxPeakW).status).toBe("too-large");
   expect(validHydroClaims(sold)).toBe(true);
-  const immediate = gameReducer(
-    s,
-    buildFacility({ facility: quote(s, largest.maxPeakW, 0), financed: false }),
-  );
+  const immediate = buildFacilityWithDuration(s, quote(s, largest.maxPeakW), 0);
   expect(immediate.commissionedHydroSiteIds).toEqual([
     ...s.commissionedHydroSiteIds,
     largest.id,
@@ -173,10 +167,7 @@ it("validates historical claims, labeled facilities, reservation collisions and 
   const s = state();
   const site = getHydroAvailability(s, MW).selected!;
   const built = cloneDeep(
-    gameReducer(
-      s,
-      buildFacility({ facility: quote(s, site.maxPeakW, 0), financed: false }),
-    ),
+    buildFacilityWithDuration(s, quote(s, site.maxPeakW), 0),
   );
   built.facilities[0].name = "My dam";
   built.location.resources = { hydro: false };

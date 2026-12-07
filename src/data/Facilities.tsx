@@ -1,3 +1,4 @@
+import type { ProjectSelection } from "../helpers/ProjectBuild";
 import {
   generatorMaxPeakW,
   storageMaxPeakWh,
@@ -1162,7 +1163,15 @@ export function getBuildFacilityQuote(
   tileId?: TerritoryTileId,
   pinnedHydroSiteId?: string,
 ): FacilityShoppingType | undefined {
-  if (requestedFacilitySize(requested) === undefined) return undefined;
+  const size = requestedFacilitySize(requested);
+  if (size === undefined || !requested.name) return undefined;
+  // Reject impossible sizes before the catalog scales prices and embodied emissions.
+  // Hydro also checks the selected site's actual ceiling when resolving the quote.
+  const limit =
+    requested.peakWh === undefined
+      ? generatorMaxPeakW(game, requested.name, Number.MAX_SAFE_INTEGER)
+      : storageMaxPeakWh(requested.name, game.date.year);
+  if (size > limit) return undefined;
   const options: FacilityShoppingType[] =
     requested.peakWh === undefined
       ? GENERATORS(
@@ -1198,10 +1207,10 @@ export function getBuildFacilityQuote(
   return quote;
 }
 
-/** Network placement and forecasts must retain the requested technology and power rating. */
+/** Resolve a construction order at the chosen site and retain its exact technology and size. */
 export function getMatchingBuildFacilityQuote(
   game: GameType,
-  facility: FacilityShoppingType,
+  facility: ProjectSelection,
   territoryId: TerritoryId,
   tileId?: TerritoryTileId,
 ): FacilityShoppingType | undefined {

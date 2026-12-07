@@ -23,6 +23,7 @@ import {
   validResilienceRecord,
 } from "../helpers/BuildValidation";
 import { withResilienceOptions } from "../helpers/Hazards";
+import { selectProject } from "../helpers/ProjectBuild";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { validPolicyChange } from "../helpers/Policies";
 import { validScenarioResponse } from "../helpers/ScenarioChoices";
@@ -229,9 +230,10 @@ const buildFacility: Validator = (game, payload) => {
     return { error: "Construction terms changed. Review the updated project." };
   return {
     payload: {
-      facility: quote,
+      facility: selectProject(quote),
       financed: build.financed,
       ...(selectedTileId ? { tileId: selectedTileId } : {}),
+      ...(build.reviewKey !== undefined && { reviewKey: build.reviewKey }),
     },
   };
 };

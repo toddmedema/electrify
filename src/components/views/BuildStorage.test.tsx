@@ -86,6 +86,7 @@ it.each([false, true])(
       false,
       territory,
       tile.id,
+      expect.any(String),
     );
   },
 );
@@ -402,6 +403,7 @@ it("locks storage to its activated tile without destination pickers", () => {
     false,
     "champlain",
     tile.id,
+    expect.any(String),
   );
 });
 

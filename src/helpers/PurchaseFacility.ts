@@ -4,6 +4,7 @@ import type {
   TerritoryId,
   TerritoryTileId,
 } from "../Types";
+import { selectProject } from "./ProjectBuild";
 import { buildFacility } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
 import { facilityPurchased, snackbarOpen } from "../reducers/UI";
@@ -71,20 +72,18 @@ export const purchaseFacility =
           message: "Reconnect to your match to start construction.",
         };
       const payload = {
-        facility,
+        facility: selectProject(facility),
         financed,
         territoryId,
         ...(tileId !== undefined ? { tileId } : {}),
-        ...(connectionQuoteKey !== undefined
-          ? { connectionQuoteKey, reviewKey }
-          : {}),
+        ...(connectionQuoteKey !== undefined && { connectionQuoteKey }),
+        ...(reviewKey !== undefined && { reviewKey }),
       };
       if (multiplayer && getState().game.multiplayer) {
         await multiplayer.submit({
           kind: "action",
           name: "buildFacility",
-          payload:
-            reviewKey === undefined ? payload : { ...payload, reviewKey },
+          payload,
         });
       } else dispatch(buildFacility(payload));
       if (!sameRun())

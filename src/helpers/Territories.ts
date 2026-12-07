@@ -76,7 +76,7 @@ export {
 
 export function territoryBuildAvailability(
   game: GameType,
-  facility: FacilityShoppingType,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakW" | "peakWh">,
   id: TerritoryId,
   tileId?: import("../Types").TerritoryTileId,
 ): {

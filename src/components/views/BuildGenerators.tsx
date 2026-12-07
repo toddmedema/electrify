@@ -1,3 +1,4 @@
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { TransitionGroup } from "react-transition-group";
 import {
@@ -1168,8 +1169,9 @@ export interface DispatchProps {
   onBuildGenerator: (
     generator: GeneratorShoppingType,
     financed: boolean,
-    territoryId?: TerritoryId,
-    tileId?: TerritoryTileId,
+    territoryId: TerritoryId | undefined,
+    tileId: TerritoryTileId | undefined,
+    reviewKey: string,
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
   onSizeChange?: () => void;
@@ -1683,21 +1685,19 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     selection === undefined
                       ? g
                       : withResilienceOptions(g, game, selection);
-                  if (territoryNetwork)
-                    return props.onBuildGenerator(
-                      selected,
-                      financed,
-                      territoryId,
-                      tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                    );
-                  if (territorial)
-                    return props.onBuildGenerator(
-                      selected,
-                      financed,
-                      undefined,
-                      tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                    );
-                  return props.onBuildGenerator(selected, financed);
+                  const site =
+                    territoryNetwork || territorial
+                      ? (tileId ??
+                        territoryAvailabilityByName.get(g.name)?.tileId)
+                      : undefined;
+                  return props.onBuildGenerator(
+                    selected,
+                    financed,
+                    territoryNetwork ? territoryId : undefined,
+                    site,
+                    facilityConstructionReview(game, selected, financed, site)
+                      .key,
+                  );
                 }}
                 onBuilt={completeBuild ?? onBack}
               />

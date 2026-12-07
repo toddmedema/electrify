@@ -1,3 +1,4 @@
+import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import cloneDeep from "lodash.clonedeep";
 import { LOCATIONS } from "../Constants";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
@@ -11,24 +12,17 @@ const options = { scenarioId: 103, seed: 123 };
 function dispatch(state: GameType, action: Parameters<typeof gameReducer>[1]) {
   return cloneDeep(gameReducer(state, action));
 }
-function quote(state: GameType, yearsToBuild: number) {
-  return {
-    ...GENERATORS(state, 1000000, [], []).find((g) => g.name === "Hydro")!,
-    buildCost: 1000,
-    yearsToBuild,
-  };
+function quote(state: GameType) {
+  return GENERATORS(state, 1000000, [], []).find((g) => g.name === "Hydro")!;
 }
 it("round trips historical and reserved claims through real save validation after sale", () => {
   let state = createGame(options);
-  state = dispatch(
-    state,
-    buildFacility({ facility: quote(state, 0), financed: false }),
-  );
+  state = buildFacilityWithDuration(state, quote(state), 0);
   const id = state.facilities[0].hydroSiteId!;
   state = dispatch(state, sellFacility(state.facilities[0].id));
   state = dispatch(
     state,
-    buildFacility({ facility: quote(state, 1), financed: false }),
+    buildFacility({ facility: quote(state), financed: false }),
   );
   const saved = JSON.parse(JSON.stringify(serializeSave(state)));
   const parsed = parseSave(saved)!;

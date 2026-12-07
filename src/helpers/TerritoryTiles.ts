@@ -364,7 +364,7 @@ function technologyTiles(
 
 export function territoryFacilityInventory(
   game: GameType,
-  facility: FacilityShoppingType,
+  facility: Pick<FacilityShoppingType, "name" | "fuel" | "peakW" | "peakWh">,
   id: TerritoryId,
 ) {
   const compatible = technologyTiles(game, facility, id);

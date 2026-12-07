@@ -7,6 +7,7 @@ import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
   projectReview,
+  type ProjectSelection,
   withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
@@ -50,7 +51,7 @@ import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
 import { currencyForLocation } from "../helpers/Currency";
 import { getLegacyBuildBounds, isLegacyEraGame } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
-import { generatorMaxPeakW } from "../data/FacilityCapacity";
+import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import {
   LEGACY_CAMPAIGN_ID,
   LEGACY_GENERATION_MONTHS,
@@ -410,7 +411,6 @@ import {
 import {
   GENERATORS,
   getMatchingBuildFacilityQuote,
-  IRON_AIR_AVAILABLE_YEAR,
   STORAGE,
   windAnnualOutputDegradation,
 } from "../data/Facilities";
@@ -487,7 +487,7 @@ import {
 } from "../data/Multiplayer";
 
 interface BuildFacilityAction {
-  facility: FacilityShoppingType;
+  facility: ProjectSelection | FacilityShoppingType;
   financed: boolean;
   territoryId?: TerritoryId;
   tileId?: import("../Types").TerritoryTileId;
@@ -3288,11 +3288,14 @@ function applyBuildFacility(
   payload: BuildFacilityAction,
 ): boolean {
   if (
-    !validBuildFacility(payload) ||
+    !payload?.facility ||
+    typeof payload.facility !== "object" ||
+    typeof payload.financed !== "boolean" ||
+    ("buildCost" in payload.facility && !validBuildFacility(payload)) ||
     Object.prototype.hasOwnProperty.call(payload, "operatingAreaId")
   )
     return false;
-  let requested = payload.facility;
+  const project = payload.facility;
   const territoryId = payload.territoryId ?? "champlain";
   if (
     payload.territoryId !== undefined &&
@@ -3304,15 +3307,6 @@ function applyBuildFacility(
     payload.tileId !== undefined && !hasTerritoryNetwork(state) && !territorial
       ? payload.tileId
       : undefined;
-  if (regionalTileId !== undefined) {
-    const quote = getMatchingBuildFacilityQuote(state, requested, territoryId);
-    if (
-      !quote ||
-      !regionalProjectSite(regionalMapViews(state), quote, regionalTileId)
-    )
-      return false;
-    requested = quote;
-  }
   const connection =
     !territorial && payload.connectionQuoteKey !== undefined && payload.tileId
       ? tilePurchaseQuote(state, payload.tileId)
@@ -3326,83 +3320,42 @@ function applyBuildFacility(
     ? withProjectSiteOwnership(state, connection)
     : state;
   const placement = territorial
-    ? multiplayerBuildAvailability(state, requested, payload.tileId)
+    ? multiplayerBuildAvailability(state, project, payload.tileId)
     : hasTerritoryNetwork(state)
       ? territoryBuildAvailability(
           placementGame,
-          requested,
+          project,
           territoryId,
           payload.tileId,
         )
       : undefined;
   if (placement && !placement.buildable) return false;
-  if (placement) {
-    const priced = getMatchingBuildFacilityQuote(
-      placementGame,
-      requested,
-      territoryId,
-      placement.tileId,
-    );
-    if (!priced) return false;
-    requested = priced;
-  }
+  const requested = getMatchingBuildFacilityQuote(
+    placementGame,
+    project,
+    territoryId,
+    placement?.tileId,
+  );
+  if (
+    !requested ||
+    (regionalTileId !== undefined &&
+      !regionalProjectSite(regionalMapViews(state), requested, regionalTileId))
+  )
+    return false;
   if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
-    // Era/date limits belong to the command owner as well as the shopping UI.
-    if (isStorage(requested)) {
-      const legal = STORAGE(placementGame, requested.peakWh).find(
-        (quote) => quote.name === requested.name,
-      );
-      if (
-        !legal?.available ||
-        !requested.available ||
-        requested.peakWh > legal.maxPeakWh
-      )
-        return false;
-    } else {
-      const bounds = getLegacyBuildBounds(state);
-      if (bounds && requested.peakW < bounds.minW) return false;
-      const legal = GENERATORS(
-        placementGame,
-        requested.peakW,
-        state.timeline.map((tick) => tick.windKph),
-        state.timeline.map((tick) => tick.solarIrradianceWM2),
-        state.timeline.flatMap((tick) =>
-          tick.windOffshoreKph === undefined ? [] : [tick.windOffshoreKph],
-        ),
-        state.timeline.map((tick) => tick.windAirborneKph),
-      ).find((quote) => quote.name === requested.name);
-      if (
-        !legal?.available ||
-        !requested.available ||
-        requested.peakW > legal.maxPeakW ||
-        requested.btuPerWh !== legal.btuPerWh ||
-        requested.spinMinutes !== legal.spinMinutes
-      )
-        return false;
-    }
+    const bounds = getLegacyBuildBounds(state);
+    if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
+      return false;
+    // Older callers can supply a full shopping model. Reject a campaign plant from the wrong era.
+    if (
+      "available" in project &&
+      (!project.available ||
+        (!isStorage(requested) &&
+          (project.btuPerWh !== requested.btuPerWh ||
+            project.spinMinutes !== requested.spinMinutes)))
+    )
+      return false;
   }
-  // Reject dated technologies from stale shopping quotes.
-  if (
-    (requested.name === "Natural Gas Steam" ||
-      requested.gasCycle === "steam") &&
-    (isStorage(requested) ||
-      requested.name !== "Natural Gas Steam" ||
-      requested.gasCycle !== "steam" ||
-      !requested.available ||
-      requested.peakW > generatorMaxPeakW(state, requested.name))
-  )
-    return false;
-  if (
-    requested.name === "Iron-Air Battery" &&
-    (state.date.year < IRON_AIR_AVAILABLE_YEAR || !isStorage(requested))
-  )
-    return false;
-  if (
-    hasTerritoryNetwork(state) &&
-    requested.name === "Enhanced Geothermal" &&
-    state.date.year < 2030
-  )
-    return false;
   const hydro = isConventionalHydro(requested);
   const hydroSite = hydro
     ? territorial
@@ -3461,6 +3414,17 @@ function applyBuildFacility(
       !transferTerritorySites(state, { ...connection, customers: 0 })
     )
       return false;
+  } else if (
+    payload.reviewKey !== undefined &&
+    payload.reviewKey !==
+      facilityConstructionReview(
+        state,
+        built,
+        payload.financed,
+        placement?.tileId ?? regionalTileId,
+      ).key
+  ) {
+    return false;
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
   logGameEvent(state, "BUILD", buildStartedMessage(built), {

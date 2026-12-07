@@ -6,6 +6,8 @@ import { LocalCoopSaveStore } from "../../electron/local-coop-storage.cjs";
 import * as nativeCodec from "../../electron/coop-codec.cjs";
 import cloneDeep from "lodash.clonedeep";
 import { loadSimData } from "../testing/SimData";
+import { getBuildFacilityQuote } from "../data/Facilities";
+import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { currentTick } from "../helpers/GameSelectors";
 import {
   applyCommand,
@@ -413,6 +415,38 @@ test("shared upgrade needs both owners, charges once, and never changes capacity
   expect(
     restoreWorld(saved, "upgrading").grids.map((g) => g.transmission),
   ).toEqual(world.grids.map((g) => g.transmission));
+});
+
+test("the host rejects stale tile-less loan terms and settles a freshly reviewed order", () => {
+  const world = create(2);
+  const game = world.grids[0];
+  const facility = { name: "Wind", peakW: 20e6 };
+  const quote = getBuildFacilityQuote(game, facility)!;
+  const order = (reviewKey: string) =>
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: { facility, financed: true, reviewKey },
+    });
+  const old = facilityConstructionReview(game, quote, true);
+  game.interestRate += 0.01;
+  const current = facilityConstructionReview(game, quote, true);
+  const cash = currentTick(game)!.cash;
+  expect(order(old.key)).toMatch(/terms changed/i);
+  expect(currentTick(world.grids[0])!.cash).toBe(cash);
+  expect(world.grids[0].facilities).toHaveLength(game.facilities.length);
+  expect(order(current.key)).toBeUndefined();
+  expect(currentTick(world.grids[0])!.cash).toBe(
+    cash - current.terms.amountDue,
+  );
+  const built = world.grids[0].facilities.find(
+    (f) => !game.facilities.some((previous) => previous.id === f.id),
+  );
+  expect(built).toMatchObject({
+    buildCost: quote.buildCost,
+    interestRate: current.interestRate,
+    loanMonthlyPayment: current.terms.monthlyPayment,
+  });
 });
 
 test("the normal catalog supports storage and host prices override forged client quotes", () => {
