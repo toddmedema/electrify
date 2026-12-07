@@ -308,4 +308,5 @@ For isolated runner measurements, manually dispatch Test Code with
 `benchmark-work=true`. After ordinary suites finish, the CPU worker compares cold and
 restored transforms, the desktop worker compares one-shot and persistent save
 advancement, and browser shard 1 captures review images at all three CI widths.
-The reports are in `diagnostics-cpu`, `diagnostics-desktop`, and `diagnostics-browser-1-attempt-<attempt>`.
+The reports are in `diagnostics-cpu-attempt-<attempt>`,
+`diagnostics-desktop-attempt-<attempt>`, and `diagnostics-browser-1-attempt-<attempt>`.

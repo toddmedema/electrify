@@ -1,17 +1,11 @@
-import cloneDeep from "lodash.clonedeep";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import {
-  intertieBuildQuote,
-  intertieUpgradeQuote,
-} from "../helpers/Transmission";
-import { accessContextForGame } from "../data/IntertieAccess";
+  accessContextForGame,
+  effectiveCorridor,
+} from "../data/IntertieAccess";
 import { getTimeFromTimeline } from "../helpers/DateTime";
 import { createGame } from "../testing/Simulator";
-import gameReducer, {
-  buildFacility,
-  buildTransmissionLine,
-  upgradeTransmissionLine,
-} from "./Game";
+import gameReducer, { buildFacility, buildTransmissionLine } from "./Game";
 
 describe("borrowing while paused", () => {
   it.each(["generator", "storage"] as const)(
@@ -57,17 +51,12 @@ describe("borrowing while paused", () => {
     },
   );
 
-  it("reprices an intertie build and upgrade immediately", () => {
+  it("reprices an intertie build immediately", () => {
     const before = createGame({ scenarioId: 100, seed: 61 });
     before.speed = "PAUSED";
     before.facilities = [];
     const corridorId = "california-north";
-    const quote = intertieBuildQuote(
-      corridorId,
-      before.date.year,
-      1,
-      accessContextForGame(before),
-    )!;
+    const quote = effectiveCorridor(corridorId, accessContextForGame(before))!;
     const now = getTimeFromTimeline(before.date.minute, before.timeline)!;
     now.cash = quote.buildCost * 0.6;
     now.netWorth = now.cash;
@@ -80,32 +69,5 @@ describe("borrowing while paused", () => {
     expect(
       getTimeFromTimeline(built.date.minute, built.timeline)!.interestRate,
     ).toBe(built.interestRate);
-
-    const ready = cloneDeep(built);
-    ready.transmission!.lines[0].yearsToBuildLeft = 0;
-    const upgrade = intertieUpgradeQuote(
-      ready.transmission!.lines[0],
-      ready.date.year,
-      1,
-      1,
-      accessContextForGame(ready),
-    )!;
-    expect(
-      getTimeFromTimeline(ready.date.minute, ready.timeline)!.cash,
-    ).toBeGreaterThan(upgrade.buildCost * 0.2);
-    const upgraded = gameReducer(
-      ready,
-      upgradeTransmissionLine({ corridorId, financed: true }),
-    );
-    expect(upgraded.transmission!.lines[0].upgrade).toBeDefined();
-    expect(upgraded.interestRate).toBeGreaterThan(built.interestRate);
-    expect(upgraded.transmission!.lines[0].interestRate).toBe(
-      built.interestRate,
-    );
-    expect(
-      getTimeFromTimeline(upgraded.date.minute, upgraded.timeline)!
-        .interestRate,
-    ).toBe(upgraded.interestRate);
-    expect(upgraded.date).toEqual(before.date);
   });
 });

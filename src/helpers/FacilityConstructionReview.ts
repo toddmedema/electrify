@@ -32,7 +32,6 @@ export function facilityConstructionReview(
     facility.buildCost,
     financed,
     interestRate,
-    0,
     loanMonths,
   );
   const online = estimatedFacilityOnlineDate(game, facility.yearsToBuild);

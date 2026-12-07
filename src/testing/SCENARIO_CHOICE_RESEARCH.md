@@ -7,8 +7,7 @@ prices, technology scope, installation impact, and measured outcomes are documen
 [the winterization design and research](../../docs/winterization.md).
 
 **Wildfire redesign:** the wildfire preparedness, restoration-cost and passive-grid comparisons
-below are historical. Scenario 111 now starts with a pivotal Northern intertie that loses 90%
-of its capacity; see [the current mission design](../../docs/wildfire-intertie.md).
+below are historical. Scenario 111 now starts with a pivotal Northern intertie that is limited to 4 MW during the outage; see [the current mission design](../../docs/wildfire-intertie.md).
 
 Research date: September 10, 2026. Applies to scenarios 106 (Data Center Boom),
 107 (Deep Freeze), and 111 (California Wildfires) in PR #347.

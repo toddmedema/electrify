@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "./fixtures";
 import {
+  openAvailableInterties,
   openBuild,
   openPane,
   reviewBuildProject,
@@ -289,10 +290,6 @@ for (const theme of ["dark"] as const) {
       await swipe(metrics(), -80);
       await selected("Storage");
       await swipe(metrics(), -80);
-      await selected("Interties");
-      await swipe(build.locator(".constructionInterties h6").first(), -80);
-      await selected("Interties");
-      await swipe(build.locator(".constructionInterties h6").first(), 80);
       await selected("Storage");
       await swipe(metrics(), 80);
       await selected("Generators");
@@ -577,21 +574,23 @@ for (const theme of ["light", "dark"] as const) {
     const layouts = [];
     const colors = [];
     for (const category of ["Generators", "Storage", "Interties"]) {
-      await build.getByRole("tab", { name: category, exact: true }).click();
+      const catalog =
+        category === "Interties" ? await openAvailableInterties(page) : build;
       if (category !== "Interties") {
+        await catalog.getByRole("tab", { name: category, exact: true }).click();
         for (const label of ["Build time", "Build cost"]) {
           await sortBuildCatalog(page, label);
         }
       }
       const card =
         category === "Generators"
-          ? build.locator(".buildOption").filter({
+          ? catalog.locator(".buildOption").filter({
               has: page.getByRole("button", {
                 name: "Select site for Solar",
                 exact: true,
               }),
             })
-          : build.locator(".buildOption").first();
+          : catalog.locator(".buildOption").first();
       await expect(card).toBeVisible();
       layouts.push(await cardSpacing(card));
       const context = card.locator(
@@ -645,8 +644,8 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, info) => {
     const build = await openConstructionCatalog(page, theme);
-    await build.getByRole("tab", { name: "Interties", exact: true }).click();
-    await build
+    const available = await openAvailableInterties(page);
+    await available
       .getByRole("button", {
         name: "Review purchase of Pacific Northwest intertie",
       })

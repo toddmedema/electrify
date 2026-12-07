@@ -23,7 +23,6 @@ import gameReducer, {
   setSellingRule,
   tickState,
   togglePauseFacility,
-  upgradeTransmissionLine,
 } from "../reducers/Game";
 import {
   chooseScenarioResponse,
@@ -186,15 +185,6 @@ function applyScheduled(
       return officialCommand(
         game,
         buildTransmissionLine({
-          corridorId: action.corridorId,
-          financed: action.financed,
-          tier: action.tier,
-        }),
-      );
-    case "intertie-upgrade":
-      return officialCommand(
-        game,
-        upgradeTransmissionLine({
           corridorId: action.corridorId,
           financed: action.financed,
         }),

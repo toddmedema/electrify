@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { openPane, openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openPane, openFleet } from "./layout";
 import { editSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { buildTutorialProject } from "./tutorial-fixture";
@@ -190,8 +190,7 @@ test("exchange direction stays readable on narrow screens and with reduced motio
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await openFleet(page);
-  await openBuild(page);
-  await page.getByRole("tab", { name: "Interties", exact: true }).click();
+  await openAvailableInterties(page);
   await page
     .getByRole("button", {
       name: "Review purchase of Pacific Northwest intertie",

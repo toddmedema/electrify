@@ -13,9 +13,6 @@ export function intertieApprovedMessage(yearsToBuild: number): string {
   return `Intertie approved. Online in ${formatBuildMonths(yearsToBuild, "long")}.`;
 }
 
-export const INTERTIE_UPGRADE_APPROVED =
-  "Upgrade approved. Line stays in service.";
-
 /** A short event-feed title for the commitment itself. */
 export function buildStartedMessage(facility: FacilityShoppingType): string {
   if (isStorage(facility)) {

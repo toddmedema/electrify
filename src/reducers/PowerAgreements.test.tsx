@@ -38,7 +38,6 @@ import { acquisitionQuote, entitlementSources } from "../helpers/Expansion";
 import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,
-  intertieBuildQuote,
   physicalNeighborImportSupplyW,
 } from "../helpers/Transmission";
 import { facilitySignature, selectProjection } from "../helpers/Projection";
@@ -187,7 +186,6 @@ it("opens with inherited finite power commitments and no owned wire", () => {
   const game = at(0);
   expect(game.transmission!.lines).toEqual([]);
   expect(currentTick(game)!.importedW).toBeGreaterThan(0);
-  expect(intertieBuildQuote("vt-champlain-regional", 2005)).toBeUndefined();
 });
 
 it("sells surplus through a signed regional trade, meters earnings, and resumes that trade", () => {

@@ -1,7 +1,11 @@
 import { reviewScreenshot } from "./review-screenshot";
 import { expectDialogToFit } from "./dialog-layout";
 import { expect, Locator, test } from "./fixtures";
-import { openBuild, reviewBuildProject } from "./layout";
+import {
+  openAvailableInterties,
+  openBuild,
+  reviewBuildProject,
+} from "./layout";
 
 async function expectTextToFit(elements: Locator) {
   await expect(elements.first()).toBeVisible();
@@ -150,8 +154,8 @@ for (const theme of ["dark"] as const) {
       test(`${name} purchase explanations and long titles wrap in ${theme}`, async ({
         page,
       }, info) => {
-        await page.getByRole("tab", { name: category, exact: true }).click();
         if (category !== "Interties") {
+          await page.getByRole("tab", { name: category, exact: true }).click();
           const build = page.getByRole("region", {
             name: "Build",
             exact: true,
@@ -213,7 +217,8 @@ for (const theme of ["dark"] as const) {
           await expect(project).toHaveCount(0);
           return;
         }
-        await page
+        const available = await openAvailableInterties(page);
+        await available
           .getByRole("button", {
             name: `Review purchase of ${name}`,
             exact: true,

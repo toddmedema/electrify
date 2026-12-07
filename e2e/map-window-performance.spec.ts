@@ -9,7 +9,7 @@ const panels = [
   "Fleet",
   "Generators",
   "Storage",
-  "Interties",
+  "Trade",
   "Programs",
   "Insights",
   "Events",
@@ -39,7 +39,7 @@ for (const panel of panels) {
         .getByRole("button", { name: "Start game", exact: true })
         .click();
       await waitForSettled(page, "#appbar");
-      if (["Generators", "Storage", "Interties"].includes(panel)) {
+      if (["Generators", "Storage"].includes(panel)) {
         await openBuild(page);
         if (panel !== "Generators")
           await page.getByRole("tab", { name: panel, exact: true }).click();

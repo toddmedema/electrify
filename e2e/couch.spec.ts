@@ -305,10 +305,15 @@ test("TV controllers join, pick separate logos and start in a different region",
 async function startCouch<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
-  options: { seed?: number; useDefaultFleet?: boolean } = {},
+  options: {
+    seed?: number;
+    useDefaultFleet?: boolean;
+    durationMonths?: number;
+  } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  if (!options.useDefaultFleet) await useShortfallFixture(page, options.seed);
+  if (!options.useDefaultFleet)
+    await useShortfallFixture(page, options.seed, options.durationMonths);
   await page.goto("/");
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
   const setup = localSetup(page);
@@ -336,37 +341,47 @@ async function startCouch<Actor extends Page | Frame>(
   }
 }
 
-async function useShortfallFixture(page: Page, seed?: number) {
+async function useShortfallFixture(
+  page: Page,
+  seed?: number,
+  durationMonths = 120,
+) {
   // Gameplay journeys need a controlled shortage when Coal pauses. Substitute this opening
   // at the worker boundary, and run the production world, coordinator and seat renderers.
-  await page.addInitScript((fixtureSeed) => {
-    const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (message, ...args: []) {
-      if (message.kind === "create" && message.seats?.[0]?.id === "local-p1") {
-        const scenario = message.spec.customScenario;
-        message = {
-          ...message,
-          spec: {
-            ...message.spec,
-            customScenario: {
-              ...scenario,
-              seed: fixtureSeed ?? scenario.seed,
-              durationMonths: 120,
-              facilities: [
-                {
-                  name: "Natural Gas CC",
-                  fuel: "Natural Gas",
-                  peakW: 250000000,
-                },
-                { name: "Coal", fuel: "Coal", peakW: 500000000 },
-              ],
+  await page.addInitScript(
+    ({ fixtureSeed, durationMonths }) => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...args: []) {
+        if (
+          message.kind === "create" &&
+          message.seats?.[0]?.id === "local-p1"
+        ) {
+          const scenario = message.spec.customScenario;
+          message = {
+            ...message,
+            spec: {
+              ...message.spec,
+              customScenario: {
+                ...scenario,
+                seed: fixtureSeed ?? scenario.seed,
+                durationMonths,
+                facilities: [
+                  {
+                    name: "Natural Gas CC",
+                    fuel: "Natural Gas",
+                    peakW: 250000000,
+                  },
+                  { name: "Coal", fuel: "Coal", peakW: 500000000 },
+                ],
+              },
             },
-          },
-        };
-      }
-      return post.call(this, message, ...args);
-    };
-  }, seed);
+          };
+        }
+        return post.call(this, message, ...args);
+      };
+    },
+    { fixtureSeed: seed, durationMonths },
+  );
 }
 
 for (const nativeBindings of [false, true]) {
@@ -1585,7 +1600,8 @@ test("TV couch player toolbars own speed with edge-to-edge panes and global paus
   // Keep software WebGL rendering in both seats from competing with the forecast.
   await enableMapFallback(page);
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  // A five-year forecast keeps cold chart startup bounded in this presentation journey.
+  await startCouch(page, couch, { durationMonths: 60 });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   for (const seat of [p1, p2]) {
@@ -1871,7 +1887,7 @@ test("TV couch Settings pause both companies and preserve their live views", asy
   );
   await enableMapFallback(page);
   const couch = await createCouchFixture(context, page, { embedded: true });
-  await startCouch(page, couch);
+  await startCouch(page, couch, { durationMonths: 60 });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
   await runNormally(p1, p2);
