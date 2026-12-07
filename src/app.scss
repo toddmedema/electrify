@@ -854,8 +854,7 @@ table,
 
 .srOnly,
 .visuallyHidden,
-.tutorialHudVisuallyHidden,
-.insightsCompact .insightsPresetEdited {
+.tutorialHudVisuallyHidden {
   position: absolute !important;
   width: 1px !important;
   height: 1px !important;
@@ -1538,8 +1537,7 @@ $topbar_height: 56px;
 // ".base_main .MuiToolbar-root" above (also !important) or its min-height:0 wins instead
 $pane_header_height: 48px;
 
-.base_main .MuiToolbar-root.paneHeader,
-.base_main .MuiToolbar-root.insightsHeader {
+.base_main .MuiToolbar-root.paneHeader {
   min-height: $pane_header_height !important;
   box-sizing: border-box;
   padding-top: 4px;
@@ -1738,143 +1736,6 @@ $pane_header_height: 48px;
   padding: 0 16px 8px;
 }
 
-// A control living in a paneHeader alongside the title, pushed to the toolbar's trailing edge --
-// the flex equivalent of .manual-search, for headers with a dropdown instead of a search box
-.headerControl {
-  margin-left: auto;
-}
-
-.insightsHeader {
-  --insights-control-size: 40px;
-  gap: 8px;
-}
-
-.base_main .MuiToolbar-root.insightsHeader {
-  min-height: calc(var(--insights-control-size) + 16px) !important;
-  padding: 8px 16px;
-}
-
-.insightsHeaderControls {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-
-  .headerControl {
-    width: 180px;
-    min-width: 112px;
-    height: var(--insights-control-size);
-    flex: 0 1 180px;
-    margin-left: 0;
-  }
-
-  .insightsLayerControls {
-    width: 64px;
-    height: var(--insights-control-size);
-    min-width: 64px !important;
-    min-height: var(--insights-control-size) !important;
-    flex: 0 0 auto;
-    color: $interactive_blue;
-
-    &.Mui-disabled {
-      color: $font_color_faded;
-    }
-  }
-}
-
-.insightsPresetControls {
-  display: flex;
-  width: 260px;
-  min-width: 0;
-  flex: 0 1 260px;
-  align-items: center;
-  gap: 4px;
-
-  .insightsPreset {
-    min-width: 0;
-    flex: 1 1 138px;
-    margin-left: 0;
-  }
-
-  .insightsPresetActions {
-    width: var(--insights-control-size);
-    height: var(--insights-control-size);
-    min-width: var(--insights-control-size) !important;
-    min-height: var(--insights-control-size) !important;
-    flex: 0 0 auto;
-    color: $interactive_blue;
-
-    &.Mui-disabled {
-      color: $font_color_faded;
-    }
-  }
-}
-
-.insightsPresetValue {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.insightsPresetName,
-.insightsPresetMenuName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.insightsPresetEdited {
-  flex: 0 0 auto;
-  padding: 1px 4px;
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.insightsPresetEdited {
-  background: var(--bg-selected);
-  color: $font_color_primary;
-}
-
-.insightsPresetDialog {
-  .MuiDialogContentText-root + .MuiTextField-root {
-    margin-top: 16px;
-  }
-}
-
-.insightsPresetSaveMenuItem,
-.insightsPresetSaveAsMenuItem,
-.insightsPresetRenameMenuItem,
-.insightsPresetResetMenuItem {
-  > svg {
-    margin-right: 12px;
-  }
-}
-
-.insightsLayerPanel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: $border_accent;
-  // Chart controls share the page surface, including this expanded layer picker.
-  background: var(--bg-primary);
-}
-
-.insightsLayerGroup {
-  display: flex;
-  flex-direction: column;
-
-  .MuiFormControlLabel-root {
-    margin-right: 0;
-  }
-}
-
 .insightsStickyHeader {
   position: sticky;
   top: 0;
@@ -1894,59 +1755,6 @@ $pane_header_height: 48px;
   }
   &.bad {
     color: $delta_bad;
-  }
-}
-
-.insightsViewportToolbar {
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 960px;
-  height: 52px;
-  min-height: 52px;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  // The trailing icon's own inset completes its alignment with the Layers label.
-  padding: 4px 8px 4px 16px;
-  margin: 0 auto;
-  overflow: hidden;
-  border-bottom: $border_accent;
-  // Presets, timeline controls, upcoming events and charts share one page surface.
-  background: var(--bg-primary);
-}
-
-.insightsViewportDate {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.insightsViewportButtons {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 2px;
-
-  .insightsViewportButton,
-  .MuiIconButton-root {
-    width: 40px;
-    height: 40px;
-    flex: 0 0 40px;
-  }
-
-  .MuiIconButton-root:not(.Mui-disabled) {
-    color: $interactive_blue;
-  }
-}
-
-.insights .u-over {
-  cursor: grab;
-
-  &:active {
-    cursor: grabbing;
   }
 }
 
@@ -2120,41 +1928,6 @@ $pane_header_height: 48px;
 .insightsEmpty {
   padding: 32px 16px;
   text-align: center;
-}
-
-.insightsCompact {
-  // A compact pane opens on the rate controls; the tab bar already names it
-  .insightsTitle {
-    display: none;
-  }
-
-  .insightsHeaderControls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 64px;
-    width: 100%;
-    gap: 4px;
-    margin-left: 0;
-
-    .headerControl {
-      width: 100%;
-      min-width: 0;
-    }
-
-    .insightsPresetControls {
-      width: 100%;
-      min-width: 0;
-
-      .headerControl {
-        width: 100%;
-        min-width: 0;
-      }
-    }
-
-    .insightsLayerControls {
-      width: 64px;
-      height: var(--insights-control-size);
-    }
-  }
 }
 
 .MuiAvatar-root {
@@ -5883,8 +5656,7 @@ $homeSmokeCycle: 5.6s;
   :root {
     --control-size: 2.75rem;
   }
-  .base_main .MuiToolbar-root.paneHeader,
-  .base_main .MuiToolbar-root.insightsHeader {
+  .base_main .MuiToolbar-root.paneHeader {
     min-height: 52px !important; // 44px Build button with 4px either side
   }
 }
@@ -6550,9 +6322,6 @@ html[data-theme="dark"] .base_main #menuCard {
   .buildOptionMetric:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-  .insightsLayerPanel {
-    grid-template-columns: 1fr;
-  }
 }
 // A narrow side tool holds three metrics a row; six tracks let a short last row still fill it.
 @media (min-width: 1024px) {
@@ -6909,11 +6678,6 @@ $programs_column: 800px;
   font-variant-numeric: tabular-nums;
 }
 
-@media (pointer: coarse) {
-  .insightsHeader {
-    --insights-control-size: 44px;
-  }
-}
 // One catalog shell keeps navigation fixed while each category scrolls below it.
 .constructionTabs {
   border-bottom: $border_accent;
@@ -7706,40 +7470,6 @@ img[src$="/transmission.svg"] {
     background: var(--bg-raised);
     box-shadow: 0 0 0 1.5px var(--bg-raised);
     color: var(--delta-good);
-  }
-}
-
-// Size navigation before the pane observer runs, so reopening preserves its scroll position.
-@container insights (max-width: 700px) {
-  .insightsViewportDate {
-    font-size: var(--font-size-body2);
-  }
-
-  .insightsViewportToolbar {
-    height: auto;
-    min-height: 44px;
-    flex-wrap: nowrap;
-    gap: 4px;
-    padding: 0 8px 0 16px;
-  }
-
-  .insightsViewportButtons {
-    flex-basis: 220px;
-    gap: 0;
-
-    .insightsViewportButton,
-    .MuiIconButton-root {
-      width: 44px;
-      height: 44px;
-      flex-basis: 44px;
-    }
-  }
-}
-
-@container insights (max-width: 359px) {
-  .insights .insightsViewportDate {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }
 
@@ -8688,10 +8418,6 @@ option {
       flex-shrink: 0;
       color: var(--interactive-blue);
     }
-  }
-  .insightsViewportToolbar {
-    flex-shrink: 0;
-    max-width: none;
   }
   // The events the chart marks, named above it at the full width of the screen
   .insightEventRail {
