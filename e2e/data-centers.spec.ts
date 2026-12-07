@@ -379,6 +379,7 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
   await step(3);
   await page.locator("#programsNav").click();
   await step(4);
+  await expect(build).toBeHidden();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
   await expect(
     programs.getByRole("slider", {
