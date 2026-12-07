@@ -2342,54 +2342,11 @@ export const gameSlice = createSlice({
       }
     },
     continueLegacyCampaign: (state) => {
-      const campaign = state.campaign;
-      if (
-        !campaign?.pendingHandover ||
-        campaign.generationIndex >= LEGACY_GENERATIONS.length - 1 ||
-        legacyCompletedMonths(state) !== LEGACY_GENERATION_MONTHS
-      )
-        return;
-      const now = getTimeFromTimeline(state.date.minute, state.timeline);
-      if (!now) return;
-      const cash = now.cash;
-      const customers = now.customers;
-      const closingEffects = storyEffectsAt(
-        getDateFromMinute(state.date.minute - TICK_MINUTES, state.startingYear),
-        state,
-      );
-      campaign.inheritedDemandMultiplier *=
-        closingEffects.demandMultiplier ?? 1;
-      const nextIndex = campaign.generationIndex + 1;
-      state.scenarioId = LEGACY_GENERATIONS[nextIndex].scenarioId;
-      const isCampaignReceipt = (key: string) =>
-        LEGACY_GENERATIONS.some((generation) =>
-          key.startsWith(`story:${generation.scenarioId}:legacy-generation-`),
-        );
-      state.worldEvents = {
-        active: state.worldEvents.active.filter(
-          (event) => !isCampaignReceipt(event.key),
-        ),
-        occurrences: state.worldEvents.occurrences.filter(
-          (event) => !isCampaignReceipt(event.key),
-        ),
-        checkedKeys: state.worldEvents.checkedKeys.filter(
-          (key) => !isCampaignReceipt(key),
-        ),
-      };
-      campaign.pendingHandover = false;
-      campaign.generationIndex = nextIndex;
-      campaign.termStartMonth = nextIndex * LEGACY_GENERATION_MONTHS;
-      storyEffectsCache.clear();
-      state.timeline = generateNewTimeline(state, cash, customers);
-      Object.assign(
-        campaign,
-        legacyGenerationContext(
-          state,
-          nextIndex,
-          customers,
-          fleetCapacity(state.facilities),
-        ),
-      );
+      const opening = nextLegacyTermOpening(current(state));
+      if (!opening) return;
+      const { cash, customers, ...term } = opening;
+      Object.assign(state, term);
+      const nextIndex = term.campaign.generationIndex;
       if (
         LEGACY_GENERATIONS[nextIndex].startYear >= 1962 &&
         !state.transmission
@@ -3273,6 +3230,68 @@ function refreshInterestRate(
   );
   state.interestRate =
     getPrimeRate(state.date, state.seed) * state.creditPremium;
+}
+
+/** Freeze the incoming CEO's goals from the inherited company before activating its new events. */
+export function nextLegacyTermOpening(game: GameType) {
+  const campaign = game.campaign;
+  if (
+    !campaign?.pendingHandover ||
+    campaign.generationIndex >= LEGACY_GENERATIONS.length - 1 ||
+    legacyCompletedMonths(game) !== LEGACY_GENERATION_MONTHS
+  )
+    return undefined;
+  const now = getTimeFromTimeline(game.date.minute, game.timeline);
+  if (!now) return undefined;
+  const { cash, customers } = now;
+  const closingEffects = storyEffectsAt(
+    getDateFromMinute(game.date.minute - TICK_MINUTES, game.startingYear),
+    game,
+  );
+  const nextIndex = campaign.generationIndex + 1;
+  const isCampaignReceipt = (key: string) =>
+    LEGACY_GENERATIONS.some((generation) =>
+      key.startsWith(`story:${generation.scenarioId}:legacy-generation-`),
+    );
+  const scenarioId = LEGACY_GENERATIONS[nextIndex].scenarioId;
+  const worldEvents = {
+    active: game.worldEvents.active.filter(
+      (event) => !isCampaignReceipt(event.key),
+    ),
+    occurrences: game.worldEvents.occurrences.filter(
+      (event) => !isCampaignReceipt(event.key),
+    ),
+    checkedKeys: game.worldEvents.checkedKeys.filter(
+      (key) => !isCampaignReceipt(key),
+    ),
+  };
+  const inherited = {
+    ...campaign,
+    inheritedDemandMultiplier:
+      campaign.inheritedDemandMultiplier *
+      (closingEffects.demandMultiplier ?? 1),
+    pendingHandover: false,
+    generationIndex: nextIndex,
+    termStartMonth: nextIndex * LEGACY_GENERATION_MONTHS,
+  };
+  const opening = { ...game, scenarioId, worldEvents, campaign: inherited };
+  opening.timeline = generateNewTimeline(opening, cash, customers);
+  return {
+    cash,
+    customers,
+    scenarioId,
+    worldEvents,
+    timeline: opening.timeline,
+    campaign: {
+      ...inherited,
+      ...legacyGenerationContext(
+        opening,
+        nextIndex,
+        customers,
+        fleetCapacity(opening.facilities),
+      ),
+    },
+  };
 }
 
 function applyBuildFacility(
