@@ -25,7 +25,7 @@ import {
 } from "../../Types";
 
 import { formatScore } from "../../helpers/Format";
-import { reliabilityRuleText } from "../../helpers/ObjectiveRules";
+import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import UtilityLogoPicker from "../base/UtilityLogoPicker";
 import type { UtilityLogoId } from "../../data/UtilityLogos";
@@ -109,6 +109,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
     return (
       <ScreenPage
         id="listCard"
+        controllerEntry=".scenarioStartButton:not([disabled])"
         title={challenge ? "Friend challenge" : "Game details"}
         titleComponent="div"
         onBack={onBack}

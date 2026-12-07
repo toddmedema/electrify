@@ -255,7 +255,7 @@ test("hovering a home control makes it the active button, and keyboard continues
   await expect(settings).toBeFocused(); // the pointer moved the active button to Settings
   await page.keyboard.press("ArrowUp");
   const previous = page.getByRole("button", {
-    name: "Play with friends",
+    name: "Play online",
     exact: true,
   });
   // Continue from the hovered control through the full order of the actions.
@@ -416,13 +416,13 @@ test("waits for saved games before revealing the returning menu in order", async
   );
   await expect(page.locator("#appStartup")).toHaveCount(0);
   const friends = page.getByRole("button", {
-    name: "Play with friends",
+    name: "Play online",
     exact: true,
   });
   await expect(page.locator("html")).toHaveAttribute(
     "data-opening-actions",
     (await friends.isVisible())
-      ? "Continue,Play,Tutorials,Saves,Play with friends"
+      ? "Continue,Play,Tutorials,Saves,Play online"
       : "Continue,Play,Tutorials,Saves",
   );
 });
@@ -528,7 +528,7 @@ for (const theme of ["light", "dark"] as const) {
       );
     }
     // The CTAs that are not filled read in the same blue, and take the fill when selected.
-    const friends = page.getByRole("button", { name: "Play with friends" });
+    const friends = page.getByRole("button", { name: "Play online" });
     await expect(friends).toBeVisible();
     await expect(friends).toHaveCSS("color", LOGO_BLUE[theme]);
     // Touch has no moving selection: the one default action keeps the fill.
@@ -540,7 +540,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("a returning player sees Continue as the only primary action, not Play with friends too", async ({
+test("a returning player sees Continue as the only primary action, not Play online too", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -554,7 +554,7 @@ test("a returning player sees Continue as the only primary action, not Play with
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   await expect(page.locator("#menuCard [data-main-action]")).toHaveCount(1);
   await expect(resume).toHaveCSS("background-color", LOGO_BLUE.light);
-  for (const name of ["Play", "Saves", "Play with friends"])
+  for (const name of ["Play", "Saves", "Play online"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCSS(
       "background-color",
       "rgba(0, 0, 0, 0)",
@@ -894,7 +894,7 @@ for (const theme of ["light", "dark"]) {
       ).toBeFocused();
       await page.keyboard.press("ArrowDown");
       const friends = page.getByRole("button", {
-        name: "Play with friends",
+        name: "Play online",
         exact: true,
       });
       if (await friends.isVisible()) {

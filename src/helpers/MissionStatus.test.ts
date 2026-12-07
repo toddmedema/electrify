@@ -126,10 +126,13 @@ test("survival is chronological completed evidence and ignores current partial h
   });
   expect(requirement(game, "survival").status).toBe("failed");
   expect(requirement(game, "survival").compact).toBe(
-    "Avoid 3 consecutive months < 95% served (80%, 80%, 80%)",
+    "Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
   );
-  expect(requirement(game, "cash").timing).toContain(
-    "negative cash now is a warning",
+  expect(requirement(game, "cash").timing).toMatch(
+    /Keep cash at or above .0 at month end; negative cash now is a warning/,
+  );
+  expect(requirement(game, "survival").current).toBe(
+    "Last 3 months: 80% · 80% · 80% demand served",
   );
   expect(requirement(fixture(), "survival").status).toBe("unknown");
   expect(
@@ -169,8 +172,9 @@ test("CEO survival text and verdict use the 99.5% firing threshold", () => {
   expect(requirement(game, "survival")).toMatchObject({
     status: "failed",
     target:
-      "Serving less than 99.5% of demand for 3 months in a row ends the run.",
-    compact: "Avoid 3 consecutive months < 99.5% served (92%, 92%, 92%)",
+      "Don't leave more than 0.5% of demand unserved in each of 3 consecutive months.",
+    compact:
+      "Don't leave more than 0.5% of demand unserved in each of 3 consecutive months.",
   });
   expect(
     requirement(

@@ -729,23 +729,27 @@ export function GeneratorBuildItem(
       context={context}
       summary={
         <>
-          {props.hydroAvailability && (
-            <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
-              <Typography variant="body2">
-                {props.hydroAvailability.eligible.length}{" "}
-                {props.hydroAvailability.eligible.length === 1 ? "fits" : "fit"}
-                {props.hydroAvailability.largest &&
-                  ` · largest: ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
-              </Typography>
-              {props.hydroAvailability.selected && (
+          {props.hydroAvailability &&
+            (!props.previewSiteIssue ||
+              props.hydroAvailability.eligible.length > 0) && (
+              <Box ref={siteSummary} tabIndex={-1} sx={{ px: 2, pb: 1 }}>
                 <Typography variant="body2">
-                  Site: {props.hydroAvailability.selected.name} ·{" "}
-                  {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)}{" "}
-                  max
+                  {props.hydroAvailability.eligible.length}{" "}
+                  {props.hydroAvailability.eligible.length === 1
+                    ? "fits"
+                    : "fit"}
+                  {props.hydroAvailability.largest &&
+                    ` · largest: ${formatWatts(props.hydroAvailability.largest.maxPeakW, 6)}`}
                 </Typography>
-              )}
-            </Box>
-          )}
+                {props.hydroAvailability.selected && (
+                  <Typography variant="body2">
+                    Site: {props.hydroAvailability.selected.name} ·{" "}
+                    {formatWatts(props.hydroAvailability.selected.maxPeakW, 6)}{" "}
+                    max
+                  </Typography>
+                )}
+              </Box>
+            )}
           {props.onDismissHydroPrimer && (
             <HydroPrimer
               onDismiss={() => {

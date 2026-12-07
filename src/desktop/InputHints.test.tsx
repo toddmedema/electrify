@@ -44,6 +44,8 @@ it("shows contextual hints and complete help without a layout preference", () =>
     <Provider store={store}>{store.getState().ui.dialog.message}</Provider>,
   );
   expect(screen.getByText("Previous pane")).toBeVisible();
+  for (const direction of ["up", "down", "left", "right"])
+    expect(screen.getByText("Pan " + direction)).toBeVisible();
   expect(screen.getByText("Pause / back")).toBeVisible();
   expect(screen.getAllByText("Unbound").length).toBeGreaterThan(0);
 });
@@ -144,6 +146,8 @@ it("shows the complete shared menu legend with the requesting controller binding
   expect(screen.getByText("Remapped faster")).toBeVisible();
   expect(screen.getByText("Build")).toBeVisible();
   expect(screen.getByText("Previous chart")).toBeVisible();
+  for (const direction of ["up", "down", "left", "right"])
+    expect(screen.getByText("Pan " + direction)).toBeVisible();
 });
 
 it("uses origin icons for recognized bindings and retains custom binding text", () => {

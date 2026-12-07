@@ -23,7 +23,7 @@ test("a stale web client can refresh and return to the same invitation", async (
     }),
     refresh.click(),
   ]);
-  const lobby = page.getByRole("dialog", { name: "Play with friends" });
+  const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
     lobby.getByRole("button", { name: "Join", exact: true }),
   ).toBeEnabled();
