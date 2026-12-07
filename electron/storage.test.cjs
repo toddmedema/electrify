@@ -14,16 +14,25 @@ function directory(t) {
 }
 function steam(id = undefined, status = "ready") {
   const files = new Map();
-  return {
-    state: () => ({ steamId: id }),
-    cloudState: () => status,
-    readCloudLibraries: () => [...files.values()],
-    writeCloudLibrary: (name, content) => {
-      files.set(name, content);
-      return true;
+  const service = new SteamService();
+  service.state = () => ({ steamId: id });
+  service.cloudState = () => status;
+  service.client = {
+    cloud: {
+      listFiles: () =>
+        [...files].map(([name, json]) => ({
+          name,
+          size: Buffer.byteLength(json),
+        })),
+      readFile: (name) => files.get(name),
+      writeFile: (name, content) => {
+        files.set(name, content);
+        return true;
+      },
     },
-    files,
   };
+  service.files = files;
+  return service;
 }
 
 test("local checkpoints are durable without network and cloud writes are explicit", async (t) => {
@@ -117,8 +126,10 @@ test("recovery keeps the last readable backup through a failed replacement and r
 
 test("cloud failure preserves local checkpoint and untrusted remote bytes", async (t) => {
   const cloud = steam();
-  cloud.files.set("corrupt.json", "{broken");
-  const store = new DesktopSaveStore(directory(t), cloud);
+  const damaged = `electrify/device-${"0".repeat(32)}.json`;
+  cloud.files.set(damaged, "{broken");
+  const root = directory(t);
+  const store = new DesktopSaveStore(root, cloud);
   const local = { version: 1, records: ["safe"] };
   await store.write(local);
   assert.deepEqual(await store.read(), {
@@ -126,12 +137,19 @@ test("cloud failure preserves local checkpoint and untrusted remote bytes", asyn
     cloud: null,
     cloudCopies: [],
     cloudState: "failed",
+    cloudFiles: { readable: [], unreadable: [damaged] },
   });
+  // A fresh writer must inspect the existing remote files before its first upload.
+  const restarted = new DesktopSaveStore(root, cloud);
+  assert.equal((await restarted.write(local, true)).cloudState, "failed");
+  assert.deepEqual([...cloud.files], [[damaged, "{broken"]]);
+  cloud.files.delete(damaged);
+  assert.equal((await store.read()).cloudState, "ready");
   cloud.writeCloudLibrary = () => {
     throw new Error("quota");
   };
   assert.equal((await store.write(local, true)).cloudState, "failed");
-  assert.equal(cloud.files.get("corrupt.json"), "{broken");
+  assert.deepEqual((await store.read()).local, local);
 });
 
 test("corrupt device and score queue files do not stop offline startup", async (t) => {

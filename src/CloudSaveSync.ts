@@ -74,9 +74,14 @@ export class CloudSaveSync {
     }
     let conflicts = false;
     let deferred = false;
-    let failed = false;
+    const recoveryOnly = !!this.transport.recoveryOnly;
+    let failed = recoveryOnly;
     for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
       if (!current()) return { conflicts, deferred };
+      if (recoveryOnly) {
+        remote.delete(deletion.id);
+        continue;
+      }
       const head = remote.get(deletion.id);
       if (head?.invalid) {
         failed = true;
@@ -133,6 +138,7 @@ export class CloudSaveSync {
       const cloudId = entry.cloud?.id || entry.id;
       const head = remote.get(cloudId);
       remote.delete(cloudId);
+      if (recoveryOnly) continue;
       if (head?.invalid) {
         failed = true;
         continue;

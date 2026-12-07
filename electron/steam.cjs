@@ -211,7 +211,7 @@ class SteamService {
     return state.online ? "ready" : "offline";
   }
 
-  readCloudLibraries(kind = "solo") {
+  readCloudLibraries(kind = "solo", decode = (json) => json, onUnreadable) {
     const prefix =
       kind === "coop"
         ? /^electrify\/co-op-device-[a-f0-9]{32}\.json$/
@@ -222,18 +222,25 @@ class SteamService {
     if (files.length > 128)
       throw new Error("Too many Steam Cloud device libraries");
     let bytes = 0;
-    return files.map((file) => {
-      const size = Number(file.size);
-      bytes += size;
-      if (
-        !Number.isSafeInteger(size) ||
-        size < 0 ||
-        size > MAX_CLOUD_FILE_BYTES ||
-        bytes > 256 * 1024 * 1024
-      )
-        throw new Error("Steam Cloud library is too large");
-      return this.client.cloud.readFile(file.name);
-    });
+    const copies = [];
+    for (const file of files) {
+      try {
+        const size = Number(file.size);
+        if (
+          !Number.isSafeInteger(size) ||
+          size < 0 ||
+          size > MAX_CLOUD_FILE_BYTES ||
+          bytes + size > 256 * 1024 * 1024
+        )
+          throw new Error("Steam Cloud library is too large");
+        bytes += size;
+        copies.push(decode(this.client.cloud.readFile(file.name), file.name));
+      } catch (error) {
+        if (!onUnreadable) throw error;
+        onUnreadable(file.name);
+      }
+    }
+    return copies;
   }
 
   writeCloudLibrary(name, json, kind = "solo") {
