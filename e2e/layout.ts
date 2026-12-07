@@ -1,4 +1,6 @@
 import { expect, Locator, Page } from "@playwright/test";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
+import { readSavedGame } from "./save-fixture";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 
 /** Both providers must remain equal, usable columns at every supported width. */
@@ -298,6 +300,18 @@ export async function selectTerritoryMapTile(
   await target.press("Enter");
   await expect(target).toHaveAttribute("aria-pressed", "true");
   return target;
+}
+
+/** Open a generated regional facility through the map, including sites outside the opening camera. */
+export async function selectRegionalMapFacility(map: Locator, name: string) {
+  const page = map.page();
+  const game = (await readSavedGame(page))!;
+  const site = regionalMapViews(game).find(
+    ({ facility }) => facility?.name === name,
+  );
+  if (!site) throw new Error(`No regional map site for ${name}`);
+  const target = await selectTerritoryMapTile(page, site.tile, map);
+  await expect(target).toHaveAccessibleName(`Inspect ${name} on map`);
 }
 
 /** Open the map catalogue through its public entry point at the current effective width.

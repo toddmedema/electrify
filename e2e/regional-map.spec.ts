@@ -3,6 +3,7 @@ import {
   openBuild,
   openCustomSetup,
   openFacilityInspectorDetails,
+  selectRegionalMapFacility,
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
@@ -38,9 +39,7 @@ test("the facility card balances its actions and aligns expanded sections", asyn
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page, 108);
-  await regionalMap(page)
-    .getByRole("button", { name: "Inspect Natural Gas CC on map", exact: true })
-    .press("Enter");
+  await selectRegionalMapFacility(regionalMap(page), "Natural Gas CC");
   const inspector = page.getByRole("dialog", {
     name: "Natural Gas CC",
     exact: true,
@@ -150,14 +149,8 @@ test("the facility card balances its actions and aligns expanded sections", asyn
 test("the selected storage card keeps its output and energy gauge together", async ({
   page,
 }, info) => {
-  await page.addInitScript(() => {
-    // Keep the starting battery in the opening camera at the narrowest viewport.
-    Math.random = () => 0.25;
-  });
   await startRegionalGame(page, 108);
-  const map = regionalMap(page);
-  const battery = map.getByRole("button", { name: "Inspect Battery on map" });
-  await battery.press("Enter");
+  await selectRegionalMapFacility(regionalMap(page), "Battery");
   const inspector = page.getByRole("dialog", { name: "Battery", exact: true });
   const heading = inspector.getByRole("heading", { name: "Battery" });
   const energy = inspector.getByRole("meter", { name: "Stored energy" });
@@ -462,8 +455,6 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Inspect Natural Gas CC on map",
     exact: true,
   });
-  const tileId = await target.getAttribute("data-map-target");
-  expect(tileId).toBeTruthy();
   // Resume a saved game just before commissioning instead of waiting out years of construction.
   await editSavedGame(page, ({ game }) => {
     const plant = game.facilities.find(
@@ -485,6 +476,8 @@ test("tapping a construction completion centers and highlights the facility with
   const plantName = row.getByText("Natural Gas CC", { exact: true });
   if (info.project.use.hasTouch) await plantName.tap();
   else await plantName.click();
+  const tileId = await target.getAttribute("data-map-target");
+  expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);
   await expect(flash).toHaveCount(1);
   const centerError = await target.evaluate((element) => {

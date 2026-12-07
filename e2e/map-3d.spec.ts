@@ -11,7 +11,7 @@ import {
   openMapProjectCatalogue,
   openPane,
   returnToTerritoryMap,
-  selectTerritoryMapTile,
+  selectRegionalMapFacility,
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
@@ -25,7 +25,6 @@ import {
 } from "../src/components/base/TerritoryHexGeometry";
 import { SceneBuilder } from "../src/components/base/territory-3d/SceneBuilder";
 import { getStructureModel } from "../src/components/base/territory-3d/StructureModels";
-import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { territoryTileViews } from "../src/helpers/TerritoryMapState";
 import { getTerrainModel } from "../src/components/base/territory-3d/TerrainModels";
 import { editSavedGame, readSavedGame } from "./save-fixture";
@@ -72,12 +71,7 @@ test("hydro details omit the site name in Fleet and on the map", async ({
 
   await page.getByRole("button", { name: "Close Fleet", exact: true }).click();
   const map = page.getByRole("region", { name: "Regional map workspace" });
-  const game = (await readSavedGame(page))!;
-  const dam = regionalMapViews(game).find(
-    ({ facility }) => facility?.name === "Hydro",
-  )!;
-  const target = await selectTerritoryMapTile(page, dam.tile, map);
-  await expect(target).toHaveAccessibleName("Inspect Hydro on map");
+  await selectRegionalMapFacility(map, "Hydro");
   const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
   await openFacilityInspectorDetails(inspector);
   const mapDetails = inspector.locator(".facilityDetails");
