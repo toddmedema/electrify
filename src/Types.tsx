@@ -1053,7 +1053,7 @@ export interface FrozenStartingIntertieAccessType {
     availableSupplyW: number;
     availableDemandW: number;
     /** Present in frozen setups written before interties became fixed projects. */
-    importAccessWByTier?: readonly number[];
+    importAccessWByTier?: [number, number, number, number];
   }[];
 }
 
