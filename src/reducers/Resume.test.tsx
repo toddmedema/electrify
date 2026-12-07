@@ -2,7 +2,8 @@ import cloneDeep from "lodash.clonedeep";
 import gameReducer, { loaded, resume, start, tickState } from "./Game";
 import { parseSave, serializeSave } from "../SaveGame";
 import { createGame } from "../testing/Simulator";
-import { getSimLocation } from "../testing/SimData";
+import { getInflationIndex } from "../data/Economy";
+import { getSimLocation, loadSimData } from "../testing/SimData";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import {
   copyCommitmentMetadata,
@@ -86,6 +87,19 @@ describe("resume", () => {
     runMonths(restored, 3);
 
     expect(restored.monthlyHistory).toEqual(uninterrupted.monthlyHistory);
+  });
+
+  it("resumes the projected economy after another seed has priced the same months", () => {
+    const game = createGame({ scenarioId: 100, seed: 11 });
+    runMonths(game, 2);
+    const checkpoint = serialized(game);
+    runMonths(game, 2);
+
+    loadSimData(game.location);
+    getInflationIndex({ year: 2040, monthNumber: 7 }, game.startingYear, 12);
+    const restored = restore(checkpoint);
+    runMonths(restored, 2);
+    expect(restored.monthlyHistory).toEqual(game.monthlyHistory);
   });
 
   it("starts a new game with an empty timeline so the loading screen can tell them apart", () => {

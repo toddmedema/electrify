@@ -404,8 +404,6 @@ it("lights one fire per run and lets it fade, whatever the hazard setting", () =
 });
 
 it("never cuts a plant built without choosing a tile, even where the seed places it on the fire", () => {
-  // Last in the file because its seed differs from the shared runs above: the dated land-price
-  // checks read a process-wide inflation cache that follows whichever run priced last.
   // Seed 6 seats a 20 MW solar plant that the build form places without a tile on the fire's
   // second tile. Nothing the player chose put it there, so the fire leaves it alone.
   const seeded = createNextState(
