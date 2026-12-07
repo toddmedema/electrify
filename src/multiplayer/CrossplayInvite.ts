@@ -1,3 +1,5 @@
+import { replaceBrowserUrl } from "../BrowserHistory";
+
 const LOCATION = "https://electrifygame.com/";
 const LEGACY_LOCATION = LOCATION + "invite/";
 const INVITE_FRAGMENT = /^#invite=([A-Za-z0-9_-]{22})$/;
@@ -79,7 +81,7 @@ export function captureCrossplayInvite(onlyNew = false): string | undefined {
   const token = currentInviteFragment();
   if (token) {
     rememberCrossplayInvite(token);
-    window.history.replaceState(window.history.state, "", "/");
+    replaceBrowserUrl("/");
     return token;
   }
   if (onlyNew) return undefined;
@@ -100,8 +102,7 @@ export function captureCrossplayInvite(onlyNew = false): string | undefined {
 
 export function clearCrossplayInvite() {
   unsavedInvite = undefined;
-  if (currentInviteFragment())
-    window.history.replaceState(window.history.state, "", "/");
+  if (currentInviteFragment()) replaceBrowserUrl("/");
   try {
     sessionStorage.removeItem(KEY);
   } catch {

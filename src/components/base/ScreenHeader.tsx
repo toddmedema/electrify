@@ -33,6 +33,7 @@ export default function ScreenHeader({
           <IconButton
             onClick={onBack}
             aria-label="Back"
+            data-card-back
             edge="start"
             color="primary"
             size="large"

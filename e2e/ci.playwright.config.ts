@@ -27,6 +27,7 @@ const smoke = [
   "achievements.spec.ts",
   "loading-navigation.spec.ts",
   "save-resume.spec.ts",
+  "browser-navigation.spec.ts",
   "facilities-production-chart.spec.ts",
   "production-chart-motion.spec.ts",
 

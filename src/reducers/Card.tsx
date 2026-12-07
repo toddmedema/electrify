@@ -1,7 +1,4 @@
-import type { Middleware } from "@reduxjs/toolkit";
-import type { AppStateType } from "../Types";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { getHistoryApi, logEvent } from "../Globals";
 import { NAVIGATION_DEBOUNCE_MS } from "../Constants";
 import { isDataCenterSetupSearch } from "../DataCenterUrl";
 import { CardNameType, CardType, NavigateActionType } from "../Types";
@@ -66,6 +63,16 @@ export const cardSlice = createSlice({
             ? { name: action.payload }
             : action.payload;
         const now = Date.now();
+        if (a.restored) {
+          return {
+            ...a.restored,
+            name: a.name,
+            entry: a.entry,
+            storyTarget: a.storyTarget,
+            url: a.url,
+            ts: now,
+          };
+        }
         if (
           !a.replaceCurrentCard &&
           a.name === state.name &&
@@ -75,9 +82,6 @@ export const cardSlice = createSlice({
           now - state.ts < NAVIGATION_DEBOUNCE_MS
         ) {
           return state;
-        }
-        if (!a.skipBrowserHistory) {
-          getHistoryApi().pushState(null, "", a.url || "#");
         }
         // Following a link between manual entries is a step within the manual, like a wiki's: Back
         // (browser, device or Esc) retraces it, while the card history stays one manual visit deep
@@ -89,7 +93,6 @@ export const cardSlice = createSlice({
             manualTrail: [a.fromEntry, ...(state.manualTrail || [])],
           };
         }
-        logEvent("card_view", { card: a.name });
         // TODO better implementation for don't remember, right now it still makes an entry!
         return {
           ...state,
@@ -211,21 +214,3 @@ export const { manualTrailCleared } = cardSlice.actions;
 export const selectCardName = (state: RootState) => state.card.name;
 
 export default cardSlice.reducer;
-
-/** Resolve Back before reducing, so the game knows whether its destination still blocks play. */
-export const navigationDestinationMiddleware: Middleware<
-  object,
-  AppStateType
-> = (api) => (next) => (action) => {
-  if (navigateBack.match(action)) {
-    const card = api.getState().card;
-    return next({
-      ...action,
-      payload:
-        card.name === "MANUAL" && card.manualTrail?.length
-          ? "MANUAL"
-          : card.history?.[1] || "MAIN_MENU",
-    });
-  }
-  return next(action);
-};

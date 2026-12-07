@@ -337,7 +337,6 @@ it("keeps desktop map tools open and only closes the selected window", async () 
       navigate({
         name: "AGREEMENTS",
         replaceCurrentCard: true,
-        skipBrowserHistory: true,
       }),
     );
   });

@@ -58,7 +58,7 @@ export const openEvidence =
       dispatch(
         navigate({
           name,
-          skipBrowserHistory: name === card.name,
+          replaceCurrentCard: name === card.name,
           storyTarget: typeof target === "object" ? target : undefined,
         }),
       );

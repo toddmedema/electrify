@@ -26,7 +26,8 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onBack: () => {
       if (store.getState().ui.coop?.local) dispatch(navigateBack());
       else if (coop()) coopControls()?.back();
-      else void quitSavedGame();
+      else if (store.getState().game.inGame) void quitSavedGame();
+      else dispatch(navigateBack());
     },
     onCustomGame: () => {
       if (!guest()) dispatch(navigate("CUSTOM_GAME"));

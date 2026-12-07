@@ -3,6 +3,7 @@ import { root } from "./Root";
 import { Provider } from "react-redux";
 import { store, useAppSelector } from "./Store";
 import App from "./App";
+import { startBrowserNavigation } from "./BrowserNavigation";
 import { registerServiceWorker } from "./ServiceWorkerRegistration";
 import "./app.scss";
 import { installFocusVisibility } from "./FocusVisibility";
@@ -96,12 +97,15 @@ const startDesktop: () => Promise<void> =
       }
     : async () => {};
 const desktopApp = process.env.REACT_APP_DESKTOP === "true" && isDesktopApp();
-if (
+// Install before the lightweight home's first intent can dispatch, including while the
+// full React shell is still loading. A couch seat has its own controller and card stack.
+const couchSeat =
   process.env.REACT_APP_DESKTOP === "true" &&
-  window.electrifyCouch?.role === "seat"
-) {
+  window.electrifyCouch?.role === "seat";
+if (!couchSeat) startBrowserNavigation(store);
+if (couchSeat) {
   void Promise.all([
-    window.electrifyCouch.ready(),
+    window.electrifyCouch!.ready(),
     import(/* webpackChunkName: "couch-seat" */ "./couch/Seat"),
   ])
     .then(([, { default: Seat }]) => {

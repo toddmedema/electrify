@@ -153,6 +153,7 @@ import ChartSupplyDemandRanges, {
 import ChartMonthlySpareCapacity from "../base/ChartMonthlySpareCapacity";
 import { ToolScrollMemory } from "../base/GameToolMemory";
 import InsightsFinances from "./InsightsFinances";
+import "./InsightsControls.scss";
 
 // Matched by target rather than step number, which shifts whenever a tutorial step is edited.
 
@@ -2453,7 +2454,7 @@ export default class Insights extends React.Component<Props, State> {
                         this.applyPreset(preset);
                       }
                     }}
-                    className="headerControl insightsPreset"
+                    className="insightsPreset"
                     aria-label="Insight preset"
                     renderValue={() => (
                       <span className="insightsPresetValue">
@@ -2462,7 +2463,11 @@ export default class Insights extends React.Component<Props, State> {
                         </span>
                         {this.state.presetDirty && selectedPreset && (
                           <span
-                            className="insightsPresetEdited"
+                            className={
+                              this.state.compact
+                                ? "insightsPresetEdited srOnly"
+                                : "insightsPresetEdited"
+                            }
                             role="status"
                             aria-label="Unsaved changes"
                           >

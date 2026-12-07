@@ -5,10 +5,11 @@ import {
   Middleware,
 } from "@reduxjs/toolkit";
 import { TypedUseSelectorHook, useDispatch, useSelector } from "react-redux";
+import { browserNavigationMiddleware } from "./BrowserNavigation";
 import savesReducer from "./SaveLibrary";
 import { bindRunOutcomeSave, saveSessionMiddleware } from "./SaveSession";
 import { registerStore } from "./StoreRegistry";
-import cardReducer, { navigationDestinationMiddleware } from "./reducers/Card";
+import cardReducer from "./reducers/Card";
 import gameReducer, { facilityCompletionsSince, tick } from "./reducers/Game";
 import settingsReducer from "./reducers/Settings";
 import { tutorialGateMiddleware } from "./reducers/Tutorial";
@@ -178,7 +179,7 @@ export const store = configureStore({
       multiplayerMiddleware,
       liveClockMiddleware,
       tutorialGateMiddleware,
-      navigationDestinationMiddleware,
+      browserNavigationMiddleware,
       leaderboardCacheMiddleware,
       saveSessionMiddleware,
     ),
