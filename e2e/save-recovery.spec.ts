@@ -1,5 +1,12 @@
 import { readFile } from "fs/promises";
-import { expect, Locator, Page, Route, test } from "./fixtures";
+import {
+  expect,
+  Locator,
+  Page,
+  Route,
+  test,
+  weatherRequestTest,
+} from "./fixtures";
 import { decodeSave } from "../src/SaveEncoding";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import type { SaveFileType, SaveGameType } from "../src/Types";
@@ -54,9 +61,9 @@ async function setStorageFault(page: Page, failed: boolean) {
 const saveState = (page: Page) =>
   page.locator("#appbar:visible [data-save-state]").first();
 
-async function startGame(page: Page, initialFailure = false) {
+async function startGame(page: Page, initialFailure = false, scenarioId = 101) {
   await installStorageFault(page, initialFailure);
-  await page.goto("/?scenario=101");
+  await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect(saveState(page)).toHaveAttribute(
@@ -112,6 +119,24 @@ async function importCopy(page: Page, id: string) {
   )!;
   expect(copy.metadata.lastPlayedAt).toBeUndefined();
   return copy.metadata.id;
+}
+
+/** Switch from a live Austin grid to an unplayed SF save that this document has never loaded. */
+async function prepareColdResume(page: Page) {
+  const seedId = await startGame(page);
+  await openSavedGames(page);
+  const copyId = await importCopy(page, seedId);
+  const seed = page.locator(`[data-save-id="${seedId}"]`);
+  await seed.getByRole("button", { name: /^Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete saved game?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(seed).toHaveCount(0);
+  await startGame(page, false, 107);
+  await openSavedGames(page);
+  return copyId;
 }
 
 async function readWriters(page: Page): Promise<WriterRecord[]> {
@@ -373,91 +398,88 @@ test("failed active deletion restores its writer and successful deletion cannot 
   expect(await readSaveRecords(page)).toHaveLength(0);
 });
 
-test("failed Resume data loading releases the target, preserves played order, and clears gameplay history", async ({
-  page,
-}) => {
-  const id = await startGame(page);
-  await openSavedGames(page);
-  const copyId = await importCopy(page, id);
-  await page.route("**/data/weather/**", (route) => route.abort("failed"));
-  await page
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  const failure = page.getByRole("dialog", {
-    name: "Could not prepare this game",
-  });
-  await expect(failure).toContainText("Could not load the weather");
-  const records = await readSaveRecords(page);
-  expect(records).toHaveLength(2);
-  expect(
-    records.find((record) => record.metadata.id === copyId)!.metadata
-      .lastPlayedAt,
-  ).toBeUndefined();
-  expect(await readWriters(page)).toEqual([]);
-  await failure.getByRole("button", { name: "OK", exact: true }).click();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Continue", exact: true }),
-  ).toBeVisible();
-  await expect(page.locator("#appbar:visible")).toHaveCount(0);
-});
+weatherRequestTest(
+  "failed Resume data loading releases the target, preserves played order, and clears gameplay history",
+  async ({ page }) => {
+    const copyId = await prepareColdResume(page);
+    await page.route("**/data/weather/**", (route) => route.abort("failed"));
+    await page
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    const failure = page.getByRole("dialog", {
+      name: "Could not prepare this game",
+    });
+    await expect(failure).toContainText("Could not load the weather");
+    const records = await readSaveRecords(page);
+    expect(records).toHaveLength(2);
+    expect(
+      records.find((record) => record.metadata.id === copyId)!.metadata
+        .lastPlayedAt,
+    ).toBeUndefined();
+    expect(await readWriters(page)).toEqual([]);
+    await failure.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Continue", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("#appbar:visible")).toHaveCount(0);
+  },
+);
 
-test("a delayed Resume cannot commit after a fresh writer takes its expired lease", async ({
-  page,
-  context,
-}) => {
-  const id = await startGame(page);
-  await openSavedGames(page);
-  const copyId = await importCopy(page, id);
-  const held: Route[] = [];
-  await page.route("**/data/weather/**", (route) => {
-    held.push(route);
-  });
-  await page
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  // SF requires its city and watershed records. Waiting for both prevents a partially held load.
-  await expect.poll(() => held.length).toBe(2);
-  await expireWriter(page, copyId);
-  const other = await context.newPage();
-  await other.goto("/");
-  await other.getByRole("button", { name: "Saves", exact: true }).click();
-  await other
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  await expect(saveState(other)).toHaveAttribute("data-save-state", "saved");
-  const newer = (await readSaveRecords(other)).find(
-    (record) => record.metadata.id === copyId,
-  )!;
-  await Promise.all(held.map((route) => route.continue()));
-  await page.unroute("**/data/weather/**");
-  await expect(
-    page.getByRole("dialog", { name: "Could not prepare this game" }),
-  ).toContainText(/another tab|newer progress/);
-  const latest = (await readSaveRecords(other)).find(
-    (record) => record.metadata.id === copyId,
-  )!;
-  expect(latest.metadata.revision).toBe(newer.metadata.revision);
-  expect(latest.metadata.lastPlayedAt).toBe(newer.metadata.lastPlayedAt);
-  expect(latest.save).toEqual(newer.save);
-  await expect(other.locator("#appbar:visible")).toBeVisible();
-  await expect(page.locator("#appbar:visible")).toHaveCount(0);
-  expect((await readWriters(other)).map((writer) => writer.saveId)).toEqual([
-    copyId,
-  ]);
-});
+weatherRequestTest(
+  "a delayed Resume cannot commit after a fresh writer takes its expired lease",
+  async ({ page, context }) => {
+    const copyId = await prepareColdResume(page);
+    const held: Route[] = [];
+    await page.route("**/data/weather/**", (route) => {
+      held.push(route);
+    });
+    await page
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    // SF requires its city and watershed records. Waiting for both prevents a partially held load.
+    await expect.poll(() => held.length).toBe(2);
+    await expireWriter(page, copyId);
+    const other = await context.newPage();
+    await other.goto("/");
+    await other.getByRole("button", { name: "Saves", exact: true }).click();
+    await other
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    await expect(saveState(other)).toHaveAttribute("data-save-state", "saved");
+    const newer = (await readSaveRecords(other)).find(
+      (record) => record.metadata.id === copyId,
+    )!;
+    await Promise.all(held.map((route) => route.continue()));
+    await page.unroute("**/data/weather/**");
+    await expect(
+      page.getByRole("dialog", { name: "Could not prepare this game" }),
+    ).toContainText(/another tab|newer progress/);
+    const latest = (await readSaveRecords(other)).find(
+      (record) => record.metadata.id === copyId,
+    )!;
+    expect(latest.metadata.revision).toBe(newer.metadata.revision);
+    expect(latest.metadata.lastPlayedAt).toBe(newer.metadata.lastPlayedAt);
+    expect(latest.save).toEqual(newer.save);
+    await expect(other.locator("#appbar:visible")).toBeVisible();
+    await expect(page.locator("#appbar:visible")).toHaveCount(0);
+    expect((await readWriters(other)).map((writer) => writer.saveId)).toEqual([
+      copyId,
+    ]);
+  },
+);
 
 test("a damaged inactive save offers recovery data without blocking a healthy current game", async ({
   page,
