@@ -2,7 +2,7 @@ import {
   BLACKOUT_OVER_TOAST,
   BLACKOUT_TOAST_PREFIX,
   blackoutToastCanShow,
-  captureFastForwardBlackouts,
+  createBlackoutBatch,
   observeFastForwardBlackout,
   summarizeFastForwardBlackouts,
 } from "./BlackoutToast";
@@ -27,12 +27,11 @@ it("still yields to an unrelated toast, and shows when nothing is open", () => {
 });
 
 it("keeps the first shortage and counts each outage while measuring the peak across all its ticks", () => {
-  const { batch } = captureFastForwardBlackouts(() => {
-    observeFastForwardBlackout(32e6, false);
-    observeFastForwardBlackout(54e6, true);
-    observeFastForwardBlackout(0, true);
-    observeFastForwardBlackout(27e6, false);
-  });
+  const batch = createBlackoutBatch();
+  observeFastForwardBlackout(batch, 32e6, false);
+  observeFastForwardBlackout(batch, 54e6, true);
+  observeFastForwardBlackout(batch, 0, true);
+  observeFastForwardBlackout(batch, 27e6, false);
   const summary = summarizeFastForwardBlackouts(undefined, batch);
   expect(summary).toEqual({
     count: 2,
@@ -40,31 +39,28 @@ it("keeps the first shortage and counts each outage while measuring the peak acr
     peakShortfallW: 54e6,
     ongoing: true,
   });
-  const { batch: recovered } = captureFastForwardBlackouts(() => {
-    observeFastForwardBlackout(68e6, true);
-    observeFastForwardBlackout(0, true);
-  });
+  const recovered = createBlackoutBatch();
+  observeFastForwardBlackout(recovered, 68e6, true);
+  observeFastForwardBlackout(recovered, 0, true);
   expect(summarizeFastForwardBlackouts(summary, recovered)).toEqual({
     count: 2,
     firstShortfallW: 32e6,
     peakShortfallW: 68e6,
     ongoing: false,
   });
-  expect(observeFastForwardBlackout(20e6, false)).toBe(false);
+  expect(observeFastForwardBlackout(undefined, 20e6, false)).toBe(false);
 });
 
 it("reports an outage already underway when fast-forward starts and honors dismissal within that burst", () => {
-  const { batch } = captureFastForwardBlackouts(() => {
-    observeFastForwardBlackout(25e6, true);
-    observeFastForwardBlackout(0, true);
-    observeFastForwardBlackout(28e6, false);
-  });
+  const batch = createBlackoutBatch();
+  observeFastForwardBlackout(batch, 25e6, true);
+  observeFastForwardBlackout(batch, 0, true);
+  observeFastForwardBlackout(batch, 28e6, false);
   const summary = summarizeFastForwardBlackouts(undefined, batch)!;
   expect(summary.count).toBe(2);
-  const { batch: later } = captureFastForwardBlackouts(() => {
-    observeFastForwardBlackout(0, true);
-    observeFastForwardBlackout(40e6, false);
-  });
+  const later = createBlackoutBatch();
+  observeFastForwardBlackout(later, 0, true);
+  observeFastForwardBlackout(later, 40e6, false);
   expect(
     summarizeFastForwardBlackouts({ ...summary, dismissed: true }, later),
   ).toMatchObject({ count: 3, firstShortfallW: 25e6, dismissed: true });
@@ -77,16 +73,9 @@ it("reports an outage already underway when fast-forward starts and honors dismi
 });
 
 it("leaves a recovery-only first batch to the original blackout notification", () => {
-  const captureRecovery = (ongoing: boolean) =>
-    captureFastForwardBlackouts(
-      () => observeFastForwardBlackout(0, true),
-      ongoing,
-    );
-  const firstBatch = captureRecovery(false);
-  expect(firstBatch.result).toBe(false);
-  expect(
-    summarizeFastForwardBlackouts(undefined, firstBatch.batch),
-  ).toBeUndefined();
+  const first = createBlackoutBatch();
+  expect(observeFastForwardBlackout(first, 0, true)).toBe(false);
+  expect(summarizeFastForwardBlackouts(undefined, first)).toBeUndefined();
 
   const previous = {
     count: 1,
@@ -94,9 +83,9 @@ it("leaves a recovery-only first batch to the original blackout notification", (
     peakShortfallW: 45e6,
     ongoing: true,
   };
-  const laterBatch = captureRecovery(true);
-  expect(laterBatch.result).toBe(true);
-  expect(summarizeFastForwardBlackouts(previous, laterBatch.batch)).toEqual({
+  const later = createBlackoutBatch(true);
+  expect(observeFastForwardBlackout(later, 0, true)).toBe(true);
+  expect(summarizeFastForwardBlackouts(previous, later)).toEqual({
     ...previous,
     ongoing: false,
   });

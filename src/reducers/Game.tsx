@@ -113,7 +113,6 @@ import {
 import {
   BLACKOUT_OVER_TOAST,
   BLACKOUT_TOAST_PREFIX,
-  blackoutToastCanShow,
   observeFastForwardBlackout,
 } from "../helpers/BlackoutToast";
 import {
@@ -170,7 +169,7 @@ import {
   effectiveCorridor,
 } from "../data/IntertieAccess";
 import { legacyIntertieInvestment } from "../helpers/LegacyIntertieInvestment";
-import { beginIntertieStress, cloudSavePromptVisible } from "./GameActions";
+import { beginIntertieStress } from "./GameActions";
 import {
   getHydroAvailability,
   getHydroInventoryKey,
@@ -235,15 +234,7 @@ import {
   EMPTY_CUSTOMER_BATTERY_DISPATCH,
 } from "../helpers/CustomerBatteries";
 import { policyChoiceLabel } from "../helpers/PolicyWindow";
-import {
-  schedulePolicy,
-  cancelPolicy,
-  openPolicyDecision,
-  closePolicyDecision,
-  pageHidden,
-  systemSuspend,
-  pageVisible,
-} from "./GameActions";
+import { schedulePolicy, cancelPolicy } from "./GameActions";
 import type { AppDispatch } from "../Store";
 import cloneDeep from "lodash.clonedeep";
 import {
@@ -340,7 +331,11 @@ import {
   FORECASTING_HEAT_WAVE_MONTH,
 } from "../data/OfficialScenarioRules";
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
-import { getRawSolarIrradianceWM2, getWeather } from "../data/Weather";
+import {
+  basinWeatherId,
+  getRawSolarIrradianceWM2,
+  getWeather,
+} from "../data/Weather";
 import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
 import { COLD_MAX_GAS_PRICE_MULTIPLIER } from "../data/Hazards";
@@ -383,16 +378,6 @@ import {
   mandatedReleaseFraction,
 } from "../helpers/Hydro";
 import {
-  manualHelpOpen,
-  manualHelpClose,
-  dialogOpen,
-  dialogClose,
-  snackbarOpen,
-  victoryOpen,
-  victoryClose,
-} from "./GameActions";
-import { navigate, navigateBack } from "./GameActions";
-import {
   DAYS_PER_YEAR,
   DIFFICULTIES,
   FUELS,
@@ -401,7 +386,6 @@ import {
   INTEREST_RATE_YEARLY,
   ORGANIC_GROWTH_MAX_ANNUAL,
   TICK_MINUTES,
-  TICK_MS,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   TICKS_PER_MONTH,
@@ -434,9 +418,7 @@ import {
   getScenario,
   getTutorialStep,
   SCENARIOS,
-  TUTORIALS,
 } from "../data/Scenarios";
-import { getStore } from "../StoreRegistry";
 import {
   start,
   loaded,
@@ -444,7 +426,7 @@ import {
   resume,
   multiplayerSnapshot,
 } from "./GameActions";
-import { currentLiveTickEffects } from "../SaveEffects";
+import { takeLiveTickReceipt, type LiveTickReceipt } from "../LiveTick";
 import {
   ActiveWorldEventType,
   ConstructionEmissions,
@@ -519,53 +501,6 @@ interface NewGameAction {
   >;
 }
 
-let previousTickMs = 0;
-let accumulatedTickMs = 0;
-// Only for environments without requestAnimationFrame; a browser presents at its display rate.
-const MIN_PRESENTATION_INTERVAL_MS = 1000 / 60;
-// Cap clock catch-up after a freeze that skips visibility events, such as an Android screen lock.
-const MAX_FRAME_GAP_MS = 1000;
-// A frame whose accumulated time is within this fraction of a step of a whole number of steps
-// runs that whole number. Display timestamps jitter by a fraction of a millisecond, and without
-// the snap a step that divides the frame evenly would still run 0, 2, 1, 1, 0, 2... ticks a frame.
-// The remainder carries (briefly negative), so the long-run rate stays exact.
-const TICK_SNAP = 0.25;
-// Only for restoring speed after a blocking dialog (bankrupt/fired/win) closes -- NOT used to
-// decide whether the tick loop needs restarting, since state.speed can change without going
-// through setSpeed (e.g. dialogClose below), which would desync a "previous speed" comparison.
-let speedBeforeDialog = "PAUSED" as SpeedType;
-let dialogBlocksSpeed = false;
-// Same idea for full-screen decision cards over a game that would otherwise keep ticking.
-// Undefined whenever a card isn't what paused us, so leaving one never resumes a deliberate
-// pause. Construction catalogs belong here too: the quote should not change while it is read.
-let speedBeforeBlockingCard: SpeedType | undefined;
-// The construction catalogs show the speed control, so the player may change speed while one is
-// open. Every other blocking card keeps the clock frozen until it closes.
-let blockingCardAllowsSpeed = false;
-let speedBeforeManualHelp: SpeedType | undefined;
-let speedBeforeCloudSavePrompt: SpeedType | undefined;
-// While hidden, pause owners read and update this foreground speed; the real clock stays
-// paused even if a dialog or card opens or closes before the page returns.
-let speedBeforeHidden: SpeedType | undefined;
-const BLOCKING_CARDS = new Set([
-  "CAMPAIGN",
-  "MAIN_MENU",
-  "ACHIEVEMENTS",
-  "SAVED_GAMES",
-  "MODS",
-  "MANUAL",
-  "BUILD_GENERATORS",
-  "BUILD_STORAGE",
-  "BUILD_INTERTIES",
-  "CHALLENGE",
-  "NEW_GAME",
-  "NEW_GAME_DETAILS",
-  "CUSTOM_GAME",
-  "DATA_CENTER_SETUP",
-]);
-// Tracks whether the self-rescheduling tick() loop is currently alive, so that any transition
-// out of PAUSED (manual speed click, tutorial script, dialog closing) reliably restarts it.
-let tickLoopRunning = false;
 // How much history the log keeps. Long enough to cover the run a player is likely to scroll
 // back through, short enough that it never becomes the biggest thing in a save file
 const MAX_EVENTS = 100;
@@ -660,6 +595,7 @@ export function facilityCompletionsSince(
 function announceConstructionCompletion(
   state: GameType,
   facility: FacilityOperatingType,
+  live?: LiveTickReceipt,
 ) {
   const capacity = isStorage(facility)
     ? formatWattHours(facility.peakWh)
@@ -668,19 +604,12 @@ function announceConstructionCompletion(
   logGameEvent(state, "CONSTRUCTION", message, {
     actionTarget: { card: "FACILITIES", facilityId: facility.id },
   });
-  const minute = state.date.minute;
-  const facilityId = facility.id;
-  if (!currentLiveTickEffects()) return;
-  setTimeout(() => {
-    const store = getStore();
-    const { facilityCompletionPause } = store.getState().ui;
-    if (
-      facilityCompletionPause?.minute === minute &&
-      facilityCompletionPause.facilityIds.includes(facilityId)
-    )
-      return;
-    store.dispatch(snackbarOpen(message));
-  }, 0);
+  live?.notices?.push({
+    kind: "construction",
+    message,
+    minute: state.date.minute,
+    facilityId: facility.id,
+  });
 }
 
 // How far a fuel has to move in a month to be worth a line in the log. Prices wander a percent
@@ -1229,6 +1158,7 @@ function recordColdSnap(
   const minTempC = representativeMinTempC(
     state.date,
     state.seed,
+    state.location.id,
     storyEffectsAt(state.date, state).temperatureOffsetC || 0,
     isLegacyEraGame(state),
   );
@@ -1329,7 +1259,10 @@ function recordColdSnap(
 }
 
 /** Install finished technology before dispatching the next elapsed tick. */
-function completeRetrofits(state: GameType, simulated = false): number {
+function completeRetrofits(
+  state: GameType,
+  { simulated, live }: { simulated?: boolean; live?: LiveTickReceipt } = {},
+): number {
   let constructionKgco2e = 0;
   state.facilities.forEach((facility) => {
     const upgrade = upgradeInProgress(facility);
@@ -1363,10 +1296,7 @@ function completeRetrofits(state: GameType, simulated = false): number {
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
-    if (!state.multiplayer && currentLiveTickEffects())
-      setTimeout(() => {
-        getStore().dispatch(snackbarOpen(message));
-      }, 0);
+    if (!state.multiplayer) live?.notices?.push({ kind: "upgrade", message });
   });
   return constructionKgco2e;
 }
@@ -1676,133 +1606,16 @@ const initialGame: GameType = {
   meaningfulDecisionGateWaived: false,
 };
 
-// Restarts the self-rescheduling tick() loop when leaving PAUSED, unless it's already running.
-// Using a "is it running" flag rather than comparing against a remembered previous speed means
-// this works no matter how state.speed changed (setSpeed, dialogClose, or a future caller).
-function ensureTicking(state: GameType) {
-  if (state.multiplayer) return;
-  if (state.speed !== "PAUSED" && !tickLoopRunning) {
-    tickLoopRunning = true;
-    previousTickMs = performance.now();
-    accumulatedTickMs = 0;
-    scheduleTick(state.speed);
-  }
-}
-
-function dispatchTick() {
-  getStore().dispatch(gameSlice.actions.tick());
-}
-
-// Presents on display frames, so a step that divides the frame evenly lands the same number of
-// ticks on every frame at 60 or 120 Hz. Frames that are not yet owed a tick skip the dispatch
-// entirely, which keeps SLOW from committing an empty update to React on every frame.
-function scheduleTick(speed: SpeedType) {
-  if (typeof requestAnimationFrame !== "function") {
-    setTimeout(
-      dispatchTick,
-      Math.max(TICK_MS[speed], MIN_PRESENTATION_INTERVAL_MS),
-    );
-    return;
-  }
-  const onFrame = () => {
-    const game = getStore().getState().game;
-    const stepMs = TICK_MS[game.speed];
-    const owedMs =
-      accumulatedTickMs + Math.max(0, performance.now() - previousTickMs);
-    // A stopped or paused clock still dispatches once, so the reducer can end the loop
-    if (
-      !game.inGame ||
-      game.speed === "PAUSED" ||
-      owedMs + stepMs * TICK_SNAP >= stepMs
-    ) {
-      dispatchTick();
-    } else {
-      requestAnimationFrame(onFrame);
-    }
-  };
-  requestAnimationFrame(onFrame);
-}
-
-// Backgrounding is an outer pause: UI transitions still update the speed to restore,
-// but may never restart the actual clock until the page is visible.
-function foregroundSpeed(state: GameType): SpeedType {
-  return speedBeforeCloudSavePrompt ?? speedBeforeHidden ?? state.speed;
-}
-
-function setForegroundSpeed(state: GameType, speed: SpeedType) {
-  if (state.campaign?.pendingHandover) speed = "PAUSED";
-  if (speedBeforeCloudSavePrompt !== undefined) {
-    speedBeforeCloudSavePrompt = speed;
-  } else if (speedBeforeHidden !== undefined) {
-    speedBeforeHidden = speed;
-  } else {
-    state.speed = speed;
-  }
-}
-
-/**
- * Whether opening this card holds the clock. A shared multiplayer clock belongs to every company,
- * so its construction catalogs never freeze it for the player shopping.
- */
-function blocksClock(state: GameType, name: string): boolean {
-  return (
-    BLOCKING_CARDS.has(name) &&
-    !(state.multiplayer && name.startsWith("BUILD_"))
-  );
-}
-
-function enterBlockingCard(state: GameType, name: string) {
-  if (!state.inGame) return;
-  const enteringFlow = speedBeforeBlockingCard === undefined;
-  if (enteringFlow) {
-    speedBeforeBlockingCard =
-      state.policyPause?.speed ?? foregroundSpeed(state);
-    delete state.policyPause;
-  }
-  blockingCardAllowsSpeed = name.startsWith("BUILD_");
-  // Build tabs retain a chosen speed; strict destinations always freeze their own clock.
-  if (enteringFlow || !blockingCardAllowsSpeed)
-    setForegroundSpeed(state, "PAUSED");
-}
-
-// Puts the clock back the way the player left it before a full-screen card paused it
-function restoreSpeedAfterBlockingCard(state: GameType) {
-  if (speedBeforeBlockingCard === undefined) {
-    return;
-  }
-  // Only put the old speed back if the clock is still paused; a speed picked while the card was
-  // open is the player's newer choice
-  if (foregroundSpeed(state) === "PAUSED") {
-    setForegroundSpeed(state, speedBeforeBlockingCard);
-  }
-  speedBeforeBlockingCard = undefined;
-  blockingCardAllowsSpeed = false;
-  ensureTicking(state);
-}
-
 export const gameSlice = createSlice({
   name: "game",
   initialState: initialGame,
   reducers: {
     tick: (state, action: PayloadAction<boolean | undefined>) => {
-      if (!state.inGame || state.speed === "PAUSED" || state.multiplayer) {
-        tickLoopRunning = false;
+      const live = takeLiveTickReceipt(action);
+      if (!state.inGame || state.speed === "PAUSED" || state.multiplayer)
         return;
-      }
-      tickLoopRunning = true;
-
-      // Accumulate wall time before doing any simulation work. The old loop reset its timestamp
-      // inside every iteration, losing both reducer time and the fractional remainder. That made
-      // the clock run slower precisely when a frame was expensive. Batching every step owed
-      // since the last frame preserves each deterministic tick while giving React at most one
-      // update per display frame.
-      const nowMs = performance.now();
-      accumulatedTickMs += Math.min(
-        Math.max(0, nowMs - previousTickMs),
-        MAX_FRAME_GAP_MS,
-      );
-      previousTickMs = nowMs;
-      const simulationStepMs = TICK_MS[state.speed];
+      const steps = live?.steps ?? 1;
+      if (!steps) return;
       const lessonPauseMinute =
         state.tutorialStep >= 0
           ? getTutorialStep(state)?.pauseAtMinute
@@ -1810,22 +1623,13 @@ export const gameSlice = createSlice({
       // Catch-up ticks share one private state. Snapshotting the modified draft again for every
       // step recursively copied the whole forecast and fleet, magnifying a dropped frame into
       // a more expensive next frame.
-      const snapshot =
-        accumulatedTickMs + simulationStepMs * TICK_SNAP >= simulationStepMs
-          ? current(state)
-          : undefined;
-      const working = snapshot ? tickWorkingState(snapshot) : state;
-      while (
-        accumulatedTickMs + simulationStepMs * TICK_SNAP >=
-        simulationStepMs
-      ) {
+      const snapshot = current(state);
+      const working = tickWorkingState(snapshot);
+      for (let i = 0; i < steps; i++) {
         const previousEventId = working.eventLog[0]?.id ?? 0;
-        const verdict = snapshot
-          ? tickWorkingStateStep(working)
-          : tickState(working);
-        if (verdict && verdict.outcome !== "inProgress")
-          currentLiveTickEffects()?.monthEnd(verdict);
-        accumulatedTickMs -= simulationStepMs;
+        const verdict = tickWorkingStateStep(working, undefined, { live });
+        if (live && verdict && verdict.outcome !== "inProgress")
+          live.verdict = verdict;
         if (
           lessonPauseMinute !== undefined &&
           working.date.minute >= lessonPauseMinute
@@ -1837,21 +1641,13 @@ export const gameSlice = createSlice({
           facilityCompletionsSince(working.eventLog, previousEventId).length
         ) {
           working.speed = "PAUSED";
-          // Leaving an open Build catalogue must preserve the new commissioning pause.
-          if (speedBeforeBlockingCard !== undefined)
-            speedBeforeBlockingCard = "PAUSED";
         }
-        if (!working.inGame || (working.speed as SpeedType) === "PAUSED") {
-          if (snapshot) adoptTickWorkingState(state, snapshot, working);
-          tickLoopRunning = false;
-          return;
-        }
+        if (!working.inGame || (working.speed as SpeedType) === "PAUSED") break;
         // Publish the closing tick before the live result dialog pauses the clock.
         if (verdict && verdict.outcome !== "inProgress") break;
       }
 
-      if (snapshot) adoptTickWorkingState(state, snapshot, working);
-      scheduleTick(state.speed);
+      adoptTickWorkingState(state, snapshot, working);
     },
     delta: (state, action: PayloadAction<Partial<GameType>>) => {
       // Mutate the draft for a partial merge; Immer rejects mutating and replacing it together.
@@ -2291,7 +2087,7 @@ export const gameSlice = createSlice({
         ).profit;
       }
       resolveAutomaticScenarioChoices(state);
-      if (pendingScenarioChoice(state)) setForegroundSpeed(state, "PAUSED");
+      if (pendingScenarioChoice(state)) state.speed = "PAUSED";
       // Establish the comparison before time moves. A fleet that was already dearer on day one
       // has not crossed anything; the first monthly ordering change is the event.
       state.fuelCostSnapshot = currentFuelCosts(state);
@@ -2348,7 +2144,7 @@ export const gameSlice = createSlice({
       state.timeline = generateNewTimeline(state, cash, customers);
       updateWorldEvents(state);
       state.timeline = reforecastSupply(state);
-      setForegroundSpeed(state, "PAUSED");
+      state.speed = "PAUSED";
       logGameEvent(
         state,
         "WORLD_EVENT",
@@ -2423,21 +2219,7 @@ export const gameSlice = createSlice({
         return;
       if (pendingScenarioChoice(state) && action.payload !== "PAUSED") return;
       delete state.policyPause;
-      // Global keyboard shortcuts still fire over full-screen cards. Keep their quotes and
-      // instructions frozen until the player actually closes the card. A backgrounded page
-      // freezes the same way: pageVisible is the caller that resumes it.
-      if (
-        (dialogBlocksSpeed ||
-          (speedBeforeBlockingCard !== undefined && !blockingCardAllowsSpeed) ||
-          speedBeforeManualHelp !== undefined ||
-          speedBeforeCloudSavePrompt !== undefined ||
-          speedBeforeHidden !== undefined) &&
-        action.payload !== "PAUSED"
-      ) {
-        return;
-      }
       state.speed = action.payload;
-      ensureTicking(state);
     },
     markEventsRead: (state) => {
       state.eventLogReadThroughId = state.eventLog[0]?.id || 0;
@@ -2509,12 +2291,6 @@ export const gameSlice = createSlice({
     builder.addCase(launchRun, (_state, action) => {
       const challenge = action.payload;
       if (!validInvitation(challenge)) return;
-      speedBeforeBlockingCard = undefined;
-      speedBeforeManualHelp = undefined;
-      speedBeforeCloudSavePrompt = undefined;
-      speedBeforeHidden = undefined;
-      speedBeforeDialog = "PAUSED";
-      dialogBlocksSpeed = false;
       return {
         ...cloneDeep(initialGame),
         scenarioId: challenge.scenarioId,
@@ -2550,20 +2326,11 @@ export const gameSlice = createSlice({
       action.payload.timeline.forEach((tick, i) =>
         copyCommitmentMetadata(tick, restored.timeline[i]),
       );
-      // The tick loop's remaining module-level locals have to line up with restored state.
-      speedBeforeDialog = "PAUSED";
-      dialogBlocksSpeed = false;
-      speedBeforeBlockingCard = undefined;
-      speedBeforeManualHelp = undefined;
-      speedBeforeCloudSavePrompt = undefined;
-      speedBeforeHidden = undefined;
       // Never resume mid-tick; loaded() flips inGame once the CSVs are back
       restored.speed = "PAUSED";
       restored.inGame = false;
       if (!restored.desktopAchievements)
         desktopSimulationHooks()?.initialize(restored);
-      // tickLoopRunning is deliberately left alone: any loop still alive clears the flag and stops
-      // on its next tick, since tick() bails while !inGame or PAUSED
       return restored;
     });
     builder.addCase(loaded, (state) => {
@@ -2614,104 +2381,9 @@ export const gameSlice = createSlice({
           return recorded;
         });
       }
-      // Start ticking in game
-      setTimeout(() => {
-        return getStore().dispatch(gameSlice.actions.tick());
-      }, TICK_MS.PAUSED);
       state.inGame = true;
     });
-    builder.addCase(quit, () => {
-      dialogBlocksSpeed = false;
-      speedBeforeBlockingCard = undefined;
-      speedBeforeManualHelp = undefined;
-      speedBeforeCloudSavePrompt = undefined;
-      speedBeforeHidden = undefined;
-      return cloneDeep(initialGame);
-    });
-    // Opening a reading or construction card pauses the game, and closing it puts the speed back.
-    // The sim should not punish the player for reading, or mutate a quote during a decision.
-    builder.addCase(navigate, (state, action) => {
-      const payload = action.payload;
-      const name = typeof payload === "string" ? payload : payload?.name;
-      if (!name || !blocksClock(state, name)) {
-        // Navigating anywhere else (rather than backing out) still counts as leaving it
-        restoreSpeedAfterBlockingCard(state);
-      } else enterBlockingCard(state, name);
-    });
-    builder.addCase(navigateBack, (state, action) => {
-      if (!action.payload || !blocksClock(state, action.payload))
-        restoreSpeedAfterBlockingCard(state);
-      else enterBlockingCard(state, action.payload);
-    });
-    builder.addCase(manualHelpOpen, (state) => {
-      if (state.inGame && speedBeforeManualHelp === undefined) {
-        speedBeforeManualHelp = foregroundSpeed(state);
-        setForegroundSpeed(state, "PAUSED");
-      }
-    });
-    builder.addCase(manualHelpClose, (state) => {
-      if (speedBeforeManualHelp !== undefined) {
-        setForegroundSpeed(state, speedBeforeManualHelp);
-        speedBeforeManualHelp = undefined;
-        ensureTicking(state);
-      }
-    });
-    builder.addCase(cloudSavePromptVisible, (state, action) => {
-      if (action.payload) {
-        if (state.inGame && speedBeforeCloudSavePrompt === undefined) {
-          const remembered = foregroundSpeed(state);
-          setForegroundSpeed(state, "PAUSED");
-          speedBeforeCloudSavePrompt = remembered;
-        }
-      } else if (speedBeforeCloudSavePrompt !== undefined) {
-        const remembered = speedBeforeCloudSavePrompt;
-        speedBeforeCloudSavePrompt = undefined;
-        setForegroundSpeed(state, remembered);
-        ensureTicking(state);
-      }
-    });
-    builder.addCase(systemSuspend, (state) => {
-      state.speed = "PAUSED";
-      speedBeforeDialog = "PAUSED";
-      if (speedBeforeHidden !== undefined) speedBeforeHidden = "PAUSED";
-      if (speedBeforeBlockingCard !== undefined)
-        speedBeforeBlockingCard = "PAUSED";
-      if (speedBeforeManualHelp !== undefined) speedBeforeManualHelp = "PAUSED";
-      if (speedBeforeCloudSavePrompt !== undefined)
-        speedBeforeCloudSavePrompt = "PAUSED";
-      if (state.policyPause) state.policyPause.speed = "PAUSED";
-      if (state.scenarioChoicePause !== undefined)
-        state.scenarioChoicePause = "PAUSED";
-    });
-    builder.addCase(pageHidden, (state) => {
-      // A shared clock keeps running for the other companies while this window is in the
-      // background, so only a game this renderer owns freezes with the page.
-      if (
-        state.inGame &&
-        !state.multiplayer &&
-        speedBeforeHidden === undefined
-      ) {
-        speedBeforeHidden = state.speed;
-        state.speed = "PAUSED";
-      }
-    });
-    builder.addCase(pageVisible, (state) => {
-      if (speedBeforeHidden === undefined) return;
-      state.speed = speedBeforeHidden;
-      speedBeforeHidden = undefined;
-      ensureTicking(state);
-    });
-    builder.addCase(dialogOpen, (state, action) => {
-      delete state.policyPause;
-      dialogBlocksSpeed = !!action.payload.notCancellable;
-      speedBeforeDialog = foregroundSpeed(state);
-      setForegroundSpeed(state, "PAUSED");
-    });
-    builder.addCase(dialogClose, (state) => {
-      dialogBlocksSpeed = false;
-      setForegroundSpeed(state, speedBeforeDialog);
-      ensureTicking(state);
-    });
+    builder.addCase(quit, () => cloneDeep(initialGame));
     builder.addCase(acceptPowerAgreement, (state, action) => {
       if (acceptAgreement(state, action.payload))
         state.timeline = reforecastSupply(state, { simulated: true });
@@ -2785,7 +2457,7 @@ export const gameSlice = createSlice({
       if (applyScenarioResponse(state, action.payload)) {
         if (blocking) {
           delete state.scenarioChoicePause;
-          setForegroundSpeed(state, "PAUSED");
+          state.speed = "PAUSED";
         }
       }
     });
@@ -2794,34 +2466,6 @@ export const gameSlice = createSlice({
     });
     builder.addCase(cancelPolicy, (state, action) => {
       applyPolicyEdit(state, action.payload, true);
-    });
-    builder.addCase(openPolicyDecision, (state, action) => {
-      if (!state.policyPause) {
-        state.policyPause = {
-          token: action.payload,
-          speed: foregroundSpeed(state),
-        };
-        setForegroundSpeed(state, "PAUSED");
-      }
-    });
-    builder.addCase(closePolicyDecision, (state, action) => {
-      if (state.policyPause?.token === action.payload) {
-        if (foregroundSpeed(state) === "PAUSED")
-          setForegroundSpeed(state, state.policyPause.speed);
-        delete state.policyPause;
-        ensureTicking(state);
-      }
-    });
-    // The score screen stops the clock the same way any other dialog does - "Keep playing"
-    // resumes at whatever speed the run was going when it ended
-    builder.addCase(victoryOpen, (state) => {
-      delete state.policyPause;
-      speedBeforeDialog = foregroundSpeed(state);
-      setForegroundSpeed(state, "PAUSED");
-    });
-    builder.addCase(victoryClose, (state) => {
-      setForegroundSpeed(state, speedBeforeDialog);
-      ensureTicking(state);
     });
   },
 });
@@ -4359,7 +4003,7 @@ function capRateForScenario(
  * the finished one's facilities, cash and walkthrough position.
  */
 export function startTutorial(
-  dispatch: AppDispatch,
+  dispatch: import("@reduxjs/toolkit").Dispatch,
   scenarioId: number,
   continueMusic?: boolean,
 ) {
@@ -4390,65 +4034,6 @@ export function launchCustomScenario(
   dispatch(delta({ difficulty }));
   dispatch(delta({ scenarioId: CUSTOM_SCENARIO_ID, customScenario: scenario }));
   dispatch(start(CUSTOM_SCENARIO_ID));
-}
-
-/**
- * The end of a tutorial, which is a different moment from the end of a scenario: there's no score
- * to report and the useful next step is the next tutorial, so this celebrates, says where the
- * player is in the sequence, and offers that next tutorial rather than a scoreboard.
- */
-export function tutorialCompleteDialog({
-  title,
-  message,
-  nextTutorial,
-  campaign,
-}: {
-  title: string;
-  message?: string;
-  nextTutorial?: ScenarioType;
-  campaign?: {
-    handoff?: string;
-    exit: () => void;
-    next?: () => void;
-  };
-}) {
-  const nextName = nextTutorial?.name.replace(
-    /^Mission (\d+):/,
-    `${campaign ? "Chapter" : "Tutorial"} $1 of ${TUTORIALS.length}:`,
-  );
-  return dialogOpen({
-    title: `🎉 ${title.replace(/^Mission\b/, "Tutorial")}`,
-    message: (
-      <div className="tutorialCompleteContent">
-        {message && <p>{message}</p>}
-        {nextTutorial && (
-          <div className="tutorialNextPreview">
-            <strong>Up next: {nextName}</strong>
-            <span>{nextTutorial.summary}</span>
-            {campaign?.handoff && <span>{campaign.handoff}</span>}
-          </div>
-        )}
-      </div>
-    ),
-    open: true,
-    // Keep completion explicit; practice is available through Keep playing.
-    notCancellable: true,
-    tutorialComplete: true,
-    tertiaryLabel: "Keep playing",
-    tertiaryAction: () => getStore().dispatch(dialogClose()),
-    secondaryLabel: "Main menu",
-    secondaryAction: campaign?.exit ?? (() => getStore().dispatch(quit())),
-    actionLabel: nextTutorial
-      ? campaign
-        ? "Next chapter"
-        : "Next tutorial"
-      : undefined,
-    action: campaign
-      ? campaign.next
-      : nextTutorial
-        ? () => startTutorial(getStore().dispatch, nextTutorial.id, true)
-        : undefined,
-  });
 }
 
 /** Construction and accounting write the loans and assets, while receipts only change
@@ -4548,10 +4133,15 @@ export type CompletedMonthObserver = (
   timeline: readonly TickPresentFutureType[],
 ) => void;
 
+type TickOptions = {
+  live?: LiveTickReceipt;
+  verdictScenario?: ScenarioType;
+};
+
 function tickWorkingStateStep(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  verdictScenario?: ScenarioType,
+  options?: TickOptions,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
   const frame = getTimeFromTimeline(minute, state.timeline);
@@ -4570,7 +4160,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  return tickState(state, onCompletedMonth, verdictScenario);
+  return tickState(state, onCompletedMonth, options);
 }
 
 function adoptTickWorkingState(
@@ -4622,9 +4212,9 @@ function adoptTickWorkingState(
 export function tickState(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  verdictScenario?: ScenarioType,
+  options?: TickOptions,
 ) {
-  const phases = tickStatePhases(state, onCompletedMonth, verdictScenario);
+  const phases = tickStatePhases(state, onCompletedMonth, options);
   let step = phases.next();
   while (!step.done) step = phases.next();
   return step.value;
@@ -4634,17 +4224,18 @@ export function tickState(
 export function* tickStatePhases(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  verdictScenario?: ScenarioType,
+  options?: TickOptions,
 ): Generator<
   PeerPlan,
   MonthEndVerdict | undefined,
   PeerSettlement | undefined
 > {
+  const { live, verdictScenario } = options ?? {};
   let verdict: MonthEndVerdict | undefined;
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    verdict = tickWorkingStateStep(working, onCompletedMonth, verdictScenario);
+    verdict = tickWorkingStateStep(working, onCompletedMonth, options);
     adoptTickWorkingState(state, snapshot, working);
     return verdict;
   }
@@ -4659,18 +4250,18 @@ export function* tickStatePhases(
     state.speed = "PAUSED";
     return;
   }
-  const speedBeforeTick = foregroundSpeed(state);
+  const speedBeforeTick = state.speed;
   const stressWasActive = !!state.tutorialIntertieStress?.active;
   if (pendingScenarioChoice(state)) {
     state.scenarioChoicePause ??= speedBeforeTick;
-    setForegroundSpeed(state, "PAUSED");
+    state.speed = "PAUSED";
     return;
   }
   state.date = getDateFromMinute(
     state.date.minute + TICK_MINUTES,
     state.startingYear,
   );
-  const repowerEmissions = completeRetrofits(state);
+  const repowerEmissions = completeRetrofits(state, { live });
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const prev = getTimeFromTimeline(
     state.date.minute - TICK_MINUTES,
@@ -4685,6 +4276,7 @@ export function* tickStatePhases(
       settlementEndMinute: state.date.minute,
       repowerEmissions,
       realSettlement: true,
+      live,
     });
     const rollingOver = completedMonthCount(state) < state.date.monthsElapsed;
     if (!rollingOver) {
@@ -4749,8 +4341,8 @@ export function* tickStatePhases(
     }
     if (
       !state.multiplayer &&
-      currentLiveTickEffects() &&
-      !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
+      live &&
+      !observeFastForwardBlackout(live.blackouts, shortfallW, wasInBlackout) &&
       inBlackout !== wasInBlackout
     ) {
       const retainsCustomers = getScenario(
@@ -4760,31 +4352,12 @@ export function* tickStatePhases(
       const message = inBlackout
         ? `${BLACKOUT_TOAST_PREFIX} ${formatWatts(shortfallW)} short.${retainsCustomers ? " Blackouts reduce your score." : ""}`
         : BLACKOUT_OVER_TOAST;
-      const {
-        scenarioId,
-        seed,
-        date: { minute },
-      } = state;
-      setTimeout(() => {
-        // Pausing a plant is the usual way into a blackout, and it raises its own "Paused X /
-        // UNDO" toast. There's only one snackbar slot, so stealing it would take the undo away
-        // at the exact moment the player most wants it. The pulsing top bar and the red sky band
-        // already carry the blackout, so this toast yields rather than competes. It still
-        // replaces the previous blackout toast, which would otherwise be stale.
-        const store = getStore();
-        const { game, ui } = store.getState();
-        if (
-          !game.inGame ||
-          game.scenarioId !== scenarioId ||
-          game.seed !== seed ||
-          game.date.minute < minute ||
-          Boolean(game.blackout) !== inBlackout ||
-          !blackoutToastCanShow(ui.snackbar)
-        ) {
-          return;
-        }
-        store.dispatch(snackbarOpen({ message, open: true, timeout: 4000 }));
-      }, 0);
+      live.notices?.push({
+        kind: "blackout",
+        message,
+        minute: state.date.minute,
+        inBlackout,
+      });
     }
 
     const history = state.monthlyHistory;
@@ -4884,7 +4457,7 @@ export function* tickStatePhases(
       }
       pendingFacilities?.forEach((facility) => {
         if (facility.yearsToBuildLeft === 0)
-          announceConstructionCompletion(state, facility);
+          announceConstructionCompletion(state, facility, live);
       });
 
       const scenario =
@@ -4973,7 +4546,7 @@ export function* tickStatePhases(
           objectiveResults,
           debrief,
         });
-        setForegroundSpeed(state, "PAUSED");
+        state.speed = "PAUSED";
         if (campaign.generationIndex < LEGACY_GENERATIONS.length - 1) {
           campaign.pendingHandover = true;
         }
@@ -5002,7 +4575,7 @@ export function* tickStatePhases(
   // A choice that came due during this tick pauses the clock before the next one
   if (pendingScenarioChoice(state)) {
     state.scenarioChoicePause ??= speedBeforeTick;
-    setForegroundSpeed(state, "PAUSED");
+    state.speed = "PAUSED";
   }
   return verdict;
 }
@@ -5145,12 +4718,12 @@ function createResourceWeatherReader(state: GameType, forecastWeather = false) {
         modeledPast,
       )
     : (date: DateType) =>
-        getWeather(date, state.seed, 0, undefined, modeledPast);
+        getWeather(date, state.seed, 0, state.location.id, modeledPast);
   // Resource forecasts are also shown before the player builds a hydro plant.
   const hasHydro =
     (getViableLocationCount(state.location, "Hydro") || 0) > 0 ||
     state.facilities.some((facility) => facility.fuel === "Hydro");
-  const watershedId = state.location.watershedId || state.location.id;
+  const watershedId = basinWeatherId(state.location);
   const watershedWeatherAt =
     forecastWeather && hasHydro
       ? createWeatherForecast(state.date, state.seed, watershedId, modeledPast)
@@ -5550,6 +5123,7 @@ interface SettlementOptions {
   settlementEndMinute?: number;
   repowerEmissions?: number;
   realSettlement?: boolean;
+  live?: LiveTickReceipt;
   scratch?: ReturnType<typeof createDispatchScratch>;
 }
 
@@ -5568,6 +5142,7 @@ function* supplyFacilitiesFinancesPhases(
     settlementEndMinute = now.minute,
     repowerEmissions = 0,
     realSettlement = false,
+    live,
     scratch = createDispatchScratch(),
   }: SettlementOptions,
 ): Generator<PeerPlan, TickPresentFutureType, PeerSettlement | undefined> {
@@ -5726,7 +5301,7 @@ function* supplyFacilitiesFinancesPhases(
         )
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
         if (realSettlement && !state.multiplayer)
-          announceConstructionCompletion(state, f);
+          announceConstructionCompletion(state, f, live);
       }
     }
   });
@@ -7674,7 +7249,7 @@ export function forecastMonthClosingTimelineAtCustomerRate(
     minute += TICK_MINUTES
   ) {
     forecast.date = getDateFromMinute(minute, forecast.startingYear);
-    const repowerEmissions = completeRetrofits(forecast, true);
+    const repowerEmissions = completeRetrofits(forecast, { simulated: true });
     const now = getTimeFromTimeline(minute, forecast.timeline);
     const prev = getTimeFromTimeline(minute - TICK_MINUTES, forecast.timeline);
     if (!now || !prev) return undefined;

@@ -1,3 +1,4 @@
+import { SeedProjections } from "../helpers/SeedProjections";
 import { fetchCsv, parseCsv } from "../helpers/Csv";
 import { getRandomRangeAt, RANDOM_STREAM } from "../helpers/Math";
 import { pow } from "../helpers/Pow";
@@ -117,22 +118,11 @@ interface EconomyProjection {
   inflation?: { startingYear: number; values: number[] };
 }
 
-// A worker normally serves one run. Keep its preceding seed warm as well when a preview
-// alternates with live play. Evicted projections can always be rebuilt from the record.
-let active: EconomyProjection | undefined;
-let previous: EconomyProjection | undefined;
-
-function projectionFor(seed: number): EconomyProjection {
-  if (active?.seed !== seed) {
-    const next =
-      previous?.seed === seed
-        ? previous
-        : { seed, cycles: [], months: new Map<number, MonthEconomyType>() };
-    previous = active;
-    active = next;
-  }
-  return active;
-}
+const projections = new SeedProjections<EconomyProjection>((seed) => ({
+  seed,
+  cycles: [],
+  months: new Map(),
+}));
 
 function absoluteMonth(year: number, monthNumber: number): number {
   return year * 12 + (monthNumber - 1);
@@ -153,8 +143,7 @@ export function hasEconomy(): boolean {
 
 function resetEconomy() {
   recordedMonths.clear();
-  active = undefined;
-  previous = undefined;
+  projections.clear();
   seamMonth = 0;
   seamRates = { prime: BASE_PRIME, inflation: BASE_INFLATION };
 }
@@ -359,7 +348,7 @@ function getEconomy(date: MonthRefType, seed: number): MonthEconomyType {
   const recorded = recordedMonths.get(month);
   if (recorded) return recorded;
 
-  const projection = projectionFor(seed);
+  const projection = projections.forSeed(seed);
   let rates = projection.months.get(month);
   if (!rates) {
     rates = Object.freeze(projectMonth(month, projection));
@@ -395,7 +384,7 @@ export function getInflationIndex(
   startingYear: number,
   seed: number,
 ): number {
-  const projection = projectionFor(seed);
+  const projection = projections.forSeed(seed);
   if (projection.inflation?.startingYear !== startingYear) {
     requireEconomy(date);
     projection.inflation = { startingYear, values: [1] };

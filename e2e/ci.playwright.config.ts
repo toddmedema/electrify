@@ -26,11 +26,10 @@ const smoke = [
   "pwa-sound.spec.ts",
   "achievements.spec.ts",
   "loading-navigation.spec.ts",
-  "save-resume.spec.ts",
   "browser-navigation.spec.ts",
+  "save-resume.spec.ts",
   "facilities-production-chart.spec.ts",
   "production-chart-motion.spec.ts",
-
   "facility-selection.spec.ts",
   "operations-priorities.spec.ts",
   "offline-launch.spec.ts",

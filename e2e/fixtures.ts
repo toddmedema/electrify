@@ -131,3 +131,6 @@ export const test = base.extend<{
     { auto: true },
   ],
 });
+
+/** Let a targeted page route hold or fail the actual weather response even after offline installation. */
+export const weatherRequestTest = test.extend({ serviceWorkers: "block" });

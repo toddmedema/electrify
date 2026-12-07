@@ -2,7 +2,7 @@ import * as React from "react";
 import { configureStore } from "@reduxjs/toolkit";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
-import gameReducer from "../../reducers/Game";
+import { createLiveGameReducer } from "../../LiveGameReducer";
 import uiReducer from "../../reducers/UI";
 import { createGame } from "../../testing/Simulator";
 import Programs from "./Programs";
@@ -24,7 +24,11 @@ function showPrograms(scenarioId: number, withAppBar = false) {
     speed: "FAST" as const,
   };
   const store = configureStore({
-    reducer: { game: gameReducer, ui: uiReducer, card: cardReducer },
+    reducer: {
+      game: createLiveGameReducer(),
+      ui: uiReducer,
+      card: cardReducer,
+    },
     preloadedState: {
       game,
       card: {
@@ -130,7 +134,7 @@ test("remembers a hidden program's draft and scroll while releasing its clock pa
   jest.useFakeTimers();
   const game = { ...createGame({ scenarioId: 106 }), speed: "FAST" as const };
   const store = configureStore({
-    reducer: { game: gameReducer, ui: uiReducer },
+    reducer: { game: createLiveGameReducer(), ui: uiReducer },
     preloadedState: { game },
   });
   const memory = new Map<string, unknown>();

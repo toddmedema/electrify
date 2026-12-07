@@ -771,7 +771,9 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       // Upfront response costs are explicit actions, not unexplained tick expenses.
       prevTick = null;
     }
-    const verdict = tickState(state, observeCompletedMonth, verdictScenario);
+    const verdict = tickState(state, observeCompletedMonth, {
+      verdictScenario,
+    });
     ticks++;
 
     const now = getTimeFromTimeline(state.date.minute, state.timeline);

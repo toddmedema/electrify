@@ -1,7 +1,7 @@
 import { hasEconomy } from "../data/Economy";
 import { hasFuelPrices } from "../data/FuelPrices";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
-import { hasWeather, selectWeatherLocation } from "../data/Weather";
+import { hasWeather } from "../data/Weather";
 import type { DifficultyType, ScenarioType } from "../Types";
 import { forecastCustomGameTimeline } from "./CustomGameForecast";
 import { getScenarioLocation } from "./Locations";
@@ -38,7 +38,6 @@ export function calculateScenarioStartingPeak(
 ): number | undefined {
   const baseline = baselineScenario(scenario);
   if (!dataReady(baseline)) return undefined;
-  selectWeatherLocation(getScenarioLocation(baseline)!.id);
   const timeline = forecastCustomGameTimeline(baseline, difficulty, seed);
   const peakW = timeline.reduce(
     (peak, tick) => Math.max(peak, tick.demandW),

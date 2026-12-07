@@ -170,7 +170,7 @@ Read the matching skill before starting.
   differently on arm64 than on x86-64.
 - Load simulation data before calling weather or fuel-price helpers from a non-browser entry point;
   the simulator does this through `loadSimData`.
-- Preserve the import-order boundary around `StoreRegistry`: the game reducer dispatches follow-up
-  actions through it, and `reducers/ImportOrder.test.tsx` protects startup from dependency cycles.
+- Keep the simulation independent of the live window. `LiveClock` delivers tick effects for its
+  own store. `reducers/ImportOrder.test.tsx` protects startup and detached simulation.
 - Treat `public/data/`, large media, and generated output as artifacts. Prefer changing their source
   or generator, and avoid formatting or rewriting them incidentally.

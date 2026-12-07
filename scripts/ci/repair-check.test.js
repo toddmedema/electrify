@@ -105,7 +105,7 @@ test("browser repairs select the required renderer builds alongside static gates
     "--case",
     "controller:deck-800-light:e2e/steam-input.spec.ts:Deck: opens Fleet",
     "--case",
-    "crossplay:desktop-chromium:e2e/crossplay.spec.ts:simulated relay lets Steam host cross-play",
+    "crossplay:desktop-chromium:e2e/crossplay.spec.ts:Steam hosts cross-play through TURN (simulated)",
     "--suite",
     "src/desktop/Input.test.tsx",
     "--resume",

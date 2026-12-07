@@ -46,7 +46,7 @@ import {
   getWindCapacityFactor,
   getSolarCapacityFactor,
 } from "../helpers/Energy";
-import { hasOffshoreWind } from "./Weather";
+import { basinWeatherId, hasOffshoreWind } from "./Weather";
 import { HYDRO_TARGET_CAPACITY_FACTOR, hydroSizing } from "../helpers/Hydro";
 import {
   getViableLocationCount,
@@ -847,7 +847,11 @@ export function GENERATORS(
       constructionKgco2ePerW: 2,
       capacityFactor: HYDRO_TARGET_CAPACITY_FACTOR,
       lifespanYears: 50,
-      ...hydroSizing(peakW, state.location.watershedId || state.location.id),
+      ...hydroSizing(
+        peakW,
+        state.location.watershedId || state.location.id,
+        basinWeatherId(state.location),
+      ),
     },
     {
       name: "Geothermal",

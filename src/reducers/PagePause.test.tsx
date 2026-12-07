@@ -1,4 +1,5 @@
-import gameReducer, { setSpeed } from "./Game";
+import { createLiveGameReducer } from "../LiveGameReducer";
+import { setSpeed } from "./Game";
 import { navigate, navigateBack } from "./Card";
 import { manualHelpOpen, manualHelpClose, dialogOpen, dialogClose } from "./UI";
 import {
@@ -10,6 +11,8 @@ import {
   cloudSavePromptVisible,
 } from "./GameActions";
 import { GameType } from "../Types";
+
+const gameReducer = createLiveGameReducer();
 
 // The remembered speeds live in module-level state shared by every test in this file, so a
 // test that dies mid-sequence would leak its captures into the next one. quit() drops them all.

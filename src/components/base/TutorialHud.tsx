@@ -1,4 +1,4 @@
-import { tutorialPresentation } from "../tutorials/Presentation";
+import "./TutorialHud.scss";
 import AppIcon from "./AppIcon";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -8,12 +8,15 @@ import { Button, Typography } from "@mui/material";
 import * as React from "react";
 import {
   TutorialStepPresentation,
-  TutorialStepType,
+  TutorialStepRules,
   isGatedStep,
 } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
 import { inputScope } from "../../desktop/InputNavigation";
-import { tutorialInputText } from "./TutorialPrompt";
+import { tutorialInputText } from "../tutorials/TutorialPrompt";
+
+export type PresentedTutorialStep = TutorialStepRules &
+  TutorialStepPresentation;
 
 export interface TutorialHudProps {
   desktop: boolean;
@@ -24,7 +27,7 @@ export interface TutorialHudProps {
   onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
-  step: TutorialStepType;
+  step: PresentedTutorialStep;
   stepIndex: number;
   chapter?: string;
   totalSteps: number;
@@ -528,12 +531,11 @@ export default function TutorialHud({
   reviewNextLabel,
 }: TutorialHudProps): React.JSX.Element {
   const controllerInput = useControllerInput();
-  const presentation = tutorialPresentation(step);
   const {
     action: resolvedAction,
     content,
     target,
-  } = resolveStep(presentation, desktop);
+  } = resolveStep(step, desktop);
   const action = tutorialInputText(resolvedAction, controllerInput);
   const reviewing = reviewNextLabel !== undefined;
   const gated = isGatedStep(step);
@@ -541,7 +543,7 @@ export default function TutorialHud({
   // advances on an in-game deed keeps it as a quiet fallback, so the ringed control is the one
   // thing on screen asking to be tapped
   const requiresNext =
-    reviewing || (!gated && !step.continueOn && !presentation.continueOnClick);
+    reviewing || (!gated && !step.continueOn && !step.continueOnClick);
   const inspectFirst = Boolean(onInspectResult);
   const emphasizeNext = requiresNext && !inspectFirst;
   const cue = requiresNext
@@ -559,8 +561,7 @@ export default function TutorialHud({
   }, [step, stepIndex, emphasizeNext, reviewing]);
   const showBarSweep = emphasizeNext && desktop && attentionReady;
   const nextLabel =
-    reviewNextLabel ??
-    (onPractice ? "Continue" : (presentation.nextLabel ?? "Next"));
+    reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
   const showActionIcons = desktop || !onPractice;
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
@@ -593,7 +594,7 @@ export default function TutorialHud({
   }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
 
   React.useEffect(() => {
-    if (!presentation.continueOnClick || gated || reviewing) {
+    if (!step.continueOnClick || gated || reviewing) {
       return;
     }
     let active = true;
@@ -602,7 +603,7 @@ export default function TutorialHud({
       if (!(target instanceof Element)) {
         return;
       }
-      const control = target.closest(presentation.continueOnClick!);
+      const control = target.closest(step.continueOnClick!);
       if (!control || control.matches(":disabled, [aria-disabled='true']")) {
         return;
       }
@@ -620,7 +621,7 @@ export default function TutorialHud({
       active = false;
       document.removeEventListener("click", onClick, true);
     };
-  }, [presentation.continueOnClick, gated, reviewing, advanceOnClick]);
+  }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
   React.useLayoutEffect(() => {
     if (!target) {
@@ -788,7 +789,7 @@ export default function TutorialHud({
   return (
     <section
       ref={prompt}
-      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${presentation.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
+      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
     >
       {showBarSweep && (

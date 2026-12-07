@@ -114,30 +114,23 @@ for (const theme of ["dark"] as const) {
     );
     await expect(subtitle).toBeVisible();
     const titleBounds = (await originalRow.getByRole("heading").boundingBox())!;
-    const menuIcon = (await originalRow
-      .getByRole("button", { name: /^Actions for/ })
-      .locator("svg")
-      .boundingBox())!;
-    expect
-      .soft(
-        Math.abs(
-          titleBounds.y +
-            titleBounds.height / 2 -
-            menuIcon.y -
-            menuIcon.height / 2,
-        ),
-      )
-      .toBeLessThanOrEqual(1);
-    const subtitleBounds = (await subtitle.boundingBox())!;
-    expect
-      .soft(subtitleBounds.y - titleBounds.y - titleBounds.height)
-      .toBeLessThanOrEqual(5);
+    const menu = originalRow.getByRole("button", { name: /^Actions for/ });
+    const menuBounds = (await menu.boundingBox())!;
     const loadBounds = (await originalRow
       .getByRole("button", { name: "Load", exact: true })
       .boundingBox())!;
-    expect
-      .soft(menuIcon.x + menuIcon.width)
-      .toBeGreaterThanOrEqual(loadBounds.x + loadBounds.width - 4);
+    expect(Math.abs(titleBounds.y - menuBounds.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(loadBounds.y - menuBounds.y)).toBeLessThanOrEqual(1);
+    expect(titleBounds.x + titleBounds.width).toBeLessThanOrEqual(menuBounds.x);
+    expect(menuBounds.x + menuBounds.width).toBeLessThanOrEqual(loadBounds.x);
+    const rowBottom = Math.max(
+      titleBounds.y + titleBounds.height,
+      menuBounds.y + menuBounds.height,
+      loadBounds.y + loadBounds.height,
+    );
+    const subtitleBounds = (await subtitle.boundingBox())!;
+    expect(subtitleBounds.y - rowBottom).toBeGreaterThanOrEqual(0);
+    expect(subtitleBounds.y - rowBottom).toBeLessThanOrEqual(5);
     expect(
       await subtitle.evaluate((element) => {
         const style = getComputedStyle(element);
@@ -183,18 +176,13 @@ for (const theme of ["dark"] as const) {
     });
     await expect(renamedTitle).toBeVisible();
     const renamedTitleBounds = (await renamedTitle.boundingBox())!;
-    const renamedMenuIcon = (await originalRow
-      .getByRole("button", { name: /^Actions for/ })
-      .locator("svg")
-      .boundingBox())!;
+    const renamedMenuBounds = (await menu.boundingBox())!;
     if (info.project.use.isMobile) {
       expect(renamedTitleBounds.height).toBeGreaterThan(titleBounds.height);
     }
     // Wrapping the title must leave the menu anchored beside its first line.
     expect(
-      Math.abs(
-        renamedMenuIcon.y - renamedTitleBounds.y - (menuIcon.y - titleBounds.y),
-      ),
+      Math.abs(renamedMenuBounds.y - renamedTitleBounds.y),
     ).toBeLessThanOrEqual(1);
     await copySavedGame(page, original.metadata.id);
     await expect(page.locator("article.saveEntry")).toHaveCount(2);

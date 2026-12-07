@@ -1,3 +1,4 @@
+import { SeedProjections } from "../helpers/SeedProjections";
 import {
   DateType,
   FuelPricesType,
@@ -162,11 +163,9 @@ type RawFuelPricesType = {
   oil: string;
 };
 
-// Holds both the CSV's historic prices and the randomly extrapolated future ones, so it has to be
-// reset per game -- otherwise a second playthrough silently inherits the first one's future prices
-// and the run stops being a function of its seed.
-// year -> month (1-12) -> price per MBTU by fuel
-const fuelPrices: Record<number, Record<number, FuelPricesType>> = {};
+type PriceYears = Record<number, Record<number, FuelPricesType>>;
+const fuelPrices: PriceYears = {};
+const projections = new SeedProjections<PriceYears>(() => ({}));
 
 /**
  * Whether any prices have been loaded yet. The game screens all run after the loading screen has
@@ -192,6 +191,7 @@ function absoluteMonth(year: number, month: number): number {
 // Emptied in place rather than reassigned so that the closure in projectYear keeps referring to
 // a const, which no-loop-func requires
 function resetFuelPrices() {
+  projections.clear();
   Object.keys(fuelPrices).forEach((year: string) => {
     delete fuelPrices[+year];
   });
@@ -431,8 +431,9 @@ function projectYear(
   seed: number,
   year: number,
   startingPrices: FuelPricesType,
+  projected: PriceYears,
 ) {
-  fuelPrices[year] = {};
+  projected[year] = {};
   let previous = startingPrices;
   for (let month = 1; month <= 12; month++) {
     const prices = { ...previous };
@@ -457,7 +458,7 @@ function projectYear(
         anchorPrice(trend, thisMonth) *
         exp(Math.min(limit, Math.max(-limit, departure)));
     });
-    fuelPrices[year][month] = Object.freeze(prices);
+    projected[year][month] = Object.freeze(prices);
     previous = prices;
   }
 }
@@ -479,11 +480,15 @@ export function getFuelPricesPerMBTU(
       location,
     );
   }
-  if (fuelPrices[date.year] === undefined) {
+  const recorded = fuelPrices[date.year];
+  if (recorded)
+    return regionalizeFuelPrices(recorded[date.monthNumber], location);
+  const projected = projections.forSeed(seed);
+  if (projected[date.year] === undefined) {
     // Prices only run from EARLIEST_DATA_YEAR, so anything before that means nothing was
     // loaded. Without the floor this walks backwards forever and hangs whatever called it.
     let referenceYear = date.year - 1;
-    while (fuelPrices[referenceYear] === undefined) {
+    while (!(projected[referenceYear] || fuelPrices[referenceYear])) {
       referenceYear--;
       if (referenceYear < EARLIEST_DATA_YEAR) {
         throw new Error(
@@ -496,11 +501,16 @@ export function getFuelPricesPerMBTU(
     // Prices compound, so skipping the chain lands somewhere entirely different -- which is what
     // a game loaded years past the end of the data used to do.
     for (let year = referenceYear + 1; year <= date.year; year++) {
-      projectYear(seed, year, fuelPrices[year - 1][12]);
+      projectYear(
+        seed,
+        year,
+        (projected[year - 1] || fuelPrices[year - 1])[12],
+        projected,
+      );
     }
   }
   return regionalizeFuelPrices(
-    fuelPrices[date.year][date.monthNumber],
+    projected[date.year][date.monthNumber],
     location,
   );
 }

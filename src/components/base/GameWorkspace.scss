@@ -324,6 +324,18 @@ html:has(
     bottom: auto !important;
   }
 
+  // A notification over a floating tool must not catch clicks on its title.
+  // Touch layouts still use the whole notice as a swipe target.
+  @media (hover: hover) and (pointer: fine) {
+    .snackbar.snackbar-above-nav {
+      pointer-events: none;
+
+      .MuiSnackbarContent-action {
+        pointer-events: auto;
+      }
+    }
+  }
+
   // A dialog portals its achievements into the modal, outside this selector.
   body > .achievementToast.MuiSnackbar-root {
     left: 50%;

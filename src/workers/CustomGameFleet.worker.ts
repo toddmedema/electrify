@@ -1,7 +1,4 @@
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
-import { initWeather } from "../data/Weather";
-import { waitForLoad } from "../helpers/WaitForLoad";
+import { loadSimulationData } from "../data/SimulationData";
 import {
   CustomGameFleetRequest,
   CustomGameFleetResponse,
@@ -20,11 +17,7 @@ async function calculate(request: CustomGameFleetRequest): Promise<void> {
     if (!location) {
       throw new Error("The custom setup has no playable location");
     }
-    await Promise.all([
-      waitForLoad(initEconomy),
-      waitForLoad(initFuelPrices),
-      waitForLoad((done) => initWeather(location, done)),
-    ]);
+    await loadSimulationData(location);
     const response: CustomGameFleetResponse = {
       requestId,
       facilities: sizeCustomGameFleet(scenario, seed),

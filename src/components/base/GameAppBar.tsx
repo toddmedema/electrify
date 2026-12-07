@@ -75,7 +75,7 @@ import {
   reviewTutorialStep,
   selectTutorialActions,
 } from "../../reducers/Tutorial";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialPrompt from "../tutorials/TutorialPrompt";
 import "./GameAppBar.scss";
 
 function staticTutorialPrompts(content: React.JSX.Element): React.ReactNode {

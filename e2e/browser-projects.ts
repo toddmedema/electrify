@@ -89,6 +89,7 @@ const minimumPhone = {
     "insights-expanded-chart",
     "insights-responsive",
     "insights-shortfall",
+    "loading-navigation",
     "modal-layout",
     "multiline-text",
     "project-build",

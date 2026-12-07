@@ -1,3 +1,4 @@
+import { createLiveGameReducer } from "../LiveGameReducer";
 import { CUSTOMER_BATTERIES } from "../data/CustomerBatteries";
 import cloneDeep from "lodash.clonedeep";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./Policies";
 import { POLICIES, residentialSolarCostPerW } from "../data/Policies";
 import { createGame } from "../testing/Simulator";
-import gameReducer, {
+import {
   generateForecastTimeline,
   generateNewTimeline,
   tickState,
@@ -40,6 +41,8 @@ import { TICK_MINUTES, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
 import { GameType } from "../Types";
 import { modScenario } from "../mods/ModScenario";
 import { modPackage } from "../testing/ModFixtures";
+
+const gameReducer = createLiveGameReducer();
 
 function month(game: GameType) {
   const target = game.date.monthsElapsed + 1;

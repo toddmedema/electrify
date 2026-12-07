@@ -1,0 +1,225 @@
+@use "../../layout-tokens" as *;
+
+// Pushed to the trailing edge of the manual's toolbar, opposite the back button. Toolbars in
+// here wrap (see .base_main .MuiToolbar-root), so on a phone this drops to its own row rather
+// than crowding the title; min-width lets it shrink to fit instead of overflowing.
+.manual-search {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 220px;
+
+  input {
+    min-width: 0;
+  }
+}
+
+#manual {
+  // The sticky headers below pin to the top of this scroller's content box, so a padding-top
+  // here would leave a gap between the top bar and the pinned header. The gutter lives on
+  // the first child instead, where it doesn't affect pinning.
+  padding-top: 0 !important;
+
+  figure {
+    margin: $space-4 0;
+  }
+
+  img {
+    // Sized from the intrinsic width/height on the tag, shrinking to fit a narrow phone but
+    // never stretching past the file's own resolution - the source charts are 573-850px
+    // wide, and blowing them up to fill a desktop pane just blurs them
+    max-width: 100%;
+    height: auto;
+  }
+
+  figcaption {
+    font-size: var(--font-size-caption-sm);
+    opacity: 0.7;
+    margin-top: $space-1;
+  }
+
+  .manual-empty {
+    padding: $space-4;
+    text-align: center;
+  }
+
+  // Sticky so the player can still tell which section they're scrolling through. The
+  // line-height is the header's full height (MUI adds no vertical padding) and sets where
+  // entry titles pin below it - keep in sync with GROUP_HEADER_HEIGHT in views/Manual.tsx.
+  // A label on the page rather than a band across it: it shares the page's surface, opaque
+  // so nothing scrolling beneath a pinned label shows through its narrow strip
+  .manual-group {
+    // A heading element (h2) for the group, without the heading's default margins
+    margin: 0;
+    padding-inline: 0;
+    background: var(--bg-primary);
+    line-height: 32px;
+    font-weight: 600;
+    font-size: var(--font-size-caption-sm);
+  }
+
+  mark {
+    background: var(--mark-bg);
+    color: inherit;
+  }
+}
+
+// Manual entries are Accordions rather than clickable Cards, which is what gets them
+// keyboard focus, aria-expanded and a real heading for free
+.manual-entry {
+  margin: 0 $space-2 $space-2;
+
+  // MUI zeroes the radius on a square Accordion but keeps the before-pseudo divider that
+  // stacked accordions use; these are separate cards, so it isn't wanted
+  &:before {
+    display: none;
+  }
+
+  // MUI v9 wraps the summary button in an <h3>, so a single "inherit" would pick up the
+  // heading's transparent background. Give both levels the card surface: a pinned title
+  // must be opaque, or the content scrolling behind it shows through. The top radius on
+  // each follows the card's own corners, which these children would otherwise square off
+  .MuiAccordion-heading {
+    background: inherit;
+    border-top-left-radius: var(--radius-md);
+    border-top-right-radius: var(--radius-md);
+  }
+
+  .MuiAccordionSummary-root {
+    // Match the collapsed row in both states so opening an entry moves only its content.
+    min-height: 3rem;
+    padding: 0 $space-4;
+
+    // While a long entry scrolls, its title pins below the group header (32px =
+    // .manual-group's line-height) so the player keeps their place. Pinned entries have no
+    // group header above them, so they pin flush with the top bar instead (.manual-pinned
+    // below)
+    position: sticky;
+    top: 32px;
+    background: inherit;
+    border-top-left-radius: var(--radius-md);
+    border-top-right-radius: var(--radius-md);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--bg-raised);
+      }
+    }
+
+    // WCAG 2.4.7: keyboard users need to see which entry they're on
+    &:focus-visible {
+      background: var(--bg-selected);
+      outline-offset: -2px;
+    }
+  }
+
+  .MuiAccordionSummary-content {
+    margin-block: 0.75rem;
+  }
+
+  .MuiAccordionDetails-root {
+    padding: $space-4;
+  }
+
+  // A citation list, not prose: each line is one assumption and the link that backs it
+  .manual-sources {
+    margin: 0 0 $space-3;
+    padding-left: $space-4;
+    font-size: var(--font-size-body2);
+    line-height: 1.5;
+
+    li {
+      margin-bottom: $space-2;
+    }
+    // The repo's touch target, the same one .manual-link-text uses. inline-flex rather than
+    // inline-block so the words stay centred in the taller box instead of riding its top.
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+    }
+    @media (pointer: coarse) {
+      a {
+        min-height: 44px;
+      }
+    }
+  }
+}
+
+// Pinned entries sit above every group header, so their title pins flush with the top bar
+// rather than below a header that isn't there. Must follow .manual-entry's summary rule so
+// the top offset wins at equal specificity
+.manual-pinned .MuiAccordionSummary-root {
+  top: 0;
+}
+
+.base_main #manual .manual-group {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.base_main .manual-entry .MuiAccordionSummary-content > .MuiTypography-root {
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
+}
+
+// The Manual: entries within a group join into one grouped section rather than floating cards
+.base_main #manual {
+  .manual-entry {
+    margin-left: 0;
+    margin-right: 0;
+    margin-bottom: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: var(--bg-primary);
+
+    .MuiAccordion-heading,
+    .MuiAccordionSummary-root {
+      border-radius: 0;
+    }
+  }
+
+  .manual-entry + .manual-entry {
+    border-top-width: 0;
+  }
+
+  :not(.manual-entry) + .manual-entry,
+  > .manual-entry:first-child {
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+
+    .MuiAccordion-heading,
+    .MuiAccordionSummary-root {
+      border-top-left-radius: var(--radius-lg);
+      border-top-right-radius: var(--radius-lg);
+    }
+  }
+
+  .manual-entry:has(+ :not(.manual-entry)),
+  .manual-entry:last-child {
+    margin-bottom: $space-2;
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
+  }
+
+  // Groups are separated by air rather than rules: the label sits close to the group it
+  // names and well clear of the one above, the way grouped lists read on iOS
+  // Inset by the card's 1px border plus its title's 16px padding, so the label's first letter
+  // sits on the same line as the titles beneath it
+  .manual-group {
+    margin-top: $space-4;
+    padding: 0 calc(#{$space-4} + 1px);
+  }
+}
+
+// The collapsed summary paints its own opaque background (it pins while scrolling), so the
+// group's bottom corners have to be rounded on it too, not only on the entry's border
+.base_main #manual {
+  .manual-entry:has(+ :not(.manual-entry)):not(.Mui-expanded),
+  .manual-entry:last-child:not(.Mui-expanded) {
+    .MuiAccordion-heading,
+    .MuiAccordionSummary-root {
+      border-bottom-left-radius: var(--radius-lg);
+      border-bottom-right-radius: var(--radius-lg);
+    }
+  }
+}

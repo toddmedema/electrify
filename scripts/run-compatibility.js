@@ -11,7 +11,7 @@ const { builtinModules } = require("module");
 
 const root = path.resolve(__dirname, "..");
 const output = "src/data/RunCompatibility.json";
-const rulesRevision = 2;
+const rulesRevision = 3;
 const sourceExtension = /\.(?:[cm]?[jt]sx?|json)$/;
 const productionSource = (file) =>
   sourceExtension.test(file) && !/\.(test|spec)\./.test(file);
@@ -84,13 +84,6 @@ for (const file of sourceInputs) {
   }
 }
 
-// Scenario definitions hold React prompts. Their rendering cannot affect the reducer; do not
-// follow those imports into the application. The importing module (including its JSX, tutorial
-// conditions and import path) remains fingerprinted. Unknown dependencies elsewhere are included.
-const presentationOnly = new Set([
-  "src/components/base/TutorialPrompt.tsx",
-  "src/components/base/CustomerGrowthChallenge.tsx",
-]);
 const externalPackages = new Set();
 const runtimeInputs = new Map();
 const packageName = (specifier) =>
@@ -180,8 +173,7 @@ function followImport(from, specifier) {
 }
 
 function visitRuntime(file) {
-  if (file === output || presentationOnly.has(file) || runtimeInputs.has(file))
-    return;
+  if (file === output || runtimeInputs.has(file)) return;
   if (file.endsWith(".json")) {
     runtimeInputs.set(
       file,

@@ -1,3 +1,4 @@
+import "./Fleet.scss";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { corridorsForGame } from "../../data/IntertieAccess";

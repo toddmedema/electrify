@@ -16,16 +16,23 @@ import {
 import { useAchievements } from "../../achievements/useAchievements";
 import { TUTORIALS } from "../../data/Scenarios";
 import { useAppDispatch, useAppSelector } from "../../Store";
-import { CardNameType, TutorialStepType } from "../../Types";
+import { CardNameType } from "../../Types";
 import { formatWatts } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
 import { isSideToolLayout } from "../../Globals";
-import TutorialHud from "./TutorialHud";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialHud, { type PresentedTutorialStep } from "./TutorialHud";
+import TutorialPrompt from "../tutorials/TutorialPrompt";
 
 const GUIDE_OFFERED_KEY = "dataCenterGuideOffered";
+
+function closeTourBuildWindow() {
+  // The desktop catalog is a separate map window and can cover the next tool.
+  document
+    .querySelector<HTMLButtonElement>('#buildNav[aria-expanded="true"]')
+    ?.click();
+}
 
 /** The standard tutorial HUD guides the chosen grid without changing its scenario. */
 export default function DataCenterGuide() {
@@ -57,7 +64,7 @@ export default function DataCenterGuide() {
   const [open, setOpen] = React.useState(false);
   const [step, setStep] = React.useState(-1);
   const steps = React.useMemo<
-    (TutorialStepType & { card: CardNameType })[]
+    (PresentedTutorialStep & { card: CardNameType })[]
   >(() => {
     const goal = load
       ? load.peakW > 0
@@ -163,9 +170,10 @@ export default function DataCenterGuide() {
     if (open && inGame && speed !== "PAUSED") dispatch(setSpeed("PAUSED"));
   }, [open, inGame, speed, dispatch]);
 
-  // Returning to the pricing step also restores the program list after a review.
+  // Bring the program list into reach from either Build or a reviewed program.
   React.useEffect(() => {
     if (!open || blocked || step !== 3) return;
+    closeTourBuildWindow();
     document
       .querySelector<HTMLButtonElement>('[aria-label="Back to programs"]')
       ?.click();
@@ -197,12 +205,7 @@ export default function DataCenterGuide() {
   const goTo = React.useCallback(
     (index: number) => {
       const destination = steps[index].card;
-      if (destination === "FACILITIES") {
-        // Map Build owns a local project window; card navigation alone leaves it open.
-        document
-          .querySelector<HTMLButtonElement>('#buildNav[aria-expanded="true"]')
-          ?.click();
-      }
+      if (destination === "FACILITIES") closeTourBuildWindow();
       dispatch(
         navigate({
           name: destination,

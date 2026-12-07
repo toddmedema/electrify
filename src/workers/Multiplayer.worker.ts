@@ -1,10 +1,7 @@
+import { loadSimulationData } from "../data/SimulationData";
 import { installSimulationHooks } from "../achievements/SimulationHooks";
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
-import { initWeather } from "../data/Weather";
 import { TICK_MS } from "../Constants";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
-import { waitForLoad } from "../helpers/WaitForLoad";
 import {
   checkpointWorld,
   createWorld,
@@ -96,11 +93,7 @@ const post = (event: WorkerResponse) => worker.postMessage(event);
 /** Every company plays the scenario's own location, so one weather series serves them all. */
 async function data(spec: MatchSpec) {
   const { location } = matchScenario(spec);
-  await Promise.all([
-    waitForLoad(initEconomy),
-    waitForLoad(initFuelPrices),
-    waitForLoad((done) => initWeather(location, done)),
-  ]);
+  await loadSimulationData(location);
 }
 function flushRecords() {
   clearTimeout(recordTimer);

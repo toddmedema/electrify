@@ -1,12 +1,8 @@
+import { TUTORIAL_UI_SELECTORS } from "../components/tutorials/Targets";
 import { tutorialPresentation } from "../components/tutorials/Presentation";
 import fs from "fs";
 import path from "path";
-import {
-  AppStateType,
-  isGatedStep,
-  ScenarioType,
-  TUTORIAL_UI_SELECTORS,
-} from "../Types";
+import { AppStateType, isGatedStep, ScenarioType } from "../Types";
 import { getScenarioLocation } from "../helpers/Locations";
 import { intertiesEnabledForScenario } from "./AdjacentMarkets";
 import {

@@ -1,13 +1,19 @@
+import { saveRunOutcome } from "./SaveSession";
+import { chapterCompletion } from "./components/tutorials/ChapterPrompts";
+import { tutorialCompleteDialog } from "./components/tutorials/CompleteDialog";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
 import { getNextTutorial, getScenario } from "./data/Scenarios";
-import { tutorialCompleteDialog } from "./reducers/Game";
 import {
   dialogOpen,
   quit,
   tutorialCampaignRestart,
   victoryOpen,
 } from "./reducers/GameActions";
-import { getGameEffects, getStore } from "./StoreRegistry";
+import type { MiddlewareAPI } from "@reduxjs/toolkit";
+import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
+import { logEvent } from "./Globals";
+import { recordScenarioPlayed } from "./LocalStorage";
+import { submitHighscore, type HighscoreSubmissionType } from "./reducers/User";
 import { scoredMonthEnd, failureMessage } from "./helpers/MonthEndResult";
 import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
 import { summarizeHistory } from "./helpers/DateTime";
@@ -17,20 +23,37 @@ import {
   startingDollarRevenue,
   totalScore,
 } from "./helpers/Scoring";
-import type { GameType, VictoryType } from "./Types";
+import type { AppStateType, GameType, VictoryType } from "./Types";
+
+export type RunEffectDispatch = ThunkDispatch<
+  AppStateType,
+  unknown,
+  UnknownAction
+>;
+
+export const runEffects = {
+  logEvent,
+  recordScenarioPlayed,
+  submitHighscore(
+    submission: HighscoreSubmissionType,
+    dispatch: RunEffectDispatch,
+  ) {
+    void dispatch(submitHighscore(submission));
+  },
+};
+
+type RunEndStore = MiddlewareAPI<RunEffectDispatch, AppStateType>;
 
 /** Publish the committed solo result while the previous personal best is still available. */
-function presentRunVictory(victory: VictoryType): void {
+function presentRunVictory(store: RunEndStore, victory: VictoryType): void {
   const { scenarioId, difficulty, score, outcome, breakdown } = victory;
-  const effects = getGameEffects();
-  const store = getStore();
   const previousBest = competitiveBest(
     store.getState().user.bests,
     scenarioId,
   )?.score;
   if (victory.ranked && !isLegacyCampaignScenario(scenarioId))
-    effects.recordScenarioPlayed(scenarioId);
-  effects.logEvent("scenario_end", {
+    runEffects.recordScenarioPlayed(scenarioId);
+  runEffects.logEvent("scenario_end", {
     id: scenarioId,
     difficulty,
     score,
@@ -42,56 +65,57 @@ function presentRunVictory(victory: VictoryType): void {
           : "bankrupt",
   });
   if (victory.challenge)
-    effects.logEvent("challenge_complete", { scenarioId, outcome });
+    runEffects.logEvent("challenge_complete", { scenarioId, outcome });
   store.dispatch(victoryOpen({ ...victory, previousBest }));
   if (victory.ranked && outcome === "completed")
-    effects.submitHighscore({
-      outcome,
-      score,
-      scoreBreakdown: breakdown,
-      scenarioId,
-      difficulty,
-    });
+    runEffects.submitHighscore(
+      {
+        outcome,
+        score,
+        scoreBreakdown: breakdown,
+        scenarioId,
+        difficulty,
+      },
+      store.dispatch,
+    );
 }
 
 export function presentMonthEnd(
+  store: RunEndStore,
   game: GameType,
   verdict: MonthEndVerdict,
-  save?: (game: GameType, victory: VictoryType) => void,
 ): void {
   if (verdict.outcome === "inProgress") return;
   const victory = scoredMonthEnd(game, verdict);
   if (victory) {
-    save?.(game, victory);
-    presentRunVictory(victory);
+    saveRunOutcome(game, victory);
+    presentRunVictory(store, victory);
     return;
   }
   const { scenarioId, difficulty, tutorialCampaign } = game;
   const scenario = getScenario(scenarioId, game.customScenario);
   if (!scenario?.tutorialSteps) return;
-  const effects = getGameEffects();
-  const store = getStore();
   if (verdict.outcome === "completed") {
     const score = computeScoreBreakdown(
       scenario,
       summarizeHistory(game.monthlyHistory),
       startingDollarRevenue(game.monthlyHistory, game.startingYear, game.seed),
     );
-    effects.logEvent("scenario_end", {
+    runEffects.logEvent("scenario_end", {
       id: scenarioId,
       difficulty,
       type: "win",
       score: totalScore(score),
     });
     store.dispatch(
-      tutorialCompleteDialog({
+      tutorialCompleteDialog(store.dispatch, {
         title: scenario.endTitle || "Mission complete!",
-        message: scenario.endMessage,
+        message: chapterCompletion[scenarioId] ?? scenario.endMessage,
         nextTutorial: getNextTutorial(scenarioId),
       }),
     );
   } else {
-    effects.logEvent("scenario_end", {
+    runEffects.logEvent("scenario_end", {
       id: scenarioId,
       difficulty,
       type: verdict.outcome === "fired" ? "blackouts" : "bankrupt",

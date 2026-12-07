@@ -79,7 +79,9 @@ async function buildCheckpointValidator(output = defaultOutput) {
 }
 
 if (require.main === module)
-  buildCheckpointValidator().catch((error) => {
+  buildCheckpointValidator(
+    process.argv[2] && path.resolve(process.argv[2]),
+  ).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });

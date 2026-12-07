@@ -1,26 +1,3 @@
-import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
-
-/** The live clock captures a verdict during reduction for delivery after commit. */
-interface LiveTickEffects {
-  monthEnd: (verdict: MonthEndVerdict) => void;
-}
-let current: LiveTickEffects | undefined;
-export function currentLiveTickEffects(): LiveTickEffects | undefined {
-  return current;
-}
-export function withLiveTickEffects<T>(
-  effects: LiveTickEffects | undefined,
-  reduce: () => T,
-): T {
-  const previous = current;
-  current = effects;
-  try {
-    return reduce();
-  } finally {
-    current = previous;
-  }
-}
-
 const cloudSaveListeners = new Set<(id?: string) => void>();
 /** Explicit save interactions bypass the automatic cloud backup cadence. */
 export function requestCloudSave(id?: string): void {

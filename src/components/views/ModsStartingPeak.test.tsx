@@ -18,7 +18,6 @@ jest.mock("../../mods/ModScenario", () => ({
   modValidationDiagnostics: (...args: unknown[]) => mockValidation(...args),
   prepareModStartingPeak: (...args: unknown[]) => mockPrepare(...args),
 }));
-jest.mock("../../reducers/Game", () => ({ launchCustomScenario: jest.fn() }));
 jest.mock("./StartGame", () => ({ startWithSaveGuard: jest.fn() }));
 Object.assign(global, { TextEncoder });
 

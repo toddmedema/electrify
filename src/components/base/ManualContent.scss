@@ -1,0 +1,157 @@
+@use "../../layout-tokens" as *;
+
+// Manual help can inherit nonselection from a clickable facility row, including through portals.
+#manual,
+#manual *,
+.manual-popover,
+.manual-popover * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.conceptLegend {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(18rem, calc((100% - var(--space-5)) / 2))), 1fr)
+  );
+  gap: var(--space-5);
+}
+
+.conceptLegendGroup {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: $space-2;
+
+  h4 {
+    margin: 0 0 $space-2;
+    font-size: var(--font-size-body1);
+    font-weight: 700;
+  }
+}
+
+.conceptLegendList {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(8.25rem, calc((100% - #{$space-3}) / 2))), 1fr)
+  );
+  gap: $space-1 $space-3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conceptLegendItem {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-height: 2.75rem;
+  font-size: var(--font-size-body2);
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.conceptLegendIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+
+  .MuiSvgIcon-colorWarning {
+    color: var(--warning-icon);
+  }
+}
+
+// Manual prose, in the full manual and the help popover alike: a line height and half-line
+// paragraph rhythm that let long entries breathe, a measure capped near 70 characters so wide
+// windows don't stretch lines past comfortable reading, and links in the interaction blue
+// rather than the browser's default (which falls to dark navy on the dark page). Figures and
+// tables keep their own width; only running text is capped.
+#manual .manual-entry .MuiAccordionDetails-root,
+.manual-popover-body {
+  // On the text itself, not the container, so composed pieces like the symbol legend keep
+  // their own vertical centring
+  p,
+  ul:not(.conceptLegendList),
+  ol {
+    max-width: 70ch;
+    line-height: 1.5;
+  }
+
+  p {
+    margin: 0 0 $space-3;
+  }
+
+  > div > :first-child {
+    margin-top: 0;
+  }
+
+  > div > :last-child {
+    margin-bottom: 0;
+  }
+
+  a {
+    color: var(--interactive-blue);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: auto;
+  }
+
+  // A term that names another entry, linked the way a wiki links its articles. The underline
+  // is softened but kept visible (the link colour alone is under 3:1 against body text), and
+  // firms up under the pointer
+  .manual-entry-link {
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
+    border-radius: var(--radius-sm);
+    transition: text-decoration-color 120ms ease-out;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        text-decoration-color: currentColor;
+      }
+    }
+
+    &:focus-visible {
+      text-decoration-color: currentColor;
+    }
+
+    strong {
+      color: inherit;
+    }
+  }
+
+  // The source line is a citation: secondary text, but its link keeps full link contrast,
+  // which the old 0.7 opacity took away from both
+  figcaption {
+    opacity: 1;
+    color: var(--font-color-faded);
+  }
+
+  // Tables follow the text's left edge instead of floating in the middle of a wide card. The
+  // points column right-aligns on tabular figures so +4 and -10 line up by digit, and cells
+  // sit on a shared baseline so a wrapped description stays level with its value
+  .points,
+  .shortcuts {
+    margin: 0 0 $space-4;
+
+    td,
+    th {
+      vertical-align: baseline;
+    }
+
+    tr > :first-child {
+      padding-left: 0;
+    }
+  }
+
+  .points td:first-child {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

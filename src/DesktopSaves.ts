@@ -56,8 +56,8 @@ export async function initializeDesktopSaves(): Promise<void> {
 export function startDesktopSaves(store: AppStore): () => void {
   const desktop = getDesktop();
   if (!desktop) return () => {};
-  transport ||= new DesktopSaveTransport(desktop, saveRepository);
-  const currentTransport = transport;
+  const currentTransport =
+    transport ?? new DesktopSaveTransport(desktop, saveRepository);
   const sync = new CloudSaveSync(saveRepository, currentTransport);
   let stopped = false;
   let running: Promise<void> | undefined;
@@ -68,15 +68,17 @@ export function startDesktopSaves(store: AppStore): () => void {
     clearTimeout(backupTimer);
     backupTimer = undefined;
   };
-  const persist = (): Promise<void> => {
+  const persist = (exiting = false): Promise<void> => {
     lastBackupAt = Date.now();
     backupTail = backupTail
       .catch(() => undefined)
       .then(async () => {
         const state = await desktop.getState();
-        if (state.steam.steamId)
-          await currentTransport.captureDevice(`steam:${state.steam.steamId}`);
-        await desktop.writeSaveLibrary(await currentTransport.library(), false);
+        const uid = state.steam.steamId && `steam:${state.steam.steamId}`;
+        await currentTransport.checkpoint(
+          uid || undefined,
+          exiting && state.steam.cloudEnabled,
+        );
       });
     return backupTail;
   };
@@ -153,7 +155,7 @@ export function startDesktopSaves(store: AppStore): () => void {
               result.conflicts || store.getState().saves.cloudConflicts,
             incompatibleCloudSaves: result.incompatibleCloudSaves || [],
             cloudError: partial
-              ? `Steam Cloud could read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads will resume when it can read them all.`
+              ? `Steam Cloud read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads are paused until all backups can be read.`
               : result.failed
                 ? "Some Steam Cloud backups couldn't sync. Your device saves are still available."
                 : undefined,
@@ -248,21 +250,10 @@ export function startDesktopSaves(store: AppStore): () => void {
           checkpointTutorialCampaignForExit(),
         ]);
         cancelBackup();
-        await persist().catch((error) => {
+        await persist(true).catch((error) => {
           reportDiskFailure();
           throw error;
         });
-        // Steam caches FileWrite locally and uploads asynchronously after the game exits.
-        // Do not wait for the remote read/reconciliation loop during shutdown.
-        const state = await desktop.getState();
-        if (state.steam.steamId && state.steam.cloudEnabled) {
-          await currentTransport.captureDevice(`steam:${state.steam.steamId}`);
-          const library = await currentTransport.library();
-          await desktop.writeSaveLibrary(library, false);
-          await currentTransport
-            .publish(`steam:${state.steam.steamId}`, library)
-            .catch(() => undefined);
-        }
         const sharedFailure = await sharedCheckpoints;
         if (sharedFailure) throw sharedFailure;
         await releaseDesktopSaveWriter();

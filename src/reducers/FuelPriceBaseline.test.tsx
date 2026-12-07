@@ -31,7 +31,16 @@ test("save, load and the next rollover retain the same fuel spike as uninterrupt
 });
 
 test("every co-op grid compares fuel prices with its own prior month", () => {
-  const world = createWorld(COOP_TEST_SPEC, coopSeats(4), "fuel-test", "epoch");
+  // December 2016 has an observed gas-price spike, independent of earlier runs' forecast seeds.
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, startingYear: 2016 },
+    },
+    coopSeats(4),
+    "fuel-test",
+    "epoch",
+  );
   world.seats.forEach((seat) => {
     expect(
       applyCommand(world, seat.id, {

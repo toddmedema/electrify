@@ -1,0 +1,662 @@
+@use "../../layout-tokens" as *;
+
+// A tutorial step leaves the grid interactive. Phones and unanchored desktop steps
+// reserve a row above the game. A step with one desktop target can float beside it.
+.tutorialHud {
+  position: relative;
+  grid-row: 1;
+  z-index: 1250;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: min(42vh, 360px);
+  overflow: auto;
+  padding: calc(8px + env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--tooltip-border);
+  background: var(--bg-primary);
+  color: $font_color_primary;
+}
+
+// "Step" with the counter right beside it: one unit, so a wide layout never opens an awkward
+// gap. The counter shows "2/5" and speaks as "2 of 5". Phones move it into the button row.
+.tutorialHudHeader {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.tutorialHudHeader h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tutorialHudStepCount {
+  color: $font_color_faded;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.tutorialHudBody {
+  display: contents;
+}
+
+.tutorialHudContent {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+// The context leads into the action, with a different cue for a reading step.
+.tutorialHudAction {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: $font_color_primary;
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
+  line-height: 1.3;
+
+  svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: $font_color_faded;
+  }
+}
+
+.tutorialHud .tutorialPrompt {
+  margin: 0 0 4px;
+  color: $font_color_primary;
+  font-family: var(--font-family);
+  font-size: var(--font-size-body1);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.tutorialHudStep:has(.tutorialHudAction svg) .tutorialPrompt {
+  padding-inline-start: 28px;
+}
+
+// A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.
+.tutorialHudSweep {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 50%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--tutorial-sweep-fill),
+      transparent
+    );
+    animation: tutorialBarSweep 8s ease-out infinite;
+  }
+}
+
+// Travel toward Next for 1.6 seconds, then leave the bar quiet until the next pass.
+@keyframes tutorialBarSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  20%,
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.tutorialHudFooter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tutorialHudFooterSpacer {
+  flex: 1 1 auto;
+}
+
+// The HUD mounts this cue after six seconds, then repeats a double glow every four seconds.
+.tutorialHudNextPulse {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation:
+    tutorialNextIntro 600ms ease-out,
+    tutorialNextPulse 4s ease-in-out 4s infinite;
+}
+
+@keyframes tutorialNextIntro {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 var(--tutorial-glow);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 4px var(--tutorial-glow);
+  }
+}
+
+@keyframes tutorialNextPulse {
+  0%,
+  16%,
+  32%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 var(--tutorial-glow);
+  }
+  8%,
+  24% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px var(--tutorial-glow);
+  }
+}
+
+// On a phone the step counter does not earn a row of its own: it joins the button row, just
+// before Back/Next, where it reads like pager controls. It stays there on gated steps, which
+// have no Next button to carry it. The header keeps its place first in the DOM, so the region
+// name and the tab order are unchanged; only the visual order moves.
+@media screen and (max-width: ($fold_pane_min_width - 0.02px)) {
+  .tutorialHud {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 4px;
+    overflow: hidden;
+  }
+  .tutorialHudBody {
+    display: block;
+    grid-column: 1 / -1;
+    min-height: 0;
+    overflow: auto;
+  }
+  // A plain div with no role, so flattening it into the HUD's row loses no semantics
+  .tutorialHudFooter {
+    display: contents;
+  }
+  .tutorialHudFooter > button {
+    grid-row: 2;
+    min-height: 44px;
+  }
+  .tutorialHudFooter > .tutorialHudDismiss {
+    grid-column: 1;
+  }
+  .tutorialHudFooterSpacer {
+    display: none;
+  }
+  .tutorialHudHeader {
+    grid-row: 2;
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+  .tutorialHudFooter > .tutorialHudNav {
+    grid-column: 3;
+  }
+  .tutorialHudFooter > .tutorialHudNav:last-child {
+    grid-column: 4;
+  }
+  .tutorialHudHeader h2 {
+    color: $font_color_faded;
+    font-size: var(--font-size-caption);
+    font-weight: 400;
+    line-height: 1.2;
+    text-align: end;
+    white-space: normal;
+  }
+  // A named action (such as "Start final challenge") is too wide to share a row, so it takes
+  // the full width. The step counter steps aside instead of adding a row for itself: it stays
+  // in the accessibility tree because it names the region. Back, when present, shares the row.
+  .tutorialHud-namedAction .tutorialHudHeader {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .tutorialHud-namedAction .tutorialHudFooter > .tutorialHudNav:last-child {
+    grid-column: 1 / -1;
+  }
+  .tutorialHud-namedAction
+    .tutorialHudFooter
+    > .tutorialHudNav:not(:last-child) {
+    grid-column: 1;
+  }
+  .tutorialHud-namedAction
+    .tutorialHudFooter
+    > .tutorialHudNav:not(:last-child)
+    + .tutorialHudNav:last-child {
+    grid-column: 2 / -1;
+  }
+  .tutorialHud-namedAction
+    .tutorialHudFooter:has(> .tutorialHudDismiss)
+    > .tutorialHudNav:not(:last-child) {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .tutorialHud-namedAction
+    .tutorialHudFooter:has(> .tutorialHudDismiss)
+    > .tutorialHudNav:last-child {
+    grid-column: 3 / -1;
+  }
+}
+
+// Wider screens put the step name, the text and the buttons side by side. The header and footer
+// keep a fixed line at the top as tall as the theme's 40px buttons, so they line up with the
+// action and Next never moves as the explanation grows.
+@media screen and (min-width: $fold_pane_min_width) {
+  .tutorialHud {
+    display: grid;
+    grid-template-areas: "exit content step back next";
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    align-items: start;
+    column-gap: $space-2;
+    row-gap: 0;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: 12px;
+  }
+
+  .tutorialHudHeader,
+  .tutorialHudFooter {
+    align-self: start;
+    min-height: 40px;
+  }
+
+  .tutorialHudHeader {
+    grid-area: step;
+  }
+
+  .tutorialHudContent {
+    grid-area: content;
+    max-width: 62ch;
+    padding-top: 8px;
+    margin-inline: $space-2;
+  }
+
+  .tutorialHudAction {
+    font-size: 1.125rem;
+  }
+
+  .tutorialHud .tutorialPrompt {
+    font-size: 1.0625rem;
+  }
+
+  .tutorialHudFooter {
+    display: contents;
+  }
+
+  .tutorialHudFooter > button {
+    align-self: start;
+  }
+
+  .tutorialHudFooter > .tutorialHudDismiss {
+    grid-area: exit;
+  }
+
+  .tutorialHudFooterSpacer {
+    display: none;
+  }
+
+  .tutorialHudHeader h2 {
+    color: $font_color_faded;
+    font-size: var(--font-size-caption);
+    font-weight: 400;
+  }
+
+  .tutorialHudFooter > .tutorialHudNav {
+    grid-area: back;
+  }
+
+  .tutorialHudFooter > .tutorialHudNav:last-child {
+    grid-area: next;
+  }
+}
+
+// The desktop card has the same shape in the header and when floating. The target cue
+// measures it before deciding whether it fits, and it remains one live region as it moves.
+.tutorialHud-desktop {
+  grid-template: "step" auto "content" minmax(0, 1fr) "actions" auto / minmax(
+      0,
+      1fr
+    );
+  justify-self: center;
+  gap: 8px;
+  width: min(24rem, calc(100% - 32px));
+  margin-block: 8px;
+  padding: 12px 16px;
+  overflow: visible;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 4px 20px var(--shadow-ring);
+
+  .tutorialHudBody {
+    display: block;
+    grid-area: content;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .tutorialHudContent {
+    margin: 0;
+    padding: 0;
+  }
+
+  .tutorialHudHeader,
+  .tutorialHudFooter {
+    min-height: 0;
+  }
+
+  .tutorialHudFooter {
+    display: flex;
+    grid-area: actions;
+
+    > button {
+      min-height: 40px;
+    }
+  }
+
+  .tutorialHudFooterSpacer {
+    display: block;
+  }
+
+  .tutorialHudSweep {
+    border-radius: inherit;
+  }
+
+  &[data-placement] {
+    position: fixed;
+    top: var(--tutorial-top);
+    left: var(--tutorial-left);
+    margin: 0;
+
+    &::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      background: var(--bg-raised);
+      border: solid var(--border-subtle);
+      border-width: 0;
+    }
+  }
+
+  &[data-placement="top"]::after,
+  &[data-placement="bottom"]::after {
+    left: var(--tutorial-arrow);
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  &[data-placement="left"]::after,
+  &[data-placement="right"]::after {
+    top: var(--tutorial-arrow);
+    // Keep the rotated box inside the HUD. Its shadows paint the tip and its border
+    // past the edge without making the card horizontally scrollable.
+    background: transparent;
+    box-shadow:
+      6px -6px var(--bg-raised),
+      6.7px -6.7px var(--border-subtle);
+  }
+
+  &[data-placement="top"]::after {
+    bottom: -5px;
+    border-width: 0 1px 1px 0;
+  }
+
+  &[data-placement="bottom"]::after {
+    top: -5px;
+    border-width: 1px 0 0 1px;
+  }
+
+  &[data-placement="left"]::after {
+    right: 3px;
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  &[data-placement="right"]::after {
+    left: 3px;
+    transform: translateY(-50%) rotate(225deg);
+  }
+}
+
+// Progressive reveal: a tutorial step names the chrome it doesn't need yet (see
+// TUTORIAL_UI_SELECTORS in tutorials/Targets). Speed keeps its space so the cash and date beside it don't
+// jump when it arrives; everything else gives its room back to the game.
+[data-tutorial-hide~="nav"] #navfooter,
+[data-tutorial-hide~="build"] .button-buildFacility,
+[data-tutorial-hide~="menu"] .gameMenuButton,
+[data-tutorial-hide~="inspector"] .tileWorkspaceInspector,
+[data-tutorial-hide~="facilityActions"] .facilityActions,
+[data-tutorial-hide~="facilityActions"] .facilityDragHandle,
+[data-tutorial-hide~="date"] .gameStatus [data-game-minute],
+[data-tutorial-hide~="yearProgress"] #yearProgressBar,
+[data-tutorial-hide~="gridStatus"] .gameStatusBar,
+[data-tutorial-hide~="balance"] .gameBalance,
+[data-tutorial-hide~="mapLayers"] .territoryMapLayerToggle,
+[data-tutorial-hide~="rapidConnection"] .territoryMapBuyToggle {
+  display: none !important;
+}
+
+[data-tutorial-hide~="speed"] #speedChangeButtons {
+  visibility: hidden;
+}
+
+// When the map is the only thing on offer, let it fill the empty header space.
+[data-tutorial-hide~="date"][data-tutorial-hide~="balance"][data-tutorial-hide~="gridStatus"][data-tutorial-hide~="menu"][data-tutorial-hide~="speed"]
+  #topbar {
+  display: none;
+}
+
+// The early clock lesson has room for the hour beside the speed controls.
+[data-tutorial-hide~="balance"] .gameStatusHour {
+  display: inline;
+}
+
+// A restrained cue rather than a spotlight: it names the relevant control without dimming the
+// surrounding choices. The cue is a ring overlay that TutorialHud positions on <body> around
+// the control, because an outline draws outside the element's box and any clipping ancestor --
+// a pane, a card, the viewport -- cut its sides wherever a control ran edge to edge. The ring
+// hugs the control instead, so all four sides stay visible. If the player has not acted after
+// ten seconds, a short pulse repeats every ten seconds. Capstones never receive either class;
+// the .tutorialTarget/.tutorialTargetReminder classes stay on the control as hooks.
+//
+// So the cue reads as live without flashing, a soft glint travels clockwise around the line,
+// one lap every six seconds. ::before brightens the line along a ~60deg comet; ::after
+// bleeds the tint inward, fading toward the control. Nothing draws outside
+// the ring's box. Both sweep the same registered angle; where @property is unsupported the
+// angle cannot animate, so --tutorial-glint-on stays unset and the plain ring shows alone.
+@property --tutorial-glint-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --tutorial-glint-on {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+.tutorialTargetRing {
+  --tutorial-ring-line: 3px;
+  --tutorial-ring-halo: 7px;
+  position: fixed;
+  z-index: 1240; // above the game, below the objective HUD (1250) and any dialog
+  box-sizing: border-box;
+  pointer-events: none;
+  border: var(--tutorial-ring-line) solid var(--interactive-blue);
+
+  // Absolutely positioned children of a bordered box start at its padding edge, so pulling
+  // them out by the line width puts their outer edge exactly on the ring's outer edge.
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--tutorial-ring-line));
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--tutorial-glint-on, 0);
+    animation: tutorialGlint 6s linear infinite;
+  }
+
+  // The line: an edge-only mask keeps just the border.
+  &::before {
+    padding: var(--tutorial-ring-line);
+    background: conic-gradient(
+      from var(--tutorial-glint-angle),
+      transparent 0deg,
+      var(--interactive-blue) 14deg,
+      var(--tutorial-glint) 36deg,
+      var(--tutorial-glint) 46deg,
+      var(--interactive-blue) 56deg,
+      transparent 60deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  // The halo: four edge strips that skip the line and fade before the control's interior.
+  &::after {
+    --ring-edge:
+      transparent var(--tutorial-ring-line), #000 var(--tutorial-ring-line),
+      transparent var(--tutorial-ring-halo);
+    --ring-mask:
+      linear-gradient(to bottom, var(--ring-edge)) top / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to top, var(--ring-edge)) bottom / 100%
+        var(--tutorial-ring-halo) no-repeat,
+      linear-gradient(to right, var(--ring-edge)) left /
+        var(--tutorial-ring-halo) 100% no-repeat,
+      linear-gradient(to left, var(--ring-edge)) right /
+        var(--tutorial-ring-halo) 100% no-repeat;
+    background: conic-gradient(
+      from var(--tutorial-glint-angle),
+      transparent 0deg,
+      var(--tutorial-glow) 30deg,
+      var(--tutorial-glow) 42deg,
+      transparent 60deg
+    );
+    -webkit-mask: var(--ring-mask);
+    mask: var(--ring-mask);
+  }
+}
+
+@keyframes tutorialGlint {
+  to {
+    --tutorial-glint-angle: 360deg;
+  }
+}
+
+// Reading targets stay still while the HUD or Next button points out how to continue.
+.tutorialTargetRing-static {
+  border-style: dashed;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+.tutorialTargetRingPulse {
+  animation: tutorialTargetPulse 10s ease-in-out infinite;
+}
+
+// A single pulse as each step begins, before the slower reminder takes over
+.tutorialTargetRingIntro {
+  animation: tutorialTargetPulse 5s ease-in-out 1;
+}
+
+@keyframes tutorialTargetPulse {
+  0%,
+  16%,
+  100% {
+    box-shadow: 0 0 0 0 var(--tutorial-glow);
+  }
+  8% {
+    box-shadow: 0 0 0 var(--tutorial-pulse-spread, 8.4px) transparent;
+  }
+}
+
+// Each new objective eases in so the change of step registers without pulling focus
+.tutorialHudStep {
+  animation: tutorialHudStepIn 240ms ease-out;
+}
+
+@keyframes tutorialHudStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorialHudSweep {
+    background: var(--tutorial-sweep-fill);
+
+    &::before {
+      display: none;
+      animation: none;
+    }
+  }
+
+  .tutorialTargetRingPulse,
+  .tutorialTargetRingIntro,
+  .tutorialHudNextPulse {
+    animation: none;
+  }
+
+  .tutorialHudStep {
+    animation: none;
+  }
+
+  .tutorialTargetRing {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .tutorialHud {
+    max-height: 35dvh;
+    padding: 0.75rem 1rem;
+    column-gap: 0.5rem;
+  }
+  .tutorialHudContent {
+    padding-top: 0.5rem;
+    margin-inline: 0.5rem;
+  }
+  .tutorialHudAction {
+    line-height: 1.4;
+  }
+  .tutorialHud .tutorialPrompt {
+    line-height: 1.4;
+  }
+}

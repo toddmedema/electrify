@@ -4,7 +4,7 @@ import {
 } from "../helpers/AgreementForecast";
 import { selectProjection, type ProjectionScope } from "../helpers/Projection";
 import type { GameType, TickPresentFutureType } from "../Types";
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 import { packProjection } from "../components/base/ProjectionTransport";
 
 const worker = globalThis as unknown as Worker;
@@ -19,8 +19,6 @@ type Request =
 let pending: Request | undefined;
 let running = false;
 
-const loadData = createForecastDataLoader();
-
 async function runPending(): Promise<void> {
   if (running) return;
   running = true;
@@ -30,7 +28,7 @@ async function runPending(): Promise<void> {
     const { requestId, game } = request;
     pending = undefined;
     try {
-      await loadData(game);
+      await loadSimulationData(game.location);
       if (pending) continue;
       if ("kind" in request && request.kind === "agreement") {
         const agreementForecast = computeAgreementForecast(

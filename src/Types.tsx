@@ -829,9 +829,28 @@ export type GameToolType =
 
 export type TutorialActionType = GameToolType;
 
-export type TutorialMessage =
-  string | { promptId: "storage.peakCovered" | "storage.peakMissed" };
-
+export type TutorialMessage = {
+  promptId:
+    | "electricity.succeeded"
+    | "electricity.failed"
+    | "generators.succeeded"
+    | "generators.failed"
+    | "finances.succeeded"
+    | "finances.failed"
+    | "pricing.succeeded"
+    | "forecasting.succeeded"
+    | "forecasting.failed"
+    | "trade.succeeded"
+    | "trade.failed"
+    | "pricing.blackout"
+    | "pricing.missedTargetAndLoss"
+    | "pricing.missedTarget"
+    | "pricing.lossAboveMarket"
+    | "pricing.lossBelowMarket"
+    | "pricing.rateAboveMarket"
+    | "storage.peakCovered"
+    | "storage.peakMissed";
+};
 export interface TutorialStepRules {
   // Introduced here and retained through this and every later mission in authored order.
   // The scenario objective/score belongs to real scenarios, never tutorials.
@@ -899,7 +918,8 @@ export interface TutorialStepRules {
     success: (state: AppStateType) => boolean;
     failure?: (state: AppStateType) => boolean;
     successMessage: TutorialMessage;
-    failureMessage: TutorialMessage | ((state: AppStateType) => string);
+    failureMessage:
+      TutorialMessage | ((state: AppStateType) => TutorialMessage);
   };
 }
 
@@ -930,11 +950,50 @@ export interface TutorialStepPresentation {
   };
 }
 
-export type TutorialStepType = TutorialStepRules &
-  (
-    | TutorialStepPresentation
-    | { id: import("./data/StorageTutorial").StorageTutorialStepId }
-  );
+export type TutorialStepId =
+  | import("./data/StorageTutorial").StorageTutorialStepId
+  | "electricity.inspectCoal"
+  | "electricity.readOutput"
+  | "electricity.openFleet"
+  | "electricity.readSupply"
+  | "electricity.exploreLayers"
+  | "electricity.startClock"
+  | "electricity.watchNoon"
+  | "electricity.pauseSolar"
+  | "electricity.resumeSolar"
+  | "electricity.readYear"
+  | "electricity.reachMidnight"
+  | "generators.openBuild"
+  | "generators.orderPeaker"
+  | "generators.inspectConnections"
+  | "generators.watchConstruction"
+  | "generators.diversify"
+  | "finances.openInsights"
+  | "finances.compareCosts"
+  | "finances.openPrograms"
+  | "finances.raiseRate"
+  | "finances.earnProfit"
+  | "finances.reviewMonth"
+  | "pricing.openPrograms"
+  | "pricing.lowerRate"
+  | "pricing.findGrowth"
+  | "pricing.growCustomers"
+  | "forecasting.openInsights"
+  | "forecasting.readShortage"
+  | "forecasting.openBuild"
+  | "forecasting.setPower"
+  | "forecasting.orderOil"
+  | "forecasting.coverAugust"
+  | "forecasting.inspectOpening"
+  | "forecasting.reviewAugust"
+  | "trade.openTrade"
+  | "trade.acceptTrade"
+  | "trade.openFleet"
+  | "trade.importPower"
+  | "trade.readFlows";
+export interface TutorialStepType extends TutorialStepRules {
+  id: TutorialStepId;
+}
 
 // Chrome a tutorial step can hide. Most ids map to selectors in app.scss under
 // [data-tutorial-hide]; sidePanes is dropped in Compositor.renderCard instead, since the pane grid
@@ -955,23 +1014,7 @@ export type TutorialUiIdType =
   | "rapidConnection" // connection price preview
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
-export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
-  nav: ["#navfooter", "#insightsNav", "#eventsNav", "#faciltiesNav"],
-  build: [".button-buildFacility"],
-  menu: [".gameMenuButton"],
-  speed: ["#speedChangeButtons"],
-  inspector: [".tileWorkspaceInspector"],
-  facilityActions: [".facilityActions", ".facilityDragHandle"],
-  date: [".gameStatus [data-game-minute]"],
-  yearProgress: ["#yearProgressBar"],
-  gridStatus: [".gridStatusButton"],
-  balance: [".gameBalance"],
-  mapLayers: [".territoryMapLayerToggle"],
-  rapidConnection: [".territoryMapBuyToggle"],
-  sidePanes: ["#insightsPane", "#eventsPane"],
-};
-
-export function isGatedStep(step: TutorialStepType): boolean {
+export function isGatedStep(step: TutorialStepRules): boolean {
   return !!(
     step.advanceOn ||
     step.advanceOnAction ||

@@ -1,0 +1,311 @@
+@use "../../layout-tokens" as *;
+
+.customerProgramList {
+  display: grid;
+  gap: 16px;
+}
+.customerProgramSection {
+  display: grid;
+  gap: 8px;
+}
+/* The shared mission card carries list margins; inside the dialog the section grid spaces rows. */
+.build-list-item.missionItem.customerProgramItem {
+  margin: 0;
+}
+.customerProgramItem .MuiCardHeader-avatar {
+  align-self: start;
+}
+.customerProgramIcon.MuiAvatar-root {
+  width: 40px;
+  height: 40px;
+  background: var(--bg-raised);
+  color: var(--font-color-faded);
+}
+.customerProgramItem[data-active] .customerProgramIcon.MuiAvatar-root {
+  color: var(--font-color-primary);
+}
+.customerProgramTitle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.customerProgramStatus {
+  font-size: var(--font-size-body2);
+  font-weight: 600;
+  color: var(--font-color-faded);
+}
+.customerProgramItem[data-active] .customerProgramStatus {
+  color: var(--font-color-primary);
+}
+// Customer programs share the build screen's frame: a full-screen sheet with one centered column,
+// close on the left and the speed control on the right. The column is narrower than the build
+// catalog's because a program page is read top to bottom rather than compared side by side.
+$programs_column: 800px;
+
+.customerProgramsScreen .MuiDialog-paper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-primary);
+  background-image: none;
+}
+.programsTitleShort {
+  display: none;
+}
+.customerProgramsScreen .constructionHeader {
+  border-bottom: $border_accent;
+}
+.customerProgramsScreen .constructionTitleBar.MuiToolbar-root {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: $programs_column;
+  min-height: $topbar_height;
+  margin: 0 auto;
+  flex-wrap: nowrap;
+  padding-top: env(safe-area-inset-top);
+  padding-left: max($space-4, env(safe-area-inset-left));
+  padding-right: max($space-2, env(safe-area-inset-right));
+}
+.constructionTitleBar .constructionSpeed {
+  flex: 0 0 auto;
+}
+// Full-width scroll areas, so the scrollbar sits at the screen's edge, padded in to the column
+.customerProgramsBody,
+.customerProgramsActions {
+  box-sizing: border-box;
+  padding-left: max(
+    $space-4,
+    calc((100% - #{$programs_column}) / 2 + #{$space-4}),
+    env(safe-area-inset-left)
+  );
+  padding-right: max(
+    $space-4,
+    calc((100% - #{$programs_column}) / 2 + #{$space-4}),
+    env(safe-area-inset-right)
+  );
+}
+.customerProgramsBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: $space-4;
+  padding-bottom: $space-4;
+}
+.customerProgramsBody summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+// A program's decision is the screen's one action, so its buttons keep the full touch target
+.customerProgramsBody .MuiButton-root,
+.customerProgramsActions .MuiButton-root {
+  min-height: 44px;
+}
+// The page's one decision, kept in reach below however long the estimate runs
+.customerProgramsActions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: $space-3;
+  padding-bottom: max($space-3, env(safe-area-inset-bottom));
+  border-top: $border_accent;
+
+  > :first-child {
+    margin-right: auto;
+  }
+}
+.customerProgramDetail {
+  display: grid;
+  gap: $space-4;
+}
+.customerProgramHeading {
+  display: grid;
+  gap: $space-2;
+
+  h2 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+}
+.customerProgramState {
+  color: var(--font-color-faded);
+}
+.customerProgramFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-4;
+  margin: 0;
+  padding: $space-4;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+.customerProgramFact {
+  min-width: 0;
+
+  &[data-wide] {
+    grid-column: 1 / -1;
+  }
+  dt {
+    color: var(--font-color-faded);
+    margin-bottom: $space-1;
+  }
+  dd {
+    margin: 0;
+    font-size: 1.25rem;
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  &[data-wide] dd {
+    font-size: var(--font-size-body1);
+    font-weight: 600;
+  }
+}
+.customerProgramFactDetail.MuiTypography-root {
+  display: block;
+  margin-top: $space-1;
+  color: var(--font-color-faded);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.customerProgramFactsSecondary {
+  padding: 0;
+  background: transparent;
+
+  dd {
+    font-size: var(--font-size-body1);
+    font-weight: 400;
+  }
+}
+.customerProgramDetails {
+  border-bottom: 1px solid var(--border-subtle);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+    color: var(--font-color-faded);
+    list-style: none;
+    font-size: var(--font-size-body2);
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: "›";
+      font-size: 1.5rem;
+    }
+  }
+  &[open] > summary::after {
+    transform: rotate(90deg);
+  }
+  > div {
+    display: grid;
+    gap: $space-3;
+    padding: $space-2 0 $space-4;
+  }
+}
+.customerProgramSettings {
+  display: grid;
+  gap: $space-3;
+  padding-top: $space-2;
+}
+@media screen and (max-width: ($phone_width - 1px)) {
+  .customerProgramHeading h2 {
+    font-size: 1.375rem;
+  }
+  .customerProgramFacts {
+    gap: $space-3;
+  }
+  .customerProgramFact dd {
+    font-size: 1.125rem;
+  }
+  .customerProgramFact[data-wide] dd,
+  .customerProgramFactsSecondary dd {
+    font-size: var(--font-size-body1);
+  }
+  .programsTitleLong {
+    display: none;
+  }
+  .programsTitleShort {
+    display: inline;
+  }
+  .customerProgramsScreen .constructionTitle .iconLabel > svg,
+  .customerProgramsScreen .constructionTitle > .manual-link {
+    display: none;
+  }
+  .customerProgramsScreen .constructionTitle {
+    gap: $space-2;
+    font-size: var(--font-size-subtitle);
+  }
+  .customerProgramsScreen .constructionCash {
+    display: inline;
+    font-size: var(--font-size-body2);
+  }
+  .customerProgramsScreen .constructionTitleBar.MuiToolbar-root {
+    padding-left: max($space-1, env(safe-area-inset-left));
+    padding-right: max($space-1, env(safe-area-inset-right));
+  }
+}
+
+/* Finished projects need no decision, so they recede behind the programs still in play. */
+.customerProgramItem[data-completed] {
+  border-style: dashed;
+}
+.customerProgramItem[data-completed] .MuiCardHeader-title {
+  font-weight: 600;
+  color: var(--font-color-faded);
+}
+
+// Customer programs: each section's rows join into one group under a section label
+.customerProgramSection {
+  gap: 0;
+
+  > h3 {
+    margin-bottom: $space-2;
+    padding: 0 $space-1;
+  }
+
+  > .build-list-item.missionItem.customerProgramItem {
+    border: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: var(--bg-primary);
+  }
+
+  > .build-list-item.missionItem.customerProgramItem
+    + .build-list-item.missionItem.customerProgramItem {
+    border-top-width: 0;
+  }
+
+  > h3 + .build-list-item.missionItem.customerProgramItem {
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+  }
+
+  > .build-list-item.missionItem.customerProgramItem:last-child {
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
+  }
+}
+
+// Program glyphs are Material icons, not the 500-grid illustration set, so they sit as plain
+// faded glyphs like the Settings rows rather than on a disc that imitates a facility icon
+.customerProgramIcon.MuiAvatar-root {
+  background: transparent;
+
+  .MuiSvgIcon-root {
+    font-size: 1.5rem;
+  }
+}

@@ -1,8 +1,16 @@
+import { captureLiveTick, takeLiveTickReceipt } from "../LiveTick";
 import { TICK_MINUTES, TICK_MS } from "../Constants";
 import { store } from "../Store";
 import { createGame } from "../testing/Simulator";
 import { SpeedType } from "../Types";
-import { loaded, quit, resume, setSpeed, tick as tickAction } from "./Game";
+import reducer, {
+  loaded,
+  quit,
+  resume,
+  setSpeed,
+  tick as tickAction,
+} from "./Game";
+import { pageHidden, pageVisible } from "./GameActions";
 
 /**
  * FAST and ULTRA were chosen to divide evenly into 60 and 120 Hz frames. That only reaches the
@@ -71,6 +79,24 @@ describe("tick cadence on display frames", () => {
     },
   );
 
+  it("keeps detached starts, resumes and ticks out of the live clock", () => {
+    const frame = startClock("FAST");
+    store.dispatch(pageHidden());
+    const hidden = store.getState().game;
+    const timers = jest.getTimerCount();
+    let detached = reducer(undefined, resume(hidden));
+    detached = reducer(detached, loaded());
+    detached = reducer(detached, setSpeed("NORMAL"));
+    expect(reducer(detached, tickAction()).date.minute).toBe(
+      detached.date.minute + TICK_MINUTES,
+    );
+    expect(jest.getTimerCount()).toBe(timers);
+    expect(store.getState().game).toBe(hidden);
+    store.dispatch(pageVisible());
+    expect(store.getState().game.speed).toBe("FAST");
+    expect(frame(TICK_MS.FAST)).toBe(1);
+  });
+
   it("keeps the long-run rate exact", () => {
     const counts = ticksPerFrame("FAST", 60, 600);
     const total = counts.reduce((sum, count) => sum + count, 0);
@@ -103,4 +129,12 @@ describe("tick cadence on display frames", () => {
     }
     expect(Math.abs(total - 1000 / TICK_MS.NORMAL)).toBeLessThanOrEqual(1);
   });
+});
+
+test("only the original live action can consume its receipt, once", () => {
+  const receipt = {};
+  const action = captureLiveTick({ type: "game/tick" }, receipt);
+  expect(takeLiveTickReceipt({ ...action })).toBeUndefined();
+  expect(takeLiveTickReceipt(action)).toBe(receipt);
+  expect(takeLiveTickReceipt(action)).toBeUndefined();
 });

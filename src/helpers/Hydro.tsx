@@ -188,7 +188,11 @@ const RESERVOIR_HOURS_BY_WATERSHED: Readonly<Record<string, number>> = {
   Lusaka: 2800,
 };
 
-export function hydroSizing(peakW: number, seriesId?: string) {
+export function hydroSizing(
+  peakW: number,
+  seriesId?: string,
+  recordedId = seriesId,
+) {
   const annualInflowWh =
     peakW * HOURS_PER_YEAR_REAL * HYDRO_TARGET_CAPACITY_FACTOR;
   const reservoirHours =
@@ -196,7 +200,7 @@ export function hydroSizing(peakW: number, seriesId?: string) {
     HYDRO_RESERVOIR_HOURS;
   return {
     reservoirCapacityWh: peakW * reservoirHours,
-    hydroWhPerMm: annualInflowWh / getMeanAnnualRunoffMm(seriesId),
+    hydroWhPerMm: annualInflowWh / getMeanAnnualRunoffMm(recordedId),
     hydroMeanMonthlyInflowWh: annualInflowWh / MONTHS_PER_YEAR,
   };
 }

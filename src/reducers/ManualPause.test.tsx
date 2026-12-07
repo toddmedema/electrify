@@ -1,8 +1,11 @@
-import gameReducer, { setSpeed } from "./Game";
+import { createLiveGameReducer } from "../LiveGameReducer";
+import { setSpeed } from "./Game";
 import cardReducer, { navigate, navigateBack } from "./Card";
 import { manualHelpOpen, manualHelpClose } from "./UI";
 import { pageHidden, pageVisible, quit } from "./GameActions";
 import { GameType } from "../Types";
+
+const gameReducer = createLiveGameReducer();
 
 function running(speed: "SLOW" | "NORMAL" | "FAST" = "FAST"): GameType {
   const state = gameReducer(undefined, setSpeed(speed));

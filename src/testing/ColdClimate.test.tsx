@@ -51,6 +51,7 @@ beforeAll(() => {
           representativeMinTempC(
             getDateFromMinute(m * MINUTES_PER_MONTH, y),
             SEED,
+            id,
           ),
         );
       }
@@ -62,6 +63,7 @@ beforeAll(() => {
         representativeMinTempC(
           getDateFromMinute(m * MINUTES_PER_MONTH, year),
           SEED,
+          id,
         ),
       );
     });

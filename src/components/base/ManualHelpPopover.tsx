@@ -1,3 +1,5 @@
+import "./ManualHelpPopover.scss";
+import "./ManualContent.scss";
 import * as React from "react";
 import { IconButton, Popover, Typography } from "@mui/material";
 import AppIcon from "./AppIcon";
