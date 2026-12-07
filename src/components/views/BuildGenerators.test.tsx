@@ -438,7 +438,9 @@ describe("the three-year build forecast", () => {
     const original = quotes(view.container).charts;
     const catalog = jest.spyOn(Facilities, "GENERATORS");
     for (let i = 0; i < 3; i++) {
-      game = createNextState(game, (draft) => GameReducer.tickState(draft));
+      game = createNextState(game, (draft) => {
+        GameReducer.tickState(draft);
+      });
       view.rerender(<BuildGenerators game={game} {...callbacks} />);
     }
     await waitFor(() => expect(timeline).toHaveBeenCalledTimes(1));
@@ -563,7 +565,9 @@ describe("the three-year build forecast", () => {
     const view = render(<BuildGenerators game={game} {...callbacks} />);
     expect(timeline).toHaveBeenCalledTimes(1);
     for (let i = 0; i < 96; i++)
-      game = createNextState(game, (draft) => GameReducer.tickState(draft));
+      game = createNextState(game, (draft) => {
+        GameReducer.tickState(draft);
+      });
     // Measure the monthly refresh independently of the opening catalog calculation.
     timeline.mockClear();
     view.rerender(<BuildGenerators game={game} {...callbacks} />);

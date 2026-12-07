@@ -47,6 +47,20 @@ describe("module import order", () => {
     }
   });
 
+  it("runs a detached simulation without initializing the live store", () => {
+    jest.doMock("../Store", () => {
+      throw new Error("Detached simulation initialized the store");
+    });
+    try {
+      const { runSimulation } = require("../testing/Simulator");
+      expect(runSimulation({ scenarioId: 100, months: 1 }).outcome).toBe(
+        "inProgress",
+      );
+    } finally {
+      jest.dontMock("../Store");
+    }
+  });
+
   it("builds the store when it is loaded first", () => {
     expect(require("../Store").store.getState().card.name).toBe("MAIN_MENU");
   });

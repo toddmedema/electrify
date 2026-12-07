@@ -9,9 +9,10 @@ export function expectDraftParity(options: SimOptionsType) {
   const tickState = Game.tickState;
   const spy = jest
     .spyOn(Game, "tickState")
-    .mockImplementation((state, saveEffects, onCompletedMonth) => {
+    .mockImplementation((state, onCompletedMonth) => {
+      let verdict: ReturnType<typeof tickState>;
       const next = createNextState(state, (draft: GameType) => {
-        tickState(draft, saveEffects, onCompletedMonth);
+        verdict = tickState(draft, onCompletedMonth);
       });
       // The harness holds its mutable outer object between ticks. Its nested outputs are the
       // frozen reducer result, so each later draft must correctly isolate its mutation too.
@@ -19,6 +20,7 @@ export function expectDraftParity(options: SimOptionsType) {
         if (!(key in next)) Reflect.deleteProperty(state, key);
       });
       Object.assign(state, next);
+      return verdict;
     });
   try {
     const actual = runSimulation(options);

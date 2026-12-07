@@ -48,12 +48,14 @@ import {
   resetTutorialCampaignExercise,
 } from "./TutorialCampaign";
 import {
-  currentRunSaveEffects,
+  currentLiveTickEffects,
   subscribeCloudSaveRequests,
-  withRunSaveEffects,
+  withLiveTickEffects,
 } from "./SaveEffects";
 import { sessionChanged } from "./SaveLibrary";
-import { delta } from "./reducers/Game";
+import { delta, loaded, setSpeed, tick, tickState } from "./reducers/Game";
+import { TICK_MINUTES, TICK_MS } from "./Constants";
+import { MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { registerMultiplayerRuntime } from "./multiplayer/Registry";
 
 jest.mock("./SaveFile", () => ({ downloadSave: jest.fn() }));
@@ -344,19 +346,19 @@ test("suspending a writer settles in-flight creation and cancels its queued snap
 });
 
 test("transient run effects restore the previous scope, including when reduction throws", () => {
-  const outer = { outcome: jest.fn() },
-    inner = { outcome: jest.fn() };
-  expect(currentRunSaveEffects()).toBeUndefined();
-  withRunSaveEffects(outer, () => {
+  const outer = { monthEnd: jest.fn() },
+    inner = { monthEnd: jest.fn() };
+  expect(currentLiveTickEffects()).toBeUndefined();
+  withLiveTickEffects(outer, () => {
     expect(() =>
-      withRunSaveEffects(inner, () => {
-        expect(currentRunSaveEffects()).toBe(inner);
+      withLiveTickEffects(inner, () => {
+        expect(currentLiveTickEffects()).toBe(inner);
         throw Error("reducer failure");
       }),
     ).toThrow("reducer failure");
-    expect(currentRunSaveEffects()).toBe(outer);
+    expect(currentLiveTickEffects()).toBe(outer);
   });
-  expect(currentRunSaveEffects()).toBeUndefined();
+  expect(currentLiveTickEffects()).toBeUndefined();
 });
 
 test("failed resume loading releases the target and Back cannot expose abandoned gameplay", async () => {
@@ -547,6 +549,62 @@ async function openActive() {
   expect(await completeSaveLoading(getLoadingGeneration())).toBe(true);
   return repository;
 }
+
+test.each(["bankrupt", "inProgress"] as const)(
+  "a December close only writes the annual checkpoint when play continues (%s)",
+  async (outcome) => {
+    await quitSavedGame();
+    store.dispatch(dialogClose());
+    const repository = require("./SaveRepository").mockRepository;
+    const closing = createGame({ scenarioId: 101, seed: 31337 });
+    while (closing.date.minute < 12 * MINUTES_PER_MONTH - TICK_MINUTES)
+      tickState(closing);
+    if (outcome === "bankrupt")
+      for (const frame of closing.timeline) frame.cash = -1e9;
+    repository.prepareResume.mockResolvedValue({
+      record: { metadata: metadata(), save: serializeSave(closing) },
+      lease: { saveId: "A", writerToken: "december-close", revision: 1 },
+    });
+
+    const cleanup = startSaveSessions(store);
+    let wallClock = 0;
+    const now = jest
+      .spyOn(performance, "now")
+      .mockImplementation(() => wallClock);
+    try {
+      expect(await resumeSavedGame("A")).toBe(true);
+      expect(await completeSaveLoading(getLoadingGeneration())).toBe(true);
+      store.dispatch(loaded());
+      await snapshotSavedGame("A");
+      repository.writeSnapshot.mockClear();
+      repository.delete.mockClear();
+
+      store.dispatch(setSpeed("FAST"));
+      wallClock += TICK_MS.FAST * 2;
+      store.dispatch(tick());
+      expect(store.getState().game.date.monthsElapsed).toBe(12);
+      const terminal = outcome === "bankrupt";
+      const expectedMutation = terminal
+        ? repository.delete
+        : repository.writeSnapshot;
+      await eventually(() => expectedMutation.mock.calls.length === 1);
+      expect(repository.delete).toHaveBeenCalledTimes(terminal ? 1 : 0);
+      expect(repository.writeSnapshot).toHaveBeenCalledTimes(terminal ? 0 : 1);
+      const saved = repository.writeSnapshot.mock.calls[0]?.[1] as
+        SaveGameType | undefined;
+      expect(saved?.game.date.year).toBe(
+        terminal ? undefined : closing.date.year + 1,
+      );
+      expect(store.getState().ui.victory?.outcome).toBe(
+        terminal ? outcome : undefined,
+      );
+    } finally {
+      now.mockRestore();
+      await quitSavedGame();
+      cleanup();
+    }
+  },
+);
 
 test("desktop shutdown commits progress before releasing its lease for immediate relaunch", async () => {
   const repository = await openActive();

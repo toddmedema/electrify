@@ -1,3 +1,4 @@
+import { scoredMonthEnd } from "./helpers/MonthEndResult";
 import "fake-indexeddb/auto";
 import { deserialize, serialize } from "v8";
 import { webcrypto } from "crypto";
@@ -240,16 +241,10 @@ describe("SaveRepository", () => {
           }),
         ),
       );
-      const effects = {
-        outcome: (victory: VictoryType, message?: () => string) => {
-          terminal = {
-            ...victory,
-            endMessage: message?.() || victory.endMessage,
-          };
-        },
-      };
-      while (!terminal && game.date.monthsElapsed < 120)
-        tickState(game, effects);
+      while (!terminal && game.date.monthsElapsed < 120) {
+        const verdict = tickState(game);
+        if (verdict) terminal = scoredMonthEnd(game, verdict);
+      }
     } finally {
       jest.clearAllTimers();
       jest.useRealTimers();

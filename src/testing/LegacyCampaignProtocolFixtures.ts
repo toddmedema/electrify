@@ -1,7 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import type { GameType } from "../Types";
-import type { RunSaveEffects } from "../SaveEffects";
 import { getScenario } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
 import { resolveStoryAtDate } from "../data/WorldEvents";
@@ -88,12 +87,9 @@ export function closingCompany(firstProfitableMonthRevenueBonus = 0): GameType {
 }
 
 /** Evidence fixtures isolate the handover protocol; full economics use the headless campaigns. */
-export function closeProtocolGeneration(
-  opening: GameType,
-  saveEffects?: RunSaveEffects,
-): GameType {
+export function closeProtocolGeneration(opening: GameType): GameType {
   const game = prepareClosingProtocolGeneration(opening);
-  tickState(game, saveEffects);
+  tickState(game);
   return game;
 }
 

@@ -6,7 +6,7 @@ import {
 } from "@reduxjs/toolkit";
 import { TypedUseSelectorHook, useDispatch, useSelector } from "react-redux";
 import savesReducer from "./SaveLibrary";
-import { saveSessionMiddleware } from "./SaveSession";
+import { bindRunOutcomeSave, saveSessionMiddleware } from "./SaveSession";
 import { registerStore } from "./StoreRegistry";
 import cardReducer, { navigationDestinationMiddleware } from "./reducers/Card";
 import gameReducer, { facilityCompletionsSince, tick } from "./reducers/Game";
@@ -23,6 +23,9 @@ import { multiplayerMiddleware } from "./multiplayer/Registry";
 import { invalidateLeaderboards } from "./Leaderboard";
 import { victoryOpen } from "./reducers/GameActions";
 import type { AppStateType, SpeedType } from "./Types";
+import { withLiveTickEffects } from "./SaveEffects";
+import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
+import { presentMonthEnd } from "./RunEndEffects";
 import {
   captureFastForwardBlackouts,
   summarizeFastForwardBlackouts,
@@ -54,9 +57,21 @@ const liveClockMiddleware: Middleware = (api) => {
       return next(action);
 
     const continuingGroup = groupingBlackouts;
+    const saveOutcome = bindRunOutcomeSave();
+    let verdict: MonthEndVerdict | undefined;
     const advance = () =>
-      next(
-        settings.autoPauseOnFacilityCompletion === false ? action : tick(true),
+      withLiveTickEffects(
+        {
+          monthEnd: (result) => {
+            verdict = result;
+          },
+        },
+        () =>
+          next(
+            settings.autoPauseOnFacilityCompletion === false
+              ? action
+              : tick(true),
+          ),
       );
     const captured = isFastForward(game.speed)
       ? captureFastForwardBlackouts(
@@ -115,6 +130,7 @@ const liveClockMiddleware: Middleware = (api) => {
           }),
         );
     }
+    if (verdict) presentMonthEnd(after.game, verdict, saveOutcome);
     return result;
   };
 };

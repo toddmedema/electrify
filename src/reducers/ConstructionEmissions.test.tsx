@@ -28,7 +28,8 @@ import { corridorConstructionKgco2e } from "../data/IntertieAccess";
 import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
+import { withLiveTickEffects } from "../SaveEffects";
 import { snackbarClose } from "./UI";
 import { change as changeSettings } from "./Settings";
 import { navigate } from "./Card";
@@ -134,7 +135,7 @@ describe("construction emissions", () => {
     "keeps construction announcements on live single-player ticks (%s run)",
     (mode) => {
       jest.useFakeTimers();
-      const store = getStore();
+
       store.dispatch(snackbarClose());
       try {
         const game = richGame();
@@ -177,7 +178,7 @@ describe("construction emissions", () => {
         expect(constructionEvents(state)).toEqual([]);
 
         const live = cloneDeep(forecast);
-        tickState(live);
+        withLiveTickEffects({ monthEnd: jest.fn() }, () => tickState(live));
         jest.runOnlyPendingTimers();
         expect(live.facilities.find(({ id }) => id === built.id)).toMatchObject(
           {
@@ -456,7 +457,6 @@ describe("construction emissions", () => {
 describe("facility commissioning pauses", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => {
-    const store = getStore();
     store.dispatch(quit());
     store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: true }));
     jest.clearAllTimers();
@@ -471,7 +471,6 @@ describe("facility commissioning pauses", () => {
   ])(
     "applies commissioning pause $autoPauseOnFacilityCompletion (from Build $fromBuild)",
     ({ autoPauseOnFacilityCompletion, fromBuild }) => {
-      const store = getStore();
       let wallClockMs = 0;
       jest.spyOn(performance, "now").mockImplementation(() => wallClockMs);
       let game = richGame();

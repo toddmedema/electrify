@@ -13,7 +13,8 @@ import {
   serializeCommitmentMetadata,
 } from "../helpers/Commitment";
 import { getTimeFromTimeline } from "../helpers/DateTime";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
+import { playOfficialExecution } from "../testing/OfficialScenarioExecutionFixtures";
 import { createGame } from "../testing/Simulator";
 import { FacilityUpgradeType, GameType } from "../Types";
 import { expandFacility } from "./GameActions";
@@ -244,7 +245,7 @@ describe("live presentation tick batches", () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
@@ -252,12 +253,12 @@ describe("live presentation tick batches", () => {
   function presentBatch(state: GameType, steps: number) {
     let wallClockMs = 0;
     jest.spyOn(performance, "now").mockImplementation(() => wallClockMs);
-    getStore().dispatch(quit());
-    getStore().dispatch(tick());
-    getStore().dispatch(resume(state));
-    getStore().dispatch(loaded());
-    getStore().dispatch(setSpeed("ULTRA"));
-    const before = getStore().getState().game;
+    store.dispatch(quit());
+    store.dispatch(tick());
+    store.dispatch(resume(state));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("ULTRA"));
+    const before = store.getState().game;
     const saved = mutableCopy(before);
     const expected = mutableCopy(before);
     for (let i = 0; i < steps; i++) {
@@ -266,8 +267,8 @@ describe("live presentation tick batches", () => {
     }
 
     wallClockMs = steps * TICK_MS.ULTRA;
-    getStore().dispatch(tick());
-    const actual = getStore().getState().game;
+    store.dispatch(tick());
+    const actual = store.getState().game;
     expectSameState(actual, expected);
     expectSameState(before, saved);
     return { actual, before };
@@ -365,8 +366,9 @@ describe("live presentation tick batches", () => {
   it.each([12, 120])(
     "stops and resumes at the declarative official onset in a real %i-step ULTRA/catch-up batch",
     (steps) => {
-      const state = createGame({ scenarioId: 113, difficulty: "CEO", seed: 1 });
-      for (let i = 0; i < 36 * TICKS_PER_MONTH - 1; i++) tickState(state);
+      // Start with a viable company so the resumed batch reaches the next onset.
+      const { game: state } = playOfficialExecution(113, { throughMonth: 35 });
+      for (let i = 0; i < TICKS_PER_MONTH - 1; i++) tickState(state);
       const { actual, before } = presentBatch(state, steps);
       expect(actual.date.minute - before.date.minute).toBe(TICK_MINUTES);
       expect(actual.speed).toBe("PAUSED");

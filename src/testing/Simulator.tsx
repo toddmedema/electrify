@@ -10,9 +10,6 @@ import {
   acceptPowerAgreement,
 } from "../reducers/GameActions";
 import { acquisitionQuote } from "../helpers/Expansion";
-// The game reducer dispatches follow-up actions of its own (the construction complete snackbar,
-// the end of game dialogs), so it needs a live store to reach even though the simulation drives
-// the reducer directly. Importing Store creates and registers it.
 import cloneDeep from "lodash.clonedeep";
 import { schedulePolicy } from "../reducers/GameActions";
 import type {
@@ -22,13 +19,11 @@ import type {
   BuyingRuleType,
   SellingRuleType,
 } from "../Types";
-import "../Store";
 import gameReducer, {
   buildTransmissionLine,
   buildFacility,
   delta,
   initGame,
-  hasChronicBlackouts,
   reprioritizeFacility,
   setBuyingRule,
   setSellingRule,
@@ -40,10 +35,13 @@ import gameReducer, {
 } from "../reducers/Game";
 import { DIFFICULTIES, GAME_TO_REAL_YEARS, TICK_MINUTES } from "../Constants";
 import { GENERATORS, STORAGE } from "../data/Facilities";
-import { SCENARIOS, getScenario } from "../data/Scenarios";
+import { CUSTOM_SCENARIO_ID, SCENARIOS, getScenario } from "../data/Scenarios";
 import { getStartingCustomers } from "../data/LocationProfiles";
 import { getTimeFromTimeline } from "../helpers/DateTime";
-import { gameObjectiveResults } from "../helpers/ObjectiveRules";
+import {
+  gameObjectiveResults,
+  type MonthEndVerdict,
+} from "../helpers/ObjectiveRules";
 import { getScenarioLocation } from "../helpers/Locations";
 import { meaningfulDecisionCategoryCount } from "../helpers/MeaningfulDecisions";
 import { summarizeWeatherHazardImpact } from "../helpers/Hazards";
@@ -57,6 +55,7 @@ import {
   LocationType,
   MonthlyHistoryType,
   ScenarioType,
+  SaveStatus,
   TickPresentFutureType,
 } from "../Types";
 import {
@@ -213,7 +212,8 @@ export interface SimResultType {
   bankruptAtMonth: number | null;
   wasFired: boolean;
   firedAtMonth: number | null;
-  outcome: "completed" | "bankrupt" | "fired";
+  outcome: SaveStatus;
+  outcomeMonth: number;
   meaningfulDecisionCount: number;
   meaningfulDecisionCategoryCount: number;
   meaningfulDecisionCategories: MeaningfulDecisionKindType[];
@@ -285,7 +285,13 @@ function setUpGame(
   options: ResolvedSimOptionsType,
 ): GameType {
   const location = scenarioLocation(scenario);
-  let state = gameReducer(undefined, start(scenario.id));
+  // Ad-hoc scenarios use the same reserved id as the custom-game screen so every
+  // reducer lookup (including the closing verdict) reads their supplied rules.
+  const custom = !getScenario(scenario.id);
+  let state = gameReducer(
+    undefined,
+    start(custom ? CUSTOM_SCENARIO_ID : scenario.id),
+  );
   // Chosen on the new game screen, before the game is built
   state = gameReducer(
     state,
@@ -296,13 +302,9 @@ function setUpGame(
       ...(isLegacyCampaignScenario(scenario.id) && scenario.id !== 117
         ? { scenarioId: scenario.id }
         : {}),
-      // A scenario that isn't in SCENARIOS can only be found again through the slice, which is
-      // exactly what the custom game screen does before it starts a game
-      customScenario:
-        SCENARIOS.some((s: ScenarioType) => s.id === scenario.id) ||
-        isLegacyCampaignScenario(scenario.id)
-          ? undefined
-          : scenario,
+      customScenario: custom
+        ? { ...scenario, id: CUSTOM_SCENARIO_ID }
+        : undefined,
     }),
   );
   state = gameReducer(
@@ -485,6 +487,10 @@ export function runSimulation(options: SimOptionsType): SimResultType {
 
   loadSimData(scenarioLocation(scenario));
   let state = setUpGame(scenario, resolved);
+  const registered = getScenario(scenario.id);
+  // A variant can change the verdict without changing the authored rule definitions.
+  const verdictScenario =
+    registered && registered !== scenario ? scenario : undefined;
 
   const collector = new InvariantCollector();
   const initialBuild = resolved.initialBuild
@@ -723,16 +729,12 @@ export function runSimulation(options: SimOptionsType): SimResultType {
   let stateOfChargeSum = 0;
   let stateOfChargeTicks = 0;
   let ticks = 0;
-  let bankruptAtMonth: number | null = null;
-  let firedAtMonth: number | null = null;
-  let previousMonthCount = state.monthlyHistory.length;
+  let ending: MonthEndVerdict | undefined;
+  let physicallySurvived = false;
   let prevTick: TickPresentFutureType | null = null;
   let justBuilt = false;
   let lastTick: TickPresentFutureType | null = null;
 
-  // tickState fires the game's end-of-run dialogs through setTimeout, which never run here, so the
-  // loop watches state directly instead and stops on the same conditions the player would hit:
-  // monthsElapsed reaching the scenario duration, negative cash, or chronic blackouts.
   while (legacyCompletedMonths(state) < resolved.months) {
     // The baseline bot explicitly chooses a free option; the game never defaults for a player.
     const decision = pendingScenarioChoice(state);
@@ -769,7 +771,7 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       // Upfront response costs are explicit actions, not unexplained tick expenses.
       prevTick = null;
     }
-    tickState(state, undefined, observeCompletedMonth);
+    const verdict = tickState(state, observeCompletedMonth, verdictScenario);
     ticks++;
 
     const now = getTimeFromTimeline(state.date.minute, state.timeline);
@@ -777,12 +779,11 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       break;
     }
     lastTick = now;
-    const rolledOver = state.monthlyHistory.length > previousMonthCount;
 
     checkTick(
       collector,
       state,
-      rolledOver ? null : prevTick,
+      verdict ? null : prevTick,
       now,
       formatWhen(state),
       justBuilt,
@@ -798,39 +799,32 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       stateOfChargeTicks++;
     }
 
-    if (!rolledOver) {
+    if (!verdict) {
       prevTick = now;
       continue;
     }
 
-    previousMonthCount = state.monthlyHistory.length;
     checkMonth(collector, state.monthlyHistory[0], formatWhen(state));
     checkWeatherHazards(collector, state, formatWhen(state));
 
-    if (now.cash < 0) {
-      bankruptAtMonth = legacyCompletedMonths(state);
-      break; // The real game forces a restart here, so anything past it isn't a reachable state
-    }
-
     if (
-      !scenario.reliabilityFailureDisabled &&
-      hasChronicBlackouts(state.monthlyHistory, state.difficulty)
+      verdict.outcome === "bankrupt" ||
+      (verdict.outcome === "fired" && verdict.cause === "reliability")
     ) {
-      firedAtMonth = legacyCompletedMonths(state);
+      ending = verdict;
+      physicallySurvived = false;
       break;
     }
-
-    // The real game ends a run as soon as an objective is decided; see decidedObjectiveFailure
-    if (
-      resolved.endOnDecidedObjective &&
-      legacyCompletedMonths(state) < scenario.durationMonths &&
-      !scenario.tutorialSteps &&
-      gameObjectiveResults(state).some(
-        (result) => result.required && result.status === "failed",
-      )
-    ) {
-      firedAtMonth = legacyCompletedMonths(state);
+    if (verdict.atTerm) physicallySurvived = true;
+    if (verdict.outcome === "fired" && resolved.endOnDecidedObjective) {
+      ending = verdict;
       break;
+    }
+    // An objective-independent study keeps the scored term verdict and runs
+    // the requested accounting horizon. A legacy handover waits for the player.
+    if (verdict.atTerm && verdict.outcome !== "inProgress") {
+      ending = verdict;
+      if (state.campaign?.pendingHandover) break;
     }
 
     if (
@@ -868,23 +862,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     prevTick = null;
   }
 
-  const physicallySurvived =
-    firedAtMonth === null &&
-    bankruptAtMonth === null &&
-    legacyCompletedMonths(state) >= scenario.durationMonths;
-  if (
-    firedAtMonth === null &&
-    bankruptAtMonth === null &&
-    legacyCompletedMonths(state) >= scenario.durationMonths &&
-    gameObjectiveResults(state).some(
-      (result) =>
-        result.required &&
-        (result.status === "failed" || result.status === "unverifiable"),
-    )
-  ) {
-    firedAtMonth = legacyCompletedMonths(state);
-  }
-
   return {
     options: resolved,
     scenario,
@@ -908,16 +885,12 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     finalTransmissionLines: state.transmission?.lines || [],
     finalCash: lastTick ? lastTick.cash : 0,
     finalNetWorth: lastTick ? lastTick.netWorth : 0,
-    wentBankrupt: bankruptAtMonth !== null,
-    bankruptAtMonth,
-    wasFired: firedAtMonth !== null,
-    firedAtMonth,
-    outcome:
-      bankruptAtMonth !== null
-        ? "bankrupt"
-        : firedAtMonth !== null
-          ? "fired"
-          : "completed",
+    wentBankrupt: ending?.outcome === "bankrupt",
+    bankruptAtMonth: ending?.outcome === "bankrupt" ? ending.month : null,
+    wasFired: ending?.outcome === "fired",
+    firedAtMonth: ending?.outcome === "fired" ? ending.month : null,
+    outcome: ending?.outcome ?? "inProgress",
+    outcomeMonth: ending?.month ?? legacyCompletedMonths(state),
     meaningfulDecisionCount: state.meaningfulDecisions.length,
     meaningfulDecisionCategoryCount: meaningfulDecisionCategoryCount(
       state.meaningfulDecisions,

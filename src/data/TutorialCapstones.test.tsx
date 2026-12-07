@@ -1,5 +1,5 @@
 import cloneDeep from "lodash.clonedeep";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
@@ -43,7 +43,7 @@ function capstone(id: number) {
 }
 
 function appState(game: GameType): AppStateType {
-  return { ...getStore().getState(), game };
+  return { ...store.getState(), game };
 }
 
 function tickUntil(

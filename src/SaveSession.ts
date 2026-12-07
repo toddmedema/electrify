@@ -35,7 +35,7 @@ import {
   sessionChanged,
   saveUnavailable,
 } from "./SaveLibrary";
-import { requestCloudSave, withRunSaveEffects } from "./SaveEffects";
+import { requestCloudSave } from "./SaveEffects";
 import { launchRun, loaded, quit, resume, start } from "./reducers/GameActions";
 import { navigate } from "./reducers/Card";
 import {
@@ -1045,7 +1045,16 @@ function snapshotChanged(): void {
   active.capture(game);
   if (game.date.year !== attemptedYear) {
     attemptedYear = game.date.year;
-    void active.flush().catch(() => undefined);
+    const writer = active;
+    // The live clock records a terminal outcome after Redux notifies subscribers.
+    queueMicrotask(() => {
+      if (
+        active === writer &&
+        writer.generation === generation &&
+        !writer.terminal
+      )
+        void writer.flush().catch(() => undefined);
+    });
   } else if (game.speed === "PAUSED") {
     clearTimeout(pausedTimer);
     pausedTimer = setTimeout(() => {
@@ -1080,6 +1089,15 @@ function afterLoaded(): void {
   attemptedYear = game.date.year;
   liveReference = game;
   void active.flush().catch(() => undefined);
+}
+
+/** Hold the writer for the run whose clock is about to advance. */
+export function bindRunOutcomeSave() {
+  const bound = active;
+  return bound && !bound.terminal
+    ? (game: GameType, victory: VictoryType) =>
+        bound.outcome(game, savedRunResult(victory))
+    : undefined;
 }
 
 export const saveSessionMiddleware: Middleware = () => (next) => (action) => {
@@ -1130,26 +1148,8 @@ export const saveSessionMiddleware: Middleware = () => (next) => (action) => {
     liveReference = undefined;
     attemptedYear = -1;
   }
-  const bound = active;
-  const outcomes: Array<{ victory: VictoryType; message?: () => string }> = [];
-  const result = withRunSaveEffects(
-    bound
-      ? { outcome: (victory, message) => outcomes.push({ victory, message }) }
-      : undefined,
-    () => next(action),
-  );
+  const result = next(action);
   if (installed && loaded.match(action)) afterLoaded();
-  if (bound && outcomes.length) {
-    const game = getStore().getState().game;
-    for (const outcome of outcomes)
-      bound.outcome(
-        game,
-        savedRunResult({
-          ...outcome.victory,
-          endMessage: outcome.message?.() || outcome.victory.endMessage,
-        }),
-      );
-  }
   return result;
 };
 

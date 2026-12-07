@@ -1,5 +1,5 @@
 import { TICK_MINUTES, TICK_MS } from "../Constants";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
 import { createGame } from "../testing/Simulator";
 import { SpeedType } from "../Types";
 import { loaded, quit, resume, setSpeed, tick as tickAction } from "./Game";
@@ -13,17 +13,17 @@ import { loaded, quit, resume, setSpeed, tick as tickAction } from "./Game";
 function startClock(speed: SpeedType) {
   let wallClockMs = 0;
   jest.spyOn(performance, "now").mockImplementation(() => wallClockMs);
-  getStore().dispatch(quit());
-  getStore().dispatch(resume(createGame({ scenarioId: 101 })));
-  getStore().dispatch(loaded());
-  getStore().dispatch(setSpeed(speed));
+  store.dispatch(quit());
+  store.dispatch(resume(createGame({ scenarioId: 101 })));
+  store.dispatch(loaded());
+  store.dispatch(setSpeed(speed));
 
   // Presents a frame at the given wall time and returns how many ticks it ran
   return (atMs: number) => {
-    const minute = getStore().getState().game.date.minute;
+    const minute = store.getState().game.date.minute;
     wallClockMs = atMs;
-    getStore().dispatch(tickAction());
-    return (getStore().getState().game.date.minute - minute) / TICK_MINUTES;
+    store.dispatch(tickAction());
+    return (store.getState().game.date.minute - minute) / TICK_MINUTES;
   };
 }
 
@@ -44,7 +44,7 @@ describe("tick cadence on display frames", () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     jest.restoreAllMocks();
     jest.useRealTimers();
   });

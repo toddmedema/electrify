@@ -1,4 +1,3 @@
-import { createNextState as produce } from "@reduxjs/toolkit";
 import { matchScenario } from "../multiplayer/World";
 import { validBrowseState } from "../multiplayer/Browse";
 import { quit, tickState } from "../reducers/Game";
@@ -21,7 +20,8 @@ import {
 import { standardCustomRate } from "../helpers/CustomSetup";
 import { policyTotalCost } from "../helpers/Policies";
 import { serializeSave, parseSave } from "../SaveGame";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
+import { playOutOnTheStore } from "../testing/LiveClockFixture";
 import { startAchievements } from "../desktop/AchievementObserver";
 import * as User from "../reducers/User";
 import type { GameType, ScenarioModType } from "../Types";
@@ -274,14 +274,11 @@ test("a modded run that reaches its end is unranked, submits no score and earns 
   jest.useFakeTimers();
   const submit = jest.spyOn(User, "submitHighscore");
   try {
-    getStore().dispatch(quit());
-    let game = moddedGame({ ...fixture(), scenario: { durationMonths: 6 } });
-    while (game.date.monthsElapsed < 6)
-      game = produce(game, (draft: GameType) => {
-        tickState(draft);
-      });
+    store.dispatch(quit());
+    const game = moddedGame({ ...fixture(), scenario: { durationMonths: 6 } });
+    playOutOnTheStore(game, 6);
     jest.runOnlyPendingTimers();
-    const victory = getStore().getState().ui.victory;
+    const victory = store.getState().ui.victory;
     expect(victory).toEqual(
       expect.objectContaining({
         scenarioName: "Test Grid",

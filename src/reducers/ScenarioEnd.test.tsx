@@ -1,33 +1,18 @@
 import { createNextState as produce } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
 import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "../data/Scenarios";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
+import * as SaveSession from "../SaveSession";
+import { getGameEffects } from "../StoreRegistry";
+import { playOutOnTheStore } from "../testing/LiveClockFixture";
 import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame } from "../testing/Simulator";
 import { parseSave, serializeSave } from "../SaveGame";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
-import {
-  loaded,
-  hasChronicBlackouts,
-  quit,
-  resume,
-  setSpeed,
-  tick as tickAction,
-  tickState,
-} from "./Game";
-import { TICK_MS } from "../Constants";
+import { hasChronicBlackouts, quit, tickState } from "./Game";
+import { TICKS_PER_MONTH } from "../Constants";
 import { GameType, MonthlyHistoryType, ScenarioType } from "../Types";
-import { applyPresentation } from "./Settings";
 import * as User from "./User";
-
-/**
- * The end of scenario triggers hand their dialogs off to setTimeout so that the autosave
- * subscriber doesn't write the finished run straight back. Everything those callbacks read has to
- * come out of the Immer draft first, because the draft is revoked the moment the reducer returns.
- *
- * The rest of the suite ticks a plain object rather than a draft, so it can't see this - these run
- * through produce() the way createSlice does.
- */
 
 // Custom rather than authored: for a custom game the scenario itself lives on the slice, so the
 // end of game dialog reads its title, message and ownership off the draft too
@@ -46,46 +31,6 @@ function tick(state: GameType): GameType {
   });
 }
 
-/**
- * Hands a part-played run to the real store and lets its own tick loop carry it to `untilMonth`.
- *
- * produce() above is the cheap way to cover ground, but it isn't a dispatch: everything the tick
- * reducer is forbidden from doing while Redux is inside it - reading the store back, most of all -
- * looks perfectly fine there. The last month of a run is where the end of scenario triggers live,
- * so that's the stretch worth paying for.
- */
-function playOutOnTheStore(state: GameType, untilMonth: number) {
-  const store = getStore();
-  const { autoPauseOnFacilityCompletion } = store.getState().settings;
-  // The loop paces itself off the wall clock, which stands still inside a synchronous test - so
-  // the clock is what gets driven here, one tick's worth per dispatch
-  let wallClockMs = 0;
-  const now = jest
-    .spyOn(performance, "now")
-    .mockImplementation(() => wallClockMs);
-  try {
-    // These unattended runs advance to scenario milestones without stopping at commissioning.
-    store.dispatch(applyPresentation({ autoPauseOnFacilityCompletion: false }));
-    store.dispatch(resume(state));
-    store.dispatch(loaded()); // Marks the game live, the way the loading screen does
-    store.dispatch(setSpeed("FAST"));
-    // Bounded so that a tick loop which stops advancing fails the assertion below rather than
-    // hanging the suite
-    for (
-      let i = 0;
-      i < 10000 && store.getState().game.date.monthsElapsed < untilMonth;
-      i++
-    ) {
-      wallClockMs += TICK_MS.FAST * 2;
-      store.dispatch(tickAction());
-    }
-  } finally {
-    now.mockRestore();
-    store.dispatch(applyPresentation({ autoPauseOnFacilityCompletion }));
-  }
-  expect(store.getState().game.date.monthsElapsed).toBe(untilMonth);
-}
-
 describe("ending a scenario from inside the reducer", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -101,19 +46,17 @@ describe("ending a scenario from inside the reducer", () => {
    * reports the run before this one and not the one just finished.
    */
   it("hands the score screen everything it needs", () => {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     const scenario = customScenario({ durationMonths: 2, name: "A Test Run" });
-    let state = createGame({
+    const state = createGame({
       scenarioId: CUSTOM_SCENARIO_ID,
       scenario,
       difficulty: "CEO",
     });
-    while (state.date.monthsElapsed < (scenario.durationMonths as number)) {
-      state = tick(state);
-    }
+    playOutOnTheStore(state, scenario.durationMonths);
     jest.runOnlyPendingTimers();
 
-    const victory = getStore().getState().ui.victory;
+    const victory = store.getState().ui.victory;
     expect(victory).not.toBeNull();
     expect(victory?.scenarioName).toBe("A Test Run");
     expect(state.meaningfulDecisions).toEqual([]);
@@ -133,22 +76,22 @@ describe("ending a scenario from inside the reducer", () => {
     // Every custom game shares one id, so its score belongs to nothing comparable
     expect(victory?.ranked).toBe(false);
     // Opening the score screen stops the clock, the way any other dialog does
-    expect(getStore().getState().game.speed).toBe("PAUSED");
+    expect(store.getState().game.speed).toBe("PAUSED");
   });
 
   it("shows the public lifetime rate in cents with its starting-dollar basis", () => {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     const scenario = customScenario({
       durationMonths: 2,
       startingMonth: 3,
       ownership: "Public",
       dollarsPerkWh: 0.099,
     });
-    let state = createGame({ scenarioId: CUSTOM_SCENARIO_ID, scenario });
-    while (state.date.monthsElapsed < 4) state = tick(state);
+    const state = createGame({ scenarioId: CUSTOM_SCENARIO_ID, scenario });
+    playOutOnTheStore(state, 4);
     jest.runOnlyPendingTimers();
     expect(
-      getStore().getState().ui.victory?.debrief?.scenarioMetrics,
+      store.getState().ui.victory?.debrief?.scenarioMetrics,
     ).toContainEqual({
       concept: "money",
       label: `lifetime rate · ${state.startingYear} dollars`,
@@ -163,7 +106,7 @@ describe("ending a scenario from inside the reducer", () => {
    * stopped dead on the last month of every run, score screen and all.
    */
   it("keeps the clock alive through the end of a scored run", () => {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     const scenario = SCENARIOS.find(
       (s: ScenarioType) => s.id === 100,
     ) as ScenarioType;
@@ -180,18 +123,18 @@ describe("ending a scenario from inside the reducer", () => {
     playOutOnTheStore(state, duration);
     jest.runOnlyPendingTimers();
 
-    const victory = getStore().getState().ui.victory;
+    const victory = store.getState().ui.victory;
     expect(victory).not.toBeNull();
     expect(victory?.scenarioName).toBe(scenario.name);
     // An authored scenario is the case that reads the previous best and submits a score
     expect(victory?.ranked).toBe(true);
   });
 
-  it.each(["schema-only", "changed-rules"])(
-    "preserves leaderboard eligibility and completion credit after a %s save upgrade",
+  it.each(["current", "schema-only", "changed-rules"])(
+    "credits the closing tick exactly once after resuming a %s save",
     (upgrade) => {
       const submitHighscore = jest.spyOn(User, "submitHighscore");
-      getStore().dispatch(quit());
+      store.dispatch(quit());
       window.localStorage.removeItem("plays");
       const scenario = SCENARIOS.find((s) => s.id === 100)!;
       const duration = scenario.durationMonths!;
@@ -202,7 +145,7 @@ describe("ending a scenario from inside the reducer", () => {
       });
       while (state.date.monthsElapsed < duration - 1) tickState(state);
       const raw = JSON.parse(JSON.stringify(serializeSave(state)));
-      raw.schemaVersion = 8;
+      if (upgrade !== "current") raw.schemaVersion = 8;
       if (upgrade === "changed-rules")
         raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;
       const migrated = parseSave(raw);
@@ -212,10 +155,32 @@ describe("ending a scenario from inside the reducer", () => {
         upgrade === "changed-rules" ? true : undefined,
       );
       expect(getPlayedScenarioIds()).not.toContain(scenario.id);
+      const save = jest.fn();
+      jest.spyOn(SaveSession, "bindRunOutcomeSave").mockReturnValue(save);
+      const log = jest.spyOn(getGameEffects(), "logEvent");
+      const show = jest.spyOn(store, "dispatch");
+      const credit = jest.spyOn(getGameEffects(), "recordScenarioPlayed");
+      const detached = cloneDeep(migrated!.game);
+      for (let i = 0; i < TICKS_PER_MONTH; i++) tickState(detached);
+      jest.runOnlyPendingTimers();
+      expect(
+        log.mock.calls.filter(([name]) => name === "scenario_end"),
+      ).toHaveLength(0);
+      expect(credit).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(submitHighscore).not.toHaveBeenCalled();
+      expect(store.getState().ui.victory).toBeNull();
       playOutOnTheStore(migrated!.game, duration);
       jest.runOnlyPendingTimers();
-      const victory = getStore().getState().ui.victory;
+      const victory = store.getState().ui.victory;
       expect(victory?.outcome).toBe("completed");
+      expect(
+        log.mock.calls.filter(([name]) => name === "scenario_end"),
+      ).toHaveLength(1);
+      expect(credit).toHaveBeenCalledTimes(1);
+      expect(
+        show.mock.calls.filter(([action]) => action.type === "ui/victoryOpen"),
+      ).toHaveLength(1);
       expect({
         ranked: victory?.ranked,
         submissions: submitHighscore.mock.calls.map(([submission]) => ({
@@ -237,6 +202,24 @@ describe("ending a scenario from inside the reducer", () => {
         ],
         completed: true,
       });
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ scenarioId: scenario.id }),
+        expect.objectContaining({
+          outcome: "completed",
+          score: victory?.score,
+        }),
+      );
+      const resumed = parseSave(serializeSave(store.getState().game))!;
+      store.dispatch(quit());
+      playOutOnTheStore(resumed.game, duration + 1);
+      expect(
+        log.mock.calls.filter(([name]) => name === "scenario_end"),
+      ).toHaveLength(1);
+      expect(credit).toHaveBeenCalledTimes(1);
+      expect(submitHighscore).toHaveBeenCalledTimes(1);
+      expect(store.getState().ui.victory).toBeNull();
+      expect(save).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -257,7 +240,7 @@ describe("ending a scenario from inside the reducer", () => {
 
   it("shows a useful unranked breakdown after bankruptcy", () => {
     const submitHighscore = jest.spyOn(User, "submitHighscore");
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     const scenario = SCENARIOS.find(
       (s: ScenarioType) => s.id === 100,
     ) as ScenarioType;
@@ -277,13 +260,12 @@ describe("ending a scenario from inside the reducer", () => {
     });
 
     playOutOnTheStore(state, 1);
-    expect(getStore().getState().game.monthlyHistory[0].cash).toBeLessThan(0);
-    getStore().dispatch(quit());
+    expect(store.getState().game.monthlyHistory[0].cash).toBeLessThan(0);
     jest.runOnlyPendingTimers();
-    expect(getStore().getState().ui.victory?.runIdentity).toEqual(identity);
-    expect(getStore().getState().ui.victory?.challenge).toEqual(invitation);
+    expect(store.getState().ui.victory?.runIdentity).toEqual(identity);
+    expect(store.getState().ui.victory?.challenge).toEqual(invitation);
 
-    const victory = getStore().getState().ui.victory;
+    const victory = store.getState().ui.victory;
     expect(victory).toEqual(
       expect.objectContaining({
         scenarioId: scenario.id,
@@ -310,7 +292,7 @@ describe("ending a scenario from inside the reducer", () => {
 
   it("shows a useful unranked breakdown after the player is fired", () => {
     const submitHighscore = jest.spyOn(User, "submitHighscore");
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     const scenario = SCENARIOS.find(
       (s: ScenarioType) => s.id === 100,
     ) as ScenarioType;
@@ -363,7 +345,7 @@ describe("ending a scenario from inside the reducer", () => {
     playOutOnTheStore(state, 4);
     jest.runOnlyPendingTimers();
 
-    const victory = getStore().getState().ui.victory;
+    const victory = store.getState().ui.victory;
     expect(victory).toEqual(
       expect.objectContaining({
         scenarioId: scenario.id,
@@ -389,7 +371,7 @@ describe("finishing a tutorial", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     // The store is a module singleton, so each case starts from a game that isn't running
-    getStore().dispatch(quit());
+    store.dispatch(quit());
   });
   afterEach(() => jest.useRealTimers());
 
@@ -405,7 +387,7 @@ describe("finishing a tutorial", () => {
 
     expect(state.speed).toBe("PAUSED");
     expect(state.tutorialStep).toBe(initialStep);
-    expect(getStore().getState().ui.dialog.open).toBe(false);
+    expect(store.getState().ui.dialog.open).toBe(false);
     expect(getPlayedScenarioIds()).not.toContain(tutorial.id);
   });
 
@@ -423,7 +405,7 @@ describe("finishing a tutorial", () => {
     playOutOnTheStore(state, tutorial.durationMonths);
     jest.runOnlyPendingTimers();
 
-    const completed = getStore().getState();
+    const completed = store.getState();
     expect(completed.ui.dialog).toEqual(
       expect.objectContaining({
         open: true,
@@ -459,7 +441,7 @@ describe("finishing a tutorial", () => {
 
     playOutOnTheStore(state, 24);
     jest.runOnlyPendingTimers();
-    const continuing = getStore().getState();
+    const continuing = store.getState();
     expect(continuing.game.tutorialStep).toBe(capstoneIndex);
     expect(continuing.ui.dialog.open).toBe(false);
     expect(getPlayedScenarioIds()).not.toContain(mission.id);
@@ -475,7 +457,7 @@ describe("finishing a tutorial", () => {
     expect(objective.success({ ...continuing, game: forecast })).toBe(true);
     playOutOnTheStore(continuing.game, forecast.date.monthsElapsed);
     jest.runOnlyPendingTimers();
-    expect(getStore().getState().ui.dialog).toEqual(
+    expect(store.getState().ui.dialog).toEqual(
       expect.objectContaining({ open: true, tutorialComplete: true }),
     );
     expect(getPlayedScenarioIds()).toContain(mission.id);

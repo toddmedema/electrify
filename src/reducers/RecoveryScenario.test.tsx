@@ -11,7 +11,7 @@ import { runFailure } from "../helpers/ObjectiveRules";
 import { legacyCompletedMonths } from "../helpers/LegacyCampaign";
 import { currentTick } from "../helpers/GameSelectors";
 import { loaded, quit, resume, setSpeed, tick, tickState } from "./Game";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
 import { snackbarClose } from "./UI";
 import { TICK_MS } from "../Constants";
 
@@ -24,7 +24,7 @@ it.each([
   "states the shortfall, and notes score impact only where blackouts reduce score in scenario %i",
   (id, retainsCustomers) => {
     jest.useFakeTimers();
-    const store = getStore();
+
     let wallClockMs = 0;
     const now = jest
       .spyOn(performance, "now")

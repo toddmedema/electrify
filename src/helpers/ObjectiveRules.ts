@@ -937,8 +937,14 @@ export function migrateSingleOfficialGoal(
   return keepObjectiveEvidence(progress, current[0], context);
 }
 
+type VerdictRules = Pick<
+  ScenarioType,
+  "durationMonths" | "reliabilityFailureDisabled"
+>;
+
 export interface RunFailureType {
   outcome: "bankrupt" | "fired";
+  cause: "cash" | "reliability" | "objective";
   title: string;
   reason?: string;
 }
@@ -968,8 +974,9 @@ export function runFailure(
   history: MonthlyHistoryType[],
   now: Pick<TickPresentFutureType, "cash" | "minute">,
   isTutorial: boolean,
+  rules: VerdictRules = scenario,
 ): RunFailureType | undefined {
-  const termMonths = scenario.durationMonths || 12 * 20;
+  const termMonths = rules.durationMonths || 12 * 20;
   const context = objectiveContextForGame(
     {
       difficulty: game.difficulty,
@@ -1014,23 +1021,59 @@ export function runFailure(
           (legacyCompletedMonths(game) >= termMonths &&
             result.status === "unverifiable")),
     )?.reason;
-  if (now.cash < 0) return { outcome: "bankrupt", title: "Bankrupt!" };
+  if (now.cash < 0)
+    return { outcome: "bankrupt", cause: "cash", title: "Bankrupt!" };
   if (
-    !scenario.reliabilityFailureDisabled &&
+    !rules.reliabilityFailureDisabled &&
     hasChronicBlackouts(history, game.difficulty)
   )
     return {
       outcome: "fired",
+      cause: "reliability",
       title: "Fired!",
       reason: `You served less than ${formatRequiredShare(reliabilityThreshold(game.difficulty))} of demand for 3 months in a row, so the utility board ended your term.`,
     };
   if (objectiveFailure)
     return {
       outcome: "fired",
+      cause: "objective",
       title: "Mission objective missed",
       reason: objectiveFailure,
     };
   return undefined;
+}
+
+export type MonthEndVerdict = { month: number; atTerm: boolean } & (
+  RunFailureType | { outcome: "inProgress" } | { outcome: "completed" }
+);
+
+/** Judge a settled month before the next month's opening transfers can change its solvency. */
+export function monthEndVerdict(
+  game: GameType,
+  scenario: ScenarioType,
+  closing: Pick<TickPresentFutureType, "cash" | "minute">,
+  rules: VerdictRules = scenario,
+): MonthEndVerdict {
+  const month = legacyCompletedMonths(game);
+  const term = rules.durationMonths || 12 * 20;
+  const atTerm = game.multiplayer ? month >= term : month === term;
+  const tutorial = !game.multiplayer && !!scenario.tutorialSteps;
+  const failure = runFailure(
+    game,
+    scenario,
+    game.monthlyHistory,
+    closing,
+    tutorial,
+    rules,
+  );
+  if (failure) return { month, atTerm, ...failure };
+  const needsCapstone =
+    tutorial && scenario.tutorialSteps?.some((step) => step.capstone);
+  return {
+    month,
+    atTerm,
+    outcome: atTerm && !needsCapstone ? "completed" : "inProgress",
+  };
 }
 
 /** Archived CEO verdicts are recomputed, never accepted as claimed completion badges. */

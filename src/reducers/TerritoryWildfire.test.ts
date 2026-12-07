@@ -185,7 +185,9 @@ it.each([
         ? { ...facility, yearsToBuildLeft: remaining }
         : facility,
     );
-    const advanced = produce(state, (draft) => tickState(draft));
+    const advanced = produce(state, (draft) => {
+      tickState(draft);
+    });
     const contacted = advanced.facilities.find(({ id }) => id === target.id)!;
     expect(contacted.yearsToBuildLeft === 0).toBe(damaged);
     expect(

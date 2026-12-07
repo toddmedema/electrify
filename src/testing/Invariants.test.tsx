@@ -59,7 +59,7 @@ it("accepts a real minimum payment without imports and still rejects phantom or 
     now = timeline[timeline.length - 1];
   };
   while (game.date.minute < MINUTES_PER_MONTH)
-    tickState(game, undefined, observeClosedMonth);
+    tickState(game, observeClosedMonth);
   expect(now.importedW).toBe(0);
   expect(now.expensesImports).toBeGreaterThan(0);
   const inspectImports = (expensesImports = now.expensesImports) => {

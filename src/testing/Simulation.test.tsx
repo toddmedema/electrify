@@ -1,5 +1,5 @@
 import { LOCATIONS } from "../Constants";
-import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
+import { CUSTOM_SCENARIO_ID, getScenario } from "../data/Scenarios";
 import { getTimeFromTimeline } from "../helpers/DateTime";
 import { getAirborneWindOutputFactor } from "../helpers/Energy";
 import { tickState } from "../reducers/Game";
@@ -118,6 +118,39 @@ describe("simulation determinism", () => {
   });
 });
 
+describe("registered simulation variants", () => {
+  const scenario = getScenario(101)!;
+
+  it("uses a supplied one-month term under the registered scenario ID", () => {
+    const result = runSimulation({
+      scenarioId: scenario.id,
+      scenario: { ...scenario, durationMonths: 1 },
+    });
+
+    expect(result.outcome).toBe("completed");
+    expect(result.outcomeMonth).toBe(1);
+  });
+
+  it("honors a supplied reliability exemption under the registered scenario ID", () => {
+    const outage = { ...scenario, cash: 1e9, facilities: [] };
+    const options = {
+      scenarioId: scenario.id,
+      months: 4,
+      endOnDecidedObjective: false,
+    };
+    const enforced = runSimulation({ ...options, scenario: outage });
+    expect(enforced.outcome).toBe("fired");
+    expect(enforced.firedAtMonth).toBe(3);
+
+    const exempt = runSimulation({
+      ...options,
+      scenario: { ...outage, reliabilityFailureDisabled: true },
+    });
+    expect(exempt.outcome).toBe("inProgress");
+    expect(exempt.months).toHaveLength(4);
+  });
+});
+
 describe("hydro dispatch", () => {
   const scenario: ScenarioType = {
     id: 9999,
@@ -140,9 +173,21 @@ describe("hydro dispatch", () => {
   }
 
   it("holds the water-balance invariants across wet and dry seasons", () => {
-    expectNoViolations(
-      runSimulation({ scenarioId: scenario.id, scenario, months: 24 }),
-    );
+    const result = runSimulation({
+      scenarioId: scenario.id,
+      scenario,
+      months: 24,
+    });
+    expectNoViolations(result);
+  });
+
+  it("recognizes a supplied scenario's own term under an ad-hoc id", () => {
+    const result = runSimulation({
+      scenarioId: scenario.id,
+      scenario: { ...scenario, durationMonths: 1 },
+    });
+    expect(result.outcome).toBe("completed");
+    expect(result.outcomeMonth).toBe(1);
   });
 
   it("turns water-rights flow into must-run power above the dead pool", () => {

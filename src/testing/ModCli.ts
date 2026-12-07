@@ -53,7 +53,7 @@ export interface ModSimulationRun {
   runtimeDigest: string;
   responses: ModBranchResponse[];
   objectiveResults: SimResultType["objectiveResults"];
-  outcome: SimResultType["outcome"] | "inProgress";
+  outcome: SimResultType["outcome"];
   outcomeMonth: number;
   warnings: string[];
   result: SimResultType;
@@ -244,13 +244,8 @@ export function runModSimulation(
       runtimeDigest: scenario.mod!.runtimeDigest,
       responses: reached,
       objectiveResults: result.objectiveResults,
-      outcome:
-        result.outcome === "completed" &&
-        result.months.length < scenario.durationMonths
-          ? "inProgress"
-          : result.outcome,
-      outcomeMonth:
-        result.bankruptAtMonth ?? result.firedAtMonth ?? result.months.length,
+      outcome: result.outcome,
+      outcomeMonth: result.outcomeMonth,
       warnings,
       result,
     };
