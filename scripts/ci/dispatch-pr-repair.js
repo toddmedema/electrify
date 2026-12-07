@@ -4,11 +4,14 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
+const { codeRabbitResolver } = require("./pr-repair-feedback");
 const {
   dispatchState,
   githubRequest,
   maxAttemptsPerPr,
   sessionIdPattern,
+  threadIdPattern,
+  validReviewThread,
 } = require("./pr-repair-state");
 
 const {
@@ -86,6 +89,7 @@ function repairRequest(record) {
     failed,
     threadIds,
     ownerThreadIds = [],
+    reviewThreads = [],
   } = record;
   if (
     !Number.isSafeInteger(pr) ||
@@ -99,10 +103,31 @@ function repairRequest(record) {
     !Array.isArray(ownerThreadIds) ||
     threadIds.length + ownerThreadIds.length > 30 ||
     ![...threadIds, ...ownerThreadIds].every((id) =>
-      /^[A-Za-z0-9_=-]{1,128}$/.test(id),
-    )
+      threadIdPattern.test(id),
+    ) ||
+    !Array.isArray(reviewThreads) ||
+    reviewThreads.length > 30
   )
     throw new Error(`Invalid repair record for PR ${Number(pr) || "unknown"}`);
+  const evidence = [
+    ...new Map(
+      reviewThreads
+        .filter(
+          (thread) =>
+            validReviewThread(thread) && threadIds.includes(thread.id),
+        )
+        .map(({ id, updatedAt, path, line, body }) => [
+          id,
+          {
+            id,
+            updatedAt,
+            path: typeof path === "string" ? path.slice(0, 300) : "",
+            line: Number.isSafeInteger(line) ? line : null,
+            body: typeof body === "string" ? body.slice(0, 3500) : "",
+          },
+        ]),
+    ).values(),
+  ];
   return {
     pr,
     head,
@@ -114,6 +139,7 @@ function repairRequest(record) {
       .filter((name) => name !== "check" || failed.length === 1),
     threadIds: [...new Set(threadIds)].sort(),
     ownerThreadIds: [...new Set(ownerThreadIds)].sort(),
+    ...(evidence.length ? { reviewThreads: evidence } : {}),
   };
 }
 
@@ -143,6 +169,18 @@ async function readCheckpoint(request, sessionId, turnId) {
     return {
       turn: turnId,
       status: result.status,
+      retryPlan:
+        result.status === "blocked" && typeof result.retryPlan === "string"
+          ? result.retryPlan.trim().slice(0, 300)
+          : "",
+      addressedThreadIds:
+        result.status === "validated" &&
+        Array.isArray(result.addressedThreadIds) &&
+        result.addressedThreadIds.length <= 30
+          ? result.addressedThreadIds.filter(
+              (id) => typeof id === "string" && threadIdPattern.test(id),
+            )
+          : [],
       commit: shaPattern.test(result.commit) ? result.commit : null,
       summary:
         typeof result.summary === "string" ? result.summary.slice(0, 300) : "",
@@ -232,6 +270,7 @@ async function dispatchRepair({
   agentId,
   templateId,
   deliver,
+  resolveReviews,
   readCiEvidence,
   readCiBaseline,
   instructions,
@@ -290,8 +329,16 @@ async function dispatchRepair({
     return sharedSessions.get(base);
   }
   async function dispatchOne(repair) {
-    const { pr, head, base, conflict, failed, threadIds, ownerThreadIds } =
-      repair;
+    const {
+      pr,
+      head,
+      base,
+      conflict,
+      failed,
+      threadIds,
+      ownerThreadIds,
+      reviewThreads = [],
+    } = repair;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([
       head,
@@ -301,6 +348,22 @@ async function dispatchRepair({
       ...(ownerThreadIds.length ? [ownerThreadIds] : []),
     ]);
     let history = await state.read(pr);
+    async function finishReviews(current) {
+      try {
+        const count = await resolveReviews({ pr, ...current.pendingReview });
+        await state.write(pr, current, { ...current, pendingReview: null });
+        if (count)
+          log(`#${pr}: resolved ${count} delivered CodeRabbit thread(s).`);
+      } catch {
+        log(
+          `#${pr}: CodeRabbit resolution is pending after delivery; a later wake will retry.`,
+        );
+      }
+    }
+    if (history.pendingReview && resolveReviews) {
+      await finishReviews(history);
+      return;
+    }
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
     );
@@ -390,8 +453,25 @@ async function dispatchRepair({
         commit: checkpoint.commit,
         bundle,
       });
-      await state.write(pr, attempted, { ...attempted, lastDelivered: pushed });
+      const coveredReviews =
+        history.reviewScope &&
+        history.reviewScope.dispatch === latest.metadata.dispatch
+          ? history.reviewScope.threads.filter(
+              ({ id }) =>
+                threadIds.includes(id) &&
+                checkpoint.addressedThreadIds.includes(id),
+            )
+          : [];
+      const delivered = await state.write(pr, attempted, {
+        ...attempted,
+        lastDelivered: pushed,
+        ...(coveredReviews.length && pushed === checkpoint.commit
+          ? { pendingReview: { commit: pushed, threads: coveredReviews } }
+          : {}),
+      });
       log(`#${pr}: delivered and verified ${pushed}.`);
+      if (delivered.pendingReview && resolveReviews)
+        await finishReviews(delivered);
       return;
     }
     const attemptLimit =
@@ -412,8 +492,13 @@ async function dispatchRepair({
     const refreshBase =
       (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
       latest.metadata.base !== base;
+    const plannedRetry =
+      runnerCheckpoint?.status === "blocked" &&
+      latest.metadata.key === key &&
+      Boolean(runnerCheckpoint.retryPlan);
     if (
       !force &&
+      !plannedRetry &&
       previous.some(
         ({ metadata }) =>
           metadata.key === key && (!refreshBase || metadata.base === base),
@@ -439,6 +524,7 @@ async function dispatchRepair({
           status: checkpoint?.status ?? latest.status,
           commit: checkpoint?.commit ?? null,
           summary: checkpoint?.summary ?? "",
+          ...(checkpoint?.retryPlan ? { retryPlan: checkpoint.retryPlan } : {}),
         }
       : null;
     let ciEvidence;
@@ -510,6 +596,19 @@ async function dispatchRepair({
     history = await state.write(pr, history, {
       pending: dispatch,
       sessions: previous.map(({ id }) => id),
+      ...(reviewThreads.length
+        ? {
+            reviewScope: {
+              dispatch,
+              threads: reviewThreads.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt,
+              })),
+            },
+          }
+        : history.reviewScope
+          ? { reviewScope: null }
+          : {}),
     });
     const metadata = {
       ...scope,
@@ -661,6 +760,7 @@ async function main(filename, env) {
           githubGitTransport(repository, env.GH_TOKEN),
         )
       : undefined,
+    resolveReviews: codeRabbitResolver(repository),
     readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
     readCiBaseline: ciBaselineReader(repository, runGh),
     instructions: readFileSync(

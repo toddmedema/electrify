@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { execFile, execFileSync, spawn } = require("node:child_process");
 const { promisify } = require("node:util");
 const {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +15,24 @@ const { test } = require("node:test");
 
 const runner = require.resolve("./pr-repair-runner.cjs");
 
+function alive(pid) {
+  try {
+    if (process.platform === "linux") {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      return !["Z", "X"].includes(stat.slice(stat.lastIndexOf(")") + 2)[0]);
+    }
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (!["ENOENT", "ESRCH"].includes(error.code)) throw error;
+    return false;
+  }
+}
+
+function killFixture(pid) {
+  if (alive(pid)) process.kill(pid, "SIGKILL");
+}
+
 test(
   "hosted validation returns one bounded result, retains raw logs, and preserves the plan",
   {
@@ -23,7 +42,12 @@ test(
     const root = mkdtempSync(
       path.join(tmpdir(), "electrify-hosted-validation-"),
     );
-    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const descendantFile = path.join(root, "descendant-pid");
+    t.after(() => {
+      if (existsSync(descendantFile))
+        killFixture(Number(readFileSync(descendantFile)));
+      rmSync(root, { recursive: true, force: true });
+    });
     const git = (...args) =>
       execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
     git("init", "--quiet", "--template=");
@@ -49,6 +73,16 @@ test(
     const args = process.argv.slice(2);
     assert.deepEqual(args, ["repair", "--base", "${head}", "--gate", args[4], "--resume"]);
     console.log("discard ordinary output " + "x".repeat(6000));
+    if (args[4] === "orphan") {
+      const { spawn } = require("node:child_process");
+      const { writeFileSync } = require("node:fs");
+      const descendant = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+        detached: process.platform === "linux",
+        stdio: "ignore",
+      });
+      writeFileSync("descendant-pid", String(descendant.pid));
+      process.kill(process.pid, "SIGKILL");
+    }
     if (args[4] === "lint") {
       console.error("lint assertion failed");
       process.exitCode = 7;
@@ -68,6 +102,11 @@ test(
           timeout: 24_000,
         }),
       );
+    for (const repeated of [["--base", head], [`--base=${head}`]])
+      assert.throws(
+        () => call("start", "--base", head, "--gate", "types", ...repeated),
+        /first --base argument/,
+      );
     const start = call("start", "--base", head, "--gate", "types");
     assert.equal(start.status, "running");
     const passed = call("result", start.run);
@@ -85,6 +124,18 @@ test(
     assert.match(failure.excerpt, /lint assertion failed/);
     assert.ok(failure.excerpt.length <= 3000);
     assert.ok(readFileSync(failure.log, "utf8").length > 6000);
+    const interrupted = call(
+      "result",
+      call("start", "--base", head, "--gate", "orphan").run,
+    );
+    assert.equal(interrupted.status, "failed");
+    assert.match(interrupted.detail, /exited with SIGKILL/);
+    assert.equal(interrupted.cleanupPending, undefined);
+    assert.equal(
+      alive(Number(readFileSync(descendantFile))),
+      false,
+      "a failed result must wait for the descendant, even after the supervisor dies",
+    );
   },
 );
 test(
@@ -136,7 +187,7 @@ test(
 );
 
 test(
-  "a lost worker shuts down its surviving test supervisor",
+  "a lost worker shuts down its surviving test supervisor and descendant",
   {
     skip: process.platform === "win32",
   },
@@ -151,14 +202,31 @@ test(
     writeFileSync(path.join(directory, "validation.log"), "");
     const supervisor = spawn(
       process.execPath,
-      ["-e", "setInterval(() => {}, 1000)"],
-      { stdio: "ignore" },
+      [
+        "-e",
+        `
+        const { spawn } = require("node:child_process");
+        const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+          stdio: "ignore",
+          detached: process.platform === "linux",
+        });
+        child.once("spawn", () => process.send(child.pid));
+        setInterval(() => {}, 1000);
+      `,
+      ],
+      {
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+        detached: true,
+        env: { ...process.env, ELECTRIFY_REPAIR_VALIDATION_OWNER: directory },
+      },
     );
     t.after(() => supervisor.kill("SIGKILL"));
-    await new Promise((resolve, reject) => {
-      supervisor.once("spawn", resolve);
+    const descendant = await new Promise((resolve, reject) => {
+      supervisor.once("message", resolve);
       supervisor.once("error", reject);
     });
+    assert.ok(alive(descendant));
+    t.after(() => killFixture(descendant));
     const identity =
       process.platform === "linux"
         ? (() => {
@@ -179,6 +247,7 @@ test(
       JSON.stringify({
         pid: supervisor.pid,
         identity,
+        group: true,
       }),
     );
     const exited = new Promise((resolve) =>
@@ -197,5 +266,6 @@ test(
     assert.equal(result.status, "failed");
     assert.equal(result.cleanupPending, undefined);
     assert.equal(await exited, "SIGTERM");
+    assert.equal(alive(descendant), false);
   },
 );

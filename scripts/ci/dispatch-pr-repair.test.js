@@ -532,6 +532,30 @@ test("baseline evidence reads only the settled push run for the exact base branc
   assert.ok(calls[1].includes("3"));
 });
 
+test("one blocked repair can try a concrete new plan on the same snapshot", async () => {
+  const retryPlan =
+    "Compare guest reconnect ordering in the full suite and isolated replay.";
+  const { dispatch, posts, created, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      commit: null,
+      summary: "Full suite failed.",
+      retryPlan,
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
+  assert.equal(input.headAttempt, 2);
+  assert.equal(input.prior.retryPlan, retryPlan);
+  created.get("sess_test2").status = "failed";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  assert.match(logs.at(-1), /attempt limit reached for this head/);
+});
+
 test("dispatch skips unchanged snapshots and reads the compact checkpoint when the head changes", async () => {
   const checkpoint = {
     status: "blocked",
@@ -732,6 +756,95 @@ test("an already validated bundle goes to the trusted writer without a second sa
   await dispatch({ force: true });
   assert.equal(deliveries.length, 2);
   assert.equal(posts.length, 1);
+});
+
+test("a validated push resolves only the CodeRabbit findings scoped at dispatch", async () => {
+  const commit = "c".repeat(40);
+  const rabbit = { id: "PRRT_rabbit", updatedAt: "2026-12-06T10:05:00Z" };
+  const later = { id: "PRRT_later", updatedAt: rabbit.updatedAt };
+  const { dispatch, posts, deliveries, state, created } = fixture({
+    checkpoint: {
+      status: "validated",
+      commit,
+      addressedThreadIds: [rabbit.id, later.id, "PRRT_owner", "PRRT_foreign"],
+    },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  const scope = {
+    ...record,
+    threadIds: [rabbit.id],
+    ownerThreadIds: ["PRRT_owner"],
+    reviewThreads: [{ ...rabbit, body: "Check the validation result." }],
+  };
+  const closed = [];
+  const resolveReviews = async (target) => {
+    assert.equal(deliveries.length, 1);
+    assert.equal((await state.read(record.pr)).lastDelivered, commit);
+    closed.push(target);
+    return target.threads.length;
+  };
+  await dispatch({ records: [scope], resolveReviews });
+  assert.equal(
+    JSON.parse(posts[0].body.input).reviewThreads[0].body,
+    "Check the validation result.",
+  );
+  assert.deepEqual(closed, []);
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [
+      {
+        ...scope,
+        threadIds: [rabbit.id, later.id],
+        reviewThreads: [
+          ...scope.reviewThreads,
+          { ...later, body: "New finding." },
+        ],
+      },
+    ],
+    resolveReviews,
+  });
+  assert.deepEqual(closed, [{ pr: record.pr, commit, threads: [rabbit] }]);
+});
+
+test("a review write outage does not repeat an already verified push", async () => {
+  const commit = "c".repeat(40);
+  const review = { id: "PRRT_find", updatedAt: "2026-12-06T10:05:00Z" };
+  const { dispatch, deliveries, state, created } = fixture({
+    checkpoint: {
+      status: "validated",
+      commit,
+      addressedThreadIds: [review.id],
+    },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  const scope = {
+    ...record,
+    threadIds: [review.id],
+    reviewThreads: [{ ...review, body: "Handle the error." }],
+  };
+  await dispatch({ records: [scope] });
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [scope],
+    resolveReviews: async () => {
+      throw new Error("unavailable");
+    },
+  });
+  assert.deepEqual((await state.read(record.pr)).pendingReview, {
+    commit,
+    threads: [review],
+  });
+  const resolved = [];
+  await dispatch({
+    records: [{ ...scope, head: commit, failed: [] }],
+    resolveReviews: async ({ threads }) => {
+      resolved.push(...threads);
+      return 1;
+    },
+  });
+  assert.deepEqual(resolved, [review]);
+  assert.equal(deliveries.length, 1);
+  assert.equal((await state.read(record.pr)).pendingReview, null);
 });
 
 test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {

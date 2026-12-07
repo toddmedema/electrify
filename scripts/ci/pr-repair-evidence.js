@@ -46,12 +46,16 @@ function browserFailures(log) {
       expected,
       received,
       source,
+      diff,
     } = section;
     const key = [job, identity].join("\n");
     // Generic matchers need a selector, value or source assertion to distinguish
     // different failures in a single journey. Retry errors can be different.
     if (
       !assertion ||
+      section.multipleErrors ||
+      section.diffTooLong ||
+      (diff && (!section.diffReceived || !section.diffChanges)) ||
       assertion.length > 500 ||
       (!locator && !expected && !source)
     ) {
@@ -67,6 +71,7 @@ function browserFailures(log) {
       expected,
       received,
       source,
+      ...(diff ? [diff] : []),
     ];
     const fingerprint = createHash("sha256")
       .update(JSON.stringify(evidence))
@@ -111,12 +116,36 @@ function browserFailures(log) {
       section = { job, gate, title, identity };
       continue;
     }
-    if (
-      !section.assertion &&
-      /^(?:Error|TimeoutError|AssertionError|TypeError):\s*\S/.test(trimmed)
-    ) {
-      section.assertion = trimmed;
-    } else if (section.assertion) {
+    const error = /^(?:Error|TimeoutError|AssertionError|TypeError):\s*\S/.test(
+      trimmed,
+    );
+    // Playwright's locator matcher can render this as a detail of one error.
+    const missingLocator = trimmed === "Error: element(s) not found";
+    if (error && (!section.assertion || !missingLocator)) {
+      if (section.assertion) section.multipleErrors = true;
+      else section.assertion = trimmed;
+      continue;
+    }
+    if (section.assertion) {
+      if (/^- Expected(?:\s+-\s+\d+)?$/.test(trimmed)) {
+        section.diff = "";
+        section.inDiff = true;
+      }
+      if (section.inDiff) {
+        if (/^(?:Call log:|at\s|[> ]*\d+\s*\|)/.test(trimmed)) {
+          section.inDiff = false;
+        } else if (section.diff.length + text.length > 3500) {
+          section.diffTooLong = true;
+          section.inDiff = false;
+        } else {
+          if (/^\+ Received(?:\s+\+\s+\d+)?$/.test(trimmed))
+            section.diffReceived = true;
+          else if (section.diffReceived && /^[+-]\s/.test(trimmed))
+            section.diffChanges = true;
+          section.diff += text + "\n";
+          continue;
+        }
+      }
       if (/^Locator: /.test(trimmed)) section.locator ??= trimmed;
       if (/^Expected(?: (?:pattern|string))?: /.test(trimmed))
         section.expected ??= trimmed;

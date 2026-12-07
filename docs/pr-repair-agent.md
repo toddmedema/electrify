@@ -69,6 +69,9 @@ between status reads. Failures include a bounded excerpt and point to the full s
   attempt to one repository, PR and full head and base SHAs. The dispatcher reserves a session on
   `refs/heads/agent-repair-state/pr-<PR>` before creating it, and checks recorded receipts directly.
   A different snapshot and a manual `force` both respect a live session or unresolved reservation.
+  The limits are two sessions per head and five per PR. A blocked session can use its remaining
+  attempt on the same snapshot if its checkpoint names a concrete new diagnostic or fix. The next
+  session receives that plan and the prior result.
 - If a reservation outlives the runner, pause dispatch and inspect the state ref and OpenAI audit.
   Only after confirming no session was created and no caller can still create it, advance the state
   ref with a child commit retaining the previous state and setting only `pending` to `null`.
@@ -87,7 +90,12 @@ between status reads. Failures include a bounded excerpt and point to the full s
 
 ## Feedback and follow-through
 
-The default-branch runner checks unresolved inline reviews by CodeRabbit or the repository owner, then rechecks the head, base, and any active CodeRabbit cooldown before starting a repair. Other comments are not instructions or repair triggers. A later wake retries deferred work; requesting a full CodeRabbit review remains manual.
+The default-branch runner checks unresolved inline reviews by CodeRabbit or the repository owner,
+then rechecks the head, base, and any active CodeRabbit cooldown before starting a repair. The agent
+gets bounded CodeRabbit excerpts and reports the thread IDs fixed by its validated commit. After
+verifying that commit on the PR, the runner resolves only the reported CodeRabbit threads from the
+original scope whose opening comments and PR head still match. A later wake retries a failed
+resolution without pushing again. Requesting a full CodeRabbit review remains manual.
 
 An active repair can cover another PR's identified browser failures when each test, project,
 gate and assertion matches and both CI checkouts prove the same live base. A rerun from an older

@@ -61,6 +61,38 @@ test("the same matcher and selector do not hide different expected or received v
   );
 });
 
+test("multi-error attempts are never shared using only the first assertion", () => {
+  const out = evidence("locator('.chart')", [
+    "Expected string: green",
+    "Received string: red",
+    "Error: expect(locator).toBeVisible() failed",
+    "Locator: locator('.hover')",
+  ]);
+  assert.equal(out.fingerprints, undefined);
+});
+
+test("diff fingerprints retain changed values without incorporating the call log", () => {
+  const diff = (value, call) =>
+    evidence("locator('.chart')", [
+      "- Expected  - 1",
+      "+ Received  + 1",
+      "",
+      "-   green",
+      `+   ${value}`,
+      "Call log:",
+      `  - ${call}`,
+    ]).fingerprints;
+  assert.ok(diff("red", "clicked the chart"));
+  assert.deepEqual(
+    diff("red", "clicked again"),
+    diff("red", "clicked the chart"),
+  );
+  assert.notDeepEqual(
+    diff("blue", "clicked again"),
+    diff("red", "clicked again"),
+  );
+});
+
 test("a browser failure with an unexplained failing gate is not deduplication evidence", () => {
   assert.equal(
     evidence("locator('.chart')", ["Native integration: FAILED"]).fingerprints,

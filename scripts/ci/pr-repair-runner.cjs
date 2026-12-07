@@ -7,6 +7,7 @@ const { setTimeout: wait } = require("node:timers/promises");
 const runPattern = /^repair-validation-[A-Za-z0-9]{6}$/;
 const shaPattern = /^[a-f0-9]{40}$/;
 const deadlineMs = 75 * 60_000;
+const validationOwner = "ELECTRIFY_REPAIR_VALIDATION_OWNER";
 
 function processIdentity(pid) {
   if (!Number.isSafeInteger(pid) || pid < 2) return;
@@ -16,7 +17,7 @@ function processIdentity(pid) {
       const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
       if (!["Z", "X"].includes(fields[0])) return fields[19];
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      if (!["ENOENT", "ESRCH"].includes(error.code)) throw error;
     }
   } else {
     // The hosted worker runs on Linux. Keep the CLI usable in local POSIX fixtures.
@@ -30,7 +31,7 @@ function processIdentity(pid) {
 }
 
 function publish(directory, result) {
-  const temporary = path.join(directory, "result.tmp");
+  const temporary = path.join(directory, `result-${process.pid}.tmp`);
   fs.writeFileSync(temporary, JSON.stringify(result));
   fs.renameSync(temporary, path.join(directory, "result.json"));
 }
@@ -49,7 +50,11 @@ function logTail(log, bytes = 3_000) {
 
 async function start(root, self, args) {
   const base = args[0] === "--base" && args[1];
-  if (!base || !shaPattern.test(base) || args.slice(2).includes("--base"))
+  if (
+    !base ||
+    !shaPattern.test(base) ||
+    args.slice(2).some((arg) => /^--base(?:=|$)/.test(arg))
+  )
     throw new Error(
       "Supply the full PR base SHA as the first --base argument.",
     );
@@ -93,33 +98,82 @@ async function start(root, self, args) {
   return { run, status: "running", head, base };
 }
 
-async function stopOrphan(directory) {
-  let supervisor;
-  try {
-    supervisor = JSON.parse(
-      fs.readFileSync(path.join(directory, "supervisor.json"), "utf8"),
-    );
-  } catch (error) {
-    if (error.code === "ENOENT") return true;
-    throw error;
+function linuxDescendants(directory) {
+  const marker = `${validationOwner}=${directory}`;
+  const live = new Map();
+  // The repository supervisor and some browser tools create separate groups.
+  // Their exec environments carry the run's unique marker across reparenting.
+  for (const entry of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    try {
+      const identity = processIdentity(pid);
+      if (!identity) continue;
+      const environment = fs.readFileSync(`/proc/${pid}/environ`, "utf8");
+      if (environment.split("\0").includes(marker)) live.set(pid, identity);
+    } catch (error) {
+      if (!["ENOENT", "ESRCH", "EACCES", "EPERM"].includes(error.code))
+        throw error;
+    }
   }
+  return live;
+}
 
-  const { pid, identity } = supervisor;
-  const alive = () => !!identity && processIdentity(pid) === identity;
-  if (!alive()) return true;
+function signalProcess(pid, signal) {
   try {
-    // The repository's supervisor stops and reaps the whole test group.
-    process.kill(pid, "SIGTERM");
+    process.kill(pid, signal);
+    return true;
   } catch (error) {
-    if (error.code === "ESRCH") return true;
+    if (error.code === "ESRCH") return false;
     throw error;
   }
-  const until = Date.now() + 12_000;
-  while (alive()) {
-    if (Date.now() >= until) return false;
-    await wait(100);
+}
+
+async function stopOrphan(directory) {
+  try {
+    let supervisor = {};
+    try {
+      supervisor = JSON.parse(
+        fs.readFileSync(path.join(directory, "supervisor.json"), "utf8"),
+      );
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    const { pid, identity, group } = supervisor;
+    const remaining = () => {
+      if (process.platform === "linux") {
+        const live = linuxDescendants(directory);
+        if (identity && processIdentity(pid) === identity)
+          live.set(pid, identity);
+        return [...live].filter(
+          ([id, started]) => processIdentity(id) === started,
+        );
+      }
+      const current = processIdentity(pid);
+      if (
+        group &&
+        Number.isSafeInteger(pid) &&
+        pid > 1 &&
+        (!current || current === identity) &&
+        signalProcess(-pid, 0)
+      )
+        return [[-pid, identity]];
+      return identity && current === identity ? [[pid, identity]] : [];
+    };
+    for (const signal of ["SIGTERM", "SIGKILL"]) {
+      const live = remaining();
+      if (!live.length) return true;
+      for (const [target, started] of live) {
+        if (target < 0 || processIdentity(target) === started)
+          signalProcess(target, signal);
+      }
+      const until = Date.now() + 5_000;
+      while (remaining().length && Date.now() < until) await wait(100);
+    }
+    return remaining().length === 0;
+  } catch {
+    return false;
   }
-  return true;
 }
 
 async function result(directory, run, waitMs) {
@@ -134,7 +188,12 @@ async function result(directory, run, waitMs) {
   const resultPath = path.join(directory, "result.json");
   for (;;) {
     try {
-      return JSON.parse(fs.readFileSync(resultPath, "utf8"));
+      const saved = JSON.parse(fs.readFileSync(resultPath, "utf8"));
+      if (saved.cleanupPending && (await stopOrphan(directory))) {
+        delete saved.cleanupPending;
+        publish(directory, saved);
+      }
+      return saved;
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
@@ -179,8 +238,10 @@ function validate(directory, run, head, args) {
       ...(args.includes("--resume") ? [] : ["--resume"]),
     ],
     {
+      detached: process.platform !== "win32",
       env: {
         ...process.env,
+        [validationOwner]: directory,
         npm_execpath: npm,
         ELECTRIFY_TASK_ID:
           process.env.ELECTRIFY_TASK_ID ||
@@ -197,15 +258,24 @@ function validate(directory, run, head, args) {
       JSON.stringify({
         pid: child.pid,
         identity: processIdentity(child.pid),
+        group: process.platform !== "win32",
       }),
     );
+  let cleanup;
+  const clean = () => (cleanup ??= stopOrphan(directory));
   const timeout = setTimeout(() => {
     timedOut = true;
-    child.kill("SIGTERM");
+    void clean();
   }, deadlineMs);
-  function finish(status, detail) {
+  async function finish(status, detail) {
     clearTimeout(timeout);
+    const stopped = await clean();
+    if (!stopped && status === "passed") {
+      status = "failed";
+      detail = "Validation descendants have not stopped.";
+    }
     publish(directory, {
+      ...(!stopped ? { cleanupPending: true } : {}),
       run,
       status,
       head,

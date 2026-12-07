@@ -4,6 +4,26 @@ const commitPrefix = "Electrify repair dispatch v1\n\n";
 const shaPattern = /^[a-f0-9]{40}$/;
 const sessionIdPattern = /^sess_[A-Za-z0-9_-]{1,144}$/;
 const claimPattern = /^[a-f0-9-]{36}$/;
+const threadIdPattern = /^[A-Za-z0-9_=-]{1,128}$/;
+
+function validReviewThread(thread) {
+  return (
+    typeof thread?.id === "string" &&
+    threadIdPattern.test(thread.id) &&
+    typeof thread.updatedAt === "string" &&
+    Number.isFinite(Date.parse(thread.updatedAt))
+  );
+}
+
+function validReviewThreads(threads) {
+  return (
+    Array.isArray(threads) &&
+    threads.length > 0 &&
+    threads.length <= 30 &&
+    threads.every(validReviewThread) &&
+    new Set(threads.map(({ id }) => id)).size === threads.length
+  );
+}
 
 function githubRequest(token, repository, fetchImpl = fetch) {
   return async (method, route, body, { missing = false } = {}) => {
@@ -44,7 +64,15 @@ function validState(state) {
     (state.deliveryAttempt === undefined ||
       state.sessions.includes(state.deliveryAttempt)) &&
     (state.pending === null ||
-      (typeof state.pending === "string" && claimPattern.test(state.pending)))
+      (typeof state.pending === "string" &&
+        claimPattern.test(state.pending))) &&
+    (state.reviewScope == null ||
+      (claimPattern.test(state.reviewScope.dispatch) &&
+        validReviewThreads(state.reviewScope.threads))) &&
+    (state.pendingReview == null ||
+      (shaPattern.test(state.pendingReview.commit) &&
+        state.pendingReview.commit === state.lastDelivered &&
+        validReviewThreads(state.pendingReview.threads)))
   );
 }
 
@@ -89,6 +117,12 @@ function dispatchState(request, anchor) {
       state = {
         ...state,
         lastDelivered: state.lastDelivered ?? before.lastDelivered,
+        reviewScope: Object.hasOwn(state, "reviewScope")
+          ? state.reviewScope
+          : before.reviewScope,
+        pendingReview: Object.hasOwn(state, "pendingReview")
+          ? state.pendingReview
+          : before.pendingReview,
       };
       if (!validState(state))
         throw new Error(`Invalid repair state for #${pr}`);
@@ -112,6 +146,8 @@ function dispatchState(request, anchor) {
             pending: state.pending,
             lastDelivered: state.lastDelivered,
             deliveryAttempt: state.deliveryAttempt,
+            reviewScope: state.reviewScope,
+            pendingReview: state.pendingReview,
           }),
       });
       if (!shaPattern.test(commit.sha))
@@ -139,4 +175,6 @@ module.exports = {
   githubRequest,
   maxAttemptsPerPr,
   sessionIdPattern,
+  threadIdPattern,
+  validReviewThread,
 };
