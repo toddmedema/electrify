@@ -1,3 +1,4 @@
+import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
@@ -463,6 +464,21 @@ export default function TerritoryHexMap({
     if (tooltip.current) tooltip.current.hidden = true;
   }, []);
   React.useEffect(() => clearHover, [clearHover]);
+  React.useEffect(() => {
+    const element = viewport.current;
+    if (!element || covered) return;
+    const move = (event: Event) => {
+      const { x, y } = (event as CustomEvent<MapPan>).detail;
+      const pixelsPerSample = 12;
+      clearHover();
+      setCamera((current) => ({
+        x: current.x + (x * pixelsPerSample) / scale,
+        y: current.y + (y * pixelsPerSample) / scale,
+      }));
+    };
+    element.addEventListener(controllerMapPanEvent, move);
+    return () => element.removeEventListener(controllerMapPanEvent, move);
+  }, [clearHover, covered, scale, setCamera]);
   const cancelPointer = (id: number) => {
     clearHover();
     pointers.current.delete(id);

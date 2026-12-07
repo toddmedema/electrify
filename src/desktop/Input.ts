@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { isMapPanAction, panMapWithController } from "./MapPan";
 import { revealControl } from "../components/base/RevealControl";
 import type { AppStore } from "../Store";
 import type {
@@ -364,11 +365,16 @@ export function startDesktopInput(
     }
   };
   const stopInput = desktop.onInput((frame) => {
-    if (!live) return;
+    if (
+      !live ||
+      document.documentElement.hasAttribute("data-couch-setup-input")
+    )
+      return;
     updateFrame(frame);
     sync();
     if (
-      !ready ||
+      // A tagged native frame confirms its own action set, even before the IPC reply.
+      (frame.context ? frame.context !== context : !ready) ||
       editingText ||
       !foreground ||
       (!window.electrifyCouch && document.visibilityState === "hidden") ||
@@ -380,10 +386,11 @@ export function startDesktopInput(
     document.documentElement.dataset.controllerInput = "true";
     // Prefer one-shot intent over a held direction repeating in the same sample.
     // One intent per sample also keeps simultaneous buttons out of a newly opened dialog.
+    const actions = frame.actions.filter((action) => !isMapPanAction(action));
     const action =
-      frame.actions.find(
+      actions.find(
         (action) => !["up", "down", "left", "right"].includes(action),
-      ) ?? frame.actions[0];
+      ) ?? actions[0];
     const entering = !getInputPresentation().active;
     // Confirm belongs to the control the player focused. Entering controller
     // layout can unmount it (for example, the floating left bar).
@@ -393,7 +400,10 @@ export function startDesktopInput(
     } else {
       // Navigation must see the new dock and its pane order on the first press.
       if (entering) flushSync(() => present({ active: true }));
-      act(action);
+      if (action) act(action);
+      const scope = inputScope();
+      if (gameplay() && !overlay(scope))
+        panMapWithController(scope, frame.actions);
     }
     sync();
   });
