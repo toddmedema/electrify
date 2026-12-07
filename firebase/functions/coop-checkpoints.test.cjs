@@ -9,7 +9,7 @@ const { handle, reap } = require("./coop-checkpoints.cjs");
 const {
   buildCheckpointValidator,
 } = require("../../scripts/build-coop-checkpoint-validator");
-let checkpointValidatorPath;
+let checkpointValidatorPath, temporaryBuild;
 let createWorld, loadSimData, matchScenario, checkpointWorld, encodeWire;
 
 before(async () => {
@@ -18,13 +18,12 @@ before(async () => {
       process.env.ELECTRIFY_CHECKPOINT_VALIDATOR,
     );
   } else {
-    const output = mkdtempSync(
+    temporaryBuild = mkdtempSync(
       path.join(tmpdir(), "electrify-checkpoint-validator-"),
     );
-    after(() => rmSync(output, { recursive: true, force: true }));
-    await buildCheckpointValidator(output);
+    await buildCheckpointValidator(temporaryBuild);
     checkpointValidatorPath = path.join(
-      output,
+      temporaryBuild,
       "runtime/server/checkpoint.cjs",
     );
   }
@@ -36,6 +35,10 @@ before(async () => {
   } = require("../../src/multiplayer/World"));
   ({ encodeWire } = require("../../src/multiplayer/WireJson"));
   ({ loadSimData } = require("../../src/testing/SimData"));
+});
+
+after(() => {
+  if (temporaryBuild) rmSync(temporaryBuild, { recursive: true, force: true });
 });
 
 function encoded(value) {
