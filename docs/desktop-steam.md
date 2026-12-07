@@ -342,8 +342,9 @@ such as `Menu_confirm` and `Gameplay_confirm`. The repository files alone do not
 Steamworks configuration. See Valve's [action manifest setup](https://partner.steamgames.com/doc/features/steam_controller/action_manifest_file).
 
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
-X to open Build, Y or Start to pause/resume, bumpers for panes, triggers for charts and the right
-stick's up/down directions for speed. Steam's displayed origins describe the equivalent inputs
+X to open Build, Y or Start to pause or resume, and the left and right bumpers to slow down or
+speed up time. Move the right stick to pan the map. Click either stick to change panes, and use
+the triggers to switch charts. Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
 In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause
@@ -417,7 +418,7 @@ A wake checkpoint failure uses the existing visible save error and retry path.
 
 ### Couch display settings and controllers
 
-Open **Play with friends → Local Co-op** for [two-player couch co-op](couch-coop.md).
+Open **Local Co-op** for [two-player couch co-op](couch-coop.md).
 Both players use Steam Input controllers, including in Steam Offline Mode.
 
 Settings offers one Interface scale for text, charts, icons and controls (100–200%).
@@ -554,7 +555,7 @@ through Valve's normal review process.
 
 See [Web and Steam cross-play](crossplay.md) for shared browser and Steam invite-code rooms.
 
-**Play with friends** on the desktop title screen offers **Host a game** or joining with a
+**Play online** on the desktop title screen offers **Host a game** or joining with a
 six-digit invite code (including leading zeroes). Hosting opens an invisible Steam lobby and
 goes straight to the normal selection screens. **Copy code** copies the code on the selection
 screen or in a saved lobby. To send an invitation in Steam, press Shift-Tab, select a friend,

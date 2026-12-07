@@ -3,11 +3,8 @@ import { formatMoneyConcise } from "../../helpers/Format";
 import { MONTHS } from "../../Constants";
 import { GameType, ScenarioType } from "../../Types";
 import { MissionProjection } from "../../helpers/MissionProjection";
-import {
-  gameObjectiveResults,
-  reliabilityThreshold,
-  formatRequiredShare,
-} from "../../helpers/ObjectiveRules";
+import { gameObjectiveResults } from "../../helpers/ObjectiveRules";
+import { allowedBlackouts } from "../../helpers/ObjectiveGoalCopy";
 import { objectiveValueText } from "../../helpers/ObjectivePresentation";
 import { ProjectionView } from "../../helpers/Projection";
 import {
@@ -78,7 +75,9 @@ export function scenarioLossSummary(
     if (risk.id === "cash")
       phrase = `Cash below ${formatMoneyConcise(0, currency)}`;
     else if (risk.id === "survival")
-      phrase = `Under ${formatRequiredShare(reliabilityThreshold(game.difficulty))} of demand served for 3 months`;
+      phrase = `More than ${allowedBlackouts(
+        game.difficulty,
+      )} of monthly demand left unserved 3 months in a row`;
     else if (result) {
       const objective = result.objective;
       const target = objectiveValueText(

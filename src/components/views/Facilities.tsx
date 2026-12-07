@@ -1380,13 +1380,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 data-group-dragging={this.state.groupDragging || undefined}
                 onKeyDown={this.onSelectionKeyDown}
               >
-                {territoryNetwork && game.transmission && (
-                  <FleetAgreements
-                    game={game}
-                    onDragStart={this.startDispatchDrag}
-                    onDragEnd={this.finishAgreementDrag}
-                  />
-                )}
                 <Typography
                   component="div"
                   id="dispatch-order"
@@ -1513,6 +1506,13 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   >
                     Choose Build to add a generator or storage.
                   </Typography>
+                )}
+                {territoryNetwork && game.transmission && (
+                  <FleetAgreements
+                    game={game}
+                    onDragStart={this.startDispatchDrag}
+                    onDragEnd={this.finishAgreementDrag}
+                  />
                 )}
                 <TransitionGroup
                   component={null}

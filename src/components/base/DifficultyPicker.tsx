@@ -13,7 +13,7 @@ import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { difficultyLockReason } from "../../achievements/DifficultyUnlocks";
 import { DIFFICULTY_IDS, DIFFICULTY_LABELS } from "../../Constants";
 import { DifficultyType, ScenarioType } from "../../Types";
-import { reliabilityRuleText } from "../../helpers/ObjectiveRules";
+import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 
 // Interface copy stays out of Constants.tsx so editing it never changes the run compatibility ID
 export const DIFFICULTY_DESCRIPTIONS: Record<DifficultyType, string> = {
@@ -43,6 +43,7 @@ export interface DifficultyPickerProps {
   readOnly?: boolean;
   /** Omit for authoring controls, which inspect rules rather than start a run. */
   unlockedThrough?: DifficultyType;
+  focusSelectedOnEntry?: boolean;
 }
 
 function isDifficulty(value: unknown): value is DifficultyType {
@@ -59,6 +60,7 @@ export default function DifficultyPicker({
   id,
   readOnly,
   unlockedThrough,
+  focusSelectedOnEntry,
 }: DifficultyPickerProps): React.JSX.Element {
   const descriptionId = React.useId();
   const [inspected, setInspected] = React.useState<DifficultyType>();
@@ -177,6 +179,9 @@ export default function DifficultyPicker({
             value={d}
             key={d}
             disabled={readOnly}
+            data-dialog-primary={
+              focusSelectedOnEntry && d === value ? true : undefined
+            }
             className={lockReason(d) ? "difficultyLocked" : undefined}
             title={
               lockReason(d) ||

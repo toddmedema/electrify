@@ -683,6 +683,15 @@ export async function runSaveTransition(
   proceed: () => void,
   { retry, discardTutorialCheckpoint }: SaveTransitionOptions = {},
 ): Promise<boolean> {
+  if (typeof window !== "undefined" && window.electrifyCouch?.role === "seat") {
+    const local = multiplayerRuntime();
+    if (!local) return false;
+    // The shared shell owns confirmation and closing both native views.
+    return local.leave().then(
+      () => true,
+      () => false,
+    );
+  }
   const request = ++transitionRequest;
   preparationRequest++;
   const previous = transitionTail;
