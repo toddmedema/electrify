@@ -49,8 +49,8 @@ node scripts/ci/pr-repair-template.js --revision "$REVISION" > repair-template.j
 
 The request pins CI's Node version, checks out the public repository at `/workspace/electrify`,
 and prepares the locked dependencies, Git LFS assets, Linux Chromium dependencies, and
-Playwright headless shell before the first model turn. It checks WebGL2 and synthetic camera
-access, and shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
+Playwright headless shell before the first model turn. It checks WebGL2 and the canvas video and
+WebRTC data channels used by the browser tests. It shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
 pass `--browser-mirror` with an approved HTTPS endpoint serving both locked Chromium and FFmpeg.
 Size the environment for a production renderer build and two test workers.
 
