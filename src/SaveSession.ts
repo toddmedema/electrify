@@ -1095,18 +1095,6 @@ export function saveRunOutcome(game: GameType, victory: VictoryType): void {
 }
 
 export const saveSessionMiddleware: Middleware = () => (next) => (action) => {
-  // The scheduled final paused tick clears the reducer's tick-loop flag. Dropping
-  // it would strand Play after a failed handoff, even though no time can advance.
-  if (
-    transitionsPending &&
-    typeof action === "object" &&
-    action !== null &&
-    "type" in action &&
-    action.type === "game/tick"
-  ) {
-    const game = getStore().getState().game;
-    if (!game.inGame || game.speed === "PAUSED") return next(action);
-  }
   if (
     transitionsPending &&
     !replacing &&

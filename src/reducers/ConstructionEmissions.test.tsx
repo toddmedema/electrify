@@ -31,6 +31,8 @@ import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
 import { snackbarClose } from "./UI";
+import { multiplayerSnapshot } from "./GameActions";
+import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { change as changeSettings } from "./Settings";
 import { navigate } from "./Card";
 
@@ -514,6 +516,71 @@ describe("facility commissioning pauses", () => {
     jest.clearAllTimers();
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("does not deliver queued solo construction news after the same grid moves to co-op", () => {
+    const game = richGame();
+    const built = buildFacilityWithDuration(
+      game,
+      quoteFor(game, "Wind", 20e6),
+      1 / TICKS_PER_YEAR,
+    );
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
+    store.dispatch(resume(built));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("NORMAL"));
+    now += TICK_MS.NORMAL;
+    store.dispatch(tick());
+    const settled = store.getState().game;
+    expect(settled.eventLog[0].kind).toBe("CONSTRUCTION");
+    store.dispatch(
+      multiplayerSnapshot({ ...settled, multiplayer: { seat: "host" } }),
+    );
+    jest.runOnlyPendingTimers();
+    expect(store.getState().ui.snackbar.message).not.toContain(
+      "Construction complete",
+    );
+  });
+
+  it("does not show a closing verdict over the run opened from a commissioning notice", () => {
+    const game = createGame({
+      scenarioId: CUSTOM_SCENARIO_ID,
+      scenario: {
+        ...SCENARIOS[0],
+        id: CUSTOM_SCENARIO_ID,
+        tutorialSteps: undefined,
+        durationMonths: 1,
+      },
+    });
+    for (let step = 1; step < TICKS_PER_MONTH; step++) tickState(game);
+    const built = buildFacilityWithDuration(
+      game,
+      quoteFor(game, "Wind", 20e6),
+      1 / TICKS_PER_YEAR,
+    );
+    const replacement = richGame();
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    store.dispatch(quit());
+    store.dispatch(resume(built));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("NORMAL"));
+    const stop = store.subscribe(() => {
+      if (!store.getState().ui.facilityCompletionPause) return;
+      stop();
+      store.dispatch(resume(replacement));
+      store.dispatch(loaded());
+    });
+    try {
+      now += TICK_MS.NORMAL;
+      store.dispatch(tick());
+      expect(store.getState().game.scenarioId).toBe(replacement.scenarioId);
+      expect(store.getState().ui.victory).toBeNull();
+    } finally {
+      stop();
+    }
   });
 
   it.each([

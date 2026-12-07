@@ -69,6 +69,17 @@ function liveClock(api: MiddlewareAPI<RunEffectDispatch, AppStateType>) {
 const isFastForward = (speed: SpeedType) =>
   speed === "FAST" || speed === "ULTRA";
 
+/** A subscriber may replace the run between two notifications from one tick. */
+function sameSoloRun(before: AppStateType, current: AppStateType): boolean {
+  return (
+    current.game.inGame &&
+    !current.game.multiplayer &&
+    current.ui.evidenceRunId === before.ui.evidenceRunId &&
+    current.game.scenarioId === before.game.scenarioId &&
+    current.game.seed === before.game.seed
+  );
+}
+
 /** Commissioning pauses and blackout summaries both belong to the live solo clock. */
 export const liveClockMiddleware: Middleware<
   object,
@@ -107,10 +118,7 @@ export const liveClockMiddleware: Middleware<
     const result = next(captureLiveTick(liveTick, receipt));
     clock.sync();
     const after = api.getState();
-    if (
-      !after.game.inGame ||
-      after.ui.evidenceRunId !== before.ui.evidenceRunId
-    ) {
+    if (!sameSoloRun(before, after)) {
       groupingBlackouts = false;
       return result;
     }
@@ -140,7 +148,8 @@ export const liveClockMiddleware: Middleware<
 
     if (
       settings.autoPauseOnFacilityCompletion !== false &&
-      after.game.eventLog !== game.eventLog
+      after.game.eventLog !== game.eventLog &&
+      sameSoloRun(before, api.getState())
     ) {
       const facilityIds = facilityCompletionsSince(
         after.game.eventLog,
@@ -157,14 +166,9 @@ export const liveClockMiddleware: Middleware<
     }
     for (const notice of receipt.notices ?? []) {
       setTimeout(() => {
-        const { game: current, ui } = api.getState();
-        if (
-          !current.inGame ||
-          ui.evidenceRunId !== before.ui.evidenceRunId ||
-          current.scenarioId !== game.scenarioId ||
-          current.seed !== game.seed
-        )
-          return;
+        const state = api.getState();
+        if (!sameSoloRun(before, state)) return;
+        const { game: current, ui } = state;
         if (
           notice.kind === "construction" &&
           ui.facilityCompletionPause?.minute === notice.minute &&
@@ -188,7 +192,8 @@ export const liveClockMiddleware: Middleware<
         } else api.dispatch(snackbarOpen(notice.message));
       }, 0);
     }
-    if (receipt.verdict) presentMonthEnd(api, after.game, receipt.verdict);
+    if (receipt.verdict && sameSoloRun(before, api.getState()))
+      presentMonthEnd(api, after.game, receipt.verdict);
     return result;
   };
 };

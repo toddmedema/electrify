@@ -10,7 +10,6 @@ import {
   quitSavedGame,
   exportCurrentSave,
   startSaveSessions,
-  saveSessionMiddleware,
   snapshotSavedGame,
   checkpointForDesktopExit,
   releaseDesktopSaveWriter,
@@ -836,9 +835,8 @@ test("handoff fences decisions and checkpoints while release waits, and only the
   store.dispatch(manualHelpClose());
   expect(store.getState().game).toBe(savedGame);
   expect(store.getState().ui.dialog.open).toBe(true);
-  const next = jest.fn();
-  saveSessionMiddleware(store)(next)({ type: "game/tick" });
-  expect(next).toHaveBeenCalledWith({ type: "game/tick" });
+  store.dispatch(tick());
+  expect(store.getState().game).toBe(savedGame);
   const second = runSaveTransition(newer);
   expect(store.getState().saves.transitioning).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 0));
