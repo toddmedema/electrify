@@ -112,7 +112,7 @@ const pausedView: RoomView = {
   grids: [],
 };
 
-async function renderDesktopHost() {
+async function renderDesktopHost(offlineSteamId?: string) {
   const onBeforeQuit = jest.fn((_callback: () => void) => () => {});
   const onPowerStateChanged = jest.fn(
     (_callback: (power: desktop.DesktopPowerState) => void) => () => {},
@@ -134,7 +134,12 @@ async function renderDesktopHost() {
     apiVersion: 1,
     getState: async () => ({
       display: { width: 1280, height: 720, fullscreen: false, resolutions: [] },
-      steam: { available: true, online: true, cloudEnabled: false },
+      steam: {
+        available: true,
+        online: !offlineSteamId,
+        cloudEnabled: !!offlineSteamId,
+        steamId: offlineSteamId,
+      },
     }),
     onStateChanged: () => () => {},
     onBeforeQuit,
@@ -145,6 +150,8 @@ async function renderDesktopHost() {
   jest
     .spyOn(desktop, "getDesktop")
     .mockReturnValue(bridge as desktop.DesktopBridge);
+  jest.spyOn(saveRepository, "list").mockResolvedValue([]);
+  jest.spyOn(saveRepository, "pendingCloudDeletes").mockResolvedValue([]);
   jest.spyOn(saveRepository, "backup").mockResolvedValue({
     version: 1,
     saves: [],
@@ -168,6 +175,20 @@ async function renderDesktopHost() {
     stop,
   };
 }
+
+test("quitting before Steam history loads writes one local checkpoint", async () => {
+  const { readyToQuit, writeSaveLibrary, quit, stop } =
+    await renderDesktopHost("76561198000000001");
+  try {
+    quit();
+    await waitFor(() => expect(readyToQuit).toHaveBeenCalledWith(true));
+    expect(writeSaveLibrary.mock.calls).toEqual([
+      [expect.objectContaining({ version: 1 }), false],
+    ]);
+  } finally {
+    stop();
+  }
+});
 
 test("a failed host checkpoint returns the failed native quit result and can be retried", async () => {
   const { save, readyToQuit, writeSaveLibrary, quit, stop } =

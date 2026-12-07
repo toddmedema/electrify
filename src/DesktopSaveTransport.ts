@@ -368,6 +368,9 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     for (const entry of await this.repository.list()) {
       if (entry.cloud && entry.cloud.uid !== uid) continue;
       const id = entry.cloud?.id || entry.id;
+      // An unchanged restored save is already in the repository backup. Minting a
+      // new cloud version here would fork it from an as-yet unreadable device.
+      if (entry.cloud?.syncedRevision === entry.revision) continue;
       if (!entry.cloud) await this.repository.bindCloud(entry.id, uid, id);
       let record: SaveRecord;
       try {
@@ -378,11 +381,6 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         continue;
       }
       const previous = this.records.get(id)?.head;
-      if (
-        entry.cloud?.syncedRevision === entry.revision &&
-        previous?.version === entry.cloud.version
-      )
-        continue;
       if (
         previous?.writerLocalId === entry.id &&
         previous.sourceRevision === entry.revision

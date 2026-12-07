@@ -253,13 +253,35 @@ it("recovers healthy Steam device saves while keeping incomplete histories read-
         .cloudState,
     ).toBe("failed");
     expect(writeFile).not.toHaveBeenCalled();
-    files.set(name(3), JSON.stringify(library([])));
+    // An untouched recovered save retains its identity. When an unreadable device
+    // returns with a newer deletion, checkpointing must not create a competing edit.
+    await transport.captureDevice("steam:1");
+    await store.write(await transport.library(), false);
+    files.set(
+      name(3),
+      JSON.stringify(
+        library([
+          {
+            head: {
+              id,
+              version: v2,
+              ancestors: [v1],
+              deleted: true,
+              chunks: [],
+            },
+          },
+        ]),
+      ),
+    );
     expect((await sync.sync("steam:1")).failed).toBe(false);
     expect(
       (await transport.publish("steam:1", await transport.library()))
         .cloudState,
     ).toBe("ready");
     expect(writeFile).toHaveBeenCalled();
+    expect(
+      (await source.list()).filter((entry) => entry.name.startsWith("My game")),
+    ).toHaveLength(0);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

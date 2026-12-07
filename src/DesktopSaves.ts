@@ -68,15 +68,24 @@ export function startDesktopSaves(store: AppStore): () => void {
     clearTimeout(backupTimer);
     backupTimer = undefined;
   };
-  const persist = (): Promise<void> => {
+  const persist = (exiting = false): Promise<void> => {
     lastBackupAt = Date.now();
     backupTail = backupTail
       .catch(() => undefined)
       .then(async () => {
         const state = await desktop.getState();
-        if (state.steam.steamId)
-          await currentTransport.captureDevice(`steam:${state.steam.steamId}`);
-        await desktop.writeSaveLibrary(await currentTransport.library(), false);
+        const uid = state.steam.steamId && `steam:${state.steam.steamId}`;
+        if (uid) await currentTransport.captureDevice(uid);
+        const library = await currentTransport.library();
+        // A successful Steam commit includes the durable disk checkpoint. A missing
+        // or incomplete history still gets a local checkpoint before acknowledging quit.
+        if (exiting && uid && state.steam.cloudEnabled) {
+          const commit = await currentTransport
+            .publish(uid, library)
+            .catch(() => undefined);
+          if (commit?.cloudState === "ready") return;
+        }
+        await desktop.writeSaveLibrary(library, false);
       });
     return backupTail;
   };
@@ -248,21 +257,10 @@ export function startDesktopSaves(store: AppStore): () => void {
           checkpointTutorialCampaignForExit(),
         ]);
         cancelBackup();
-        await persist().catch((error) => {
+        await persist(true).catch((error) => {
           reportDiskFailure();
           throw error;
         });
-        // Steam caches FileWrite locally and uploads asynchronously after the game exits.
-        // Do not wait for the remote read/reconciliation loop during shutdown.
-        const state = await desktop.getState();
-        if (state.steam.steamId && state.steam.cloudEnabled) {
-          await currentTransport.captureDevice(`steam:${state.steam.steamId}`);
-          const library = await currentTransport.library();
-          await desktop.writeSaveLibrary(library, false);
-          await currentTransport
-            .publish(`steam:${state.steam.steamId}`, library)
-            .catch(() => undefined);
-        }
         const sharedFailure = await sharedCheckpoints;
         if (sharedFailure) throw sharedFailure;
         await releaseDesktopSaveWriter();
