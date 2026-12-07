@@ -6,9 +6,7 @@ import type {
 } from "../../Types";
 import type { StorageTutorialStepId } from "../../data/StorageTutorial";
 import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
-import TutorialPrompt, {
-  TutorialMapOrientationPrompt,
-} from "./TutorialPrompt";
+import TutorialPrompt, { TutorialMapOrientationPrompt } from "./TutorialPrompt";
 import TutorialSolarDispatchPrompt from "./TutorialSolarDispatchPrompt";
 import TutorialResultPrompt from "./TutorialResultPrompt";
 import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";

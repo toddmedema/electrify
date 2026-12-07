@@ -3,6 +3,8 @@ export {};
 const browserServices = [
   "../RunEndEffects",
   "../StoreRegistry",
+  "../Store",
+  "@mui/material",
   "../LiveClock",
   "../components/tutorials/StorageChargingPrompt",
   "../components/tutorials/Presentation",
@@ -22,7 +24,7 @@ const browserServices = [
   "firebase/firestore",
 ];
 
-describe("forecast worker dependencies", () => {
+describe("simulation worker dependencies", () => {
   const previousHandler = globalThis.onmessage;
 
   beforeEach(() => {
@@ -30,7 +32,7 @@ describe("forecast worker dependencies", () => {
     for (const service of browserServices) {
       jest.doMock(service, () => {
         throw new Error(
-          `A forecast worker imported browser service ${service}`,
+          `A simulation worker imported browser service ${service}`,
         );
       });
     }
@@ -50,6 +52,8 @@ describe("forecast worker dependencies", () => {
     "CustomGameFleet",
     "ScenarioStartingPeak",
     "DataCenterSetup",
+    "Multiplayer",
+    "MultiplayerReplica",
   ])("initializes %s without loading browser services", (worker) => {
     require(`./${worker}.worker`);
     expect(globalThis.onmessage).toEqual(expect.any(Function));
