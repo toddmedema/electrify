@@ -733,6 +733,24 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     touch-action: pan-y;
   }
 }
+// On phones show awards above the chapter actions. A tall stack scrolls
+// within that space instead of covering the buttons the player needs next.
+@media (max-width: ($phone_width - 1px)) {
+  .tutorialCompleteDialog .achievementToast.MuiSnackbar-root {
+    --chapter-toast-top: max(16px, env(safe-area-inset-top));
+    top: var(--chapter-toast-top);
+    bottom: auto;
+
+    .achievementToastStack {
+      max-height: calc(
+        var(--achievement-chapter-actions-top, 100dvh) - var(
+            --chapter-toast-top
+          ) -
+          8px
+      );
+    }
+  }
+}
 .achievementToastPanel {
   display: flex;
   flex-shrink: 0;
