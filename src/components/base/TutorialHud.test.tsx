@@ -1,8 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
-import { TutorialStepType } from "../../Types";
-import TutorialHud, { TutorialHudProps } from "./TutorialHud";
+import TutorialHud, {
+  TutorialHudProps,
+  PresentedTutorialStep,
+} from "./TutorialHud";
 import TutorialPrompt from "./TutorialPrompt";
 import {
   resetInputPresentation,
@@ -23,8 +25,8 @@ afterEach(() => {
 });
 
 function objective(
-  overrides: Partial<TutorialStepType> = {},
-): TutorialStepType {
+  overrides: Partial<PresentedTutorialStep> = {},
+): PresentedTutorialStep {
   return {
     card: "FACILITIES",
     target: "#tutorial-target",
@@ -59,13 +61,13 @@ describe("TutorialHud", () => {
       {
         capstone: {
           success: () => false,
-          successMessage: "Complete.",
-          failureMessage: "Try again.",
+          successMessage: { promptId: "forecasting.succeeded" },
+          failureMessage: { promptId: "forecasting.failed" },
         },
       },
       false,
     ],
-  ] as [string, Partial<TutorialStepType>, boolean][])(
+  ] as [string, Partial<PresentedTutorialStep>, boolean][])(
     "reserves the desktop background sweep for manual steps (%s)",
     (_name, overrides, manual) => {
       jest.useFakeTimers();
@@ -386,8 +388,8 @@ describe("TutorialHud", () => {
           target: undefined,
           capstone: {
             success: () => false,
-            successMessage: "Ready in time.",
-            failureMessage: "Capacity arrived late.",
+            successMessage: { promptId: "forecasting.succeeded" },
+            failureMessage: { promptId: "forecasting.failed" },
           },
         })}
       />,

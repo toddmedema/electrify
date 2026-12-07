@@ -16,13 +16,13 @@ import {
 import { useAchievements } from "../../achievements/useAchievements";
 import { TUTORIALS } from "../../data/Scenarios";
 import { useAppDispatch, useAppSelector } from "../../Store";
-import { CardNameType, TutorialStepType } from "../../Types";
+import { CardNameType } from "../../Types";
 import { formatWatts } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
 import { isSideToolLayout } from "../../Globals";
-import TutorialHud from "./TutorialHud";
+import TutorialHud, { type PresentedTutorialStep } from "./TutorialHud";
 import TutorialPrompt from "./TutorialPrompt";
 
 const GUIDE_OFFERED_KEY = "dataCenterGuideOffered";
@@ -57,7 +57,7 @@ export default function DataCenterGuide() {
   const [open, setOpen] = React.useState(false);
   const [step, setStep] = React.useState(-1);
   const steps = React.useMemo<
-    (TutorialStepType & { card: CardNameType })[]
+    (PresentedTutorialStep & { card: CardNameType })[]
   >(() => {
     const goal = load
       ? load.peakW > 0

@@ -4621,7 +4621,7 @@ $pane_header_height: 48px;
 }
 
 // Progressive reveal: a tutorial step names the chrome it doesn't need yet (see
-// TUTORIAL_UI_SELECTORS in Types). Speed keeps its space so the cash and date beside it don't
+// TUTORIAL_UI_SELECTORS in tutorials/Targets). Speed keeps its space so the cash and date beside it don't
 // jump when it arrives; everything else gives its room back to the game.
 [data-tutorial-hide~="nav"] #navfooter,
 [data-tutorial-hide~="build"] .button-buildFacility,

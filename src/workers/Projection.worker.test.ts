@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import type {
   GameType,
-  LocationType,
   PowerAgreementReceipt,
   TickPresentFutureType,
 } from "../Types";

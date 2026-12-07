@@ -124,16 +124,12 @@ describe("onTutorialStep", () => {
     const steps: TutorialStepType[] = [
       {
         card: "FACILITIES",
-        target: "#first",
-        action: "Tap first",
-        content: <span />,
+        id: "finances.openInsights",
         onNext: () => sideEffect,
       },
       {
         card: "INSIGHTS",
-        target: "#second",
-        action: "Tap second",
-        content: <span />,
+        id: "finances.compareCosts",
       },
     ];
 

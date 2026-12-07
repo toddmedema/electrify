@@ -17,7 +17,7 @@ import {
   TUTORIALS,
 } from "../data/Scenarios";
 import cardReducer, { navigate, navigateBack } from "./Card";
-import gameReducer from "./Game";
+import { createLiveGameReducer } from "../LiveGameReducer";
 import settingsReducer from "./Settings";
 import {
   changeTutorialStep,
@@ -33,12 +33,10 @@ import { quit, tutorialInspectedMapFacility } from "./GameActions";
 import { createGame } from "../testing/Simulator";
 import userReducer from "./User";
 
+const gameReducer = createLiveGameReducer();
+
 function informational(card: "FACILITIES" | "INSIGHTS" = "FACILITIES") {
-  return {
-    card,
-    target: "#information",
-    content: <span />,
-  } as TutorialStepType;
+  return { card, id: "finances.compareCosts" } as const;
 }
 
 function initialState(
@@ -161,8 +159,8 @@ describe("tutorialGateMiddleware", () => {
           capstone: {
             preserveProgress: false,
             success: (state) => state.card.name === "INSIGHTS",
-            successMessage: "Complete.",
-            failureMessage: "Try again.",
+            successMessage: { promptId: "forecasting.succeeded" },
+            failureMessage: { promptId: "forecasting.failed" },
           },
         },
       ],
@@ -468,8 +466,8 @@ describe("tutorialGateMiddleware", () => {
         ...informational(),
         capstone: {
           success: (state) => state.game.dollarsPerkWh < 0.07,
-          successMessage: "Capacity arrived before the peak.",
-          failureMessage: "Capacity arrived after the peak.",
+          successMessage: { promptId: "forecasting.succeeded" },
+          failureMessage: { promptId: "forecasting.failed" },
         },
       },
     ];
@@ -490,9 +488,13 @@ describe("tutorialGateMiddleware", () => {
         capstone: {
           success: () => false,
           failure: (state) => state.game.dollarsPerkWh < 0.07,
-          successMessage: "Capacity arrived before the peak.",
-          failureMessage: ({ game }) =>
-            `The failed rate was ${game.dollarsPerkWh}.`,
+          successMessage: { promptId: "forecasting.succeeded" },
+          failureMessage: ({ game }) => ({
+            promptId:
+              game.dollarsPerkWh < 0.07
+                ? "pricing.missedTarget"
+                : "pricing.rateAboveMarket",
+          }),
         },
       },
     ];
@@ -506,7 +508,8 @@ describe("tutorialGateMiddleware", () => {
       expect.objectContaining({
         open: true,
         title: "Final challenge needs another try",
-        message: "The failed rate was 0.06.",
+        message:
+          "You missed the customer target. Try lowering your rate to attract more customers.",
         actionLabel: "Retry final challenge",
         secondaryLabel: "Exit tutorial",
       }),
@@ -611,13 +614,13 @@ describe("selectTutorialActions", () => {
 describe("selectTutorialHiddenUi", () => {
   const bare = {
     ...informational(),
-    hideUi: ["nav", "speed"],
+    id: "storage.reorderCoal",
   } as TutorialStepType;
 
   it("hides what the current step asks for, and nothing once the walkthrough ends", () => {
     const state = initialState([bare, informational()]);
     state.game.inGame = true;
-    expect(selectTutorialHiddenUi(state)).toEqual(["nav", "speed"]);
+    expect(selectTutorialHiddenUi(state)).toEqual(["balance", "speed"]);
 
     state.game.tutorialStep = 1;
     expect(selectTutorialHiddenUi(state)).toEqual([]);

@@ -1,4 +1,7 @@
-import { tutorialPresentation } from "../components/tutorials/Presentation";
+import {
+  tutorialMessage,
+  tutorialPresentation,
+} from "../components/tutorials/Presentation";
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
@@ -443,9 +446,12 @@ describe("authored tutorial capstones", () => {
     const balanced = createGame({ scenarioId: 3, dollarsPerkWh: 0.06 });
     const tooCheap = createGame({ scenarioId: 3, dollarsPerkWh: 0 });
     const tooExpensive = createGame({ scenarioId: 3, dollarsPerkWh: 0.1 });
-    const feedback = objective.failureMessage as (
-      state: AppStateType,
-    ) => string;
+    const feedback = (state: AppStateType) =>
+      tutorialMessage(
+        typeof objective.failureMessage === "function"
+          ? objective.failureMessage(state)
+          : objective.failureMessage,
+      );
 
     expect(tickUntil(balanced, objective.success, 700)).toBe(true);
     expect(tickUntil(tooCheap, objective.failure!, 700)).toBe(true);

@@ -1,3 +1,4 @@
+import { chapterCompletion } from "../components/tutorials/ChapterPrompts";
 import { tutorialCompleteDialog } from "../components/tutorials/CompleteDialog";
 import {
   tutorialMessage,
@@ -232,7 +233,7 @@ export function changeTutorialStep(
     !played.includes(scenarioId) &&
     TUTORIALS.every(({ id }) => id === scenarioId || played.includes(id));
   recordScenarioPlayed(scenarioId);
-  const scenario = getScenario(scenarioId);
+  const ending = chapterCompletion[scenarioId];
   dispatch({ type: "game/completeTutorial" });
   if (practice && leaving?.resultReview) return;
   const campaign = isActiveTutorialCampaign();
@@ -242,10 +243,12 @@ export function changeTutorialStep(
       ? nextTutorial
         ? "Chapter complete!"
         : "Tutorial campaign complete!"
-      : scenario?.endTitle || "Tutorial complete!",
+      : ending
+        ? "Mission complete!"
+        : "Tutorial complete!",
     message:
       (leaving?.capstone && tutorialMessage(leaving.capstone.successMessage)) ||
-      scenario?.endMessage ||
+      ending ||
       "Walkthrough complete.",
     nextTutorial,
     campaign: campaign
@@ -362,10 +365,11 @@ export const tutorialGateMiddleware: Middleware =
           api.dispatch(
             dialogOpen({
               title: "Final challenge needs another try",
-              message:
+              message: tutorialMessage(
                 typeof failureMessage === "function"
                   ? failureMessage(state)
-                  : tutorialMessage(failureMessage),
+                  : failureMessage,
+              ),
               open: true,
               notCancellable: true,
               secondaryLabel: "Exit tutorial",

@@ -28,13 +28,10 @@ and normalized executable content of the game reducer and its runtime dependenci
 Text line endings are normalized to LF; binary bytes are hashed unchanged. Files
 are sorted by path. An input that is only a Git LFS pointer is rejected.
 
-There are two audited presentation boundaries: `TutorialPrompt.tsx` and
-`CustomerGrowthChallenge.tsx` under `src/components/base`. Scenarios hold these React
-components for rendering instructions; their implementations do not change simulation state.
-Their importing modules, including authored JSX, tutorial conditions and import paths, remain
-covered. The storage walkthrough references UI prompts by stable IDs. Its predicates and
-step order are runtime inputs. Its prompt text, focus targets and input variants resolve only
-on the UI side. Other new runtime dependencies are included automatically.
+All seven tutorials keep ordered step IDs, progression predicates, capstone outcomes and actions
+in scenario data. Saved step indexes refer to that order. The HUD resolves each ID to its
+instructions, selectors and device variants in `src/components/tutorials`. The generator
+follows every runtime import from the rules, including any new dependency introduced there.
 
 This removes common false changes while remaining conservative about executable edits.
 Refactoring a runtime formula can still change the fingerprint even if its outputs happen to

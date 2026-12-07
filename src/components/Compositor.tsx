@@ -372,8 +372,10 @@ export function isGameCard(name: CardNameType) {
 function WorkspaceTutorialHud({
   workspace,
   settings,
+  step,
   ...props
-}: Omit<TutorialHudProps, "desktop"> & {
+}: Omit<TutorialHudProps, "desktop" | "step"> & {
+  step: TutorialStepType;
   workspace: React.RefObject<HTMLElement>;
   settings: SettingsType;
 }) {
@@ -381,8 +383,16 @@ function WorkspaceTutorialHud({
     workspace,
     settings.interfaceScale,
   );
+  const presented = React.useMemo(
+    () => ({ ...step, ...tutorialPresentation(step) }),
+    [step],
+  );
   return (
-    <TutorialHud {...props} desktop={effectiveWidth >= SIDE_TOOL_MIN_WIDTH} />
+    <TutorialHud
+      {...props}
+      step={presented}
+      desktop={effectiveWidth >= SIDE_TOOL_MIN_WIDTH}
+    />
   );
 }
 

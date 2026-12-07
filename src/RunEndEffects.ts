@@ -1,3 +1,4 @@
+import { chapterCompletion } from "./components/tutorials/ChapterPrompts";
 import { tutorialCompleteDialog } from "./components/tutorials/CompleteDialog";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
 import { getNextTutorial, getScenario } from "./data/Scenarios";
@@ -109,7 +110,7 @@ export function presentMonthEnd(
     store.dispatch(
       tutorialCompleteDialog(store.dispatch, {
         title: scenario.endTitle || "Mission complete!",
-        message: scenario.endMessage,
+        message: chapterCompletion[scenarioId] ?? scenario.endMessage,
         nextTutorial: getNextTutorial(scenarioId),
       }),
     );

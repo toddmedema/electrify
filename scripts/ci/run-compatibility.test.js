@@ -165,7 +165,7 @@ test("UI and test files cannot churn runtime identities", (t) => {
 test("identities normalize source line endings and unchanged manifests are not rewritten", (t) => {
   const f = fixture(t);
   const before = f.manifest();
-  assert.match(before.modRuntimeId, /^mod-2-[a-f0-9]{64}$/);
+  assert.match(before.modRuntimeId, /^mod-3-[a-f0-9]{64}$/);
   f.write("src/helpers/ScenarioRulesSchema.js", "export const value = 1;\r\n");
   f.write("src/mods/ModSchema.js", "export const value = 1;\r\n");
   assert.deepEqual(f.manifest(), before);
@@ -362,7 +362,7 @@ test("separated tutorial presentation changes co-op identity while preserving of
   );
 });
 
-test("only the audited scenario prompt components are presentation boundaries", (t) => {
+test("a runtime import is covered even if it enters a display component", (t) => {
   const f = fixture(t);
   f.write(
     "src/helpers/ScenarioRulesCompiler.ts",
@@ -377,7 +377,7 @@ test("only the audited scenario prompt components are presentation boundaries", 
     "src/components/base/TutorialPrompt.tsx",
     "export const text = 'after';\n",
   );
-  assert.equal(f.manifest().compatibilityId, before.compatibilityId);
+  assert.notEqual(f.manifest().compatibilityId, before.compatibilityId);
   f.write(
     "src/helpers/ScenarioRulesCompiler.ts",
     'import "../components/NewRuntimeDependency"; export const value = 1;\n',
