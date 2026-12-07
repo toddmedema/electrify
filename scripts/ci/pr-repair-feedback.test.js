@@ -309,3 +309,15 @@ test("uses the time after each PR fetch, including a notice posted during the re
   );
   assert.deepEqual(ready, []);
 });
+
+test("a fork with current actionable feedback reaches the dispatcher for authorization", () => {
+  const record = { pr: 27, head, base, failed: ["check"] };
+  const ready = readyRepairs([record], () => ({
+    ...pull(),
+    isCrossRepository: true,
+  }));
+  assert.deepEqual(
+    ready.map((entry) => entry.pr),
+    [27],
+  );
+});
