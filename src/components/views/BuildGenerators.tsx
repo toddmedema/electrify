@@ -1,3 +1,4 @@
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { TransitionGroup } from "react-transition-group";
 import {
@@ -85,6 +86,7 @@ import {
   useBuildAffordability,
   useBuildAffordabilityKey,
   useBuildCashReader,
+  useBuildReviewDate,
 } from "../base/useBuildCash";
 import {
   resilienceBuildOptions,
@@ -280,6 +282,7 @@ interface GeneratorBuildItemProps {
   onBuild: (
     financed: boolean,
     selection?: ResilienceSelectionType,
+    reviewDate?: DateType,
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
@@ -456,6 +459,7 @@ export function GeneratorBuildItem(
     hasOptions && props.withResilience
       ? props.withResilience(resilienceSelection)
       : generator;
+  const reviewDate = useBuildReviewDate(props.game, quote.yearsToBuild, open);
   const quoteAffordable = useBuildAffordability(
     cash,
     purchaseTerms(quote.buildCost, true, props.interestRate).downpayment,
@@ -926,6 +930,7 @@ export function GeneratorBuildItem(
             props.onBuild(
               financed,
               hasOptions ? resilienceSelection : undefined,
+              reviewDate,
             ),
             () => {
               setOpen(false);
@@ -1172,8 +1177,9 @@ export interface DispatchProps {
   onBuildGenerator: (
     generator: GeneratorShoppingType,
     financed: boolean,
-    territoryId?: TerritoryId,
-    tileId?: TerritoryTileId,
+    territoryId: TerritoryId | undefined,
+    tileId: TerritoryTileId | undefined,
+    reviewKey: string,
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
   onSizeChange?: () => void;
@@ -1682,26 +1688,28 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 withResilience={(selection) =>
                   withResilienceOptions(g, game, selection)
                 }
-                onBuild={(financed, selection) => {
+                onBuild={(financed, selection, reviewDate) => {
                   const selected =
                     selection === undefined
                       ? g
                       : withResilienceOptions(g, game, selection);
-                  if (territoryNetwork)
-                    return props.onBuildGenerator(
+                  const site =
+                    territoryNetwork || territorial
+                      ? (tileId ??
+                        territoryAvailabilityByName.get(g.name)?.tileId)
+                      : undefined;
+                  return props.onBuildGenerator(
+                    selected,
+                    financed,
+                    territoryNetwork ? territoryId : undefined,
+                    site,
+                    facilityConstructionReview(
+                      { ...game, date: reviewDate ?? game.date },
                       selected,
                       financed,
-                      territoryId,
-                      tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                    );
-                  if (territorial)
-                    return props.onBuildGenerator(
-                      selected,
-                      financed,
-                      undefined,
-                      tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                    );
-                  return props.onBuildGenerator(selected, financed);
+                      site,
+                    ).key,
+                  );
                 }}
                 onBuilt={completeBuild ?? onBack}
               />

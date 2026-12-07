@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ReactReduxContext, shallowEqual } from "react-redux";
+import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { AppStateType, GameType } from "../../Types";
 import { signature } from "./DeferredProjection";
@@ -55,6 +56,32 @@ export function useBuildAffordabilityKey(
       .map((downpayment) => (cash >= downpayment ? "1" : "0"))
       .join(""),
   );
+}
+
+/** An open review tracks its commissioning month without redrawing the catalogue on each tick. */
+export function useBuildReviewDate(
+  game: GameType | undefined,
+  yearsToBuild: number,
+  open: boolean,
+) {
+  const context = React.useContext(ReactReduxContext);
+  const readGame = () =>
+    open && game && context
+      ? ((context.store.getState() as Partial<AppStateType>).game ?? game)
+      : game;
+  const readOnlineMonth = () => {
+    const current = readGame();
+    return (
+      current &&
+      estimatedFacilityOnlineDate(current, yearsToBuild).monthsElapsed
+    );
+  };
+  React.useSyncExternalStore(
+    open ? (context?.store.subscribe ?? noSubscription) : noSubscription,
+    readOnlineMonth,
+    readOnlineMonth,
+  );
+  return readGame()?.date;
 }
 
 /** Quote inputs move monthly or after decisions. Cash readers subscribe independently. */

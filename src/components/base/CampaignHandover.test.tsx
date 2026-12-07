@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { store } from "../../Store";
+import { pageHidden, pageVisible } from "../../reducers/GameActions";
 import { loaded, quit, resume } from "../../reducers/Game";
 import { dialogClose, dialogOpen } from "../../reducers/UI";
 import { sessionChanged } from "../../SaveLibrary";
@@ -162,7 +163,12 @@ it("previews the exact inherited next-term goals without advancing or mutating t
   const game = { ...closingCompany(), inGame: true };
   const before = JSON.stringify(game);
   const state = { ...store.getState(), game };
+  const hidden = gameReducer(
+    { ...game, campaign: undefined, speed: "FAST" },
+    pageHidden(),
+  );
   const preview = selectNextTermObjectives(state);
+  expect(gameReducer(hidden, pageVisible()).speed).toBe("FAST");
   const next = gameReducer(game, continueLegacyCampaign());
   expect(preview).toEqual(
     scenarioObjectiveDefinitions(LEGACY_SCENARIOS[1], next),

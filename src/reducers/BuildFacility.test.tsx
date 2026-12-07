@@ -182,7 +182,7 @@ describe("buildFacility", () => {
     "preserves project equity during construction (financed: %s)",
     (financed) => {
       const before = createGame({ scenarioId: 103 });
-      const generator = { ...aGeneratorToBuild(before), buildCost: 1000000 };
+      const generator = aGeneratorToBuild(before);
       const initial = getTimeFromTimeline(before.date.minute, before.timeline)!;
       const after = cloneDeep(
         gameReducer(before, buildFacility({ facility: generator, financed })),
@@ -216,7 +216,50 @@ describe("buildFacility", () => {
       buildFacility({ facility: {} as GeneratorShoppingType, financed: false }),
     );
     expect(after).toEqual(before);
+    expect(
+      gameReducer(
+        before,
+        buildFacility({
+          facility: { name: "Solar", fuel: "Sun", peakW: Number.MAX_VALUE },
+          financed: false,
+        }),
+      ),
+    ).toBe(before);
   });
+  it("rejects negative construction time before settling a catalog build", () => {
+    const game = createGame({ scenarioId: 103 });
+    const build = (peakW: number) =>
+      gameReducer(
+        game,
+        buildFacility({
+          facility: { name: "Wind", fuel: "Wind", peakW },
+          financed: false,
+        }),
+      );
+    expect(build(1)).toBe(game);
+    expect(build(1e3).facilities).toHaveLength(game.facilities.length + 1);
+  });
+
+  it("prices a tile-less order from the current catalog even when given a forged shopping price", () => {
+    const game = createGame({ scenarioId: 103 });
+    const quote = GENERATORS(game, 20e6, [], []).find(
+      (g) => g.name === "Solar",
+    )!;
+    const before = getTimeFromTimeline(game.date.minute, game.timeline)!;
+    before.cash = 1e12;
+    const bought = gameReducer(
+      game,
+      buildFacility({
+        facility: { ...quote, buildCost: 1 },
+        financed: false,
+      }),
+    );
+    expect(bought.facilities[0].buildCost).toBe(quote.buildCost);
+    expect(getTimeFromTimeline(bought.date.minute, bought.timeline)!.cash).toBe(
+      before.cash - quote.buildCost,
+    );
+  });
+
   it("adds the facility and charges the down payment", () => {
     const before = createGame({ scenarioId: 103 });
     const generator = aGeneratorToBuild(before);
@@ -268,7 +311,7 @@ describe("buildFacility", () => {
     );
     const fits = getHydroAvailability(state, 50000000).eligible.length;
     expect(fits).toBeGreaterThan(0);
-    hydro!.buildCost = 1;
+    getTimeFromTimeline(state.date.minute, state.timeline)!.cash = 1e12;
 
     for (let attempt = 0; attempt < fits + 1; attempt++) {
       state = gameReducer(

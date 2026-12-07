@@ -9,11 +9,15 @@ import type { FacilityUpgradeType, FrontierTerritoryId } from "../Types";
 import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
+import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
+import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
+import { selectProject } from "../helpers/ProjectBuild";
 import { regionalHexes } from "../data/RegionalGeography";
 import { peerCorridorId } from "../data/Multiplayer";
 import { facilityExpansionQuote } from "../helpers/FacilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import {
+  multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerOwnedTileIds,
   multiplayerTerritoryClaimable,
@@ -514,6 +518,51 @@ test("a host orders competing claims and charges only the winning company", () =
   });
   expect(() => hydrateWorld(incomplete)).toThrow(/invalid grids/i);
 });
+
+test.each(["Wind", "Battery"])(
+  "the catalog and host quote the same automatically selected terrain for %s",
+  (name) => {
+    const world = create(4);
+    const candidates = world.seats.map(({ id }) => {
+      const game = roomView(world, id).game!;
+      const catalog =
+        name === "Wind" ? GENERATORS(game, 5e6, [], []) : STORAGE(game, 100e6);
+      const quote = catalog.find((candidate) => candidate.name === name)!;
+      const site = multiplayerBuildAvailability(game, quote).tileId!;
+      return {
+        id,
+        game,
+        quote,
+        site,
+        terrain: multiplayerTerritoryTile(game, site)?.terrain,
+      };
+    });
+    const candidate = candidates.find(
+      ({ terrain }) =>
+        terrain === "forest" || terrain === "hills" || terrain === "mountain",
+    );
+    expect(candidate).toBeDefined();
+    const { id, game, quote, site } = candidate!;
+    const placed = getBuildFacilityQuote(game, quote, undefined, site)!;
+    expect(quote.buildCost).toBe(placed.buildCost);
+    expect(quote.yearsToBuild).toBe(placed.yearsToBuild);
+    expect(
+      action(world, id, "buildFacility", {
+        facility: selectProject(quote),
+        financed: false,
+        reviewKey: facilityConstructionReview(game, quote, false, site).key,
+      }),
+    ).toBeUndefined();
+    const beforeIds = new Set(game.facilities.map(({ id }) => id));
+    const built = roomView(world, id).game!.facilities.find(
+      (facility) => !beforeIds.has(facility.id),
+    );
+    expect(built).toMatchObject({
+      tileId: site,
+      buildCost: quote.buildCost,
+    });
+  },
+);
 
 test("construction is booked on an owned vacant tile only and exact placements survive restore", () => {
   const world = create();

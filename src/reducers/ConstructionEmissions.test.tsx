@@ -1,3 +1,4 @@
+import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
 import cloneDeep from "lodash.clonedeep";
 import {
   TICK_MINUTES,
@@ -104,9 +105,12 @@ describe("construction emissions", () => {
   it("records one map-linked opening and finishes accrual when a facility completes during month-boundary pre-roll", () => {
     let state = richGame();
     const quote = quoteFor(state, "Wind", 100000000);
-    quote.yearsToBuild = (TICKS_PER_MONTH + 2) / TICKS_PER_YEAR;
     state = cloneDeep(
-      gameReducer(state, buildFacility({ facility: quote, financed: false })),
+      buildFacilityWithDuration(
+        state,
+        quote,
+        (TICKS_PER_MONTH + 2) / TICKS_PER_YEAR,
+      ),
     );
     const built = state.facilities.find((f) => f.name === "Wind")!;
     const expected = built.constructionKgco2eTotal!;
@@ -141,11 +145,8 @@ describe("construction emissions", () => {
         const game = richGame();
         if (mode === "co-op") game.multiplayer = { seat: "host" };
         const quote = quoteFor(game, "Wind", 100000000);
-        quote.yearsToBuild = 1 / TICKS_PER_YEAR;
-        const state = gameReducer(
-          game,
-          buildFacility({ facility: quote, financed: false }),
-        );
+        const yearsToBuild = 1 / TICKS_PER_YEAR;
+        const state = buildFacilityWithDuration(game, quote, yearsToBuild);
         const built = state.facilities.find(
           (facility) => facility.name === "Wind",
         )!;
@@ -169,7 +170,7 @@ describe("construction emissions", () => {
           forecast.facilities.find(({ id }) => id === built.id),
         ).toMatchObject({
           paused: true,
-          yearsToBuildLeft: quote.yearsToBuild,
+          yearsToBuildLeft: yearsToBuild,
         });
         expect({
           events: constructionEvents(forecast),
@@ -476,8 +477,11 @@ describe("facility commissioning pauses", () => {
       let game = richGame();
       const ids = ["Wind", "Solar", "Oil"].map((name, index) => {
         const facility = quoteFor(game, name, 20e6);
-        facility.yearsToBuild = (index < 2 ? 1 : 5) / TICKS_PER_YEAR;
-        game = gameReducer(game, buildFacility({ facility, financed: false }));
+        game = buildFacilityWithDuration(
+          game,
+          facility,
+          (index < 2 ? 1 : 5) / TICKS_PER_YEAR,
+        );
         return game.facilities.find(
           ({ name: built, yearsToBuildLeft }) =>
             built === name && yearsToBuildLeft > 0,

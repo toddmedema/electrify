@@ -1,3 +1,4 @@
+import type { ProjectSelection } from "../helpers/ProjectBuild";
 import {
   generatorMaxPeakW,
   storageMaxPeakWh,
@@ -5,7 +6,10 @@ import {
 } from "./FacilityCapacity";
 import { availableTerritorySpecialSites } from "./Territories";
 import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
-import { multiplayerHydroAvailability } from "../helpers/MultiplayerTerritory";
+import {
+  multiplayerBuildAvailability,
+  multiplayerHydroAvailability,
+} from "../helpers/MultiplayerTerritory";
 import { FACILITY_FUELS } from "./FacilityFuels";
 import { gasHeatRate } from "./GasPlantVintages";
 import {
@@ -912,9 +916,11 @@ export function GENERATORS(
   generators = generators.filter((g: GeneratorShoppingType) => {
     const selectedTileId =
       tileId ??
-      (hasTerritoryNetwork(state) && state.utilityExpansion
-        ? availableTerritoryTiles(state, g, territoryId ?? "champlain")[0]?.id
-        : undefined);
+      (state.multiplayer?.territorial
+        ? multiplayerBuildAvailability(state, g).tileId
+        : hasTerritoryNetwork(state) && state.utilityExpansion
+          ? availableTerritoryTiles(state, g, territoryId ?? "champlain")[0]?.id
+          : undefined);
     const terrain = getTerrainModifiers(state, g.fuel, selectedTileId);
     if (g.fuel === "Wind" && terrain.onshoreWindSpeed !== 1) {
       g.capacityFactor = getWindCapacityFactor(
@@ -1112,7 +1118,6 @@ export function STORAGE(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
-  const chooseTile = !tileId && territoryId && hasTerritoryNetwork(state);
   storage = storage.filter((g: StorageShoppingType) => {
     applyLegacyStorageEra(state, g);
     const mod = facilityModifier(state, g.name);
@@ -1132,13 +1137,14 @@ export function STORAGE(
       `facilities.${g.name}.yearsToBuild`,
     );
     g.buildCost *= difficulty.buildCost * inflation;
-    const terrain = getTerrainModifiers(
-      state,
-      undefined,
-      chooseTile
-        ? availableTerritoryTiles(state, g, territoryId)[0]?.id
-        : tileId,
-    );
+    const selectedTileId =
+      tileId ??
+      (state.multiplayer?.territorial
+        ? multiplayerBuildAvailability(state, g).tileId
+        : territoryId && hasTerritoryNetwork(state)
+          ? availableTerritoryTiles(state, g, territoryId)[0]?.id
+          : undefined);
+    const terrain = getTerrainModifiers(state, undefined, selectedTileId);
     g.buildCost *= terrain.buildCost;
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     g.yearsToBuild *= difficulty.buildTime * terrain.buildTime;
@@ -1162,7 +1168,15 @@ export function getBuildFacilityQuote(
   tileId?: TerritoryTileId,
   pinnedHydroSiteId?: string,
 ): FacilityShoppingType | undefined {
-  if (requestedFacilitySize(requested) === undefined) return undefined;
+  const size = requestedFacilitySize(requested);
+  if (size === undefined || !requested.name) return undefined;
+  // Reject impossible sizes before the catalog scales prices and embodied emissions.
+  // Hydro also checks the selected site's actual ceiling when resolving the quote.
+  const limit =
+    requested.peakWh === undefined
+      ? generatorMaxPeakW(game, requested.name, Number.MAX_SAFE_INTEGER)
+      : storageMaxPeakWh(requested.name, game.date.year);
+  if (size > limit) return undefined;
   const options: FacilityShoppingType[] =
     requested.peakWh === undefined
       ? GENERATORS(
@@ -1187,6 +1201,7 @@ export function getBuildFacilityQuote(
   );
   if (
     !quote ||
+    quote.yearsToBuild < 0 ||
     (isStorage(quote)
       ? quote.peakWh > quote.maxPeakWh
       : quote.peakW > quote.maxPeakW) ||
@@ -1198,10 +1213,10 @@ export function getBuildFacilityQuote(
   return quote;
 }
 
-/** Network placement and forecasts must retain the requested technology and power rating. */
+/** Resolve a construction order at the chosen site and retain its exact technology and size. */
 export function getMatchingBuildFacilityQuote(
   game: GameType,
-  facility: FacilityShoppingType,
+  facility: ProjectSelection,
   territoryId: TerritoryId,
   tileId?: TerritoryTileId,
 ): FacilityShoppingType | undefined {

@@ -1,3 +1,4 @@
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
   useTerritoryBuildDestination,
@@ -9,7 +10,7 @@ import {
   hasTerritoryNetwork,
   territoryBuildAvailability,
 } from "../../helpers/Territories";
-import type { TerritoryId, TerritoryTileId } from "../../Types";
+import type { DateType, TerritoryId, TerritoryTileId } from "../../Types";
 import {
   getTerritoryTile,
   tileSupportsFacilityTechnology,
@@ -22,6 +23,7 @@ import {
   useBuildAffordability,
   useBuildAffordabilityKey,
   useBuildCashReader,
+  useBuildReviewDate,
 } from "../base/useBuildCash";
 import { useToolState, useToolScroll } from "../base/GameToolMemory";
 import { Button, List, Typography } from "@mui/material";
@@ -98,7 +100,10 @@ interface StorageBuildItemProps {
   tileId?: TerritoryTileId;
   lockedTile?: boolean;
   onUseMaxSize: (peakWh: number) => void;
-  onBuild: (financed: boolean) => FacilityPurchaseSubmission;
+  onBuild: (
+    financed: boolean,
+    reviewDate?: DateType,
+  ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
   reviewAtSelectedSite?: boolean;
@@ -114,6 +119,7 @@ export function StorageBuildItem(
     storage.name === "Battery" ? "Lithium Battery" : storage.name;
   const units = useUnits();
   const [open, setOpen] = React.useState(false);
+  const reviewDate = useBuildReviewDate(props.game, storage.yearsToBuild, open);
   const { downpayment } = purchaseTerms(
     storage.buildCost,
     true,
@@ -398,7 +404,7 @@ export function StorageBuildItem(
         upkeepDetail="Plus charging and loan payments."
         onlineInMonths={Math.round(storage.yearsToBuild * 12)}
         onPurchase={(financed) =>
-          finishBuildReview(props.onBuild(financed), () => {
+          finishBuildReview(props.onBuild(financed, reviewDate), () => {
             setOpen(false);
             props.onBuilt?.();
           })
@@ -457,8 +463,9 @@ export interface DispatchProps {
   onBuildStorage: (
     storage: StorageShoppingType,
     financed: boolean,
-    territoryId?: TerritoryId,
-    tileId?: TerritoryTileId,
+    territoryId: TerritoryId | undefined,
+    tileId: TerritoryTileId | undefined,
+    reviewKey: string,
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
 }
@@ -651,22 +658,23 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             }}
             interestRate={game.interestRate}
             location={game.location}
-            onBuild={(financed: boolean) => {
-              if (territoryNetwork)
-                return props.onBuildStorage(
+            onBuild={(financed, reviewDate) => {
+              const site =
+                territoryNetwork || territorial
+                  ? (tileId ?? territoryAvailabilityByName.get(g.name)?.tileId)
+                  : undefined;
+              return props.onBuildStorage(
+                g,
+                financed,
+                territoryNetwork ? territoryId : undefined,
+                site,
+                facilityConstructionReview(
+                  { ...game, date: reviewDate ?? game.date },
                   g,
                   financed,
-                  territoryId,
-                  tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                );
-              if (territorial)
-                return props.onBuildStorage(
-                  g,
-                  financed,
-                  undefined,
-                  tileId ?? territoryAvailabilityByName.get(g.name)?.tileId,
-                );
-              return props.onBuildStorage(g, financed);
+                  site,
+                ).key,
+              );
             }}
             onBuilt={completeBuild ?? onBack}
           />

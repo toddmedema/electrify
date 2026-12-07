@@ -6,7 +6,8 @@ import uiReducer, { delta } from "../reducers/UI";
 import userReducer from "../reducers/User";
 import settingsReducer from "../reducers/Settings";
 import savesReducer from "../SaveLibrary";
-import { GENERATORS } from "../data/Facilities";
+import { facilityConstructionReview } from "./FacilityConstructionReview";
+import { getBuildFacilityQuote, GENERATORS } from "../data/Facilities";
 import { createGame } from "../testing/Simulator";
 import { GeneratorShoppingType } from "../Types";
 import { registerMultiplayerRuntime } from "../multiplayer/Registry";
@@ -50,6 +51,56 @@ it("acknowledges a purchase in the dispatching store, but not a rejected build",
   );
   expect(state.ui.snackbar.open).toBe(true);
   expect(state.ui.snackbar.message).toContain(facility.name.toLowerCase());
+});
+
+it("requires fresh consent after a tile-less price change and books the approved loan exactly", async () => {
+  const game = createGame({ scenarioId: 103 });
+  const oldQuote = getBuildFacilityQuote(game, { name: "Wind", peakW: 20e6 })!;
+  const oldReview = facilityConstructionReview(game, oldQuote, true);
+  const elapsed = 12 * MINUTES_PER_MONTH;
+  const updated = {
+    ...game,
+    date: getDateFromMinute(elapsed, game.startingYear),
+    timeline: game.timeline.map((tick) => ({
+      ...tick,
+      minute: tick.minute + elapsed,
+    })),
+  };
+  const quote = getBuildFacilityQuote(updated, oldQuote)!;
+  expect(quote.buildCost).not.toBe(oldQuote.buildCost);
+  const review = facilityConstructionReview(updated, quote, true);
+  const store = configureStore({
+    reducer: {
+      game: gameReducer,
+      card: cardReducer,
+      ui: uiReducer,
+      user: userReducer,
+      settings: settingsReducer,
+      saves: savesReducer,
+    },
+    preloadedState: { game: updated },
+    middleware: (defaults) =>
+      defaults({ serializableCheck: false, immutableCheck: false }),
+  });
+  const buy = (facility: typeof quote, key: string) =>
+    store.dispatch(purchaseFacility(facility, true, undefined, undefined, key));
+  expect((await buy(oldQuote, oldReview.key)).status).toBe("rejected");
+  expect(store.getState().game).toBe(updated);
+  const before = currentTick(updated)!.cash;
+  const purchase = await buy(quote, review.key);
+  expect(purchase.status).toBe("accepted");
+  const after = store.getState().game;
+  expect(currentTick(after)!.cash).toBe(before - review.terms.amountDue);
+  expect(
+    after.facilities.find(
+      (f) => f.id === store.getState().ui.arrivingFacilityId,
+    ),
+  ).toMatchObject({
+    buildCost: quote.buildCost,
+    interestRate: review.interestRate,
+    loanAmountTotal: review.terms.loanAmount,
+    loanMonthlyPayment: review.terms.monthlyPayment,
+  });
 });
 
 it("waits for the requested tile and project rather than acknowledging an unrelated host addition", async () => {

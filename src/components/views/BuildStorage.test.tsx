@@ -4,6 +4,12 @@ import { GameType, isStorage } from "../../Types";
 import BuildStorage from "./BuildStorage";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
 import { purchaseTerms } from "../../helpers/Financials";
+import {
+  estimatedFacilityOnlineDate,
+  facilityConstructionReview,
+} from "../../helpers/FacilityConstructionReview";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { TICK_MINUTES } from "../../Constants";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { availableTerritoryTiles } from "../../helpers/TerritoryTiles";
@@ -86,6 +92,7 @@ it.each([false, true])(
       false,
       territory,
       tile.id,
+      expect.any(String),
     );
   },
 );
@@ -216,6 +223,66 @@ function game(): GameType {
     },
   };
 }
+
+it("uses the new commissioning month when an open review outlives a game tick", () => {
+  const game = createGame({ scenarioId: 100 });
+  const quote = STORAGE(game, 100e6).find(({ name }) => name === "Battery")!;
+  const duration =
+    estimatedFacilityOnlineDate(game, quote.yearsToBuild).minute -
+    game.date.minute;
+  const boundary =
+    Math.ceil(duration / MINUTES_PER_MONTH) * MINUTES_PER_MONTH - duration;
+  const gameAt = (minute: number) => ({
+    ...game,
+    date: getDateFromMinute(minute, game.startingYear),
+    timeline: [{ ...game.timeline[0], minute, cash: 1e12 }],
+  });
+  const before = gameAt(boundary - TICK_MINUTES);
+  const after = gameAt(boundary);
+  const store = configureStore({
+    reducer: {
+      game: (state = before, action: { type: string }) =>
+        action.type === "tick" ? after : state,
+    },
+  });
+  const onBuildStorage = jest.fn();
+  render(
+    <Provider store={store}>
+      <GameToolMemoryContext.Provider
+        value={new Map([["storage.size", wToSliderTick(100e6)]])}
+      >
+        <BuildStorage
+          game={before}
+          onBack={jest.fn()}
+          onBuildStorage={onBuildStorage}
+        />
+      </GameToolMemoryContext.Provider>
+    </Provider>,
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review purchase of Lithium Battery" }),
+  );
+  act(() => {
+    store.dispatch({ type: "tick" });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
+
+  const built = onBuildStorage.mock.calls[0]?.[0];
+  expect(built?.name).toBe("Battery");
+  const previousReview = facilityConstructionReview(before, built, false);
+  const currentReview = facilityConstructionReview(after, built, false);
+  expect(currentReview.online.monthsElapsed).toBe(
+    previousReview.online.monthsElapsed + 1,
+  );
+  expect(onBuildStorage).toHaveBeenCalledWith(
+    built,
+    false,
+    undefined,
+    undefined,
+    currentReview.key,
+  );
+});
 
 it("submits a storage purchase only once on a double-click", () => {
   const onBuildStorage = jest.fn();
@@ -402,6 +469,7 @@ it("locks storage to its activated tile without destination pickers", () => {
     false,
     "champlain",
     tile.id,
+    expect.any(String),
   );
 });
 

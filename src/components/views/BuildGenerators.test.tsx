@@ -113,6 +113,7 @@ it("uses the map-selected physical tile for the generator review and purchase", 
     false,
     "champlain",
     tile.id,
+    expect.any(String),
   );
 });
 
@@ -173,6 +174,9 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: 750000 }),
     false,
+    undefined,
+    undefined,
+    expect.any(String),
   );
 });
 
@@ -212,6 +216,9 @@ it("discards an early site shortcut at the later minimum and hides sites below i
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: 1000000 }),
     false,
+    undefined,
+    undefined,
+    expect.any(String),
   );
   unmountLater();
   game.commissionedHydroSiteIds = [
@@ -1295,6 +1302,9 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
   expect(onBuild).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Hydro", peakW: site.maxPeakW }),
     false,
+    undefined,
+    undefined,
+    expect.any(String),
   );
 });
 
@@ -1633,9 +1643,11 @@ describe("weather hardening in the purchase dialog", () => {
     ).toBeDisabled();
     fireEvent.click(option);
     fireEvent.click(within(dialog).getByRole("button", { name: "Take loan" }));
-    expect(onBuild).toHaveBeenCalledWith(true, {
-      coldWeatherPackage: false,
-    });
+    expect(onBuild).toHaveBeenCalledWith(
+      true,
+      { coldWeatherPackage: false },
+      undefined,
+    );
   });
 
   it("prices cash, downpayment and loan from the selected quote", () => {
@@ -1664,9 +1676,11 @@ describe("weather hardening in the purchase dialog", () => {
       formatPurchasePrice(DOWNPAYMENT_PERCENT * plain.buildCost),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Take loan" }));
-    expect(onBuild).toHaveBeenCalledWith(true, {
-      coldWeatherPackage: false,
-    });
+    expect(onBuild).toHaveBeenCalledWith(
+      true,
+      { coldWeatherPackage: false },
+      undefined,
+    );
   });
 });
 
@@ -1887,6 +1901,7 @@ it("locks the tile catalogue to its activated tile without destination pickers",
     false,
     "champlain",
     tile.id,
+    expect.any(String),
   );
 });
 

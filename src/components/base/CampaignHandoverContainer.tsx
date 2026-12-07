@@ -1,6 +1,9 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { RootState, useAppDispatch, useAppSelector } from "../../Store";
-import gameReducer, { continueLegacyCampaign } from "../../reducers/Game";
+import {
+  continueLegacyCampaign,
+  nextLegacyTermOpening,
+} from "../../reducers/Game";
 import { quitSavedGame } from "../../SaveSession";
 import { navigate } from "../../reducers/Card";
 import { NAV_CARDS } from "../../Constants";
@@ -8,16 +11,19 @@ import { getScenario } from "../../data/Scenarios";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
 import CampaignHandover from "./CampaignHandover";
 
-/** Use the real transition to preview exactly the next CEO's frozen company-specific goals. */
+/** Preview the same inherited company and frozen goals used to open the next term. */
 export const selectNextTermObjectives = createSelector(
   [(state: RootState) => state.game],
   (game) => {
     // Cold Continue restores the saved company before Loading initializes simulation data.
     if (!game.inGame || !game.campaign?.pendingHandover) return [];
-    const next = gameReducer(game, continueLegacyCampaign());
-    if (next.campaign?.generationIndex === game.campaign.generationIndex)
-      return [];
-    return scenarioObjectiveDefinitions(getScenario(next.scenarioId), next);
+    const next = nextLegacyTermOpening(game);
+    return next
+      ? scenarioObjectiveDefinitions(getScenario(next.scenarioId), {
+          ...game,
+          campaign: next.campaign,
+        })
+      : [];
   },
 );
 

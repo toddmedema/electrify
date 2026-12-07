@@ -5,16 +5,8 @@ import {
   tutorialGeneratorPowerChanged,
 } from "../../reducers/GameActions";
 import { navigate } from "../../reducers/Card";
-import {
-  purchaseFacility,
-  type FacilityPurchaseResult,
-} from "../../helpers/PurchaseFacility";
-import {
-  AppStateType,
-  GeneratorShoppingType,
-  TerritoryId,
-  TerritoryTileId,
-} from "../../Types";
+import { purchaseFacility } from "../../helpers/PurchaseFacility";
+import type { AppStateType } from "../../Types";
 import BuildGenerators, { DispatchProps, StateProps } from "./BuildGenerators";
 import { focusEvidence } from "../../helpers/Evidence";
 
@@ -40,13 +32,7 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onBack: () => {
       dispatch(navigate("FACILITIES"));
     },
-    onBuildGenerator: (
-      facility: GeneratorShoppingType,
-      financed: boolean,
-      territoryId?: TerritoryId,
-      tileId?: TerritoryTileId,
-    ): Promise<FacilityPurchaseResult> =>
-      dispatch(purchaseFacility(facility, financed, territoryId, tileId)),
+    onBuildGenerator: (...order) => dispatch(purchaseFacility(...order)),
   };
 };
 
