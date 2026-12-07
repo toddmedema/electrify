@@ -317,7 +317,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   ).toBeFocused();
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, "11");
-  await build.getByRole("button", { name: "Select site for Solar" }).click();
+  await review.click();
   const quote = page.getByRole("dialog", { name: "Solar · 30MW", exact: true });
   await quote.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(quote).toHaveCount(0);
