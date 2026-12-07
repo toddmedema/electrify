@@ -1,47 +1,61 @@
 import * as React from "react";
+import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
 
-it("focuses new content without restoring the map until the surface closes", () => {
-  const mapFocused = jest.fn();
-  const show = (focusKey: number, title = "Build", open = true) => (
-    <React.StrictMode>
-      <div className="territoryNetwork">
-        <button className="territoryTileTarget" tabIndex={0}>
-          Selected tile
-        </button>
-        <button className="territoryMapBuyToggle">Rapid connection mode</button>
-        {open && (
-          <TileWorkspaceSurface
-            title={title}
-            focusKey={focusKey}
-            onClose={jest.fn()}
-          >
-            <button>Project control</button>
-          </TileWorkspaceSurface>
-        )}
-      </div>
-    </React.StrictMode>
-  );
-  const { rerender } = render(show(1));
-  screen
-    .getByRole("button", { name: "Selected tile" })
-    .addEventListener("focus", mapFocused);
-  const heading = screen.getByRole("heading", { level: 3 });
-  expect(heading).toHaveFocus();
-  const control = screen.getByRole("button", { name: "Project control" });
-  act(() => control.focus());
-  rerender(show(1, "Updated display value"));
-  expect(control).toHaveFocus();
-  rerender(show(2));
-  expect(heading).toHaveFocus();
-  expect(mapFocused).not.toHaveBeenCalled();
-  rerender(show(2, "Build", false));
-  expect(
-    screen.getByRole("button", { name: "Rapid connection mode" }),
-  ).toHaveFocus();
-  expect(mapFocused).not.toHaveBeenCalled();
+afterEach(() => {
+  document.documentElement.removeAttribute("data-controller-input");
 });
+
+it.each([false, true])(
+  "focuses new content without restoring the map until the surface closes (controller: %s)",
+  (controller) => {
+    if (controller) document.documentElement.dataset.controllerInput = "true";
+    const mapFocused = jest.fn();
+    const show = (focusKey: number, title = "Build", open = true) => (
+      <React.StrictMode>
+        <div className="territoryNetwork">
+          <button className="territoryTileTarget" tabIndex={0}>
+            Selected tile
+          </button>
+          <button className="territoryMapBuyToggle">
+            Rapid connection mode
+          </button>
+          {open && (
+            <TileWorkspaceSurface
+              title={title}
+              focusKey={focusKey}
+              onClose={jest.fn()}
+            >
+              <button>More information</button>
+              <Button variant="contained">Project control</Button>
+            </TileWorkspaceSurface>
+          )}
+        </div>
+      </React.StrictMode>
+    );
+    const { rerender } = render(show(1));
+    screen
+      .getByRole("button", { name: "Selected tile" })
+      .addEventListener("focus", mapFocused);
+    const heading = screen.getByRole("heading", { level: 3 });
+    const control = screen.getByRole("button", { name: "Project control" });
+    const entry = controller ? control : heading;
+    expect(entry).toHaveFocus();
+    const secondary = screen.getByRole("button", { name: "More information" });
+    act(() => secondary.focus());
+    rerender(show(1, "Updated display value"));
+    expect(secondary).toHaveFocus();
+    rerender(show(2));
+    expect(entry).toHaveFocus();
+    expect(mapFocused).not.toHaveBeenCalled();
+    rerender(show(2, "Build", false));
+    expect(
+      screen.getByRole("button", { name: "Rapid connection mode" }),
+    ).toHaveFocus();
+    expect(mapFocused).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["modal", "menu", "listbox"])(
   "leaves Escape to a foreground %s before closing the tile surface",
