@@ -1,5 +1,10 @@
 /* eslint-disable testing-library/prefer-screen-queries -- Playwright owns browser queries. */
-import { expect, type NewIsolatedContext, type Page } from "./fixtures";
+import {
+  enableMapFallback,
+  expect,
+  type NewIsolatedContext,
+  type Page,
+} from "./fixtures";
 import { test } from "./advance-world";
 import { crossplayFixture } from "./crossplay-fixture";
 import { verifyMenuKeyboard } from "./menu-keyboard";
@@ -1449,8 +1454,18 @@ test(
   async ({ newIsolatedContext }, info) => {
     const mobile = !!info.project.use.isMobile;
     const { players: pages, errors } =
-      await test.step("Start two-player match", () =>
-        startCustom(newIsolatedContext, 2, mobile));
+      await test.step("Start two-player match", async () => {
+        const campaign = new V2Campaign(newIsolatedContext);
+        const width = mobile ? 390 : 1280;
+        // Keep software WebGL from competing with the video and CPU workloads.
+        const [host, guest] = await campaign.addPlayers([width, width], {
+          beforeLoad: enableMapFallback,
+        });
+        const invite = await campaign.create(host);
+        await campaign.join(host, [guest], invite);
+        await campaign.start(host);
+        return campaign;
+      });
     const [host, guest] = pages;
     const cdp = await host.context().newCDPSession(host);
     const startVideo = async () => {
@@ -1607,10 +1622,10 @@ test(
           `${company}(?: \\(you\\))? selected ${label}`,
         );
         const started = performance.now();
-        await act();
         let hostAcceptedAfterMs: number | null = null;
         let guestObservedAfterMs: number | null = null;
         try {
+          await act();
           // Both peers get the same response window from the input.
           const [hostObservedMs, guestObservedMs] = await Promise.all([
             expect(clock(host), "the host accepts the speed selection")
@@ -1666,8 +1681,28 @@ test(
         );
       });
     };
+    const clickNormalSpeed = (page: Page) =>
+      test.step(
+        "Click the normal speed button",
+        async () => {
+          // Send real pointer input without waiting for Playwright's extra
+          // animation frames on the CPU-throttled page.
+          const bounds = await clock(page)
+            .getByRole("button", { name: "normal speed", exact: true })
+            .boundingBox({ timeout: 3000 });
+          expect(bounds).not.toBeNull();
+          const { x, y, width, height } = bounds!;
+          await page.mouse.click(x + width / 2, y + height / 2);
+        },
+        { timeout: 3000 },
+      );
     try {
       await test.step("Start video and wait for encoded frames", async () => {
+        // Chromium can require media permission to gather local ICE candidates.
+        // The feed itself comes from the canvas.
+        await host.context().grantPermissions(["camera"], {
+          origin: new URL(host.url()).origin,
+        });
         await host.evaluate(startVideo);
         await expect.poll(frames).toBeGreaterThan(10);
       });
@@ -1707,6 +1742,7 @@ test(
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
       const encodedBefore = await frames();
       for (const [index, page] of pages.entries()) {
+        await page.bringToFront();
         if (mobile) {
           // A touch player must still be able to pause, slow down and return to
           // fast speed under video load before the other player takes a turn.
@@ -1740,9 +1776,7 @@ test(
           );
         }
         await changeSpeed(companies[index], "3×", "NORMAL", "click 3x", () =>
-          clock(page)
-            .getByRole("button", { name: "normal speed", exact: true })
-            .click({ timeout: 3000, noWaitAfter: true }),
+          clickNormalSpeed(page),
         );
         await changeSpeed(companies[index], "12×", "FAST", "key 3", () =>
           page.keyboard.press("3"),
@@ -1875,11 +1909,11 @@ for (const [scenarioId, width] of [
     const peak = scenarioId === 106 ? 50e6 : 1e9;
     const rate = scenarioId === 106 ? 0.12 : 0.048;
     const goal =
-      scenarioId === 106 ? "Retain the community" : "Keep power flowing";
+      scenarioId === 106 ? "Retain the community" : "Keep the power flowing";
     const target =
       scenarioId === 106
         ? "Keep ≥90% of customer baseline by Dec 2035"
-        : "Serving less than 95% of demand for 3 months in a row ends the run.";
+        : "Don't leave more than 5% of demand unserved in each of 3 consecutive months.";
     const showGoal = async (page: Page) => {
       const panel = page.getByRole("region", { name: "Scenario", exact: true });
       await openPane(

@@ -339,6 +339,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     inspector.getByRole("heading", { name: "Solar", exact: true }),
   ).toBeVisible();
   await expect(map).toBeVisible();
+  await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
+    "data-map-facility",
+    "Solar",
+  );
   await waitForSavedGame(
     page,
     (game) =>

@@ -45,7 +45,7 @@ export default function FleetAgreements({
   return (
     <section className="fleetAgreements" aria-label="Fleet trade">
       <div className="facilitySectionLabel fleetAgreementsHeading">
-        <strong>Trade</strong>
+        <span className="facilitySectionTitle">Trade</span>
         <span className="facilitySectionFlow">
           {exchange.join(" · ") || "No imports or exports"}
         </span>

@@ -17,10 +17,8 @@ import type {
   RuleReport,
 } from "../data/ScenarioRules";
 import type { DifficultyType, PolicyId, ScenarioType } from "../Types";
-import {
-  reliabilityRuleText,
-  scenarioObjectiveDefinitions,
-} from "../helpers/ObjectiveRules";
+import { scenarioObjectiveDefinitions } from "../helpers/ObjectiveRules";
+import { reliabilityRuleText } from "../helpers/ObjectiveGoalCopy";
 import { objectiveDefinition } from "../helpers/ScenarioObjectives";
 import {
   objectiveTargetText,

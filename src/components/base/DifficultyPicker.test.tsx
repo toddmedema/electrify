@@ -32,7 +32,7 @@ describe("DifficultyPicker", () => {
     );
     expect(
       screen.getByText(
-        `${DIFFICULTY_DESCRIPTIONS.Manager} Serving less than 97% of demand for 3 months in a row ends the run.`,
+        `${DIFFICULTY_DESCRIPTIONS.Manager} Keep the power flowing. Don't leave more than 3% of demand unserved in each of 3 consecutive months.`,
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText(DIFFICULTY_LABELS.Manager));
@@ -62,7 +62,9 @@ describe("DifficultyPicker", () => {
         onChange={() => undefined}
       />,
     );
-    expect(screen.queryByText(/Serving less than/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Keep the power flowing/),
+    ).not.toBeInTheDocument();
   });
 
   it("exposes each selectable option by its visible difficulty label", () => {

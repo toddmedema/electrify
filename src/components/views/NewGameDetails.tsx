@@ -25,7 +25,7 @@ import {
 } from "../../Types";
 
 import { formatScore } from "../../helpers/Format";
-import { reliabilityRuleText } from "../../helpers/ObjectiveRules";
+import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import UtilityLogoPicker from "../base/UtilityLogoPicker";
 import type { UtilityLogoId } from "../../data/UtilityLogos";
