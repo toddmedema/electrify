@@ -75,7 +75,9 @@ test("interface scale persists and scales controls with text at every display he
   }
   await page.reload();
   await expect(page.locator("html")).toHaveCSS("font-size", "24px");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
   await expect(scale).toHaveValue("1.5");
   await scale.selectOption("2");
   await expect(page.locator("html")).toHaveCSS("font-size", "32px");
@@ -204,7 +206,9 @@ test("screen-edge padding persists independently and reaches dialogs at every sc
   await expect(frame).toHaveCSS("padding-top", `${margin}px`);
   await page.reload();
   await expect(frame).toHaveCSS("padding-left", `${margin}px`);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Advanced display", exact: true })
     .click();
