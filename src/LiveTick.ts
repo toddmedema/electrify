@@ -3,6 +3,17 @@ import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
 
 /** A receipt belongs to one live Redux action. Replays and detached ticks have no receipt. */
 export interface LiveTickReceipt {
+  steps?: number;
+  notices?: Array<
+    | {
+        kind: "construction";
+        message: string;
+        minute: number;
+        facilityId: number;
+      }
+    | { kind: "upgrade"; message: string }
+    | { kind: "blackout"; message: string; minute: number; inBlackout: boolean }
+  >;
   verdict?: MonthEndVerdict;
   blackouts?: BlackoutBatch;
 }

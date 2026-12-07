@@ -1,10 +1,6 @@
+import { tutorialCompleteDialog } from "../tutorials/CompleteDialog";
 import { store } from "../../Store";
-import {
-  delta,
-  loaded,
-  quit,
-  tutorialCompleteDialog,
-} from "../../reducers/Game";
+import { delta, loaded, quit } from "../../reducers/Game";
 import { navigate, navigateBack } from "../../reducers/Card";
 import { change } from "../../reducers/Settings";
 import { getNextTutorial } from "../../data/Scenarios";
@@ -114,7 +110,10 @@ it("keeps the same music session through a Next Tutorial handoff and later panel
   const playing = audioProps(store.getState()).musicRunId;
   const nextTutorial = getNextTutorial(0)!;
   store.dispatch(
-    tutorialCompleteDialog({ title: "Mission complete!", nextTutorial }),
+    tutorialCompleteDialog(store.dispatch, {
+      title: "Mission complete!",
+      nextTutorial,
+    }),
   );
   const seen = new Set<string | undefined>();
   const unsubscribe = store.subscribe(() => {

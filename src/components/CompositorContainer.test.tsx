@@ -1,7 +1,8 @@
+import { tutorialCompleteDialog } from "./tutorials/CompleteDialog";
 import { render, screen } from "@testing-library/react";
 import { store } from "../Store";
 import { getPlayedScenarioIds } from "../LocalStorage";
-import { quit, tutorialCompleteDialog, delta } from "../reducers/Game";
+import { quit, delta } from "../reducers/Game";
 import { TUTORIALS } from "../data/Scenarios";
 import { UnknownAction } from "@reduxjs/toolkit";
 import { SCENARIOS } from "../data/Scenarios";
@@ -295,7 +296,7 @@ it.each(TUTORIALS)("keeps the completed $name setup playable", (scenario) => {
       speed: "PAUSED",
     }),
   );
-  store.dispatch(tutorialCompleteDialog({ title: "Complete" }));
+  store.dispatch(tutorialCompleteDialog(store.dispatch, { title: "Complete" }));
   const before = store.getState().game;
   const completion = store.getState().ui.dialog;
   expect(completion.tertiaryLabel).toBe("Keep playing");
@@ -311,7 +312,7 @@ it("says tutorial, not mission, in the end-of-tutorial dialog", () => {
     delta({ inGame: true, scenarioId: TUTORIALS[0].id, tutorialStep: 1 }),
   );
   store.dispatch(
-    tutorialCompleteDialog({
+    tutorialCompleteDialog(store.dispatch, {
       title: "Mission complete!",
       nextTutorial: TUTORIALS[1],
     }),

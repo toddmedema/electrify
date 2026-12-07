@@ -1,3 +1,4 @@
+import { tutorialCompleteDialog } from "../components/tutorials/CompleteDialog";
 import {
   tutorialMessage,
   tutorialPresentation,
@@ -19,7 +20,7 @@ import {
 } from "../Types";
 import { navigate } from "./Card";
 import { tutorialCampaignRestart } from "./GameActions";
-import { delta, quit, setSpeed, start, tutorialCompleteDialog } from "./Game";
+import { delta, quit, setSpeed, start } from "./Game";
 import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
 import {
   tutorialChapterHandoff,
@@ -236,7 +237,7 @@ export function changeTutorialStep(
   if (practice && leaving?.resultReview) return;
   const campaign = isActiveTutorialCampaign();
   const nextTutorial = getNextTutorial(scenarioId);
-  const completion = tutorialCompleteDialog({
+  const completion = tutorialCompleteDialog(dispatch, {
     title: campaign
       ? nextTutorial
         ? "Chapter complete!"

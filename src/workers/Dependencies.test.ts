@@ -1,6 +1,9 @@
 export {};
 
 const browserServices = [
+  "../RunEndEffects",
+  "../StoreRegistry",
+  "../LiveClock",
   "../components/tutorials/StorageChargingPrompt",
   "../Globals",
   "../LocalStorage",
@@ -30,26 +33,6 @@ describe("forecast worker dependencies", () => {
   afterEach(() => {
     globalThis.onmessage = previousHandler;
     for (const service of browserServices) jest.dontMock(service);
-  });
-
-  it("keeps browser effects inert until a live store registers them", () => {
-    const { getGameEffects } =
-      require("../StoreRegistry") as typeof import("../StoreRegistry");
-    const effects = getGameEffects();
-    expect(() => {
-      effects.logEvent("scenario_end");
-      effects.recordScenarioPlayed(101);
-      effects.submitHighscore(
-        {
-          scenarioId: 101,
-          difficulty: "Intern",
-          outcome: "completed",
-          score: 123,
-          scoreBreakdown: {},
-        },
-        jest.fn(),
-      );
-    }).not.toThrow();
   });
 
   it.each([
