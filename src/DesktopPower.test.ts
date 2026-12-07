@@ -1,5 +1,5 @@
 import { waitFor } from "@testing-library/react";
-import { startDesktopSaves } from "./DesktopSaves";
+import { initializeDesktopSaves, startDesktopSaves } from "./DesktopSaves";
 import type { DesktopBridge, DesktopPowerState } from "./Desktop";
 import type { AppStore } from "./Store";
 import {
@@ -12,18 +12,16 @@ import { registerShutdownCheckpoint } from "./desktop/Shutdown";
 
 jest.mock("./SaveSession", () => ({
   saveRepository: {
+    initialize: async () => {},
+    recoverDesktopWriterLeases: async () => {},
+    markDesktopInitialized: async () => {},
+    backup: async () => ({ version: 1, saves: [], payloads: [], sync: [] }),
     subscribe: () => () => {},
   },
   checkpointForDesktopExit: jest.fn().mockResolvedValue(undefined),
   renewDesktopSaveWriter: jest.fn().mockResolvedValue(undefined),
   releaseDesktopSaveWriter: jest.fn().mockResolvedValue(undefined),
   refreshSavedGames: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock("./DesktopSaveTransport", () => ({
-  DesktopSaveTransport: class {
-    captureDevice = jest.fn().mockResolvedValue(undefined);
-    library = jest.fn().mockResolvedValue({});
-  },
 }));
 jest.mock("./CloudSaveSync", () => ({
   AUTO_CLOUD_SAVE_MS: 60000,
@@ -43,7 +41,7 @@ function deferred() {
   });
   return { promise, resolve };
 }
-function fixture() {
+async function fixture() {
   let changed!: (power: DesktopPowerState) => void;
   const desktop = {
     apiVersion: 1,
@@ -58,6 +56,9 @@ function fixture() {
     onStateChanged: () => () => {},
     onBeforeQuit: () => () => {},
     readyAfterResume: jest.fn().mockResolvedValue(undefined),
+    readSaveLibrary: jest
+      .fn()
+      .mockResolvedValue({ local: null, cloud: null, cloudState: "disabled" }),
     writeSaveLibrary: jest.fn().mockResolvedValue({ cloudState: "disabled" }),
   } as unknown as DesktopBridge;
   window.electrifyDesktop = desktop;
@@ -65,6 +66,7 @@ function fixture() {
     dispatch: jest.fn(),
     getState: () => ({ saves: {} }),
   } as unknown as AppStore;
+  await initializeDesktopSaves();
   const stop = startDesktopSaves(store);
   return {
     desktop,
@@ -86,7 +88,7 @@ afterEach(() => {
 });
 
 test("sleep checkpoints solo and co-op progress without releasing the writer; wake waits for disk", async () => {
-  const f = fixture();
+  const f = await fixture();
   const shared = deferred();
   const participant = jest.fn().mockReturnValue(shared.promise);
   const stopParticipant = registerShutdownCheckpoint(participant);
@@ -98,6 +100,7 @@ test("sleep checkpoints solo and co-op progress without releasing the writer; wa
     await settle();
     expect(participant).toHaveBeenCalledWith("suspend");
     expect(checkpointForDesktopExit).toHaveBeenCalledTimes(1);
+    expect(f.desktop.writeSaveLibrary).toHaveBeenCalledTimes(1);
     expect(f.desktop.readyAfterResume).not.toHaveBeenCalled();
     expect(releaseDesktopSaveWriter).not.toHaveBeenCalled();
     disk.resolve();
@@ -107,6 +110,7 @@ test("sleep checkpoints solo and co-op progress without releasing the writer; wa
     );
     expect(renewDesktopSaveWriter).toHaveBeenCalledTimes(1);
     expect(checkpointForDesktopExit).toHaveBeenCalledTimes(2);
+    expect(f.desktop.writeSaveLibrary).toHaveBeenCalledTimes(2);
     expect(releaseDesktopSaveWriter).not.toHaveBeenCalled();
   } finally {
     stopParticipant();
@@ -115,7 +119,7 @@ test("sleep checkpoints solo and co-op progress without releasing the writer; wa
 });
 
 test("a second sleep prevents an old asynchronous wake from enabling native input", async () => {
-  const f = fixture();
+  const f = await fixture();
   const renewal = deferred();
   (renewDesktopSaveWriter as jest.Mock).mockReturnValueOnce(renewal.promise);
   try {
@@ -136,7 +140,7 @@ test("a second sleep prevents an old asynchronous wake from enabling native inpu
 });
 
 test("a failed wake lease renewal reports a local save error and still returns UI control", async () => {
-  const f = fixture();
+  const f = await fixture();
   (renewDesktopSaveWriter as jest.Mock).mockRejectedValueOnce(
     new Error("Writer changed"),
   );

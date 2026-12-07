@@ -56,8 +56,8 @@ export async function initializeDesktopSaves(): Promise<void> {
 export function startDesktopSaves(store: AppStore): () => void {
   const desktop = getDesktop();
   if (!desktop) return () => {};
-  transport ||= new DesktopSaveTransport(desktop, saveRepository);
-  const currentTransport = transport;
+  const currentTransport =
+    transport ?? new DesktopSaveTransport(desktop, saveRepository);
   const sync = new CloudSaveSync(saveRepository, currentTransport);
   let stopped = false;
   let running: Promise<void> | undefined;
