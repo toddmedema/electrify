@@ -3,21 +3,30 @@ import { expect, test, type Page, type TestInfo } from "./fixtures";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { crossplayFixture, installSteamBridge } from "./crossplay-fixture";
+import { createCouchFixture } from "./couch-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { settleSharedClock, sharedClock as clock } from "./shared-clock";
 
-const lobby = (page: Page) =>
-  page.getByRole("dialog", { name: "Play with friends" });
+const lobby = (page: Page) => page.getByRole("dialog", { name: "Play online" });
 const mainEntry = (page: Page) =>
-  page.getByRole("button", { name: "Play with friends", exact: true });
+  page.getByRole("button", { name: "Play online", exact: true });
 
-async function enter(page: Page) {
+const localCoopEntry = (page: Page) =>
+  page.getByRole("button", { name: "Local Co-op", exact: true });
+
+async function enter(page: Page, { localCoop = false } = {}) {
   // Both 3D maps stay live while the test drives the clocks, saves and relay.
   // Reduced motion keeps decorative animation from competing with those operations.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  await expect(mainEntry(page)).toBeVisible();
+  if (localCoop) await expect(localCoopEntry(page)).toBeVisible();
+  else await expect(localCoopEntry(page)).toHaveCount(0);
   await mainEntry(page).click();
   await expect(lobby(page)).toBeVisible();
+  await expect(
+    lobby(page).getByRole("button", { name: "Local Co-op", exact: true }),
+  ).toHaveCount(0);
 }
 
 async function start(host: Page, guest: Page) {
@@ -169,13 +178,7 @@ for (const steamHost of [false, true]) {
         fixture.install(web, "web"),
         fixture.install(steam, "steam"),
       ]);
-      await Promise.all([enter(web), enter(steam)]);
-      await expect(
-        lobby(steam).getByRole("button", { name: "Local Co-op" }),
-      ).toBeVisible();
-      await expect(
-        lobby(web).getByRole("button", { name: "Local Co-op" }),
-      ).toHaveCount(0);
+      await Promise.all([enter(web), enter(steam, { localCoop: true })]);
       await expect(
         lobby(steam).getByRole("button", { name: "Steam friends" }),
       ).toHaveCount(0);
@@ -410,12 +413,10 @@ test("offline desktop cannot start online play", async ({ page }, testInfo) => {
   await expect(
     lobby(page).getByRole("button", { name: "Host a game" }),
   ).toBeDisabled();
-  await expect(
-    lobby(page).getByRole("button", { name: "Local Co-op" }),
-  ).toHaveCount(0);
 });
 
 test("Steam players with older rules can quit to update or play locally", async ({
+  context,
   page,
 }, testInfo) => {
   test.skip(
@@ -423,7 +424,7 @@ test("Steam players with older rules can quit to update or play locally", async 
       process.env.CROSSPLAY_WEB_ONLY === "1",
     "The update action uses the desktop bridge.",
   );
-  await installSteamBridge(page, true);
+  await createCouchFixture(context, page);
   await page.route("https://electrifygame.com/package.json", (route) =>
     route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },
@@ -436,16 +437,28 @@ test("Steam players with older rules can quit to update or play locally", async 
       document.body.dataset.steamQuitRequested = "true";
     };
   });
+  await expect(localCoopEntry(page)).toBeVisible();
   await mainEntry(page).click();
   const update = page.getByRole("dialog", { name: "Update required" });
   await expect(
-    update.getByRole("button", { name: "Local Co-op" }),
-  ).toBeEnabled();
+    update.getByText(/choose Local Co-op on the main menu/),
+  ).toBeVisible();
+  await expect(update.getByRole("button", { name: "Local Co-op" })).toHaveCount(
+    0,
+  );
   await update.getByRole("button", { name: "Quit to update" }).click();
   await expect(page.locator("body")).toHaveAttribute(
     "data-steam-quit-requested",
     "true",
   );
+  await update.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(update).toHaveCount(0);
+  await localCoopEntry(page).click();
+  await expect(
+    page.getByRole("heading", { name: "Co-op game", exact: true }),
+  ).toBeVisible();
+  const players = page.getByRole("group", { name: "Co-op players" });
+  await expect(players.getByText("to join", { exact: false })).toHaveCount(2);
 });
 
 /** Reports the tab hidden or visible the way the browser does when the player changes desktop. */

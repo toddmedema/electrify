@@ -561,3 +561,37 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     }
   }
 }
+
+.base_main .customSetupColumns.couchCustomSetup {
+  display: block;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  #gameSetupTable td {
+    border-bottom: 0;
+  }
+  [hidden] {
+    display: none;
+  }
+}
+.customSetupActions.couchSetupActions {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.couchLocationTrigger {
+  min-height: 44px;
+}
+.couchLocationHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.couchLocationList {
+  display: grid;
+  gap: 4px;
+  .MuiButton-root {
+    min-height: 44px;
+    justify-content: space-between;
+    text-align: start;
+  }
+}
