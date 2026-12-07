@@ -102,11 +102,11 @@ test("an interrupted onshore or offshore binary is unlisted, then the next downl
   const { file, run, index } = fixture(t);
   fs.truncateSync(file("PIT.bin"), 0);
   fs.truncateSync(file("SF.bin"), 16);
-  assert.doesNotMatch(run(["--list"]), /^  x (PIT|SF) -/m);
+  assert.doesNotMatch(run(["--list"]), /^ {2}x (PIT|SF) -/m);
   run(["--reindex"]);
   assert.deepEqual(index().cities, {});
   run(["PIT"]);
-  assert.match(run(["--list"]), /^  x PIT -/m);
+  assert.match(run(["--list"]), /^ {2}x PIT -/m);
   assert.ok(index().cities.PIT.endingYear >= 1981);
   assert.equal(fs.readFileSync(file("PIT.bin")).readInt16LE(16), 90);
   assert.match(run(["PIT"]), /Nothing to fetch/);
