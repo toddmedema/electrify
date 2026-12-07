@@ -286,6 +286,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(canvas).toBeVisible();
   const plots = vacantSites(map);
   await expect.poll(() => plots.count()).toBeGreaterThanOrEqual(2);
+  const plotId = await plots.first().getAttribute("data-map-target");
   await plots.first().press("Enter");
   const site = page.getByRole("dialog").filter({
     has: page.getByRole("button", { name: "Build here", exact: true }),
@@ -323,7 +324,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   ).toBeVisible();
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, "11");
-  await build.getByRole("button", { name: "Select site for Solar" }).click();
+  await review.click();
   const quote = page.getByRole("dialog", { name: "Solar · 30MW", exact: true });
   await quote.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(quote).toHaveCount(0);
@@ -332,6 +333,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
     inspector.getByRole("heading", { name: "Solar", exact: true }),
   ).toBeVisible();
   await expect(map).toBeVisible();
+  await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
+    "data-map-facility",
+    "Solar",
+  );
 });
 
 test("the regional Build dock selects a real site and saves the chosen construction", async ({
