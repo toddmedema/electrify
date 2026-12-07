@@ -5,12 +5,12 @@ import type {
   TutorialUiIdType,
 } from "../../Types";
 import type { StorageTutorialStepId } from "../../data/StorageTutorial";
-import CustomerGrowthChallenge from "../base/CustomerGrowthChallenge";
+import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
 import TutorialPrompt, {
   TutorialMapOrientationPrompt,
-} from "../base/TutorialPrompt";
-import TutorialSolarDispatchPrompt from "../base/TutorialSolarDispatchPrompt";
-import TutorialResultPrompt from "../base/TutorialResultPrompt";
+} from "./TutorialPrompt";
+import TutorialSolarDispatchPrompt from "./TutorialSolarDispatchPrompt";
+import TutorialResultPrompt from "./TutorialResultPrompt";
 import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
 const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
 const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [

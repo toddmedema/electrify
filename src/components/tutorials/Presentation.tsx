@@ -11,7 +11,7 @@ import {
   STORAGE_DEMO_HYDRO,
   type StorageTutorialStepId,
 } from "../../data/StorageTutorial";
-import TutorialPrompt from "../base/TutorialPrompt";
+import TutorialPrompt from "./TutorialPrompt";
 import StorageChargingPrompt from "./StorageChargingPrompt";
 import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
 

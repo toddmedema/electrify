@@ -13,7 +13,7 @@ import {
 } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
 import { inputScope } from "../../desktop/InputNavigation";
-import { tutorialInputText } from "./TutorialPrompt";
+import { tutorialInputText } from "../tutorials/TutorialPrompt";
 
 export type PresentedTutorialStep = TutorialStepRules &
   TutorialStepPresentation;

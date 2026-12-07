@@ -5,7 +5,7 @@ import TutorialHud, {
   TutorialHudProps,
   PresentedTutorialStep,
 } from "./TutorialHud";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialPrompt from "../tutorials/TutorialPrompt";
 import {
   resetInputPresentation,
   updateInputPresentation,

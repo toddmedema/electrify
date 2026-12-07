@@ -23,7 +23,7 @@ import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
 import { isSideToolLayout } from "../../Globals";
 import TutorialHud, { type PresentedTutorialStep } from "./TutorialHud";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialPrompt from "../tutorials/TutorialPrompt";
 
 const GUIDE_OFFERED_KEY = "dataCenterGuideOffered";
 
