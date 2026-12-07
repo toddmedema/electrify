@@ -3,6 +3,11 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWriteAsync } = require("./storage.cjs");
 
+const {
+  hasPersistedSeatFields,
+} = require("../src/multiplayer/PersistedSeats.js");
+const { validUtilityLogoRoster } = require("../src/data/UtilityLogoCatalog.js");
+
 const MAX_WORLD_BYTES = 16 * 1024 * 1024;
 const MAX_LIBRARY_BYTES = 64 * 1024 * 1024;
 const MAX_SLOTS = 32;
@@ -75,11 +80,11 @@ class LocalCoopSaveStore {
       world.seats.length > 4 ||
       !world.seats.every(
         (seat, i) =>
-          record(seat) &&
+          hasPersistedSeatFields(seat) &&
           seat.id === `local-p${i + 1}` &&
-          validName(seat.name) &&
-          Object.keys(seat).every((key) => ["id", "name"].includes(key)),
+          validName(seat.name),
       ) ||
+      !validUtilityLogoRoster(world.seats) ||
       !Array.isArray(world.grids) ||
       world.grids.length !== world.seats.length ||
       !world.grids.every(

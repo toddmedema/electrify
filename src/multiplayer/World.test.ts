@@ -1,4 +1,9 @@
 import "../Store";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { LocalCoopSaveStore } from "../../electron/local-coop-storage.cjs";
+import * as nativeCodec from "../../electron/coop-codec.cjs";
 import cloneDeep from "lodash.clonedeep";
 import { loadSimData } from "../testing/SimData";
 import { currentTick } from "../helpers/GameSelectors";
@@ -83,6 +88,27 @@ test("co-op logos are unique across viewpoints and follow saved companies to new
   expect(() =>
     createWorld(COOP_TEST_SPEC, seats, "duplicate", "epoch"),
   ).toThrow("Each company needs a different logo");
+});
+
+test("native couch storage reopens a world with chosen and unbranded seats", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "electrify-couch-"));
+  try {
+    const seats = [
+      { id: "local-p1", name: "First", utilityLogo: "sunburst" as const },
+      { id: "local-p2", name: "Second" },
+    ];
+    const world = createWorld(COOP_TEST_SPEC, seats, "logo-match", "epoch");
+    const open = () =>
+      new LocalCoopSaveStore(directory, "offline", nativeCodec);
+    const saved = await open().save(checkpointWorld(world));
+    const restored = restoreWorld(await open().select(saved.id), "resumed");
+    expect(restored.seats).toEqual(seats);
+    expect(restored.grids.map((grid) => grid.date)).toEqual(
+      world.grids.map((grid) => grid.date),
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("retired logos return saved co-op companies to Random without reusing another player's mark", () => {

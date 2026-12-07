@@ -45,6 +45,7 @@ import {
 } from "../data/UtilityLogos";
 import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
+import { hasPersistedSeatFields } from "./PersistedSeats";
 import publishedOnlineRules from "./PublishedOnlineRules.json";
 import { selectWeatherLocation } from "../data/Weather";
 import { currentTick } from "../helpers/GameSelectors";
@@ -1139,9 +1140,7 @@ function validRoster(world: World) {
     !Array.isArray(world.seats) ||
     world.seats.length < 2 ||
     world.seats.length > 4 ||
-    !world.seats.every(
-      (s) => !!s && typeof s.id === "string" && typeof s.name === "string",
-    ) ||
+    !world.seats.every(hasPersistedSeatFields) ||
     new Set(world.seats.map((s) => s.id)).size !== world.seats.length ||
     !validUtilityLogoRoster(world.seats)
   )

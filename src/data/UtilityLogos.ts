@@ -1,24 +1,13 @@
-export const UTILITY_LOGOS = [
-  { id: "sunburst", name: "Sunburst" },
-  { id: "clipped-bolt", name: "Bolt" },
-  { id: "grid-pylon", name: "Pylon" },
-  { id: "turbine-rotor", name: "Rotor" },
-  { id: "geothermal-plume", name: "Plume" },
-  { id: "heavy-flywheel", name: "Flyhweel" },
-  { id: "riven-peak", name: "Peak" },
-  { id: "starharbor", name: "Starharbor" },
-  { id: "spanford", name: "Spanford" },
-  { id: "pinesward", name: "Pinesward" },
-  { id: "northmere", name: "Northmere" },
-  { id: "lowreach", name: "Lowreach" },
-] as const;
+import { isUtilityLogo, type UtilityLogoId } from "./UtilityLogoCatalog";
+export {
+  UTILITY_LOGOS,
+  isUtilityLogo,
+  utilityLogoName,
+  validUtilityLogoRoster,
+  type UtilityLogoId,
+} from "./UtilityLogoCatalog";
 
-export type UtilityLogoId = (typeof UTILITY_LOGOS)[number]["id"];
 export type UtilityLogoClaims = Readonly<Record<string, UtilityLogoId>>;
-
-const byId = new Map<string, (typeof UTILITY_LOGOS)[number]>(
-  UTILITY_LOGOS.map((logo) => [logo.id, logo]),
-);
 
 // The save upgrade accepts these former choices without putting them back in the picker.
 const retiredUtilityLogos = new Set([
@@ -35,25 +24,8 @@ const retiredUtilityLogos = new Set([
 export const isRetiredUtilityLogo = (value: unknown): boolean =>
   typeof value === "string" && retiredUtilityLogos.has(value);
 
-export const isUtilityLogo = (value: unknown): value is UtilityLogoId =>
-  typeof value === "string" && byId.has(value);
-
-export const utilityLogoName = (id: UtilityLogoId) => byId.get(id)!.name;
-
 export const utilityLogoSrc = (id: UtilityLogoId) =>
   `/images/utility-logos/${id}.svg`;
-
-export function validUtilityLogoRoster(
-  seats: readonly { utilityLogo?: unknown }[],
-): boolean {
-  const seen = new Set<UtilityLogoId>();
-  for (const { utilityLogo } of seats) {
-    if (utilityLogo === undefined) continue;
-    if (!isUtilityLogo(utilityLogo) || seen.has(utilityLogo)) return false;
-    seen.add(utilityLogo);
-  }
-  return true;
-}
 
 export function validUtilityLogoClaims(
   value: unknown,

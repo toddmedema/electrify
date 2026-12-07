@@ -134,6 +134,8 @@ test("the packaged mod parser loads, validates and digests without checkout depe
   const probe = `
     const assert = require("node:assert/strict");
     const { ModStore } = require("./electron/mods.cjs");
+    const { LocalCoopSaveStore } = require("./electron/local-coop-storage.cjs");
+    assert.equal(typeof LocalCoopSaveStore, "function");
     const codec = require("./electron/coop-codec.cjs");
     assert.deepEqual(codec.parse(codec.stringify({ value: Infinity })), { value: Infinity });
     const { parseMod, packageDigest } = require("./src/mods/ModSchema.js");
@@ -183,7 +185,10 @@ test("the packaged mod parser loads, validates and digests without checkout depe
       }
     };
     for (const relative of ["src", "electron", "package.json"]) stage(relative);
-    assert(stagedSources.every((file) => file.endsWith(".js")));
+    assert.deepEqual(
+      stagedSources.filter((file) => !file.endsWith(".js")),
+      [path.join("src", "data", "UtilityLogoNames.json")],
+    );
     const run = () =>
       spawnSync(process.execPath, ["-e", probe], {
         cwd: directory,

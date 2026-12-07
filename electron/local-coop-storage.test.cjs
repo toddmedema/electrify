@@ -134,6 +134,14 @@ test("incomplete worlds and persisted controller bindings never replace a checkp
           { id: "local-p1", name: "A" },
         ],
       }),
+      ...["unknown-logo", "sunburst"].map((utilityLogo) =>
+        world(2, {
+          seats: [
+            { id: "local-p1", name: "A", utilityLogo: "sunburst" },
+            { id: "local-p2", name: "B", utilityLogo },
+          ],
+        }),
+      ),
       world(2, { schema: 99 }),
       world(2, { controllerBindings: { "local-p1": "101" } }),
     ]) {
