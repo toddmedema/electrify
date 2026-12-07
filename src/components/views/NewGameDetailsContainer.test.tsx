@@ -10,6 +10,11 @@ import NewGameDetailsContainer, {
   mapDispatchToProps,
   mapStateToProps,
 } from "./NewGameDetailsContainer";
+import {
+  browserNavigationMiddleware,
+  startBrowserNavigation,
+} from "../../BrowserNavigation";
+import cardReducer, { navigate } from "../../reducers/Card";
 import { store } from "../../Store";
 
 jest.mock("./NewGameDetails", () => ({
@@ -100,4 +105,29 @@ it("updates the connected picker immediately when synced wins unlock another lev
     );
   });
   expect(screen.getByText("Employee/Employee")).toBeInTheDocument();
+});
+
+it("consumes the browser entry for local co-op details without popping Redux twice", () => {
+  const appStore = configureStore({
+    reducer: (current: AppStateType = state, action) => ({
+      ...current,
+      card: cardReducer(current.card, action),
+    }),
+    middleware: (defaults) => defaults().concat(browserNavigationMiddleware),
+  });
+  (store.getState as jest.Mock).mockImplementation(() => ({
+    ...appStore.getState(),
+    ui: { coop: { local: true, role: "host" } },
+  }));
+  startBrowserNavigation(store);
+  appStore.dispatch(navigate("NEW_GAME_DETAILS"));
+  const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+  try {
+    mapDispatchToProps(appStore.dispatch).onBack();
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith(-1);
+    expect(appStore.getState().card.name).toBe("NEW_GAME_DETAILS");
+  } finally {
+    go.mockRestore();
+  }
 });

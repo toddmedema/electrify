@@ -76,6 +76,21 @@ describe("NewGame", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("enters a co-op challenge row rather than its sort or filter buttons", () => {
+    document.documentElement.setAttribute("data-controller-input", "");
+    try {
+      render(
+        <NewGame
+          {...props({
+            coop: { role: "host", players: [] } as unknown as Props["coop"],
+          })}
+        />,
+      );
+      expect(within(challengeRows()[0]).getByRole("button")).toHaveFocus();
+    } finally {
+      document.documentElement.removeAttribute("data-controller-input");
+    }
+  });
   it("starts with three varied challenge recommendations", () => {
     render(<NewGame {...props()} />);
 
