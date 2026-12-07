@@ -1,4 +1,12 @@
 import { RawWeatherType } from "../Types";
+import {
+  BASE_BYTES_PER_ROW,
+  HEADER_BYTES,
+  OFFSHORE_BYTES_PER_ROW,
+  parseWeatherHeader,
+  type WeatherFileHeaderType,
+} from "./WeatherFileHeader";
+export type { WeatherFileHeaderType } from "./WeatherFileHeader";
 
 /**
  * Reader for the packed weather files in public/data/weather, written by scripts/fetch-weather.js.
@@ -14,90 +22,6 @@ import { RawWeatherType } from "../Types";
  * looking array of zeroes, because decades of 0C is a game that runs and is simply wrong.
  */
 
-const MAGIC = "EWX1";
-const SUPPORTED_VERSIONS = [1, 2];
-const HEADER_BYTES = 16;
-const BASE_BYTES_PER_ROW = 5;
-const OFFSHORE_BYTES_PER_ROW = 6;
-const FLAG_OFFSHORE_WIND = 1;
-// decodeWeather works out which month a row belongs to from its position -- one recorded day per
-// calendar month -- so a file claiming more days than a year has months would number rows MONTH
-// 13 and up, which is not a month and which every reader of RawWeatherType would go on to
-// believe. The decoder is otherwise happy at any smaller shape, which is what its tests use.
-const MAX_DAYS_PER_YEAR = 12;
-
-export interface WeatherFileHeaderType {
-  version: number;
-  daysPerYear: number;
-  hoursPerDay: number;
-  startingYear: number;
-  yearCount: number;
-  rowCount: number;
-  offshore: boolean;
-}
-
-function readHeader(view: DataView, byteLength: number): WeatherFileHeaderType {
-  if (byteLength < HEADER_BYTES) {
-    throw new Error(`Weather file is ${byteLength} bytes, too short to be one`);
-  }
-  const magic = String.fromCharCode(
-    view.getUint8(0),
-    view.getUint8(1),
-    view.getUint8(2),
-    view.getUint8(3),
-  );
-  if (magic !== MAGIC) {
-    throw new Error(`Weather file does not start with ${MAGIC}`);
-  }
-  const version = view.getUint8(4);
-  if (!SUPPORTED_VERSIONS.includes(version)) {
-    throw new Error(
-      `Weather file is version ${version}, and this build reads versions ${SUPPORTED_VERSIONS.join(" and ")}`,
-    );
-  }
-  const bytesPerRow = view.getUint8(7);
-  const flags = version >= 2 ? view.getUint8(15) : 0;
-  const offshore = (flags & FLAG_OFFSHORE_WIND) !== 0;
-  const expectedBytesPerRow = offshore
-    ? OFFSHORE_BYTES_PER_ROW
-    : BASE_BYTES_PER_ROW;
-  if (bytesPerRow !== expectedBytesPerRow) {
-    throw new Error(
-      `Weather file has ${bytesPerRow} byte rows, but its header describes ${expectedBytesPerRow}`,
-    );
-  }
-  const header = {
-    version,
-    daysPerYear: view.getUint8(5),
-    hoursPerDay: view.getUint8(6),
-    startingYear: view.getUint16(8, true),
-    yearCount: view.getUint16(10, true),
-    rowCount: Math.floor((byteLength - HEADER_BYTES) / bytesPerRow),
-    offshore,
-  };
-  if (header.daysPerYear < 1 || header.daysPerYear > MAX_DAYS_PER_YEAR) {
-    throw new Error(
-      `Weather file holds ${header.daysPerYear} days a year, and a day has to be a month of the ${MAX_DAYS_PER_YEAR} in one`,
-    );
-  }
-  if (header.hoursPerDay < 1) {
-    throw new Error("Weather file holds no hours a day");
-  }
-  const bodyBytes = byteLength - HEADER_BYTES;
-  if (bodyBytes % bytesPerRow !== 0) {
-    throw new Error(
-      `Weather file has ${bodyBytes % bytesPerRow} bytes left over after its ${header.rowCount} rows`,
-    );
-  }
-  const expected = header.daysPerYear * header.hoursPerDay * header.yearCount;
-  if (header.rowCount !== expected) {
-    throw new Error(
-      `Weather file holds ${header.rowCount} rows, and its header describes ${expected}`,
-    );
-  }
-  return header;
-}
-
 /**
  * Unpacks a downloaded weather file into the rows the game reads.
  *
@@ -108,13 +32,10 @@ function readHeader(view: DataView, byteLength: number): WeatherFileHeaderType {
  */
 export function decodeWeather(buffer: ArrayBuffer): RawWeatherType[] {
   const view = new DataView(buffer);
-  const header = readHeader(view, buffer.byteLength);
+  const header = parseWeatherHeader(view);
   const tempScale = view.getUint8(12);
   const windScale = view.getUint8(13);
   const precipScale = view.getUint8(14);
-  if (tempScale < 1 || windScale < 1 || precipScale < 1) {
-    throw new Error("Weather file header has a zero scale factor");
-  }
 
   const rowsPerYear = header.daysPerYear * header.hoursPerDay;
   const bytesPerRow = header.offshore
@@ -143,5 +64,5 @@ export function decodeWeather(buffer: ArrayBuffer): RawWeatherType[] {
  * The header alone, for callers that want to know what a file covers without unpacking it.
  */
 export function readWeatherHeader(buffer: ArrayBuffer): WeatherFileHeaderType {
-  return readHeader(new DataView(buffer), buffer.byteLength);
+  return parseWeatherHeader(new DataView(buffer));
 }
