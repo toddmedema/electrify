@@ -937,6 +937,11 @@ export function migrateSingleOfficialGoal(
   return keepObjectiveEvidence(progress, current[0], context);
 }
 
+type VerdictRules = Pick<
+  ScenarioType,
+  "durationMonths" | "reliabilityFailureDisabled"
+>;
+
 export interface RunFailureType {
   outcome: "bankrupt" | "fired";
   cause: "cash" | "reliability" | "objective";
@@ -969,8 +974,9 @@ export function runFailure(
   history: MonthlyHistoryType[],
   now: Pick<TickPresentFutureType, "cash" | "minute">,
   isTutorial: boolean,
+  rules: VerdictRules = scenario,
 ): RunFailureType | undefined {
-  const termMonths = scenario.durationMonths || 12 * 20;
+  const termMonths = rules.durationMonths || 12 * 20;
   const context = objectiveContextForGame(
     {
       difficulty: game.difficulty,
@@ -1018,7 +1024,7 @@ export function runFailure(
   if (now.cash < 0)
     return { outcome: "bankrupt", cause: "cash", title: "Bankrupt!" };
   if (
-    !scenario.reliabilityFailureDisabled &&
+    !rules.reliabilityFailureDisabled &&
     hasChronicBlackouts(history, game.difficulty)
   )
     return {
@@ -1046,9 +1052,10 @@ export function monthEndVerdict(
   game: GameType,
   scenario: ScenarioType,
   closing: Pick<TickPresentFutureType, "cash" | "minute">,
+  rules: VerdictRules = scenario,
 ): MonthEndVerdict {
   const month = legacyCompletedMonths(game);
-  const term = scenario.durationMonths || 12 * 20;
+  const term = rules.durationMonths || 12 * 20;
   const atTerm = game.multiplayer ? month >= term : month === term;
   const tutorial = !game.multiplayer && !!scenario.tutorialSteps;
   const failure = runFailure(
@@ -1057,6 +1064,7 @@ export function monthEndVerdict(
     game.monthlyHistory,
     closing,
     tutorial,
+    rules,
   );
   if (failure) return { month, atTerm, ...failure };
   const needsCapstone =

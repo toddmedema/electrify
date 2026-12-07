@@ -4579,6 +4579,7 @@ export type CompletedMonthObserver = (
 function tickWorkingStateStep(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
   const frame = getTimeFromTimeline(minute, state.timeline);
@@ -4597,7 +4598,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  return tickState(state, onCompletedMonth);
+  return tickState(state, onCompletedMonth, verdictScenario);
 }
 
 function adoptTickWorkingState(
@@ -4649,8 +4650,9 @@ function adoptTickWorkingState(
 export function tickState(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ) {
-  const phases = tickStatePhases(state, onCompletedMonth);
+  const phases = tickStatePhases(state, onCompletedMonth, verdictScenario);
   let step = phases.next();
   while (!step.done) step = phases.next();
   return step.value;
@@ -4660,6 +4662,7 @@ export function tickState(
 export function* tickStatePhases(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ): Generator<
   PeerPlan,
   MonthEndVerdict | undefined,
@@ -4669,7 +4672,7 @@ export function* tickStatePhases(
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    verdict = tickWorkingStateStep(working, onCompletedMonth);
+    verdict = tickWorkingStateStep(working, onCompletedMonth, verdictScenario);
     adoptTickWorkingState(state, snapshot, working);
     return verdict;
   }
@@ -4929,7 +4932,12 @@ export function* tickStatePhases(
 
       const scenario =
         getScenario(state.scenarioId, state.customScenario) || SCENARIOS[0];
-      verdict = monthEndVerdict(state, scenario, now);
+      verdict = monthEndVerdict(
+        state,
+        scenario,
+        now,
+        verdictScenario?.id === state.scenarioId ? verdictScenario : undefined,
+      );
       if (state.multiplayer) {
         if (!state.multiplayer.ending && verdict.outcome !== "inProgress") {
           const month = state.date.monthsElapsed;
