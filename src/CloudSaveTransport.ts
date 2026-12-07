@@ -37,6 +37,8 @@ export interface CloudSaveHead {
   uploadedMinute?: number;
 }
 export interface CloudSaveTransport {
+  /** Only recover missing games when some device histories could not be read. */
+  readonly recoveryOnly?: boolean;
   list(uid: string): Promise<CloudSaveHead[]>;
   subscribe?(
     uid: string,

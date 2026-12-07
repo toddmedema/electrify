@@ -40,7 +40,12 @@ export interface DesktopScore {
   scenarioId: number;
   difficulty: DifficultyType;
 }
-export type DesktopCloudState = "disabled" | "offline" | "ready" | "failed";
+export interface DesktopCloudFileReport {
+  readable: string[];
+  unreadable: string[];
+}
+export type DesktopCloudState =
+  "disabled" | "offline" | "ready" | "partial" | "failed";
 export interface DesktopActivity {
   phase: "loading" | "menu" | "playing" | "paused" | "victory" | "ended";
   scenarioId?: number;
@@ -140,6 +145,7 @@ export interface DesktopBridge {
     local: unknown | null;
     cloud: unknown | null;
     cloudCopies?: unknown[];
+    cloudFiles?: DesktopCloudFileReport;
     cloudState: DesktopCloudState;
   }>;
   writeSaveLibrary(

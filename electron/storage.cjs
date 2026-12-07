@@ -108,17 +108,39 @@ class DesktopSaveStore {
     }
   }
 
-  async read() {
-    const local = this.readLocal();
-    const cloudState = this.steam.cloudState();
-    if (cloudState !== "ready")
-      return { local, cloud: null, cloudCopies: [], cloudState };
-    try {
-      const cloudCopies = this.steam.readCloudLibraries().map(parseLibrary);
-      return { local, cloud: cloudCopies[0] || null, cloudCopies, cloudState };
-    } catch {
-      return { local, cloud: null, cloudCopies: [], cloudState: "failed" };
+  readCloud() {
+    let cloudState = this.steam.cloudState();
+    const readable = [],
+      unreadable = [];
+    let cloudCopies = [];
+    if (cloudState === "ready") {
+      try {
+        cloudCopies = this.steam.readCloudLibraries(
+          "solo",
+          (json, name) => {
+            const library = parseLibrary(json);
+            readable.push(name);
+            return library;
+          },
+          (name) => unreadable.push(name),
+        );
+        if (unreadable.length)
+          cloudState = cloudCopies.length ? "partial" : "failed";
+      } catch {
+        cloudState = "failed";
+      }
     }
+    this.cloudReadState = cloudState;
+    return {
+      cloud: cloudCopies[0] || null,
+      cloudCopies,
+      cloudState,
+      cloudFiles: { readable, unreadable },
+    };
+  }
+
+  async read() {
+    return { local: this.readLocal(), ...this.readCloud() };
   }
 
   write(library, syncCloud = false) {
@@ -143,6 +165,10 @@ class DesktopSaveStore {
     this.recovered = false;
     let cloudState = this.steam.cloudState();
     if (syncCloud && cloudState === "ready") {
+      // A direct checkpoint may arrive before the first read. Never replace this
+      // device's remote file while any part of the observed history is missing.
+      if (this.cloudReadState === undefined) this.readCloud();
+      if (this.cloudReadState !== "ready") return { cloudState: "failed" };
       try {
         if (!this.steam.writeCloudLibrary(this.cloudName, json))
           cloudState = "failed";
