@@ -134,10 +134,11 @@ export function startDesktopSaves(store: AppStore): () => void {
         const result = await sync.sync(uid, () => !stopped);
         if (stopped) return;
         // Publish the merged catalog even when this pass only restored remote games.
-        const committed = await desktop.writeSaveLibrary(
+        const committed = await currentTransport.publish(
+          uid,
           await currentTransport.library(),
-          true,
         );
+        const partial = currentTransport.incompleteRead;
         store.dispatch(
           sessionChanged({
             cloudState:
@@ -151,9 +152,11 @@ export function startDesktopSaves(store: AppStore): () => void {
             cloudConflicts:
               result.conflicts || store.getState().saves.cloudConflicts,
             incompatibleCloudSaves: result.incompatibleCloudSaves || [],
-            cloudError: result.failed
-              ? "Some Steam Cloud backups couldn't sync. Your device saves are still available."
-              : undefined,
+            cloudError: partial
+              ? `Steam Cloud could read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads will resume when it can read them all.`
+              : result.failed
+                ? "Some Steam Cloud backups couldn't sync. Your device saves are still available."
+                : undefined,
           }),
         );
       } catch {
@@ -256,7 +259,9 @@ export function startDesktopSaves(store: AppStore): () => void {
           await currentTransport.captureDevice(`steam:${state.steam.steamId}`);
           const library = await currentTransport.library();
           await desktop.writeSaveLibrary(library, false);
-          await desktop.writeSaveLibrary(library, true).catch(() => undefined);
+          await currentTransport
+            .publish(`steam:${state.steam.steamId}`, library)
+            .catch(() => undefined);
         }
         const sharedFailure = await sharedCheckpoints;
         if (sharedFailure) throw sharedFailure;

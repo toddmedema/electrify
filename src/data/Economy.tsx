@@ -91,12 +91,8 @@ export interface MonthEconomyType {
   inflation: number; // annualised fraction
 }
 
-// Holds both the CSV's historic rates and the projected future ones, so it has to be reset per
-// game -- otherwise a second playthrough silently inherits the first one's future and the run
-// stops being a function of its seed.
-// year -> month (1-12)
-const economy: Record<number, Record<number, MonthEconomyType>> = {};
-const recordedMonths = new Set<number>();
+// Only loading a new CSV can change the observations shared by every seed.
+const recordedMonths = new Map<number, MonthEconomyType>();
 
 // The last month the CSV actually had, as an absolute month index. Everything after it is
 // projected, and the blend that keeps the seam smooth is measured from here.
@@ -114,12 +110,29 @@ interface CycleType {
   primePeak: number;
   primeTrough: number;
 }
-let cycles: CycleType[] = [];
+interface EconomyProjection {
+  seed: number;
+  cycles: CycleType[];
+  months: Map<number, MonthEconomyType>;
+  inflation?: { startingYear: number; values: number[] };
+}
 
-// Cumulative inflation since the start of a game, which is what facility costs escalate by.
-// Anchored per game, so it is thrown away when the anchor moves.
-let inflationIndex: Record<number, Record<number, number>> = {};
-let inflationIndexAnchor = 0;
+// A worker normally serves one run. Keep its preceding seed warm as well when a preview
+// alternates with live play. Evicted projections can always be rebuilt from the record.
+let active: EconomyProjection | undefined;
+let previous: EconomyProjection | undefined;
+
+function projectionFor(seed: number): EconomyProjection {
+  if (active?.seed !== seed) {
+    const next =
+      previous?.seed === seed
+        ? previous
+        : { seed, cycles: [], months: new Map<number, MonthEconomyType>() };
+    previous = active;
+    active = next;
+  }
+  return active;
+}
 
 function absoluteMonth(year: number, monthNumber: number): number {
   return year * 12 + (monthNumber - 1);
@@ -135,21 +148,15 @@ function clamp(v: number, min: number, max: number): number {
  * no answer rather than the programming error getEconomy otherwise throws over.
  */
 export function hasEconomy(): boolean {
-  // Asked on every tick, so this avoids listing every year. Only a CSV row starts filling
-  // `economy` -- projections are added after this is already true -- and both are reset together.
   return recordedMonths.size > 0;
 }
 
 function resetEconomy() {
   recordedMonths.clear();
-  Object.keys(economy).forEach((year: string) => {
-    delete economy[+year];
-  });
-  cycles = [];
+  active = undefined;
+  previous = undefined;
   seamMonth = 0;
   seamRates = { prime: BASE_PRIME, inflation: BASE_INFLATION };
-  inflationIndex = {};
-  inflationIndexAnchor = 0;
 }
 
 function collectEconomyRow(data: RawEconomyType) {
@@ -158,18 +165,15 @@ function collectEconomyRow(data: RawEconomyType) {
   if (!data.year || !data.month) {
     return;
   }
-  economy[+data.year] = economy[+data.year] || {};
-  // Frozen because getEconomy hands the cached object straight to its callers rather than
-  // copying it per read, and a caller that wrote to one would be rewriting history
-  economy[+data.year][+data.month] = Object.freeze({
+  const rates = Object.freeze({
     prime: +data.prime / 100,
     inflation: +data.inflation,
   });
   const month = absoluteMonth(+data.year, +data.month);
-  recordedMonths.add(month);
+  recordedMonths.set(month, rates);
   if (month > seamMonth) {
     seamMonth = month;
-    seamRates = economy[+data.year][+data.month];
+    seamRates = rates;
   }
 }
 
@@ -213,7 +217,10 @@ export function initEconomyFromCsv(csv: string) {
  * by their position in the chain rather than by date, so every draw a cycle makes is a pure
  * function of (seed, cycle index) and the same month comes out the same however it is reached.
  */
-function getCycle(month: number, seed: number): CycleType {
+function getCycle(
+  month: number,
+  { seed, cycles }: EconomyProjection,
+): CycleType {
   while (
     cycles.length === 0 ||
     cycles[cycles.length - 1].start + cycles[cycles.length - 1].months <= month
@@ -277,8 +284,12 @@ function spread(wave: number, base: number, peak: number, trough: number) {
     : base + wave * (base - trough);
 }
 
-function projectMonth(month: number, seed: number): MonthEconomyType {
-  const cycle = getCycle(month, seed);
+function projectMonth(
+  month: number,
+  projection: EconomyProjection,
+): MonthEconomyType {
+  const { seed } = projection;
+  const cycle = getCycle(month, projection);
   const phase = (month - cycle.start) / cycle.months;
   const prime = spread(
     plateauWave(phase),
@@ -291,7 +302,7 @@ function projectMonth(month: number, seed: number): MonthEconomyType {
   // this one instead wraps the phase back around at a cycle boundary and invents an inflation
   // spike, scaled by the amplitude of the cycle that is ending, that no rate ever responds to.
   const leadMonth = month + INFLATION_LEAD_MONTHS;
-  const leadCycle = getCycle(leadMonth, seed);
+  const leadCycle = getCycle(leadMonth, projection);
   const inflation = spread(
     plateauWave((leadMonth - leadCycle.start) / leadCycle.months),
     BASE_INFLATION,
@@ -331,25 +342,30 @@ function projectMonth(month: number, seed: number): MonthEconomyType {
   };
 }
 
-function getEconomy(date: MonthRefType, seed: number): MonthEconomyType {
+function requireEconomy(date: MonthRefType): void {
   if (!hasEconomy()) {
     throw new Error(
       `No economic data loaded, so no rate can be given for ${date.year}. ` +
         "Call initEconomy (browser) or initEconomyFromCsv (headless) first.",
     );
   }
+}
+
+function getEconomy(date: MonthRefType, seed: number): MonthEconomyType {
+  requireEconomy(date);
   // Early campaign years use labeled model assumptions, never a repeated 1975 prime rate.
   if (date.year < EARLIEST_DATA_YEAR) return legacyEconomy(date.year);
-  const year = date.year;
-  if (economy[year] === undefined) {
-    economy[year] = {};
+  const month = absoluteMonth(date.year, date.monthNumber);
+  const recorded = recordedMonths.get(month);
+  if (recorded) return recorded;
+
+  const projection = projectionFor(seed);
+  let rates = projection.months.get(month);
+  if (!rates) {
+    rates = Object.freeze(projectMonth(month, projection));
+    projection.months.set(month, rates);
   }
-  if (economy[year][date.monthNumber] === undefined) {
-    economy[year][date.monthNumber] = Object.freeze(
-      projectMonth(absoluteMonth(year, date.monthNumber), seed),
-    );
-  }
-  return economy[year][date.monthNumber];
+  return rates;
 }
 
 export function getPrimeRate(date: MonthRefType, seed: number): number {
@@ -379,27 +395,25 @@ export function getInflationIndex(
   startingYear: number,
   seed: number,
 ): number {
-  if (inflationIndexAnchor !== startingYear) {
-    inflationIndex = {};
-    inflationIndexAnchor = startingYear;
+  const projection = projectionFor(seed);
+  if (projection.inflation?.startingYear !== startingYear) {
+    requireEconomy(date);
+    projection.inflation = { startingYear, values: [1] };
   }
-  const year = Math.max(date.year, startingYear);
-  if (inflationIndex[year]?.[date.monthNumber] !== undefined) {
-    return inflationIndex[year][date.monthNumber];
+  const { values } = projection.inflation;
+  const anchor = absoluteMonth(startingYear, 1);
+  const offset =
+    absoluteMonth(Math.max(date.year, startingYear), date.monthNumber) - anchor;
+  while (values.length <= offset) {
+    const prior = values.length - 1;
+    const month = anchor + prior;
+    const rate = getInflationRate(
+      { year: Math.floor(month / 12), monthNumber: (month % 12) + 1 },
+      seed,
+    );
+    values.push(values[prior] * (1 + rate / 12));
   }
-  // Walked from the anchor rather than jumping, both because the product needs every month and
-  // because filling the cache on the way costs nothing
-  let index = 1;
-  const target = absoluteMonth(year, date.monthNumber);
-  for (let m = absoluteMonth(startingYear, 1); m <= target; m++) {
-    const y = Math.floor(m / 12);
-    const monthNumber = (m % 12) + 1;
-    inflationIndex[y] = inflationIndex[y] || {};
-    inflationIndex[y][monthNumber] = index;
-    // Next month's index compounds this month's inflation
-    index *= 1 + getInflationRate({ year: y, monthNumber }, seed) / 12;
-  }
-  return inflationIndex[year][date.monthNumber];
+  return values[offset];
 }
 
 // Annual-average U.S. CPI-U (1982-84 = 100), BLS series CUUR0000SA0:

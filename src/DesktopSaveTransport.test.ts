@@ -1,4 +1,10 @@
 import "fake-indexeddb/auto";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { DesktopSaveStore } from "../electron/storage.cjs";
+import { SteamService } from "../electron/steam.cjs";
+import { CloudSaveSync } from "./CloudSaveSync";
 import { deserialize, serialize } from "v8";
 import { webcrypto } from "crypto";
 import { DesktopBridge } from "./Desktop";
@@ -161,6 +167,102 @@ it("rejects malformed cloud metadata before reconciliation", async () => {
   expect(() => parseDesktopLibrary(library([record, record]))).toThrow(
     "invalid",
   );
+});
+
+it("recovers healthy Steam device saves while keeping incomplete histories read-only", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "electrify-cloud-"));
+  try {
+    const source = repository();
+    const localId = "b".repeat(32);
+    await source.create({
+      id: localId,
+      name: "Local progress",
+      scenarioName: "Game",
+      save: serializeSave(fakeSaveGame()),
+    });
+    const cloud = new SteamService();
+    cloud.cloudState = () => "ready";
+    const store = new DesktopSaveStore(directory, cloud);
+    const name = (index: number) =>
+      `electrify/device-${String(index).repeat(32)}.json`;
+    const good = await cloudRecord();
+    const files = new Map([
+      [
+        name(1),
+        JSON.stringify(
+          library([
+            good,
+            { head: { id: localId, version: v2, deleted: true, chunks: [] } },
+          ]),
+        ),
+      ],
+      [name(2), "{broken"],
+      [name(3), JSON.stringify({ version: 1, records: [{ head: {} }] })],
+      [store.cloudName, "unavailable"],
+    ]);
+    const writeFile = jest.fn((key, content) => {
+      files.set(key, content);
+      return true;
+    });
+    cloud.client = {
+      cloud: {
+        listFiles: () =>
+          [...files].map(([name, text]) => ({ name, size: text.length })),
+        readFile: (key: string) => {
+          if (files.get(key) === "unavailable") throw Error("read failed");
+          return files.get(key);
+        },
+        writeFile,
+      },
+    };
+    const desktop = {
+      readSaveLibrary: () => store.read(),
+      writeSaveLibrary: (value: unknown, sync: boolean) =>
+        store.write(value, sync),
+    } as DesktopBridge;
+    const transport = new DesktopSaveTransport(desktop, source);
+    const sync = new CloudSaveSync(source, transport);
+    const snapshot = [...files];
+    expect((await store.read()).cloudFiles).toEqual({
+      readable: [name(1), name(3)],
+      unreadable: [name(2), store.cloudName],
+    });
+    expect((await sync.sync("steam:1")).failed).toBe(true);
+    expect(transport.incompleteRead).toEqual({
+      readable: [name(1)],
+      unreadable: [name(2), store.cloudName, name(3)],
+    });
+    expect((await source.read(id)).metadata.name).toBe("My game");
+    expect((await source.read(localId)).metadata.name).toBe("Local progress");
+    expect(
+      await transport.publish("steam:1", await transport.library()),
+    ).toEqual({
+      cloudState: "failed",
+    });
+    expect(
+      (await store.write(await transport.library(), true)).cloudState,
+    ).toBe("failed");
+    expect(writeFile).not.toHaveBeenCalled();
+    expect([...files]).toEqual(snapshot);
+    // The renderer can still detect an invalid record after every native read succeeds.
+    files.delete(name(2));
+    files.delete(store.cloudName);
+    expect((await sync.sync("steam:1")).failed).toBe(true);
+    expect(
+      (await transport.publish("steam:1", await transport.library()))
+        .cloudState,
+    ).toBe("failed");
+    expect(writeFile).not.toHaveBeenCalled();
+    files.set(name(3), JSON.stringify(library([])));
+    expect((await sync.sync("steam:1")).failed).toBe(false);
+    expect(
+      (await transport.publish("steam:1", await transport.library()))
+        .cloudState,
+    ).toBe("ready");
+    expect(writeFile).toHaveBeenCalled();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 it("restores the complete prior record after failed cloud writes", async () => {

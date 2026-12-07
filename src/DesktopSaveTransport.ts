@@ -3,7 +3,7 @@ import {
   CloudSaveHead,
   CloudSaveTransport,
 } from "./CloudSaveTransport";
-import { DesktopBridge } from "./Desktop";
+import type { DesktopBridge, DesktopCloudFileReport } from "./Desktop";
 import { encodeSaveFile } from "./SaveFile";
 import { parseSave } from "./SaveGame";
 import { normalizeSaveName, validateSaveFileEnvelope } from "./SaveModel";
@@ -190,15 +190,31 @@ export function mergeDesktopLibraries(
 export class DesktopSaveTransport implements CloudSaveTransport {
   private records = new Map<string, DesktopCloudRecord>();
   private activeUid?: string;
+  // Recovery reads never replace the catalog used for this device's own checkpoints.
+  private recovery?: {
+    records: Map<string, DesktopCloudRecord>;
+    files: DesktopCloudFileReport;
+  };
+  get recoveryOnly(): boolean {
+    return this.recovery !== undefined;
+  }
+  get incompleteRead(): DesktopCloudFileReport | undefined {
+    return this.recovery?.files;
+  }
   constructor(
     private desktop: DesktopBridge,
     private repository: SaveRepository,
   ) {}
 
   async list(uid: string): Promise<CloudSaveHead[]> {
-    this.activeUid = uid;
+    this.activeUid = undefined;
+    this.recovery = undefined;
     const saved = await this.desktop.readSaveLibrary();
-    if (saved.cloudState !== "ready")
+    if (
+      saved.cloudState !== "ready" &&
+      saved.cloudState !== "partial" &&
+      !(saved.cloudState === "failed" && saved.cloudFiles?.unreadable.length)
+    )
       throw new Error(
         saved.cloudState === "disabled"
           ? "Steam Cloud is disabled. Saves remain on this device."
@@ -209,7 +225,26 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       : saved.cloud
         ? [saved.cloud]
         : [];
-    const libraries = sources.map((source) => parseDesktopLibrary(source));
+    const libraries: DesktopSaveLibrary[] = [];
+    const unreadable = [...(saved.cloudFiles?.unreadable ?? [])];
+    const readable: string[] = [];
+    for (const [index, source] of sources.entries()) {
+      const name = saved.cloudFiles?.readable[index] ?? String(index + 1);
+      try {
+        libraries.push(parseDesktopLibrary(source));
+        readable.push(name);
+      } catch {
+        unreadable.push(name);
+      }
+    }
+    if (unreadable.length || saved.cloudState === "partial") {
+      const entries = mergeDesktopLibraries(libraries);
+      this.recovery = {
+        files: { readable, unreadable },
+        records: new Map(entries.map((entry) => [entry.head.id, entry])),
+      };
+      return entries.map((entry) => entry.head);
+    }
     // The local catalog carries acknowledged versions and retained conflict branches. Like
     // startup, it skips records only a newer game version can read.
     if (saved.local)
@@ -219,11 +254,12 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     this.records = new Map(
       mergeDesktopLibraries(libraries).map((entry) => [entry.head.id, entry]),
     );
+    this.activeUid = uid;
     return [...this.records.values()].map((entry) => entry.head);
   }
 
   async read(head: CloudSaveHead): Promise<SaveRecord> {
-    const entry = this.records.get(head.id);
+    const entry = (this.recovery?.records ?? this.records).get(head.id);
     if (
       !entry ||
       entry.head.version !== head.version ||
@@ -301,10 +337,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     });
     // Durable disk succeeds independently of Steam; never acknowledge a failed cloud commit.
     try {
-      const result = await this.desktop.writeSaveLibrary(
-        await this.library(),
-        true,
-      );
+      const result = await this.publish(uid, await this.library());
       if (result.cloudState !== "ready")
         throw new Error(
           "Steam Cloud couldn't finish. The local game is safe; sync will retry.",
@@ -315,6 +348,12 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       else this.records.delete(id);
       throw error;
     }
+  }
+
+  /** All uploads, including the final quit checkpoint, require a complete account history. */
+  async publish(uid: string, library: DesktopSaveLibrary) {
+    if (this.activeUid !== uid) return { cloudState: "failed" as const };
+    return this.desktop.writeSaveLibrary(library, true);
   }
 
   async library(): Promise<DesktopSaveLibrary> {
