@@ -100,7 +100,6 @@ function readyRepairs(
     if (
       pull.state !== "OPEN" ||
       pull.isDraft !== false ||
-      pull.isCrossRepository !== false ||
       pull.headRefOid !== head ||
       pull.baseRef?.target?.oid !== base
     ) {

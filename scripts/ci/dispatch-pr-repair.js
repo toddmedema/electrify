@@ -4,6 +4,7 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
+const { repairAuthorization } = require("./pr-repair-authorization");
 const { codeRabbitResolver } = require("./pr-repair-feedback");
 const {
   dispatchState,
@@ -271,6 +272,7 @@ async function dispatchRepair({
   templateId,
   deliver,
   resolveReviews,
+  authorize,
   readCiEvidence,
   readCiBaseline,
   instructions,
@@ -356,6 +358,17 @@ async function dispatchRepair({
       ownerThreadIds,
       reviewThreads = [],
     } = repair;
+    async function authorizedScope() {
+      const scope = await authorize(repair);
+      if (!scope)
+        log(
+          `#${pr}: maintainer approval required on this PR: /approve-repair ${head}`,
+        );
+      return scope;
+    }
+    // Keep unapproved PRs out of OpenAI lookups and the repair state ledger.
+    // Recheck at the point of dispatch or delivery after any slow CI lookups.
+    if (!(await authorizedScope())) return;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([
       head,
@@ -452,10 +465,18 @@ async function dispatchRepair({
         );
         return;
       }
+      const source = await authorizedScope();
+      if (!source) return;
       const bundle = await readBundle(request, latest, checkpoint);
       if (!bundle) {
         log(
           `#${pr}: validated commit ${checkpoint.commit} has no usable bundle in ${latest.id}; inspect the session.`,
+        );
+        return;
+      }
+      if (source === "fork") {
+        log(
+          `#${pr}: fork repair ${checkpoint.commit} is available in ${latest.id} for manual delivery.`,
         );
         return;
       }
@@ -615,6 +636,8 @@ async function dispatchRepair({
         }
       }
     }
+    const source = await authorizedScope();
+    if (!source) return;
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
@@ -651,7 +674,7 @@ async function dispatchRepair({
         agent_id: agentId,
         agent: {
           instructions,
-          tools,
+          tools: source === "fork" ? [] : tools,
           multi_agent: complex
             ? { enabled: true, max_concurrent_subagents: 1 }
             : { enabled: false },
@@ -669,6 +692,7 @@ async function dispatchRepair({
         input: JSON.stringify({
           repository,
           ...repair,
+          ...(source === "fork" ? { fork: true } : {}),
           ciEvidence: ciEvidence ? ciDiagnostics : undefined,
           ciBaseline,
           headAttempt: headAttempts.length + 1,
@@ -789,6 +813,12 @@ async function main(filename, env) {
           githubGitTransport(repository, env.PR_REPAIR_DELIVERY_TOKEN),
         )
       : undefined,
+    authorize: repairAuthorization({
+      repository,
+      readPull: readPullRequest,
+      runGh,
+      appSlug: env.PR_REPAIR_DELIVERY_APP_SLUG,
+    }),
     resolveReviews: codeRabbitResolver(repository),
     readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
     readCiBaseline: ciBaselineReader(repository, runGh),

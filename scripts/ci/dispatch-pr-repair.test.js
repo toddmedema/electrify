@@ -199,6 +199,7 @@ function fixture({
         deliveries.push(candidate);
         return candidate.commit;
       },
+      authorize: async () => "same-repository",
       instructions: "Repair one pull request.",
       records: [record],
       log: (line) => logs.push(line),
@@ -1049,4 +1050,67 @@ test("only valid, deduplicated owner thread IDs enter the limited read-only repa
     /Invalid repair record/,
   );
   assert.equal(posts.length, 1);
+});
+
+test("ordinary wakes, force and exact retries require authorization before starting a session", async () => {
+  const { dispatch, posts, state } = fixture();
+  const authorize = async () => null;
+  await dispatch({ authorize });
+  await dispatch({ authorize, force: true });
+  await dispatch({ authorize, retry: { pr: record.pr, head: record.head } });
+  assert.equal(posts.length, 0);
+  assert.equal((await state.read(record.pr)).tip, null);
+});
+
+test("approved fork repairs return a bundle for retrieval and never reach the hosted writer", async () => {
+  const { dispatch, posts, sessions, deliveries, logs } = fixture({
+    checkpoint: { status: "validated", commit: "c".repeat(40) },
+    bundle: Buffer.from("fork repair"),
+  });
+  const authorize = async () => "fork";
+  await dispatch({ authorize });
+  assert.equal(JSON.parse(posts[0].body.input).fork, true);
+  assert.deepEqual(posts[0].body.agent.tools, []);
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await dispatch({ authorize, force: true });
+  assert.match(logs.at(-1), /available in sess_test1 for manual delivery/);
+  assert.deepEqual(deliveries, []);
+  assert.equal(posts.length, 1);
+});
+
+test("a revoked approval blocks a previously validated bundle even on exact retry", async () => {
+  const { dispatch, posts, sessions, deliveries, requests } = fixture({
+    checkpoint: { status: "validated", commit: "c".repeat(40) },
+    bundle: Buffer.from("repair"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  await dispatch({
+    authorize: async () => null,
+    retry: { pr: record.pr, head: record.head },
+  });
+  assert.deepEqual(deliveries, []);
+  assert.equal(posts.length, 1);
+  assert.ok(requests.every((route) => !route.includes("/artifacts")));
+});
+
+test("withdrawn authorization during CI lookups prevents reserving or creating a session", async () => {
+  const { dispatch, posts, state } = fixture();
+  let approved = true;
+  await dispatch({
+    authorize: async () => (approved ? "same-repository" : null),
+    readCiEvidence: async () => {
+      approved = false;
+    },
+  });
+  assert.equal(posts.length, 0);
+  assert.equal((await state.read(record.pr)).tip, null);
 });

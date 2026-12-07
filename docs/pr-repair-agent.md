@@ -1,8 +1,8 @@
 # PR-scoped repair sessions
 
-A hosted repair session checks out one open same-repository PR, tests a candidate, and exports a Git
+A hosted repair session checks out one open PR, tests a candidate, and exports a Git
 bundle. The sandbox has no GitHub credentials. A GitHub-hosted job running the default branch's
-workflow imports and verifies the bundle in a fresh bare repository. It uses a short-lived GitHub
+workflow imports and verifies a same-repository bundle in a fresh bare repository. It uses a short-lived GitHub
 App installation token for a fast-forward push to the exact PR branch, then reads the remote SHA
 to confirm it. That push starts the ordinary **Test Code** pull-request workflow without manual
 Actions approval. The writer does not check out or execute PR files, use PR Git configuration, or
@@ -24,7 +24,9 @@ run Git hooks.
    are available. Use the [hosted toolchain setup](#prepare-the-hosted-toolchain) for the locked
    browser, native packages, and renderer smoke test.
 3. Set `PR_REPAIR_AGENT_ID` to the saved agent ID and `PR_REPAIR_READ_ONLY_TEMPLATE_ID` to the new
-   template ID. Keep the `OPENAI_API_KEY` Actions secret. Confirm the key can read the agent and
+   template ID. Store `OPENAI_API_KEY` only in the default-branch-restricted
+   `pr-repair-delivery` environment described below. Move any repository-wide copy there, then remove
+   that copy so PR workflows cannot request the key directly. Confirm the key can read the agent and
    read, list, and create sessions. Old template and Vault settings have no effect on this workflow.
 4. Create a private GitHub App with webhooks disabled and repository **Contents: Read and write**.
    Install it only on Electrify, and leave existing GitHub branch rules in place. Create the Actions
@@ -38,6 +40,23 @@ run Git hooks.
    session. The separate `ping` input only checks the OpenAI API connection.
 6. Once the credential-free template and hosted push are verified, set `PR_REPAIR_SCOPED_READY=true`
    to enable repair.
+
+## Authorize a repair
+
+For an eligible PR, the default-branch dispatcher checks the PR author and the actor GitHub
+records for the latest update to the source branch. The branch and full commit SHA must match.
+Both accounts must be trusted. Todd's account (GitHub user ID `775657`) covers agents using his
+credentials. The token-minting step identifies the dedicated delivery App. All other accounts
+need maintainer approval.
+
+For any other author or unverified push, a maintainer or admin posts a new PR conversation comment
+containing just `/approve-repair <full current head SHA>`. The comment wakes repair for that PR.
+The dispatcher checks the comment, its author's current repository role, and the live PR head.
+Edited, minimized, or deleted approvals do not count. Each new head needs its own authorization.
+A scheduled wake or manual retry uses the same checks; the normal cooldowns and caps still apply.
+
+Fork repairs run in the credential-free sandbox using public data. A validated fork bundle stays
+in its repair session for a maintainer to retrieve. Only same-repository heads are push targets.
 
 ## Prepare the hosted toolchain
 

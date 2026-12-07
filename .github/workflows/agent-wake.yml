@@ -1,7 +1,7 @@
 # Wakes the Electrify repair agent when a PR needs work.
 #
 # Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
-# repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions).
+# pr-repair-delivery environment secret OPENAI_API_KEY.
 # Each eligible PR gets a fresh credential-free sandbox. The default-branch workflow
 # delivers verified Git bundles using a repository-scoped GitHub App token.
 
@@ -25,6 +25,8 @@ on:
   workflow_run:
     workflows: ["Test Code"]
     types: [completed]
+  issue_comment:
+    types: [created]
   push:
     branches: [master]
   schedule:
@@ -129,15 +131,20 @@ jobs:
     concurrency:
       group: wake-repair-agent
       cancel-in-progress: false
-    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs are never in
-    # the digest, so their events skip the job instead of spending eight minutes settling. Manual runs must
-    # use the default branch's copy of this file.
+    # A cancelled CI run was superseded by a newer one that will report on its own. Fork PRs skip
+    # the automatic rerun job. A maintainer can wake repair immediately with an exact-head PR comment.
     if: >-
       !cancelled()
       && !inputs.delivery_canary
+      && (github.event_name != 'issue_comment'
+        || (github.event.issue.pull_request
+          && github.event.comment.user.type == 'User'
+          && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+          && startsWith(github.event.comment.body, '/approve-repair ')))
       && (github.event_name != 'workflow_run'
         || (github.event.workflow_run.conclusion != 'cancelled'
-          && github.event.workflow_run.head_repository.full_name == github.repository))
+          && (github.event.workflow_run.head_repository.full_name == github.repository
+            || github.event.workflow_run.event == 'pull_request')))
       && (github.event_name != 'workflow_dispatch'
         || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
@@ -184,6 +191,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PING: ${{ github.event.inputs.ping }}
+          COMMENT_PR: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
 
@@ -215,7 +223,7 @@ jobs:
               pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  number isDraft isCrossRepository headRefOid mergeable
+                  number isDraft headRefOid mergeable
                   baseRef { target { oid } }
                   repository { owner { __typename ... on User { id } } }
                   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -268,14 +276,14 @@ jobs:
             cat "$out"
           }
 
-          # Open same-repo PRs (drafts only if INCLUDE_DRAFTS), each with all of its checks and threads.
+          # A comment wake considers only its own PR. Scheduled wakes also pick up pending approvals.
           fetch() {
             local prs="$RUNNER_TEMP/prs.json" extra="$RUNNER_TEMP/extra.json" ctx thr n
             ctx='.commits.nodes[0].commit.statusCheckRollup.contexts'
             thr='.reviewThreads'
             all_nodes "$PRS_QUERY$CTX_FRAGMENT$THREAD_FRAGMENT" '.data.repository.pullRequests' \
-              | jq -c --arg drafts "$INCLUDE_DRAFTS" \
-                  'unique_by(.number) | map(select((.isCrossRepository | not) and ($drafts == "true" or (.isDraft | not))))' \
+              | jq -c --arg drafts "$INCLUDE_DRAFTS" --arg pr "$COMMENT_PR" \
+                  'unique_by(.number) | map(select(($pr == "" or (.number | tostring) == $pr) and ($drafts == "true" or (.isDraft | not))))' \
                   > "$prs.next"
             mv "$prs.next" "$prs"
             for n in $(jq -r ".[] | select($ctx.pageInfo.hasNextPage // false) | .number" "$prs"); do
@@ -385,6 +393,7 @@ jobs:
         if: steps.mode.outputs.paused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_REPAIR_DELIVERY_APP_SLUG: ${{ steps.delivery-token.outputs.app-slug }}
           PR_REPAIR_DELIVERY_TOKEN: ${{ steps.delivery-token.outputs.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PING: ${{ github.event.inputs.ping }}
@@ -425,7 +434,8 @@ jobs:
     name: Report delivered repair status
     # This read-only job never starts a session or waits for checks/review/merge.
     if: >-
-      vars.PR_REPAIR_SCOPED_READY == 'true'
+      github.event_name != 'issue_comment'
+      && vars.PR_REPAIR_SCOPED_READY == 'true'
       && vars.PR_REPAIR_AGENT_ID != ''
       && vars.PR_REPAIR_READ_ONLY_TEMPLATE_ID != ''
       && github.event.inputs.delivery_canary != 'true'
