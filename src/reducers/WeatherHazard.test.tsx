@@ -508,6 +508,7 @@ describe("extreme cold", () => {
         representativeMinTempC(
           getDateFromMinute(m * MINUTES_PER_MONTH, state.startingYear),
           state.seed,
+          state.location.id,
         ) < -9,
     );
     expect(month).toBeDefined();
@@ -558,6 +559,7 @@ describe("selling a plant during a cold snap", () => {
         representativeMinTempC(
           getDateFromMinute(m * MINUTES_PER_MONTH, state.startingYear),
           state.seed,
+          state.location.id,
         ) < -9,
     )!;
     tickToMonth(state, month);

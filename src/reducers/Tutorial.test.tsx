@@ -17,6 +17,7 @@ import {
   TUTORIALS,
 } from "../data/Scenarios";
 import cardReducer, { navigate, navigateBack } from "./Card";
+import gameReducer from "./Game";
 import { createLiveGameReducer } from "../LiveGameReducer";
 import settingsReducer from "./Settings";
 import {
@@ -32,8 +33,6 @@ import uiReducer from "./UI";
 import { quit, tutorialInspectedMapFacility } from "./GameActions";
 import { createGame } from "../testing/Simulator";
 import userReducer from "./User";
-
-const gameReducer = createLiveGameReducer();
 
 function informational(card: "FACILITIES" | "INSIGHTS" = "FACILITIES") {
   return { card, id: "finances.compareCosts" } as const;
@@ -202,7 +201,7 @@ describe("tutorialGateMiddleware", () => {
   ])(
     "keeps review paused when leaving Build through $name",
     ({ action, destination }) => {
-      gameReducer(undefined, quit());
+      const liveGameReducer = createLiveGameReducer();
       const state = initialState(
         [
           { ...informational(), card: "BUILD_GENERATORS" },
@@ -216,7 +215,7 @@ describe("tutorialGateMiddleware", () => {
       const store = configureStore({
         reducer: (current = state, action: UnknownAction) => ({
           ...current,
-          game: gameReducer(current.game, action),
+          game: liveGameReducer(current.game, action),
           card: cardReducer(current.card, action),
           ui: uiReducer(current.ui, action),
         }),

@@ -1161,9 +1161,9 @@ function recordColdSnap(
   const minTempC = representativeMinTempC(
     state.date,
     state.seed,
+    state.location.id,
     storyEffectsAt(state.date, state).temperatureOffsetC || 0,
     isLegacyEraGame(state),
-    state.location.id,
   );
   const impact = resolveColdImpact({ game: state, key, minTempC });
   if (!impact) return false;

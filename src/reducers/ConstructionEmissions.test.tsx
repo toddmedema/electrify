@@ -177,9 +177,20 @@ describe("construction emissions", () => {
         }).toEqual({ events: [], announced: false });
         expect(constructionEvents(state)).toEqual([]);
 
-        const live = cloneDeep(forecast);
-        tickState(live, undefined, {});
-        jest.runOnlyPendingTimers();
+        // A co-op peer settles its grid directly. Only a running window publishes a notice.
+        const peer = cloneDeep(forecast);
+        if (mode === "co-op") tickState(peer);
+        else {
+          store.dispatch(
+            changeSettings({ autoPauseOnFacilityCompletion: false }),
+          );
+          store.dispatch(resume(forecast));
+          store.dispatch(loaded());
+          store.dispatch(setSpeed("NORMAL"));
+          jest.advanceTimersByTime(TICK_MS.NORMAL + 16);
+        }
+        const live = mode === "co-op" ? peer : store.getState().game;
+        jest.advanceTimersByTime(0);
         expect(live.facilities.find(({ id }) => id === built.id)).toMatchObject(
           {
             yearsToBuildLeft: 0,
@@ -199,6 +210,8 @@ describe("construction emissions", () => {
         );
         expect(announced()).toBe(publishes);
       } finally {
+        store.dispatch(quit());
+        store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: true }));
         store.dispatch(snackbarClose());
         jest.clearAllTimers();
         jest.useRealTimers();

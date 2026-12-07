@@ -78,9 +78,8 @@ export function hasSimWeather(
 }
 
 /**
- * Loads the weather, fuel price and economic data the simulation needs, resetting whatever a previous
- * run left behind. Both modules loop or throw when asked for data they don't have, so this
- * has to run before any simulation is started.
+ * Loads this city and its watershed from disk alongside the shipped fuel and economic record.
+ * Previously loaded cities remain available to other simulations in this process.
  */
 export function loadSimData(locationOrId: LocationIdType | LocationType) {
   const locationId =

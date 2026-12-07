@@ -158,9 +158,9 @@ export function hailOccurs(game: GameType, key: string, monthIndex: number) {
 export function representativeMinTempC(
   date: DateType,
   seed: number,
+  seriesId: string,
   temperatureOffsetC = 0,
   modeledPast = false,
-  seriesId?: string,
 ): number {
   let min = Infinity;
   for (let hour = 0; hour < 24; hour++) {
