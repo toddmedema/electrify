@@ -47,7 +47,6 @@ import { assignUtilityLogos } from "../helpers/UtilityLogoAssignment";
 import manifest from "../data/RunCompatibility.json";
 import { hasPersistedSeatFields } from "./PersistedSeats";
 import publishedOnlineRules from "./PublishedOnlineRules.json";
-import { selectWeatherLocation } from "../data/Weather";
 import { currentTick } from "../helpers/GameSelectors";
 import { purchaseTerms } from "../helpers/Financials";
 import {
@@ -302,7 +301,6 @@ export function createWorld(
   const territorial = territorialVersion !== undefined;
   // Every company plays the scenario as authored, on one seed, so weather and stories match.
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
-  selectWeatherLocation(location.id);
   const grids = seats.map((seat, index) => {
     let game = reducer(undefined, start(scenario.id));
     game = reducer(
@@ -513,7 +511,6 @@ function applyCommandOnce(
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
   const game = world.grids[index];
-  selectWeatherLocation(game.location.id);
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
@@ -674,7 +671,6 @@ function coSignBuild(
     return "Only the other company can accept this proposal";
   const built = owners.map((index) => {
     const grid = world.grids[index];
-    selectWeatherLocation(grid.location.id);
     return commandResult(
       grid,
       reducer(
@@ -752,7 +748,6 @@ function coSignUpgrade(
   );
   const upgraded = owners.map((owner) => {
     const grid = world.grids[owner];
-    selectWeatherLocation(grid.location.id);
     return commandResult(
       grid,
       reducer(
@@ -820,7 +815,6 @@ export function stepWorld(world: World): void {
           emissionsAt: () => 0,
         },
       };
-    selectWeatherLocation(g.location.id);
     g.multiplayer!.pricePerMWh = world.pricePerMWh;
     const phase = tickStatePhases(g);
     const planned = phase.next();
@@ -861,7 +855,6 @@ export function stepWorld(world: World): void {
   );
   phases.forEach(({ phase }, i) => {
     if (!phase) return;
-    selectWeatherLocation(world.grids[i].location.id);
     if (!phase.next(settlements[i]).done)
       throw new Error("A grid did not finish its shared settlement");
   });

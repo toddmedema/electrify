@@ -2,23 +2,18 @@ import { initEconomy } from "../data/Economy";
 import { initFuelPrices } from "../data/FuelPrices";
 import { initWeather } from "../data/Weather";
 import { waitForLoad } from "../helpers/WaitForLoad";
-import type { GameType } from "../Types";
+import type { LocationType } from "../Types";
 
-/** Each persistent worker owns its data and resets seeded forecasts only when the run changes. */
-export function createForecastDataLoader(): (game: GameType) => Promise<void> {
-  let dataSeed: number | undefined;
+/** Recorded inputs are shared across seeds. A failed input can be retried independently. */
+export function createForecastDataLoader(): (
+  location: LocationType,
+) => Promise<void> {
   let economy: Promise<void> | undefined;
   let fuelPrices: Promise<void> | undefined;
   let weather: Promise<void> | undefined;
   let weatherKey: string | undefined;
 
-  return async (game) => {
-    if (dataSeed !== game.seed) {
-      dataSeed = game.seed;
-      fuelPrices = undefined;
-      weather = undefined;
-      weatherKey = undefined;
-    }
+  return async (location) => {
     economy ??= waitForLoad(initEconomy).catch((error: unknown) => {
       economy = undefined;
       throw error;
@@ -27,10 +22,10 @@ export function createForecastDataLoader(): (game: GameType) => Promise<void> {
       fuelPrices = undefined;
       throw error;
     });
-    const key = JSON.stringify([game.location.id, game.location.watershedId]);
+    const key = JSON.stringify([location.id, location.watershedId]);
     if (weatherKey !== key || !weather) {
       weatherKey = key;
-      weather = waitForLoad((done) => initWeather(game.location, done)).catch(
+      weather = waitForLoad((done) => initWeather(location, done)).catch(
         (error: unknown) => {
           weather = undefined;
           throw error;

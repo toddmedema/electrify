@@ -30,7 +30,7 @@ async function runPending(): Promise<void> {
     const { requestId, game } = request;
     pending = undefined;
     try {
-      await loadData(game);
+      await loadData(game.location);
       if (pending) continue;
       if ("kind" in request && request.kind === "agreement") {
         const agreementForecast = computeAgreementForecast(

@@ -57,9 +57,6 @@ function readyData() {
   jest.spyOn(economy, "hasEconomy").mockReturnValue(true);
   jest.spyOn(fuelPrices, "hasFuelPrices").mockReturnValue(true);
   jest.spyOn(weather, "hasWeather").mockReturnValue(true);
-  jest
-    .spyOn(weather, "selectWeatherLocation")
-    .mockImplementation(() => undefined);
 }
 
 beforeEach(() => mockCreateWorker.mockReset());
@@ -152,17 +149,21 @@ describe("starting peak uses the demand owner", () => {
     const setup = scenario();
     const local = getScenarioLocation(setup)!;
     loadSimData(local);
+    const expected = forecast.forecastCustomGameTimeline(setup, "Employee", 42);
+    const basinRows = local.watershedId && [
+      ...weather.getRecordedWeatherRows(local.watershedId),
+    ];
+    const localRows = [...weather.getRecordedWeatherRows(local.id)];
     weather.initWeatherFromRows(
       "other",
-      [...weather.getRecordedWeatherRows(local.id)],
-      true,
+      localRows.map((row) => ({ ...row, TEMP_C: 55 })),
     );
-    weather.selectWeatherLocation("other");
-    const select = jest.spyOn(weather, "selectWeatherLocation");
-    expect(resolvedScenarioStartingPeak(setup, "Employee", 42)).toBeGreaterThan(
-      0,
+    weather.initWeatherFromRows(local.id, localRows, true);
+    if (local.watershedId && basinRows)
+      weather.initWeatherFromRows(local.watershedId, basinRows, true);
+    expect(resolvedScenarioStartingPeak(setup, "Employee", 42)).toBe(
+      Math.max(...expected.map((tick) => tick.demandW)),
     );
-    expect(select).toHaveBeenCalledWith(local.id);
   });
 
   it.each([0, Number.NaN, Number.POSITIVE_INFINITY])(

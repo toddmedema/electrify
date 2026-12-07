@@ -17,7 +17,7 @@ async function runPending(): Promise<void> {
       pending;
     pending = undefined;
     try {
-      await loadData(game);
+      await loadData(game.location);
       if (pending) continue;
       worker.postMessage({
         requestId,

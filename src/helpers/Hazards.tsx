@@ -160,6 +160,7 @@ export function representativeMinTempC(
   seed: number,
   temperatureOffsetC = 0,
   modeledPast = false,
+  seriesId?: string,
 ): number {
   let min = Infinity;
   for (let hour = 0; hour < 24; hour++) {
@@ -167,7 +168,7 @@ export function representativeMinTempC(
       { ...date, hourOfDay: hour, minuteOfDay: hour * 60 },
       seed,
       0,
-      undefined,
+      seriesId,
       modeledPast,
     );
     min = Math.min(min, reading.TEMP_C);

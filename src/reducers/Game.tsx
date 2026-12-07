@@ -338,7 +338,11 @@ import {
   FORECASTING_HEAT_WAVE_MONTH,
 } from "../data/OfficialScenarioRules";
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
-import { getRawSolarIrradianceWM2, getWeather } from "../data/Weather";
+import {
+  basinWeatherId,
+  getRawSolarIrradianceWM2,
+  getWeather,
+} from "../data/Weather";
 import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
 import { COLD_MAX_GAS_PRICE_MULTIPLIER } from "../data/Hazards";
@@ -1235,6 +1239,7 @@ function recordColdSnap(
     state.seed,
     storyEffectsAt(state.date, state).temperatureOffsetC || 0,
     isLegacyEraGame(state),
+    state.location.id,
   );
   const impact = resolveColdImpact({ game: state, key, minTempC });
   if (!impact) return false;
@@ -5292,12 +5297,12 @@ function createResourceWeatherReader(state: GameType, forecastWeather = false) {
         modeledPast,
       )
     : (date: DateType) =>
-        getWeather(date, state.seed, 0, undefined, modeledPast);
+        getWeather(date, state.seed, 0, state.location.id, modeledPast);
   // Resource forecasts are also shown before the player builds a hydro plant.
   const hasHydro =
     (getViableLocationCount(state.location, "Hydro") || 0) > 0 ||
     state.facilities.some((facility) => facility.fuel === "Hydro");
-  const watershedId = state.location.watershedId || state.location.id;
+  const watershedId = basinWeatherId(state.location);
   const watershedWeatherAt =
     forecastWeather && hasHydro
       ? createWeatherForecast(state.date, state.seed, watershedId, modeledPast)

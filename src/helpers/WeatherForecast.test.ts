@@ -109,8 +109,11 @@ it("is stable cold or warm and does not expose the seeded future beyond the reco
   expect(forecast(target)).toEqual(expected);
   expect(getWeather(target, 7)).toEqual(actualBefore);
   expect(forecast(target)).toEqual(expected);
+  const other = getWeather(target, 29);
+  expect(other).not.toEqual(actualBefore);
+  expect(getWeather(target, 7)).toEqual(actualBefore);
   initWeatherFromRows("city", rows());
-  expect(getWeather(target, 29)).not.toEqual(actualBefore);
+  expect(getWeather(target, 29)).toEqual(other);
   expect(createWeatherForecast(issuedAt, 29)(target)).toEqual(expected);
 });
 
