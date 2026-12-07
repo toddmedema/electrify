@@ -1,6 +1,3 @@
-import { parseChallengeUrl } from "./helpers/Challenge";
-import { delta as uiDelta } from "./reducers/UI";
-import { logEvent } from "./Globals";
 import ScenarioChoiceDialog from "./components/base/ScenarioChoiceDialog";
 import {
   ThemeProvider,
@@ -13,7 +10,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -21,11 +17,11 @@ import type { User } from "firebase/auth";
 import CompositorContainer from "./components/CompositorContainer";
 import UnitsProvider from "./components/base/UnitsContext";
 import CurrencyProvider from "./components/base/CurrencyContext";
-import { navigate, navigateBack } from "./reducers/Card";
+import { navigateBack } from "./reducers/Card";
 import { pageHidden, pageVisible, systemSuspend } from "./reducers/GameActions";
 import { pauseAudio, resumeAudio } from "./reducers/Settings";
 import { layoutChanged, snackbarOpen } from "./reducers/UI";
-import { firebaseAppAuth, getDevicePlatform, getHistoryApi } from "./Globals";
+import { firebaseAppAuth, getDevicePlatform } from "./Globals";
 import {
   delta,
   loadProfile,
@@ -33,14 +29,6 @@ import {
   restoreCompetitiveBests,
 } from "./reducers/User";
 
-import {
-  campaignSetupUrl,
-  isLegacyCampaignSearch,
-  isDataCenterSetupSearch,
-  scenarioDetailsUrl,
-  scenarioFromSearch,
-  scenarioListUrl,
-} from "./ScenarioUrl";
 import { saveRepository, startSaveSessions } from "./SaveSession";
 import { startCloudSaves } from "./CloudSaves";
 import { startEventToasts } from "./EventToasts";
@@ -327,7 +315,6 @@ function OfflineNotice(): React.JSX.Element | null {
 /** Own account, save and desktop-service subscriptions for the mounted shell.
  * Isolated couch documents bootstrap separately so they cannot create solo service owners. */
 export default function App() {
-  const scenarioRouteInitialized = useRef(false);
   /**
    * All of this used to run in the component body. A function component's body runs on every
    * render, and index.tsx mounts App inside React.StrictMode, which deliberately invokes it twice
@@ -338,94 +325,6 @@ export default function App() {
    */
   useEffect(() => {
     setupStorage(document);
-
-    // A direct challenge link needs a real catalog entry behind it, so both the visible Back
-    // button and the browser Back button stay in the app instead of returning to the referring
-    // site. The ref makes this safe under StrictMode's repeated development effects.
-    if (!scenarioRouteInitialized.current) {
-      scenarioRouteInitialized.current = true;
-      const challenge = parseChallengeUrl(window.location.href);
-      if (challenge) {
-        const href = window.location.href;
-        getHistoryApi().replaceState(null, "", scenarioListUrl());
-        store.dispatch(
-          navigate({ name: "NEW_GAME", skipBrowserHistory: true }),
-        );
-        store.dispatch(uiDelta({ challengeHref: href }));
-        store.dispatch(navigate({ name: "CHALLENGE", url: href }));
-        logEvent("challenge_view", { compatible: !!challenge.invitation });
-      }
-      const dataCenterSetup =
-        !challenge && isDataCenterSetupSearch(window.location.search);
-      // A data-center visitor already starts on its setup (see startupCard in reducers/Card), and
-      // the guide stays the browser's Back destination because no catalog entry is pushed.
-      const legacyCampaign =
-        !challenge &&
-        !dataCenterSetup &&
-        isLegacyCampaignSearch(window.location.search);
-      if (legacyCampaign) {
-        const url = campaignSetupUrl();
-        getHistoryApi().replaceState(null, "", scenarioListUrl());
-        store.dispatch(
-          navigate({ name: "NEW_GAME", skipBrowserHistory: true }),
-        );
-        store.dispatch(navigate({ name: "CAMPAIGN", url }));
-      }
-      const sharedScenario =
-        !challenge &&
-        !dataCenterSetup &&
-        !legacyCampaign &&
-        scenarioFromSearch(window.location.search);
-      if (sharedScenario) {
-        const detailsUrl = scenarioDetailsUrl(sharedScenario.id);
-        getHistoryApi().replaceState(null, "", scenarioListUrl());
-        store.dispatch(
-          navigate({ name: "NEW_GAME", skipBrowserHistory: true }),
-        );
-        store.dispatch(uiDelta({ scenarioPreview: sharedScenario.id }));
-        store.dispatch(navigate({ name: "NEW_GAME_DETAILS", url: detailsUrl }));
-      }
-    }
-
-    const onPopState = (e: PopStateEvent) => {
-      const challenge = parseChallengeUrl(window.location.href);
-      if (challenge) {
-        store.dispatch(uiDelta({ challengeHref: window.location.href }));
-        store.dispatch(
-          navigate({ name: "CHALLENGE", skipBrowserHistory: true }),
-        );
-        e.preventDefault();
-        return;
-      }
-      if (isDataCenterSetupSearch(window.location.search)) {
-        store.dispatch(
-          navigate({ name: "DATA_CENTER_SETUP", skipBrowserHistory: true }),
-        );
-        e.preventDefault();
-        return;
-      }
-      if (isLegacyCampaignSearch(window.location.search)) {
-        store.dispatch(
-          navigate({ name: "CAMPAIGN", skipBrowserHistory: true }),
-        );
-        e.preventDefault();
-        return;
-      }
-      const sharedScenario = scenarioFromSearch(window.location.search);
-      if (sharedScenario) {
-        store.dispatch(uiDelta({ scenarioPreview: sharedScenario.id }));
-        store.dispatch(
-          navigate({
-            name: "NEW_GAME_DETAILS",
-            skipBrowserHistory: true,
-          }),
-        );
-      } else {
-        store.dispatch(navigateBack());
-      }
-      e.preventDefault();
-    };
-    window.addEventListener("popstate", onPopState);
 
     let desktopFocused = true;
     let desktopPower: DesktopPowerState | undefined;
@@ -572,7 +471,6 @@ export default function App() {
     document.addEventListener("deviceready", onDeviceReady, false);
 
     return () => {
-      window.removeEventListener("popstate", onPopState);
       document.removeEventListener(
         "visibilitychange",
         onVisibilityChange,

@@ -1,10 +1,8 @@
 import * as React from "react";
-import { getHistoryApi } from "../../Globals";
 import { CUSTOM_SCENARIO_ID } from "../../data/Scenarios";
 import { DATA_CENTER_DIFFICULTY } from "../../helpers/DataCenterScenario";
-import { scenarioListUrl } from "../../ScenarioUrl";
 import { useAppDispatch, useAppSelector } from "../../Store";
-import { navigate } from "../../reducers/Card";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { delta, quit, start } from "../../reducers/Game";
 import { selectContinueSave } from "../../SaveModel";
 import { resumeSavedGame } from "../../SaveSession";
@@ -22,13 +20,11 @@ export default function DataCenterSetupContainer() {
   const canResume = inGame || !!saved;
   const onResume = () => {
     if (!inGame && !saved) return;
-    getHistoryApi().replaceState(null, "", scenarioListUrl());
     if (inGame) dispatch(navigate("FACILITIES"));
     else if (saved) void resumeSavedGame(saved.id);
   };
   const onStart = (scenario: ScenarioType) => {
     startWithSaveGuard(dispatch, () => {
-      getHistoryApi().replaceState(null, "", scenarioListUrl());
       dispatch(quit());
       dispatch(
         delta({
@@ -43,7 +39,7 @@ export default function DataCenterSetupContainer() {
   };
   return (
     <DataCenterSetup
-      onBack={() => window.location.assign("/data-centers.html")}
+      onBack={() => dispatch(navigateBack())}
       onStart={onStart}
       onResume={canResume ? onResume : undefined}
     />

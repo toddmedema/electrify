@@ -50,7 +50,6 @@ export default function CampaignHandoverContainer(): React.JSX.Element | null {
           navigate({
             name: "FACILITIES",
             replaceCurrentCard: true,
-            skipBrowserHistory: true,
           }),
         );
         dispatch(continueLegacyCampaign());

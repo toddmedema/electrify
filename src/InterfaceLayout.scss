@@ -88,52 +88,6 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   .chartLegend:not(.chartLegend-inline) {
     padding-block: 0.25rem 0.5rem;
   }
-  .insightsHeader {
-    --insights-control-size: 2.75rem;
-  }
-  .insightsHeaderControls {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    .insightsPresetControls {
-      width: min(100%, 24rem);
-      flex: 0 1 24rem;
-      gap: 0.25rem;
-    }
-    .insightsPreset {
-      width: auto;
-      flex: 1 1 auto;
-    }
-    .insightsLayerControls {
-      width: auto;
-      min-width: 5rem !important;
-    }
-  }
-  :is(
-    .insightsNavigation,
-    .insightsHeader,
-    .insightsTracks,
-    .insightsViewportToolbar
-  ) {
-    max-width: 64rem;
-    width: 100%;
-    box-sizing: border-box;
-    margin-inline: auto;
-  }
-  .insightsViewportToolbar {
-    height: auto;
-    min-height: 3rem;
-    padding-block: 0.25rem;
-    flex-wrap: wrap;
-  }
-  .insightsViewportButtons {
-    gap: 0.125rem;
-    align-items: center;
-    :is(.insightsViewportButton, .MuiIconButton-root) {
-      width: 2.75rem;
-      height: 2.75rem;
-      flex: 0 0 2.75rem;
-    }
-  }
   .insightEventRail {
     max-width: 64rem;
     min-height: 0;
@@ -162,25 +116,6 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
   .purchaseReviewContent .decisionImpact {
     padding-inline: 1rem;
-  }
-}
-
-// Share the time/view controls when the player's text scale leaves room for both.
-@container insights (min-width: 54rem) {
-  html[data-interface-scale]:not([data-interface-scale="1"])
-    .insightsNavigation {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    border-bottom: 1px solid var(--border-subtle);
-    .insightsHeader {
-      grid-area: 1 / 2;
-    }
-    .insightsViewportToolbar {
-      grid-area: 1 / 1;
-      height: 100%;
-      border-bottom: 0;
-    }
   }
 }
 

@@ -8,9 +8,9 @@ import { Button, Stack, Typography } from "@mui/material";
 import ScreenPage from "../base/ScreenPage";
 import { store, useAppSelector } from "../../Store";
 import { parseChallengeUrl } from "../../helpers/Challenge";
-import { getHistoryApi, logEvent } from "../../Globals";
-import { scenarioDetailsUrl, scenarioListUrl } from "../../ScenarioUrl";
-import { navigate } from "../../reducers/Card";
+import { logEvent } from "../../Globals";
+import { scenarioDetailsUrl } from "../../ScenarioUrl";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { delta as uiDelta } from "../../reducers/UI";
 import { launchRun } from "../../reducers/GameActions";
 import { delta } from "../../reducers/Game";
@@ -32,11 +32,9 @@ export default function ChallengeLanding() {
     selectContinueSave(state.saves.entries),
   );
   const leave = () => {
-    getHistoryApi().replaceState(null, "", scenarioListUrl());
-    store.dispatch(navigate({ name: "NEW_GAME", skipBrowserHistory: true }));
+    store.dispatch(navigateBack());
   };
   const continueGame = () => {
-    getHistoryApi().replaceState(null, "", scenarioListUrl());
     if (game.inGame) store.dispatch(navigate("FACILITIES"));
     else if (saved) void resumeSavedGame(saved.id);
   };
@@ -55,16 +53,12 @@ export default function ChallengeLanding() {
             variant="contained"
             onClick={() => {
               if (route?.scenarioId !== undefined) {
-                getHistoryApi().replaceState(
-                  null,
-                  "",
-                  scenarioDetailsUrl(route.scenarioId),
-                );
                 store.dispatch(uiDelta({ scenarioPreview: route.scenarioId }));
                 store.dispatch(
                   navigate({
                     name: "NEW_GAME_DETAILS",
-                    skipBrowserHistory: true,
+                    replaceCurrentCard: true,
+                    url: scenarioDetailsUrl(route.scenarioId),
                   }),
                 );
               } else leave();
@@ -114,7 +108,6 @@ export default function ChallengeLanding() {
           )
             return;
           logEvent("challenge_accept", { scenarioId: invitation.scenarioId });
-          getHistoryApi().replaceState(null, "", scenarioListUrl());
           store.dispatch(launchRun(invitation));
           store.dispatch(
             delta({ utilityLogo: utilityLogo ?? randomUtilityLogo() }),

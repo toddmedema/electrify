@@ -1,3 +1,4 @@
+import { replaceBrowserUrl } from "../../BrowserHistory";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -66,7 +67,7 @@ export default function SharedGameDialog(): React.JSX.Element {
     setId(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("game");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    replaceBrowserUrl(url.pathname + url.search + url.hash);
   };
   return (
     <Dialog

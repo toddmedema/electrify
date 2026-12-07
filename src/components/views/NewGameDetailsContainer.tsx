@@ -1,3 +1,4 @@
+import { navigateBack } from "../../reducers/Card";
 import { useUnlockedDifficulty } from "../../achievements/useAchievements";
 import { achievementJournal } from "../../achievements/Journal";
 import {
@@ -9,8 +10,6 @@ import type { DifficultyType } from "../../Types";
 import type { AppDispatch } from "../../Store";
 import { connect } from "react-redux";
 import { start, delta, quit } from "../../reducers/Game";
-import { getHistoryApi } from "../../Globals";
-import { scenarioListUrl } from "../../ScenarioUrl";
 import { store } from "../../Store";
 import { delta as uiDelta } from "../../reducers/UI";
 import { startWithSaveGuard } from "./StartGame";
@@ -68,9 +67,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         coopControls()?.back();
         return;
       }
-      // Consuming the details entry keeps the address bar and Redux's popstate navigation in
-      // lockstep. Direct links are bootstrapped with a catalog entry immediately behind them.
-      getHistoryApi().back();
+      dispatch(navigateBack());
     },
     onDelta: (d: Partial<GameType>) => {
       if (coopRole() === "guest") return;
@@ -88,7 +85,6 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         return;
       }
       startWithSaveGuard(dispatch, () => {
-        getHistoryApi().replaceState(null, "", scenarioListUrl());
         const difficulty = selectedDifficulty();
         const continueMusic = store.getState().ui.musicContinuation?.pending;
         dispatch(quit(continueMusic ? { continueMusic } : undefined));
