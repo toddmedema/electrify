@@ -26,7 +26,14 @@ function createCouchNativeFixture(configuration = {}) {
           this.webContents.emit("did-finish-load");
         },
         reload: () => {
-          this.webContents.emit("did-start-loading");
+          this.webContents.emit(
+            "did-frame-navigate",
+            {},
+            this.webContents.mainFrame.url,
+            -1,
+            "",
+            true,
+          );
           this.webContents.emit("did-finish-load");
         },
         postMessage: (_channel, identity) => {

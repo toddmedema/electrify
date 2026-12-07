@@ -1,8 +1,10 @@
+import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { revealControl } from "../components/base/RevealControl";
 
 const controlSelector =
   "button,a[href],input,select,textarea,summary,[role=button],[tabindex]";
 const popupSelector = "[role=dialog],[role=menu],[role=listbox]";
+const secondaryControl = "[data-controller-secondary]";
 const keyCodes: Record<string, number> = {
   Enter: 13,
   Escape: 27,
@@ -221,6 +223,19 @@ export function moveInputFocus(
   const step = direction === "up" || direction === "left" ? -1 : 1;
   const range = target instanceof HTMLInputElement && target.type === "range";
   const select = target instanceof HTMLSelectElement;
+  const row = target.closest<HTMLTableRowElement>("#gameSetupTable tr");
+  const secondary = target.matches(secondaryControl);
+  if (!vertical && row) {
+    const controls = visibleControls(row);
+    const paired = secondary
+      ? controls.filter((control) => !control.matches(secondaryControl))
+      : controls.filter((control) => control.matches(secondaryControl));
+    const next = spatialDestination(target, paired, direction);
+    if (next) focus(next);
+    if (next || secondary) return;
+  }
+  if (scope.matches('[role="dialog"]') && focusInitialDialogAction(scope))
+    return;
   const closedCombo =
     target.matches('[role="combobox"]') &&
     target.getAttribute("aria-expanded") !== "true";
@@ -254,11 +269,16 @@ export function moveInputFocus(
       return;
     }
   }
-  const controls = visibleControls(scope);
+  const controls = visibleControls(scope).filter(
+    (control) => !control.matches(secondaryControl),
+  );
   if (!controls.length) return;
-  const index = controls.indexOf(target);
-  if (index >= 0) {
-    const next = spatialDestination(target, controls, direction);
+  const origin =
+    (vertical && row && secondary
+      ? controls.find((control) => row.contains(control))
+      : undefined) ?? target;
+  if (controls.includes(origin)) {
+    const next = spatialDestination(origin, controls, direction);
     if (next) focus(next);
     return;
   }
@@ -279,6 +299,8 @@ export function moveInputFocus(
 export function confirmInput(): void {
   const scope = inputScope();
   const target = actionTarget(scope);
+  if (scope.matches('[role="dialog"]') && focusInitialDialogAction(scope))
+    return;
   if (target === scope || target.matches("h1,h2,h3,h4,h5,h6")) {
     moveInputFocus("down");
     // Focus a newly entered surface without choosing its first action immediately.

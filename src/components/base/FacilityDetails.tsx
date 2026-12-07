@@ -3,7 +3,6 @@ import { useMoney } from "./CurrencyContext";
 import CoalRepower from "./CoalRepower";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
 import { currentCash } from "../../helpers/GameSelectors";
-import { HYDRO_SITES } from "../../data/HydroSites";
 import { combineStoryEffects } from "../../data/WorldEvents";
 import * as React from "react";
 import { DialogContentText, Typography } from "@mui/material";
@@ -340,13 +339,6 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
 
   return (
     <div className="facilityDetails">
-      {facility.hydroSiteId && (
-        // Clear of the expanded header above and the first section's rule below
-        <Typography variant="body2" sx={{ pt: 1.5, pb: 1 }}>
-          Site:{" "}
-          {HYDRO_SITES[facility.hydroSiteId]?.name || facility.hydroSiteId}
-        </Typography>
-      )}
       {underConstruction && (
         <section className="facilityDetailSection" aria-label="Construction">
           <dl className="facilityStats">

@@ -27,7 +27,7 @@ for (const theme of ["dark"] as const) {
     const goals = page.getByRole("dialog");
     await expect(goals).toContainText("No minimum reliability requirement.");
     await expect(goals).toContainText("but do not end the run.");
-    await expect(goals).toContainText("Finish the term without bankruptcy.");
+    await expect(goals).toContainText("Stay solvent. Don't go bankrupt.");
     await expect(goals).not.toContainText("3 months in a row");
     await expectDialogToFit(goals);
     await page.clock.runFor(500);
