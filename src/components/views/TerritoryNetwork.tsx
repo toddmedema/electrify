@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../tutorials/Presentation";
 import {
   initDataCenterCustomers,
   type DataCenterCustomerSources,
@@ -226,6 +227,7 @@ function TileNetwork(props: Props) {
   const desktopRail = (layout?.effectiveWidth ?? 0) >= SIDE_TOOL_MIN_WIDTH;
   const tutorialActions = tutorialActionsForGame(game);
   const tutorialStep = tutorialActions && getTutorialStep(game);
+  const tutorialUi = tutorialPresentation(tutorialStep);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
   const guidedMap = !!tutorialStep;
   const reviewedStep = useAppSelector(
@@ -245,15 +247,15 @@ function TileNetwork(props: Props) {
   const canBuyConnection =
     !previewConnections &&
     reviewedStep === undefined &&
-    !tutorialStep?.hideUi?.includes("rapidConnection");
+    !tutorialUi?.hideUi?.includes("rapidConnection");
   const canOperateFacility =
     reviewedStep === undefined &&
-    !tutorialStep?.hideUi?.includes("facilityActions");
+    !tutorialUi?.hideUi?.includes("facilityActions");
   const buildGuide =
     reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
       ? tutorialStep?.buildGuide
       : undefined;
-  const guidedBuildHidden = tutorialStep?.hideUi?.includes("build");
+  const guidedBuildHidden = tutorialUi?.hideUi?.includes("build");
   const buildAllowed =
     !companyEnded &&
     (!tutorialActions || tutorialActions.includes("BUILD_GENERATORS")) &&

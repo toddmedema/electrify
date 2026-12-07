@@ -1,3 +1,5 @@
+import { tutorialPresentation } from "../tutorials/Presentation";
+import { getTutorialStep } from "../../data/Scenarios";
 import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
@@ -42,10 +44,7 @@ import {
 import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
 import { facilityGroupMoves } from "./FacilitySelection";
 import { TickThrottle } from "../../helpers/RenderThrottle";
-import {
-  activeScenario,
-  currentGenerationW,
-} from "../../helpers/GameSelectors";
+import { currentGenerationW } from "../../helpers/GameSelectors";
 import {
   AcquireUtilityAction,
   FacilityOperatingType,
@@ -230,7 +229,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   // Early walkthroughs hide reordering; keep the icon in their inspection target.
   const reorderDisabled = !!(
     game.inGame &&
-    activeScenario(game)?.tutorialSteps?.[game.tutorialStep]?.hideUi?.includes(
+    tutorialPresentation(getTutorialStep(game))?.hideUi?.includes(
       "facilityActions",
     )
   );
@@ -807,9 +806,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     (this.finePointer ??= window.matchMedia("(any-pointer: fine)")).matches &&
     !(
       this.props.game.inGame &&
-      activeScenario(this.props.game)?.tutorialSteps?.[
-        this.props.game.tutorialStep
-      ]?.hideUi?.includes("facilityActions")
+      tutorialPresentation(getTutorialStep(this.props.game))?.hideUi?.includes(
+        "facilityActions",
+      )
     );
 
   private onRowClick = (

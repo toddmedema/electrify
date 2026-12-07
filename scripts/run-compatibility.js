@@ -48,7 +48,13 @@ function readInput(file) {
   };
 }
 
-const sourceFiles = ["src/data", "src/helpers", "src/reducers"]
+// Co-op also compares tutorial presentation formerly embedded in the scenario source.
+const sourceFiles = [
+  "src/data",
+  "src/helpers",
+  "src/reducers",
+  "src/components/tutorials",
+]
   .flatMap(filesUnder)
   .filter((file) => productionSource(file) && file !== output);
 const dataFiles = filesUnder("public/data").filter((file) =>

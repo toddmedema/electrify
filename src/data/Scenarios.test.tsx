@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../components/tutorials/Presentation";
 import fs from "fs";
 import path from "path";
 import {
@@ -141,7 +142,7 @@ describe("tutorial mission metadata", () => {
 describe("tutorial step actions", () => {
   const allSteps = TUTORIALS.flatMap((tutorial) =>
     tutorial.tutorialSteps!.map((step, index) => ({
-      step,
+      step: { ...step, ...tutorialPresentation(step) },
       label: `${tutorial.name} step ${index}`,
     })),
   );
@@ -199,7 +200,7 @@ describe("tutorial step actions", () => {
             {
               tutorial,
               capstone: step,
-              before: tutorial.tutorialSteps![index - 1],
+              before: tutorialPresentation(tutorial.tutorialSteps![index - 1]),
             },
           ]
         : [],
@@ -219,7 +220,8 @@ describe("tutorial step actions", () => {
   // "Main menu" is the way out. Hiding the menu on such a step would leave no way out at all.
   it("keeps the game menu reachable on every named-action step", () => {
     TUTORIALS.forEach((tutorial) =>
-      tutorial.tutorialSteps!.forEach((step, index) => {
+      tutorial.tutorialSteps!.forEach((rule, index) => {
+        const step = tutorialPresentation(rule);
         if (!step.nextLabel) return;
         expect({
           mission: tutorial.name,
@@ -238,7 +240,9 @@ describe("tutorial step actions", () => {
   });
 
   it("gives exploration and reading steps a manual Next", () => {
-    const steps = TUTORIALS[0].tutorialSteps!.filter((step) => !step.capstone);
+    const steps = TUTORIALS[0]
+      .tutorialSteps!.filter((step) => !step.capstone)
+      .map((step) => ({ ...step, ...tutorialPresentation(step) }));
     const readings = steps.filter(
       (step) =>
         !isGatedStep(step) &&
@@ -255,12 +259,12 @@ describe("tutorial step actions", () => {
 
   it("keeps the game menu available while the first mission hides speed controls", () => {
     const [first] = TUTORIALS[0].tutorialSteps!;
-    expect(first.hideUi).toEqual(
+    expect(tutorialPresentation(first).hideUi).toEqual(
       expect.arrayContaining(["speed", "facilityActions"]),
     );
-    expect(first.hideUi).not.toContain("menu");
+    expect(tutorialPresentation(first).hideUi).not.toContain("menu");
     const capstone = TUTORIALS[0].tutorialSteps!.find((step) => step.capstone)!;
-    expect(capstone.hideUi ?? []).not.toContain("speed");
+    expect(tutorialPresentation(capstone).hideUi ?? []).not.toContain("speed");
   });
 });
 

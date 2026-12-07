@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "./tutorials/Presentation";
 import { quitSavedGame } from "../SaveSession";
 import { coopControls } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
@@ -706,7 +707,7 @@ export default class Compositor extends React.Component<Props, {}> {
     const transitionNodeRef = this.nodeRefFor(transitionKey);
     // Chrome the step hides is dropped by app.scss rules on this attribute, so no pane or bar
     // needs to know about tutorials to step aside
-    const hiddenUi = shownTutorialStep?.hideUi;
+    const hiddenUi = tutorialPresentation(shownTutorialStep)?.hideUi;
     const menuLayout = !isGameCard(this.props.card.name);
     const singlePanel = menuLayout;
 

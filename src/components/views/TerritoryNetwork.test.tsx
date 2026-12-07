@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../tutorials/Presentation";
 import { runMonths } from "../../testing/SimulationTestHelpers";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
@@ -320,7 +321,9 @@ it("keeps inspection on its activated tile while map focus moves", () => {
 it("exposes only the guided Fleet action during the solar decision even from the map menu", () => {
   const game = createGame({ scenarioId: 0 });
   const steps = getScenario(game.scenarioId)!.tutorialSteps!;
-  const tutorialStep = steps.findIndex((step) => step.action === "Pause Solar");
+  const tutorialStep = steps.findIndex(
+    (step) => tutorialPresentation(step).action === "Pause Solar",
+  );
   expect(tutorialStep).toBeGreaterThanOrEqual(0);
   const solar = game.facilities.find(({ name }) => name === "Solar")!;
   const { store } = show({ ...game, inGame: true, tutorialStep });
@@ -377,7 +380,9 @@ it.each(["Check connection prices", "Select 1× to watch construction advance"])
   async (action) => {
     const game = createGame({ scenarioId: 1 });
     const steps = getScenario(game.scenarioId)!.tutorialSteps!;
-    const tutorialStep = steps.findIndex((step) => step.action === action);
+    const tutorialStep = steps.findIndex(
+      (step) => tutorialPresentation(step).action === action,
+    );
     expect(tutorialStep).toBeGreaterThanOrEqual(0);
     const { requestProject } = show({ ...game, tutorialStep });
 

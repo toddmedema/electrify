@@ -1,3 +1,7 @@
+import {
+  tutorialMessage,
+  tutorialPresentation,
+} from "../components/tutorials/Presentation";
 import type { Dispatch, Middleware } from "@reduxjs/toolkit";
 import { createSelector } from "@reduxjs/toolkit";
 import { recordScenarioPlayed } from "../LocalStorage";
@@ -72,7 +76,8 @@ export function selectTutorialHiddenUi(
   state: AppStateType,
 ): TutorialUiIdType[] {
   return state.game.inGame
-    ? (selectPresentedTutorialStep(state)?.hideUi ?? NOTHING_HIDDEN)
+    ? (tutorialPresentation(selectPresentedTutorialStep(state))?.hideUi ??
+        NOTHING_HIDDEN)
     : NOTHING_HIDDEN;
 }
 
@@ -239,7 +244,7 @@ export function changeTutorialStep(
         : "Tutorial campaign complete!"
       : scenario?.endTitle || "Tutorial complete!",
     message:
-      leaving?.capstone?.successMessage ||
+      (leaving?.capstone && tutorialMessage(leaving.capstone.successMessage)) ||
       scenario?.endMessage ||
       "Walkthrough complete.",
     nextTutorial,
@@ -360,7 +365,7 @@ export const tutorialGateMiddleware: Middleware =
               message:
                 typeof failureMessage === "function"
                   ? failureMessage(state)
-                  : failureMessage,
+                  : tutorialMessage(failureMessage),
               open: true,
               notCancellable: true,
               secondaryLabel: "Exit tutorial",

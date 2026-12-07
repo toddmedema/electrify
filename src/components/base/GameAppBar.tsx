@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../tutorials/Presentation";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
@@ -675,16 +676,19 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
                     <details key={id}>
                       <summary>{tutorialChapterName(id)}</summary>
                       <ol>
-                        {tutorialSteps?.map((step) => (
-                          <li key={step.action}>
-                            <strong>{step.action}</strong>
-                            {step.reviewText ? (
-                              <TutorialPrompt text={step.reviewText} />
-                            ) : (
-                              staticTutorialPrompts(step.content)
-                            )}
-                          </li>
-                        ))}
+                        {tutorialSteps?.map((rule) => {
+                          const step = tutorialPresentation(rule);
+                          return (
+                            <li key={step.action}>
+                              <strong>{step.action}</strong>
+                              {step.reviewText ? (
+                                <TutorialPrompt text={step.reviewText} />
+                              ) : (
+                                staticTutorialPrompts(step.content)
+                              )}
+                            </li>
+                          );
+                        })}
                       </ol>
                     </details>
                   ))}

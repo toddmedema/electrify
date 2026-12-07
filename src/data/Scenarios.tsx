@@ -1,9 +1,4 @@
-import {
-  TUTORIAL_BATTERY,
-  TUTORIAL_OIL,
-  TUTORIAL_PEAKER,
-  TUTORIAL_SOLAR,
-} from "./TutorialMap";
+import { TUTORIAL_OIL, TUTORIAL_PEAKER, TUTORIAL_SOLAR } from "./TutorialMap";
 import { UTILITY_AREAS } from "./UtilityExpansion";
 import { CHERNOBYL_SCENARIO } from "./ChernobylScenario";
 import { LEGACY_CAMPAIGN_ID, LEGACY_SCENARIOS } from "./LegacyCampaign";
@@ -20,13 +15,21 @@ import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge"
 import TutorialPrompt, {
   TutorialMapOrientationPrompt,
 } from "../components/base/TutorialPrompt";
-import StorageChargingPrompt from "../components/base/StorageChargingPrompt";
+import {
+  STORAGE_DEMO_COAL,
+  STORAGE_DEMO_HYDRO,
+  STORAGE_TUTORIAL_STEPS,
+} from "./StorageTutorial";
+import {
+  BUILD_DOCK,
+  SLOW_CLOCK,
+  PROJECT_PAYMENT,
+} from "../components/tutorials/Targets";
 import TutorialSolarDispatchPrompt from "../components/base/TutorialSolarDispatchPrompt";
 import TutorialResultPrompt from "../components/base/TutorialResultPrompt";
 import {
   AppStateType,
   GameType,
-  isStorage,
   ScenarioType,
   TutorialStepType,
   TutorialUiIdType,
@@ -84,23 +87,9 @@ const missionOneSolar = (game: GameType) =>
     ({ startingAssetId }) => startingAssetId === MISSION_ONE_SOLAR,
   );
 
-const STORAGE_DEMO_COAL = "scenario-2-coal";
-const STORAGE_DEMO_HYDRO = "scenario-2-pumped-hydro";
-const STORAGE_BEFORE_DEMO: TutorialUiIdType[] = [
-  "speed",
-  "facilityActions",
-  "balance",
-];
-
-const SLOW_CLOCK = '#speedChangeButtons [aria-label="slow speed"]';
 const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
 const MAP_LAYERS = ".territoryMapLayerToggle";
 const RAPID_CONNECTION = ".territoryMapBuyToggle";
-const BUILD_DOCK = '.button-buildFacility:not([aria-expanded="true"])';
-const PUMPED_HYDRO_CHARGE =
-  '.facilityRow[data-facility="Pumped Hydro"] .capacityProgressBar';
-const PROJECT_PAYMENT =
-  ".projectCandidateActions button:is(.MuiButton-contained, .MuiButton-outlined):enabled";
 const OWNED_PROJECT_SITE = '[data-project-site="owned"]';
 const OPEN_BUILD_STEP: TutorialStepType = {
   phase: "OPEN_BUILD",
@@ -148,20 +137,6 @@ const generatorCapstoneSucceeded = ({ game }: AppStateType) => {
 const latestMonthProfit = (state: AppStateType) => {
   const month = state.game.monthlyHistory[0];
   return month ? deriveExpandedSummary(month).profit : undefined;
-};
-
-const storageCapstoneSucceeded = (state: AppStateType) => {
-  // Early peaks may black out during construction. A fully supplied day after storage
-  // has charged and discharged proves recovery, even if another purchase is still building.
-  return (
-    (state.game.monthlyHistory[0]?.minimumSupplyMarginW ?? -1) >= 0 &&
-    state.game.facilities.some(
-      (facility) =>
-        "currentWh" in facility &&
-        facility.yearsToBuildLeft <= 0 &&
-        facility.lifetimeWh > 0,
-    )
-  );
 };
 
 const financesCapstoneSucceeded = (state: AppStateType) =>
@@ -510,133 +485,7 @@ export const SCENARIOS: ScenarioType[] = [
         saleRestricted: true,
       },
     ],
-    tutorialSteps: [
-      {
-        skipBeacon: true,
-        card: "FACILITIES",
-        hideUi: STORAGE_BEFORE_DEMO,
-        buildGuide: TUTORIAL_BATTERY,
-        target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), [aria-label="Select site for Lithium Battery"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
-        desktop: {
-          target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
-          content: (
-            <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery in the left bar, then pick the marked site." />
-          ),
-        },
-        advanceOn: (s) =>
-          s.game.facilities.some(({ name }) => name === "Battery"),
-        action: "Build a battery",
-        content: (
-          <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 100 MWh Lithium Battery, then pick the marked site." />
-        ),
-      },
-      {
-        target: "#fleetNav",
-        hideUi: STORAGE_BEFORE_DEMO,
-        advanceOn: (s) => s.card.name === "FLEET",
-        action: "Open Fleet to see how storage works",
-        content: (
-          <TutorialPrompt text="Your battery is on order. There’s already a storage plant on the grid to learn from." />
-        ),
-      },
-      {
-        card: "FLEET",
-        target: PUMPED_HYDRO_CHARGE,
-        hideUi: STORAGE_BEFORE_DEMO,
-        action: "Find Pumped Hydro’s charge level",
-        content: (
-          <TutorialPrompt text="Pumped Hydro stores energy for later. Its blue vertical bar shows how much energy it holds now, in MWh. Select Next to see how the list order affects it." />
-        ),
-      },
-      {
-        card: "FLEET",
-        target: '.facilityRow[data-facility="Coal"] .facilityDisclosure',
-        hideUi: STORAGE_BEFORE_DEMO,
-        action: "Read the dispatch order",
-        content: (
-          <TutorialPrompt text="Fleet uses facilities from the top down. Move a facility higher in the list to give its output priority." />
-        ),
-      },
-      {
-        card: "FLEET",
-        target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
-        hideUi: ["balance", "speed"],
-        desktop: {
-          content: (
-            <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
-          ),
-        },
-        advanceOn: (s) => {
-          const coal = s.game.facilities.findIndex(
-            (f) => f.startingAssetId === STORAGE_DEMO_COAL,
-          );
-          const hydro = s.game.facilities.findIndex(
-            (f) => f.startingAssetId === STORAGE_DEMO_HYDRO,
-          );
-          return coal >= 0 && hydro >= 0 && coal < hydro;
-        },
-        action: "Move Coal above Pumped Hydro",
-        content: (
-          <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
-        ),
-      },
-      {
-        card: "FLEET",
-        target: `${SLOW_CLOCK}, ${PUMPED_HYDRO_CHARGE}`,
-        advanceOn: ({ game }) => {
-          const hydro = game.facilities.find(
-            (facility) => facility.startingAssetId === STORAGE_DEMO_HYDRO,
-          );
-          return (
-            !!hydro && isStorage(hydro) && hydro.currentWh >= hydro.peakWh / 10
-          );
-        },
-        pauseOnAdvance: true,
-        hideUi: ["balance"],
-        action: "Watch storage charge from surplus power",
-        content: (
-          <StorageChargingPrompt
-            coalAssetId={STORAGE_DEMO_COAL}
-            hydroAssetId={STORAGE_DEMO_HYDRO}
-          />
-        ),
-        reviewText:
-          "Move Coal above Pumped Hydro and run the clock so spare power can charge the reservoir.",
-      },
-      {
-        card: "FLEET",
-        target: PUMPED_HYDRO_CHARGE,
-        hideUi: ["balance"],
-        nextLabel: "Start final challenge",
-        action: "Try a grid with only coal",
-        content: (
-          <>
-            <TutorialPrompt text="The bar rose as Pumped Hydro charged. It can release that energy when demand rises above generation." />
-            <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
-          </>
-        ),
-      },
-      {
-        card: "FACILITIES",
-        hideUi: ["balance"],
-        action: "Cover peak demand with storage",
-        content: (
-          <TutorialPrompt text="MW is how fast a battery supplies power. MWh is how much energy it can store, which helps it cover longer peaks. Size and build a battery, then fast-forward to cover the daily peak." />
-        ),
-        capstone: {
-          checkpoint: {
-            facilities: [
-              { fuel: "Coal", peakW: 390000000, initialAgeYears: 25 },
-            ],
-          },
-          success: storageCapstoneSucceeded,
-          successMessage:
-            "You stored spare electricity and used it to cover peak demand.",
-          failureMessage:
-            "Build storage with enough output and energy to cover the peaks for a full day.",
-        },
-      },
-    ],
+    tutorialSteps: STORAGE_TUTORIAL_STEPS,
   },
   {
     id: FINANCES_TUTORIAL_ID,

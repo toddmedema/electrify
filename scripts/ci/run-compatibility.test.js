@@ -18,6 +18,7 @@ function fixture(t) {
     fs.writeFileSync(filename, content);
   };
   for (const file of [
+    "src/components/tutorials/StorageChargingPrompt.tsx",
     "src/Constants.tsx",
     "src/Types.tsx",
     "src/data/ScenarioRules.ts",
@@ -344,6 +345,21 @@ test("a missing import beside the generated manifest still fails closed", (t) =>
   const result = f.run();
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Unresolved simulation import/);
+});
+
+test("separated tutorial presentation changes co-op identity while preserving official runs", (t) => {
+  const f = fixture(t);
+  const before = f.manifest();
+  f.write(
+    "src/components/tutorials/StorageChargingPrompt.tsx",
+    "export const text = 'after';\n",
+  );
+  const after = f.manifest();
+  assert.equal(after.compatibilityId, before.compatibilityId);
+  assert.notEqual(
+    after.multiplayerCompatibilityId,
+    before.multiplayerCompatibilityId,
+  );
 });
 
 test("only the audited scenario prompt components are presentation boundaries", (t) => {
