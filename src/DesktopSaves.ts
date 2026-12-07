@@ -75,17 +75,10 @@ export function startDesktopSaves(store: AppStore): () => void {
       .then(async () => {
         const state = await desktop.getState();
         const uid = state.steam.steamId && `steam:${state.steam.steamId}`;
-        if (uid) await currentTransport.captureDevice(uid);
-        const library = await currentTransport.library();
-        // A successful Steam commit includes the durable disk checkpoint. A missing
-        // or incomplete history still gets a local checkpoint before acknowledging quit.
-        if (exiting && uid && state.steam.cloudEnabled) {
-          const commit = await currentTransport
-            .publish(uid, library)
-            .catch(() => undefined);
-          if (commit?.cloudState === "ready") return;
-        }
-        await desktop.writeSaveLibrary(library, false);
+        await currentTransport.checkpoint(
+          uid || undefined,
+          exiting && state.steam.cloudEnabled,
+        );
       });
     return backupTail;
   };
@@ -162,7 +155,7 @@ export function startDesktopSaves(store: AppStore): () => void {
               result.conflicts || store.getState().saves.cloudConflicts,
             incompatibleCloudSaves: result.incompatibleCloudSaves || [],
             cloudError: partial
-              ? `Steam Cloud could read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads will resume when it can read them all.`
+              ? `Steam Cloud read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads are paused until all backups can be read.`
               : result.failed
                 ? "Some Steam Cloud backups couldn't sync. Your device saves are still available."
                 : undefined,

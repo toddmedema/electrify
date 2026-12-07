@@ -1,4 +1,5 @@
 import * as simulationData from "../../data/SimulationData";
+import * as workspace from "../base/MapWorkspaceLoader";
 import { initWeather } from "../../data/Weather";
 import * as Weather from "../../data/Weather";
 import * as Economy from "../../data/Economy";
@@ -57,6 +58,39 @@ it("opens the replacement save while the old city is still downloading", async (
     finish();
     await Promise.all([first, second]);
     load.mockRestore();
+  }
+  expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("waits for the game screen before opening a save and shares that wait across mounts", async () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  const data = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockResolvedValue(undefined);
+  const actualWorkspace = workspace.loadMapWorkspace();
+  let release!: () => void;
+  const loadingWorkspace = jest
+    .spyOn(workspace, "loadMapWorkspace")
+    .mockReturnValue(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }).then(() => actualWorkspace),
+    );
+  const dispatch = jest.fn();
+  const onError = jest.fn();
+  const loading = mapDispatchToProps(dispatch as never);
+  store.dispatch(resume(game));
+  const first = loading.load(game, onError);
+  try {
+    await loading.load(game, onError);
+    expect(loadingWorkspace).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await first;
+    loadingWorkspace.mockRestore();
+    data.mockRestore();
   }
   expect(dispatch.mock.calls).toEqual([[loaded()]]);
   expect(onError).not.toHaveBeenCalled();

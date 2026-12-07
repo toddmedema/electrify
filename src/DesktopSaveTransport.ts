@@ -237,7 +237,17 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         unreadable.push(name);
       }
     }
+    // The local mirror carries acknowledgements even after pending deletes are cleared.
+    const local = saved.local
+      ? parseDesktopLibrary(saved.local, { skipInvalidRecords: true })
+      : undefined;
     if (unreadable.length || saved.cloudState === "partial") {
+      // Honor known deletions without offering other local checkpoints as cloud recovery.
+      if (local)
+        libraries.push({
+          version: 1,
+          records: local.records.filter(({ head }) => head.deleted),
+        });
       const entries = mergeDesktopLibraries(libraries);
       this.recovery = {
         files: { readable, unreadable },
@@ -245,12 +255,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       };
       return entries.map((entry) => entry.head);
     }
-    // The local catalog carries acknowledged versions and retained conflict branches. Like
-    // startup, it skips records only a newer game version can read.
-    if (saved.local)
-      libraries.push(
-        parseDesktopLibrary(saved.local, { skipInvalidRecords: true }),
-      );
+    if (local) libraries.push(local);
     this.records = new Map(
       mergeDesktopLibraries(libraries).map((entry) => [entry.head.id, entry]),
     );
@@ -354,6 +359,15 @@ export class DesktopSaveTransport implements CloudSaveTransport {
   async publish(uid: string, library: DesktopSaveLibrary) {
     if (this.activeUid !== uid) return { cloudState: "failed" as const };
     return this.desktop.writeSaveLibrary(library, true);
+  }
+
+  /** Write the device mirror once, even if Steam cannot upload it. */
+  async checkpoint(uid: string | undefined, upload = false): Promise<void> {
+    if (uid) await this.captureDevice(uid);
+    await this.desktop.writeSaveLibrary(
+      await this.library(),
+      upload && uid !== undefined && this.activeUid === uid,
+    );
   }
 
   async library(): Promise<DesktopSaveLibrary> {
