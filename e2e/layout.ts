@@ -276,11 +276,14 @@ export async function selectTerritoryMapTile(
   const target = map.locator(`[data-map-target="${tile.id}"]`);
   const viewport = map.locator(".territoryMapViewport");
   const point = hexCenter(tile);
-  for (let attempt = 0; attempt < 20 && !(await target.count()); attempt++) {
+  let previousDistance = Infinity;
+  while (!(await target.count())) {
     const camera = await readTerritoryMapCamera(viewport);
     const dx = (camera.x - point.x) * camera.scale;
     const dy = (camera.y - point.y) * camera.scale;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) break;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 1 || distance >= previousDistance) break;
+    previousDistance = distance;
     const box = (await viewport.boundingBox())!;
     const step = Math.min(
       1,
