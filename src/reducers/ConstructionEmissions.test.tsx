@@ -24,7 +24,7 @@ import gameReducer, {
 } from "./Game";
 import { GameType, GeneratorShoppingType } from "../Types";
 import { GENERATORS, constructionKgco2eCurve } from "../data/Facilities";
-import { corridorConstructionKgco2e } from "../helpers/Transmission";
+import { corridorConstructionKgco2e } from "../data/IntertieAccess";
 import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";

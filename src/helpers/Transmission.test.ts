@@ -36,12 +36,12 @@ import {
 const line = { corridorId: "california-north", capacityW: 500000000 };
 
 describe("directional capacities", () => {
-  it("caps exports at the line rating, then at the fixed allowance after an upgrade", () => {
+  it("caps exports at the lower of the line rating and purchased access", () => {
     const access = { scenarioId: 115, locationId: "Delhi" };
     expect(
       intertieDirectionalCapacities("india-bangladesh-upgrade", access, 70e6),
     ).toEqual({
-      importCapacityW: 25e6,
+      importCapacityW: 30e6,
       exportCapacityW: 70e6,
     });
     expect(
@@ -173,7 +173,7 @@ describe("intertie context", () => {
         id: "peer",
         name: "Neighbour",
         locationId: "SF",
-        corridor: TRANSMISSION_CORRIDORS[0],
+        corridor: { ...TRANSMISSION_CORRIDORS[0], constructionKgco2eTotal: 0 },
       },
     ];
     const game = {
@@ -199,7 +199,6 @@ describe("intertie context", () => {
     expect(result).toEqual({
       startingYear: 2020,
       peers,
-      ownedUtilityCorridors: [],
       scenarioId: 100,
       locationId: "SF",
       tutorialSupplyLimitW: 150e6,
@@ -221,7 +220,6 @@ describe("intertie context", () => {
     expect(result).toEqual({
       startingYear: undefined,
       peers: undefined,
-      ownedUtilityCorridors: [],
       scenarioId: undefined,
       locationId: "SF",
       tutorialSupplyLimitW: undefined,
@@ -692,7 +690,7 @@ describe("adjacent market prices", () => {
   });
 });
 
-describe("intertie trading order", () => {
+describe("intertie flow allocation", () => {
   const offer = (
     pricePerMWh: number,
     importLimitW = 100,

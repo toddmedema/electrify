@@ -406,15 +406,40 @@
   }
   .gameWorkspace:has(.territoryMap)
     .tileWorkspaceSurface.tileWorkspaceInspector {
+    --tile-inspector-height: calc(
+      min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
+          --territory-map-inset,
+          0px
+        )
+    );
     max-height: max(
       var(--tile-inspector-min-height, 96px),
-      calc(
-        min(calc(50% - 40px), calc(100% - 50dvh - 44px)) - var(
-            --territory-map-inset,
-            0px
-          )
-      )
+      var(--tile-inspector-height)
     );
+
+    &:has(.tileCityDemand) {
+      // Give the chart 50% more room. The smallest phones also need a floor:
+      // their headline and legend can otherwise fill the entire enlarged card.
+      max-height: min(
+        calc(
+          100% - var(--game-dock-clearance, 80px) - var(
+              --territory-map-inset,
+              0px
+            ) -
+            16px
+        ),
+        max(
+          calc(13rem + var(--control-size)),
+          calc(
+            max(
+                var(--tile-inspector-min-height, 96px),
+                var(--tile-inspector-height)
+              ) *
+              1.5
+          )
+        )
+      );
+    }
 
     &:has(> .tileWorkspaceBody > .tilePurchaseSummary) {
       // Keep the purchase control and enough of the demand chart in the scrollport.
@@ -480,6 +505,18 @@
   }
 }
 
+@media (max-width: 740px) and (max-height: 720px) {
+  // On short phones, show the plot before the wrapped legend so it doesn't start below the fold.
+  .tileWorkspaceInspector .tileCityDemand {
+    display: flex;
+    flex-direction: column;
+
+    .chartLegend {
+      order: 1;
+    }
+  }
+}
+
 @media (max-width: 740px) and (max-height: 420px) {
   // On short screens at larger text sizes, the title and controls can consume
   // the entire panel. Let the complete catalogue scroll above the dock.
@@ -499,8 +536,7 @@
       }
     }
 
-    .cardList,
-    .constructionInterties {
+    .cardList {
       overflow: visible;
     }
   }

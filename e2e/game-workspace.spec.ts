@@ -152,7 +152,6 @@ for (const floating of [false, true]) {
     for (const [category, purchase] of [
       ["Generators", "Solar"],
       ["Storage", "Pumped Hydro"],
-      ["Interties", "Pacific Northwest intertie"],
     ]) {
       const fleet = await openFleet(page);
       const rows = fleet.locator(".facilityRow, .transmissionLine");
@@ -160,21 +159,16 @@ for (const floating of [false, true]) {
       const build = await openBuild(page);
       if (floating) await expect(fleet).toBeVisible();
       await build.getByRole("tab", { name: category, exact: true }).click();
-      const intertie = category === "Interties";
       await build
         .getByRole("button", {
-          name: intertie
-            ? `Review purchase of ${purchase}`
-            : `Select site for ${purchase}`,
+          name: `Select site for ${purchase}`,
           exact: true,
         })
         .click();
-      const project = intertie
-        ? page.getByRole("dialog")
-        : await selectOwnedProjectSite(page);
+      const project = await selectOwnedProjectSite(page);
       await project
         .getByRole("button", {
-          name: intertie ? "Take loan" : "Loan",
+          name: "Loan",
           exact: true,
         })
         .click();
@@ -462,10 +456,6 @@ test("Build and Programs restore selections and scrolling across compact tools",
   await size.press("ArrowRight");
   await size.press("ArrowRight");
   const storageSize = await size.inputValue();
-  await page.getByRole("tab", { name: "Interties", exact: true }).click();
-  await size.focus();
-  await size.press("ArrowRight");
-  const tier = await size.inputValue();
   await page.locator("#buildNav").click();
   await expect(page.getByRole("region", { name: "Insights" })).toBeVisible();
   const closedColor = await page
@@ -473,9 +463,9 @@ test("Build and Programs restore selections and scrolling across compact tools",
     .evaluate((element) => getComputedStyle(element).color);
   await page.locator("#buildNav").click();
   await expect(
-    page.getByRole("tab", { name: "Interties", exact: true }),
+    page.getByRole("tab", { name: "Storage", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  await expect(size).toHaveValue(tier);
+  await expect(size).toHaveValue(storageSize);
   await page.getByRole("tab", { name: "Generators", exact: true }).click();
   await expect(size).toHaveValue(generatorSize);
   await expect.poll(scrollPosition).toBe(left);

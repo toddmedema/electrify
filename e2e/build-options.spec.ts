@@ -12,15 +12,9 @@ import {
   openFleet,
 } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
-import { purchaseTerms } from "../src/helpers/Financials";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import { getAuthoredTerritoryTile } from "../src/data/TerritoryTiles";
-import {
-  intertieBuildQuote,
-  intertieContextForGame,
-} from "../src/helpers/Transmission";
-
 test("The End of an Era offers slow-start gas baseload", async ({ page }) => {
   await page.goto("/?scenario=102");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -494,7 +488,6 @@ for (const theme of ["light", "dark"] as const) {
   for (const [category, name] of [
     ["Generators", "Solar"],
     ["Storage", "Lithium Battery"],
-    ["Interties", "Pacific Northwest"],
   ]) {
     test(`${category} maximum size stays visible after sorting in ${theme} @minimum-phone`, async ({
       page,
@@ -511,34 +504,19 @@ for (const theme of ["light", "dark"] as const) {
         .poll(async () => (await readSavedGame(page))?.scenarioId)
         .toBe(100);
       await editSavedGame(page, (save) => {
-        const quote = intertieBuildQuote(
-          "california-north",
-          save.game.date.year,
-          1,
-          intertieContextForGame(save.game),
-        )!;
-        const cash =
-          category === "Interties"
-            ? purchaseTerms(quote.buildCost, true, save.game.interestRate)
-                .downpayment
-            : category === "Storage"
-              ? 1e6
-              : 20e6;
+        const cash = category === "Storage" ? 1e6 : 20e6;
         save.game.timeline.forEach((tick) => {
           tick.cash = cash;
         });
       });
       await page.reload();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await openBuild(page);
-      await page.getByRole("tab", { name: category, exact: true }).click();
-      if (category !== "Interties") await sortBuildCatalog(page, "Build cost");
-      const slider = page.getByRole("slider");
-      const intertie = category === "Interties";
+      const catalog = await openBuild(page);
+      await catalog.getByRole("tab", { name: category, exact: true }).click();
+      await sortBuildCatalog(page, "Build cost");
+      const slider = catalog.getByRole("slider");
       const choice = page.getByRole("button", {
-        name: intertie
-          ? `Review purchase of ${name} intertie`
-          : `Select site for ${name}`,
+        name: `Select site for ${name}`,
         exact: true,
       });
       await slider.press("End");
@@ -547,7 +525,7 @@ for (const theme of ["light", "dark"] as const) {
       const before = await slider.getAttribute("aria-valuenow");
       await card
         .getByRole("button", {
-          name: intertie ? "Use max size" : `Use max size for ${name}`,
+          name: `Use max size for ${name}`,
           exact: true,
         })
         .click();
@@ -557,43 +535,30 @@ for (const theme of ["light", "dark"] as const) {
         ratio: 1,
       });
       await choice.click({ trial: true });
-      if (intertie) {
-        await choice.click();
-        const dialog = page.getByRole("dialog", { name: /^Build / });
-        await expect(
-          dialog.getByRole("button", { name: "Take loan", exact: true }),
-        ).toBeEnabled();
-        await dialog
-          .getByRole("button", { name: "close", exact: true })
-          .click();
-        await slider.press("ArrowRight");
-        await expect(choice).toBeDisabled();
-      } else {
-        // Size fits a site after resizing; the selected site's quote applies its own financing.
-        await choice.click();
-        const maxProject = await selectOwnedProjectSite(page);
-        await expect(
-          maxProject.getByRole("button", { name: "Loan", exact: true }),
-        ).toBeDisabled();
-        const comparison = maxProject.getByRole("table", {
-          name: "Cash and loan comparison",
-        });
-        await expect(
-          comparison.getByRole("row", { name: /^Cash left/ }),
-        ).toContainText("more cash needed");
-        await maxProject
-          .getByRole("button", { name: "Cancel", exact: true })
-          .click();
-        await openBuild(page);
-        await slider.press("Home");
-        const project = await reviewBuildProject(
-          page.getByRole("region", { name: "Build", exact: true }),
-          name,
-        );
-        await expect(
-          project.getByRole("button", { name: "Loan", exact: true }),
-        ).toBeEnabled();
-      }
+      // Size fits a site after resizing; the selected site's quote applies its own financing.
+      await choice.click();
+      const maxProject = await selectOwnedProjectSite(page);
+      await expect(
+        maxProject.getByRole("button", { name: "Loan", exact: true }),
+      ).toBeDisabled();
+      const comparison = maxProject.getByRole("table", {
+        name: "Cash and loan comparison",
+      });
+      await expect(
+        comparison.getByRole("row", { name: /^Cash left/ }),
+      ).toContainText("more cash needed");
+      await maxProject
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
+      await openBuild(page);
+      await slider.press("Home");
+      const project = await reviewBuildProject(
+        page.getByRole("region", { name: "Build", exact: true }),
+        name,
+      );
+      await expect(
+        project.getByRole("button", { name: "Loan", exact: true }),
+      ).toBeEnabled();
     });
   }
 }

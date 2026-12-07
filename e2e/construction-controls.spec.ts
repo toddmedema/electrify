@@ -1,5 +1,5 @@
 import { expect, test, Locator } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openBuild, openFleet } from "./layout";
 
 async function expectExpandedActions(row: Locator, touch: boolean) {
   const actions = row.locator(".facilityActions");
@@ -156,8 +156,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("dialog")
       .getByRole("button", { name: "Pay cash" })
       .click();
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByRole("button", {
         name: "Review purchase of Pacific Northwest intertie",
@@ -276,8 +275,7 @@ for (const theme of ["light", "dark"] as const) {
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
     const build = async () => {
-      await openBuild(page);
-      await page.getByRole("tab", { name: "Interties", exact: true }).click();
+      await openAvailableInterties(page);
       await page
         .getByRole("button", {
           name: "Review purchase of Pacific Northwest intertie",
@@ -287,6 +285,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("dialog")
         .getByRole("button", { name: "Take loan" })
         .click();
+      await openFleet(page);
       if (testInfo.project.use.hasTouch) {
         await page.mouse.move(0, 0);
         await expect(page.locator(".snackbarContent")).toBeHidden();
@@ -440,21 +439,20 @@ for (const theme of ["light", "dark"] as const) {
     }
     await facility.locator(".facilityDisclosure").click();
     if (testInfo.project.name === "desktop-chromium") {
-      // The Facilities pane fills the desktop window, past the widest breakpoint above.
+      // The docked Fleet panel can be narrower than the desktop viewport.
       const width = await line
         .locator(".transmissionLineDetails")
         .evaluate((el) => el.getBoundingClientRect().width);
-      expect(width).toBeGreaterThanOrEqual(608);
       await expect
         .poll(() =>
           metrics.evaluate(
             (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
           ),
         )
-        .toBeGreaterThanOrEqual(4);
+        .toBe(width < 460 ? 2 : width < 608 ? 3 : 4);
       await expectExpandedActions(line, !!testInfo.project.use.hasTouch);
       await page.screenshot({
-        path: testInfo.outputPath("intertie-metrics-wide.png"),
+        path: testInfo.outputPath("intertie-metrics-desktop.png"),
       });
     }
     await line

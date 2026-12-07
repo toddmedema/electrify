@@ -512,11 +512,11 @@ describe("transmission actions", () => {
     expect(next.transmission?.lines).toHaveLength(1);
     expect(next.transmission?.lines[0]).toMatchObject({
       corridorId: "california-north",
-      yearsToBuildLeft: 1,
+      yearsToBuildLeft: 1.45,
       financed: true,
     });
     expect(getTimeFromTimeline(next.date.minute, next.timeline)!.cash).toBe(
-      1000000000 - 54000000 * 0.2,
+      1000000000 - 67500000 * 0.2,
     );
     const duplicate = gameReducer(
       next,
@@ -594,7 +594,7 @@ describe("transmission actions", () => {
     expect(line.yearsToBuildLeft).toBeGreaterThan(0);
     expect(principalPaid).toBeGreaterThan(0);
     expect(now.netWorth - now.cash).toBeCloseTo(
-      54000000 - debtBefore + principalPaid,
+      line.buildCost - debtBefore + principalPaid,
       5,
     );
   });
@@ -638,7 +638,8 @@ describe("transmission actions", () => {
     );
     // Authored 2023-dollar O&M, deflated into the scenario's 2020 opening dollars
     expect(now.expensesOM).toBeCloseTo(
-      (1080000 * getCostTableDeflator(state.startingYear)) / TICKS_PER_YEAR,
+      (line.annualOperatingCost * getCostTableDeflator(state.startingYear)) /
+        TICKS_PER_YEAR,
       5,
     );
     expect(now.expensesInterest).toBeGreaterThan(0);

@@ -55,7 +55,7 @@ test("current111 community rules have no choice and preserve the cap and save", 
     initialBuild: { name: "Natural Gas Peaker", peakW: 100e6, financed: true },
   };
   const original = createGame(options);
-  expect(original.transmission!.lines[0].capacityW).toBe(40e6);
+  expect(original.transmission!.lines[0].capacityW).toBe(60e6);
   const advance = (game: GameType, month: number) => {
     while (game.date.monthsElapsed < month) {
       expect(pendingScenarioChoice(game)).toBeUndefined();
@@ -74,8 +74,8 @@ test("current111 community rules have no choice and preserve the cap and save", 
     expect(
       now.transmissionCapacityLimitsWByCorridor?.["california-north"],
     ).toBe(month < 38 ? 4e6 : undefined);
-    expect(now.importedW).toBeLessThanOrEqual(month < 38 ? 4e6 : 40e6);
-    expect(now.exportedW).toBeLessThanOrEqual(month < 38 ? 4e6 : 40e6);
+    expect(now.importedW).toBeLessThanOrEqual(month < 38 ? 4e6 : 60e6);
+    expect(now.exportedW).toBeLessThanOrEqual(month < 38 ? 4e6 : 60e6);
     expect(resumed.monthlyHistory).toEqual(original.monthlyHistory);
     expect(resumed.worldEvents).toEqual(original.worldEvents);
     expect(parseSave(serializeSave(original))).not.toBeNull();

@@ -1,9 +1,6 @@
-import { FacilityOperatingType, GameType, isStorage } from "../Types";
+import { FacilityOperatingType, isStorage } from "../Types";
 import { pow } from "./Pow";
 import { log10 } from "./Libm";
-import { MAX_INTERTIE_UPGRADES } from "../Constants";
-import { corridorsForGame } from "../data/IntertieAccess";
-import { intertieBuildQuote, intertieContextForGame } from "./Transmission";
 import { purchaseTerms } from "./Financials";
 
 /** The size the catalog opens at when nothing of that kind has been built yet */
@@ -78,32 +75,4 @@ export function averageBuildSize(
   if (storage && facilities.some((facility) => !isStorage(facility)))
     return averageBuildSize(facilities, false) * 4;
   return DEFAULT_BUILD_SIZE;
-}
-
-/** Choose the available tier whose average project capacity is nearest the current grid. */
-export function initialIntertieBuildTier(game: GameType): number {
-  const lines = game.transmission?.lines ?? [];
-  const target = lines.length
-    ? lines.reduce((sum, line) => sum + line.capacityW, 0) / lines.length
-    : averageBuildSize(game.facilities, false);
-  const corridors = corridorsForGame(game).filter(
-    ({ id }) => !lines.some(({ corridorId }) => corridorId === id),
-  );
-  const context = intertieContextForGame(game);
-  let bestTier = 1;
-  let bestDistance = Infinity;
-  for (let tier = 1; tier <= MAX_INTERTIE_UPGRADES + 1; tier++) {
-    const quotes = corridors
-      .map(({ id }) => intertieBuildQuote(id, game.date.year, tier, context))
-      .filter((quote) => quote !== undefined);
-    if (!quotes.length) continue;
-    const average =
-      quotes.reduce((sum, quote) => sum + quote.capacityW, 0) / quotes.length;
-    const distance = Math.abs(average - target);
-    if (distance < bestDistance) {
-      bestTier = tier;
-      bestDistance = distance;
-    }
-  }
-  return bestTier;
 }
