@@ -140,9 +140,21 @@ describe("hydro dispatch", () => {
   }
 
   it("holds the water-balance invariants across wet and dry seasons", () => {
-    expectNoViolations(
-      runSimulation({ scenarioId: scenario.id, scenario, months: 24 }),
-    );
+    const result = runSimulation({
+      scenarioId: scenario.id,
+      scenario,
+      months: 24,
+    });
+    expectNoViolations(result);
+  });
+
+  it("recognizes a supplied scenario's own term under an ad-hoc id", () => {
+    const result = runSimulation({
+      scenarioId: scenario.id,
+      scenario: { ...scenario, durationMonths: 1 },
+    });
+    expect(result.outcome).toBe("completed");
+    expect(result.outcomeMonth).toBe(1);
   });
 
   it("turns water-rights flow into must-run power above the dead pool", () => {

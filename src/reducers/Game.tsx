@@ -9,11 +9,7 @@ import {
   projectReview,
   withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
-import {
-  expandFacility,
-  cancelFacilityExpansion,
-  tutorialCampaignRestart,
-} from "./GameActions";
+import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -64,7 +60,6 @@ import {
 } from "../data/LegacyCampaign";
 import {
   initializeLegacyCampaign,
-  isCompletedLegacyCampaign,
   legacyGenerationContext,
   legacyCompletedMonths,
   legacyMonthOffset,
@@ -184,7 +179,8 @@ import {
   mothballAdvice,
 } from "../helpers/Mothball";
 import {
-  runFailure,
+  monthEndVerdict,
+  MonthEndVerdict,
   initializeGameObjectiveProgress,
   recordGameObjectiveMonth,
   gameObjectiveResults,
@@ -292,18 +288,10 @@ import {
 import {
   formatMoneyConcise,
   formatDays,
-  formatRateCompact,
   formatWatts,
   formatWattHours,
 } from "../helpers/Format";
 import { arrayMove, newSeed } from "../helpers/Math";
-import {
-  computeScoreBreakdown,
-  competitiveBest,
-  SCORE_VERSION,
-  startingDollarRevenue,
-  totalScore,
-} from "../helpers/Scoring";
 import { buildStartedMessage } from "../helpers/BuildConsequences";
 import { buildVictoryDebrief, fleetCapacity } from "../helpers/Debrief";
 import {
@@ -441,13 +429,12 @@ import {
 import {
   CUSTOM_SCENARIO_ID,
   FINANCES_TUTORIAL_ID,
-  getNextTutorial,
   getScenario,
   getTutorialStep,
   SCENARIOS,
   TUTORIALS,
 } from "../data/Scenarios";
-import { getStore, getGameEffects } from "../StoreRegistry";
+import { getStore } from "../StoreRegistry";
 import {
   start,
   loaded,
@@ -455,7 +442,7 @@ import {
   resume,
   multiplayerSnapshot,
 } from "./GameActions";
-import { currentRunSaveEffects, RunSaveEffects } from "../SaveEffects";
+import { currentLiveTickEffects } from "../SaveEffects";
 import {
   ActiveWorldEventType,
   ConstructionEmissions,
@@ -476,7 +463,6 @@ import {
   PeerSettlement,
   ScenarioFacilityType,
   ScenarioType,
-  ScoreBreakdownType,
   SpeedType,
   TickPresentFutureType,
   FuelProductionType,
@@ -488,7 +474,6 @@ import {
   BuyingRuleType,
   SellingRuleType,
   TransmissionLineOperatingType,
-  VictoryType,
   WorldEventEffectsType,
   isStorage,
 } from "../Types";
@@ -688,6 +673,7 @@ function announceConstructionCompletion(
   });
   const minute = state.date.minute;
   const facilityId = facility.id;
+  if (!currentLiveTickEffects()) return;
   setTimeout(() => {
     const store = getStore();
     const { facilityCompletionPause } = store.getState().ui;
@@ -1380,7 +1366,7 @@ function completeRetrofits(state: GameType, simulated = false): number {
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
-    if (!state.multiplayer)
+    if (!state.multiplayer && currentLiveTickEffects())
       setTimeout(() => {
         getStore().dispatch(snackbarOpen(message));
       }, 0);
@@ -1837,8 +1823,11 @@ export const gameSlice = createSlice({
         simulationStepMs
       ) {
         const previousEventId = working.eventLog[0]?.id ?? 0;
-        if (snapshot) tickWorkingStateStep(working, currentRunSaveEffects());
-        else tickState(working, currentRunSaveEffects());
+        const verdict = snapshot
+          ? tickWorkingStateStep(working)
+          : tickState(working);
+        if (verdict && verdict.outcome !== "inProgress")
+          currentLiveTickEffects()?.monthEnd(verdict);
         accumulatedTickMs -= simulationStepMs;
         if (
           lessonPauseMinute !== undefined &&
@@ -1860,6 +1849,8 @@ export const gameSlice = createSlice({
           tickLoopRunning = false;
           return;
         }
+        // Publish the closing tick before the live result dialog pauses the clock.
+        if (verdict && verdict.outcome !== "inProgress") break;
       }
 
       if (snapshot) adoptTickWorkingState(state, snapshot, working);
@@ -4731,7 +4722,6 @@ export type CompletedMonthObserver = (
 
 function tickWorkingStateStep(
   state: GameType,
-  saveEffects?: RunSaveEffects,
   onCompletedMonth?: CompletedMonthObserver,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
@@ -4751,7 +4741,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  tickState(state, saveEffects, onCompletedMonth);
+  return tickState(state, onCompletedMonth);
 }
 
 function adoptTickWorkingState(
@@ -4802,27 +4792,30 @@ function adoptTickWorkingState(
 // without the wall-clock timers that the `tick` action uses.
 export function tickState(
   state: GameType,
-  saveEffects?: RunSaveEffects,
   onCompletedMonth?: CompletedMonthObserver,
 ) {
-  const phases = tickStatePhases(state, saveEffects, onCompletedMonth);
-  while (!phases.next().done) {
-    /* Single-player has no peer settlement. */
-  }
+  const phases = tickStatePhases(state, onCompletedMonth);
+  let step = phases.next();
+  while (!step.done) step = phases.next();
+  return step.value;
 }
 
 /** Plan every grid before resuming any grid's settlement. */
 export function* tickStatePhases(
   state: GameType,
-  saveEffects?: RunSaveEffects,
   onCompletedMonth?: CompletedMonthObserver,
-): Generator<PeerPlan, void, PeerSettlement | undefined> {
+): Generator<
+  PeerPlan,
+  MonthEndVerdict | undefined,
+  PeerSettlement | undefined
+> {
+  let verdict: MonthEndVerdict | undefined;
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    tickWorkingStateStep(working, saveEffects, onCompletedMonth);
+    verdict = tickWorkingStateStep(working, onCompletedMonth);
     adoptTickWorkingState(state, snapshot, working);
-    return;
+    return verdict;
   }
   if (
     state.tutorialIntertieStress?.active &&
@@ -4939,6 +4932,7 @@ export function* tickStatePhases(
     }
     if (
       !state.multiplayer &&
+      currentLiveTickEffects() &&
       !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
       inBlackout !== wasInBlackout
     ) {
@@ -5077,259 +5071,39 @@ export function* tickStatePhases(
           announceConstructionCompletion(state, facility);
       });
 
-      if (state.multiplayer) {
-        // The host judges each company by the single-player rules, then leaves every effect
-        // (score, dialogs, analytics, saves) to the shared match.
-        const scenario = getScenario(state.scenarioId, state.customScenario);
-        if (scenario && !state.multiplayer.ending) {
-          const failure = runFailure(state, scenario, history, now, false);
-          const month = state.date.monthsElapsed;
-          if (failure) state.multiplayer.ending = { ...failure, month };
-          else if (
-            month >=
-            (scenario.durationMonths || 12 * 20) + legacyMonthOffset(state)
-          )
-            state.multiplayer.ending = {
-              outcome: "completed",
-              title: scenario.endTitle || "Mission complete!",
-              month,
-            };
-        }
-        return;
-      }
-
-      // ===== TRIGGERS ======
-      // state is an Immer draft, and it's revoked the moment this reducer returns - so anything
-      // the timeouts below need has to be read out here rather than from inside their callbacks
-      const scenarioId = state.scenarioId;
       const scenario =
         getScenario(state.scenarioId, state.customScenario) || SCENARIOS[0];
-      const isTutorial = Boolean(scenario.tutorialSteps);
-      const activeTutorialCapstone = Boolean(
-        scenario.tutorialSteps?.[state.tutorialStep]?.capstone,
-      );
-      // The leaderboard is keyed on scenario id alone, so custom runs - whatever cash, duration
-      // and rules the player gave themselves - would be scored against each other as if they
-      // were the same scenario. Mods always run as the custom scenario, so this also excludes
-      // them from scores and completion records.
-      const ranked =
-        scenario.id !== CUSTOM_SCENARIO_ID &&
-        !isLegacyCampaignScenario(scenario.id);
-      const modded = !!state.customScenario?.mod;
-
-      /**
-       * All non-tutorial endings use one scoring path. In particular, bankruptcy and firing used
-       * to open a plain message and skip both the score screen and submitHighscore entirely.
-       * Everything captured by the timeout is copied out of the Immer draft before it is revoked.
-       */
-      const finishScoredRun = (
-        summary: MonthlyHistoryType,
-        outcome: NonNullable<VictoryType["outcome"]>,
-        endTitle?: string,
-        endMessage?: string | (() => string),
-      ) => {
-        desktopSimulationHooks()?.finish(state, outcome);
-        const score: ScoreBreakdownType = computeScoreBreakdown(
-          scenario,
-          summary,
-          startingDollarRevenue(history, state.startingYear, state.seed),
-        );
-        const finalScore = totalScore(score);
-        const difficulty = state.difficulty;
-        const completedCampaign = isCompletedLegacyCampaign(state);
-        const scoredScenarioId = completedCampaign
-          ? LEGACY_CAMPAIGN_ID
-          : scenario.id;
-        const scenarioName = completedCampaign
-          ? "Legacy campaign"
-          : scenario.name;
-        const submitsScore =
-          (ranked || completedCampaign) && outcome === "completed";
-        const runIdentity = state.runIdentity
-          ? cloneDeep(state.runIdentity)
-          : undefined;
-        const challenge = state.challenge
-          ? cloneDeep(state.challenge)
-          : undefined;
-        const debrief = buildVictoryDebrief(
-          scenario,
-          summary,
-          state.facilities,
-          state.eventLog,
-          state.monthlyHistory,
-          state.dollarsPerkWh,
-          state.worldEvents.occurrences,
-          gameObjectiveResults(state),
-        );
-        if (state.campaign) {
-          const opening = state.campaign.completedTerms[0]?.debrief;
-          debrief.startingCash =
-            opening?.startingCash ?? state.campaign.openingCash;
-          debrief.startingFleet = cloneDeep(
-            opening?.startingFleet ?? state.campaign.openingFleet,
-          );
+      verdict = monthEndVerdict(state, scenario, now);
+      if (state.multiplayer) {
+        if (!state.multiplayer.ending && verdict.outcome !== "inProgress") {
+          const month = state.date.monthsElapsed;
+          state.multiplayer.ending =
+            verdict.outcome === "completed"
+              ? {
+                  month,
+                  outcome: "completed",
+                  title: scenario.endTitle || "Mission complete!",
+                }
+              : {
+                  month,
+                  outcome: verdict.outcome,
+                  title: verdict.title,
+                  ...(verdict.reason !== undefined && {
+                    reason: verdict.reason,
+                  }),
+                };
         }
-        // History counts playable months and spans the whole career in a campaign.
-        const tenureMonths = history.length;
-        debrief.scenarioMetrics = [
-          {
-            concept: "money",
-            label:
-              scenario.ownership === "Investor"
-                ? "final net worth"
-                : `lifetime rate · ${state.startingYear} ${currencyForLocation(state.location, state.startingYear).code === "USD" ? "dollars" : currencyForLocation(state.location, state.startingYear).code}`,
-            value:
-              scenario.ownership === "Investor"
-                ? formatMoneyConcise(
-                    summary.netWorth,
-                    currencyForLocation(state.location, state.startingYear),
-                  )
-                : summary.supplyWh > 0
-                  ? `${formatRateCompact(startingDollarRevenue(history, state.startingYear, state.seed) / (summary.supplyWh / 1000), currencyForLocation(state.location, state.startingYear))}/kWh`
-                  : "No electricity supplied",
-          },
-          ...(outcome === "completed"
-            ? []
-            : [
-                {
-                  concept: "time" as const,
-                  label: "tenure",
-                  value:
-                    tenureMonths >= 12
-                      ? `${Math.floor(tenureMonths / 12)} ${tenureMonths < 24 ? "year" : "years"}`
-                      : `${tenureMonths} ${tenureMonths === 1 ? "month" : "months"}`,
-                },
-              ]),
-          ...(debrief.scenarioMetrics ?? []),
-        ];
-
-        getGameEffects().logEvent("scenario_end", {
-          id: scoredScenarioId,
-          type:
-            outcome === "completed"
-              ? "win"
-              : outcome === "fired"
-                ? "blackouts"
-                : "bankrupt",
-          difficulty,
-          score: finalScore,
-        });
-        if (challenge)
-          getGameEffects().logEvent("challenge_complete", {
-            scenarioId: scoredScenarioId,
-            outcome,
-          });
-        // Bind the outcome before the reducer returns. The middleware retires this run's
-        // save afterwards; no delayed callback can target a different live save.
-        if (saveEffects) {
-          saveEffects.outcome(
-            cloneDeep({
-              scenarioId: scoredScenarioId,
-              scenarioName,
-              difficulty,
-              score: finalScore,
-              scoreVersion: SCORE_VERSION,
-              breakdown: score,
-              endTitle,
-              endMessage:
-                typeof endMessage === "string" ? endMessage : undefined,
-              ranked: submitsScore,
-              outcome,
-              debrief,
-            }),
-            typeof endMessage === "function" ? endMessage : undefined,
-          );
-        }
-        setTimeout(() => {
-          // Read before the submit below, so "was 640" means the run before this one rather than
-          // the one that just finished. getState() cannot be called while the reducer is running.
-          const previousBest = competitiveBest(
-            getStore().getState().user.bests,
-            scoredScenarioId,
-          )?.score;
-          getStore().dispatch(
-            victoryOpen({
-              runIdentity,
-              challenge,
-              scenarioId: scoredScenarioId,
-              scenarioName,
-              difficulty,
-              score: finalScore,
-              scoreVersion: SCORE_VERSION,
-              breakdown: score,
-              endTitle,
-              endMessage:
-                typeof endMessage === "function" ? endMessage() : endMessage,
-              ranked: submitsScore,
-              modded,
-              previousBest,
-              outcome,
-              debrief,
-            }),
-          );
-          if (submitsScore) {
-            getGameEffects().submitHighscore({
-              outcome,
-              score: finalScore,
-              scoreBreakdown: score, // For analytics purposes only
-              scenarioId: scoredScenarioId,
-              difficulty,
-            });
-          }
-        }, 1);
-      };
-
-      const termMonths =
-        (scenario.durationMonths || 12 * 20) + legacyMonthOffset(state);
-      const failure = runFailure(state, scenario, history, now, isTutorial);
+        return verdict;
+      }
 
       desktopSimulationHooks()?.month(
         state,
-        !failure && state.date.monthsElapsed < termMonths,
+        verdict.outcome === "inProgress" &&
+          verdict.month < (scenario.durationMonths || 12 * 20),
       );
 
-      if (failure) {
-        const summary = summarizeHistory(history);
-        const failureMessage = () =>
-          failure.outcome === "bankrupt"
-            ? "You've run out of money."
-            : failure.reason || "The utility board ended your term.";
-
-        // Tutorials are intentionally unscored even when completed, so retain their guided
-        // failure dialog rather than putting one tutorial attempt on the global leaderboard.
-        if (isTutorial) {
-          const campaign = state.tutorialCampaign;
-          getGameEffects().logEvent("scenario_end", {
-            id: scenarioId,
-            type: failure.outcome === "fired" ? "blackouts" : "bankrupt",
-            difficulty: state.difficulty,
-          });
-          setTimeout(() => {
-            getStore().dispatch(
-              dialogOpen({
-                title: failure.title,
-                message: failureMessage(),
-                open: true,
-                notCancellable: true,
-                actionLabel: "Try again",
-                action: () =>
-                  getStore().dispatch(
-                    campaign
-                      ? tutorialCampaignRestart()
-                      : quit({ toScenarioList: true }),
-                  ),
-              }),
-            );
-          }, 1);
-        } else {
-          finishScoredRun(
-            summary,
-            failure.outcome,
-            failure.title,
-            failureMessage,
-          );
-        }
-      } else if (
+      if (
+        verdict.outcome === "completed" &&
         state.campaign &&
         legacyCompletedMonths(state) === LEGACY_GENERATION_MONTHS &&
         state.campaign.completedTerms.length === state.campaign.generationIndex
@@ -5383,70 +5157,22 @@ export function* tickStatePhases(
         setForegroundSpeed(state, "PAUSED");
         if (campaign.generationIndex < LEGACY_GENERATIONS.length - 1) {
           campaign.pendingHandover = true;
-        } else {
-          finishScoredRun(
-            summarizeHistory(history),
-            "completed",
-            "Campaign complete!",
-            "Your utility has completed nine CEO generations, from 1882 through 2061.",
-          );
         }
-      } else if (
-        state.date.monthsElapsed ===
-          (scenario.durationMonths || 12 * 20) + legacyMonthOffset(state) &&
-        !activeTutorialCapstone
+      }
+      if (
+        verdict.outcome !== "inProgress" &&
+        !scenario.tutorialSteps &&
+        !state.campaign?.pendingHandover
       ) {
-        // Success: Survived duration
-        // Every custom game shares one id, so recording it would light up a completion marker for
-        // a scenario nobody authored. Tutorials are recorded only when their final objective is
-        // satisfied, so merely letting their scenario clock expire cannot bypass a capstone.
-        if (ranked && !isTutorial) {
-          getGameEffects().recordScenarioPlayed(scenarioId);
-        }
-
-        const summary = summarizeHistory(history);
-        if (isTutorial) {
-          const capstoneIndex =
-            scenario.tutorialSteps?.findIndex((step) => step.capstone) ?? -1;
-          if (capstoneIndex >= 0) {
-            // Reaching the authored time limit is not the same as completing the mission. A
-            // player can start the clock before reading the walkthrough; pause here so they can
-            // finish the objectives and enter the capstone, which rebuilds its own checkpoint.
-            state.speed = "PAUSED";
-          } else {
-            const score = computeScoreBreakdown(
-              scenario,
-              summary,
-              startingDollarRevenue(history, state.startingYear, state.seed),
-            );
-            const finalScore = totalScore(score);
-            const { id: scoredScenarioId, endTitle, endMessage } = scenario;
-            const difficulty = state.difficulty;
-            const nextTutorial = getNextTutorial(scoredScenarioId);
-            getGameEffects().logEvent("scenario_end", {
-              id: scoredScenarioId,
-              type: "win",
-              difficulty,
-              score: finalScore,
-            });
-            setTimeout(() => {
-              return getStore().dispatch(
-                tutorialCompleteDialog({
-                  title: endTitle || "Mission complete!",
-                  message: endMessage,
-                  nextTutorial,
-                }),
-              );
-            }, 1);
-          }
-        } else {
-          finishScoredRun(
-            summary,
-            "completed",
-            scenario.endTitle,
-            scenario.endMessage,
-          );
-        }
+        desktopSimulationHooks()?.finish(state, verdict.outcome);
+      }
+      if (
+        verdict.outcome === "inProgress" &&
+        verdict.atTerm &&
+        !getTutorialStep(state)?.capstone
+      ) {
+        // The walkthrough must reach its own capstone before it can graduate.
+        state.speed = "PAUSED";
       }
     }
   }
@@ -5459,6 +5185,7 @@ export function* tickStatePhases(
     state.scenarioChoicePause ??= speedBeforeTick;
     setForegroundSpeed(state, "PAUSED");
   }
+  return verdict;
 }
 
 export {

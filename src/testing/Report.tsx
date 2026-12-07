@@ -180,7 +180,9 @@ export function formatReport(
         ? `BANKRUPT at month ${result.bankruptAtMonth} of ${opts.months}`
         : result.outcome === "fired"
           ? `FIRED at month ${result.firedAtMonth} of ${opts.months}`
-          : `completed all ${opts.months} months`
+          : result.outcome === "completed"
+            ? `completed the term in ${result.outcomeMonth} months`
+            : `in progress after ${months.length} months`
     }`,
   );
   if (first && last) {

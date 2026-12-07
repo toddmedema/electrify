@@ -7,15 +7,12 @@ import { TICK_MINUTES } from "../Constants";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { getScenario } from "../data/Scenarios";
 import { copyCommitmentMetadata } from "../helpers/Commitment";
-import { currentTick } from "../helpers/GameSelectors";
 import { acquisitionQuote } from "../helpers/Expansion";
-import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import gameReducer, {
   buildFacility,
   buildTransmissionLine,
   delta,
-  hasChronicBlackouts,
   reprioritizeFacility,
   sellFacility,
   retrofitFacility,
@@ -255,10 +252,9 @@ export function playOfficialExecution(
         throw new Error(`Rejected response ${pending.id}/${option.id}`);
       observer.choice?.(game, "answered", pending.id);
     }
-    const month = game.date.monthsElapsed;
     observer.beforeTick?.(game, game.date.minute + TICK_MINUTES);
-    tickState(game);
-    if (game.date.monthsElapsed === month) continue;
+    const verdict = tickState(game);
+    if (!verdict) continue;
     checkMonth(
       collector,
       game.monthlyHistory[0],
@@ -269,17 +265,10 @@ export function playOfficialExecution(
       game,
       `official ${scenarioId} month ${game.date.monthsElapsed}`,
     );
-    const failure = gameObjectiveResults(game).find(
-      (result) => result.required && result.status === "failed",
-    );
-    if (
-      (currentTick(game)?.cash ?? -1) < 0 ||
-      hasChronicBlackouts(game.monthlyHistory, game.difficulty) ||
-      failure
-    ) {
+    if (verdict.outcome === "bankrupt" || verdict.outcome === "fired") {
       if (settings.stopOnFailure) break;
       throw new Error(
-        `Official ${scenarioId} route ended at month ${game.date.monthsElapsed}: ${failure?.reason ?? "economic failure"}`,
+        `Official ${scenarioId} route ended at month ${game.date.monthsElapsed}: ${verdict.reason ?? verdict.title}`,
       );
     }
     observer.monthClose?.(game);

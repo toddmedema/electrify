@@ -105,7 +105,9 @@ function runSweep() {
         ? `bankrupt @ month ${result.bankruptAtMonth}`
         : result.outcome === "fired"
           ? `fired @ month ${result.firedAtMonth}`
-          : "completed";
+          : result.outcome === "completed"
+            ? "completed"
+            : "in progress";
     write(
       "  " +
         scenario.name.slice(0, 25).padEnd(26) +
@@ -160,8 +162,7 @@ function matrixRecord(result: ReturnType<typeof runSimulation>) {
   return {
     seed: result.options.seed,
     outcome: result.outcome,
-    outcomeMonth:
-      result.bankruptAtMonth ?? result.firedAtMonth ?? result.months.length,
+    outcomeMonth: result.outcomeMonth,
     unservedShare:
       demandWh > 0 ? Math.max(0, (demandWh - supplyWh) / demandWh) : 0,
     endingCash: result.finalCash,

@@ -232,14 +232,10 @@ dispatch or Immer draft behavior must still exercise those paths.
 
 ## Things worth knowing before you change this
 
-- **`Simulator` imports `Store` even though it drives the reducer directly.** The game reducer
-  dispatches follow-up actions of its own -- the tick timer, the construction complete snackbar,
-  the end of game dialogs -- and reaches them through `StoreRegistry`, which needs a store to have
-  been created. `ImportOrder.test.tsx` guards the module graph that makes this safe from any entry
-  point; it used to be that loading `Game` before `Store` crashed on startup.
-- **The first month is recorded on the first tick.** `previousMonth` starts empty, so a rollover
-  fires immediately and a 144 month run reports 145 months. That is the real game's behavior, and
-  the extra entry summarizes a full generated day, not a single tick.
+- **Each closed month returns the reducer's verdict.** Solvency uses the closing cash before
+  opening grants and charges. A surviving short run reports `inProgress`. A tutorial capstone
+  requires player completion even when its scenario clock has reached the term. Live solo play
+  publishes the score, notifications and completion records through the store's clock middleware.
 - **Weather and fuel projections use the seed beyond their recorded windows.** The calibrated
   weather window is 1980-2019 and fuel prices cover 1975-2019. Newer weather rows remain on
   disk but are outside that calibrated window. Recorded weather and fuel agree across seeds;

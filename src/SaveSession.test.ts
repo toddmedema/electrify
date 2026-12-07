@@ -48,9 +48,9 @@ import {
   resetTutorialCampaignExercise,
 } from "./TutorialCampaign";
 import {
-  currentRunSaveEffects,
+  currentLiveTickEffects,
   subscribeCloudSaveRequests,
-  withRunSaveEffects,
+  withLiveTickEffects,
 } from "./SaveEffects";
 import { sessionChanged } from "./SaveLibrary";
 import { delta } from "./reducers/Game";
@@ -344,19 +344,19 @@ test("suspending a writer settles in-flight creation and cancels its queued snap
 });
 
 test("transient run effects restore the previous scope, including when reduction throws", () => {
-  const outer = { outcome: jest.fn() },
-    inner = { outcome: jest.fn() };
-  expect(currentRunSaveEffects()).toBeUndefined();
-  withRunSaveEffects(outer, () => {
+  const outer = { monthEnd: jest.fn() },
+    inner = { monthEnd: jest.fn() };
+  expect(currentLiveTickEffects()).toBeUndefined();
+  withLiveTickEffects(outer, () => {
     expect(() =>
-      withRunSaveEffects(inner, () => {
-        expect(currentRunSaveEffects()).toBe(inner);
+      withLiveTickEffects(inner, () => {
+        expect(currentLiveTickEffects()).toBe(inner);
         throw Error("reducer failure");
       }),
     ).toThrow("reducer failure");
-    expect(currentRunSaveEffects()).toBe(outer);
+    expect(currentLiveTickEffects()).toBe(outer);
   });
-  expect(currentRunSaveEffects()).toBeUndefined();
+  expect(currentLiveTickEffects()).toBeUndefined();
 });
 
 test("failed resume loading releases the target and Back cannot expose abandoned gameplay", async () => {

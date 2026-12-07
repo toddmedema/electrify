@@ -211,7 +211,9 @@ function tickCosts(game: GameType, runs: number) {
         const before = state.monthlyHistory.length;
         const start = performance.now();
         if (immer)
-          state = createNextState(state, (draft: GameType) => tickState(draft));
+          state = createNextState(state, (draft: GameType) => {
+            tickState(draft);
+          });
         else tickState(state);
         const ms = performance.now() - start;
         if (run >= 0)

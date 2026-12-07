@@ -35,7 +35,7 @@ import {
   sessionChanged,
   saveUnavailable,
 } from "./SaveLibrary";
-import { requestCloudSave, withRunSaveEffects } from "./SaveEffects";
+import { requestCloudSave } from "./SaveEffects";
 import { launchRun, loaded, quit, resume, start } from "./reducers/GameActions";
 import { navigate } from "./reducers/Card";
 import {
@@ -1073,6 +1073,15 @@ function afterLoaded(): void {
   void active.flush().catch(() => undefined);
 }
 
+/** Hold the writer for the run whose clock is about to advance. */
+export function bindRunOutcomeSave() {
+  const bound = active;
+  return bound && !bound.terminal
+    ? (game: GameType, victory: VictoryType) =>
+        bound.outcome(game, savedRunResult(victory))
+    : undefined;
+}
+
 export const saveSessionMiddleware: Middleware = () => (next) => (action) => {
   // The scheduled final paused tick clears the reducer's tick-loop flag. Dropping
   // it would strand Play after a failed handoff, even though no time can advance.
@@ -1121,26 +1130,8 @@ export const saveSessionMiddleware: Middleware = () => (next) => (action) => {
     liveReference = undefined;
     attemptedYear = -1;
   }
-  const bound = active;
-  const outcomes: Array<{ victory: VictoryType; message?: () => string }> = [];
-  const result = withRunSaveEffects(
-    bound
-      ? { outcome: (victory, message) => outcomes.push({ victory, message }) }
-      : undefined,
-    () => next(action),
-  );
+  const result = next(action);
   if (installed && loaded.match(action)) afterLoaded();
-  if (bound && outcomes.length) {
-    const game = getStore().getState().game;
-    for (const outcome of outcomes)
-      bound.outcome(
-        game,
-        savedRunResult({
-          ...outcome.victory,
-          endMessage: outcome.message?.() || outcome.victory.endMessage,
-        }),
-      );
-  }
   return result;
 };
 

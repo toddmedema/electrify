@@ -1,15 +1,15 @@
-import type { VictoryType } from "./Types";
+import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
 
-/** Transient reducer effect scope. Never enters deterministic game state. */
-export interface RunSaveEffects {
-  outcome: (victory: VictoryType, message?: () => string) => void;
+/** The live clock captures a verdict during reduction for delivery after commit. */
+interface LiveTickEffects {
+  monthEnd: (verdict: MonthEndVerdict) => void;
 }
-let current: RunSaveEffects | undefined;
-export function currentRunSaveEffects(): RunSaveEffects | undefined {
+let current: LiveTickEffects | undefined;
+export function currentLiveTickEffects(): LiveTickEffects | undefined {
   return current;
 }
-export function withRunSaveEffects<T>(
-  effects: RunSaveEffects | undefined,
+export function withLiveTickEffects<T>(
+  effects: LiveTickEffects | undefined,
   reduce: () => T,
 ): T {
   const previous = current;

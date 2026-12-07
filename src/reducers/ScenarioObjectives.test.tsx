@@ -195,13 +195,16 @@ test("a required billed-rate miss terminates at its first irrevocable completed 
       maxDollarsPerKWh: 0,
     },
   ]);
-  const result = runSimulation({
+  const options = {
     scenarioId: 999,
     scenario: modScenario(input, undefined, "Employee"),
-    difficulty: "Employee",
-    seed: input.seed,
     months: 6,
-  });
+    seed: input.seed,
+  };
+  const result = runSimulation(options);
+  const analysis = runSimulation({ ...options, endOnDecidedObjective: false });
+  expect(analysis.firedAtMonth).toBe(6);
+  expect(analysis.objectiveResults[0].status).toBe("failed");
   expect(result.firedAtMonth).toBe(1);
   expect(result.objectiveResults[0]).toMatchObject({
     status: "failed",
@@ -477,3 +480,40 @@ test("omitted and replaced goals use common results without retaining replaced o
   ]);
   expect(replaced.state.monthlyHistory).toEqual(inherited.state.monthlyHistory);
 });
+
+test.each(["grant", "charge"] as const)(
+  "judges solvency before the next month opens with a %s",
+  (kind) => {
+    const input = pack();
+    input.scenario = {
+      ...input.scenario,
+      cash: kind === "grant" ? 1 : 1e8,
+      dollarsPerkWh: 0,
+    };
+    input.events = [
+      {
+        id: "opening-transfer",
+        title: "Transfer",
+        message: "Transfer booked.",
+        startMonth: 2,
+        durationMonths: 1,
+        effects: { transactions: [{ kind, amountDollars: 1e9 }] },
+      },
+    ];
+    const result = runSimulation({
+      scenarioId: 999,
+      scenario: modScenario(input, undefined, "Employee"),
+      months: 1,
+    });
+    expect(result.months[0].cash < 0).toBe(kind === "grant");
+    expect(result.finalCash < 0).toBe(kind === "charge");
+    expect(result.outcome).toBe(kind === "grant" ? "bankrupt" : "inProgress");
+
+    const grid = game(input);
+    grid.multiplayer = { seat: "host" };
+    runMonths(grid, 1);
+    expect(grid.multiplayer.ending?.outcome ?? "inProgress").toBe(
+      result.outcome,
+    );
+  },
+);

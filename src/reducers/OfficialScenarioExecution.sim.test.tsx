@@ -23,7 +23,7 @@ import {
 } from "../helpers/ScenarioRules";
 import { buildStorySnapshot } from "../helpers/Story";
 import { parseSave } from "../SaveGame";
-import { getStore } from "../StoreRegistry";
+import { store } from "../Store";
 import {
   OFFICIAL_EXECUTION_IDS,
   copyOfficialGame,
@@ -54,7 +54,7 @@ import {
 jest.setTimeout(120000);
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
-  getStore().dispatch(quit());
+  store.dispatch(quit());
   jest.clearAllTimers();
   jest.restoreAllMocks();
   jest.useRealTimers();
@@ -182,27 +182,27 @@ function expectPresentationBatch(game: GameType, steps: number, label: string) {
     .spyOn(performance, "now")
     .mockImplementation(() => wallClockMs);
   try {
-    getStore().dispatch(quit());
-    getStore().dispatch(tick());
-    getStore().dispatch(resume(game));
-    getStore().dispatch(loaded());
-    getStore().dispatch(setSpeed("ULTRA"));
-    const before = getStore().getState().game;
+    store.dispatch(quit());
+    store.dispatch(tick());
+    store.dispatch(resume(game));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("ULTRA"));
+    const before = store.getState().game;
     const expected = copyOfficialGame(before);
     for (let index = 0; index < steps; index++) {
       tickState(expected);
       if (!expected.inGame || expected.speed === "PAUSED") break;
     }
     wallClockMs = steps * TICK_MS.ULTRA;
-    getStore().dispatch(tick());
-    const actual = getStore().getState().game;
+    store.dispatch(tick());
+    const actual = store.getState().game;
     expectSamePhysical(actual, expected, label);
     expect(actual.date.minute).toBeGreaterThan(before.date.minute);
     expect(actual.date.minute - before.date.minute).toBeLessThanOrEqual(
       steps * TICK_MINUTES,
     );
   } finally {
-    getStore().dispatch(quit());
+    store.dispatch(quit());
     clock.mockRestore();
   }
 }

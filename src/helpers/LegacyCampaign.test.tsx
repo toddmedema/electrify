@@ -1,6 +1,6 @@
-import "../Store";
-import { getGameEffects, getStore } from "../StoreRegistry";
-import type { RunSaveEffects } from "../SaveEffects";
+import { store } from "../Store";
+import { playOutOnTheStore } from "../testing/LiveClockFixture";
+import { getGameEffects } from "../StoreRegistry";
 import { encodeSave } from "../SaveEncoding";
 import {
   savedRunResult,
@@ -380,12 +380,13 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
   try {
     let game = firstCompany();
     const outcomes: VictoryType[] = [];
-    const saveEffects: RunSaveEffects = {
-      outcome: (victory) => outcomes.push(victory),
-    };
     const handovers: { before: GameType; after: GameType }[] = [];
     for (let index = 0; index < 9; index++) {
-      game = closeProtocolGeneration(game, saveEffects);
+      const closing = prepareClosingProtocolGeneration(game);
+      playOutOnTheStore(closing, (index + 1) * 240);
+      game = cloneDeep(store.getState().game);
+      const victory = store.getState().ui.victory;
+      if (victory) outcomes.push(victory);
       expect(game.date.monthsElapsed).toBe((index + 1) * 240);
       expect(game.campaign?.completedTerms).toHaveLength(index + 1);
       expect(game.objectiveProgress?.completedMonths).toBe(240);
@@ -487,10 +488,10 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
         outcome: "completed",
       }),
     );
-    expect(getStore().getState().ui.victory?.debrief?.startingCash).toBe(
+    expect(store.getState().ui.victory?.debrief?.startingCash).toBe(
       openingDebrief.startingCash,
     );
-    expect(getStore().getState().ui.victory?.debrief?.startingFleet).toEqual(
+    expect(store.getState().ui.victory?.debrief?.startingFleet).toEqual(
       openingDebrief.startingFleet,
     );
     for (let tick = 0; tick < MINUTES_PER_MONTH / TICK_MINUTES; tick++)
@@ -517,10 +518,11 @@ test("a failed campaign never submits a competitive score", () => {
     game.timeline.forEach((tick) => {
       tick.cash = -1e12;
     });
-    const outcomes: VictoryType[] = [];
-    tickState(game, { outcome: (result) => outcomes.push(result) });
-    expect(outcomes).toHaveLength(1);
-    expect(outcomes[0]).toMatchObject({ ranked: false, outcome: "bankrupt" });
+    playOutOnTheStore(game, 240);
+    expect(store.getState().ui.victory).toMatchObject({
+      ranked: false,
+      outcome: "bankrupt",
+    });
     jest.advanceTimersByTime(1);
     expect(submit).not.toHaveBeenCalled();
   } finally {
@@ -556,19 +558,13 @@ test("a campaign failure debrief keeps the actual CEO opening company", () => {
   jest.useFakeTimers();
   try {
     const game = firstCompany();
-    const outcomes: VictoryType[] = [];
     game.timeline = generateNewTimeline(game, -1e12, 100);
-    for (let tick = 0; tick < TICKS_PER_MONTH; tick++)
-      tickState(game, { outcome: (victory) => outcomes.push(victory) });
-    expect(outcomes).toHaveLength(1);
-    expect(outcomes[0].outcome).toBe("bankrupt");
-    expect(outcomes[0].debrief?.startingCash).toBe(game.campaign?.openingCash);
-    expect(outcomes[0].debrief?.startingFleet).toEqual(
+    playOutOnTheStore(game, 1);
+    const victory = store.getState().ui.victory;
+    expect(victory?.outcome).toBe("bankrupt");
+    expect(victory?.debrief?.startingCash).toBe(game.campaign?.openingCash);
+    expect(victory?.debrief?.startingFleet).toEqual(
       game.campaign?.openingFleet,
-    );
-    jest.advanceTimersByTime(1);
-    expect(getStore().getState().ui.victory?.debrief?.startingCash).toBe(
-      game.campaign?.openingCash,
     );
   } finally {
     jest.clearAllTimers();

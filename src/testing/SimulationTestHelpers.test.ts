@@ -6,7 +6,7 @@ afterEach(() => jest.restoreAllMocks());
 
 it("fails promptly if a blocked tick cannot advance the simulation", () => {
   const state = createGame({ scenarioId: 103 });
-  const tick = jest.spyOn(game, "tickState").mockImplementation(() => {});
+  const tick = jest.spyOn(game, "tickState").mockReturnValue(undefined);
   expect(() => runMonths(state, 1)).toThrow("Simulation stopped advancing");
   expect(tick).toHaveBeenCalledTimes(1);
 });
