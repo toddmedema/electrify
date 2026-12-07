@@ -35,26 +35,39 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
 
 ## Prepare the hosted toolchain
 
-Use a credential-free Linux template that checks out the public repository at
-`/workspace/electrify` and supplies Node 26, Git LFS 3.2 or newer, `ripgrep`, `jq`, `tini`,
-and Playwright's Linux Chromium dependencies. Size the environment for a production renderer
-build and two test workers. A large OpenAI container has four CPUs and 16 GB RAM.
-
-After the trusted default-branch checkout, add this template setup command:
+From the default branch, generate a template request pinned to a full trusted commit:
 
 ```sh
-bash /workspace/electrify/scripts/ci/pr-repair-toolchain.sh
+node scripts/ci/pr-repair-template.js --revision "$REVISION" > repair-template.json
 ```
 
-The script checks repository assets and the installed lockfile, repairs a stale dependency
-tree, prepares the same Playwright headless shell as Test Code, and smoke-tests WebGL2 and
-synthetic camera access. Set the template's environment variable
-`PLAYWRIGHT_BROWSERS_PATH=/workspace/playwright-browsers` so the prepared browser is used by
-both setup and subsequent repair commands.
-For restricted egress, provision the locked browser in that directory from a trusted CI cache
-or point Playwright at an approved mirror before setup. A different Chromium revision cannot
-stand in for the locked CI browser. Bootstrap a disposable hosted environment with the
-template and check its setup log before using its ID for repair dispatch.
+The request pins CI's Node version, checks out the public repository at `/workspace/electrify`,
+and prepares the locked dependencies, Git LFS assets, Linux Chromium dependencies, and
+Playwright headless shell before the first model turn. It checks WebGL2 and synthetic camera
+access, and shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
+pass `--browser-mirror` with an approved HTTPS endpoint serving both locked Chromium and FFmpeg.
+Size the environment for a production renderer build and two test workers.
+
+Submit the JSON to `POST /v1/agents/environments/templates` with
+`OpenAI-Beta: agents=v1`. Create a disposable environment via `POST /v1/agents/environments`
+using the resulting template ID:
+
+```json
+{
+  "environment": {
+    "type": "openai_hosted",
+    "environment_template_id": "YOUR_TEMPLATE_ID"
+  }
+}
+```
+
+Check that the disposable environment connects and its setup passes. In a disposable repair
+session, verify that the same validation worker attached by the dispatcher returns a terminal
+result after its start call exits. Only then switch `PR_REPAIR_READ_ONLY_TEMPLATE_ID`. Repeat
+these checks when changing the template or Playwright revision.
+[OpenAI hosted environments](https://developers.openai.com/api/docs/guides/agents-api/environments/openai-hosted)
+
+## Validation handoff
 
 The agent submits a candidate plan with the exact base and checks to
 `/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair`, which includes prepush

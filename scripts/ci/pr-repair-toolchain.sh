@@ -2,6 +2,14 @@
 # Run during setup of the credential-free OpenAI repair template.
 set -euo pipefail
 
+browser_install=(install --only-shell chromium)
+if [[ ${1:-} == --with-browser-deps && $# == 1 ]]; then
+  browser_install=(install --with-deps --only-shell chromium)
+elif (( $# != 0 )); then
+  echo "Usage: pr-repair-toolchain.sh [--with-browser-deps]" >&2
+  exit 1
+fi
+
 cd /workspace/electrify
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/workspace/playwright-browsers}"
 export GIT_TERMINAL_PROMPT=0
@@ -9,9 +17,16 @@ export GIT_TERMINAL_PROMPT=0
 for tool in node npm git rg jq tini; do
   command -v "$tool" >/dev/null || { echo "Repair template needs $tool." >&2; exit 1; }
 done
-node -e 'if (!process.versions.node.startsWith("26.")) throw Error("Use Node 26")'
+node -e '
+  const current = process.versions.node;
+  const expected = process.env.ELECTRIFY_REPAIR_NODE_VERSION;
+  if (expected ? current !== expected : !current.startsWith("26.")) {
+    throw Error(`Use Node ${expected || 26} for repair setup (found ${current}).`);
+  }
+'
 git lfs version
-git lfs pull
+git lfs install --local
+git -c credential.helper= lfs pull
 npm run check:assets
 
 if ! node -e 'require("./scripts/dev/preflight").checkDependencies()'; then
@@ -21,7 +36,7 @@ fi
 
 # The same browser selection used by Test Code. A prepared cache is reused.
 # With restricted egress the template can seed this cache or use a trusted mirror.
-node node_modules/@playwright/test/cli.js install --only-shell chromium
+node node_modules/@playwright/test/cli.js "${browser_install[@]}"
 
 # Check runtime libraries and the capabilities required by production renderer tests.
 node <<'NODE'

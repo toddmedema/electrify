@@ -310,11 +310,15 @@ function repairFixture(t) {
       const projectName = web ? "desktop-chromium" : "deck-800-light";
       const discovery = args.includes("--list");
       if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), web ? "web" : "desktop");
+      const grep = new RegExp(args.find((arg) => arg.startsWith("--grep=")).slice(7));
+      const titles = renderer === "desktop" ? ["opens", "opens another panel", "unused test"] : ["opens"];
+      const specs = titles.filter((title) => grep.test("e2e/" + renderer + ".spec.ts " + title));
+      if (renderer === "desktop") assert.deepEqual(specs, ["opens", "opens another panel"]);
       writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({
-        suites: [{ specs: [{ file: renderer + ".spec.ts", title: "opens", tests: [{
+        suites: [{ specs: specs.map((title) => ({ file: renderer + ".spec.ts", title, tests: [{
           projectName, status: "expected", expectedStatus: "passed",
           results: discovery ? [] : [{ retry: 0, status: "passed" }],
-        }] }] }],
+        }] })) }],
       }));
     }
   `,
@@ -370,6 +374,8 @@ test("the repair CLI serves each case from the correct renderer after both build
     "web:desktop-chromium:e2e/web.spec.ts:opens",
     "--case",
     "controller:deck-800-light:e2e/desktop.spec.ts:opens",
+    "--case",
+    "controller:deck-800-light:e2e/desktop.spec.ts:opens another panel",
   ];
   const result = invoke(base, cases);
   assert.equal(result.status, 0, result.stderr || result.error?.message);
