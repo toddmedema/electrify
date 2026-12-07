@@ -1,0 +1,442 @@
+@use "../../layout-tokens" as *;
+
+.insightsStickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-primary);
+}
+
+.insightsRateMetrics,
+.insightsRateMarkMobile {
+  display: none;
+}
+
+// A public utility's rate score, coloured the way every other favourable or harmful change is
+.insightsRateScore {
+  &.good {
+    color: $delta_good;
+  }
+  &.bad {
+    color: $delta_bad;
+  }
+}
+
+.insightEventRail {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 960px;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 0.5rem 0 0.5rem 1rem;
+  margin: 0 auto;
+  border-bottom: $border_accent;
+}
+
+.insightEventList {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 0 16px 0 0;
+  margin: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-padding-inline: 16px;
+  scroll-snap-type: x proximity;
+
+  > li {
+    display: flex;
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+}
+
+.insightEventChip {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  max-width: calc(100cqw - 32px);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible,
+  &.active {
+    border-color: var(--border-selected);
+    background: var(--interactive-tint);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: var(--border-selected);
+      background: var(--interactive-tint);
+    }
+  }
+}
+
+.insightEventNumber {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--interactive-blue);
+  color: var(--interactive-contrast);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.insightEventDate {
+  color: $font_color_faded;
+  font-size: var(--font-size-caption-sm);
+  line-height: 16px;
+}
+
+.insightEventCopy {
+  display: flex;
+  min-width: 0;
+  max-width: 16rem;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.insightEventTitle {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-emphasis);
+  line-height: 16px;
+  white-space: normal;
+}
+
+.insightEventDetails {
+  width: min(300px, calc(100vw - 32px));
+  padding: 12px 12px;
+
+  .MuiTypography-caption {
+    display: block;
+    margin: 1px 0 8px;
+  }
+
+  .MuiButton-root {
+    min-height: var(--control-size);
+    margin-top: 12px;
+  }
+}
+
+.insightEventPopover {
+  z-index: 1300;
+}
+
+.insights {
+  container-type: inline-size;
+  container-name: insights;
+
+  > .scrollable {
+    // Chart heights follow their width. Reserve classic scrollbar space so overflow cannot
+    // repeatedly narrow/shrink the charts, disappear, then widen/grow them again.
+    scrollbar-gutter: stable;
+  }
+}
+
+.insightsTracks {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.insightsTrack {
+  padding-bottom: 8px;
+  border-bottom: $border_accent;
+}
+
+.base_main .MuiToolbar-root.insightsTrackHeader {
+  // Keep every chart title clear of the preceding divider, including when its actions are
+  // hidden. Override the general toolbar reset so the shared minimum applies.
+  box-sizing: border-box;
+  min-height: var(--control-size) !important;
+  padding: $space-2 $space-4;
+}
+
+.insightsTrackActions {
+  display: flex;
+  margin-left: auto;
+}
+
+.insightsWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 12px;
+  color: var(--delta-bad);
+
+  .MuiSvgIcon-root {
+    flex-shrink: 0;
+    margin-top: 1px; // Sits on the first line of body2 text
+  }
+}
+
+.insightsEmpty {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.insights .insightsTrackHeader > .MuiTypography-h6 {
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
+}
+.insights .insightsTrackActions .MuiIconButton-root:not(.Mui-disabled) {
+  color: var(--interactive-blue);
+}
+.insights .insightsRateMetricLabel,
+.insights .insightsRateMarkMobile {
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.insights .insightsRateMetricValue {
+  font-size: var(--font-size-body1);
+}
+
+.insights.pane {
+  .insightsTitle {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+}
+
+// Chart inspection uses the full viewport while retaining the shared chart surface.
+.insightsExpandChart.MuiIconButton-root {
+  min-width: var(--control-size);
+  min-height: var(--control-size);
+  margin-left: 4px;
+  color: var(--interactive-blue);
+  flex-shrink: 0;
+}
+// The chart title opens help; layer-editing actions stay at the trailing edge.
+.insightsTrackHeader .manual-link {
+  flex-shrink: 0;
+  margin-left: 0;
+}
+.fuelFilter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 16px 8px;
+  font-size: var(--font-size-body2);
+  container-type: inline-size;
+  container-name: fuel-filter;
+  .fuelFilterLabel {
+    margin-right: 4px;
+    color: var(--font-color-faded);
+  }
+  .fuelFilterOptions {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 4px;
+  }
+  .MuiButton-root,
+  .fuelFilterOverlay {
+    gap: 8px;
+    padding: 4px 8px;
+    min-height: var(--control-size);
+    border: 1px solid transparent;
+    color: var(--font-color-primary);
+    svg {
+      width: 40px;
+      height: 6px;
+      flex-shrink: 0;
+    }
+  }
+  .MuiButton-root[aria-pressed="true"] {
+    border-color: var(--interactive-blue);
+    background: var(--bg-selected);
+  }
+  // What the fuels are stacked against. It sits among the controls but is no control, so it
+  // is quieter than they are and has no pressed state
+  .fuelFilterOverlay {
+    display: inline-flex;
+    align-items: center;
+    color: var(--font-color-faded);
+  }
+  .fuelFilterFill {
+    display: inline-block;
+    width: 16px;
+    height: 12px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+}
+.insightsChartDialog {
+  .MuiDialog-paper.MuiDialog-paperFullScreen {
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+  .MuiDialog-paper {
+    container-type: inline-size;
+    container-name: insights;
+    background: var(--chart-surface);
+  }
+  .expandedChartTitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    > span {
+      min-width: 0;
+    }
+    .MuiIconButton-root {
+      flex-shrink: 0;
+    }
+  }
+  // The linked title stays at the leading edge; the close button keeps the other.
+  .expandedChartHeading {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    .manual-link {
+      flex-shrink: 0;
+      color: var(--interactive-blue);
+    }
+  }
+  // The events the chart marks, named above it at the full width of the screen
+  .insightEventRail {
+    flex-shrink: 0;
+    max-width: none;
+  }
+  .expandedChartContent {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 0 16px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .expandedChartBody {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    > * {
+      flex-shrink: 0;
+    }
+  }
+  .fuelFilter .MuiButton-root {
+    font-size: var(--font-size-body1);
+  }
+  .chartTooltip,
+  .chartEventTooltip {
+    font-size: var(--font-size-body1);
+  }
+  .chartLegend {
+    padding-top: 8px;
+    font-size: var(--font-size-body2);
+  }
+}
+
+// Three named controls per row keep the fuel key short on phones and narrow panes. The sample
+// sits above its name so the dash pattern stays long enough to recognize.
+@container fuel-filter (max-width: 568px) {
+  .fuelFilterLabel {
+    display: none;
+  }
+  .fuelFilter .fuelFilterOptions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    .MuiButton-root,
+    .fuelFilterOverlay {
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+      padding: 4px;
+      font-size: var(--font-size-body2);
+      line-height: 1.25;
+      white-space: normal;
+      svg {
+        width: 32px;
+      }
+    }
+  }
+}
+
+.insights .MuiToolbar-root.insightsTrackHeader {
+  flex-flow: row nowrap !important;
+  > h3 {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+// With the layer editor open the header also carries the move and remove actions. Where title,
+// expand, help and actions don't share a row, the actions drop to their own rather than the title
+// being cut to a stub; each control keeps its full touch target.
+.insights .MuiToolbar-root.insightsTrackHeader:has(> .insightsTrackActions) {
+  flex-wrap: wrap !important;
+}
+
+@media (max-width: ($phone_width - 1px)) {
+  .insights .insightsRateMetric {
+    padding: 0 8px;
+  }
+  .insights .insightsRateMetrics {
+    padding: 0;
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .insightEventRail {
+    max-width: 64rem;
+    min-height: 0;
+  }
+  .insightEventList {
+    gap: 0.5rem;
+    padding-right: 1rem;
+  }
+  .insightEventCopy {
+    gap: 0.125rem;
+  }
+  .insightEventTitle,
+  .insightEventDate {
+    line-height: 1.4;
+  }
+  .insightsTrackHeader {
+    gap: 0.5rem;
+  }
+  .insights .insightsTrackHeader {
+    padding-block: 0;
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .gameToolBody > .insights {
+    width: 100%;
+  }
+}

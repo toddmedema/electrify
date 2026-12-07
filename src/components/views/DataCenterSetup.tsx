@@ -1,3 +1,4 @@
+import "./DataCenterSetup.scss";
 import * as React from "react";
 import {
   Alert,

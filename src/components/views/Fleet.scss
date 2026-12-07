@@ -1,0 +1,628 @@
+@use "../../layout-tokens" as *;
+@use "../../focus-visibility" as focus;
+
+.facilityRow.selected,
+.transmissionLine.selected {
+  background: var(--bg-raised);
+}
+.facilityRow.selected > .facilityRowHeader,
+.transmissionLine.selected > .facilityRowHeader {
+  background: var(--bg-selected);
+}
+
+// Plants and interties share one scroll region; only dispatchable rows can move.
+.facilitySectionLabel {
+  display: block;
+  padding: 8px 16px;
+  color: var(--font-color-faded);
+}
+.transmissionFleet {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 12px;
+}
+.tradingControls {
+  padding: 0 16px 12px;
+  display: grid;
+  gap: 8px;
+}
+.tradingRuleFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+
+  .MuiInputBase-root {
+    height: 100%;
+    min-height: 40px;
+  }
+  .MuiSelect-select {
+    white-space: normal;
+    text-overflow: clip;
+  }
+  .MuiFormControl-root {
+    min-width: 0;
+  }
+}
+@media (pointer: coarse) {
+  .tradingControls .MuiInputBase-root {
+    min-height: 44px;
+  }
+}
+.transmissionLineDetails {
+  padding: 0 16px 16px 68px;
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: ($phone_width - 1px)) {
+  .transmissionLineDetails {
+    padding: 0 12px 12px;
+  }
+}
+
+// A shared solid, restrained presentation for the game and its standalone screens.
+// Wider layouts pin the chart above the fleet, which scrolls on its own.
+// A phone has no room to pin a 180px chart, so the whole body scrolls as one column instead,
+// like Insights -- the list gives up its own scroll so there is one scroll container for drag.
+.facilities {
+  container: facilities / size;
+}
+
+.facilities .facilitiesBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.facilitySupplyChart {
+  flex: 0 0 auto;
+}
+
+@media (max-width: ($phone_width - 1px)) {
+  .facilities .facilitiesBody {
+    display: block;
+    overflow-y: auto;
+  }
+  .facilities .facilitiesBody > .unifiedFacilitiesList {
+    overflow: visible;
+  }
+}
+// Reserve room for the fleet when a resized pane cannot fit the chart and usable list
+// together. Respond to the pane, including desktop split layouts.
+@container facilities (max-height: 600px) {
+  .facilities .facilitiesBody {
+    display: block;
+    overflow-y: auto;
+  }
+  .facilities .facilitiesBody > .unifiedFacilitiesList {
+    overflow: visible;
+  }
+}
+
+.facilities .facilitySectionLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  font-size: var(--font-size-body2);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--font-color-primary);
+}
+.facilitySectionLabel > span {
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  color: var(--font-color-faded);
+}
+.facilities .facilitySectionLabel > .facilitySectionTitle {
+  flex-shrink: 0;
+  font-size: var(--font-size-body2);
+  font-weight: 600;
+  color: var(--font-color-primary);
+}
+.facilities .fleetAgreementsHeading {
+  flex-wrap: wrap;
+}
+.facilityRowHeader {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--border-subtle);
+  // One surface spans the grip and disclosure; details are a separate interaction area.
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--bg-raised);
+    }
+  }
+  > .facilityDisclosure {
+    position: relative; // above the shared output fill, alongside the grip
+  }
+  // The disclosure excludes the grip. Draw its keyboard ring around the whole header,
+  // inside the scroll pane so both vertical edges remain visible.
+  &:has(> .facilityDisclosure#{focus.$visible})::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--focus-ring);
+    pointer-events: none;
+    z-index: 3;
+  }
+  > .facilityDisclosure:focus-visible {
+    outline: none !important;
+  }
+}
+.facilityDisclosure {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &[aria-expanded="true"] .facilityChevron {
+    transform: rotate(180deg);
+  }
+  .facilityChevron {
+    flex-shrink: 0;
+    width: 20px;
+    color: var(--interactive-blue);
+  }
+}
+.base_main .facilityDisclosure .facility {
+  width: 100%;
+  padding: 12px 16px;
+  gap: 8px;
+}
+// The combined grip and icon target already spaces the row from the edge.
+.base_main .facilityDragHandle + .facilityDisclosure .facility {
+  padding-left: 8px;
+}
+.base_main .facilityDisclosure.fleetAgreementDragHandle {
+  cursor: grab;
+  touch-action: pan-y;
+
+  .facility {
+    padding-left: 4px;
+  }
+  .fleetAgreementGrip {
+    flex-shrink: 0;
+    width: 16px;
+    height: 20px;
+    color: var(--font-color-faded);
+  }
+  .transmissionListIcon {
+    flex-shrink: 0;
+  }
+}
+.fleetAgreementRow.dragging .fleetAgreementDragHandle {
+  cursor: grabbing;
+}
+.facilityRowIcon.MuiListItemAvatar-root {
+  min-width: 3rem;
+  .MuiAvatar-root {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+.facilityRowIcon .facilityIconIdle {
+  // Only quiet the illustration; reserve levels and state labels stay legible. The ring keeps
+  // a dark outline from dissolving into the dark page.
+  opacity: var(--facility-idle-opacity);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.facilityDisclosure .MuiListItemText-root {
+  margin: 0;
+  min-width: 0;
+}
+// Keep readings and supporting details together; abbreviate reservoir text on narrow rows.
+.facilityDisclosure .MuiListItemText-primary,
+.facilityDisclosure .MuiListItemText-secondary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.facilityDisclosure .MuiListItemText-primary {
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
+}
+.facilityDisclosure .MuiListItemText-secondary {
+  margin-top: 4px;
+  font-size: var(--font-size-caption);
+}
+.facilityDisclosure .facilityName,
+.facilityDisclosure .facilityStatus,
+.facilityDisclosure .facilityStatusDetail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.facilityDisclosure .facilityStatusDetail {
+  // Shrink is weighted by width, so a large factor is what makes the detail give way first
+  flex-shrink: 100;
+  // Keeps the leading space of " · " from collapsing at the flex item's edge
+  white-space: pre;
+}
+.facilityDisclosure .storyDerateBadge {
+  flex-shrink: 0;
+}
+.facilityDisclosure .MuiListItemText-root {
+  container-type: inline-size;
+}
+.facilityDisclosure .facilityStatusLow {
+  color: var(--delta-bad);
+}
+.facilityDisclosure .facilityStatusShort {
+  display: none;
+}
+// A weather outage leads the status line in warning amber (text as well as colour carries it).
+// Deep amber on the card clears 7:1 in light mode and amber300 does the same in dark mode.
+// It gives way before the output reading does (shrink is weighted by width, so the factor is
+// large), and its title and the row's label keep the long form.
+.facilityDisclosure .facilityHazardStatus {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--warning-icon);
+  font-weight: 600;
+}
+.facilityDisclosure .facilityHazardSeparator {
+  flex-shrink: 0;
+  white-space: pre;
+}
+.facilityDisclosure .facilityHazardLong {
+  display: none;
+}
+// Only a wide row has room for the spelled-out outage beside the output reading
+@container (min-width: 400px) {
+  .facilityDisclosure .facilityHazardLong {
+    display: inline;
+  }
+  .facilityDisclosure .facilityHazardShort {
+    display: none;
+  }
+}
+// Compact reservoir wording keeps the output and fullness together on phones.
+@container (max-width: 239px) {
+  .facilityDisclosure .facilityStatusLong {
+    display: none;
+  }
+  .facilityDisclosure .facilityStatusShort {
+    display: inline;
+  }
+}
+// A narrow fleet row has room for the build percentage or remaining time on each line.
+@container (max-width: 199px) {
+  .facilityDisclosure
+    .facilityText:has(> .constructionProgress)
+    .MuiListItemText-secondary {
+    flex-wrap: wrap;
+  }
+  .facilityDisclosure
+    .facilityText:has(> .constructionProgress)
+    .facilityStatusDetail {
+    flex-basis: 100%;
+    flex-shrink: 0;
+  }
+  .facilityDisclosure
+    .facilityText:has(> .constructionProgress)
+    .facilityStatusSeparator {
+    display: none;
+  }
+}
+.base_main .facilityRow,
+.base_main .fleetAgreementRow,
+.base_main .transmissionLine {
+  container: facility-row / inline-size;
+}
+
+// A compact grip shares its generous drag target with the facility or intertie icon.
+.base_main .facilityDragHandle {
+  position: relative; // over the row's output bar
+  appearance: none;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  align-self: stretch;
+  width: 4.5rem;
+  min-height: var(--control-size);
+  margin: 0;
+  padding: 12px 0 12px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--font-color-faded);
+  cursor: grab;
+  // Vertical swipes scroll the list; the drag library takes over after its long press.
+  touch-action: pan-y;
+
+  > .MuiSvgIcon-root {
+    flex-shrink: 0;
+    width: 16px;
+    height: 20px;
+  }
+
+  &:active,
+  .dragging & {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    // The scroll pane clips outlines outside the leading edge.
+    outline-offset: -2px;
+  }
+}
+.facilityDisclosure .facilityText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+// Anchor the construction meter to the whole header, including the grip.
+.base_main .facilityRowHeader > .facilityDisclosure,
+.base_main .facilityDisclosure .facility {
+  position: static;
+}
+// Keep every row control and its contents above the full-height utilization fill.
+.base_main .facilityRowHeader > :not(.outputProgressBar) {
+  z-index: 1;
+}
+
+.transmissionFleet {
+  margin-top: 0;
+}
+// A row without a grip carries its icon inside the disclosure, as a plant row does.
+.transmissionLine .facilityDisclosure .transmissionListIcon {
+  margin-right: 8px;
+}
+.transmissionLine .transmissionLineDetails {
+  padding: 0 16px 16px;
+  gap: 16px;
+}
+.base_main .transmissionLineDetails .facilityActions {
+  margin: 0;
+  padding-bottom: 0;
+}
+.transmissionMetrics {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.transmissionPanel {
+  padding: 0;
+  background: transparent;
+}
+
+// The live flow beside each section heading: what the plants generate, what the interties trade.
+.facilitySectionFlow {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+// Local feedback never moves hit targets or interpolates the simulation's readings.
+.facilityArrival {
+  animation: facilityArrival 240ms ease-out;
+}
+
+@keyframes facilityArrival {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.facilityReady::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid var(--delta-good);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  animation: facilityCommissioned 700ms ease-out forwards;
+}
+
+.facilityReadyLabel {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  color: var(--delta-good);
+  font-size: var(--font-size-caption-sm);
+  font-weight: 600;
+}
+
+@keyframes facilityCommissioned {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.facilityRow .facilityDetails {
+  animation: facilityDetailsReveal 160ms ease-out;
+}
+
+@keyframes facilityDetailsReveal {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// Bulk actions share the generation status slot without moving the chart or fleet.
+.facilities .facilityDispatchHeader {
+  min-height: 48px;
+  padding-block: 4px;
+}
+.facilitySelectionBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  color: var(--font-color-faded);
+  white-space: nowrap;
+  .MuiButton-root {
+    min-height: 40px;
+    text-transform: none;
+  }
+}
+// Prioritize the selection count and actions in narrow panes, including mouse windows.
+.facilityClearFullLabel {
+  margin-inline-start: 4px;
+}
+@container facilities (max-width: 560px) {
+  .facilityDispatchSelecting {
+    .facilitySectionTitle {
+      display: none;
+    }
+    .facilityClearFullLabel {
+      display: none;
+    }
+    .facilitySelectionBar {
+      flex: 1;
+      justify-content: space-between;
+    }
+  }
+}
+.base_main .facilityRow.bulkSelected {
+  background: var(--bg-selected);
+}
+// The expanded row's detail keeps its own raised surface when the row is also bulk-selected.
+.base_main .facilityRow.selected.bulkSelected {
+  background: var(--bg-raised);
+}
+.base_main .facilityRow.bulkSelected > .facilityRowHeader {
+  background: var(--bg-selected);
+}
+.unifiedFacilitiesList[data-group-dragging="true"]
+  .bulkSelected:not(.dragging) {
+  opacity: 0.4;
+}
+.facilityDragCount {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  z-index: 1;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  background: var(--interactive-blue);
+  color: var(--interactive-contrast);
+  font-size: var(--font-size-caption);
+}
+.facilityMenuHint.MuiListSubheader-root {
+  max-width: 320px;
+  white-space: normal;
+  line-height: 20px;
+  padding-bottom: 8px;
+  font-size: var(--font-size-caption);
+}
+
+.facilitySelectionActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+.facilitySelectionSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 20px;
+  color: var(--interactive-blue);
+}
+.facilityRowHeader > .facilitySelectionCheckbox.MuiCheckbox-root {
+  position: absolute;
+  right: 44px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  color: var(--font-color-faded);
+  &.Mui-checked {
+    color: var(--interactive-blue);
+  }
+}
+.facilityContextMenu .MuiMenuItem-root {
+  min-height: 40px;
+  max-width: min(360px, calc(100vw - 32px));
+  white-space: normal;
+}
+
+@media (pointer: coarse) {
+  .facilityRowHeader > .facilitySelectionCheckbox.MuiCheckbox-root {
+    width: 44px;
+    height: 44px;
+    right: 42px;
+  }
+  .facilities .facilityDispatchHeader {
+    min-height: 52px;
+  }
+  .facilitySelectionBar .MuiButton-root,
+  .facilityContextMenu .MuiMenuItem-root {
+    min-height: 44px;
+  }
+}
+
+.facilityContextMenu .MuiListSubheader-root {
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 8px 16px;
+  line-height: 20px;
+  white-space: normal;
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .facilityDisclosure .MuiListItemText-secondary {
+    font-size: 0.875rem;
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .facilityDragHandle svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .facilityRow .MuiBadge-badge {
+    font-size: 0.625rem;
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .facilities .facilitiesBody {
+    display: block;
+    overflow-y: auto;
+  }
+  .facilities .facilitiesBody > .unifiedFacilitiesList {
+    overflow: visible;
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .facilityArrival,
+  .facilityReady::after,
+  .facilityRow .facilityDetails {
+    animation: none;
+  }
+  .facilityReady::after {
+    opacity: 0;
+  }
+}

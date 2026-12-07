@@ -720,7 +720,7 @@ export default class Compositor extends React.Component<Props, {}> {
           ? GAME_WORKSPACE_KEY
           : this.props.card.name;
     const transitionNodeRef = this.nodeRefFor(transitionKey);
-    // Chrome the step hides is dropped by app.scss rules on this attribute, so no pane or bar
+    // Chrome the step hides is dropped by TutorialHud.scss rules on this attribute, so no pane or bar
     // needs to know about tutorials to step aside
     const hiddenUi = tutorialPresentation(shownTutorialStep)?.hideUi;
     const menuLayout = !isGameCard(this.props.card.name);

@@ -1,3 +1,4 @@
+import "./LocationPicker.scss";
 import * as React from "react";
 import AppIcon from "./AppIcon";
 import { MagnifyingGlassPlusIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";

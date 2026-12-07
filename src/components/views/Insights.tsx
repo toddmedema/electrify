@@ -1,3 +1,4 @@
+import "./Insights.scss";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { currencyForLocation, CurrencyType } from "../../helpers/Currency";

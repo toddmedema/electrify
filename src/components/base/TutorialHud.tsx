@@ -1,3 +1,4 @@
+import "./TutorialHud.scss";
 import AppIcon from "./AppIcon";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";

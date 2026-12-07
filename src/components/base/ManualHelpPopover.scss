@@ -1,0 +1,89 @@
+@use "../../layout-tokens" as *;
+
+// A term's manual entry, opened beside it (base/ManualHelpPopover). At most half the screen
+// tall so the decision underneath stays in view; the body scrolls, the title and close stay put
+.manual-popover.MuiPaper-root {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 2 * max(8px, var(--screen-edge-inset))));
+  max-height: 50vh;
+  overflow: hidden;
+}
+.manual-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: $space-1 $space-2 $space-1 $space-4;
+  border-bottom: 1px solid var(--border-subtle);
+
+  .MuiIconButton-root {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+.manual-popover-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: $space-2 $space-4 $space-3;
+  font-size: var(--font-size-body2);
+  line-height: 1.5;
+
+  > p:first-child {
+    margin-top: 0;
+  }
+  figure {
+    margin: $space-3 0;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  figcaption {
+    font-size: var(--font-size-caption-sm);
+    opacity: 0.7;
+    margin-top: $space-1;
+  }
+  .manual-sources {
+    margin: 0 0 $space-3;
+    padding-left: $space-4;
+
+    li {
+      margin-bottom: $space-2;
+    }
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+    }
+  }
+}
+@media (pointer: coarse) {
+  .manual-popover-header .MuiIconButton-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .manual-popover-body .manual-sources a {
+    min-height: 44px;
+  }
+}
+
+html[data-interface-scale]:not([data-interface-scale="1"]) {
+  .manual-popover.MuiPaper-root {
+    width: min(40rem, calc(100vw - 2 * var(--screen-edge-margin)));
+    max-width: none;
+    max-height: min(
+      32rem,
+      calc(100dvh - 2 * var(--screen-edge-margin) - min(8rem, 20dvh))
+    );
+  }
+  .manual-popover-header {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+  }
+  .manual-popover-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0.75rem 1rem;
+  }
+}

@@ -1,3 +1,5 @@
+import "./Manual.scss";
+import "../base/ManualContent.scss";
 import { FEEDBACK_URL } from "../../CommunityLinks";
 import * as React from "react";
 import {
@@ -45,7 +47,7 @@ export interface DispatchProps {
 
 export interface Props extends StateProps, DispatchProps {}
 
-// The pinned group header's height (.manual-group's line-height in app.scss). A grouped entry
+// The pinned group header's height (.manual-group's line-height in Manual.scss). A grouped entry
 // scrolled into view must land below it, and its title pins at this offset while open. Keep
 // the two in sync.
 const GROUP_HEADER_HEIGHT = 32;

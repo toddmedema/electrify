@@ -1,3 +1,4 @@
+import "./Fleet.scss";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { getTutorialStep } from "../../data/Scenarios";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
