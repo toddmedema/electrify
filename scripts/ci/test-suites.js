@@ -149,6 +149,12 @@ async function main(args = process.argv.slice(2)) {
   });
   const [commit, tree] =
     source.status === 0 ? source.stdout.trim().split(" ") : [];
+  if (
+    process.env.GITHUB_ACTIONS === "true" &&
+    ["browser", "desktop"].includes(group) &&
+    commit
+  )
+    console.error(`Electrify CI checkout: ${commit}`);
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const phases = [];

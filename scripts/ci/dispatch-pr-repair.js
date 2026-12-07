@@ -3,12 +3,15 @@ const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { promisify } = require("node:util");
-const { scopedRun, scopedRunArgs, summarize } = require("./failures");
+const { ciEvidenceReader, ciBaselineReader } = require("./pr-repair-evidence");
+const { codeRabbitResolver } = require("./pr-repair-feedback");
 const {
   dispatchState,
   githubRequest,
   maxAttemptsPerPr,
   sessionIdPattern,
+  threadIdPattern,
+  validReviewThread,
 } = require("./pr-repair-state");
 
 const {
@@ -16,7 +19,6 @@ const {
   githubGitTransport,
   githubPullRequest,
   maxBundleBytes,
-  verifiedRefs,
 } = require("./pr-repair-delivery");
 
 const sessionsPath = "/agents/sessions";
@@ -25,59 +27,6 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const bundlePath = "/workspace/outputs/pr-repair.bundle";
 const maxAttemptsPerHead = 2;
 const githubTools = ["pull_request_read", "get_job_logs"];
-
-function ciEvidenceReader(repository, readPullRequest, runGh) {
-  return async (repair) => {
-    const { head, pr, failed } = repair;
-    const { headRef } = verifiedRefs(
-      await readPullRequest(pr),
-      repository,
-      repair,
-    );
-    const branch = headRef.slice("refs/heads/".length);
-    const { workflow_runs } = JSON.parse(
-      await runGh(scopedRunArgs(repository, branch, head)),
-    );
-    const run = scopedRun(workflow_runs, pr, head);
-    if (
-      !run ||
-      run.head_branch !== branch ||
-      run.status !== "completed" ||
-      run.conclusion !== "failure" ||
-      !Number.isSafeInteger(run.id) ||
-      run.id < 1 ||
-      !Number.isSafeInteger(run.run_attempt) ||
-      run.run_attempt < 1
-    )
-      return;
-
-    const log = await runGh([
-      "run",
-      "view",
-      String(run.id),
-      "--repo",
-      repository,
-      "--attempt",
-      String(run.run_attempt),
-      "--log-failed",
-    ]);
-    const lines = [];
-    for (const [job, { gates, tests, errors }] of summarize(log)) {
-      if (!failed.includes(job)) continue;
-      lines.push(job, ...gates, ...tests, ...errors);
-    }
-    // Forward only parsed diagnostics, stripping URLs that may carry signed credentials.
-    const summary = lines
-      .join("\n")
-      .replace(/https?:\/\/[^\s<>"'`]+/gi, "[URL omitted]")
-      .replace(
-        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
-        "[token omitted]",
-      )
-      .slice(0, 6_000);
-    if (summary) return { run: run.id, attempt: run.run_attempt, summary };
-  };
-}
 
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -140,6 +89,7 @@ function repairRequest(record) {
     failed,
     threadIds,
     ownerThreadIds = [],
+    reviewThreads = [],
   } = record;
   if (
     !Number.isSafeInteger(pr) ||
@@ -153,10 +103,31 @@ function repairRequest(record) {
     !Array.isArray(ownerThreadIds) ||
     threadIds.length + ownerThreadIds.length > 30 ||
     ![...threadIds, ...ownerThreadIds].every((id) =>
-      /^[A-Za-z0-9_=-]{1,128}$/.test(id),
-    )
+      threadIdPattern.test(id),
+    ) ||
+    !Array.isArray(reviewThreads) ||
+    reviewThreads.length > 30
   )
     throw new Error(`Invalid repair record for PR ${Number(pr) || "unknown"}`);
+  const evidence = [
+    ...new Map(
+      reviewThreads
+        .filter(
+          (thread) =>
+            validReviewThread(thread) && threadIds.includes(thread.id),
+        )
+        .map(({ id, updatedAt, path, line, body }) => [
+          id,
+          {
+            id,
+            updatedAt,
+            path: typeof path === "string" ? path.slice(0, 300) : "",
+            line: Number.isSafeInteger(line) ? line : null,
+            body: typeof body === "string" ? body.slice(0, 3500) : "",
+          },
+        ]),
+    ).values(),
+  ];
   return {
     pr,
     head,
@@ -168,6 +139,7 @@ function repairRequest(record) {
       .filter((name) => name !== "check" || failed.length === 1),
     threadIds: [...new Set(threadIds)].sort(),
     ownerThreadIds: [...new Set(ownerThreadIds)].sort(),
+    ...(evidence.length ? { reviewThreads: evidence } : {}),
   };
 }
 
@@ -197,6 +169,18 @@ async function readCheckpoint(request, sessionId, turnId) {
     return {
       turn: turnId,
       status: result.status,
+      retryPlan:
+        result.status === "blocked" && typeof result.retryPlan === "string"
+          ? result.retryPlan.trim().slice(0, 300)
+          : "",
+      addressedThreadIds:
+        result.status === "validated" &&
+        Array.isArray(result.addressedThreadIds) &&
+        result.addressedThreadIds.length <= 30
+          ? result.addressedThreadIds.filter(
+              (id) => typeof id === "string" && threadIdPattern.test(id),
+            )
+          : [],
       commit: shaPattern.test(result.commit) ? result.commit : null,
       summary:
         typeof result.summary === "string" ? result.summary.slice(0, 300) : "",
@@ -266,15 +250,29 @@ async function knownSessions(request, scope, history, listed) {
   );
 }
 
+function activeInvestigation({ status, environment, created_at }) {
+  const age = Math.floor(Date.now() / 1000) - created_at;
+  if (!Number.isFinite(age) || age < -60) return false;
+  if (status === "in_progress") return age <= 2 * 60 * 60;
+  return (
+    age <= 10 * 60 &&
+    (status === "queued" ||
+      (status === "idle" && environment?.status === "provisioning"))
+  );
+}
+
 async function dispatchRepair({
   request,
   state,
   safetyHelper,
+  validationHelper,
   repository,
   agentId,
   templateId,
   deliver,
+  resolveReviews,
   readCiEvidence,
+  readCiBaseline,
   instructions,
   records,
   ping = false,
@@ -306,9 +304,41 @@ async function dispatchRepair({
     return;
   }
   let tools;
+  const sharedSessions = new Map();
+  const baselines = new Map();
+  function sharedOnBase(base) {
+    if (!sharedSessions.has(base)) {
+      const params = listParams({
+        workflow: version,
+        repository,
+        sharedBase: base,
+      });
+      params.set("limit", "100");
+      sharedSessions.set(
+        base,
+        request(`${sessionsPath}?${params}`).then(({ data }) =>
+          data.filter(
+            ({ metadata }) =>
+              metadata?.workflow === version &&
+              metadata.repository === repository &&
+              metadata.sharedBase === base,
+          ),
+        ),
+      );
+    }
+    return sharedSessions.get(base);
+  }
   async function dispatchOne(repair) {
-    const { pr, head, base, conflict, failed, threadIds, ownerThreadIds } =
-      repair;
+    const {
+      pr,
+      head,
+      base,
+      conflict,
+      failed,
+      threadIds,
+      ownerThreadIds,
+      reviewThreads = [],
+    } = repair;
     const scope = { workflow: version, repository, pr: String(pr) };
     const key = hash([
       head,
@@ -318,6 +348,22 @@ async function dispatchRepair({
       ...(ownerThreadIds.length ? [ownerThreadIds] : []),
     ]);
     let history = await state.read(pr);
+    async function finishReviews(current) {
+      try {
+        const count = await resolveReviews({ pr, ...current.pendingReview });
+        await state.write(pr, current, { ...current, pendingReview: null });
+        if (count)
+          log(`#${pr}: resolved ${count} delivered CodeRabbit thread(s).`);
+      } catch {
+        log(
+          `#${pr}: CodeRabbit resolution is pending after delivery; a later wake will retry.`,
+        );
+      }
+    }
+    if (history.pendingReview && resolveReviews) {
+      await finishReviews(history);
+      return;
+    }
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
     );
@@ -407,8 +453,25 @@ async function dispatchRepair({
         commit: checkpoint.commit,
         bundle,
       });
-      await state.write(pr, attempted, { ...attempted, lastDelivered: pushed });
+      const coveredReviews =
+        history.reviewScope &&
+        history.reviewScope.dispatch === latest.metadata.dispatch
+          ? history.reviewScope.threads.filter(
+              ({ id }) =>
+                threadIds.includes(id) &&
+                checkpoint.addressedThreadIds.includes(id),
+            )
+          : [];
+      const delivered = await state.write(pr, attempted, {
+        ...attempted,
+        lastDelivered: pushed,
+        ...(coveredReviews.length && pushed === checkpoint.commit
+          ? { pendingReview: { commit: pushed, threads: coveredReviews } }
+          : {}),
+      });
       log(`#${pr}: delivered and verified ${pushed}.`);
+      if (delivered.pendingReview && resolveReviews)
+        await finishReviews(delivered);
       return;
     }
     const attemptLimit =
@@ -429,8 +492,13 @@ async function dispatchRepair({
     const refreshBase =
       (runnerCandidate || runnerCheckpoint?.status === "skipped") &&
       latest.metadata.base !== base;
+    const plannedRetry =
+      runnerCheckpoint?.status === "blocked" &&
+      latest.metadata.key === key &&
+      Boolean(runnerCheckpoint.retryPlan);
     if (
       !force &&
+      !plannedRetry &&
       previous.some(
         ({ metadata }) =>
           metadata.key === key && (!refreshBase || metadata.base === base),
@@ -456,6 +524,7 @@ async function dispatchRepair({
           status: checkpoint?.status ?? latest.status,
           commit: checkpoint?.commit ?? null,
           summary: checkpoint?.summary ?? "",
+          ...(checkpoint?.retryPlan ? { retryPlan: checkpoint.retryPlan } : {}),
         }
       : null;
     let ciEvidence;
@@ -466,11 +535,92 @@ async function dispatchRepair({
         log(`#${pr}: failed CI diagnostics were unavailable.`);
       }
     }
+    const { fingerprints, baseBranch, ...ciDiagnostics } = ciEvidence || {};
+    const shareable =
+      !force &&
+      !conflict &&
+      !threadIds.length &&
+      !ownerThreadIds.length &&
+      fingerprints?.length;
+    let activeShared;
+    let ciBaseline;
+    if (shareable) {
+      // A missing lookup must not turn an otherwise scoped repair into a blocker.
+      try {
+        activeShared = await sharedOnBase(base);
+        const leader = activeShared.find((candidate) => {
+          const { metadata } = candidate;
+          return (
+            activeInvestigation(candidate) &&
+            /^\d+$/.test(metadata.pr) &&
+            metadata.pr !== String(pr) &&
+            typeof metadata.sharedFailures === "string" &&
+            fingerprints.every((item) =>
+              metadata.sharedFailures.split(",").includes(item),
+            )
+          );
+        });
+        if (leader) {
+          log(
+            `#${pr}: exact browser failures are being investigated on #${leader.metadata.pr} for this base.`,
+          );
+          return;
+        }
+      } catch {
+        log(`#${pr}: shared CI investigation status was unavailable.`);
+      }
+      if (readCiBaseline && baseBranch) {
+        const key = `${baseBranch}:${base}`;
+        if (!baselines.has(key))
+          baselines.set(
+            key,
+            Promise.resolve().then(() => readCiBaseline(base, baseBranch)),
+          );
+        try {
+          const baseline = await baselines.get(key);
+          if (baseline) {
+            const { fingerprints: onBase, ...run } = baseline;
+            ciBaseline = {
+              ...run,
+              matchingFailures: fingerprints.filter((item) =>
+                onBase.includes(item),
+              ).length,
+            };
+          }
+        } catch {
+          log(`#${pr}: exact-base CI diagnostics were unavailable.`);
+        }
+      }
+    }
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
       sessions: previous.map(({ id }) => id),
+      ...(reviewThreads.length
+        ? {
+            reviewScope: {
+              dispatch,
+              threads: reviewThreads.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt,
+              })),
+            },
+          }
+        : history.reviewScope
+          ? { reviewScope: null }
+          : {}),
     });
+    const metadata = {
+      ...scope,
+      head,
+      base,
+      key,
+      dispatch,
+      delivery: "runner",
+      ...(shareable
+        ? { sharedBase: base, sharedFailures: fingerprints.join(",") }
+        : {}),
+    };
     const session = await request(sessionsPath, {
       key: hash([scope, dispatch]),
       body: {
@@ -486,13 +636,17 @@ async function dispatchRepair({
         environment: {
           type: "openai_hosted",
           environment_template_id: templateId,
-          files: [safetyHelper],
+          files: [
+            safetyHelper,
+            ...(validationHelper ? [validationHelper] : []),
+          ],
         },
-        metadata: { ...scope, head, base, key, dispatch, delivery: "runner" },
+        metadata,
         input: JSON.stringify({
           repository,
           ...repair,
-          ciEvidence,
+          ciEvidence: ciEvidence ? ciDiagnostics : undefined,
+          ciBaseline,
           headAttempt: headAttempts.length + 1,
           prAttempt: previous.length + 1,
           prior,
@@ -525,6 +679,7 @@ async function dispatchRepair({
       pending: null,
       sessions: [session.id, ...history.sessions],
     });
+    activeShared?.push({ ...session, metadata });
     log(`#${pr}: started ${session.id}.`);
   }
 
@@ -588,6 +743,13 @@ async function main(filename, env) {
         "base64",
       ),
     },
+    validationHelper: {
+      type: "inline",
+      path: "/workspace/pr-repair-runner.cjs",
+      data: readFileSync(path.join(__dirname, "pr-repair-runner.cjs")).toString(
+        "base64",
+      ),
+    },
     repository,
     agentId,
     templateId,
@@ -598,7 +760,9 @@ async function main(filename, env) {
           githubGitTransport(repository, env.GH_TOKEN),
         )
       : undefined,
+    resolveReviews: codeRabbitResolver(repository),
     readCiEvidence: ciEvidenceReader(repository, readPullRequest, runGh),
+    readCiBaseline: ciBaselineReader(repository, runGh),
     instructions: readFileSync(
       path.join(__dirname, "pr-repair-instructions.md"),
       "utf8",
