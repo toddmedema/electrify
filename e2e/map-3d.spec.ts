@@ -11,6 +11,7 @@ import {
   openMapProjectCatalogue,
   openPane,
   returnToTerritoryMap,
+  selectTerritoryMapTile,
   setMapProjectCapacity,
   showMapFacilityStatus,
 } from "./layout";
@@ -70,9 +71,17 @@ test("hydro details omit the site name in Fleet and on the map", async ({
 
   await page.getByRole("button", { name: "Close Fleet", exact: true }).click();
   const map = page.getByRole("region", { name: "Regional map workspace" });
-  await map
-    .getByRole("button", { name: "Inspect Hydro on map", exact: true })
-    .click();
+  const hydroTarget = map.getByRole("button", {
+    name: "Inspect Hydro on map",
+    exact: true,
+  });
+  // The opening Hydro is a frontier tile that can project outside the mobile
+  // viewport from the home-centered camera, so frame it before selecting.
+  await selectTerritoryMapTile(
+    page,
+    getTerritoryTile(await hydroTarget.getAttribute("data-territory"))!,
+    map,
+  );
   const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
   await openFacilityInspectorDetails(inspector);
   const mapDetails = inspector.locator(".facilityDetails");
