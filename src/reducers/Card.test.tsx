@@ -1,10 +1,10 @@
+import { browserNavigationMiddleware } from "../BrowserNavigation";
 import { multiplayerSnapshot } from "./GameActions";
 import type { GameType } from "../Types";
 import cardReducer, {
   manualTrailCleared,
   navigate,
   navigateBack,
-  navigationDestinationMiddleware,
 } from "./Card";
 import { quit } from "./GameActions";
 
@@ -59,7 +59,7 @@ describe("card reducer", () => {
       navigate({ name: "MANUAL", entry: "Blackouts", fromEntry: "Score" }),
     );
     const next = jest.fn();
-    navigationDestinationMiddleware({
+    browserNavigationMiddleware({
       getState: () => ({ card }),
     } as never)(next)(navigateBack());
     expect(next).toHaveBeenCalledWith(
@@ -105,33 +105,23 @@ describe("card reducer", () => {
     expect(cardReducer(undefined, { type: "@@INIT" }).name).toBe("MAIN_MENU");
   });
 
-  it("writes a public URL for routed cards", () => {
+  it("calculates a routed card without mutating browser history", () => {
     window.history.replaceState(null, "", "/");
-    cardReducer(
+    const routed = cardReducer(
       undefined,
       navigate({ name: "NEW_GAME_DETAILS", url: "/?scenario=111" }),
     );
-    expect(window.location.search).toBe("?scenario=111");
-  });
-
-  it("does not add a browser entry while restoring a route", () => {
-    window.history.replaceState(null, "", "/?scenario=111");
-    cardReducer(
-      undefined,
-      navigate({ name: "NEW_GAME_DETAILS", skipBrowserHistory: true }),
-    );
-    expect(window.location.search).toBe("?scenario=111");
+    expect(routed.url).toBe("/?scenario=111");
+    expect(window.location.search).toBe("");
   });
 });
 
 it("debounces only the same destination and records accepted navigation time", () => {
   const now = jest.spyOn(Date, "now").mockReturnValue(1000);
-  const push = jest.spyOn(window.history, "pushState");
   try {
     const first = cardReducer(undefined, navigate("NEW_GAME"));
     expect(first.ts).toBe(1000);
     expect(cardReducer(first, navigate("NEW_GAME"))).toBe(first);
-    expect(push).toHaveBeenCalledTimes(1);
     now.mockReturnValue(2000);
     expect(cardReducer(first, navigate("NEW_GAME")).history).toHaveLength(3);
     const manual = cardReducer(
@@ -169,7 +159,6 @@ it("debounces only the same destination and records accepted navigation time", (
     ).toBe("/?scenario=107");
   } finally {
     now.mockRestore();
-    push.mockRestore();
   }
 });
 

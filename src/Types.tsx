@@ -342,11 +342,11 @@ export interface EvidenceRequestType {
 export interface NavigateActionType {
   name: CardNameType;
   dontRemember?: boolean;
-  // Most cards use the app's anonymous hash entry. Public routes can supply a meaningful URL,
-  // while a popstate restoration must not write another browser-history entry.
+  // Public details and setup screens have a shareable address.
   url?: string;
-  skipBrowserHistory?: boolean;
   replaceCurrentCard?: boolean;
+  // A browser traversal delivers the destination and its original return path together.
+  restored?: Pick<CardType, "history" | "manualTrail" | "toPrevious">;
   // Manual entry to open and scroll to, for deep links from terms the game shows elsewhere
   entry?: string;
   // Set when a link inside one manual entry opens another: the entry the link sat in, which

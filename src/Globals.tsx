@@ -110,25 +110,8 @@ export function logout(): Promise<void> {
   return signOut(firebaseAppAuth!.initialize());
 }
 
-// The slice of the History API the game uses. Card navigation pushes a hash entry so the
-// browser back button steps back through cards; anything without a history object (tests,
-// non-browser hosts) gets a no-op.
-interface HistoryApi {
-  pushState: History["pushState"];
-  replaceState: History["replaceState"];
-  back: History["back"];
-}
-
 const refs = {
   db: null as Firestore | null,
-  history:
-    typeof window !== "undefined" && typeof window.history !== "undefined"
-      ? (window.history as HistoryApi)
-      : {
-          pushState: () => undefined,
-          replaceState: () => undefined,
-          back: () => undefined,
-        },
   localStorage: null as Storage | null,
 };
 
@@ -263,10 +246,6 @@ export function isPaneLayout(): boolean {
     aspectRatio >= 4 / 5 &&
     aspectRatio <= 5 / 4
   );
-}
-
-export function getHistoryApi(): HistoryApi {
-  return refs.history;
 }
 
 export { getAudioContext } from "./AudioContext";

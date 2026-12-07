@@ -5,14 +5,12 @@ import {
 } from "../../achievements/DifficultyUnlocks";
 import { achievementJournal } from "../../achievements/Journal";
 import { useAppDispatch, useAppSelector } from "../../Store";
-import { navigate } from "../../reducers/Card";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { startLegacyCampaign } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
 import { runSaveTransition } from "../../SaveSession";
 import CampaignSetup from "./CampaignSetup";
-import { getHistoryApi } from "../../Globals";
 import { randomUtilityLogo } from "../../helpers/UtilityLogoAssignment";
-import { scenarioListUrl } from "../../ScenarioUrl";
 
 export default function CampaignSetupContainer(): React.JSX.Element {
   const dispatch = useAppDispatch();
@@ -39,18 +37,16 @@ export default function CampaignSetupContainer(): React.JSX.Element {
         if (playableDifficulty(value, unlockedThrough) === value)
           dispatch(uiDelta({ previewDifficulty: value }));
       }}
-      onBack={() => getHistoryApi().back()}
+      onBack={() => dispatch(navigateBack())}
       onResume={
         activeGeneration === undefined
           ? undefined
           : () => {
-              getHistoryApi().replaceState(null, "", scenarioListUrl());
               dispatch(navigate("FACILITIES"));
             }
       }
       onStart={(utilityLogo) => {
         void runSaveTransition(() => {
-          getHistoryApi().replaceState(null, "", scenarioListUrl());
           startLegacyCampaign(
             dispatch,
             playableDifficulty(

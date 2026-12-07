@@ -99,7 +99,6 @@ export default function BuildFacilities({
         name,
         dontRemember: true,
         replaceCurrentCard: true,
-        skipBrowserHistory: true,
       }),
     );
   };

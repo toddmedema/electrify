@@ -118,7 +118,6 @@ export const reviewTutorialStep =
       dispatch(
         navigate({
           ...target,
-          skipBrowserHistory: true,
           replaceCurrentCard: true,
         }),
       );

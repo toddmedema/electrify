@@ -207,7 +207,6 @@ export default function DataCenterGuide() {
         navigate({
           name: destination,
           replaceCurrentCard: true,
-          skipBrowserHistory: true,
         }),
       );
       setStep(index);

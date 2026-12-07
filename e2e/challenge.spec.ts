@@ -42,6 +42,7 @@ test("an active run stays paused while browsing and cancelling a challenge", asy
   await expect(
     page.getByRole("button", { name: "Start challenge", exact: true }),
   ).toBeVisible();
+  await waitForSettled(page, "main.base_main");
   await page.evaluate(() => dispatchEvent(new Event("pagehide")));
   const before = await savedGame(page);
   expect(before.speed).toBe("PAUSED");

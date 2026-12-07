@@ -2,7 +2,7 @@ import type { AppDispatch } from "../../Store";
 import { connect } from "react-redux";
 import { quitSavedGame } from "../../SaveSession";
 import { delta as uiDelta } from "../../reducers/UI";
-import { navigate } from "../../reducers/Card";
+import { navigate, navigateBack } from "../../reducers/Card";
 import { campaignSetupUrl, scenarioDetailsUrl } from "../../ScenarioUrl";
 import { AppStateType, GameType } from "../../Types";
 import NewGame, { DispatchProps, StateProps } from "./NewGame";
@@ -25,7 +25,8 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onBack: () => {
       if (coop()) coopControls()?.back();
-      else void quitSavedGame();
+      else if (store.getState().game.inGame) void quitSavedGame();
+      else dispatch(navigateBack());
     },
     onCustomGame: () => {
       if (!guest()) dispatch(navigate("CUSTOM_GAME"));

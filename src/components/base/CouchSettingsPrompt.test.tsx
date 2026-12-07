@@ -151,11 +151,11 @@ it("does not repeat when leaving and returning to the title", async () => {
   const { store } = mount({ bigPicture: true });
   await screen.findByRole("button", { name: "Dismiss" });
   act(() =>
-    store.dispatch(navigate({ name: "NEW_GAME", skipBrowserHistory: true })),
+    store.dispatch(navigate({ name: "NEW_GAME", replaceCurrentCard: true })),
   );
   expect(prompt()).toBeNull();
   act(() =>
-    store.dispatch(navigate({ name: "MAIN_MENU", skipBrowserHistory: true })),
+    store.dispatch(navigate({ name: "MAIN_MENU", replaceCurrentCard: true })),
   );
   expect(prompt()).toBeNull();
 });
@@ -174,13 +174,13 @@ it("waits for a future title visit when detection arrives after play begins", as
   const { store } = mount();
   await act(async () => undefined);
   act(() =>
-    store.dispatch(navigate({ name: "NEW_GAME", skipBrowserHistory: true })),
+    store.dispatch(navigate({ name: "NEW_GAME", replaceCurrentCard: true })),
   );
   act(() => update(state({ bigPicture: true })));
   expect(prompt()).toBeNull();
   expect(localStorage.getItem("couchPromptShown")).toBeNull();
   act(() =>
-    store.dispatch(navigate({ name: "MAIN_MENU", skipBrowserHistory: true })),
+    store.dispatch(navigate({ name: "MAIN_MENU", replaceCurrentCard: true })),
   );
   expect(prompt()).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { browserNavigationMiddleware } from "../BrowserNavigation";
 import { tutorialPresentation } from "../components/tutorials/Presentation";
 import { configureStore, UnknownAction } from "@reduxjs/toolkit";
 import * as React from "react";
@@ -15,11 +16,7 @@ import {
   getScenario,
   TUTORIALS,
 } from "../data/Scenarios";
-import cardReducer, {
-  navigate,
-  navigateBack,
-  navigationDestinationMiddleware,
-} from "./Card";
+import cardReducer, { navigate, navigateBack } from "./Card";
 import gameReducer from "./Game";
 import settingsReducer from "./Settings";
 import {
@@ -228,7 +225,7 @@ describe("tutorialGateMiddleware", () => {
         middleware: (defaults) =>
           defaults({ serializableCheck: false }).concat(
             tutorialGateMiddleware,
-            navigationDestinationMiddleware,
+            browserNavigationMiddleware,
           ),
       });
       const frame = jest

@@ -302,13 +302,26 @@ const shortcutHandlers = {
   },
   // The workspace handles tool dismissal, allowing nested controls to consume Escape first.
   // Full-screen destinations follow their Back button through history.
-  ESCAPE: () => {
+  ESCAPE: (event?: KeyboardEvent) => {
     const { card } = store.getState();
     if (
       card.name !== "MAIN_MENU" &&
       card.name !== "LOADING" &&
       !isGameCard(card.name)
     ) {
+      // Consume the controller's synthetic Escape even when the browser traversal is async.
+      event?.preventDefault();
+      // The lobby, save transition and other screen owners can give Back their own
+      // work. Within the manual, Escape retraces one link and the header exits it.
+      const back =
+        card.name !== "MANUAL" &&
+        document.querySelector<HTMLButtonElement>(
+          ".base_main:not([inert]) [data-card-back]",
+        );
+      if (back) {
+        back.click();
+        return;
+      }
       store.dispatch(navigateBack());
       // Escape may arrive before the gallery's entry focus settles.
       if (card.name === "ACHIEVEMENTS")
