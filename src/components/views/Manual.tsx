@@ -337,11 +337,18 @@ export default function Manual(props: Props): React.JSX.Element {
           );
       // Reopening a collapsed parent mounts its subsections on the next render.
       if (!target) return;
-      revealRequested.current = 2;
-      target.focus({ preventScroll: true });
-      // A link can both collapse earlier entries and expand its target. Align only once
-      // all those transitions finish, or the closing content moves the target again.
-      revealFocusedEntry();
+      const reveal = () => {
+        revealRequested.current = 2;
+        target.focus({ preventScroll: true });
+        // A link can collapse earlier entries and expand its target. Align after they settle.
+        revealFocusedEntry();
+      };
+      // A reloaded manual mounts behind the startup screen before it can receive focus.
+      if (document.getElementById("appStartup")) {
+        document.addEventListener("electrify-ready", reveal, { once: true });
+        return () => document.removeEventListener("electrify-ready", reveal);
+      }
+      reveal();
     }
   });
 
