@@ -2068,15 +2068,13 @@ export const gameSlice = createSlice({
             );
           if (generator) {
             const existingIds = new Set(state.facilities.map(({ id }) => id));
-            state = buildFacilityHelper(
-              state,
-              generator,
-              false,
-              true,
+            state = buildFacilityHelper(state, generator, {
+              financed: false,
+              newGame: true,
               initialAgeYears,
               initialReservoirFraction,
-              hydroAssignments[startingIndex],
-            );
+              hydroSiteId: hydroAssignments[startingIndex],
+            });
             if (
               label ||
               search.assetId ||
@@ -2114,14 +2112,12 @@ export const gameSlice = createSlice({
             );
             if (storage) {
               const existingIds = new Set(state.facilities.map(({ id }) => id));
-              state = buildFacilityHelper(
-                state,
-                storage,
-                false,
-                true,
+              state = buildFacilityHelper(state, storage, {
+                financed: false,
+                newGame: true,
                 initialAgeYears,
                 initialReservoirFraction,
-              );
+              });
               if (
                 label ||
                 search.assetId ||
@@ -2290,8 +2286,7 @@ export const gameSlice = createSlice({
           state,
           state.timeline[0],
           state.timeline[0],
-          true,
-          true,
+          { simulated: true, preRoll: true },
         );
       }
       state.timeline = reforecastSupply(state);
@@ -2526,7 +2521,7 @@ export const gameSlice = createSlice({
         suppliedTicks: 0,
         completed: false,
       };
-      state.timeline = reforecastSupply(state, true);
+      state.timeline = reforecastSupply(state, { simulated: true });
     });
     builder.addCase(launchRun, (_state, action) => {
       const challenge = action.payload;
@@ -2609,13 +2604,10 @@ export const gameSlice = createSlice({
       if (refreshFuture) {
         state.timeline = reforecastWeatherAndPrices(state, false, true);
         state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-        state.timeline = reforecastSupply(
-          state,
-          true,
-          TICK_MINUTES,
-          undefined,
-          true,
-        );
+        state.timeline = reforecastSupply(state, {
+          simulated: true,
+          preserveCurrentFrame: true,
+        });
       }
       // Saves carry the commitment forecast, so this only runs for one that somehow lacks it.
       // Rebuild just that metadata after the data tables have loaded, and keep every recorded
@@ -2632,7 +2624,7 @@ export const gameSlice = createSlice({
         );
       });
       if (!refreshFuture && needsCommitmentForecast) {
-        const forecast = reforecastSupply(state, true);
+        const forecast = reforecastSupply(state, { simulated: true });
         state.timeline = original(state.timeline)!.map((tick, i) => {
           const recorded = { ...tick };
           copyCommitmentMetadata(forecast[i], recorded);
@@ -2739,7 +2731,7 @@ export const gameSlice = createSlice({
     });
     builder.addCase(acceptPowerAgreement, (state, action) => {
       if (acceptAgreement(state, action.payload))
-        state.timeline = reforecastSupply(state, true);
+        state.timeline = reforecastSupply(state, { simulated: true });
     });
     builder.addCase(acquireLand, (state, action) => {
       if (!purchaseLand(state, action.payload)) return;
@@ -2749,13 +2741,10 @@ export const gameSlice = createSlice({
       );
       rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
       state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-      state.timeline = reforecastSupply(
-        state,
-        true,
-        TICK_MINUTES,
-        undefined,
-        true,
-      );
+      state.timeline = reforecastSupply(state, {
+        simulated: true,
+        preserveCurrentFrame: true,
+      });
       logGameEvent(state, "BUILD", "Acquired territory");
     });
     builder.addCase(acquireTile, (state, action) => {
@@ -2777,7 +2766,7 @@ export const gameSlice = createSlice({
           price: quote.price,
         });
         refreshInterestRate(state, tick.cash);
-        state.timeline = reforecastSupply(state, true);
+        state.timeline = reforecastSupply(state, { simulated: true });
         logGameEvent(state, "BUILD", "Claimed land tile");
         return;
       }
@@ -2788,7 +2777,7 @@ export const gameSlice = createSlice({
           state,
           getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
         );
-        state.timeline = reforecastSupply(state, true);
+        state.timeline = reforecastSupply(state, { simulated: true });
         logGameEvent(state, "BUILD", "Connected map tile");
         return;
       }
@@ -2799,13 +2788,10 @@ export const gameSlice = createSlice({
       );
       rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
       state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-      state.timeline = reforecastSupply(
-        state,
-        true,
-        TICK_MINUTES,
-        undefined,
-        true,
-      );
+      state.timeline = reforecastSupply(state, {
+        simulated: true,
+        preserveCurrentFrame: true,
+      });
       logGameEvent(state, "BUILD", "Acquired land tile");
     });
     builder.addCase(acquireUtility, (state, action) => {
@@ -2989,7 +2975,10 @@ export function applyAcquireUtility(
   // The settled current tick retains its meters, stored energy and program queues. Ownership
   // and cash transfer now; the enlarged demand and shared fleet settle on the next elapsed tick.
   state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-  state.timeline = reforecastSupply(state, true, TICK_MINUTES, undefined, true);
+  state.timeline = reforecastSupply(state, {
+    simulated: true,
+    preserveCurrentFrame: true,
+  });
   logGameEvent(
     state,
     "BUILD",
@@ -3107,7 +3096,7 @@ export function previewFacilityBuild(
   buildFacilityHelper(
     snapshot,
     { ...facility, ...(hydroSite ? { hydroSiteId: hydroSite.id } : {}) },
-    false,
+    { financed: false },
   );
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
@@ -3478,7 +3467,7 @@ function applyBuildFacility(
     importance: "NOTABLE",
     actionTarget: { card: "FACILITIES", view: "FLEET" },
   });
-  state = buildFacilityHelper(state, built, payload.financed);
+  state = buildFacilityHelper(state, built, { financed: payload.financed });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (hasTerritoryNetwork(state)) added.territoryId = territoryId;
@@ -3552,7 +3541,7 @@ function applyExpandFacility(state: GameType, payload: unknown): boolean {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3587,7 +3576,7 @@ function applyCancelFacilityExpansion(
     "BUILD",
     `Canceled capacity expansion of ${facility.name}; refunded ${formatMoneyConcise(refund, currencyForLocation(state.location, state.startingYear))}.`,
   );
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3738,7 +3727,7 @@ function applyTradingRule(
     before,
     after: String(value),
   });
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3819,7 +3808,7 @@ function applyBuildTransmissionLine(
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3843,7 +3832,7 @@ function applyCancelTransmissionLine(state: GameType, id: number): boolean {
     (item) => item.lever !== `intertie:${id}`,
   );
   logGameEvent(state, "BUILD", `Canceled construction of ${line.name}`);
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3868,7 +3857,7 @@ function applyTogglePauseTransmissionLine(
     before,
     after: line.paused ? "paused" : "operating",
   });
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -3951,7 +3940,7 @@ function applyUpgradeTransmissionLine(
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -4089,7 +4078,7 @@ function applyRetrofitFacility(
       before: "standard",
       after: lever,
     });
-  if (!bulk) state.timeline = reforecastSupply(state, true);
+  if (!bulk) state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -4140,7 +4129,7 @@ function applyCancelRetrofit(state: GameType, payload: unknown): boolean {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -4219,7 +4208,7 @@ function applyScenarioResponse(state: GameType, payload: unknown): boolean {
       before: "undecided",
       after: option.id,
     });
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -4354,7 +4343,7 @@ function applyCompiledScenarioResponse(
         canonicalRuleJson(beforeEffects?.fuelPriceMultipliers ?? {})
     )
       state.timeline = reforecastWeatherAndPrices(state);
-    state.timeline = reforecastSupply(state, true);
+    state.timeline = reforecastSupply(state, { simulated: true });
   }
   return true;
 }
@@ -4444,7 +4433,7 @@ function applyPolicyEdit(
   });
   // Accepted changes start next month; the current month's demand and customer balance
   // already happened. Long-range callers project the new pending state independently.
-  state.timeline = reforecastSupply(state, true);
+  state.timeline = reforecastSupply(state, { simulated: true });
   return true;
 }
 
@@ -4867,46 +4856,32 @@ export function* tickStatePhases(
   if (now && prev) {
     // Contact is planned before live construction settles on this same tick.
     const fireHit = recordWildfireDamage(state, YEARS_PER_TICK);
-    yield* supplyFacilitiesFinancesPhases(
-      state,
-      prev,
-      now,
-      false,
-      false,
-      true,
-      TICK_MINUTES,
-      true,
-      undefined,
-      true,
-      state.date.minute,
+    yield* supplyFacilitiesFinancesPhases(state, prev, now, {
+      simulated: false,
+      settleAgreementAccounts: true,
+      settlementEndMinute: state.date.minute,
       repowerEmissions,
-      true,
-    );
+      realSettlement: true,
+    });
     const rollingOver = completedMonthCount(state) < state.date.monthsElapsed;
     if (!rollingOver) {
       const customers = connectTileCustomers(state);
       if (customers) {
         now.customers += customers;
         state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-        state.timeline = reforecastSupply(
-          state,
-          true,
-          TICK_MINUTES,
-          undefined,
-          true,
-        );
+        state.timeline = reforecastSupply(state, {
+          simulated: true,
+          preserveCurrentFrame: true,
+        });
       }
     }
     desktopSimulationHooks()?.tick(state, now);
     logWeatherRepairsCompleted(state);
     if (fireHit)
-      state.timeline = reforecastSupply(
-        state,
-        true,
-        TICK_MINUTES,
-        undefined,
-        true,
-      );
+      state.timeline = reforecastSupply(state, {
+        simulated: true,
+        preserveCurrentFrame: true,
+      });
 
     const exercise = state.tutorialIntertieStress;
     if (exercise?.active) {
@@ -5081,8 +5056,7 @@ export function* tickStatePhases(
           state,
           state.timeline[0],
           state.timeline[0],
-          true,
-          true,
+          { simulated: true, preRoll: true },
         );
       }
       pendingFacilities?.forEach((facility) => {
@@ -5197,7 +5171,7 @@ export function* tickStatePhases(
   }
 
   if (stressWasActive && state.tutorialIntertieStress?.completed)
-    state.timeline = reforecastSupply(state, true);
+    state.timeline = reforecastSupply(state, { simulated: true });
 
   // A choice that came due during this tick pauses the clock before the next one
   if (pendingScenarioChoice(state)) {
@@ -5739,21 +5713,37 @@ function createDispatchScratch(retentionBaseline?: number) {
   };
 }
 
+interface SettlementOptions {
+  simulated?: boolean;
+  preRoll?: boolean;
+  optimizeCommitment?: boolean;
+  stepMinutes?: number;
+  advanceConstruction?: boolean;
+  excludedAgreementId?: string;
+  settleAgreementAccounts?: boolean;
+  settlementEndMinute?: number;
+  repowerEmissions?: number;
+  realSettlement?: boolean;
+  scratch?: ReturnType<typeof createDispatchScratch>;
+}
+
 function* supplyFacilitiesFinancesPhases(
   state: GameType,
   prev: TickPresentFutureType,
   now: TickPresentFutureType,
-  simulated?: boolean,
-  preRoll?: boolean,
-  optimizeCommitment = true,
-  stepMinutes = TICK_MINUTES,
-  advanceConstruction = true,
-  excludedAgreementId?: string,
-  settleAgreementAccounts = false,
-  settlementEndMinute = now.minute,
-  repowerEmissions = 0,
-  realSettlement = false,
-  scratch = createDispatchScratch(),
+  {
+    simulated,
+    preRoll,
+    optimizeCommitment = true,
+    stepMinutes = TICK_MINUTES,
+    advanceConstruction = true,
+    excludedAgreementId,
+    settleAgreementAccounts = false,
+    settlementEndMinute = now.minute,
+    repowerEmissions = 0,
+    realSettlement = false,
+    scratch = createDispatchScratch(),
+  }: SettlementOptions,
 ): Generator<PeerPlan, TickPresentFutureType, PeerSettlement | undefined> {
   // Recorded physical summaries remain history; every newly settled frame uses the pool.
   if (hasTerritoryNetwork(state)) delete now.territories;
@@ -7659,16 +7649,27 @@ function advanceForecastConversions(
   return emissions;
 }
 
+interface SupplyForecastOptions {
+  simulated?: boolean;
+  stepMinutes?: number;
+  observe?: ForecastObserver;
+  preserveCurrentFrame?: boolean;
+  excludedAgreementId?: string;
+  connectionMinutes?: readonly number[];
+}
+
 function supplyForecastPass(
   state: GameType,
   scratch: ReturnType<typeof createDispatchScratch>,
-  simulated?: boolean,
-  withoutMinimumStableOutput = false,
-  stepMinutes = TICK_MINUTES,
-  observe?: ForecastObserver,
-  preserveCurrentFrame = false,
-  excludedAgreementId?: string,
-  connectionMinutes: readonly number[] = [],
+  {
+    simulated,
+    withoutMinimumStableOutput = false,
+    stepMinutes = TICK_MINUTES,
+    observe,
+    preserveCurrentFrame = false,
+    excludedAgreementId,
+    connectionMinutes = [],
+  }: SupplyForecastOptions & { withoutMinimumStableOutput?: boolean },
 ): TickPresentFutureType[] {
   // updateSupplyFacilitiesFinances ramps generators, charges batteries and pays down loans by
   // mutating the facilities in place, so forecasting has to run against a copy of them. A shallow
@@ -7736,19 +7737,17 @@ function supplyForecastPass(
           ? { ...prev, customers: prev.customers + openingCustomers }
           : prev,
         t,
-        simulated,
-        undefined,
-        !withoutMinimumStableOutput,
-        stepMinutes,
-        // Re-evaluating this tick is not elapsed construction time. Advancing the clone here
-        // would drop one tick's emissions from the future and open projects one tick early.
-        t.minute !== state.date.minute,
-        excludedAgreementId,
-        true,
-        t.minute,
-        repowerEmissions,
-        false,
-        scratch,
+        {
+          simulated,
+          optimizeCommitment: !withoutMinimumStableOutput,
+          stepMinutes,
+          // Re-evaluating the settled frame must not advance the construction clock.
+          advanceConstruction: t.minute !== state.date.minute,
+          excludedAgreementId,
+          settleAgreementAccounts: true,
+          repowerEmissions,
+          scratch,
+        },
       );
       if (connections) t.customers += connectThrough(t.minute);
       // The current tick already happened. Reforecast its supply against the player's action,
@@ -7817,17 +7816,16 @@ function supplyForecastPass(
         newState,
         closing,
         closing,
-        simulated,
-        false,
-        !withoutMinimumStableOutput,
-        stepMinutes,
-        true,
-        excludedAgreementId,
-        true,
-        closesMinute,
-        repowerEmissions,
-        false,
-        scratch,
+        {
+          simulated,
+          optimizeCommitment: !withoutMinimumStableOutput,
+          stepMinutes,
+          excludedAgreementId,
+          settleAgreementAccounts: true,
+          settlementEndMinute: closesMinute,
+          repowerEmissions,
+          scratch,
+        },
       );
       copyCommitmentMetadata(t, settled);
       t = settled;
@@ -7846,7 +7844,7 @@ export function forecastMonthClosingTimelineAtCustomerRate(
   const forecast = cloneDeep(state);
   forecast.dollarsPerkWh = dollarsPerkWh;
   forecast.rateFollowsInflation = false;
-  forecast.timeline = reforecastSupply(forecast, true);
+  forecast.timeline = reforecastSupply(forecast, { simulated: true });
   const closesMinute = (state.date.monthsElapsed + 1) * MINUTES_PER_MONTH;
   for (
     let minute = state.date.minute + TICK_MINUTES;
@@ -7859,20 +7857,12 @@ export function forecastMonthClosingTimelineAtCustomerRate(
     const prev = getTimeFromTimeline(minute - TICK_MINUTES, forecast.timeline);
     if (!now || !prev) return undefined;
     // Replay elapsed settlements on this private ledger, including the exclusive month end.
-    updateSupplyFacilitiesFinances(
-      forecast,
-      prev,
-      now,
-      true,
-      false,
-      true,
-      TICK_MINUTES,
-      true,
-      undefined,
-      true,
-      minute,
+    updateSupplyFacilitiesFinances(forecast, prev, now, {
+      simulated: true,
+      settleAgreementAccounts: true,
+      settlementEndMinute: minute,
       repowerEmissions,
-    );
+    });
   }
   return forecast.timeline;
 }
@@ -7894,13 +7884,9 @@ export function forecastMonthClosingCashAtCustomerRate(
 
 function reforecastSupply(
   state: GameType,
-  simulated?: boolean,
-  stepMinutes = TICK_MINUTES,
-  observe?: ForecastObserver,
-  preserveCurrentFrame = false,
-  excludedAgreementId?: string,
-  connectionMinutes: readonly number[] = [],
+  options: SupplyForecastOptions = {},
 ): TickPresentFutureType[] {
+  const { stepMinutes = TICK_MINUTES, preserveCurrentFrame } = options;
   // First record the merit-order request each generator would receive without minimum-load
   // constraints. The optimized pass then scans those per-facility requests to compare the cost
   // of remaining online with the cost of the next start. Keeping this as two linear passes avoids
@@ -7912,17 +7898,12 @@ function reforecastSupply(
       ? expansionRetentionBaseline(state)
       : undefined,
   );
-  const baseline = supplyForecastPass(
-    state,
-    scratch,
-    true,
-    true,
-    stepMinutes,
-    undefined,
-    preserveCurrentFrame,
-    excludedAgreementId,
-    connectionMinutes,
-  );
+  const baseline = supplyForecastPass(state, scratch, {
+    ...options,
+    simulated: true,
+    withoutMinimumStableOutput: true,
+    observe: undefined,
+  });
   // Recorded ticks can be Immer drafts when this is called from a reducer. Commitment metadata
   // is deliberately attached with Object.defineProperty, which Immer forbids on a draft; the
   // optimizer only reads from the current tick onwards anyway, so leave the recorded past alone.
@@ -7997,17 +7978,7 @@ function reforecastSupply(
       });
     }
   }
-  return supplyForecastPass(
-    { ...state, timeline: baseline },
-    scratch,
-    simulated,
-    false,
-    stepMinutes,
-    observe,
-    preserveCurrentFrame,
-    excludedAgreementId,
-    connectionMinutes,
-  );
+  return supplyForecastPass({ ...state, timeline: baseline }, scratch, options);
 }
 
 /** The actual weather trajectory used to settle live ticks and resumed games. */
@@ -8213,15 +8184,13 @@ function generateTimeline(
     state.timeline[0].customerBatteryWhStart = batteryCarry;
     state.timeline[0].customerBatteryWh = batteryCarry;
   }
-  state.timeline = reforecastSupply(
-    state,
-    true,
+  state.timeline = reforecastSupply(state, {
+    simulated: true,
     stepMinutes,
     observe,
-    false,
     excludedAgreementId,
     connectionMinutes,
-  );
+  });
   return state.timeline;
 }
 
@@ -8232,11 +8201,19 @@ function generateTimeline(
 function buildFacilityHelper(
   state: GameType,
   g: FacilityShoppingType,
-  financed: boolean,
-  newGame = false,
-  initialAgeYears = 0,
-  initialReservoirFraction = 0.5,
-  hydroSiteId?: string,
+  {
+    financed,
+    newGame = false,
+    initialAgeYears = 0,
+    initialReservoirFraction = 0.5,
+    hydroSiteId,
+  }: {
+    financed: boolean;
+    newGame?: boolean;
+    initialAgeYears?: number;
+    initialReservoirFraction?: number;
+    hydroSiteId?: string;
+  },
 ): GameType {
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
 
