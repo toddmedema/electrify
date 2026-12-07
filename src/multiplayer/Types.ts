@@ -37,19 +37,15 @@ export type ConnectionDecision =
     }
   | ProposalResponse;
 
-export type UpgradeDecision = { intent: "propose" } | ProposalResponse;
-
 export type IntertieOrder = {
   corridorId: string;
   financed: boolean;
 };
 
 export type ConnectionOrder = ConnectionDecision & IntertieOrder;
-export type UpgradeOrder = UpgradeDecision & IntertieOrder;
 
 export interface Edge {
   disabled?: boolean;
-  approvalFinanced?: boolean;
   annualOperatingCost: number;
   id: string;
   a: string;
@@ -58,8 +54,6 @@ export interface Edge {
   ratingW: number;
   /** Positive from a to b. */
   flowW: number;
-  approval?: string;
-  approvalRevision?: number;
   /** Ordered by edge endpoint. A proposal reserves the crossing until both owners sign. */
   crossing?: BorderConnection;
   proposal?: {

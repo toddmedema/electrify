@@ -1,6 +1,6 @@
 import path from "path";
 import { expect, test } from "./fixtures";
-import { openBuild } from "./layout";
+import { openAvailableInterties, openBuild } from "./layout";
 
 for (const theme of ["dark"] as const) {
   test(`simulation assumptions support decisions in ${theme}`, async ({
@@ -39,21 +39,16 @@ for (const theme of ["dark"] as const) {
     }
     await dialog.getByRole("button", { name: "close", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await build.getByRole("tab", { name: "Interties", exact: true }).click();
+    const available = await openAvailableInterties(page);
     // The neighbour's emissions are a metric on the corridor card now, beside its cost and
     // build time, rather than a separate disclosure below the list.
-    const trade = page
-      .getByRole("tabpanel", { name: "Interties" })
-      .locator(".transmissionProject")
-      .first();
+    const trade = available.locator(".transmissionProject").first();
     await expect(trade.getByText("Emissions", { exact: true })).toBeVisible();
     await expect(trade.getByText(/^[\d,]+\s*\S+\/MWh$/)).toBeVisible();
     await trade.getByRole("button", { name: /^Show .* details$/ }).click();
     await expect(trade.getByRole("link")).toHaveCount(0);
     expect(
-      await page
-        .getByRole("tabpanel", { name: "Interties" })
-        .evaluate((el) => el.scrollWidth - el.clientWidth),
+      await available.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
     await page
       .getByRole("button", { name: "How power trading works", exact: true })
@@ -62,7 +57,9 @@ for (const theme of ["dark"] as const) {
       page.getByRole("heading", { name: "Trade", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(/set buying and selling alongside your connections/),
+      page.getByText(
+        /scroll to Available Interties to compare costs and capacities/,
+      ),
     ).toBeVisible();
     const sources = page.locator(".manual-sources a");
     await expect(sources.first()).toBeVisible();

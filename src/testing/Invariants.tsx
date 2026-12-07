@@ -795,7 +795,7 @@ function checkTrade(
           );
         continue;
       }
-      const market = effectiveMarket(line.corridorId, context, line.capacityW);
+      const market = effectiveMarket(line.corridorId, context);
       if (!market) continue;
       const limits = intertieOfferLimits(line, context, now.minute, conditions);
       if (

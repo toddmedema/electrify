@@ -36,7 +36,7 @@ import {
 import type { FacilityShoppingType, GameType, TerritoryTileId } from "../Types";
 import type { gameSlice } from "../reducers/Game";
 import type * as GameActions from "../reducers/GameActions";
-import type { ConnectionOrder, ProposalResponse, UpgradeOrder } from "./Types";
+import type { ConnectionOrder, ProposalResponse } from "./Types";
 
 /** Real game action names, so renaming a reducer action fails type-checking here. */
 type GameActionName = keyof typeof gameSlice.actions | keyof typeof GameActions;
@@ -74,8 +74,8 @@ const dispatchPosition =
   };
 
 function validProposalResponse(
-  target: ConnectionOrder | UpgradeOrder,
-): target is ProposalResponse & (ConnectionOrder | UpgradeOrder) {
+  target: ConnectionOrder,
+): target is ProposalResponse & ConnectionOrder {
   return (
     (target.intent === "accept" || target.intent === "withdraw") &&
     Number.isSafeInteger(target.proposalRevision) &&
@@ -83,7 +83,7 @@ function validProposalResponse(
   );
 }
 
-/** Co-op players can only build or upgrade their links to each other. */
+/** Co-op players can only build links to each other. */
 const peerLine: Validator = (game, payload) => {
   const target = payload as ConnectionOrder | null;
   if (
@@ -117,35 +117,6 @@ const peerLine: Validator = (game, payload) => {
       },
     };
   }
-  return { error: "Review the current connection before continuing" };
-};
-
-/** Existing outside assets belong to one company; shared links still require both owners. */
-const upgradeLine: Validator = (game, payload) => {
-  const target = payload as UpgradeOrder | null;
-  if (
-    !target ||
-    typeof target.financed !== "boolean" ||
-    !game.transmission?.lines.some(
-      (line) => line.corridorId === target.corridorId,
-    )
-  )
-    return { error: "Choose an owned connection" };
-  if (!game.multiplayer?.territorial || !isPeerCorridorId(target.corridorId))
-    return { payload };
-
-  const { corridorId, financed, intent } = target;
-  if (intent === "propose")
-    return { payload: { corridorId, financed, intent } };
-  if (validProposalResponse(target))
-    return {
-      payload: {
-        corridorId,
-        financed,
-        intent,
-        proposalRevision: target.proposalRevision,
-      },
-    };
   return { error: "Review the current connection before continuing" };
 };
 
@@ -313,12 +284,8 @@ const GAME_COMMAND_VALIDATORS = {
       ? { payload }
       : { error: "Capacity expansion not found" },
   buildTransmissionLine: peerLine,
-  upgradeTransmissionLine: upgradeLine,
   cancelTransmissionLine: line,
   togglePauseTransmissionLine: line,
-  reprioritizeTransmissionLine: dispatchPosition(
-    (game) => game.transmission?.lines.length ?? 0,
-  ),
   setBuyingRule: (_game, payload) =>
     isBuyingRule(payload)
       ? { payload }

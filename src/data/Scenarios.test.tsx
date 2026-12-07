@@ -418,7 +418,7 @@ describe("authored starting fleets", () => {
       startingInterties: ["california-north"],
       intertiesEnabled: true,
     });
-    expect(wildfire.threat).toMatch(/intertie.*90%/i);
+    expect(wildfire.threat).toMatch(/intertie.*4 MW/i);
     expect(wildfire.facilities[0]).toMatchObject({
       name: "Natural Gas CC",
       peakW: 12000000,

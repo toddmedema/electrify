@@ -119,6 +119,26 @@ const migrations: readonly Migration[] = [
   (save) => save,
   // 34 -> 35: the fixed territory board drops retired land and line records.
   (save) => save,
+  // 35 -> 36: retain existing solo purchases at their original terms.
+  (save) => {
+    const game = save.game;
+    if (!object(game) || game.multiplayer !== undefined) return save;
+    const transmission = game.transmission;
+    if (!object(transmission) || !Array.isArray(transmission.lines))
+      return save;
+    return {
+      ...save,
+      game: {
+        ...game,
+        transmission: {
+          ...transmission,
+          lines: transmission.lines.map((line: unknown) =>
+            object(line) ? { ...line, legacyIntertie: true } : line,
+          ),
+        },
+      },
+    };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

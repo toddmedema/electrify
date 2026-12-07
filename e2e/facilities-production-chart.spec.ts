@@ -2,7 +2,7 @@ import { reviewScreenshot } from "./review-screenshot";
 import path from "path";
 import { expect, Page, test } from "./fixtures";
 import { TICK_MS } from "../src/Constants";
-import { openBuild, openFleet } from "./layout";
+import { openAvailableInterties, openBuild, openFleet } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { getDateFromMinute } from "../src/helpers/DateTime";
 
@@ -270,8 +270,7 @@ for (const theme of ["light"] as const) {
     await fundPortugalIntertie(page);
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
-    await openBuild(page);
-    await page.getByRole("tab", { name: "Interties", exact: true }).click();
+    await openAvailableInterties(page);
     await page
       .getByRole("button", {
         name: "Review purchase of Portugal intertie",
@@ -622,8 +621,7 @@ test("blackout periods remain visible when imports supplement fuel production", 
     speed.getByRole("button", { name: "pause", exact: true }).first(),
   ).toHaveAttribute("aria-pressed", "true");
   await openFleet(page);
-  await openBuild(page);
-  await page.getByRole("tab", { name: "Interties", exact: true }).click();
+  await openAvailableInterties(page);
   await page
     .getByRole("button", {
       name: "Review purchase of Portugal intertie",

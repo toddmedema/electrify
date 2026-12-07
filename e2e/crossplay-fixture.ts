@@ -441,21 +441,26 @@ async function installWebRtcSimulation(page: Page, address: string) {
       if (peer?.remotePort === remote) peer.open();
     };
 
+    // DevTools can hand off a backlog in one call. Deliver each frame in its
+    // own task, as a native data channel does, so the relay never runs game
+    // handlers synchronously inside a DevTools call.
+    const deliveries = new MessageChannel();
+    deliveries.port1.onmessage = ({
+      data: { source, destination, frame },
+    }: MessageEvent<{
+      source: number;
+      destination: number;
+      frame: string;
+    }>) => {
+      const peer = connections.get(destination);
+      if (peer?.remotePort !== source || peer.channel?.readyState === "closed")
+        return;
+      const data = FrameBytes.fromBase64(frame).buffer;
+      peer.channel?.onmessage?.({ data });
+    };
     bridge.receiveCrossplayFrames = (source, destination, frames) => {
       for (const frame of frames) {
-        const peer = connections.get(destination);
-        if (
-          peer?.remotePort !== source ||
-          peer.channel?.readyState === "closed"
-        )
-          continue;
-        try {
-          const data = FrameBytes.fromBase64(frame).buffer;
-          peer.channel?.onmessage?.({ data });
-        } catch (error) {
-          // A thrown message handler must not discard the rest of the batch.
-          window.reportError(error);
-        }
+        deliveries.port2.postMessage({ source, destination, frame });
       }
     };
 

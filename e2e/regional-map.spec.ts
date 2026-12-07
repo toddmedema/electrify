@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 import {
+  openAvailableInterties,
   openBuild,
   openCustomSetup,
   openFacilityInspectorDetails,
@@ -314,13 +315,6 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(
     build.getByRole("heading", { name: "Build", exact: true }),
   ).toBeFocused();
-  await build.getByRole("tab", { name: "Interties", exact: true }).click();
-  await expect(
-    build.getByRole("button", {
-      name: "Review purchase of Pacific Northwest intertie",
-      exact: true,
-    }),
-  ).toBeVisible();
   await build.getByRole("tab", { name: "Generators", exact: true }).click();
   await setMapProjectCapacity(build, false, "11");
   await review.click();
@@ -331,6 +325,15 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(
     inspector.getByRole("heading", { name: "Solar", exact: true }),
   ).toBeVisible();
+  await inspector.getByRole("button", { name: "Close tile" }).click();
+  const available = await openAvailableInterties(page);
+  await expect(
+    available.getByRole("button", {
+      name: "Review purchase of Pacific Northwest intertie",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close Trade", exact: true }).click();
   await expect(map).toBeVisible();
   await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
     "data-map-facility",

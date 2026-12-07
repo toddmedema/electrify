@@ -69,6 +69,10 @@ export interface TransmissionCorridorDefinitionType {
   solarDerateFraction: number;
 }
 
+export interface TransmissionProjectType extends TransmissionCorridorDefinitionType {
+  constructionKgco2eTotal: number;
+}
+
 export interface TransmissionLineOperatingType {
   paused?: boolean;
   id: number;
@@ -99,19 +103,15 @@ export interface TransmissionLineOperatingType {
    */
   constructionKgco2eTotal?: number;
   constructionKgco2eEmitted?: number;
-  /**
-   * Work in progress to widen a line that is already carrying power. The line keeps running at
-   * its present rating throughout and steps up on the day the work finishes, which is how a
-   * real reconductoring goes: crews restring one circuit at a time rather than taking the
-   * interconnector down for a year. Absent unless an upgrade is under way.
-   */
-  upgrade?: IntertieUpgradeType;
+  /** Solo asset purchased before fixed intertie projects, with its original investment terms. */
+  legacyIntertie?: true;
+  /** A previously paid widening project finishes while the existing intertie keeps trading. */
+  upgrade?: LegacyIntertieUpgradeType;
 }
 
-export interface IntertieUpgradeType {
+export interface LegacyIntertieUpgradeType {
   targetCapacityW: number;
   buildCost: number;
-  /** What the widened line will cost to run, replacing the current figure on completion. */
   annualOperatingCost: number;
   yearsToBuild: number;
   yearsToBuildLeft: number;
@@ -1106,8 +1106,9 @@ export interface FrozenStartingIntertieAccessType {
     corridorId: string;
     capacityW: number;
     availableSupplyW: number;
-    importAccessWByTier: [number, number, number, number];
     availableDemandW: number;
+    /** Present in frozen setups written before interties became fixed projects. */
+    importAccessWByTier?: [number, number, number, number];
   }[];
 }
 
@@ -1703,15 +1704,11 @@ export interface GameType {
       id: string;
       name: string;
       locationId: string;
-      corridor: TransmissionCorridorDefinitionType;
+      corridor: TransmissionProjectType;
       availableSupplyW?: number;
       ratingW?: number;
       /** Host projection of both completed, operating endpoints of this peer link. */
       connected?: boolean;
-      upgradeRequestedBy?: string;
-      /** This player asked for the pending upgrade and waits on the other owner. */
-      upgradeRequestedBySelf?: boolean;
-      upgradeProposalRevision?: number;
       border?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       endpoints?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       connectionRequestedBy?: string;

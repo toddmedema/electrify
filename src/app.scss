@@ -2193,8 +2193,7 @@ $pane_header_height: 48px;
 
 // A lifted row is opaque, so its text never collides with the row it passes over.
 .facilityRow.dragging,
-.fleetAgreementRow.dragging,
-.transmissionLine.dragging {
+.fleetAgreementRow.dragging {
   outline: 1px solid var(--interactive-blue);
   outline-offset: -1px;
   border-radius: var(--radius-sm);
@@ -4579,14 +4578,6 @@ html[data-theme="dark"] .base_main #menuCard {
   }
 }
 
-.constructionInterties {
-  padding: 0;
-
-  .transmissionProjects {
-    display: block;
-  }
-}
-
 // Shared geometry aligns properties and manual help in every construction catalog.
 .buildDetails {
   table-layout: fixed;
@@ -4771,18 +4762,6 @@ html[data-theme="dark"] .base_main #menuCard {
   font-size: var(--font-size-body2);
   font-weight: 600;
   letter-spacing: 0;
-}
-
-.transmissionUpgrade {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  .MuiButton-root {
-    min-height: 40px;
-    @media (pointer: coarse) {
-      min-height: 44px;
-    }
-  }
 }
 
 // The dialog title's pause indicator: icon and text share a centerline
@@ -5769,6 +5748,19 @@ option {
 }
 .territoryAgreements {
   padding: 16px;
+
+  .availableInterties {
+    margin-top: 16px;
+
+    .transmissionProjects {
+      display: block;
+      padding-bottom: 16px;
+
+      @media (max-width: 599px) {
+        padding-bottom: 12px;
+      }
+    }
+  }
 }
 .territoryDetail {
   border: 1px solid var(--border-subtle);

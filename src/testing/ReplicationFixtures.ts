@@ -103,13 +103,6 @@ export function prepareReplicationFixture(host: ReplicatedWorld) {
     fixtureCommand(host, seat.id, { kind: "rate", value: 0.12 });
     fixtureCommand(host, seat.id, { kind: "speed", speed: "ULTRA" });
   }
-  const edge = host.world.edges[0];
-  for (const seat of [edge.a, edge.b])
-    fixtureCommand(host, seat, {
-      kind: "action",
-      name: "upgradeTransmissionLine",
-      payload: { corridorId: `peer:${edge.id}`, financed: true },
-    });
 }
 
 /** Script menus, readiness, shell/host blockers and all speed selections while time is stopped. */

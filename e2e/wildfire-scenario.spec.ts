@@ -22,7 +22,7 @@ for (const theme of ["light"] as const) {
       page.getByRole("heading", { name: "Wildfire Emergency" }),
     ).toBeVisible();
     await expect(
-      page.getByText(/Your existing northern intertie will lose 90%/),
+      page.getByText(/Your existing northern intertie will be limited to 4 MW/),
     ).toBeVisible();
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     // This run has no pausing hazard before the outage
@@ -48,7 +48,7 @@ for (const theme of ["light"] as const) {
     const appbar = page.locator("#appbar:visible");
     await appbar.getByRole("button", { name: "fast speed" }).first().click();
     const ongoing = page.locator(".ongoingEvents:visible");
-    const outage = ongoing.getByText("Northern intertie capacity down 90%", {
+    const outage = ongoing.getByText("Northern intertie limited to 4 MW", {
       exact: true,
     });
     const paused = appbar
@@ -68,7 +68,7 @@ for (const theme of ["light"] as const) {
       "the seeded run paused for an event before the outage",
     ).toBeVisible({ timeout: 1000 });
     await expect(ongoing).toContainText("Through Feb 2025");
-    await expect(ongoing).toContainText("10% capacity through February");
+    await expect(ongoing).toContainText("4 MW through February");
     // Clear the pause toast before entering the narrow Facilities pane. Hovering
     // it while trying to click Inspect would otherwise suspend its auto-hide.
     await expect(paused).toBeVisible();
@@ -91,10 +91,10 @@ for (const theme of ["light"] as const) {
       has: page.getByRole("button", { name: /Inspect Northern intertie/ }),
     });
     const limit = line.getByLabel(
-      "Temporarily limited to 10% of rated capacity",
+      "Temporarily limited to 7% of rated capacity",
     );
     await expect(limit).toBeVisible();
-    await expect(limit).toHaveText("10% limit");
+    await expect(limit).toHaveText("7% limit");
     const name = line.getByText("Northern intertie", { exact: true });
     const [nameBox, limitBox] = await Promise.all([
       name.boundingBox(),

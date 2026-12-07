@@ -110,9 +110,9 @@ test("PR CI isolates three browser shards and retains every other build and test
       reports.with.name,
       group === "browser"
         ? `diagnostics-browser-\${{ matrix.shard }}-attempt-\${{ github.run_attempt }}`
-        : `diagnostics-${group}`,
+        : `diagnostics-${group}-attempt-\${{ github.run_attempt }}`,
     );
-    if (group === "browser") assert.notEqual(reports.with.overwrite, true);
+    assert.notEqual(reports.with.overwrite, true);
     assert.match(reports.with.path, /test-results\//);
   }
   const downloads = (job) =>

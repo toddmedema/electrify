@@ -20,6 +20,7 @@ import {
 } from "../../SaveSession";
 import { AppStateType, GameType, TutorialStepType } from "../../Types";
 import Loading, { DispatchProps, StateProps } from "./Loading";
+import { loadMapWorkspace } from "../base/MapWorkspaceLoader";
 
 /**
  * The player-facing form of a weather download failure: where, and what to do. The loader's own
@@ -82,25 +83,24 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   };
 };
 
-let loadingGeneration: number | undefined;
-let loadListeners: Array<{ onError: (message: string) => void }> = [];
+let pendingLoad:
+  { generation: number; onError: Array<(message: string) => void> } | undefined;
 
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onExit: () => void quitSavedGame({ toScenarioList: true }),
     load: async (game: GameType, onError: (message: string) => void) => {
       const request = getLoadingGeneration();
-      if (loadingGeneration !== request) loadListeners = [];
-      loadListeners.push({ onError });
-      if (loadingGeneration === request) {
-        // StrictMode and card transitions can mount the loading view twice. Both renders share
-        // this module, so only the first one starts the downloads.
+      // StrictMode and transitions can mount two loading views for the same request.
+      if (pendingLoad?.generation === request) {
+        pendingLoad.onError.push(onError);
         return;
       }
-      loadingGeneration = request;
+      const load = { generation: request, onError: [onError] };
+      pendingLoad = load;
       const reportError = (message: string) => {
         if (isCurrentLoadingGeneration(request))
-          loadListeners.forEach((listener) => listener.onError(message));
+          load.onError.forEach((notify) => notify(message));
       };
       // resume() has already restored the whole slice by the time a saved game reaches this
       // screen, so all that's left is re-reading the CSVs it couldn't carry
@@ -111,25 +111,27 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         resumed,
       });
       const scenario = activeScenario(game);
-      if (!scenario) {
-        reportError("Mission not found. Choose another from the mission list.");
-        if (loadingGeneration === request) loadingGeneration = undefined;
-        loadListeners = [];
-        return;
-      }
-      // Resumes keep the location their forecasts were built from.
-      const location = resumed ? game.location : getScenarioLocation(scenario);
-      if (!location) {
-        reportError("We couldn't find the location data for this mission.");
-        if (loadingGeneration === request) loadingGeneration = undefined;
-        loadListeners = [];
-        return;
-      }
-
       try {
-        await loadSimulationData(location).catch((error: Error) => {
-          throw new Error(weatherFailureMessage(error.message, location.name));
-        });
+        if (!scenario)
+          throw new Error("Mission not found. Choose another mission.");
+        // Resumes keep the location their forecasts were built from.
+        const location = resumed
+          ? game.location
+          : getScenarioLocation(scenario);
+        if (!location)
+          throw new Error("We couldn't find this mission's location.");
+        await Promise.all([
+          loadSimulationData(location).catch((error: unknown) => {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            throw new Error(weatherFailureMessage(message, location.name));
+          }),
+          loadMapWorkspace().catch(() => {
+            throw new Error(
+              "Couldn't load the game screen. Check your connection and try again.",
+            );
+          }),
+        ]);
         if (!isCurrentLoadingGeneration(request)) return;
         // Import can check ledger structure before the CSV loads; finish its dated
         // price checks before opening the save or allowing the first elapsed tick.
@@ -174,10 +176,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             : "Couldn't load game data. Check your connection and try again.",
         );
       } finally {
-        if (loadingGeneration === request) {
-          loadingGeneration = undefined;
-          loadListeners = [];
-        }
+        if (pendingLoad === load) pendingLoad = undefined;
       }
     },
   };

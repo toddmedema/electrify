@@ -204,7 +204,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: diagnostics-cpu
+          name: diagnostics-cpu-attempt-${{ github.run_attempt }}
           path: |
             coverage/
             test-results/
@@ -333,7 +333,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: diagnostics-desktop
+          name: diagnostics-desktop-attempt-${{ github.run_attempt }}
           path: test-results/
           retention-days: 7
           compression-level: 1

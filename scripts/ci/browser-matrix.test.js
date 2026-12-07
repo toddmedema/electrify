@@ -85,8 +85,8 @@ test("viewport routing keeps shared behavior and distinct browser contracts", ()
   ]);
   assertProjects(
     cases,
-    "interties support keyboard and pointer trading reordering",
-    [desktop, phone],
+    "California players can build and understand an intertie",
+    [desktop, phone, minimum],
   );
   assertProjects(cases, "/data-centers.html remains readable and navigable", [
     desktop,
