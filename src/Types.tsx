@@ -103,6 +103,20 @@ export interface TransmissionLineOperatingType {
    */
   constructionKgco2eTotal?: number;
   constructionKgco2eEmitted?: number;
+  /** Solo asset purchased before fixed intertie projects, with its original investment terms. */
+  legacyIntertie?: true;
+  /** A previously paid widening project finishes while the existing intertie keeps trading. */
+  upgrade?: LegacyIntertieUpgradeType;
+}
+
+export interface LegacyIntertieUpgradeType {
+  targetCapacityW: number;
+  buildCost: number;
+  annualOperatingCost: number;
+  yearsToBuild: number;
+  yearsToBuildLeft: number;
+  constructionKgco2eTotal?: number;
+  constructionKgco2eEmitted?: number;
 }
 
 export interface PowerAgreementMonth {
@@ -1038,6 +1052,8 @@ export interface FrozenStartingIntertieAccessType {
     capacityW: number;
     availableSupplyW: number;
     availableDemandW: number;
+    /** Present in frozen setups written before interties became fixed projects. */
+    importAccessWByTier?: readonly number[];
   }[];
 }
 

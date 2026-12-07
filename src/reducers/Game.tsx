@@ -173,6 +173,7 @@ import {
   corridorsForGame,
   effectiveCorridor,
 } from "../data/IntertieAccess";
+import { legacyIntertieInvestment } from "../helpers/LegacyIntertieInvestment";
 import { beginIntertieStress, cloudSavePromptVisible } from "./GameActions";
 import {
   getHydroAvailability,
@@ -6036,15 +6037,45 @@ function* supplyFacilitiesFinancesPhases(
   transmission.lines.forEach((line) => {
     // Month-boundary pre-roll stabilizes generator output against the new weather frame. It is
     // not elapsed game time and must not quietly shorten an intertie's authored build schedule.
-    if (!advanceConstruction || preRoll || line.yearsToBuildLeft <= 0) return;
+    if (!advanceConstruction || preRoll) return;
+    if (line.upgrade) {
+      const upgrade = {
+        ...line.upgrade,
+        yearsToBuildLeft: Math.max(
+          0,
+          line.upgrade.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
+        ),
+      };
+      accrueConstruction(upgrade, upgrade.yearsToBuild);
+      if (upgrade.yearsToBuildLeft > 0) {
+        line.upgrade = upgrade;
+        return;
+      }
+      line.capacityW = upgrade.targetCapacityW;
+      line.annualOperatingCost = upgrade.annualOperatingCost;
+      delete line.upgrade;
+      if (!simulated)
+        logGameEvent(
+          state,
+          "CONSTRUCTION",
+          `Upgrade complete: ${line.name} now carries ${formatWatts(line.capacityW)}`,
+        );
+      return;
+    }
+    if (line.yearsToBuildLeft <= 0) return;
     line.yearsToBuildLeft = Math.max(
       0,
       line.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
     );
-    const corridor = effectiveCorridor(
-      line.corridorId,
-      accessContextForGame(state),
-    );
+    const context = accessContextForGame(state);
+    const corridor = line.legacyIntertie
+      ? legacyIntertieInvestment(
+          line.corridorId,
+          line.capacityW,
+          state.date.year,
+          context,
+        )?.terms
+      : effectiveCorridor(line.corridorId, context);
     accrueConstruction(line, corridor?.yearsToBuild ?? 0);
     if (line.yearsToBuildLeft === 0 && !simulated) {
       logGameEvent(state, "CONSTRUCTION", `Intertie open: ${line.name}`);

@@ -319,28 +319,33 @@ export function fixedIntertieProject(
   };
 }
 
+export function baseIntertieCorridor(
+  corridorId: string,
+  context?: IntertieAccessContext,
+): TransmissionCorridorDefinitionType | undefined {
+  const corridor = corridorById(corridorId);
+  if (!corridor) return undefined;
+  const access = allocation(corridorId, context);
+  return access
+    ? {
+        ...corridor,
+        capacityW: access.capacityW,
+        buildCost: (corridor.buildCost * access.capacityW) / corridor.capacityW,
+        annualOperatingCost:
+          (corridor.annualOperatingCost * access.capacityW) /
+          corridor.capacityW,
+      }
+    : corridor;
+}
+
 export function effectiveCorridor(
   corridorId: string,
   context?: IntertieAccessContext,
 ): TransmissionProjectType | undefined {
   const peer = context?.peers?.find((p) => p.corridor.id === corridorId);
   if (peer) return peer.corridor;
-  const corridor = corridorById(corridorId);
-  if (!corridor) return undefined;
-  const access = allocation(corridorId, context);
-  return fixedIntertieProject(
-    access
-      ? {
-          ...corridor,
-          capacityW: access.capacityW,
-          buildCost:
-            (corridor.buildCost * access.capacityW) / corridor.capacityW,
-          annualOperatingCost:
-            (corridor.annualOperatingCost * access.capacityW) /
-            corridor.capacityW,
-        }
-      : corridor,
-  );
+  const corridor = baseIntertieCorridor(corridorId, context);
+  return corridor && fixedIntertieProject(corridor);
 }
 
 export function effectiveMarket(

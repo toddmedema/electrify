@@ -43,6 +43,7 @@ import { APP_VERSION } from "./AppVersion";
 import { decodeSave } from "./SaveEncoding";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import { upgradeSave } from "./SaveUpgrade";
+import { legacyIntertieInvestment } from "./helpers/LegacyIntertieInvestment";
 import {
   validWorldEvent,
   validTransmissionCapacityLimits,
@@ -141,11 +142,53 @@ function validConstruction(
 export function validTransmissionLine(
   raw: unknown,
   context?: IntertieAccessContext,
+  legacyYear?: number,
 ): raw is TransmissionLineOperatingType {
   if (typeof raw !== "object" || raw === null) return false;
   const line = raw as Partial<TransmissionLineOperatingType>;
-  const corridor = effectiveCorridor(line.corridorId || "", context);
+  const corridorId = line.corridorId || "";
+  if (
+    line.legacyIntertie !== undefined &&
+    (line.legacyIntertie !== true || legacyYear === undefined)
+  )
+    return false;
+  const legacy =
+    line.legacyIntertie === true && legacyYear !== undefined
+      ? legacyIntertieInvestment(
+          corridorId,
+          line.capacityW ?? 0,
+          legacyYear,
+          context,
+        )
+      : undefined;
+  const corridor = line.legacyIntertie
+    ? legacy?.terms
+    : effectiveCorridor(corridorId, context);
   if (!corridor) return false;
+  let buildCost = corridor.buildCost;
+  if (line.upgrade !== undefined) {
+    const quote = legacy?.upgrade;
+    const upgrade = line.upgrade;
+    if (
+      !quote ||
+      !upgrade ||
+      typeof upgrade !== "object" ||
+      line.yearsToBuildLeft !== 0 ||
+      upgrade.targetCapacityW !== quote.targetCapacityW ||
+      !approximatelyEqual(upgrade.buildCost, quote.buildCost) ||
+      !approximatelyEqual(
+        upgrade.annualOperatingCost,
+        quote.annualOperatingCost,
+      ) ||
+      !approximatelyEqual(upgrade.yearsToBuild, quote.yearsToBuild) ||
+      !Number.isFinite(upgrade.yearsToBuildLeft) ||
+      upgrade.yearsToBuildLeft <= 0 ||
+      upgrade.yearsToBuildLeft > quote.yearsToBuild ||
+      !validConstruction(upgrade, quote.constructionKgco2eTotal)
+    )
+      return false;
+    buildCost += quote.buildCost;
+  }
   const nonNegative = [
     line.capacityW,
     line.buildCost,
@@ -166,14 +209,13 @@ export function validTransmissionLine(
         typeof value === "number" && Number.isFinite(value) && value >= 0,
     ) &&
     line.capacityW === corridor.capacityW &&
-    approximatelyEqual(line.buildCost, corridor.buildCost) &&
+    approximatelyEqual(line.buildCost, buildCost) &&
     approximatelyEqual(
       line.annualOperatingCost,
       corridor.annualOperatingCost,
     ) &&
     line.loanAmountLeft! <=
-      maxLoanAmount(corridor.buildCost) +
-        Math.max(1, corridor.buildCost) * 1e-9 &&
+      maxLoanAmount(buildCost) + Math.max(1, buildCost) * 1e-9 &&
     line.yearsToBuildLeft! <= corridor.yearsToBuild &&
     validConstruction(line, corridor.constructionKgco2eTotal) &&
     Number.isInteger(line.minuteCreated) &&
@@ -788,7 +830,11 @@ export function parseSave(raw: unknown): SaveGameType | null {
       !Array.isArray(transmission.lines) ||
       transmission.lines.some(
         (line) =>
-          !validTransmissionLine(line, accessContextForGame(game as GameType)),
+          !validTransmissionLine(
+            line,
+            accessContextForGame(game as GameType),
+            game.date!.year,
+          ),
       ) ||
       new Set(transmission.lines.map(({ id }) => id)).size !==
         transmission.lines.length ||
