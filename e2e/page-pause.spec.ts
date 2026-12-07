@@ -52,7 +52,7 @@ for (const theme of ["light"] as const) {
     await visibility("hidden");
     await visibility("visible");
     await expect(pause).toHaveAttribute("aria-pressed", "true");
-    for (const name of ["Storage", "Interties", "Generators"]) {
+    for (const name of ["Storage", "Generators"]) {
       await page.getByRole("tab", { name, exact: true }).click();
       await expect(pause).toHaveAttribute("aria-pressed", "true");
     }

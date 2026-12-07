@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, Page, test } from "./fixtures";
-import { openBuild, openPane } from "./layout";
+import { openAvailableInterties, openBuild, openPane } from "./layout";
 import { MARKETING_SCENES } from "./marketing-scenes";
 import { readShotRequest } from "./shot-request";
 
@@ -59,8 +59,7 @@ test("capture marketing scene", async ({ page }, info) => {
     await openTool(page, "Programs");
     await expect(page.locator("#rateSlider input")).toBeVisible();
   } else {
-    const build = await openBuild(page);
-    await build.getByRole("tab", { name: "Interties", exact: true }).click();
+    const build = await openAvailableInterties(page);
     await expect(
       build
         .getByRole("button", { name: /Review purchase of.*intertie/ })

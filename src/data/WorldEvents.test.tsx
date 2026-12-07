@@ -459,7 +459,7 @@ describe("authored upcoming-event previews", () => {
     expect(upcoming).toHaveLength(1);
     expect(upcoming[0].key).toBe("story:111:wildfire-intertie:outage");
     expect(upcoming[0].message).toBe(
-      "The northern intertie will lose 90% of its capacity through February. Prepare replacement supply.",
+      "The northern intertie will be limited to 4 MW through February. Prepare replacement supply.",
     );
   });
 });

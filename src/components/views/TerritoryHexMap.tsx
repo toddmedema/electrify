@@ -1167,10 +1167,12 @@ export default function TerritoryHexMap({
       let offsetY = worldHeight * (projectPlanning ? 0.3 : 0.15);
       const map = viewport.current?.getBoundingClientRect();
       if (!projectPlanning && map?.height) {
-        // Keep the selected tile above the phone sheet even when the header wraps.
+        // Keep the marker tappable just below the top-aligned inspector.
+        // Cities have a taller card to show the demand chart; other tiles keep the
+        // existing focus point so the current map context stays visible.
         const targetY = Math.min(
           map.height - 40,
-          Math.max(40, map.height * 0.35),
+          Math.max(40, map.height * (tile.city ? 0.58 : 0.35)),
         );
         offsetY = (map.height / 2 - targetY) / scale;
       }

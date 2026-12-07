@@ -79,9 +79,8 @@ it("rejects retired Valley saves and accepts the same grid in the current format
   for (const game of [authored, mod]) {
     const save = serializeSave(game);
     expect(parseSave(save)?.game).toEqual(game);
-    expect(
-      parseSave({ ...save, schemaVersion: SAVE_SCHEMA_VERSION - 1 }),
-    ).toBeNull();
+    expect(parseSave({ ...save, schemaVersion: 34 })).toBeNull();
+    expect(parseSave({ ...save, schemaVersion: 35 })?.game).toEqual(game);
     expect(
       parseSave({ ...save, schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
     ).toBeNull();

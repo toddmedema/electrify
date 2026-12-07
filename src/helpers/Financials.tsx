@@ -112,21 +112,19 @@ export interface PurchaseTermsType {
   downpayment: number;
   /** New borrowing, 0 for cash */
   loanAmount: number;
-  /** Monthly payment on the new borrowing plus any refinanced balance, 0 for cash */
+  /** Monthly payment on the new borrowing, 0 for cash */
   monthlyPayment: number;
 }
 
 /**
  * The one place the cash-or-loan arithmetic lives, shared by the reducer (which books it) and the
- * purchase dialogs (which quote it). `refinancedBalance` is an existing loan rolled into the new
- * one at today's rate and the standard term, as an intertie upgrade does. `loanMonths` is the
- * loan's term; facilities pass facilityLoanMonths so the debt never outlives most of the asset.
+ * purchase dialogs (which quote it). Facilities pass facilityLoanMonths to tie the debt term
+ * to the life of the asset.
  */
 export function purchaseTerms(
   buildCost: number,
   financed: boolean,
   interestRate: number,
-  refinancedBalance = 0,
   loanMonths = LOAN_MONTHS,
 ): PurchaseTermsType {
   if (!financed) {
@@ -143,11 +141,7 @@ export function purchaseTerms(
     amountDue: downpayment,
     downpayment,
     loanAmount,
-    monthlyPayment: getMonthlyPayment(
-      refinancedBalance + loanAmount,
-      interestRate,
-      loanMonths,
-    ),
+    monthlyPayment: getMonthlyPayment(loanAmount, interestRate, loanMonths),
   };
 }
 

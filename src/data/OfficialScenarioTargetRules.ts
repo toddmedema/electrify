@@ -564,19 +564,19 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
         id: "readiness",
         title: "Prepare for a northern intertie outage",
         message:
-          "Your existing northern intertie will lose 90% of its capacity in January and February 2025. Prepare local supply, storage, or an independent connection.",
+          "Your existing northern intertie will be limited to 4 MW in January and February 2025. Prepare local supply, storage, or an independent connection.",
         startMonth: 2,
         visibility: "surprise",
       },
       {
         id: "outage",
-        title: "Northern intertie capacity down 90%",
+        title: "Northern intertie limited to 4 MW",
         message:
-          "Wildfire has cut the northern intertie to 10% capacity through February. Use local supply or an independent connection to cover the gap.",
+          "Wildfire has cut the northern intertie to 4 MW through February. Use local supply or an independent connection to cover the gap.",
         startMonth: 13,
         durationMonths: 2,
         preview:
-          "The northern intertie will lose 90% of its capacity through February. Prepare replacement supply.",
+          "The northern intertie will be limited to 4 MW through February. Prepare replacement supply.",
         effects: {
           transmissionCapacityLimitsMWByCorridor: {
             [WILDFIRE_CORRIDOR_ID]: WILDFIRE_INTERTIE_CAPACITY_LIMIT_W / 1e6,
@@ -598,7 +598,7 @@ export const CALIFORNIA_WILDFIRE_RULES: OfficialScenarioRuleDefinition = {
       messageByDifficulty: Object.fromEntries(
         DIFFICULTY_IDS.map((difficulty) => [
           difficulty,
-          `Your existing northern intertie will lose 90% of its capacity in January and February 2025. Prepare local supply, storage, or an independent connection. ${buildLeadTimeHint(difficulty)}`,
+          `Your existing northern intertie will be limited to 4 MW in January and February 2025. Prepare local supply, storage, or an independent connection. ${buildLeadTimeHint(difficulty)}`,
         ]),
       ) as Record<DifficultyType, string>,
       source: {

@@ -5,15 +5,10 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { claimedUtilityLogo } from "../../data/UtilityLogos";
 import { getCostTableIndex } from "../../data/Economy";
-import { accessContextForGame } from "../../data/IntertieAccess";
 import { formatBuildMonths, formatWatts } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
-import { intertieUpgradeQuote } from "../../helpers/Transmission";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
-import type {
-  ConnectionDecision,
-  UpgradeDecision,
-} from "../../multiplayer/Types";
+import type { ConnectionDecision } from "../../multiplayer/Types";
 import { useMoney } from "../base/CurrencyContext";
 import PurchaseReviewDialog from "../base/PurchaseReviewDialog";
 import {
@@ -22,10 +17,6 @@ import {
 } from "./TransmissionPanel";
 
 type Peer = NonNullable<NonNullable<GameType["multiplayer"]>["peers"]>[number];
-type AgreementReview =
-  | { kind: "connection"; decision: ConnectionDecision }
-  | { kind: "upgrade"; decision: UpgradeDecision };
-
 export default function TerritorialAgreements({
   game,
   selectedPeer,
@@ -65,7 +56,7 @@ export default function TerritorialAgreements({
 }
 
 function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
-  const [review, setReview] = React.useState<AgreementReview>();
+  const [review, setReview] = React.useState<ConnectionDecision>();
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<string>();
   const title = React.useId();
@@ -80,29 +71,15 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   const cash = currentTick(game)?.cash ?? 0;
   const ceased = peer.retired || !!game.multiplayer?.ending;
   const connecting = !!line && !peer.connected;
-  const upgrade =
-    line && peer.connected && !line.upgrade
-      ? intertieUpgradeQuote(
-          line,
-          game.date.year,
-          1,
-          1,
-          accessContextForGame(game),
-        )
-      : undefined;
-  const request = line ? peer.upgradeRequestedBy : peer.connectionRequestedBy;
-  const requestedHere = line
-    ? peer.upgradeRequestedBySelf
-    : peer.connectionRequestedBySelf;
-  const canReview =
-    !ceased && !connecting && (line ? !!upgrade : !!peer.border);
-  const action = line ? "upgrade" : "connection";
-  const proposalRevision = line
-    ? peer.upgradeProposalRevision
-    : peer.connectionProposalRevision;
-  const activeReview =
-    review?.kind === action && canReview && !requestedHere ? review : undefined;
-  const reviewLabel = `${activeReview?.decision.intent === "accept" ? "Accept" : "Propose"} ${action}`;
+  const request = peer.connectionRequestedBy;
+  const requestedHere = peer.connectionRequestedBySelf;
+  const canReview = !ceased && !line && !!peer.border;
+  const { connectionProposalRevision: proposalRevision } = peer;
+  const activeReview = canReview && !requestedHere ? review : undefined;
+  const reviewLabel =
+    activeReview?.intent === "accept"
+      ? "Accept connection"
+      : "Propose connection";
   const status = ceased
     ? "retired"
     : line
@@ -119,36 +96,24 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   const costIndex = getCostTableIndex(game.date, game.startingYear, game.seed);
 
   function openReview() {
-    const acceptance =
+    if (!peer.border) return;
+    setReview(
       proposalRevision === undefined
-        ? undefined
-        : ({ intent: "accept", proposalRevision } as const);
-    if (line)
-      setReview({
-        kind: "upgrade",
-        decision: acceptance ?? { intent: "propose" },
-      });
-    else if (peer.border)
-      setReview({
-        kind: "connection",
-        decision: acceptance ?? { intent: "propose", border: peer.border },
-      });
+        ? { intent: "propose", border: peer.border }
+        : { intent: "accept", proposalRevision },
+    );
   }
 
   async function submit(
     financed: boolean,
-    kind: AgreementReview["kind"],
-    decision: AgreementReview["decision"],
+    decision: ConnectionDecision,
   ): Promise<string | undefined> {
     const runtime = multiplayerRuntime();
     if (!runtime) return "The shared game is unavailable.";
     try {
       await runtime.submit({
         kind: "action",
-        name:
-          kind === "connection"
-            ? "buildTransmissionLine"
-            : "upgradeTransmissionLine",
+        name: "buildTransmissionLine",
         payload: { corridorId: corridor.id, financed, ...decision },
       });
     } catch (error) {
@@ -160,9 +125,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   async function withdraw() {
     if (busy || proposalRevision === undefined) return;
     setBusy(true);
-    setNotice(
-      await submit(false, action, { intent: "withdraw", proposalRevision }),
-    );
+    setNotice(await submit(false, { intent: "withdraw", proposalRevision }));
     setBusy(false);
   }
   function statusLabel() {
@@ -173,9 +136,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
     if (request)
       return requestedHere
         ? `${peer.name} must approve`
-        : `${peer.name} proposed a ${action}`;
-    if (line?.upgrade)
-      return `Connected · upgrading, ${formatBuildMonths(line.upgrade.yearsToBuildLeft)} left`;
+        : `${peer.name} proposed a connection`;
     if (peer.connected) return "Connected";
     if (peer.border) return "Shared border";
     return "Expand to a shared border to connect.";
@@ -221,12 +182,12 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
           variant="outlined"
           aria-label={
             request
-              ? `Review ${action} from ${peer.name}`
-              : `Review ${action} with ${peer.name}`
+              ? `Review connection from ${peer.name}`
+              : `Review connection with ${peer.name}`
           }
           onClick={openReview}
         >
-          {request ? `Review proposed ${action}` : `Review ${action}`}
+          {request ? "Review proposed connection" : "Review connection"}
         </Button>
       )}
       {notice && (
@@ -237,27 +198,18 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
       {activeReview && (
         <PurchaseReviewDialog
           open
-          title={`${reviewLabel} ${line ? "with" : "to"} ${peer.name}?`}
+          title={`${reviewLabel} to ${peer.name}?`}
           cash={cash}
-          buildCost={upgrade?.buildCost ?? corridor.buildCost}
+          buildCost={corridor.buildCost}
           interestRate={game.interestRate}
-          refinancedBalance={line?.loanAmountLeft}
-          upkeepPerMonth={
-            ((upgrade?.annualOperatingCost ?? corridor.annualOperatingCost) *
-              costIndex) /
-            12
-          }
-          onlineInMonths={Math.round(
-            (upgrade?.yearsToBuild ?? corridor.yearsToBuild) * 12,
-          )}
+          upkeepPerMonth={(corridor.annualOperatingCost * costIndex) / 12}
+          onlineInMonths={Math.round(corridor.yearsToBuild * 12)}
           cashButtonLabel={reviewLabel}
           extraFacts={[
             {
               concept: "supply",
               label: "Design capacity",
-              value: formatWatts(
-                upgrade?.targetCapacityW ?? corridor.capacityW,
-              ),
+              value: formatWatts(corridor.capacityW),
             },
           ]}
           preface={
@@ -267,11 +219,7 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
           }
           onClose={() => setReview(undefined)}
           onPurchase={async (financed) => {
-            const error = await submit(
-              financed,
-              activeReview.kind,
-              activeReview.decision,
-            );
+            const error = await submit(financed, activeReview);
             if (error) return error;
             setReview(undefined);
           }}

@@ -48,7 +48,6 @@ import {
   tick,
   tickState,
   togglePauseFacility,
-  upgradeTransmissionLine,
 } from "./Game";
 
 jest.setTimeout(120000);
@@ -536,7 +535,7 @@ test.each([
   expectSave(game, `unchanged ${eventId} neighbor`);
 });
 
-test("native111 keeps its surviving-route cap through a real upgrade without attaching generator targets", () => {
+test("native111 keeps its surviving-route cap without attaching generator targets", () => {
   const rules = scenarioRules(getScenario(111), {
     difficulty: "CEO",
     seed: 12345,
@@ -545,27 +544,21 @@ test("native111 keeps its surviving-route cap through a real upgrade without att
   const { game } = playOfficialExecution(111, {
     throughMonth: event.startMonth,
   });
-  const upgraded = officialCommand(
-    game,
-    upgradeTransmissionLine({ corridorId: "california-north", financed: true }),
-  );
-  const north = upgraded.transmission!.lines.find(
+  const north = game.transmission!.lines.find(
     (line) => line.corridorId === "california-north",
   )!;
-  expect(north.upgrade).toBeDefined();
-  expect(upgraded.facilities).toEqual(game.facilities);
-  const effects = resolveStoryAtDate(nativeContext(upgraded)).effects;
+  const effects = resolveStoryAtDate(nativeContext(game)).effects;
   expect(effects.transmissionCapacityLimitsWByCorridor).toEqual({
     "california-north": 4e6,
   });
   expect(effects.facilityOutputMultipliersById).toBeUndefined();
   const limits = intertieOfferLimits(
     north,
-    intertieContextForGame(upgraded),
-    upgraded.date.minute,
-    { ...currentTick(upgraded)!, ...effects },
+    intertieContextForGame(game),
+    game.date.minute,
+    { ...currentTick(game)!, ...effects },
   );
   expect(limits.importLimitW).toBeLessThanOrEqual(4e6);
   expect(limits.exportLimitW).toBeLessThanOrEqual(4e6);
-  expectSave(upgraded, "native111 upgraded surviving route");
+  expectSave(game, "native111 surviving route");
 });

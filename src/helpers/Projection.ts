@@ -161,7 +161,6 @@ export function facilitySignature(game: GameType): string {
         line.paused,
         line.yearsToBuildLeft > 0,
         line.capacityW,
-        line.upgrade?.targetCapacityW,
       ].join(":"),
     )
     .join("|");

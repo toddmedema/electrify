@@ -22,7 +22,7 @@ test("starts with an operating, debt-free northern intertie and live imports", (
   expect(game.transmission!.lines).toHaveLength(1);
   expect(game.transmission!.lines[0]).toMatchObject({
     corridorId: "california-north",
-    capacityW: 40e6,
+    capacityW: 60e6,
     yearsToBuildLeft: 0,
     loanAmountLeft: 0,
   });
@@ -47,7 +47,7 @@ test("the real forecast restricts the northern route through the outage and rest
         transmissionCapacityLimitsWByCorridor: undefined,
       });
       expect(tick.transmissionCapacityW).toBeCloseTo(
-        normal * (restricted ? 0.1 : 1),
+        restricted ? (normal * 4e6) / line.capacityW : normal,
         -1,
       );
       expect(tick.importedW).toBeLessThanOrEqual(tick.transmissionCapacityW!);
@@ -83,16 +83,9 @@ test("dispatch and previews constrain both trade directions, preserve independen
   expect(transmissionRatingW(south, fire)).toBe(
     transmissionRatingW(south, normal),
   );
-  for (const capacityW of [40e6, 60e6, 90e6, 135e6]) {
-    const limits = intertieOfferLimits(
-      { ...north, capacityW },
-      context,
-      game.date.minute,
-      fire,
-    );
-    expect(limits.importLimitW).toBeLessThanOrEqual(4e6);
-    expect(limits.exportLimitW).toBeLessThanOrEqual(4e6);
-  }
+  const limits = intertieOfferLimits(north, context, game.date.minute, fire);
+  expect(limits.importLimitW).toBeLessThanOrEqual(4e6);
+  expect(limits.exportLimitW).toBeLessThanOrEqual(4e6);
   expect(
     transmissionRatingW(north, {
       ...fire,

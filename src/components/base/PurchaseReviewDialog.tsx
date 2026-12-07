@@ -55,8 +55,6 @@ export interface PurchaseReviewDialogProps {
   /** Transaction fees are paid in cash with either payment choice. */
   cashOnlyFee?: number;
   interestRate: number;
-  /** An existing loan balance rolled into the new one, as an intertie upgrade does */
-  refinancedBalance?: number;
   /** The loan's term; facilities pass facilityLoanMonths, interties keep the standard term */
   loanMonths?: number;
   /** Gating beyond affordability (such as an invalid quote); affordability is checked here */
@@ -126,7 +124,6 @@ export default function PurchaseReviewDialog(
     buildCost,
     cashOnlyFee = 0,
     interestRate,
-    refinancedBalance = 0,
     loanMonths = LOAN_MONTHS,
     onClose,
     onPurchase,
@@ -143,13 +140,7 @@ export default function PurchaseReviewDialog(
       setPurchaseError(undefined);
     }
   }, [open]);
-  const loan = purchaseTerms(
-    buildCost,
-    true,
-    interestRate,
-    refinancedBalance,
-    loanMonths,
-  );
+  const loan = purchaseTerms(buildCost, true, interestRate, loanMonths);
   const cashDue = buildCost + cashOnlyFee;
   const financedCashDue = loan.downpayment + cashOnlyFee;
   const cashShort = !props.cashDisabled && cash < cashDue;
@@ -215,9 +206,6 @@ export default function PurchaseReviewDialog(
             detail: [
               `New loan: ${formatNumber(interestRate * 100)}% for ${loanMonths / 12} years.`,
               props.paymentSummary?.loan?.detail,
-              refinancedBalance > 0
-                ? `Includes refinancing the existing ${formatMoneyConcise(refinancedBalance)} balance at this rate and term.`
-                : undefined,
             ]
               .filter(Boolean)
               .join(" "),

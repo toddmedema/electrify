@@ -11,19 +11,40 @@ const WILDFIRE_ACCESS_V1: FrozenStartingIntertieAccessType = {
     {
       corridorId: "california-north",
       capacityW: 40e6,
-      availableSupplyW: 40e6,
-      importAccessWByTier: [40e6, 45e6, 50e6, 55e6],
+      availableSupplyW: 45e6,
       availableDemandW: 5e6,
     },
     {
       corridorId: "california-south",
       capacityW: 15e6,
-      availableSupplyW: 15e6,
-      importAccessWByTier: [15e6, 17e6, 19e6, 21e6],
+      availableSupplyW: 17e6,
       availableDemandW: 7.5e6,
     },
   ],
 };
+
+const WILDFIRE_ACCESS_BEFORE_FIXED_INTERTIES: FrozenStartingIntertieAccessType =
+  {
+    version: 1,
+    sourceScenarioId: 111,
+    locationId: "LA",
+    allocations: [
+      {
+        corridorId: "california-north",
+        capacityW: 40e6,
+        availableSupplyW: 40e6,
+        availableDemandW: 5e6,
+        importAccessWByTier: [40e6, 45e6, 50e6, 55e6],
+      },
+      {
+        corridorId: "california-south",
+        capacityW: 15e6,
+        availableSupplyW: 15e6,
+        availableDemandW: 7.5e6,
+        importAccessWByTier: [15e6, 17e6, 19e6, 21e6],
+      },
+    ],
+  };
 
 export function frozenWildfireStartingIntertieAccess(): FrozenStartingIntertieAccessType {
   return JSON.parse(JSON.stringify(WILDFIRE_ACCESS_V1));
@@ -50,15 +71,14 @@ export function validFrozenStartingIntertieAccess(
         !row ||
         typeof row !== "object" ||
         Array.isArray(row) ||
-        Object.keys(row).length !== 5 ||
         Object.keys(row).some(
           (key) =>
             ![
               "corridorId",
               "capacityW",
               "availableSupplyW",
-              "importAccessWByTier",
               "availableDemandW",
+              "importAccessWByTier",
             ].includes(key),
         ) ||
         typeof row.corridorId !== "string",
@@ -66,17 +86,15 @@ export function validFrozenStartingIntertieAccess(
   )
     return false;
   try {
+    const canonical = canonicalRuleJson({
+      ...candidate,
+      allocations: [...candidate.allocations].sort((a, b) =>
+        a.corridorId < b.corridorId ? -1 : a.corridorId > b.corridorId ? 1 : 0,
+      ),
+    });
     return (
-      canonicalRuleJson({
-        ...candidate,
-        allocations: [...candidate.allocations].sort((a, b) =>
-          a.corridorId < b.corridorId
-            ? -1
-            : a.corridorId > b.corridorId
-              ? 1
-              : 0,
-        ),
-      }) === canonicalRuleJson(WILDFIRE_ACCESS_V1)
+      canonical === canonicalRuleJson(WILDFIRE_ACCESS_V1) ||
+      canonical === canonicalRuleJson(WILDFIRE_ACCESS_BEFORE_FIXED_INTERTIES)
     );
   } catch {
     return false;

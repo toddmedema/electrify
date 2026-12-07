@@ -26,7 +26,10 @@ import type { ModPackage } from "../mods/ModSchema";
 import { modPackage } from "../testing/ModFixtures";
 import { createGame, runSimulation } from "../testing/Simulator";
 
-const pack = (startingYear = 2040): ModPackage =>
+// The fixed intertie finishes during month 18. Sample a full month of trade.
+const billedRateMonth = 19;
+
+const pack = (startingYear = 2040, grantMonth = 13): ModPackage =>
   modPackage({
     id: "objective-accounting",
     title: "Objective accounting",
@@ -47,7 +50,7 @@ const pack = (startingYear = 2040): ModPackage =>
         title: "Company grant",
         message: "Company funding arrives.",
         preview: "Company funding will arrive.",
-        startMonth: 13,
+        startMonth: grantMonth,
         durationMonths: 1,
         effects: {
           transactions: [{ kind: "grant", amountDollars: 500000000 }],
@@ -72,7 +75,7 @@ const simulate = (
     ),
     difficulty: "Employee",
     seed: input.seed,
-    months: financed ? 18 : 13,
+    months: financed ? 18 : billedRateMonth,
     scheduledActions: [
       {
         month: 0,
@@ -90,10 +93,10 @@ const simulate = (
 test.each([2020, 2040])(
   "billed-rate objectives use starting-%i customer dollars and exclude grants and exports",
   (startingYear) => {
-    const input = pack(startingYear);
+    const input = pack(startingYear, billedRateMonth);
     const reference = simulate(input);
     expect(reference.violations).toEqual([]);
-    const month = reference.months[12];
+    const month = reference.months[billedRateMonth - 1];
     expect(month.revenueGrants).toBe(500000000);
     expect(month.revenueExports).toBeGreaterThan(0);
     const deliveredKWh = month.supplyWh / 1000;
@@ -106,15 +109,15 @@ test.each([2020, 2040])(
       id: "billed-rate",
       label: "Keep customer bills affordable",
       metric: "monthlyBilledRate",
-      fromMonth: 13,
-      throughMonth: 13,
+      fromMonth: billedRateMonth,
+      throughMonth: billedRateMonth,
       maxDollarsPerKWh,
     });
     const passing = simulate(input, objective((realRate + nominalRate) / 2));
     expect(passing.firedAtMonth).toBeNull();
-    expect(passing.months[12]).toEqual(month);
+    expect(passing.months[billedRateMonth - 1]).toEqual(month);
     const failing = simulate(input, objective(realRate * 0.999));
-    expect(failing.firedAtMonth).toBe(13);
+    expect(failing.firedAtMonth).toBe(billedRateMonth);
     expect(failing.violations).toEqual([]);
   },
 );

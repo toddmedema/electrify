@@ -30,6 +30,30 @@ function LoadingLogo(): React.JSX.Element {
   );
 }
 
+function LoadingPlug() {
+  return (
+    <>
+      <div className="missionLoadingArt" aria-hidden="true">
+        <span className="missionLoadingPlug" />
+        <span className="missionLoadingSpark" />
+        <span className="missionLoadingSpark missionLoadingSparkRight" />
+      </div>
+      <span className="srOnly" role="status">
+        Loading
+      </span>
+    </>
+  );
+}
+
+/** Also cover direct workspace entries that don't use the mission loader. */
+export function WorkspaceLoading() {
+  return (
+    <div className="flex-fully-centered missionLoading">
+      <LoadingPlug />
+    </div>
+  );
+}
+
 export default class Loading extends React.PureComponent<Props, LoadingState> {
   public state: LoadingState = {};
   private mounted = false;
@@ -79,18 +103,7 @@ export default class Loading extends React.PureComponent<Props, LoadingState> {
             <Button onClick={this.props.onExit}>Back to missions</Button>
           </Stack>
         ) : (
-          <>
-            <div className="missionLoadingArt" aria-hidden="true">
-              <span className="missionLoadingPlug" />
-              <span className="missionLoadingSpark" />
-              <span className="missionLoadingSpark missionLoadingSparkRight" />
-            </div>
-            {/* One message for the whole load: a fast local load otherwise flashes past each
-                stage and reads as several loading screens. */}
-            <Typography className="missionLoadingStatus" role="status">
-              Loading
-            </Typography>
-          </>
+          <LoadingPlug />
         )}
       </div>
     );

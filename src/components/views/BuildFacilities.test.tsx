@@ -26,7 +26,6 @@ jest.mock("./BuildGeneratorsContainer", () => () => (
   </div>
 ));
 jest.mock("./BuildStorageContainer", () => () => <div>Storage catalog</div>);
-jest.mock("./TransmissionPanel", () => () => <div>Intertie catalog</div>);
 
 function setup(scenarioId = 103, tutorialStep = 0, isolated = true) {
   const game = createGame({ scenarioId });
@@ -65,7 +64,6 @@ it("shares one build screen, defaults to generators and keeps tab changes out of
   expect(screen.getByRole("tabpanel", { name: "Storage" })).toHaveTextContent(
     "Storage catalog",
   );
-  // Honolulu has no neighboring markets, so there is no empty Interties tab to visit.
   expect(screen.queryByRole("tab", { name: "Interties" })).toBeNull();
   expect(store.getState().card.history).toHaveLength(1);
   expect(window.history.length).toBe(browserHistoryLength);
@@ -91,11 +89,8 @@ it("swipes through the available categories in either direction without wrapping
   swipe(panel(), -100);
   expect(panel()).toHaveAccessibleName("Storage");
   swipe(panel(), -100);
-  expect(panel()).toHaveAccessibleName("Interties");
-  swipe(panel(), -100);
-  expect(panel()).toHaveAccessibleName("Interties");
-  swipe(panel(), 100);
   expect(panel()).toHaveAccessibleName("Storage");
+  expect(screen.queryByRole("tab", { name: "Interties" })).toBeNull();
   swipe(panel(), 100);
   expect(panel()).toHaveAccessibleName("Generators");
   expect(store.getState().card.history).toHaveLength(1);
