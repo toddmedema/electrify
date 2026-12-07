@@ -8,7 +8,7 @@ import { TypedUseSelectorHook, useDispatch, useSelector } from "react-redux";
 import { browserNavigationMiddleware } from "./BrowserNavigation";
 import savesReducer from "./SaveLibrary";
 import { bindRunOutcomeSave, saveSessionMiddleware } from "./SaveSession";
-import { registerStore } from "./StoreRegistry";
+import { registerStore, type RunEffectDispatch } from "./StoreRegistry";
 import cardReducer from "./reducers/Card";
 import gameReducer, { facilityCompletionsSince, tick } from "./reducers/Game";
 import settingsReducer from "./reducers/Settings";
@@ -24,11 +24,10 @@ import { multiplayerMiddleware } from "./multiplayer/Registry";
 import { invalidateLeaderboards } from "./Leaderboard";
 import { victoryOpen } from "./reducers/GameActions";
 import type { AppStateType, SpeedType } from "./Types";
-import { withLiveTickEffects } from "./SaveEffects";
-import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
+import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
 import { presentMonthEnd } from "./RunEndEffects";
 import {
-  captureFastForwardBlackouts,
+  createBlackoutBatch,
   summarizeFastForwardBlackouts,
 } from "./helpers/BlackoutToast";
 
@@ -43,45 +42,36 @@ const isFastForward = (speed: SpeedType) =>
   speed === "FAST" || speed === "ULTRA";
 
 /** Commissioning pauses and blackout summaries both belong to the live solo clock. */
-const liveClockMiddleware: Middleware = (api) => {
+const liveClockMiddleware: Middleware<
+  object,
+  AppStateType,
+  RunEffectDispatch
+> = (api) => {
   let groupingBlackouts = false;
   return (next) => (action) => {
     if (!tick.match(action)) {
       const result = next(action);
-      if (!isFastForward((api.getState() as AppStateType).game.speed))
-        groupingBlackouts = false;
+      if (!isFastForward(api.getState().game.speed)) groupingBlackouts = false;
       return result;
     }
-    const before = api.getState() as AppStateType;
+    const before = api.getState();
     const { game, settings } = before;
     if (!game.inGame || game.multiplayer || game.speed === "PAUSED")
       return next(action);
 
     const continuingGroup = groupingBlackouts;
     const saveOutcome = bindRunOutcomeSave();
-    let verdict: MonthEndVerdict | undefined;
-    const advance = () =>
-      withLiveTickEffects(
-        {
-          monthEnd: (result) => {
-            verdict = result;
-          },
-        },
-        () =>
-          next(
-            settings.autoPauseOnFacilityCompletion === false
-              ? action
-              : tick(true),
-          ),
-      );
-    const captured = isFastForward(game.speed)
-      ? captureFastForwardBlackouts(
-          advance,
+    const batch = isFastForward(game.speed)
+      ? createBlackoutBatch(
           continuingGroup && before.ui.fastForwardBlackouts?.ongoing,
         )
       : undefined;
-    const result = captured ? captured.result : advance();
-    const after = api.getState() as AppStateType;
+    const receipt: LiveTickReceipt = { blackouts: batch };
+    const liveTick = tick(
+      settings.autoPauseOnFacilityCompletion === false ? action.payload : true,
+    );
+    const result = next(captureLiveTick(liveTick, receipt));
+    const after = api.getState();
     if (
       !after.game.inGame ||
       after.ui.evidenceRunId !== before.ui.evidenceRunId
@@ -91,12 +81,11 @@ const liveClockMiddleware: Middleware = (api) => {
     }
 
     const previous = after.ui.fastForwardBlackouts;
-    const settledBatch =
-      captured && after.game.date.minute !== game.date.minute;
+    const settledBatch = batch && after.game.date.minute !== game.date.minute;
     const summary = settledBatch
       ? summarizeFastForwardBlackouts(
           continuingGroup ? previous : undefined,
-          captured.batch,
+          batch,
         )
       : undefined;
     if (settledBatch) {
@@ -131,7 +120,8 @@ const liveClockMiddleware: Middleware = (api) => {
           }),
         );
     }
-    if (verdict) presentMonthEnd(after.game, verdict, saveOutcome);
+    if (receipt.verdict)
+      presentMonthEnd(api, after.game, receipt.verdict, saveOutcome);
     return result;
   };
 };
@@ -191,8 +181,8 @@ export type AppStore = typeof store;
 registerStore(store, {
   logEvent,
   recordScenarioPlayed,
-  submitHighscore: (submission) => {
-    void store.dispatch(submitHighscore(submission));
+  submitHighscore: (submission, dispatch) => {
+    void dispatch(submitHighscore(submission));
   },
 });
 

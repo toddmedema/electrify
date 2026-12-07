@@ -442,7 +442,7 @@ import {
   resume,
   multiplayerSnapshot,
 } from "./GameActions";
-import { currentLiveTickEffects } from "../SaveEffects";
+import { takeLiveTickReceipt, type LiveTickReceipt } from "../LiveTick";
 import {
   ActiveWorldEventType,
   ConstructionEmissions,
@@ -663,6 +663,7 @@ export function facilityCompletionsSince(
 function announceConstructionCompletion(
   state: GameType,
   facility: FacilityOperatingType,
+  live?: LiveTickReceipt,
 ) {
   const capacity = isStorage(facility)
     ? formatWattHours(facility.peakWh)
@@ -673,7 +674,7 @@ function announceConstructionCompletion(
   });
   const minute = state.date.minute;
   const facilityId = facility.id;
-  if (!currentLiveTickEffects()) return;
+  if (!live) return;
   setTimeout(() => {
     const store = getStore();
     const { facilityCompletionPause } = store.getState().ui;
@@ -1332,7 +1333,10 @@ function recordColdSnap(
 }
 
 /** Install finished technology before dispatching the next elapsed tick. */
-function completeRetrofits(state: GameType, simulated = false): number {
+function completeRetrofits(
+  state: GameType,
+  { simulated, live }: { simulated?: boolean; live?: LiveTickReceipt } = {},
+): number {
   let constructionKgco2e = 0;
   state.facilities.forEach((facility) => {
     const upgrade = upgradeInProgress(facility);
@@ -1366,7 +1370,7 @@ function completeRetrofits(state: GameType, simulated = false): number {
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
-    if (!state.multiplayer && currentLiveTickEffects())
+    if (!state.multiplayer && live)
       setTimeout(() => {
         getStore().dispatch(snackbarOpen(message));
       }, 0);
@@ -1788,6 +1792,7 @@ export const gameSlice = createSlice({
   initialState: initialGame,
   reducers: {
     tick: (state, action: PayloadAction<boolean | undefined>) => {
+      const live = takeLiveTickReceipt(action);
       if (!state.inGame || state.speed === "PAUSED" || state.multiplayer) {
         tickLoopRunning = false;
         return;
@@ -1824,10 +1829,10 @@ export const gameSlice = createSlice({
       ) {
         const previousEventId = working.eventLog[0]?.id ?? 0;
         const verdict = snapshot
-          ? tickWorkingStateStep(working)
-          : tickState(working);
-        if (verdict && verdict.outcome !== "inProgress")
-          currentLiveTickEffects()?.monthEnd(verdict);
+          ? tickWorkingStateStep(working, undefined, live)
+          : tickState(working, undefined, live);
+        if (live && verdict && verdict.outcome !== "inProgress")
+          live.verdict = verdict;
         accumulatedTickMs -= simulationStepMs;
         if (
           lessonPauseMinute !== undefined &&
@@ -4695,6 +4700,7 @@ export type CompletedMonthObserver = (
 function tickWorkingStateStep(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  live?: LiveTickReceipt,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
   const frame = getTimeFromTimeline(minute, state.timeline);
@@ -4713,7 +4719,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  return tickState(state, onCompletedMonth);
+  return tickState(state, onCompletedMonth, live);
 }
 
 function adoptTickWorkingState(
@@ -4765,8 +4771,9 @@ function adoptTickWorkingState(
 export function tickState(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  live?: LiveTickReceipt,
 ) {
-  const phases = tickStatePhases(state, onCompletedMonth);
+  const phases = tickStatePhases(state, onCompletedMonth, live);
   let step = phases.next();
   while (!step.done) step = phases.next();
   return step.value;
@@ -4776,6 +4783,7 @@ export function tickState(
 export function* tickStatePhases(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  live?: LiveTickReceipt,
 ): Generator<
   PeerPlan,
   MonthEndVerdict | undefined,
@@ -4785,7 +4793,7 @@ export function* tickStatePhases(
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    verdict = tickWorkingStateStep(working, onCompletedMonth);
+    verdict = tickWorkingStateStep(working, onCompletedMonth, live);
     adoptTickWorkingState(state, snapshot, working);
     return verdict;
   }
@@ -4811,7 +4819,7 @@ export function* tickStatePhases(
     state.date.minute + TICK_MINUTES,
     state.startingYear,
   );
-  const repowerEmissions = completeRetrofits(state);
+  const repowerEmissions = completeRetrofits(state, { live });
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const prev = getTimeFromTimeline(
     state.date.minute - TICK_MINUTES,
@@ -4826,6 +4834,7 @@ export function* tickStatePhases(
       settlementEndMinute: state.date.minute,
       repowerEmissions,
       realSettlement: true,
+      live,
     });
     const rollingOver = completedMonthCount(state) < state.date.monthsElapsed;
     if (!rollingOver) {
@@ -4890,8 +4899,8 @@ export function* tickStatePhases(
     }
     if (
       !state.multiplayer &&
-      currentLiveTickEffects() &&
-      !observeFastForwardBlackout(shortfallW, wasInBlackout) &&
+      live &&
+      !observeFastForwardBlackout(live.blackouts, shortfallW, wasInBlackout) &&
       inBlackout !== wasInBlackout
     ) {
       const retainsCustomers = getScenario(
@@ -5025,7 +5034,7 @@ export function* tickStatePhases(
       }
       pendingFacilities?.forEach((facility) => {
         if (facility.yearsToBuildLeft === 0)
-          announceConstructionCompletion(state, facility);
+          announceConstructionCompletion(state, facility, live);
       });
 
       const scenario =
@@ -5688,6 +5697,7 @@ interface SettlementOptions {
   settlementEndMinute?: number;
   repowerEmissions?: number;
   realSettlement?: boolean;
+  live?: LiveTickReceipt;
   scratch?: ReturnType<typeof createDispatchScratch>;
 }
 
@@ -5706,6 +5716,7 @@ function* supplyFacilitiesFinancesPhases(
     settlementEndMinute = now.minute,
     repowerEmissions = 0,
     realSettlement = false,
+    live,
     scratch = createDispatchScratch(),
   }: SettlementOptions,
 ): Generator<PeerPlan, TickPresentFutureType, PeerSettlement | undefined> {
@@ -5864,7 +5875,7 @@ function* supplyFacilitiesFinancesPhases(
         )
           state.commissionedHydroSiteIds.push(f.hydroSiteId);
         if (realSettlement && !state.multiplayer)
-          announceConstructionCompletion(state, f);
+          announceConstructionCompletion(state, f, live);
       }
     }
   });
@@ -7816,7 +7827,7 @@ export function forecastMonthClosingTimelineAtCustomerRate(
     minute += TICK_MINUTES
   ) {
     forecast.date = getDateFromMinute(minute, forecast.startingYear);
-    const repowerEmissions = completeRetrofits(forecast, true);
+    const repowerEmissions = completeRetrofits(forecast, { simulated: true });
     const now = getTimeFromTimeline(minute, forecast.timeline);
     const prev = getTimeFromTimeline(minute - TICK_MINUTES, forecast.timeline);
     if (!now || !prev) return undefined;

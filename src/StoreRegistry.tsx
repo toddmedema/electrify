@@ -1,11 +1,22 @@
+import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
+import type { AppStateType } from "./Types";
 import type { AppStore } from "./Store";
 import type { HighscoreSubmissionType } from "./reducers/User";
+
+export type RunEffectDispatch = ThunkDispatch<
+  AppStateType,
+  unknown,
+  UnknownAction
+>;
 
 /** Browser effects are registered by Store; worker forecasts have no browser services. */
 export interface GameEffects {
   logEvent: (eventName: string, args?: object) => void;
   recordScenarioPlayed: (scenarioId: number) => void;
-  submitHighscore: (submission: HighscoreSubmissionType) => void;
+  submitHighscore: (
+    submission: HighscoreSubmissionType,
+    dispatch: RunEffectDispatch,
+  ) => void;
 }
 
 const noEffects: GameEffects = {

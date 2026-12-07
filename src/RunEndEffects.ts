@@ -7,7 +7,8 @@ import {
   tutorialCampaignRestart,
   victoryOpen,
 } from "./reducers/GameActions";
-import { getGameEffects, getStore } from "./StoreRegistry";
+import type { MiddlewareAPI } from "@reduxjs/toolkit";
+import { getGameEffects, type RunEffectDispatch } from "./StoreRegistry";
 import { scoredMonthEnd, failureMessage } from "./helpers/MonthEndResult";
 import type { MonthEndVerdict } from "./helpers/ObjectiveRules";
 import { summarizeHistory } from "./helpers/DateTime";
@@ -17,13 +18,14 @@ import {
   startingDollarRevenue,
   totalScore,
 } from "./helpers/Scoring";
-import type { GameType, VictoryType } from "./Types";
+import type { AppStateType, GameType, VictoryType } from "./Types";
+
+type RunEndStore = MiddlewareAPI<RunEffectDispatch, AppStateType>;
 
 /** Publish the committed solo result while the previous personal best is still available. */
-function presentRunVictory(victory: VictoryType): void {
+function presentRunVictory(store: RunEndStore, victory: VictoryType): void {
   const { scenarioId, difficulty, score, outcome, breakdown } = victory;
   const effects = getGameEffects();
-  const store = getStore();
   const previousBest = competitiveBest(
     store.getState().user.bests,
     scenarioId,
@@ -45,16 +47,20 @@ function presentRunVictory(victory: VictoryType): void {
     effects.logEvent("challenge_complete", { scenarioId, outcome });
   store.dispatch(victoryOpen({ ...victory, previousBest }));
   if (victory.ranked && outcome === "completed")
-    effects.submitHighscore({
-      outcome,
-      score,
-      scoreBreakdown: breakdown,
-      scenarioId,
-      difficulty,
-    });
+    effects.submitHighscore(
+      {
+        outcome,
+        score,
+        scoreBreakdown: breakdown,
+        scenarioId,
+        difficulty,
+      },
+      store.dispatch,
+    );
 }
 
 export function presentMonthEnd(
+  store: RunEndStore,
   game: GameType,
   verdict: MonthEndVerdict,
   save?: (game: GameType, victory: VictoryType) => void,
@@ -63,14 +69,13 @@ export function presentMonthEnd(
   const victory = scoredMonthEnd(game, verdict);
   if (victory) {
     save?.(game, victory);
-    presentRunVictory(victory);
+    presentRunVictory(store, victory);
     return;
   }
   const { scenarioId, difficulty, tutorialCampaign } = game;
   const scenario = getScenario(scenarioId, game.customScenario);
   if (!scenario?.tutorialSteps) return;
   const effects = getGameEffects();
-  const store = getStore();
   if (verdict.outcome === "completed") {
     const score = computeScoreBreakdown(
       scenario,

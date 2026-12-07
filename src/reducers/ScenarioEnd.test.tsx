@@ -11,7 +11,12 @@ import { parseSave, serializeSave } from "../SaveGame";
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 import { hasChronicBlackouts, quit, tickState } from "./Game";
 import { TICKS_PER_MONTH } from "../Constants";
-import { GameType, MonthlyHistoryType, ScenarioType } from "../Types";
+import {
+  GameType,
+  MonthlyHistoryType,
+  ScenarioType,
+  VictoryType,
+} from "../Types";
 import * as User from "./User";
 
 // Custom rather than authored: for a custom game the scenario itself lives on the slice, so the
@@ -158,7 +163,6 @@ describe("ending a scenario from inside the reducer", () => {
       const save = jest.fn();
       jest.spyOn(SaveSession, "bindRunOutcomeSave").mockReturnValue(save);
       const log = jest.spyOn(getGameEffects(), "logEvent");
-      const show = jest.spyOn(store, "dispatch");
       const credit = jest.spyOn(getGameEffects(), "recordScenarioPlayed");
       const detached = cloneDeep(migrated!.game);
       for (let i = 0; i < TICKS_PER_MONTH; i++) tickState(detached);
@@ -170,17 +174,24 @@ describe("ending a scenario from inside the reducer", () => {
       expect(save).not.toHaveBeenCalled();
       expect(submitHighscore).not.toHaveBeenCalled();
       expect(store.getState().ui.victory).toBeNull();
-      playOutOnTheStore(migrated!.game, duration);
-      jest.runOnlyPendingTimers();
+      const shown = new Set<VictoryType>();
+      const unsubscribe = store.subscribe(() => {
+        const displayed = store.getState().ui.victory;
+        if (displayed) shown.add(displayed);
+      });
+      try {
+        playOutOnTheStore(migrated!.game, duration);
+        jest.runOnlyPendingTimers();
+      } finally {
+        unsubscribe();
+      }
       const victory = store.getState().ui.victory;
       expect(victory?.outcome).toBe("completed");
       expect(
         log.mock.calls.filter(([name]) => name === "scenario_end"),
       ).toHaveLength(1);
       expect(credit).toHaveBeenCalledTimes(1);
-      expect(
-        show.mock.calls.filter(([action]) => action.type === "ui/victoryOpen"),
-      ).toHaveLength(1);
+      expect([...shown]).toEqual([victory]);
       expect({
         ranked: victory?.ranked,
         submissions: submitHighscore.mock.calls.map(([submission]) => ({

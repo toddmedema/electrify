@@ -2,7 +2,7 @@ import { getGameEffects } from "./StoreRegistry";
 import { logEvent } from "./Globals";
 import { recordScenarioPlayed } from "./LocalStorage";
 import { submitHighscore } from "./reducers/User";
-import { store } from "./Store";
+import "./Store";
 import type { HighscoreSubmissionType } from "./reducers/User";
 
 jest.mock("./Globals", () => ({
@@ -22,7 +22,7 @@ it("registers the live game's telemetry, history and score effects", () => {
   (submitHighscore as unknown as jest.Mock).mockReturnValue({
     type: "test/highscore",
   });
-  const dispatch = jest.spyOn(store, "dispatch");
+  const dispatch = jest.fn();
   const effects = getGameEffects();
   const submission: HighscoreSubmissionType = {
     outcome: "completed",
@@ -34,11 +34,10 @@ it("registers the live game's telemetry, history and score effects", () => {
 
   effects.logEvent("scenario_end", { scenario_id: 101 });
   effects.recordScenarioPlayed(101);
-  effects.submitHighscore(submission);
+  effects.submitHighscore(submission, dispatch);
 
   expect(logEvent).toHaveBeenCalledWith("scenario_end", { scenario_id: 101 });
   expect(recordScenarioPlayed).toHaveBeenCalledWith(101);
   expect(submitHighscore).toHaveBeenCalledWith(submission);
   expect(dispatch).toHaveBeenCalledWith({ type: "test/highscore" });
-  dispatch.mockRestore();
 });

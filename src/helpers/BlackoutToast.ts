@@ -21,7 +21,7 @@ export function blackoutToastCanShow(snackbar: {
   return !snackbar.open || isBlackoutToast(snackbar.message);
 }
 
-interface BlackoutBatch {
+export interface BlackoutBatch {
   count: number;
   firstShortfallW?: number;
   firstAlreadyOngoing?: boolean;
@@ -29,40 +29,28 @@ interface BlackoutBatch {
   ongoing: boolean;
 }
 
-// The live store captures a batch before month rollover can replace its settled frames.
-let liveBatch: BlackoutBatch | undefined;
-
-export function captureFastForwardBlackouts<T>(
-  advance: () => T,
-  ongoing = false,
-) {
-  const previous = liveBatch;
-  const batch: BlackoutBatch = { count: 0, peakShortfallW: 0, ongoing };
-  liveBatch = batch;
-  try {
-    return { result: advance(), batch };
-  } finally {
-    liveBatch = previous;
-  }
+export function createBlackoutBatch(ongoing = false): BlackoutBatch {
+  return { count: 0, peakShortfallW: 0, ongoing };
 }
 
 /** Returns whether the grouped notice handles this tick's shortage or recovery. */
 export function observeFastForwardBlackout(
+  batch: BlackoutBatch | undefined,
   shortfallW: number,
   wasInBlackout: boolean,
 ) {
-  if (!liveBatch) return false;
-  const capturedOutage = liveBatch.ongoing;
-  liveBatch.ongoing = shortfallW > 0;
+  if (!batch) return false;
+  const capturedOutage = batch.ongoing;
+  batch.ongoing = shortfallW > 0;
   if (shortfallW > 0) {
-    if (liveBatch.firstShortfallW === undefined) {
-      liveBatch.firstShortfallW = shortfallW;
-      liveBatch.firstAlreadyOngoing = wasInBlackout;
+    if (batch.firstShortfallW === undefined) {
+      batch.firstShortfallW = shortfallW;
+      batch.firstAlreadyOngoing = wasInBlackout;
     }
-    if (!wasInBlackout) liveBatch.count++;
-    liveBatch.peakShortfallW = Math.max(liveBatch.peakShortfallW, shortfallW);
+    if (!wasInBlackout) batch.count++;
+    batch.peakShortfallW = Math.max(batch.peakShortfallW, shortfallW);
   }
-  return liveBatch.ongoing || capturedOutage;
+  return batch.ongoing || capturedOutage;
 }
 
 export function summarizeFastForwardBlackouts(

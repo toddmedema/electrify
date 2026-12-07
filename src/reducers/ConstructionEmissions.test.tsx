@@ -30,7 +30,6 @@ import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
-import { withLiveTickEffects } from "../SaveEffects";
 import { snackbarClose } from "./UI";
 import { change as changeSettings } from "./Settings";
 import { navigate } from "./Card";
@@ -179,7 +178,7 @@ describe("construction emissions", () => {
         expect(constructionEvents(state)).toEqual([]);
 
         const live = cloneDeep(forecast);
-        withLiveTickEffects({ monthEnd: jest.fn() }, () => tickState(live));
+        tickState(live, undefined, {});
         jest.runOnlyPendingTimers();
         expect(live.facilities.find(({ id }) => id === built.id)).toMatchObject(
           {
@@ -206,6 +205,45 @@ describe("construction emissions", () => {
       }
     },
   );
+
+  it("keeps a subscriber's detached commissioning off the live clock", () => {
+    jest.useFakeTimers();
+    const game = richGame();
+    const detached = cloneDeep(
+      buildFacilityWithDuration(
+        game,
+        quoteFor(game, "Wind", 100000000),
+        1 / TICKS_PER_YEAR,
+      ),
+    );
+    let unsubscribe = () => {};
+    try {
+      store.dispatch(quit());
+      store.dispatch(snackbarClose());
+      store.dispatch(resume(game));
+      store.dispatch(loaded());
+      store.dispatch(setSpeed("NORMAL"));
+      unsubscribe = store.subscribe(() => {
+        unsubscribe();
+        tickState(detached);
+      });
+      store.dispatch(tick());
+      jest.runOnlyPendingTimers();
+      expect(
+        detached.eventLog.some(
+          (event) => event.message === "Construction complete: Wind, 100MW",
+        ),
+      ).toBe(true);
+      expect(store.getState().ui.snackbar.message).not.toBe(
+        "Construction complete: Wind, 100MW",
+      );
+    } finally {
+      unsubscribe();
+      store.dispatch(quit());
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
+  });
 
   it("does not rewrite already-booked construction emissions when reforecasting", () => {
     let state = richGame();

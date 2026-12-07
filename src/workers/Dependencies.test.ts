@@ -39,13 +39,16 @@ describe("forecast worker dependencies", () => {
     expect(() => {
       effects.logEvent("scenario_end");
       effects.recordScenarioPlayed(101);
-      effects.submitHighscore({
-        scenarioId: 101,
-        difficulty: "Intern",
-        outcome: "completed",
-        score: 123,
-        scoreBreakdown: {},
-      });
+      effects.submitHighscore(
+        {
+          scenarioId: 101,
+          difficulty: "Intern",
+          outcome: "completed",
+          score: 123,
+          scoreBreakdown: {},
+        },
+        jest.fn(),
+      );
     }).not.toThrow();
   });
 

@@ -487,6 +487,7 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
         scoreBreakdown: breakdown,
         outcome: "completed",
       }),
+      expect.any(Function),
     );
     expect(store.getState().ui.victory?.debrief?.startingCash).toBe(
       openingDebrief.startingCash,

@@ -1,3 +1,4 @@
+import { captureLiveTick, takeLiveTickReceipt } from "../LiveTick";
 import { TICK_MINUTES, TICK_MS } from "../Constants";
 import { store } from "../Store";
 import { createGame } from "../testing/Simulator";
@@ -103,4 +104,12 @@ describe("tick cadence on display frames", () => {
     }
     expect(Math.abs(total - 1000 / TICK_MS.NORMAL)).toBeLessThanOrEqual(1);
   });
+});
+
+test("only the original live action can consume its receipt, once", () => {
+  const receipt = {};
+  const action = captureLiveTick({ type: "game/tick" }, receipt);
+  expect(takeLiveTickReceipt({ ...action })).toBeUndefined();
+  expect(takeLiveTickReceipt(action)).toBe(receipt);
+  expect(takeLiveTickReceipt(action)).toBeUndefined();
 });
