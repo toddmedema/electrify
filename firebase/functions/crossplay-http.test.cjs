@@ -372,6 +372,37 @@ test("authenticated invitations admit directly and keep lobby identity and secre
   );
 });
 
+test("a rejected room switch leaves the guest able to reclaim its seat and join another room", async () => {
+  const ctx = setup();
+  const guest = await ctx.login("guest");
+  const first = await ctx.create(await ctx.login("first-host"));
+  const second = await ctx.create(await ctx.login("second-host"));
+  const joined = await ctx.joinPlayer(first, guest);
+  const rejected = await ctx.call(
+    "room/join",
+    {
+      name: "Guest",
+      rules: "coop-2-" + "b".repeat(64),
+      invite: second.lobby.inviteCode,
+    },
+    { token: guest },
+  );
+  assert.equal(rejected.status, 409);
+  assert.equal(rejected.body.error, "version_mismatch");
+  async function reconnect(seat) {
+    const result = await ctx.call(
+      "room/reconnect",
+      { roomId: seat.lobby.lobbyId, rules: RULES },
+      { token: guest },
+    );
+    assert.equal(result.status, 200);
+    assert.equal(result.body.lobby.lobbyId, seat.lobby.lobbyId);
+    assert.equal(result.body.lobby.selfId, seat.lobby.selfId);
+  }
+  await reconnect(joined);
+  await reconnect(await ctx.joinPlayer(second, guest));
+});
+
 test("the host renews an expired lobby invite while the old link and code stop working", async () => {
   const ctx = setup();
   const host = await ctx.login("host");

@@ -109,7 +109,6 @@ export interface DesktopBridge {
   cancelCrossplayRequest?(requestId: string): Promise<void>;
   takeCrossplayInvite?(): Promise<string | undefined>;
   onCrossplayInvite?(callback: () => void): () => void;
-  coopRelayUrl?: string;
   couchRequest?(input: Record<string, unknown>): Promise<unknown>;
   onCouchEvent?(callback: (event: unknown) => void): () => void;
   mods?(

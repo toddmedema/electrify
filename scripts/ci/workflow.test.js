@@ -144,11 +144,6 @@ test("PR CI isolates three browser shards and retains every other build and test
   assert.equal(effectiveFlag(webCrossplay), "1");
   assert.match(desktopCrossplay.run, /npm run test:crossplay/);
   assert.match(webCrossplay.run, /npm run test:crossplay/);
-  assert.equal(jobs.desktop.env.CROSSPLAY_TEST_RELAY_PORT, undefined);
-  assert.equal(
-    jobs.build.steps.some(({ env }) => env?.REACT_APP_COOP_RELAY_URL),
-    false,
-  );
   const webDownload = jobs.browser.steps.find(
     ({ with: options }) => options?.name === "web-renderer",
   );

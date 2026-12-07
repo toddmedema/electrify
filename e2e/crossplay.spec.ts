@@ -12,7 +12,7 @@ const mainEntry = (page: Page) =>
   page.getByRole("button", { name: "Play with friends", exact: true });
 
 async function enter(page: Page) {
-  // Both 3D maps stay live while the test drives the clocks, saves and relay.
+  // Both 3D maps stay live while the test drives the clocks, saves and TURN data channel.
   // Reduced motion keeps decorative animation from competing with those operations.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -147,7 +147,7 @@ async function saveAndResume(
 }
 
 for (const steamHost of [false, true]) {
-  test(`simulated relay lets ${steamHost ? "Steam" : "web"} host cross-play`, async ({
+  test(`${steamHost ? "Steam" : "web"} hosts cross-play through TURN (simulated)`, async ({
     page,
     newIsolatedContext,
   }, testInfo) => {
@@ -227,7 +227,7 @@ for (const steamHost of [false, true]) {
   });
 }
 
-test("two browsers can start, rejoin and resume a shared game with simulated relay", async ({
+test("two browsers can start, rejoin and resume a shared game through TURN (simulated)", async ({
   page,
   newIsolatedContext,
 }, testInfo) => {

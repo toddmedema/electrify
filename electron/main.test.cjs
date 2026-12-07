@@ -11,7 +11,12 @@ const settle = () => new Promise(setImmediate);
 /** Run the real main entry point without loading Electron or opening a native window. */
 async function startup(
   t,
-  { preferences = null, rejectFirstEntry = false, steamInput, relayUrl } = {},
+  {
+    preferences = null,
+    rejectFirstEntry = false,
+    steamInput,
+    bundledFiles = {},
+  } = {},
 ) {
   const created = Promise.withResolvers();
   const shown = Promise.withResolvers();
@@ -208,14 +213,12 @@ async function startup(
     "node:fs": {
       existsSync: (filename) =>
         path.basename(filename) === "index.html" ||
-        (!!relayUrl && path.basename(filename) === "coop-relay.json"),
+        Object.hasOwn(bundledFiles, path.basename(filename)),
       readFileSync: () => "<html></html>",
     },
     "./storage.cjs": {
       readJson: (filename) =>
-        path.basename(filename) === "coop-relay.json"
-          ? { url: relayUrl }
-          : preferences,
+        bundledFiles[path.basename(filename)] ?? preferences,
       atomicWrite: (_filename, value) => {
         const saved = JSON.parse(value);
         writes.push(saved);
@@ -311,12 +314,14 @@ async function startup(
   };
 }
 
-test("the desktop shell permits only a WebSocket to its configured relay", async (t) => {
+test("the desktop shell blocks remote renderer requests and loads bundled assets", async (t) => {
   const url = "wss://relay.electrify.test/v1";
-  const { networkCancelled } = await startup(t, { relayUrl: url });
-  assert.equal(networkCancelled("webSocket", url), false);
-  assert.equal(networkCancelled("xhr", url), true);
-  assert.equal(networkCancelled("webSocket", url + "/different"), true);
+  const { networkCancelled } = await startup(t, {
+    bundledFiles: { "coop-relay.json": { url } },
+  });
+  assert.equal(networkCancelled("webSocket", url), true);
+  assert.equal(networkCancelled("xhr", "https://example.org/"), true);
+  assert.equal(networkCancelled("script", "electrify://app/main.js"), false);
   assert.equal(
     networkCancelled("webSocket", "wss://other.electrify.test/v1"),
     true,
