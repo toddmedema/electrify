@@ -3,7 +3,7 @@
 # Install: commit this file to the default branch as .github/workflows/agent-wake.yml, then add the
 # repository secret OPENAI_API_KEY (Settings > Secrets and variables > Actions).
 # Each eligible PR gets a fresh credential-free sandbox. The default-branch workflow
-# delivers verified Git bundles using its short-lived GitHub token.
+# delivers verified Git bundles using a repository-scoped GitHub App token.
 
 # A "Test Code" run that fails on a pull request first gets its failed jobs rerun once, without involving
 # the agent: a test that passes on retry still fails the run, and the agent's token cannot rerun jobs.
@@ -35,6 +35,12 @@ on:
         description: "Retry a dispatch or delivery that was already attempted"
         type: boolean
         default: false
+      retry_pr:
+        description: "Retry only this eligible PR, including one extra attempt if capped"
+        type: string
+      retry_head:
+        description: "Full current head SHA required for retry_pr"
+        type: string
       ping:
         description: "Connection test only: start a tool-free session"
         type: boolean
@@ -109,6 +115,7 @@ jobs:
     name: wake-repair-agent
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: pr-repair-delivery
     # After the rerun, so a PR being rerun already shows as running. A failed or skipped rerun still wakes.
     needs: rerun
     permissions:
@@ -362,30 +369,56 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/pr-repair-feedback.js "$RUNNER_TEMP/actionable.json" "$RUNNER_TEMP/ready.json"
 
+      - name: Mint the repository-only repair delivery token
+        id: delivery-token
+        if: >-
+          steps.mode.outputs.paused != 'true'
+          && github.event.inputs.ping != 'true'
+          && vars.PR_REPAIR_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PR_REPAIR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Dispatch repair sessions and deliver validated candidates
         if: steps.mode.outputs.paused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_REPAIR_DELIVERY_TOKEN: ${{ steps.delivery-token.outputs.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PING: ${{ github.event.inputs.ping }}
           FORCE: ${{ github.event.inputs.force }}
+          RETRY_PR: ${{ inputs.retry_pr }}
+          RETRY_HEAD: ${{ inputs.retry_head }}
         run: node scripts/ci/dispatch-pr-repair.js "$RUNNER_TEMP/ready.json"
 
   delivery-canary:
-    if: github.event_name == 'workflow_dispatch' && inputs.delivery_canary
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && inputs.delivery_canary
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: pr-repair-delivery
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: false
+      - name: Mint the repository-only repair delivery token
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PR_REPAIR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
+          permission-contents: write
       - name: Push and verify the disposable branch
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
         run: node scripts/ci/pr-repair-delivery.js
 
   repair-follow-through:

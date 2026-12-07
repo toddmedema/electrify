@@ -910,6 +910,45 @@ test("a capped snapshot still reports its latest validated commit on a stale bas
   assert.ok(requests.every((route) => !route.includes("/artifacts")));
 });
 
+test("a manual exact-head retry adds one attempt at the PR cap and keeps all receipts", async () => {
+  const sessions = Array.from({ length: 5 }, (_, index) => ({
+    id: `sess_test${index + 10}`,
+    status: "failed",
+    metadata: {
+      workflow: "electrify-pr-repair-v1",
+      repository: "toddmedema/electrify",
+      pr: String(record.pr),
+      head: record.head,
+      base: record.base,
+    },
+  }));
+  const { dispatch, posts, state } = fixture({
+    sessions,
+    createdStatus: "failed",
+  });
+  await state.write(record.pr, await state.read(record.pr), {
+    pending: null,
+    sessions: sessions.map(({ id }) => id),
+  });
+  await dispatch({ force: true });
+  await dispatch({ retry: { pr: record.pr, head: "d".repeat(40) } });
+  assert.equal(posts.length, 0);
+
+  const retry = { pr: record.pr, head: record.head };
+  const records = [record, { ...record, pr: 28 }];
+  await dispatch({ retry, records });
+  await dispatch({ retry, records });
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.metadata.pr, String(record.pr));
+  assert.equal(JSON.parse(posts[0].body.input).prAttempt, 6);
+  const history = await state.read(record.pr);
+  assert.equal(history.manualRetry, true);
+  assert.deepEqual(history.sessions, [
+    "sess_test1",
+    ...sessions.map(({ id }) => id),
+  ]);
+});
+
 test("a stale snapshot skipped by the agent can be dispatched against the new base", async () => {
   const { dispatch, posts, created } = fixture({
     checkpoint: { status: "skipped", commit: null },
