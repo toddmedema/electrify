@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { reviewScreenshot } from "./review-screenshot";
 import { TUTORIALS } from "../src/data/Scenarios";
+import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
   buildTutorialProject,
   completeTutorialSolarDemonstration,
@@ -76,7 +77,7 @@ for (const lesson of TUTORIALS) {
     await startMission(page, lesson.id);
     const dock = page.getByRole("navigation", { name: "Game actions" });
     const startStep = lesson.tutorialSteps?.[0];
-    const hide = startStep?.hideUi ?? [];
+    const hide = tutorialPresentation(startStep)?.hideUi ?? [];
     const prior = TUTORIALS.slice(0, TUTORIALS.indexOf(lesson));
     const revealed = new Set([
       ...prior.flatMap(({ tutorialSteps }) =>
