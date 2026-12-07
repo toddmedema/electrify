@@ -1,10 +1,6 @@
-import { createGame } from "../testing/Simulator";
-import { corridorsForGame } from "../data/IntertieAccess";
-import { intertieBuildQuote, intertieContextForGame } from "./Transmission";
 import {
   DEFAULT_BUILD_SIZE,
   averageBuildSize,
-  initialIntertieBuildTier,
   sliderTickToW,
   wToSliderTick,
   buildSizeOptions,
@@ -83,29 +79,4 @@ it("ignores zero and invalid sizes in the starting average", () => {
     (peakW, id) => ({ id, peakW }) as FacilityOperatingType,
   );
   expect(averageBuildSize(facilities, false)).toBe(200e6);
-});
-
-it("starts small grids at the base intertie tier and scales large grids within available limits", () => {
-  const game = createGame({ scenarioId: 100 });
-  game.transmission = {
-    buyingRule: "SHORTAGES",
-    sellingRule: "SURPLUS",
-    lines: [],
-  };
-  game.facilities = [{ ...game.facilities[0], peakW: 10e6 }];
-  expect(initialIntertieBuildTier(game)).toBe(1);
-  game.facilities[0].peakW = 10e9;
-  const tier = initialIntertieBuildTier(game);
-  expect(tier).toBeGreaterThan(1);
-  const context = intertieContextForGame(game);
-  expect(
-    corridorsForGame(game).some(({ id }) =>
-      intertieBuildQuote(id, game.date.year, tier, context),
-    ),
-  ).toBe(true);
-  expect(
-    corridorsForGame(game).some(({ id }) =>
-      intertieBuildQuote(id, game.date.year, tier + 1, context),
-    ),
-  ).toBe(false);
 });

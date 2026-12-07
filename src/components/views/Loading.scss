@@ -58,13 +58,6 @@
     --spark-direction: 1;
   }
 
-  .missionLoadingStatus {
-    position: absolute;
-    top: calc(50% + 44px);
-    inset-inline: 16px;
-    text-align: center;
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     .missionLoadingArt {
       animation: missionLoadingSpin 3.2s linear infinite;

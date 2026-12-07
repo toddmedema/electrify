@@ -27,7 +27,6 @@ import gameReducer, {
   setSpeed,
   tick,
   tickState,
-  upgradeTransmissionLine,
 } from "./Game";
 
 function mutableCopy(state: GameType): GameType {
@@ -127,23 +126,13 @@ describe("live tick working state", () => {
     },
   );
 
-  it("keeps nested intertie construction and debt private", () => {
+  it("keeps intertie construction and debt private", () => {
     let state = createGame({ scenarioId: 100, seed: 61 });
     getTimeFromTimeline(state.date.minute, state.timeline)!.cash = 100000000000;
     state = mutableCopy(
       gameReducer(
         state,
         buildTransmissionLine({
-          corridorId: "california-north",
-          financed: true,
-        }),
-      ),
-    );
-    state.transmission!.lines[0].yearsToBuildLeft = 0;
-    state = mutableCopy(
-      gameReducer(
-        state,
-        upgradeTransmissionLine({
           corridorId: "california-north",
           financed: true,
         }),
@@ -158,9 +147,9 @@ describe("live tick working state", () => {
 
     expectSameState(actual, expected);
     expectSameState(state, before);
-    expect(
-      actual.transmission!.lines[0].upgrade!.yearsToBuildLeft,
-    ).toBeLessThan(state.transmission!.lines[0].upgrade!.yearsToBuildLeft);
+    expect(actual.transmission!.lines[0].yearsToBuildLeft).toBeLessThan(
+      state.transmission!.lines[0].yearsToBuildLeft,
+    );
     expect(actual.transmission!.lines[0].loanAmountLeft).toBeLessThan(
       state.transmission!.lines[0].loanAmountLeft,
     );

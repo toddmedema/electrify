@@ -44,6 +44,8 @@ import FastForwardBlackoutNotice from "./base/FastForwardBlackoutNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
 import LoadingContainer from "./views/LoadingContainer";
+import { WorkspaceLoading } from "./views/Loading";
+import { LoadedMapWorkspace } from "./base/MapWorkspaceLoader";
 import MainMenuContainer from "./views/MainMenuContainer";
 import CampaignHandoverContainer from "./base/CampaignHandoverContainer";
 import SettingsContainer from "./views/SettingsContainer";
@@ -79,7 +81,6 @@ import LazyViewBoundary, { lazyView } from "./base/LazyViewBoundary";
 import { loadSavedGames } from "./views/SavedGamesLoader";
 import SavedGamesShell from "./views/SavedGamesShell";
 import { WorkspaceMapRendering } from "./base/WorkspaceMapRendering";
-const MapWorkspace = lazyView(() => import("./base/MapWorkspace"));
 const DataCenterSetupContainer = lazyView(
   () => import("./views/DataCenterSetupContainer"),
 );
@@ -576,7 +577,15 @@ export default class Compositor extends React.Component<Props, {}> {
           window.electrifyCouch?.role === "seat" ? "Main menu" : "Go back"
         }
       >
-        <React.Suspense fallback={<p role="status">Loading…</p>}>
+        <React.Suspense
+          fallback={
+            isGameCard(this.props.card.name) ? (
+              <WorkspaceLoading />
+            ) : (
+              <p role="status">Loading…</p>
+            )
+          }
+        >
           {this.renderCurrentCard()}
         </React.Suspense>
       </LazyViewBoundary>
@@ -590,7 +599,7 @@ export default class Compositor extends React.Component<Props, {}> {
     if (isGameCard(this.props.card.name))
       return (
         <WorkspaceMapRendering key={run}>
-          <MapWorkspace memory={this.workspaceMemory.values} />
+          <LoadedMapWorkspace memory={this.workspaceMemory.values} />
         </WorkspaceMapRendering>
       );
     switch (this.props.card.name) {

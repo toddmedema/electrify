@@ -21,7 +21,6 @@ import type {
 } from "../Types";
 import gameReducer, {
   buildTransmissionLine,
-  upgradeTransmissionLine,
   buildFacility,
   delta,
   initGame,
@@ -113,13 +112,6 @@ export type ScheduledSimActionType =
   | {
       month: number;
       type: "intertie";
-      corridorId: string;
-      financed: boolean;
-      tier?: number;
-    }
-  | {
-      month: number;
-      type: "intertie-upgrade";
       corridorId: string;
       financed: boolean;
     };
@@ -495,6 +487,10 @@ export function runSimulation(options: SimOptionsType): SimResultType {
 
   loadSimData(scenarioLocation(scenario));
   let state = setUpGame(scenario, resolved);
+  const registered = getScenario(scenario.id);
+  // A variant can change the verdict without changing the authored rule definitions.
+  const verdictScenario =
+    registered && registered !== scenario ? scenario : undefined;
 
   const collector = new InvariantCollector();
   const initialBuild = resolved.initialBuild
@@ -692,17 +688,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
           case "selling":
             state = cloneDeep(gameReducer(state, setSellingRule(action.rule)));
             break;
-          case "intertie-upgrade":
-            state = cloneDeep(
-              gameReducer(
-                state,
-                upgradeTransmissionLine({
-                  corridorId: action.corridorId,
-                  financed: action.financed,
-                }),
-              ),
-            );
-            break;
           case "intertie":
             state = cloneDeep(
               gameReducer(
@@ -710,7 +695,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
                 buildTransmissionLine({
                   corridorId: action.corridorId,
                   financed: action.financed,
-                  tier: action.tier,
                 }),
               ),
             );
@@ -787,7 +771,7 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       // Upfront response costs are explicit actions, not unexplained tick expenses.
       prevTick = null;
     }
-    const verdict = tickState(state, observeCompletedMonth);
+    const verdict = tickState(state, observeCompletedMonth, verdictScenario);
     ticks++;
 
     const now = getTimeFromTimeline(state.date.minute, state.timeline);
@@ -823,26 +807,23 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     checkMonth(collector, state.monthlyHistory[0], formatWhen(state));
     checkWeatherHazards(collector, state, formatWhen(state));
 
-    if (verdict.outcome === "bankrupt") {
+    if (
+      verdict.outcome === "bankrupt" ||
+      (verdict.outcome === "fired" && verdict.cause === "reliability")
+    ) {
       ending = verdict;
       physicallySurvived = false;
       break;
     }
-    if (
-      verdict.outcome === "fired" &&
-      (verdict.cause !== "objective" ||
-        resolved.endOnDecidedObjective ||
-        verdict.atTerm)
-    ) {
+    if (verdict.atTerm) physicallySurvived = true;
+    if (verdict.outcome === "fired" && resolved.endOnDecidedObjective) {
       ending = verdict;
-      physicallySurvived = verdict.atTerm && verdict.cause === "objective";
       break;
     }
-    if (verdict.atTerm) physicallySurvived = true;
-    if (verdict.outcome === "completed") {
+    // An objective-independent study keeps the scored term verdict and runs
+    // the requested accounting horizon. A legacy handover waits for the player.
+    if (verdict.atTerm && verdict.outcome !== "inProgress") {
       ending = verdict;
-      // A requested longer horizon follows Keep playing. A legacy term instead
-      // waits for the player's handover and cannot tick beyond that checkpoint.
       if (state.campaign?.pendingHandover) break;
     }
 

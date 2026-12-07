@@ -42,25 +42,36 @@ node node_modules/@playwright/test/cli.js "${browser_install[@]}"
 node <<'NODE'
 const { chromium } = require("@playwright/test");
 (async () => {
-  const browser = await chromium.launch({
-    args: ["--use-fake-device-for-media-stream"],
-  });
+  const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ permissions: ["camera"] });
-    const page = await context.newPage();
+    const page = await browser.newPage();
     await page.route("http://localhost/", (route) =>
       route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
     );
     await page.goto("http://localhost/");
     const capabilities = await page.evaluate(async () => {
       const canvas = document.querySelector("canvas");
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      const hasVideo = stream.getVideoTracks().length === 1;
-      stream.getTracks().forEach((track) => track.stop());
-      return { hasVideo, hasWebGL2: !!canvas.getContext("webgl2") };
+      // Production tests generate a canvas video stream without camera access.
+      const source = document.createElement("canvas");
+      source.getContext("2d").fillRect(0, 0, 10, 10);
+      const stream = source.captureStream(30);
+      const peer = new RTCPeerConnection();
+      try {
+        peer.addTrack(stream.getVideoTracks()[0], stream);
+        peer.createDataChannel("repair-smoke");
+        const offer = await peer.createOffer();
+        return {
+          hasVideo: offer.sdp.includes("m=video "),
+          hasDataChannel: offer.sdp.includes("m=application "),
+          hasWebGL2: !!canvas.getContext("webgl2"),
+        };
+      } finally {
+        peer.close();
+        stream.getTracks().forEach((track) => track.stop());
+      }
     });
-    if (!capabilities.hasVideo || !capabilities.hasWebGL2)
-      throw new Error("The locked Chromium must support synthetic camera and WebGL2.");
+    if (!capabilities.hasVideo || !capabilities.hasDataChannel || !capabilities.hasWebGL2)
+      throw new Error("The locked Chromium must support canvas video, WebRTC data channels, and WebGL2.");
     console.log(`Repair browser ready (${browser.version()}).`);
   } finally {
     await browser.close();

@@ -142,16 +142,6 @@ test("a bankrupt company retires while everyone else keeps playing", () => {
     "0",
     "2",
   ]);
-  // A joint upgrade with a retired company is refused.
-  const corridorId = view.game!.multiplayer!.peers!.find((p) => p.id === "1")!
-    .corridor.id;
-  expect(
-    command(world, 0, {
-      kind: "action",
-      name: "upgradeTransmissionLine",
-      payload: { corridorId, financed: false },
-    }),
-  ).toMatch(/Player 1's company has retired/);
 });
 
 test("the match ends once every company reaches the scenario's term", () => {
@@ -205,7 +195,7 @@ test("co-op preserves the wildfire mission's pivotal existing intertie and its o
       game.transmission!.lines.find(
         (line) => line.corridorId === "california-north",
       ),
-    ).toMatchObject({ capacityW: 40e6, yearsToBuildLeft: 0 });
+    ).toMatchObject({ capacityW: 60e6, yearsToBuildLeft: 0 });
     expect(new Set(game.transmission!.lines.map((line) => line.id)).size).toBe(
       2,
     );
@@ -281,33 +271,4 @@ test("co-op lights the wildfire mission's map fire for every company and restore
   // A checkpoint cannot move the fire.
   saved.grids[1].territoryWeather.fires[0].tiles[0].tileId = "frontier:2:-4";
   expect(() => restoreWorld(saved, "forged-fire")).toThrow();
-});
-
-test("an existing outside intertie upgrades without charging a peer or requiring a co-signature", () => {
-  loadSimData("LA");
-  const world = start({ scenarioId: 111, difficulty: "Manager" }, 2);
-  expect(
-    command(world, 0, {
-      kind: "action",
-      name: "upgradeTransmissionLine",
-      payload: { corridorId: "california-north", financed: true },
-    }),
-  ).toBeUndefined();
-  expect(
-    world.grids[0].transmission!.lines.find(
-      (line) => line.corridorId === "california-north",
-    )!.upgrade,
-  ).toBeDefined();
-  expect(
-    world.grids[1].transmission!.lines.find(
-      (line) => line.corridorId === "california-north",
-    )!.upgrade,
-  ).toBeUndefined();
-  expect(world.edges.every((edge) => !edge.approval)).toBe(true);
-  expect(() =>
-    restoreWorld(
-      JSON.parse(JSON.stringify(checkpointWorld(world))),
-      "restored-upgrade",
-    ),
-  ).not.toThrow();
 });

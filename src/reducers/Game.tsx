@@ -164,7 +164,12 @@ import {
   completeCoalRepower,
   scheduledCoalRepower,
 } from "../helpers/CoalRepower";
-import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
+import {
+  accessContextForGame,
+  corridorsForGame,
+  effectiveCorridor,
+} from "../data/IntertieAccess";
+import { legacyIntertieInvestment } from "../helpers/LegacyIntertieInvestment";
 import { beginIntertieStress, cloudSavePromptVisible } from "./GameActions";
 import {
   getHydroAvailability,
@@ -312,7 +317,6 @@ import {
 import { getFuelPricesPerMBTU } from "../data/FuelPrices";
 import {
   adjacentMarketForCorridor,
-  corridorById,
   emptyTransmissionState,
   intertiesEnabledForScenario,
 } from "../data/AdjacentMarkets";
@@ -326,8 +330,6 @@ import {
   supplyAtDemandBoundary,
   intertieContextForGame,
   intertieYear,
-  intertieUpgradeQuote,
-  intertieBuildQuote,
   IntertieOffer,
   transmissionRatingW,
 } from "../helpers/Transmission";
@@ -500,14 +502,9 @@ interface ReprioritizeAction {
   delta: number;
 }
 
-interface UpgradeTransmissionLineAction {
-  corridorId: string;
-  financed: boolean;
-}
 interface BuildTransmissionLineAction {
   corridorId: string;
   financed: boolean;
-  tier?: number;
 }
 
 interface NewGameAction {
@@ -2191,10 +2188,8 @@ export const gameSlice = createSlice({
       if (state.transmission) {
         state.transmission.lines = (scenario.startingInterties || []).map(
           (corridorId, index) => {
-            const quote = intertieBuildQuote(
+            const quote = effectiveCorridor(
               corridorId,
-              state.startingYear,
-              1,
               accessContextForGame(state),
             );
             if (!quote)
@@ -2379,12 +2374,6 @@ export const gameSlice = createSlice({
     togglePauseTransmissionLine: (state, action: PayloadAction<number>) => {
       applyTogglePauseTransmissionLine(state, action.payload);
     },
-    reprioritizeTransmissionLine: (
-      state,
-      action: PayloadAction<ReprioritizeAction>,
-    ) => {
-      applyReprioritizeTransmissionLine(state, action.payload);
-    },
     reprioritizePowerAgreement: (
       state,
       action: PayloadAction<
@@ -2395,12 +2384,6 @@ export const gameSlice = createSlice({
       if (!order || !state.transmission) return;
       state.transmission.agreementDispatchOrder = order;
       state.timeline = reforecastSupply(state);
-    },
-    upgradeTransmissionLine: (
-      state,
-      action: PayloadAction<UpgradeTransmissionLineAction>,
-    ) => {
-      applyUpgradeTransmissionLine(state, action.payload);
     },
     setBuyingRule: (state, action: PayloadAction<BuyingRuleType>) => {
       applyTradingRule(state, "buyingRule", action.payload);
@@ -2850,10 +2833,8 @@ export const {
   initGame,
   buildFacility,
   buildTransmissionLine,
-  upgradeTransmissionLine,
   cancelTransmissionLine,
   togglePauseTransmissionLine,
-  reprioritizeTransmissionLine,
   reprioritizePowerAgreement,
   sellFacility,
   togglePauseFacility,
@@ -3634,38 +3615,6 @@ function applyReprioritizeFacility(
   return true;
 }
 
-function applyReprioritizeTransmissionLine(
-  state: GameType,
-  payload: ReprioritizeAction,
-): boolean {
-  if (hasTerritoryNetwork(state)) return false;
-  const lines = state.transmission?.lines;
-  const destination = payload?.spotInList + payload?.delta;
-  if (
-    !lines ||
-    !Number.isSafeInteger(payload?.spotInList) ||
-    !Number.isSafeInteger(payload?.delta) ||
-    payload.delta === 0 ||
-    payload.spotInList < 0 ||
-    payload.spotInList >= lines.length ||
-    destination < 0 ||
-    destination >= lines.length
-  )
-    return false;
-  const moved = lines[payload.spotInList];
-  if (ownedUtilityConnection(state, moved.corridorId)) return false;
-  arrayMove(lines, payload.spotInList, destination);
-  recordMeaningfulDecision(state, {
-    lever: `trading-order:${moved.id}`,
-    label: `Set ${moved.name} trading priority`,
-    kind: "trading",
-    before: String(payload.spotInList),
-    after: String(destination),
-  });
-  state.timeline = reforecastSupply(state);
-  return true;
-}
-
 function applyTradingRule(
   state: GameType,
   direction: "buyingRule" | "sellingRule",
@@ -3701,21 +3650,13 @@ function applyBuildTransmissionLine(
 ): boolean {
   if (hasTerritoryNetwork(state)) return false;
   if (typeof payload.corridorId !== "string") return false;
-  const availableCorridor = corridorsForGame(state).find(
+  const corridor = corridorsForGame(state).find(
     ({ id }) => id === payload.corridorId,
   );
-  const corridor =
-    availableCorridor &&
-    intertieBuildQuote(
-      availableCorridor.id,
-      state.date.year,
-      payload.tier ?? 1,
-      accessContextForGame(state),
-    );
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   if (!state.transmission) return false;
   if (
-    !corridor ||
+    !corridor?.buildCost ||
     !now ||
     state.transmission.lines.some(
       ({ corridorId }) => corridorId === corridor.id,
@@ -3825,90 +3766,6 @@ function applyTogglePauseTransmissionLine(
   return true;
 }
 
-/**
- * Widen a line that is already carrying power. The capacity itself does not move until the work
- * finishes -- crews restring one circuit at a time rather than taking an interconnector out of
- * service for a year -- so everything here books the money and starts a clock.
- */
-function applyUpgradeTransmissionLine(
-  state: GameType,
-  payload: Partial<UpgradeTransmissionLineAction>,
-): boolean {
-  if (hasTerritoryNetwork(state)) return false;
-  if (typeof payload.corridorId !== "string") return false;
-  const line = state.transmission?.lines.find(
-    ({ corridorId }) => corridorId === payload.corridorId,
-  );
-  const now = getTimeFromTimeline(state.date.minute, state.timeline);
-  // Only a finished line can be widened, and only one job at a time.
-  if (
-    !line ||
-    ownedUtilityConnection(state, line.corridorId) ||
-    !now ||
-    line.yearsToBuildLeft > 0 ||
-    line.upgrade
-  )
-    return false;
-  // Priced straight off the authored corridor, with no difficulty or inflation multiplier, the
-  // same way building the line was: interties are quoted from TRANSMISSION_PROFILE_DATA as-is.
-  const quote = intertieUpgradeQuote(
-    line,
-    state.date.year,
-    1,
-    1,
-    accessContextForGame(state),
-  );
-  if (!quote) return false;
-  const financed = !!payload.financed;
-  // One line, one loan. Rolling the new borrowing into the existing balance at the current
-  // rate is the same treatment a facility's build loan gets, and it keeps a widened line from
-  // needing a second schedule of its own.
-  const { amountDue, loanAmount, monthlyPayment } = purchaseTerms(
-    quote.buildCost,
-    financed,
-    state.interestRate,
-    line.loanAmountLeft,
-  );
-  if (now.cash < amountDue) return false;
-  now.cash -= amountDue;
-  if (financed) {
-    line.loanAmountLeft += loanAmount;
-    line.loanMonthlyPayment = monthlyPayment;
-    line.interestRate = state.interestRate;
-    line.financed = true;
-  }
-  line.buildCost += quote.buildCost;
-  line.upgrade = {
-    targetCapacityW: quote.targetCapacityW,
-    buildCost: quote.buildCost,
-    annualOperatingCost: quote.annualOperatingCost,
-    yearsToBuild: quote.yearsToBuild,
-    yearsToBuildLeft: quote.yearsToBuild,
-    constructionKgco2eTotal: quote.constructionKgco2eTotal,
-    constructionKgco2eEmitted: 0,
-  };
-  if (financed) refreshInterestRate(state, now.cash);
-  recordMeaningfulDecision(state, {
-    lever: `intertie-upgrade:${line.id}`,
-    label: `Upgrade ${line.name}`,
-    kind: "asset",
-    before: formatWatts(line.capacityW),
-    after: formatWatts(quote.targetCapacityW),
-  });
-  logGameEvent(
-    state,
-    "BUILD",
-    `Upgrade started: ${line.name}, ${formatWatts(line.capacityW)} to ${formatWatts(quote.targetCapacityW)}`,
-    {
-      importance: "NOTABLE",
-      actionTarget: { card: "FACILITIES", view: "FLEET" },
-    },
-  );
-  state.timeline = reforecastSupply(state, { simulated: true });
-  return true;
-}
-
-/** The retrofit's name as it reads mid-sentence, e.g. "a cold-weather package". */
 function retrofitLabel(upgrade: FacilityUpgradeType): string {
   if (isCoalRepower(upgrade)) return COAL_REPOWER_OPTIONS[upgrade].name;
   return upgrade === "combinedCycle"
@@ -4655,7 +4512,6 @@ function tickWorkingState(state: GameType): GameType {
               }),
               lines: state.transmission.lines.map((line) => ({
                 ...line,
-                ...(line.upgrade && { upgrade: { ...line.upgrade } }),
               })),
             }
           : state.transmission,
@@ -4695,6 +4551,7 @@ export type CompletedMonthObserver = (
 function tickWorkingStateStep(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
   const frame = getTimeFromTimeline(minute, state.timeline);
@@ -4713,7 +4570,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  return tickState(state, onCompletedMonth);
+  return tickState(state, onCompletedMonth, verdictScenario);
 }
 
 function adoptTickWorkingState(
@@ -4765,8 +4622,9 @@ function adoptTickWorkingState(
 export function tickState(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ) {
-  const phases = tickStatePhases(state, onCompletedMonth);
+  const phases = tickStatePhases(state, onCompletedMonth, verdictScenario);
   let step = phases.next();
   while (!step.done) step = phases.next();
   return step.value;
@@ -4776,6 +4634,7 @@ export function tickState(
 export function* tickStatePhases(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
+  verdictScenario?: ScenarioType,
 ): Generator<
   PeerPlan,
   MonthEndVerdict | undefined,
@@ -4785,7 +4644,7 @@ export function* tickStatePhases(
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    verdict = tickWorkingStateStep(working, onCompletedMonth);
+    verdict = tickWorkingStateStep(working, onCompletedMonth, verdictScenario);
     adoptTickWorkingState(state, snapshot, working);
     return verdict;
   }
@@ -5030,7 +4889,12 @@ export function* tickStatePhases(
 
       const scenario =
         getScenario(state.scenarioId, state.customScenario) || SCENARIOS[0];
-      verdict = monthEndVerdict(state, scenario, now);
+      verdict = monthEndVerdict(
+        state,
+        scenario,
+        now,
+        verdictScenario?.id === state.scenarioId ? verdictScenario : undefined,
+      );
       if (state.multiplayer) {
         if (!state.multiplayer.ending && verdict.outcome !== "inProgress") {
           const month = state.date.monthsElapsed;
@@ -5083,12 +4947,10 @@ export function* tickStatePhases(
           state.worldEvents.occurrences,
           objectiveResults,
         );
-        const closingFrame =
-          getTimeFromTimeline(state.date.minute, state.timeline) ?? now;
         debrief.startingCash = campaign.openingCash;
         debrief.startingFleet = cloneDeep(campaign.openingFleet);
-        debrief.finalCash = closingFrame.cash;
-        debrief.finalCustomers = closingFrame.customers;
+        debrief.finalCash = cash;
+        debrief.finalCustomers = customers;
         campaign.completedTerms.push({
           generationIndex: campaign.generationIndex,
           scenarioId: state.scenarioId,
@@ -5101,8 +4963,8 @@ export function* tickStatePhases(
           goalCostIndex: campaign.goalCostIndex,
           emissionsBudgetTonnes: campaign.emissionsBudgetTonnes,
           inheritedDemandMultiplier: campaign.inheritedDemandMultiplier,
-          closingCash: closingFrame.cash,
-          closingCustomers: closingFrame.customers,
+          closingCash: cash,
+          closingCustomers: customers,
           closingDebt: getTotalDebt([
             ...state.facilities,
             ...(state.transmission?.lines ?? []),
@@ -5881,55 +5743,51 @@ function* supplyFacilitiesFinancesPhases(
   transmission.lines.forEach((line) => {
     // Month-boundary pre-roll stabilizes generator output against the new weather frame. It is
     // not elapsed game time and must not quietly shorten an intertie's authored build schedule.
-    if (!advanceConstruction || preRoll || line.yearsToBuildLeft <= 0) return;
+    if (!advanceConstruction || preRoll) return;
+    if (line.upgrade) {
+      const upgrade = {
+        ...line.upgrade,
+        yearsToBuildLeft: Math.max(
+          0,
+          line.upgrade.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
+        ),
+      };
+      accrueConstruction(upgrade, upgrade.yearsToBuild);
+      if (upgrade.yearsToBuildLeft > 0) {
+        line.upgrade = upgrade;
+        return;
+      }
+      line.capacityW = upgrade.targetCapacityW;
+      line.annualOperatingCost = upgrade.annualOperatingCost;
+      delete line.upgrade;
+      if (!simulated)
+        logGameEvent(
+          state,
+          "CONSTRUCTION",
+          `Upgrade complete: ${line.name} now carries ${formatWatts(line.capacityW)}`,
+        );
+      return;
+    }
+    if (line.yearsToBuildLeft <= 0) return;
     line.yearsToBuildLeft = Math.max(
       0,
       line.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
     );
-    const corridor =
-      corridorById(line.corridorId) ??
-      state.multiplayer?.peers?.find(
-        ({ corridor }) => corridor.id === line.corridorId,
-      )?.corridor;
+    const context = accessContextForGame(state);
+    const corridor = line.legacyIntertie
+      ? legacyIntertieInvestment(
+          line.corridorId,
+          line.capacityW,
+          state.date.year,
+          context,
+        )?.terms
+      : effectiveCorridor(line.corridorId, context);
     accrueConstruction(line, corridor?.yearsToBuild ?? 0);
     if (line.yearsToBuildLeft === 0 && !simulated) {
       logGameEvent(state, "CONSTRUCTION", `Intertie open: ${line.name}`);
     }
   });
-  // Widening a line that is already open. Kept in its own pass rather than folded into the one
-  // above, whose early return is for lines still being built: an upgrade only exists on a line
-  // that finished long ago, and it must advance on exactly the same frames a build does.
-  transmission.lines.forEach((line) => {
-    const upgrade = line.upgrade;
-    if (
-      !advanceConstruction ||
-      preRoll ||
-      !upgrade ||
-      upgrade.yearsToBuildLeft <= 0
-    )
-      return;
-    upgrade.yearsToBuildLeft = Math.max(
-      0,
-      upgrade.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
-    );
-    accrueConstruction(upgrade, upgrade.yearsToBuild);
-    if (upgrade.yearsToBuildLeft > 0) return;
-    // The new capacity arrives the day the work is signed off, not before.
-    line.capacityW = upgrade.targetCapacityW;
-    line.annualOperatingCost = upgrade.annualOperatingCost;
-    delete line.upgrade;
-    if (!simulated) {
-      logGameEvent(
-        state,
-        "CONSTRUCTION",
-        `Upgrade complete: ${line.name} now carries ${formatWatts(line.capacityW)}`,
-      );
-    }
-  });
-
-  // Added capacity follows the same real/forecast construction pass as intertie widening.
-  // Pre-roll is dispatch stabilization, not elapsed building time. Accrue the final emissions
-  // before deleting the job so a last partial tick cannot lose its footprint.
+  // Accrue the final emissions before deleting a facility expansion's completed job.
   facilities.forEach((facility) => {
     const expansion = facility.expansionInProgress;
     if (!advanceConstruction || preRoll || !expansion) return;
@@ -8195,7 +8053,6 @@ function buildFacilityHelper(
         g.buildCost,
         financed,
         state.interestRate,
-        0,
         facilityLoanMonths(g.lifespanYears),
       );
       now.cash -= terms.amountDue;

@@ -1045,7 +1045,16 @@ function snapshotChanged(): void {
   active.capture(game);
   if (game.date.year !== attemptedYear) {
     attemptedYear = game.date.year;
-    void active.flush().catch(() => undefined);
+    const writer = active;
+    // The live clock records a terminal outcome after Redux notifies subscribers.
+    queueMicrotask(() => {
+      if (
+        active === writer &&
+        writer.generation === generation &&
+        !writer.terminal
+      )
+        void writer.flush().catch(() => undefined);
+    });
   } else if (game.speed === "PAUSED") {
     clearTimeout(pausedTimer);
     pausedTimer = setTimeout(() => {

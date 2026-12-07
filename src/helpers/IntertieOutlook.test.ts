@@ -5,6 +5,7 @@ import {
   adjacentMarketForCorridor,
   TRANSMISSION_CORRIDORS,
 } from "../data/AdjacentMarkets";
+import { effectiveCorridor } from "../data/IntertieAccess";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import {
   intertieForecastKey,
@@ -63,7 +64,7 @@ function corridorWithArchetype(archetype: string) {
 }
 
 describe("intertie outlook", () => {
-  it("uses import capacity as the forecast denominator, preserving available watts after an upgrade", () => {
+  it("uses import capacity as the forecast denominator for a larger existing line", () => {
     const ticks = year();
     const capacityW = 2e9;
     const outlook = intertieOutlook(
@@ -136,7 +137,11 @@ describe("intertie outlook", () => {
 
   it("averages what the simulation would let each tick import in a year of average luck", () => {
     const ticks = year();
-    const line = { corridorId: "california-south", capacityW: 750_000_000 };
+    const corridorId = "california-south";
+    const line = {
+      corridorId,
+      capacityW: effectiveCorridor(corridorId, intern)!.capacityW,
+    };
     const january = ticks.filter((tick) => tick.minute < MINUTES_PER_MONTH);
     const expected =
       january.reduce(
