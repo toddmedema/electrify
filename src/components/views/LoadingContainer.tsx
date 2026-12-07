@@ -128,7 +128,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           }),
           loadMapWorkspace().catch(() => {
             throw new Error(
-              "Couldn't load the game screen. Check your connection and try again.",
+              "Could not load the game screen. Check your connection and try again.",
             );
           }),
         ]);

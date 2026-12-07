@@ -1627,7 +1627,7 @@ export const gameSlice = createSlice({
       const working = tickWorkingState(snapshot);
       for (let i = 0; i < steps; i++) {
         const previousEventId = working.eventLog[0]?.id ?? 0;
-        const verdict = tickWorkingStateStep(working, undefined, live);
+        const verdict = tickWorkingStateStep(working, undefined, { live });
         if (live && verdict && verdict.outcome !== "inProgress")
           live.verdict = verdict;
         if (
@@ -4133,10 +4133,15 @@ export type CompletedMonthObserver = (
   timeline: readonly TickPresentFutureType[],
 ) => void;
 
+type TickOptions = {
+  live?: LiveTickReceipt;
+  verdictScenario?: ScenarioType;
+};
+
 function tickWorkingStateStep(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  live?: LiveTickReceipt,
+  options?: TickOptions,
 ) {
   const minute = state.date.minute + TICK_MINUTES;
   const frame = getTimeFromTimeline(minute, state.timeline);
@@ -4155,7 +4160,7 @@ function tickWorkingStateStep(
       checkedKeys: [...state.worldEvents.checkedKeys],
     };
   }
-  return tickState(state, onCompletedMonth, live);
+  return tickState(state, onCompletedMonth, options);
 }
 
 function adoptTickWorkingState(
@@ -4207,9 +4212,9 @@ function adoptTickWorkingState(
 export function tickState(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  live?: LiveTickReceipt,
+  options?: TickOptions,
 ) {
-  const phases = tickStatePhases(state, onCompletedMonth, live);
+  const phases = tickStatePhases(state, onCompletedMonth, options);
   let step = phases.next();
   while (!step.done) step = phases.next();
   return step.value;
@@ -4219,17 +4224,18 @@ export function tickState(
 export function* tickStatePhases(
   state: GameType,
   onCompletedMonth?: CompletedMonthObserver,
-  live?: LiveTickReceipt,
+  options?: TickOptions,
 ): Generator<
   PeerPlan,
   MonthEndVerdict | undefined,
   PeerSettlement | undefined
 > {
+  const { live, verdictScenario } = options ?? {};
   let verdict: MonthEndVerdict | undefined;
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
-    verdict = tickWorkingStateStep(working, onCompletedMonth, live);
+    verdict = tickWorkingStateStep(working, onCompletedMonth, options);
     adoptTickWorkingState(state, snapshot, working);
     return verdict;
   }
@@ -4456,7 +4462,12 @@ export function* tickStatePhases(
 
       const scenario =
         getScenario(state.scenarioId, state.customScenario) || SCENARIOS[0];
-      verdict = monthEndVerdict(state, scenario, now);
+      verdict = monthEndVerdict(
+        state,
+        scenario,
+        now,
+        verdictScenario?.id === state.scenarioId ? verdictScenario : undefined,
+      );
       if (state.multiplayer) {
         if (!state.multiplayer.ending && verdict.outcome !== "inProgress") {
           const month = state.date.monthsElapsed;
@@ -4509,12 +4520,10 @@ export function* tickStatePhases(
           state.worldEvents.occurrences,
           objectiveResults,
         );
-        const closingFrame =
-          getTimeFromTimeline(state.date.minute, state.timeline) ?? now;
         debrief.startingCash = campaign.openingCash;
         debrief.startingFleet = cloneDeep(campaign.openingFleet);
-        debrief.finalCash = closingFrame.cash;
-        debrief.finalCustomers = closingFrame.customers;
+        debrief.finalCash = cash;
+        debrief.finalCustomers = customers;
         campaign.completedTerms.push({
           generationIndex: campaign.generationIndex,
           scenarioId: state.scenarioId,
@@ -4527,8 +4536,8 @@ export function* tickStatePhases(
           goalCostIndex: campaign.goalCostIndex,
           emissionsBudgetTonnes: campaign.emissionsBudgetTonnes,
           inheritedDemandMultiplier: campaign.inheritedDemandMultiplier,
-          closingCash: closingFrame.cash,
-          closingCustomers: closingFrame.customers,
+          closingCash: cash,
+          closingCustomers: customers,
           closingDebt: getTotalDebt([
             ...state.facilities,
             ...(state.transmission?.lines ?? []),

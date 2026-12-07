@@ -172,7 +172,7 @@ test("cold Continue handles a workspace download failure before opening the save
   const failure = page.getByRole("dialog", {
     name: "Could not prepare this game",
   });
-  await expect(failure).toContainText("load the game screen");
+  await expect(failure).toContainText("Could not load the game screen.");
   // Opening a save advances its stored revision even before the game clock mounts.
   expect(await savedRecord()).toEqual(before);
   await failure.getByRole("button", { name: "OK", exact: true }).click();

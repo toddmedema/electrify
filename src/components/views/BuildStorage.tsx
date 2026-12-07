@@ -10,7 +10,7 @@ import {
   hasTerritoryNetwork,
   territoryBuildAvailability,
 } from "../../helpers/Territories";
-import type { TerritoryId, TerritoryTileId } from "../../Types";
+import type { DateType, TerritoryId, TerritoryTileId } from "../../Types";
 import {
   getTerritoryTile,
   tileSupportsFacilityTechnology,
@@ -23,6 +23,7 @@ import {
   useBuildAffordability,
   useBuildAffordabilityKey,
   useBuildCashReader,
+  useBuildReviewDate,
 } from "../base/useBuildCash";
 import { useToolState, useToolScroll } from "../base/GameToolMemory";
 import { Button, List, Typography } from "@mui/material";
@@ -99,7 +100,10 @@ interface StorageBuildItemProps {
   tileId?: TerritoryTileId;
   lockedTile?: boolean;
   onUseMaxSize: (peakWh: number) => void;
-  onBuild: (financed: boolean) => FacilityPurchaseSubmission;
+  onBuild: (
+    financed: boolean,
+    reviewDate?: DateType,
+  ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
   reviewAtSelectedSite?: boolean;
@@ -115,6 +119,7 @@ export function StorageBuildItem(
     storage.name === "Battery" ? "Lithium Battery" : storage.name;
   const units = useUnits();
   const [open, setOpen] = React.useState(false);
+  const reviewDate = useBuildReviewDate(props.game, storage.yearsToBuild, open);
   const { downpayment } = purchaseTerms(
     storage.buildCost,
     true,
@@ -399,7 +404,7 @@ export function StorageBuildItem(
         upkeepDetail="Plus charging and loan payments."
         onlineInMonths={Math.round(storage.yearsToBuild * 12)}
         onPurchase={(financed) =>
-          finishBuildReview(props.onBuild(financed), () => {
+          finishBuildReview(props.onBuild(financed, reviewDate), () => {
             setOpen(false);
             props.onBuilt?.();
           })
@@ -653,7 +658,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             }}
             interestRate={game.interestRate}
             location={game.location}
-            onBuild={(financed: boolean) => {
+            onBuild={(financed, reviewDate) => {
               const site =
                 territoryNetwork || territorial
                   ? (tileId ?? territoryAvailabilityByName.get(g.name)?.tileId)
@@ -663,7 +668,12 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
                 financed,
                 territoryNetwork ? territoryId : undefined,
                 site,
-                facilityConstructionReview(game, g, financed, site).key,
+                facilityConstructionReview(
+                  { ...game, date: reviewDate ?? game.date },
+                  g,
+                  financed,
+                  site,
+                ).key,
               );
             }}
             onBuilt={completeBuild ?? onBack}

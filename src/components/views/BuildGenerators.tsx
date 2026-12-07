@@ -86,6 +86,7 @@ import {
   useBuildAffordability,
   useBuildAffordabilityKey,
   useBuildCashReader,
+  useBuildReviewDate,
 } from "../base/useBuildCash";
 import {
   resilienceBuildOptions,
@@ -281,6 +282,7 @@ interface GeneratorBuildItemProps {
   onBuild: (
     financed: boolean,
     selection?: ResilienceSelectionType,
+    reviewDate?: DateType,
   ) => FacilityPurchaseSubmission;
   onBuilt?: () => void;
   onPickSite?: () => void;
@@ -457,6 +459,7 @@ export function GeneratorBuildItem(
     hasOptions && props.withResilience
       ? props.withResilience(resilienceSelection)
       : generator;
+  const reviewDate = useBuildReviewDate(props.game, quote.yearsToBuild, open);
   const quoteAffordable = useBuildAffordability(
     cash,
     purchaseTerms(quote.buildCost, true, props.interestRate).downpayment,
@@ -927,6 +930,7 @@ export function GeneratorBuildItem(
             props.onBuild(
               financed,
               hasOptions ? resilienceSelection : undefined,
+              reviewDate,
             ),
             () => {
               setOpen(false);
@@ -1684,7 +1688,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                 withResilience={(selection) =>
                   withResilienceOptions(g, game, selection)
                 }
-                onBuild={(financed, selection) => {
+                onBuild={(financed, selection, reviewDate) => {
                   const selected =
                     selection === undefined
                       ? g
@@ -1699,8 +1703,12 @@ function BuildGenerators(props: Props): React.JSX.Element {
                     financed,
                     territoryNetwork ? territoryId : undefined,
                     site,
-                    facilityConstructionReview(game, selected, financed, site)
-                      .key,
+                    facilityConstructionReview(
+                      { ...game, date: reviewDate ?? game.date },
+                      selected,
+                      financed,
+                      site,
+                    ).key,
                   );
                 }}
                 onBuilt={completeBuild ?? onBack}

@@ -18,7 +18,7 @@ import {
 import { configureStore } from "@reduxjs/toolkit";
 import { liveClockMiddleware } from "./LiveClock";
 import { createLiveGameReducer } from "./LiveGameReducer";
-import { TICKS_PER_MONTH, TICK_MS } from "./Constants";
+import { TICKS_PER_MONTH, TICK_MINUTES, TICK_MS } from "./Constants";
 import { downloadSave } from "./SaveFile";
 import { store } from "./Store";
 import { navigateBack } from "./reducers/Card";
@@ -53,6 +53,7 @@ import {
 import { subscribeCloudSaveRequests } from "./SaveEffects";
 import { sessionChanged } from "./SaveLibrary";
 import { delta, loaded, setSpeed, tick, tickState } from "./reducers/Game";
+import { MINUTES_PER_MONTH } from "./helpers/DateTime";
 import uiReducer from "./reducers/UI";
 import { registerMultiplayerRuntime } from "./multiplayer/Registry";
 
@@ -531,6 +532,62 @@ async function openActive(saved = record()) {
   expect(await completeSaveLoading(getLoadingGeneration())).toBe(true);
   return repository;
 }
+
+test.each(["bankrupt", "inProgress"] as const)(
+  "a December close only writes the annual checkpoint when play continues (%s)",
+  async (outcome) => {
+    await quitSavedGame();
+    store.dispatch(dialogClose());
+    const repository = require("./SaveRepository").mockRepository;
+    const closing = createGame({ scenarioId: 101, seed: 31337 });
+    while (closing.date.minute < 12 * MINUTES_PER_MONTH - TICK_MINUTES)
+      tickState(closing);
+    if (outcome === "bankrupt")
+      for (const frame of closing.timeline) frame.cash = -1e9;
+    repository.prepareResume.mockResolvedValue({
+      record: { metadata: metadata(), save: serializeSave(closing) },
+      lease: { saveId: "A", writerToken: "december-close", revision: 1 },
+    });
+
+    const cleanup = startSaveSessions(store);
+    let wallClock = 0;
+    const now = jest
+      .spyOn(performance, "now")
+      .mockImplementation(() => wallClock);
+    try {
+      expect(await resumeSavedGame("A")).toBe(true);
+      expect(await completeSaveLoading(getLoadingGeneration())).toBe(true);
+      store.dispatch(loaded());
+      await snapshotSavedGame("A");
+      repository.writeSnapshot.mockClear();
+      repository.delete.mockClear();
+
+      store.dispatch(setSpeed("FAST"));
+      wallClock += TICK_MS.FAST * 2;
+      store.dispatch(tick());
+      expect(store.getState().game.date.monthsElapsed).toBe(12);
+      const terminal = outcome === "bankrupt";
+      const expectedMutation = terminal
+        ? repository.delete
+        : repository.writeSnapshot;
+      await eventually(() => expectedMutation.mock.calls.length === 1);
+      expect(repository.delete).toHaveBeenCalledTimes(terminal ? 1 : 0);
+      expect(repository.writeSnapshot).toHaveBeenCalledTimes(terminal ? 0 : 1);
+      const saved = repository.writeSnapshot.mock.calls[0]?.[1] as
+        SaveGameType | undefined;
+      expect(saved?.game.date.year).toBe(
+        terminal ? undefined : closing.date.year + 1,
+      );
+      expect(store.getState().ui.victory?.outcome).toBe(
+        terminal ? outcome : undefined,
+      );
+    } finally {
+      now.mockRestore();
+      await quitSavedGame();
+      cleanup();
+    }
+  },
+);
 
 test("desktop shutdown commits progress before releasing its lease for immediate relaunch", async () => {
   const repository = await openActive();

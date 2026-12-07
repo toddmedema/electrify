@@ -487,6 +487,10 @@ export function runSimulation(options: SimOptionsType): SimResultType {
 
   loadSimData(scenarioLocation(scenario));
   let state = setUpGame(scenario, resolved);
+  const registered = getScenario(scenario.id);
+  // A variant can change the verdict without changing the authored rule definitions.
+  const verdictScenario =
+    registered && registered !== scenario ? scenario : undefined;
 
   const collector = new InvariantCollector();
   const initialBuild = resolved.initialBuild
@@ -767,7 +771,9 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       // Upfront response costs are explicit actions, not unexplained tick expenses.
       prevTick = null;
     }
-    const verdict = tickState(state, observeCompletedMonth);
+    const verdict = tickState(state, observeCompletedMonth, {
+      verdictScenario,
+    });
     ticks++;
 
     const now = getTimeFromTimeline(state.date.minute, state.timeline);
