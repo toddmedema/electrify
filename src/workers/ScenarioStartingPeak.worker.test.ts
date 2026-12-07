@@ -8,9 +8,11 @@ const mockFuelPrices = jest.fn();
 const mockWeather = jest.fn();
 const mockPeak = jest.fn();
 jest.mock("../data/Economy", () => ({
+  hasEconomy: () => false,
   initEconomy: (done: (error?: string) => void) => mockEconomy(done),
 }));
 jest.mock("../data/FuelPrices", () => ({
+  hasFuelPrices: () => false,
   initFuelPrices: (done: (error?: string) => void) => mockFuelPrices(done),
 }));
 jest.mock("../data/Weather", () => ({

@@ -40,12 +40,26 @@ const ANOMALY_PERSISTENCE = 0.3;
 const FORECAST_HEADROOM_SDS = 1.5;
 
 interface WeatherSeriesType {
-  projections: SeedProjections<RawWeatherType[]>;
   climatology: MonthClimatologyType[];
   recordedRows: readonly RawWeatherType[];
 }
 
 const weatherSeries = new Map<string, WeatherSeriesType>();
+
+// Two runs can stay warm, each with its city and separate watershed.
+const projections = new SeedProjections(
+  () => new Map<WeatherSeriesType, RawWeatherType[]>(),
+);
+function projectedWeather(series: WeatherSeriesType, seed: number) {
+  const regions = projections.forSeed(seed);
+  let rows = regions.get(series);
+  if (!rows) {
+    rows = series.recordedRows.slice();
+    if (regions.size === 2) regions.delete(regions.keys().next().value!);
+    regions.set(series, rows);
+  }
+  return rows;
+}
 
 /** A location without a loaded watershed uses its own observed rainfall. */
 export function basinWeatherId(location: LocationType): string {
@@ -234,7 +248,6 @@ export function initWeatherFromRows(
   }
   const calibratedRows = rows.slice(0, EXPECTED_ROWS);
   weatherSeries.set(location, {
-    projections: new SeedProjections(() => calibratedRows.slice()),
     climatology: buildClimatology(calibratedRows),
     recordedRows: calibratedRows,
   });
@@ -306,6 +319,7 @@ class WeatherFetchError extends Error {}
 const pendingRecords = new Map<string, Promise<void>>();
 
 function loadWeatherRecord(id: string): Promise<void> {
+  if (weatherSeries.has(id)) return Promise.resolve();
   const pending = pendingRecords.get(id);
   if (pending) return pending;
   const path = `/data/weather/${id}.bin`;
@@ -317,10 +331,6 @@ function loadWeatherRecord(id: string): Promise<void> {
       if (!response.ok)
         throw new Error(`${response.status} fetching ${id}'s weather file`);
       initWeatherFromBinary(id, await response.arrayBuffer(), true);
-    })
-    .catch((error: unknown) => {
-      weatherSeries.delete(id);
-      throw error;
     })
     .finally(() => pendingRecords.delete(id));
   pendingRecords.set(id, load);
@@ -425,7 +435,7 @@ export function getWeather(
 
   // Forecast whatever is missing, including the next row's day when blending across midnight
   if (!beforeRecord && nextRow >= weather.length) {
-    const projected = series.projections.forSeed(seed);
+    const projected = projectedWeather(series, seed);
     forecastThroughDay(
       series,
       projected,

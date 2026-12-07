@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import type {
   GameType,
   LocationType,
@@ -21,29 +23,44 @@ const mockPackProjection = jest.fn((projection: unknown) => ({
 jest.mock("../components/base/ProjectionTransport", () => ({
   packProjection: (projection: unknown) => mockPackProjection(projection),
 }));
-jest.mock("../data/Economy", () => ({
-  initEconomy: (done: (error?: string) => void) => mockEconomy(done),
-}));
-jest.mock("../data/FuelPrices", () => ({
-  initFuelPrices: (done: (error?: string) => void) => mockFuelPrices(done),
-}));
-jest.mock("../data/Weather", () => ({
-  initWeather: (location: LocationType, done: (error?: string) => void) =>
-    mockWeather(location, done),
-}));
 jest.mock("../helpers/Projection", () => ({
   selectProjection: (...args: unknown[]) => mockProjection(...args),
 }));
 
 const worker = globalThis as unknown as Worker;
 const originalHandler = worker.onmessage;
+const originalFetch = global.fetch;
 let requestId = 0;
 let reply: jest.SpyInstance;
 
 beforeEach(() => {
-  mockEconomy.mockReset().mockImplementation((done) => done());
-  mockFuelPrices.mockReset().mockImplementation((done) => done());
-  mockWeather.mockReset().mockImplementation((_location, done) => done());
+  const data = path.join(process.cwd(), "public/data");
+  const csv = (file: string) => ({
+    ok: true,
+    text: async () => fs.readFileSync(path.join(data, file), "utf8"),
+  });
+  mockEconomy.mockReset().mockImplementation(async () => csv("EconomyRaw.csv"));
+  mockFuelPrices
+    .mockReset()
+    .mockImplementation(async () => csv("FuelPricesRaw.csv"));
+  mockWeather.mockReset().mockImplementation(async () => ({
+    ok: true,
+    arrayBuffer: async () => {
+      const bytes = fs.readFileSync(path.join(data, "weather/PIT.bin"));
+      return bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      );
+    },
+  }));
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    return url.endsWith(".bin")
+      ? mockWeather(url)
+      : url.includes("Economy")
+        ? mockEconomy()
+        : mockFuelPrices();
+  });
   mockProjection.mockReset().mockReturnValue({ forecast: [] });
   mockAgreementForecast.mockReset().mockReturnValue({ cashDifference: -100 });
   mockPackProjection.mockReset().mockImplementation((projection) => ({
@@ -55,6 +72,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  global.fetch = originalFetch;
   worker.onmessage = originalHandler;
   reply.mockRestore();
 });
@@ -104,7 +122,7 @@ it("reuses the recorded inputs when a different run seed arrives", async () => {
 });
 
 it("retries failed initialization without reloading successful data", async () => {
-  mockWeather.mockImplementationOnce((_location, done) => done("offline"));
+  mockWeather.mockRejectedValueOnce(new Error("offline"));
   expect((await request()).error).toBe(true);
   expect(mockProjection).not.toHaveBeenCalled();
   expect((await request()).error).toBeUndefined();
@@ -115,7 +133,7 @@ it("retries failed initialization without reloading successful data", async () =
 });
 
 it("retries an unsuccessful economy load", async () => {
-  mockEconomy.mockImplementationOnce((done) => done("offline"));
+  mockEconomy.mockRejectedValueOnce(new Error("offline"));
   expect((await request()).error).toBe(true);
   expect((await request()).error).toBeUndefined();
   expect(mockEconomy).toHaveBeenCalledTimes(2);

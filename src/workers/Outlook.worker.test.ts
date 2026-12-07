@@ -9,8 +9,8 @@ import {
   OutlookRequest,
 } from "../components/base/OutlookForecast";
 
-jest.mock("./ForecastData", () => ({
-  createForecastDataLoader: () => async () => undefined,
+jest.mock("../data/SimulationData", () => ({
+  loadSimulationData: async () => undefined,
 }));
 
 const worker = globalThis as unknown as Worker;

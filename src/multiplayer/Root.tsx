@@ -1,3 +1,4 @@
+import { loadSimulationData } from "../data/SimulationData";
 import {
   lazy,
   Suspense,
@@ -10,11 +11,7 @@ import {
 import { getDesktop } from "../Desktop";
 import { firebaseAppAuth, login } from "../Globals";
 import type { GameType } from "../Types";
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
-import { initWeather } from "../data/Weather";
-import { waitForLoad } from "../helpers/WaitForLoad";
 import { store, useAppSelector } from "../Store";
 import { multiplayerSnapshot, quit } from "../reducers/GameActions";
 import { navigate } from "../reducers/Card";
@@ -312,11 +309,7 @@ export default function MultiplayerRoot() {
       if (!initialized) {
         loading = true;
         const location = current.view.game.location;
-        void Promise.all([
-          waitForLoad(initEconomy),
-          waitForLoad(initFuelPrices),
-          waitForLoad((done) => initWeather(location, done)),
-        ])
+        void loadSimulationData(location)
           .then(async () => {
             if (!live) return;
             const entered = await runSaveTransition(() => {

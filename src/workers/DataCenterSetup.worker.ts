@@ -1,11 +1,10 @@
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 import {
   DataCenterSetupRequest,
   DataCenterSetupResponse,
 } from "../helpers/DataCenterSetup";
 import { calibrateDataCenterScenario } from "../helpers/DataCenterCalibration";
 
-const loadData = createForecastDataLoader();
 const worker = globalThis as unknown as Worker;
 let pending: DataCenterSetupRequest | undefined;
 let running = false;
@@ -16,7 +15,7 @@ async function calculate(request: DataCenterSetupRequest): Promise<void> {
     if (!location) {
       throw new Error("The custom setup has no playable location");
     }
-    await loadData(location);
+    await loadSimulationData(location);
     const response: DataCenterSetupResponse = {
       requestId,
       scenario: calibrateDataCenterScenario(request),

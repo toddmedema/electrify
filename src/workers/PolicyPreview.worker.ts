@@ -1,8 +1,7 @@
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 import { previewPolicy } from "../helpers/PolicyPreview";
 import { GameType, PolicyChangeType } from "../Types";
 
-const loadData = createForecastDataLoader();
 const worker = globalThis as unknown as Worker;
 worker.onmessage = async (
   event: MessageEvent<{
@@ -13,7 +12,7 @@ worker.onmessage = async (
 ) => {
   try {
     const { game, change, month } = event.data;
-    await loadData(game.location);
+    await loadSimulationData(game.location);
     worker.postMessage({
       result: previewPolicy(game, change, month),
     });

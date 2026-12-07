@@ -1,4 +1,4 @@
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 import { DIFFICULTY_IDS } from "../Constants";
 import { getScenarioLocation } from "../helpers/Locations";
 import {
@@ -7,7 +7,6 @@ import {
 } from "../helpers/ScenarioStartingPeakCalculation";
 import type { DifficultyType, ScenarioType } from "../Types";
 
-const loadData = createForecastDataLoader();
 const worker = globalThis as unknown as Worker;
 worker.onmessage = async ({
   data,
@@ -15,7 +14,7 @@ worker.onmessage = async ({
   try {
     const location = getScenarioLocation(data.scenario);
     if (!location) throw new Error("The scenario has no playable location.");
-    await loadData(location);
+    await loadSimulationData(location);
     const peaks = {} as Record<DifficultyType, number>;
     for (const difficulty of DIFFICULTY_IDS) {
       const peak = calculateScenarioStartingPeak(

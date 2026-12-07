@@ -1,4 +1,4 @@
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 import {
   CustomGameForecastRequest,
   CustomGameForecastResponse,
@@ -6,7 +6,6 @@ import {
 } from "../helpers/CustomGameForecast";
 import { getScenarioLocation } from "../helpers/Locations";
 
-const loadData = createForecastDataLoader();
 const worker = globalThis as unknown as Worker;
 let pending: CustomGameForecastRequest | undefined;
 let running = false;
@@ -18,7 +17,7 @@ async function calculate(request: CustomGameForecastRequest): Promise<void> {
     if (!location) {
       throw new Error("The custom setup has no playable location");
     }
-    await loadData(location);
+    await loadSimulationData(location);
     const response: CustomGameForecastResponse = {
       requestId,
       outlook: forecastCustomGameYearOne(scenario, difficulty, seed),

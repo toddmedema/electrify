@@ -239,10 +239,10 @@ it.each([404, 503])(
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status });
     try {
       const failure = await new Promise<string | undefined>((resolve) =>
-        initWeather("SF", resolve),
+        initWeather("OfflineCity", resolve),
       );
       expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
-        `Could not load the weather for SF: ${status} fetching SF's weather file`,
+        `Could not load the weather for SF: ${status} fetching OfflineCity's weather file`,
       );
     } finally {
       global.fetch = originalFetch;
@@ -258,10 +258,10 @@ it("preserves weather decoding failures without connection advice", async () => 
   });
   try {
     const failure = await new Promise<string | undefined>((resolve) =>
-      initWeather("SF", resolve),
+      initWeather("OfflineCity", resolve),
     );
     expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
-      "Could not load the weather for SF: Weather file is 0 bytes, too short to be one",
+      "Could not load the weather for OfflineCity: Weather file is 0 bytes, too short to be one",
     );
   } finally {
     global.fetch = originalFetch;
@@ -274,7 +274,7 @@ it("gives connection advice when the weather fetch rejects", async () => {
   global.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
   try {
     const failure = await new Promise<string | undefined>((resolve) =>
-      initWeather("SF", resolve),
+      initWeather("OfflineCity", resolve),
     );
     expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
       "Could not load the weather for San Francisco, CA. Check your connection and try again.",

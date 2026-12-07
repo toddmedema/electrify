@@ -1,14 +1,11 @@
+import { loadSimulationData } from "../../data/SimulationData";
 import { activeScenario } from "../../helpers/GameSelectors";
 import type { Dispatch, UnknownAction } from "@reduxjs/toolkit";
 import type { AppDispatch, AppThunk } from "../../Store";
 import { connect } from "react-redux";
 import { logEvent } from "../../Globals";
-import { initEconomy } from "../../data/Economy";
-import { initFuelPrices } from "../../data/FuelPrices";
-import { initWeather } from "../../data/Weather";
 import { getStartingCustomers } from "../../data/LocationProfiles";
 import { getScenarioLocation } from "../../helpers/Locations";
-import { waitForLoad } from "../../helpers/WaitForLoad";
 import { navigate } from "../../reducers/Card";
 import { initGame, loaded, delta } from "../../reducers/Game";
 import { isResumedGame } from "../../SaveGame";
@@ -137,17 +134,11 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           .catch(() => undefined)
           .then(async () => {
             if (!isCurrentLoadingGeneration(request)) return;
-            await Promise.all([
-              waitForLoad((done) =>
-                initWeather(location, (failure) =>
-                  done(
-                    failure && weatherFailureMessage(failure, location.name),
-                  ),
-                ),
-              ),
-              waitForLoad(initFuelPrices),
-              waitForLoad(initEconomy),
-            ]);
+            await loadSimulationData(location).catch((error: Error) => {
+              throw new Error(
+                weatherFailureMessage(error.message, location.name),
+              );
+            });
           });
         dataLoading = task;
         await task;
