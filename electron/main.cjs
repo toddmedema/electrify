@@ -924,11 +924,15 @@ async function createWindow() {
   });
   window.on("blur", publishGameFocus);
   window.on("focus", publishGameFocus);
-  window.webContents.on("did-start-loading", () => {
-    closeCouch();
-    rendererReady = false;
-    steam.setInputEnabled(false);
-  });
+  window.webContents.on(
+    "did-frame-navigate",
+    (_event, _url, _code, _text, mainFrame) => {
+      if (!mainFrame) return;
+      closeCouch();
+      rendererReady = false;
+      steam.setInputEnabled(false);
+    },
+  );
   const inputManifest = app.isPackaged
     ? path.join(process.resourcesPath, "steam-input", "actions.vdf")
     : path.join(app.getAppPath(), "steamworks", "input", "actions.vdf");

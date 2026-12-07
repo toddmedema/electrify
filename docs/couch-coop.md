@@ -1,11 +1,16 @@
 # Local couch co-op
 
-Choose **Play with friends → Local Co-op** in the desktop game to play with two
-controllers. Steam Input and installed controller bindings are required. Local
-play works in Steam Offline Mode.
+Choose **Local Co-op** in the desktop game to play with two
+controllers. Steam Input and installed controller bindings are required. You can
+play in Steam Offline Mode without an internet connection.
 
-Each controller explicitly joins a company. P1 sets up a custom game and both
-players confirm the selection. New campaigns share a territorial 3D map, with
+On **Co-op game**, hold each controller’s Confirm button for one second, then
+pick a logo for each company. After both players pick a logo, set up the game
+below the player logos and select **Start**.
+In a custom game, both companies get the same regional customers and starting
+fleet, with starting cash adjusted to the selected year.
+
+New campaigns share a territorial 3D map, with
 separate headquarters, adjacent land claims and jointly funded border interties.
 The campaign roster stays fixed. An assigned controller controls only its
 company's document. The

@@ -13,9 +13,14 @@ import {
   formatRequiredShare,
   hasChronicBlackouts,
   reliabilityThreshold,
-  reliabilityRuleText,
   gameObjectiveResults,
 } from "./ObjectiveRules";
+import {
+  RELIABILITY_GOAL_TITLE,
+  SOLVENCY_GOAL_TEXT,
+  SOLVENCY_GOAL_TITLE,
+  reliabilityGoalText,
+} from "./ObjectiveGoalCopy";
 import type { UpcomingStoryEventType } from "../components/views/StoryEventSelectors";
 import { TICK_MINUTES } from "../Constants";
 import { formatMoneyStable, formatForecastNumber } from "./Format";
@@ -168,21 +173,17 @@ export function getMissionStatus(game: GameType) {
   );
   requirements.push({
     id: "cash",
-    label: "Stay solvent",
+    label: SOLVENCY_GOAL_TITLE,
     compact: `Cash ≥ ${currency.symbol}0 (${now ? formatMoneyStable(now.cash, currency) : "unavailable"})`,
     current: now
       ? `${formatMoneyStable(now.cash, currency)} now`
       : "Current cash unavailable",
-    target: `Cash ≥ ${currency.symbol}0 at each month-end`,
-    timing:
-      "Checked at month end; negative cash now is a warning, not a final outcome",
+    target: SOLVENCY_GOAL_TEXT,
+    timing: `Keep cash at or above ${currency.symbol}0 at month end; negative cash now is a warning, not a final outcome`,
     status: "in-progress",
     deadline: currentMonth + 1,
   });
   const latest = history.slice(0, 3);
-  const firingThreshold = formatRequiredShare(
-    reliabilityThreshold(game.difficulty),
-  );
   const consecutive =
     latest.length === 3 &&
     latest.every(
@@ -192,24 +193,16 @@ export function getMissionStatus(game: GameType) {
   if (!scenario?.reliabilityFailureDisabled)
     requirements.push({
       id: "survival",
-      label: "Keep power flowing",
-      compact: `Avoid 3 consecutive months < ${firingThreshold} served (${
-        latest.length
-          ? latest
-              .slice()
-              .reverse()
-              .map((row) => formatServed(demandServed(row)))
-              .join(", ")
-          : "no completed months"
-      })`,
+      label: RELIABILITY_GOAL_TITLE,
+      compact: reliabilityGoalText(game.difficulty),
       current: latest.length
         ? `Last ${latest.length === 1 ? "month" : `${latest.length} months`}: ${latest
             .slice()
             .reverse()
             .map((row) => formatServed(demandServed(row)))
-            .join(" · ")}`
+            .join(" · ")} demand served`
         : "No completed months",
-      target: reliabilityRuleText(game.difficulty),
+      target: reliabilityGoalText(game.difficulty),
       timing:
         "Checked at month end; current ticks are not completed-month results",
       status: consecutive

@@ -401,6 +401,16 @@ html:has(
   }
 }
 
+// Lesson labels don't change the compact dock's equal-width slots.
+.gameWorkspace[data-compact-dock="true"]
+  #navfooter.gameActionDock[data-tutorial-dock="true"] {
+  .gameDockAction.MuiButton-root {
+    flex: 1 0 max(44px, 2.75rem);
+    min-width: max(44px, 2.75rem);
+    padding-inline: 2px;
+  }
+}
+
 // The geographic workspace retains its map below the tools.
 .gameWorkspace[data-persistent-map="true"] {
   .gameMapStage {
