@@ -32,7 +32,9 @@ There are two audited presentation boundaries: `TutorialPrompt.tsx` and
 `CustomerGrowthChallenge.tsx` under `src/components/base`. Scenarios hold these React
 components for rendering instructions; their implementations do not change simulation state.
 Their importing modules, including authored JSX, tutorial conditions and import paths, remain
-covered. Other new components or dependencies are included automatically.
+covered. The storage walkthrough references UI prompts by stable IDs. Its predicates and
+step order are runtime inputs. Its prompt text, focus targets and input variants resolve only
+on the UI side. Other new runtime dependencies are included automatically.
 
 This removes common false changes while remaining conservative about executable edits.
 Refactoring a runtime formula can still change the fingerprint even if its outputs happen to
@@ -43,7 +45,8 @@ an unchanged expected snapshot as evidence that edited code is equivalent, and d
 expensive simulations during each build/test pre-hook.
 
 The manifest retains a separate `sourceId` covering the original broad source/data/lockfile
-inputs, plus any additional runtime dependencies. This preserves strict source matching for
+inputs, including tutorial presentation moved from scenario data to `src/components/tutorials`,
+plus any additional runtime dependencies. This preserves strict source matching for
 co-op without letting comments, types or dev-tool updates split single-player leaderboards.
 
 Steam leaderboard names derive from `compatibilityId`, so code that only co-op runs stays

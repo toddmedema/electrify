@@ -829,11 +829,13 @@ export type GameToolType =
 
 export type TutorialActionType = GameToolType;
 
-export interface TutorialStepType {
+export type TutorialMessage =
+  string | { promptId: "storage.peakCovered" | "storage.peakMissed" };
+
+export interface TutorialStepRules {
   // Introduced here and retained through this and every later mission in authored order.
   // The scenario objective/score belongs to real scenarios, never tutorials.
   revealActions?: Exclude<TutorialActionType, "SCENARIO">[];
-  skipBeacon?: boolean;
   // The card this step's target lives on. Every step change navigates here, in both
   // directions, so stepping backwards over a step that navigated forwards still lands on
   // the card holding the target instead of leaving the objective pointing at absent UI
@@ -848,22 +850,12 @@ export interface TutorialStepType {
   pauseOnAdvance?: boolean;
   /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
   pauseAtMinute?: number;
-  // Name an explicit transition when continuing starts a fresh challenge.
-  nextLabel?: string;
-  // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
-  // outline, while a capstone deliberately leaves the player to find the answer themselves.
-  target?: string;
   // Reopen the map inspection for this starting asset when reviewing the step.
   reviewFacilityAssetId?: string;
   /** Isolate this starting facility's pause control while general Fleet actions are hidden. */
   facilityPauseAssetId?: string;
   /** A worked project for a step that teaches building rather than siting or sizing. */
   buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
-  // The action or reading target, displayed after the context in content.
-  action: string;
-  content: React.JSX.Element;
-  /** Recap for earlier chapters when the live prompt depends on the chapter's grid. */
-  reviewText?: string;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
@@ -875,10 +867,6 @@ export interface TutorialStepType {
     | "INTERTIE_STRESS_PREPARE"
     | "INTERTIE_STRESS_INSPECT"
     | "INTERTIE_STRESS_SUPPLY";
-  // Game chrome this step doesn't need yet. The first mission starts almost bare and reveals
-  // controls as they're taught, so a new player isn't choosing between a dozen buttons before
-  // they've made their first move. Presentation only: the gates never depend on it
-  hideUi?: TutorialUiIdType[];
   // Present = the step is action-gated ("play, don't tell"): the HUD shows a "complete
   // objective" status instead of a Next button, and the walkthrough advances the moment this
   // returns true. Evaluated after every dispatch - including every tick - so keep it to
@@ -887,8 +875,6 @@ export interface TutorialStepType {
   advanceOn?: (state: AppStateType) => boolean;
   // Explanations still offer Next, but completed deeds can move them along too.
   continueOn?: (state: AppStateType) => boolean;
-  // Presentation-only controls. Game mutations use predicates to exclude rejected actions.
-  continueOnClick?: string;
   // Gate for deeds that leave no distinguishable state behind (a drag re-order, a pause
   // toggle): advance when an action with one of these types is dispatched. Either gate
   // field alone makes the step gated; both may be combined (OR)
@@ -912,9 +898,29 @@ export interface TutorialStepType {
     };
     success: (state: AppStateType) => boolean;
     failure?: (state: AppStateType) => boolean;
-    successMessage: string;
-    failureMessage: string | ((state: AppStateType) => string);
+    successMessage: TutorialMessage;
+    failureMessage: TutorialMessage | ((state: AppStateType) => string);
   };
+}
+
+export interface TutorialStepPresentation {
+  skipBeacon?: boolean;
+  // Name an explicit transition when continuing starts a fresh challenge.
+  nextLabel?: string;
+  // Optional for unguided capstones: ordinary objectives can point at a control for a restrained
+  // outline, while a capstone deliberately leaves the player to find the answer themselves.
+  target?: string;
+  // The action or reading target, displayed after the context in content.
+  action: string;
+  content: React.JSX.Element;
+  /** Recap for earlier chapters when the live prompt depends on the chapter's grid. */
+  reviewText?: string;
+  // Game chrome this step doesn't need yet. The first mission starts almost bare and reveals
+  // controls as they're taught, so a new player isn't choosing between a dozen buttons before
+  // they've made their first move. Presentation only: the gates never depend on it
+  hideUi?: TutorialUiIdType[];
+  // Presentation-only controls. Game mutations use predicates to exclude rejected actions.
+  continueOnClick?: string;
   // Optional wording or target for a genuinely different desktop control. The action dock
   // itself is shared across widths, so navigation lessons use the same target everywhere.
   desktop?: {
@@ -923,6 +929,12 @@ export interface TutorialStepType {
     content?: React.JSX.Element;
   };
 }
+
+export type TutorialStepType = TutorialStepRules &
+  (
+    | TutorialStepPresentation
+    | { id: import("./data/StorageTutorial").StorageTutorialStepId }
+  );
 
 // Chrome a tutorial step can hide. Most ids map to selectors in app.scss under
 // [data-tutorial-hide]; sidePanes is dropped in Compositor.renderCard instead, since the pane grid

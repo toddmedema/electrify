@@ -7,7 +7,11 @@ import gameReducer, {
 import { isResumedGame, parseSave, serializeSave } from "./SaveGame";
 import { createGame } from "./testing/Simulator";
 import { GameType } from "./Types";
-import { CUSTOM_SCENARIO_ID, DEFAULT_CUSTOM_SCENARIO } from "./data/Scenarios";
+import {
+  CUSTOM_SCENARIO_ID,
+  DEFAULT_CUSTOM_SCENARIO,
+  getTutorialStep,
+} from "./data/Scenarios";
 
 jest.mock("./AppVersion", () => ({ APP_VERSION: "26sept26-1507" }));
 
@@ -29,6 +33,30 @@ describe("SaveGame", () => {
     expect(save!.appVersion).toBe("26sept26-1507");
     expect(save!.game).not.toBe(game);
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
+  });
+
+  it("restores the original storage lesson for each saved step index", () => {
+    const campaign = {
+      ...createGame({ scenarioId: 2 }),
+      tutorialCampaign: true as const,
+    };
+    const steps = [
+      "orderBattery",
+      "openFleet",
+      "inspectCharge",
+      "readDispatch",
+      "reorderCoal",
+      "watchCharge",
+      "prepareChallenge",
+      "coverPeak",
+    ];
+    for (const [tutorialStep, id] of steps.entries()) {
+      const save = parseSave(serializeSave({ ...campaign, tutorialStep }));
+      expect(save?.game.tutorialStep).toBe(tutorialStep);
+      expect(getTutorialStep(save!.game)).toMatchObject({
+        id: `storage.${id}`,
+      });
+    }
   });
 
   it("preserves an assigned company logo and validates its ID", () => {

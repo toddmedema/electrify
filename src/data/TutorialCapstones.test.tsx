@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../components/tutorials/Presentation";
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
@@ -70,10 +71,15 @@ describe("authored tutorial capstones", () => {
   it("shows a safe, reversible change in live dispatch when Solar pauses at noon", () => {
     const steps = tutorial(0).tutorialSteps!;
     const noon = steps.find(
-      ({ action }) => action === "Watch the grid until noon",
+      (step) =>
+        tutorialPresentation(step).action === "Watch the grid until noon",
     )!;
-    const pause = steps.find(({ action }) => action === "Pause Solar")!;
-    const resume = steps.find(({ action }) => action === "Resume Solar")!;
+    const pause = steps.find(
+      (step) => tutorialPresentation(step).action === "Pause Solar",
+    )!;
+    const resume = steps.find(
+      (step) => tutorialPresentation(step).action === "Resume Solar",
+    )!;
     const game = cloneDeep(createGame({ scenarioId: 0 }));
     const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
     const coal = game.facilities.find(({ fuel }) => fuel === "Coal")!;
@@ -260,7 +266,7 @@ describe("authored tutorial capstones", () => {
   it("requires Coal to move above Pumped Hydro, and rejects unrelated actions and the wrong order", () => {
     const steps = tutorial(2).tutorialSteps!;
     const preparation = steps.findIndex(
-      (step) => step.action === "Read the dispatch order",
+      (step) => "id" in step && step.id === "storage.readDispatch",
     );
     const step = steps[preparation + 1];
     let game = createGame({ scenarioId: 2 });

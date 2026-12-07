@@ -1,3 +1,4 @@
+import { tutorialPresentation } from "../components/tutorials/Presentation";
 import { configureStore, UnknownAction } from "@reduxjs/toolkit";
 import * as React from "react";
 import { getPlayedScenarioIds } from "../LocalStorage";
@@ -317,7 +318,9 @@ describe("tutorialGateMiddleware", () => {
     store.dispatch({ type: "game/setSpeed", payload: "SLOW" });
     expect(store.getState().game.tutorialStep).toBe(preparation);
     expect(store.getState().game.speed).toBe("SLOW");
-    expect(steps[preparation].nextLabel).toBe("Start final challenge");
+    expect(tutorialPresentation(steps[preparation]).nextLabel).toBe(
+      "Start final challenge",
+    );
 
     const dispatch = jest.fn(store.dispatch);
     changeTutorialStep(dispatch as never, {
@@ -543,7 +546,7 @@ describe("navigation steps that teach the game dock", () => {
     (id, card, target) => {
       const steps = getScenario(id)!.tutorialSteps!;
       const store = tutorialStore(steps);
-      expect(steps[0].target).toBe(target);
+      expect(tutorialPresentation(steps[0]).target).toBe(target);
       store.dispatch({ type: "test/pane-check" });
       expect(store.getState().game.tutorialStep).toBe(0);
       store.dispatch({ type: "card/navigate", payload: card });

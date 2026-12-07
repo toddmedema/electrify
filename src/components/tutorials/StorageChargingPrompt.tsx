@@ -1,6 +1,6 @@
 import { connect } from "react-redux";
 import type { AppStateType } from "../../Types";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialPrompt from "../base/TutorialPrompt";
 
 interface StorageChargingPromptProps {
   coalAssetId: string;

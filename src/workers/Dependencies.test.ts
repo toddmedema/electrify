@@ -1,6 +1,7 @@
 export {};
 
 const browserServices = [
+  "../components/tutorials/StorageChargingPrompt",
   "../Globals",
   "../LocalStorage",
   "../reducers/User",

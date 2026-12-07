@@ -1,3 +1,5 @@
+import { tutorialPresentation } from "../tutorials/Presentation";
+import { getTutorialStep } from "../../data/Scenarios";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 import { CouchPlayerText } from "../../couch/PlayerColor";
@@ -705,7 +707,7 @@ export default function TransmissionPanel({
   const now = currentTick(game);
   const reorderDisabled = !!(
     game.inGame &&
-    activeScenario(game)?.tutorialSteps?.[game.tutorialStep]?.hideUi?.includes(
+    tutorialPresentation(getTutorialStep(game))?.hideUi?.includes(
       "facilityActions",
     )
   );
