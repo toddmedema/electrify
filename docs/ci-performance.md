@@ -16,12 +16,14 @@ For a windowless reproduction of the hosted CPU group, use Java 21 and run
 `npm run test:ci-all -- --group=cpu`. The CI harness suppresses redundant generation hooks.
 For ordinary local checks, use the [development workflow](development-workflow.md#choose-local-checks).
 
-Workers upload `diagnostics-cpu`, `diagnostics-browser-<shard>-attempt-<attempt>`, and
-`diagnostics-desktop` even when a phase fails. CPU diagnostics include coverage and suite
-manifests. Browser, multiplayer, and controller diagnostics preserve failing action traces and
-screenshots, including failures that pass on retry. Packaged Electron includes DOM and network
-traces. Each harness saves `test-results/ci-<group>.json` with the tested commit and tree, runner
-metadata, phase results, and timings.
+Workers upload `diagnostics-cpu-attempt-<attempt>`,
+`diagnostics-browser-<shard>-attempt-<attempt>`, and `diagnostics-desktop-attempt-<attempt>`
+even when a phase fails. Use the attempt number to select the report for the job you are
+diagnosing. CPU diagnostics include coverage and suite manifests. Browser, multiplayer, and
+controller diagnostics preserve failing action traces and screenshots, including failures that
+pass on retry. Packaged Electron includes DOM and network traces. Each harness saves
+`test-results/ci-<group>.json` with the tested commit and tree, runner metadata, phase results,
+and timings.
 
 ## Reliability evidence
 
