@@ -9,17 +9,25 @@ const { handle, reap } = require("./coop-checkpoints.cjs");
 const {
   buildCheckpointValidator,
 } = require("../../scripts/build-coop-checkpoint-validator");
-const output = mkdtempSync(
-  path.join(tmpdir(), "electrify-checkpoint-validator-"),
-);
-const checkpointValidatorPath = path.join(
-  output,
-  "runtime/server/checkpoint.cjs",
-);
+let checkpointValidatorPath;
 let createWorld, loadSimData, matchScenario, checkpointWorld, encodeWire;
 
 before(async () => {
-  await buildCheckpointValidator(output);
+  if (process.env.ELECTRIFY_CHECKPOINT_VALIDATOR) {
+    checkpointValidatorPath = path.resolve(
+      process.env.ELECTRIFY_CHECKPOINT_VALIDATOR,
+    );
+  } else {
+    const output = mkdtempSync(
+      path.join(tmpdir(), "electrify-checkpoint-validator-"),
+    );
+    after(() => rmSync(output, { recursive: true, force: true }));
+    await buildCheckpointValidator(output);
+    checkpointValidatorPath = path.join(
+      output,
+      "runtime/server/checkpoint.cjs",
+    );
+  }
   require("../../scripts/testing/replication-runtime")();
   ({
     createWorld,
@@ -29,7 +37,6 @@ before(async () => {
   ({ encodeWire } = require("../../src/multiplayer/WireJson"));
   ({ loadSimData } = require("../../src/testing/SimData"));
 });
-after(() => rmSync(output, { recursive: true, force: true }));
 
 function encoded(value) {
   const bytes = gzipSync(Buffer.from(encodeWire(value)));

@@ -161,6 +161,8 @@ jobs:
           if-no-files-found: error
   cpu:
     name: CPU tests and static checks
+    env:
+      ELECTRIFY_CHECKPOINT_VALIDATOR: .tmp/functions-build/runtime/server/checkpoint.cjs
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -183,11 +185,19 @@ jobs:
           java-version: "21"
       - name: Generate local manifests
         run: npm run compatibility:generate && npm run icons:generate
+      - name: Compile the Functions checkpoint validator
+        run: node scripts/build-coop-checkpoint-validator.js .tmp/functions-build
       - name: All CPU suites, types, lint and formatting
         run: npm run test:ci-all -- --group=cpu
       - name: Measure restored transforms (manual runs only)
         if: github.event_name == 'workflow_dispatch' && inputs.benchmark-work
         run: node scripts/ci/benchmark-jest-cache.js > test-results/benchmark-jest-cache.json
+      - name: Set up the deployed Functions runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: firebase/functions/package.json
+      - name: Exercise the same compiled validator on the Functions runtime
+        run: node --test firebase/functions/coop-checkpoints.test.cjs
       - name: Preserve CPU reports and coverage
         if: always()
         # A failed diagnostics upload must not turn passing tests red.
