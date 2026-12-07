@@ -150,6 +150,10 @@ test("the facility card balances its actions and aligns expanded sections", asyn
 test("the selected storage card keeps its output and energy gauge together", async ({
   page,
 }, info) => {
+  await page.addInitScript(() => {
+    // Keep the starting battery in the opening camera at the narrowest viewport.
+    Math.random = () => 0.25;
+  });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
   const battery = map.getByRole("button", { name: "Inspect Battery on map" });
