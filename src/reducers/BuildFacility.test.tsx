@@ -226,6 +226,20 @@ describe("buildFacility", () => {
       ),
     ).toBe(before);
   });
+  it("rejects negative construction time before settling a catalog build", () => {
+    const game = createGame({ scenarioId: 103 });
+    const build = (peakW: number) =>
+      gameReducer(
+        game,
+        buildFacility({
+          facility: { name: "Wind", fuel: "Wind", peakW },
+          financed: false,
+        }),
+      );
+    expect(build(1)).toBe(game);
+    expect(build(1e3).facilities).toHaveLength(game.facilities.length + 1);
+  });
+
   it("prices a tile-less order from the current catalog even when given a forged shopping price", () => {
     const game = createGame({ scenarioId: 103 });
     const quote = GENERATORS(game, 20e6, [], []).find(

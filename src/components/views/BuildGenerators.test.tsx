@@ -1643,9 +1643,11 @@ describe("weather hardening in the purchase dialog", () => {
     ).toBeDisabled();
     fireEvent.click(option);
     fireEvent.click(within(dialog).getByRole("button", { name: "Take loan" }));
-    expect(onBuild).toHaveBeenCalledWith(true, {
-      coldWeatherPackage: false,
-    });
+    expect(onBuild).toHaveBeenCalledWith(
+      true,
+      { coldWeatherPackage: false },
+      undefined,
+    );
   });
 
   it("prices cash, downpayment and loan from the selected quote", () => {
@@ -1674,9 +1676,11 @@ describe("weather hardening in the purchase dialog", () => {
       formatPurchasePrice(DOWNPAYMENT_PERCENT * plain.buildCost),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Take loan" }));
-    expect(onBuild).toHaveBeenCalledWith(true, {
-      coldWeatherPackage: false,
-    });
+    expect(onBuild).toHaveBeenCalledWith(
+      true,
+      { coldWeatherPackage: false },
+      undefined,
+    );
   });
 });
 
