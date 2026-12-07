@@ -337,6 +337,79 @@ it.each(["wind", "offshore-wind"] as const)(
     renderer.dispose();
   },
 );
+it("draws the three existing border batches above relief, without depth writes or covering foreground objects", () => {
+  const { renderer, gl } = setup();
+  const part = (
+    triangles: number,
+    style: Omit<MapModel["parts"][number], "mesh"> = {},
+  ): MapModel["parts"][number] => {
+    const builder = new MeshBuilder();
+    for (let i = 0; i < triangles; i++)
+      builder.triangle([0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 1, 1]);
+    return { ...style, mesh: builder.build() };
+  };
+  const instances: MapInstance[] = [
+    {
+      ...scene()[0],
+      model: {
+        ...model,
+        parts: [
+          part(1, { receivesShadow: true }),
+          part(2, { terrainRelief: true }),
+          part(3, { castsShadow: true }),
+          part(4, { motion: "steam" }),
+          part(5, { material: "map-border" }),
+          part(6, { material: "map-border-glow" }),
+          part(7, { material: "map-border" }),
+        ],
+      },
+    },
+  ];
+  const enabled = new Set<number>();
+  let depthWrite = false;
+  gl.enable.mockImplementation((feature) => {
+    enabled.add(feature);
+  });
+  gl.disable.mockImplementation((feature) => {
+    enabled.delete(feature);
+  });
+  gl.depthMask.mockImplementation((enabled) => {
+    depthWrite = enabled;
+  });
+  const draws: [number, boolean, boolean, boolean, boolean][] = [];
+  gl.drawArraysInstanced.mockImplementation((_mode, _start, vertices) => {
+    draws.push([
+      vertices / 3,
+      enabled.has(gl.DEPTH_TEST),
+      depthWrite,
+      enabled.has(gl.STENCIL_TEST),
+      enabled.has(gl.BLEND),
+    ]);
+  });
+  const still = { ...frame, motionAllowed: false };
+  renderer.update(instances, still);
+  flush(0);
+  expect(draws).toEqual([
+    [1, true, true, true, false], // receiver
+    [2, true, true, true, false], // terrain relief
+    [3, true, false, true, true], // shadow on the terrain
+    [6, false, false, false, true], // ownership feather
+    [5, false, false, false, true], // ownership line
+    [7, false, false, false, true], // selection over ownership
+    [3, true, true, false, false], // foreground object
+    [4, true, false, false, true], // steam
+  ]);
+  expect(renderer.diagnostics()).toMatchObject({ drawCalls: 8, meshCount: 7 });
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, {
+    ...still,
+    lighting: { ...still.lighting, ambient: 0.7 },
+  });
+  flush(50);
+  expect(gl.bufferSubData).not.toHaveBeenCalled();
+  renderer.dispose();
+});
+
 it("batches actual geometry, caps physical resolution, reuses buffers and exposes read-only samples", () => {
   const { renderer, canvas, gl, state } = setup();
   expect(state).not.toHaveBeenCalled();
@@ -420,8 +493,8 @@ it("samples submitted geometry and GPU instance styles only when explicitly requ
     connections,
   });
   expect(diagnostic.scene![1].min[0]).toBe(0.5);
-  expect(diagnostic.scene![1].fogMix).toBeCloseTo(0.6);
-  expect(diagnostic.scene![1].saturation).toBeCloseTo(0.15);
+  expect(diagnostic.scene![1].fogMix).toBeCloseTo(0.22);
+  expect(diagnostic.scene![1].saturation).toBeCloseTo(0.66);
   expect(diagnostic.scene![0].connections![0].start).not.toBe(
     connections[0].start,
   );
@@ -1133,11 +1206,11 @@ it("batches explicit facility materials, lights only producing windows, and pres
       );
       expect(surface[20]).toBe(0);
       expect(window[20]).toBe(state.producing ? 1 : 0);
-      expect(ordinary[19]).toBeCloseTo(fog === 0 ? 1 : 0.15);
+      expect(ordinary[19]).toBeCloseTo(fog === 0 ? 1 : 0.66);
       expect(ordinary[20]).toBe(0);
       expect(ordinary[21]).toBe(1);
-      expect(surface[16]).toBeCloseTo(fog === 0 ? 0 : 0.6);
-      expect(surface[19]).toBeLessThanOrEqual(fog === 0 ? 1.31 : 0.151);
+      expect(surface[16]).toBeCloseTo(fog === 0 ? 0 : 0.22);
+      expect(surface[19]).toBeLessThanOrEqual(fog === 0 ? 1.31 : 0.661);
       expect(renderer.diagnostics(true).scene![0].producing).toBe(
         state.producing,
       );

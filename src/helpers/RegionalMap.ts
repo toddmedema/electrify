@@ -28,7 +28,11 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import { HEX_NEIGHBORS, STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
+import {
+  HEX_NEIGHBORS,
+  STARTING_TERRITORY_BUFFER,
+  territoryFade,
+} from "./HexNeighbors";
 import { cos } from "./Libm";
 import { requiredTerrain } from "./TechnologySiting";
 import { readTerritoryDisasters } from "./TerritoryDisasters";
@@ -532,10 +536,12 @@ export function regionalMapViews(
     (game.regionalConnections ?? []).map(({ tileId }) => tileId),
   );
   const pending = pendingTileConnections(game);
+  const owns = ({ id }: RegionalTile) => developed.has(id) || receipts.has(id);
+  const fade = territoryFade(tiles.filter(owns));
   const views = tiles.map((tile): TerritoryTileView => {
     const bought = receipts.has(tile.id);
     const connection = pending.get(tile.id);
-    const owned = developed.has(tile.id) || bought;
+    const owned = owns(tile);
     const wired = developed.has(tile.id) || (bought && !connection);
     const facilityId = facilityIds.get(tile.id);
     const facility =
@@ -555,7 +561,7 @@ export function regionalMapViews(
         buildSites.has(tile.id) ||
         (bought && wired && !facility && !reserved.has(tile.id) && land(tile)),
       reserved: !!facility || reserved.has(tile.id),
-      visibilityDistance: 0,
+      visibilityDistance: fade(tile),
       disaster: readDisaster(tile, facility),
     };
   });

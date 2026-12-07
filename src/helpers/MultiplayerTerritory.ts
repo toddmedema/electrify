@@ -29,7 +29,11 @@ import {
 import { territoryCoordinateHash } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
-import { HEX_NEIGHBORS, STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
+import {
+  HEX_NEIGHBORS,
+  STARTING_TERRITORY_BUFFER,
+  territoryFade,
+} from "./HexNeighbors";
 import { cos } from "./Libm";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 import {
@@ -560,7 +564,9 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
     ({ id }) => id === game.multiplayer!.seat,
   )?.name;
   const groundClimate = regionalGroundClimate(game.location);
-  return multiplayerTerritoryTiles(game).map((tile) => {
+  const tiles = multiplayerTerritoryTiles(game);
+  const fade = territoryFade(tiles.filter(({ id }) => own.has(id)));
+  return tiles.map((tile) => {
     const owned = own.has(tile.id);
     const owner = game.multiplayer?.tileOwners?.[tile.id];
     const operatingFacility = facilities.get(tile.id);
@@ -581,7 +587,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       operatingFacility,
       facility,
       reserved: !!facility,
-      visibilityDistance: 0,
+      visibilityDistance: fade(tile),
     };
   });
 }

@@ -6,18 +6,15 @@ agreements, and connect
 individual building sites as your service area grows.
 All owned customers and facilities share one company power pool. Location controls
 finite suitable sites. Connecting uses the existing tile price; there is no
-additional line project, transfer bottleneck or recurring connection fee. Human
-co-op companies remain independent, with new empty-land claims accepted once in
-host command order.
+additional line project, transfer bottleneck or recurring connection fee.
 
 Inherited nuclear and Québec hydro commitments retain their original dates.
 Each deal transfers the customers and sites shown in its review. Regional deals
 also transfer operating plants, debt, and inherited power contracts. A PPA with
 the acquired seller ends as an external delivery and charge. Visible unowned
-tiles touching physically owned company land are purchasable; a PPA extends sight
-without granting purchase adjacency. General land, mixed-demand cities, and
+tiles touching physically owned company land are purchasable. General land, mixed-demand cities, and
 special hydro or geothermal sites have distinct cash prices and benefits. See
-[territories](territories.md) for site budgets, accounting and legacy-save conversion.
+[territories](territories.md) for site budgets and accounting.
 
 The map uses a low-poly 3D hex board, following the visual direction in
 [issue 603](https://github.com/toddmedema/electrify/issues/603). Small, medium and large cities indicate
@@ -37,10 +34,9 @@ shows connection and project costs, expected output and commissioning date; only
 explicit confirmation connects the site and starts construction.
 The map stays visible while Fleet, Trade and the other dock icons open one
 inspection or tool panel; selecting the active icon closes that panel. There is no
-separate Map button. Acquiring land
-or connecting to a utility reveals up to three hexes farther into the fixed
-258-hex board, with progressively faded terrain and structures. Coordinate-based
-generation restores terrain recorded in older saves. The wires are visual and add
+separate Map button. The full 258-hex board is visible from the start. Terrain and
+structures fade slightly with distance from company land. Signing a trade or
+operating an intertie does not change the fading. The wires are visual and add
 no transmission management. Utility names
 float above their land, with the player labeled “You” and distinct ownership borders.
 Neutral land has no proper name; symbols show its benefit. Native map buttons support
@@ -71,9 +67,8 @@ The authored override map in `src/data/TerritoryTiles.ts` makes Champlain sites
 1–7, 12 and 13 plains, together with green-uplands sites 2, 3 and 6. Valley sites
 3 and 8 and Ridge site 10 form additional mountain ground to the east. The original Burlington lake tiles now share one shoreline, and inland
 reservoirs connect to channels. Added water occupies general frontier terrain.
-The board keeps the authored construction sites and any land already bought in
-older saves. Its boundary sits at least five hexes from every opening Champlain
-tile.
+The board keeps the authored construction sites. Its boundary sits at least five
+hexes from every opening Champlain tile.
 
 The authored cities represent Burlington on the lake side of the board, Winooski
 on the river to its northeast, and Williston to the southeast. Vergennes and
@@ -111,7 +106,7 @@ municipal generators start between four and 30 years old, using the game seed
 and each plant's identity. The regional equity quote replaces the original
 opening fleet value in the base price with the seller fleet's current depreciated
 value. Municipal quotes add the plant's depreciated value to the price of the
-sites. Earlier saves retain their original seller ages and pricing rules.
+sites.
 
 The $0.105/kWh retail-style rate accompanies explicit service-network O&M; no
 additional generation-share discount applies. Assumed loans use 5% fixed interest
@@ -165,9 +160,9 @@ and construction costs across technologies.
 
 Existing Champlain and Valley hydro plants have bounded, explicitly fictional
 inherited inventory claims. The catalogue provenance names the issue rather than
-claiming these are researched historical sites. No new conventional hydro,
-pumped hydro, geothermal or inland offshore wind is offered. Acquired reservoirs
-activate at half full.
+claiming these are researched historical sites. Named frontier parcels allow
+new conventional hydro and geothermal. There is no pumped-hydro or offshore
+wind inventory. Acquired reservoirs activate at half full.
 
 ## One combined company
 
@@ -219,8 +214,10 @@ deliverable). In January 2020, Champlain's 100 MW nuclear right ends, both Québ
 rights fall from 120 to 60 MW (114 to 57 MW deliverable), and Ridge's firm pool
 falls from 40 to 20 MW (38 to 19 MW deliverable). Remaining agreements retain
 their existing real prices. Players must sign finite replacements or build supply;
-there is no unlimited regional-market fallback. The Valley reminder arrives in
-2013, and the common 2020 change is announced in 2016.
+there is no spot purchase fallback. The Valley reminder arrives in 2013, and
+the common 2020 change is announced in 2016. All remaining inherited purchases
+end in January 2025. Events lists that final cutoff for players who keep
+playing. Signed replacements can extend past it if deliveries start earlier.
 
 Use **Acquire** from any competitor's tile to review price, customer transfer,
 sites, and expected supply margin. Municipal offers include the plant being
@@ -242,8 +239,8 @@ remain choices; the reference does not claim to cover the whole forecast gap.
 Community mods can use Across the Valley as a base while keeping its 2005
 Burlington opening, 90,000 customers, demand profile, starting fleet and 240-month
 term. Cash, tariffs, construction/program modifiers and authored events remain
-customizable. Its four obligations are inherited unless the package replaces
-them. Importing only its official arc into another base adds no global shock:
+customizable. The three-acquisition objective is inherited unless the package
+replaces it. Importing only its official arc into another base adds no global shock:
 utility ownership and dated seller contracts belong to the expansion base.
 
 ## Verification and balance

@@ -36,8 +36,11 @@ function fixture(territoryNetwork = false) {
   if (territoryNetwork) {
     game.territoryNetwork = {
       version: 3,
-      landPurchases: [{ territoryId: "green-uplands", minute: 0, price: 18e6 }],
-      legacyConnections: [],
+      tilePurchases: Array.from({ length: 7 }, (_, i) => ({
+        tileId: `green-uplands:site-${i}` as const,
+        minute: 0,
+        price: 3e6,
+      })),
     };
   }
   const facility = GENERATORS(game, 50e6, [], []).find(

@@ -32,13 +32,9 @@ beforeEach(() => {
 function fixture() {
   return createGame({ scenarioId: 116, seed: 12345 });
 }
-function testOffer(game: ReturnType<typeof fixture>, termsVersion: 2 | 3 = 3) {
+function testOffer(game: ReturnType<typeof fixture>) {
   const date = getDateFromMinute(agreementYearMinute(2018), game.startingYear);
-  return powerAgreementQuote(
-    { ...game, date },
-    "champlain-quebec",
-    termsVersion,
-  )!.receipt;
+  return powerAgreementQuote({ ...game, date }, "champlain-quebec")!.receipt;
 }
 const result = { cutoffMinute: 0, cashDifference: 100 } as AgreementForecast;
 function reply(worker: Worker, requestId: number, forecast = result) {
@@ -49,25 +45,18 @@ function reply(worker: Worker, requestId: number, forecast = result) {
   );
 }
 
-it("keeps legacy cutoffs stable over ordinary ticks and cancels superseded requests", () => {
+it("cancels superseded forecasts when another tick changes the agreement meter", () => {
   const game = fixture();
-  game.transmission!.inheritedAgreementTerms = 2;
-  const offer = testOffer(game, 2);
+  const offer = testOffer(game);
   const view = renderHook(({ state }) => useAgreementForecast(state, offer), {
     initialProps: { state: game },
   });
   reply(workers[0], 1);
-  const next = cloneDeep(game);
-  next.monthlyHistory = game.monthlyHistory;
-  tickState(next);
-  view.rerender({ state: next });
-  expect(workers).toHaveLength(1);
-  expect(view.result.current.result?.cutoffMinute).toBe(0);
   const staleReply = workers[0].onmessage!;
   const staleError = workers[0].onerror!;
-  const edited = { ...next, dollarsPerkWh: next.dollarsPerkWh + 0.01 };
-  view.rerender({ state: edited });
-  expect(view.result.current.result).toBeUndefined();
+  const next = cloneDeep(game);
+  tickState(next);
+  view.rerender({ state: next });
   expect(workers[0].terminate).toHaveBeenCalledTimes(1);
   expect(workers).toHaveLength(2);
   act(() => {
@@ -78,7 +67,11 @@ it("keeps legacy cutoffs stable over ordinary ticks and cancels superseded reque
   });
   expect(view.result.current.result).toBeUndefined();
   expect(workers[1].terminate).not.toHaveBeenCalled();
-  reply(workers[1], 2, { ...result, cashDifference: -100 });
+  reply(workers[1], 2, {
+    ...result,
+    cutoffMinute: next.date.minute,
+    cashDifference: -100,
+  });
   expect(view.result.current.result?.cashDifference).toBe(-100);
 });
 
@@ -104,7 +97,7 @@ it("updates quote identity while dragging without launching heavy jobs, then run
   game.date = getDateFromMinute(minute, game.startingYear);
   for (const tick of game.timeline) tick.minute += minute;
   const quote = (duration: number) =>
-    powerAgreementQuote(game, "champlain-quebec", 3, duration)!.receipt;
+    powerAgreementQuote(game, "champlain-quebec", duration)!.receipt;
   const view = renderHook(
     ({ duration, committed, open }) =>
       useAgreementForecast(game, open ? quote(duration) : undefined, committed),

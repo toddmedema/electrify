@@ -1672,7 +1672,7 @@ test("View in a wildfire damage toast centers the struck map site", async ({
         },
       ],
     };
-    return hexCenter(getTerritoryTile(struck, game)!);
+    return hexCenter(getTerritoryTile(struck)!);
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();

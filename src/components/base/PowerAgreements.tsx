@@ -43,7 +43,6 @@ import { getTerritoryDefinition } from "../../data/Territories";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
 import BuildMetric from "./BuildMetric";
 import BuildOptionCard from "./BuildOptionCard";
-import { multiplayerRuntime } from "../../multiplayer/Registry";
 
 export function agreementSummary(game: GameType, corridorId: string) {
   const utility = inheritedUtilityForCorridor(corridorId);
@@ -101,7 +100,6 @@ function AgreementMetrics({
   price,
   startMinute,
   endMinute,
-  termsVersion,
   minimumMWh,
   selling,
 }: {
@@ -109,7 +107,6 @@ function AgreementMetrics({
   price: string;
   startMinute?: number;
   endMinute: number;
-  termsVersion: number;
   minimumMWh: number;
   selling: boolean;
 }) {
@@ -131,10 +128,7 @@ function AgreementMetrics({
       {selling ? (
         <BuildMetric label="Delivery" value="Surplus only" />
       ) : (
-        <BuildMetric
-          label="Min payment"
-          value={minimumPurchase(termsVersion, minimumMWh, capacityW)}
-        />
+        <BuildMetric label="Min payment" value={monthlyEnergy(minimumMWh)} />
       )}
     </>
   );
@@ -146,24 +140,6 @@ function firstMonth(startMinute: number) {
 
 function finalMonth(endMinute: number) {
   return agreementDate(endMinute, true).replace(/^\d+ /, "");
-}
-
-function minimumPurchase(
-  version: number,
-  minimumMWh: number,
-  deliverableW: number,
-) {
-  if (version === 1) return "No minimum purchase";
-  return version === 2
-    ? `${formatWatts(deliverableW)} when available`
-    : monthlyEnergy(minimumMWh);
-}
-
-function minimumPurchaseCaption(version: number): string | undefined {
-  if (version === 2)
-    return "You pay for available power even when you don’t use it.";
-  if (version === 3)
-    return "You pay for unused energy up to the monthly minimum, based on power available.";
 }
 
 function DetailValue({
@@ -375,7 +351,6 @@ export default function PowerAgreements({
     const quote = powerAgreementQuote(
       game,
       review.id,
-      3,
       Array.isArray(value) ? value[0] : value,
     );
     if (quote) {
@@ -464,7 +439,6 @@ export default function PowerAgreements({
                     capacityW={capacityW}
                     price={rate(source.priceToday)}
                     endMinute={source.endMinute}
-                    termsVersion={source.termsVersion}
                     minimumMWh={source.minimumMWhPerMonth}
                     selling={source.direction === "sell"}
                   />
@@ -515,7 +489,6 @@ export default function PowerAgreements({
                   price={rate(quote.priceToday)}
                   startMinute={quote.receipt.startMinute}
                   endMinute={quote.receipt.endMinute}
-                  termsVersion={quote.receipt.termsVersion}
                   minimumMWh={quote.minimumMWhPerMonth}
                   selling={quote.direction === "sell"}
                 />
@@ -612,7 +585,6 @@ export default function PowerAgreements({
                   const fresh = powerAgreementQuote(
                     game,
                     review.id,
-                    3,
                     review.durationYears,
                   );
                   if (fresh?.quoteKey !== review.quoteKey) {
@@ -632,18 +604,7 @@ export default function PowerAgreements({
                     durationYears: review.durationYears,
                   };
                   try {
-                    if (game.multiplayer) {
-                      const multiplayer = multiplayerRuntime();
-                      if (!multiplayer)
-                        throw new Error(
-                          "The shared game is unavailable. Try again.",
-                        );
-                      await multiplayer.submit({
-                        kind: "action",
-                        name: "acceptPowerAgreement",
-                        payload,
-                      });
-                    } else dispatch(acceptPowerAgreement(payload));
+                    dispatch(acceptPowerAgreement(payload));
                     const receipt = dispatch((_dispatch, getState) =>
                       getState().game.transmission?.acceptedAgreements?.find(
                         (entry) =>
@@ -672,7 +633,6 @@ export default function PowerAgreements({
                       powerAgreementQuote(
                         getState().game,
                         review.id,
-                        3,
                         review.durationYears,
                       ),
                     );
@@ -776,14 +736,8 @@ export default function PowerAgreements({
                       label="Minimum purchase"
                       value={
                         <DetailValue
-                          value={minimumPurchase(
-                            review.receipt.termsVersion,
-                            review.minimumMWhPerMonth,
-                            review.deliverableW,
-                          )}
-                          caption={minimumPurchaseCaption(
-                            review.receipt.termsVersion,
-                          )}
+                          value={monthlyEnergy(review.minimumMWhPerMonth)}
+                          caption="You pay for unused energy up to the monthly minimum, based on power available."
                         />
                       }
                     />

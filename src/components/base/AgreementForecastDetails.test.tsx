@@ -81,7 +81,7 @@ it("keeps recorded payments separate and does not manufacture unavailable earlie
     <RecordedAgreementHistory
       account={{
         agreementId: "nuclear",
-        termsVersion: 2,
+        termsVersion: 3,
         accountingStartMinute: 15,
         accountedThroughMinute: 30,
         months: [{ month: 0, availableMWh: 100, usefulMWh: 50, payment: 1000 }],

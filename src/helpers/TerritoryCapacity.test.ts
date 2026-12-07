@@ -5,12 +5,10 @@ import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { createGame } from "../testing/Simulator";
 import reducer, { buildFacility } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
-import { parseSave, serializeSave } from "../SaveGame";
 import { currentTick } from "./GameSelectors";
 import { projectSiteQuote, selectProject } from "./ProjectBuild";
 import { territoryBuildAvailability, tilePurchaseQuotes } from "./Territories";
 import {
-  assignTerritoryTiles,
   facilityOnTile,
   getTerritoryTile,
   territoryTileInventory,
@@ -66,9 +64,7 @@ it.each([NaN, -1, 0])(
   "rejects invalid target power %p even for a retained placement",
   (peakW) => {
     expect(tileFitsFacility(ordinary, { fuel: "Sun", peakW })).toBe(false);
-    expect(tileFitsFacility(ordinary, { fuel: "Sun", peakW }, true)).toBe(
-      false,
-    );
+    expect(tileFitsFacility(ordinary, { fuel: "Sun", peakW })).toBe(false);
     expect(tileFitsFacility(ordinary, { peakWh: peakW, peakW: 1 })).toBe(false);
   },
 );
@@ -176,48 +172,6 @@ it("builds enhanced geothermal on ordinary land without consuming a named geothe
   expect(tileFitsFacility(tile, { fuel: "Geothermal", peakW: 20e6 })).toBe(
     false,
   );
-});
-
-it("retains a previously purchased oversized frontier plant without granting a new oversized build", () => {
-  const { game, tile } = readyMountain();
-  const solar = GENERATORS(game, 25e6, [], []).find(
-    ({ name }) => name === "Solar",
-  )!;
-  const built = reducer(
-    game,
-    buildFacility({
-      facility: solar,
-      financed: false,
-      territoryId: tile.territoryId,
-      tileId: tile.id,
-    }),
-  );
-  const raw = JSON.parse(JSON.stringify(serializeSave(built)));
-  const retained = raw.game.facilities.find(
-    (facility: { tileId?: string }) => facility.tileId === tile.id,
-  );
-  retained.peakW = 100e6;
-  const loaded = parseSave(raw)!.game;
-  expect(facilityOnTile(loaded, tile.id)).toEqual(retained);
-  const reassigned = cloneDeep(loaded);
-  expect(assignTerritoryTiles(reassigned)).toBe(true);
-  expect(reassigned.facilities).toEqual(loaded.facilities);
-  expect(
-    parseSave(JSON.parse(JSON.stringify(serializeSave(loaded))))!.game,
-  ).toEqual(loaded);
-  expect(tileFitsFacility(tile, retained)).toBe(false);
-  const vacant = {
-    ...loaded,
-    facilities: loaded.facilities.filter(({ id }) => id !== retained.id),
-  };
-  expect(
-    territoryBuildAvailability(
-      vacant,
-      { ...solar, peakW: retained.peakW },
-      tile.territoryId,
-      tile.id,
-    ),
-  ).toMatchObject({ buildable: false, maxPeakW: 25e6 });
 });
 
 it("quotes 50 percent longer construction for generators and storage on mountains", () => {

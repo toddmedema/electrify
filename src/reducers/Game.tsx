@@ -37,7 +37,6 @@ import {
 import {
   hasTerritoryNetwork,
   territoryBuildAvailability,
-  legacyTerritoryConnections,
   purchaseLand,
   purchaseTile,
   tilePurchaseQuote,
@@ -86,7 +85,10 @@ import {
   ownedUtilityConnection,
 } from "../helpers/ExpansionContext";
 import { areaBaselineDemand } from "../helpers/AreaDemand";
-import { utilityNetworkAnnualOM } from "../data/UtilityExpansion";
+import {
+  UTILITY_CONTRACT_END_YEAR,
+  utilityNetworkAnnualOM,
+} from "../data/UtilityExpansion";
 import {
   acquireUtility,
   acceptPowerAgreement,
@@ -100,7 +102,6 @@ import {
   agreementSaleOffers,
   recordAgreementSettlements,
 } from "../helpers/PowerAgreements";
-import type { IntertieReservation } from "../helpers/Transmission";
 import {
   acquisitionQuote,
   acquisitionPaymentDue,
@@ -384,7 +385,6 @@ import {
   advanceTerritoryWeather,
   FIRE_REPAIR_MINUTES,
   wildfireContacts,
-  type RetainedWildfireTerrain,
 } from "../helpers/TerritoryWildfire";
 import {
   getHydroConditions,
@@ -1209,14 +1209,11 @@ function recordWildfireDamage(
   return true;
 }
 
-function updateTerritoryWeather(
-  state: GameType,
-  sharedWildfireTerrain?: RetainedWildfireTerrain,
-) {
+function updateTerritoryWeather(state: GameType) {
   const authored = authoredWildfire(state);
   const weather = authored
     ? advanceAuthoredWildfire(state)
-    : advanceTerritoryWeather(state, sharedWildfireTerrain);
+    : advanceTerritoryWeather(state);
   if (!weather) return;
   state.territoryWeather = weather;
   const fire = weather.fires.at(-1);
@@ -2249,10 +2246,7 @@ export const gameSlice = createSlice({
         state.territoryNetwork = {
           version: 3,
           ...(tutorialStarter ? { tutorialStarter: true } : {}),
-          landPurchases: [],
           tilePurchases: [],
-          legacyTiles: [],
-          legacyConnections: [],
         };
         state.facilities.forEach((facility) => {
           facility.territoryId = "champlain";
@@ -2262,9 +2256,7 @@ export const gameSlice = createSlice({
           throw new Error("Invalid starting tile placement");
       }
       if (utilityExpansion) {
-        state.transmission!.inheritedAgreementTerms = 3;
         state.utilityExpansion = {
-          sellerFleet: "seeded",
           networkAssets: [],
           loans: [],
           acquisitions: [],
@@ -3016,6 +3008,18 @@ export function recordExpansionMilestones(state: GameType): void {
         actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
       },
     );
+  if (state.date.year === UTILITY_CONTRACT_END_YEAR)
+    logGameEvent(
+      state,
+      "WORLD_EVENT",
+      "Your remaining inherited power purchases have ended. Signed replacement trades can deliver through their end dates.",
+      {
+        title: "Inherited power purchases ended",
+        importance: "CRITICAL",
+        reportedKey: "scenario-116-contract-expiry",
+        actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
+      },
+    );
 }
 
 export function applyAcquireUtility(
@@ -3273,7 +3277,6 @@ function refreshInterestRate(
   state.creditPremium = getCreditPremium(
     getCreditInputs(state.monthlyHistory, cash, netWorth, state.facilities, [
       ...(state.transmission?.lines ?? []),
-      ...legacyTerritoryConnections(state),
       ...(state.utilityExpansion?.loans ?? []),
     ]),
   );
@@ -3444,7 +3447,7 @@ function applyBuildFacility(
     return false;
   }
   if (connection) {
-    const tile = getTerritoryTile(connection.tileId, placementGame)!;
+    const tile = getTerritoryTile(connection.tileId)!;
     const review = projectReview(
       state,
       {
@@ -3581,12 +3584,6 @@ function applyCancelFacilityExpansion(
 function applySellFacility(state: GameType, id: number): boolean {
   const sold = state.facilities.find((g: FacilityOperatingType) => g.id === id);
   if (!sold || sold.saleRestricted || coalRepowerInProgress(sold)) return false;
-  if (state.territoryNetwork?.legacyLakeOffshore) {
-    state.territoryNetwork.legacyLakeOffshore =
-      state.territoryNetwork.legacyLakeOffshore.filter(
-        ({ facilityId }) => facilityId !== id,
-      );
-  }
   logGameEvent(
     state,
     sold.yearsToBuildLeft > 0 ? "BUILD" : "SELL",
@@ -4634,19 +4631,6 @@ export function tutorialCompleteDialog({
   });
 }
 
-function copyTerritoryDebt(network: GameType["territoryNetwork"]) {
-  // Ticks pay down retained connection loans. Property receipts and footprints
-  // change through player actions and can be shared with the frozen snapshot.
-  return network?.legacyConnections.length
-    ? {
-        ...network,
-        legacyConnections: network.legacyConnections.map((line) => ({
-          ...line,
-        })),
-      }
-    : network;
-}
-
 /** Construction and accounting write the loans and assets, while receipts only change
  * through acquisition commands. Retain the ledger identity for dispatch's dated indexes. */
 function copyUtilityExpansionForDispatch(
@@ -4716,7 +4700,7 @@ function tickWorkingState(state: GameType): GameType {
     eventLog: [...state.eventLog],
     reportedEventKeys: [...state.reportedEventKeys],
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
-    territoryNetwork: copyTerritoryDebt(state.territoryNetwork),
+    territoryNetwork: state.territoryNetwork,
     ...(state.campaign && {
       campaign: {
         ...state.campaign,
@@ -4827,37 +4811,12 @@ export function tickState(
   }
 }
 
-/** A match finalizes jointly feasible import reserves before history or rollover proceeds. */
-export interface SharedImportClearing {
-  commitments: IntertieReservation[];
-  reservations: IntertieReservation[];
-  headroom: {
-    tick: TickPresentFutureType;
-    offers: IntertieOffer[];
-    limitW: number;
-  }[];
-}
-
-type SharedTickPhase = PeerPlan | { kind: "ready" | "settled" };
-
-function sharedImportRound(
-  rounds: SharedImportClearing[] | undefined,
-  round: number,
-) {
-  return (
-    rounds &&
-    (rounds[round] ??= { commitments: [], reservations: [], headroom: [] })
-  );
-}
-
 /** Plan every grid before resuming any grid's settlement. */
 export function* tickStatePhases(
   state: GameType,
   saveEffects?: RunSaveEffects,
   onCompletedMonth?: CompletedMonthObserver,
-  sharedImportRounds?: SharedImportClearing[],
-  sharedWildfireTerrain?: RetainedWildfireTerrain,
-): Generator<SharedTickPhase, void, PeerSettlement | undefined> {
+): Generator<PeerPlan, void, PeerSettlement | undefined> {
   if (isDraft(state)) {
     const snapshot = current(state);
     const working = tickWorkingState(snapshot);
@@ -4905,7 +4864,6 @@ export function* tickStatePhases(
       true,
       TICK_MINUTES,
       true,
-      sharedImportRound(sharedImportRounds, 0),
       undefined,
       true,
       state.date.minute,
@@ -5046,7 +5004,7 @@ export function* tickStatePhases(
       recordExpansionMilestones(state);
       // Resolve recurring regional hazards after the authored story effects.
       updateWeatherHazards(state).forEach((fuel) => storyPriceFuels.add(fuel));
-      updateTerritoryWeather(state, sharedWildfireTerrain);
+      updateTerritoryWeather(state);
       const activatedPrograms = advanceGamePolicies(
         state,
         state.date.monthsElapsed,
@@ -5106,27 +5064,13 @@ export function* tickStatePhases(
             ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
           );
       for (let i = 0; i < 4; i++) {
-        if (sharedImportRounds) {
-          yield* supplyFacilitiesFinancesPhases(
-            state,
-            state.timeline[0],
-            state.timeline[0],
-            true,
-            true,
-            true,
-            TICK_MINUTES,
-            false,
-            sharedImportRound(sharedImportRounds, i + 1),
-          );
-        } else {
-          updateSupplyFacilitiesFinances(
-            state,
-            state.timeline[0],
-            state.timeline[0],
-            true,
-            true,
-          );
-        }
+        updateSupplyFacilitiesFinances(
+          state,
+          state.timeline[0],
+          state.timeline[0],
+          true,
+          true,
+        );
       }
       pendingFacilities?.forEach((facility) => {
         if (facility.yearsToBuildLeft === 0)
@@ -6058,19 +6002,13 @@ function* supplyFacilitiesFinancesPhases(
   optimizeCommitment = true,
   stepMinutes = TICK_MINUTES,
   advanceConstruction = true,
-  sharedClearing?: SharedImportClearing,
   excludedAgreementId?: string,
   settleAgreementAccounts = false,
   settlementEndMinute = now.minute,
   repowerEmissions = 0,
   realSettlement = false,
   scratch = createDispatchScratch(),
-): Generator<
-  SharedTickPhase,
-  TickPresentFutureType,
-  PeerSettlement | undefined
-> {
-  const sharedImports = sharedClearing?.reservations;
+): Generator<PeerPlan, TickPresentFutureType, PeerSettlement | undefined> {
   // Recorded physical summaries remain history; every newly settled frame uses the pool.
   if (hasTerritoryNetwork(state)) delete now.territories;
   const { facilities } = state;
@@ -6089,10 +6027,7 @@ function* supplyFacilitiesFinancesPhases(
             node,
             value: cloneDeep(node),
           })),
-          lines: [
-            ...(state.transmission?.lines ?? []),
-            ...legacyTerritoryConnections(state),
-          ].map((node) => ({
+          lines: [...(state.transmission?.lines ?? [])].map((node) => ({
             node,
             value: cloneDeep(node),
           })),
@@ -6171,8 +6106,7 @@ function* supplyFacilitiesFinancesPhases(
   const difficulty = DIFFICULTIES[state.difficulty];
   // The host also coordinates the month-opening refresh without advancing storage or assets.
   // Private forecasts continue to estimate peer supply as zero.
-  const peerSettlement =
-    !!state.multiplayer && (!simulated || !!sharedClearing);
+  const peerSettlement = !!state.multiplayer && !simulated;
 
   // Everything being built right now emits while it is being built, spread evenly across each
   // project's schedule. Derived from how far each clock actually moved rather than from elapsed
@@ -6387,33 +6321,10 @@ function* supplyFacilitiesFinancesPhases(
     excludedAgreementId,
     entitlementMinute,
   );
-  const readinessAgreements = allocateAgreementSources(
-    sources.filter((source) => source.termsVersion >= 2),
-    sharedClearing?.commitments,
-  );
-  const readinessReservations: IntertieReservation[] = readinessAgreements.map(
-    (source) => ({
-      offer: source.offer,
-      watts: source.capacityW,
-    }),
-  );
-  if (sharedClearing) {
-    sharedClearing.commitments.push(...readinessReservations);
-    // Assign every company's payable readiness before any buyer chooses physical deliveries.
-    yield { kind: "ready" };
-  }
-  const hasLegacy = sources.length !== readinessAgreements.length;
-  const otherCommitments =
-    hasLegacy && sharedClearing
-      ? sharedClearing.commitments.filter(
-          (entry) => !readinessReservations.includes(entry),
-        )
-      : [];
+  const readinessAgreements = allocateAgreementSources(sources);
   const entitlementOffers = dispatchAgreementSources(
     state,
-    sources,
     readinessAgreements,
-    otherCommitments,
   );
   const entitlementCapacityW = entitlementOffers.reduce(
     (sum, offer) => sum + offer.capacityW,
@@ -6825,38 +6736,7 @@ function* supplyFacilitiesFinancesPhases(
     coveredLeft -= watts;
     return { offer: source.offer, watts };
   });
-  if (sharedClearing && hasLegacy) {
-    const legacyDeliveries = coveredReservations.filter(
-      (entry, index) =>
-        entry.watts > 0 && entitlementOffers[index].termsVersion === 1,
-    );
-    if (legacyDeliveries.length) {
-      // A legacy purchase may use this buyer's firm capacity on the same route.
-      // Hold only the firm watts that still fit alongside actual purchases for later buyers.
-      const deliveredById = new Map(
-        entitlementOffers.map((source, index) => [
-          source.id,
-          coveredReservations[index].watts,
-        ]),
-      );
-      const firmDeliveredW = readinessAgreements.map((source) =>
-        deliveredById.get(source.id)!,
-      );
-      const spareFirm = allocateAgreementSources(
-        readinessAgreements.map((source, index) => ({
-          ...source,
-          capacityW: source.capacityW - firmDeliveredW[index],
-        })),
-        [...otherCommitments, ...coveredReservations],
-      );
-      readinessReservations.forEach((reservation, index) => {
-        reservation.watts = firmDeliveredW[index] + spareFirm[index].capacityW;
-      });
-      sharedClearing.commitments.push(...legacyDeliveries);
-    }
-  }
-  sharedImports?.push(...coveredReservations);
-  const importReservations = sharedImports ?? coveredReservations;
+  const importReservations = coveredReservations;
   // One charge budget spans native surplus, peer purchases and external markets.
   const chargeCapacityW = () =>
     dischargedW > 0
@@ -7250,11 +7130,6 @@ function* supplyFacilitiesFinancesPhases(
             : 0),
         0,
       );
-    if (sharedImports && flows.importedW[index] > 0)
-      sharedImports.push({
-        offer: offers[index],
-        watts: flows.importedW[index],
-      });
   });
   let importCostPerHour = 0;
   let exportRevenuePerHour = 0;
@@ -7270,7 +7145,6 @@ function* supplyFacilitiesFinancesPhases(
   });
   importCostPerHour += (peer?.importedW || 0) * peerTradePrice(state, now);
   exportRevenuePerHour += (peer?.exportedW || 0) * peerTradePrice(state, now);
-  let unusedAgreementCostPerHour = 0;
   const agreementSettlements: import("../Types").PowerAgreementSettlement[] =
     [];
   let entitlementLeftW = entitlementDeliveredW;
@@ -7290,23 +7164,13 @@ function* supplyFacilitiesFinancesPhases(
     const energyFactor = ((minutes / 60) * GAME_TO_REAL_YEARS) / 1e6;
     const availableMWh = availableW * energyFactor;
     const usefulMWh = delivered * energyFactor;
-    const payment =
-      (offer.termsVersion === 2 ? availableMWh : usefulMWh) * offer.pricePerMWh;
-    unusedAgreementCostPerHour +=
-      offer.termsVersion === 2
-        ? Math.max(0, availableW - delivered) * offer.pricePerMWh
-        : 0;
     agreementSettlements.push({
       agreementId: offer.id,
       availableMWh,
       usefulMWh,
-      payment,
-      ...(offer.termsVersion === 3
-        ? {
-            availableValue: availableMWh * offer.pricePerMWh,
-            usefulValue: usefulMWh * offer.pricePerMWh,
-          }
-        : {}),
+      payment: usefulMWh * offer.pricePerMWh,
+      availableValue: availableMWh * offer.pricePerMWh,
+      usefulValue: usefulMWh * offer.pricePerMWh,
     });
     importEmissionsWeight += delivered * offer.emissionsKgPerMWh;
     importEmissionsBasisW += delivered;
@@ -7389,20 +7253,6 @@ function* supplyFacilitiesFinancesPhases(
     reachableHeadroomW +
     exportedW +
     remainingImportHeadroomW;
-  if (sharedClearing) {
-    // Actual purchases across every company have priority over anybody's unused headroom.
-    // Keep native generation reserves here; the host assigns the remaining regional budget
-    // after all companies settle, using these same line/access/source limits.
-    const headroomOffers =
-      transmission.buyingRule === "NONE" ? agreementHeadroomOffers : offers;
-    now.availableSupplyW -= remainingImportHeadroomW;
-    now.reserveW -= remainingImportHeadroomW;
-    sharedClearing.headroom.push({
-      tick: now,
-      offers: headroomOffers,
-      limitW: remainingImportHeadroomW,
-    });
-  }
   now.importKgco2ePerMWh =
     importEmissionsBasisW > 0
       ? importEmissionsWeight / importEmissionsBasisW
@@ -7449,9 +7299,7 @@ function* supplyFacilitiesFinancesPhases(
           agreementClosingExpenses,
         )
       : 0;
-  const unusedAgreementExpenses =
-    monthlyAgreementTopUp +
-    ((unusedAgreementCostPerHour / ticksPerHour) * GAME_TO_REAL_YEARS) / 1e6;
+  const unusedAgreementExpenses = monthlyAgreementTopUp;
   const expensesImports = physicalImportExpenses + unusedAgreementExpenses;
   if (state.utilityExpansion) {
     now.agreementUnusedExpenses = unusedAgreementExpenses;
@@ -7795,22 +7643,20 @@ function* supplyFacilitiesFinancesPhases(
           (line.paused ? 0.5 : 1)) /
         ticksPerYear;
     });
-  [...transmission.lines, ...legacyTerritoryConnections(state)].forEach(
-    (line) => {
-      if (line.loanAmountLeft <= 0) return;
-      const paymentInterest = getPaymentInterest(
-        line.loanAmountLeft,
-        line.interestRate,
-      );
-      const paymentPrincipal = Math.min(
-        (line.loanMonthlyPayment - paymentInterest) / ticksPerMonth,
-        line.loanAmountLeft,
-      );
-      expensesInterest += paymentInterest / ticksPerMonth;
-      transmissionPrincipalRepayment += paymentPrincipal;
-      line.loanAmountLeft -= paymentPrincipal;
-    },
-  );
+  transmission.lines.forEach((line) => {
+    if (line.loanAmountLeft <= 0) return;
+    const paymentInterest = getPaymentInterest(
+      line.loanAmountLeft,
+      line.interestRate,
+    );
+    const paymentPrincipal = Math.min(
+      (line.loanMonthlyPayment - paymentInterest) / ticksPerMonth,
+      line.loanAmountLeft,
+    );
+    expensesInterest += paymentInterest / ticksPerMonth;
+    transmissionPrincipalRepayment += paymentPrincipal;
+    line.loanAmountLeft -= paymentPrincipal;
+  });
   let corporatePrincipalRepayment = 0;
   if (state.utilityExpansion) {
     for (const loan of state.utilityExpansion.loans) {
@@ -8002,8 +7848,6 @@ function* supplyFacilitiesFinancesPhases(
       state,
     );
   }
-  // Stop before tick history/failure checks or another refresh can observe partial clearing.
-  if (sharedClearing) yield { kind: "settled" };
   return now;
 }
 
@@ -8089,7 +7933,7 @@ function supplyForecastPass(
     ...state,
     policies: cloneDeep(state.policies),
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
-    territoryNetwork: copyTerritoryDebt(state.territoryNetwork),
+    territoryNetwork: state.territoryNetwork,
     commissionedHydroSiteIds: [...state.commissionedHydroSiteIds],
     facilities: cloneDeep(state.facilities),
     transmission: copyTransmissionForForecast(state.transmission),
@@ -8153,7 +7997,6 @@ function supplyForecastPass(
         // Re-evaluating this tick is not elapsed construction time. Advancing the clone here
         // would drop one tick's emissions from the future and open projects one tick early.
         t.minute !== state.date.minute,
-        undefined,
         excludedAgreementId,
         true,
         t.minute,
@@ -8212,9 +8055,7 @@ function supplyForecastPass(
       index === newState.timeline.length - 1 &&
       closesMinute % MINUTES_PER_MONTH === 0 &&
       t.minute > state.date.minute &&
-      newState.transmission.agreementAccounts?.some(
-        (account) => account.termsVersion === 3,
-      )
+      newState.transmission.agreementAccounts?.length
     ) {
       const repowerEmissions = advanceForecastConversions(
         newState,
@@ -8235,7 +8076,6 @@ function supplyForecastPass(
         !withoutMinimumStableOutput,
         stepMinutes,
         true,
-        undefined,
         excludedAgreementId,
         true,
         closesMinute,
@@ -8282,7 +8122,6 @@ export function forecastMonthClosingTimelineAtCustomerRate(
       true,
       TICK_MINUTES,
       true,
-      undefined,
       undefined,
       true,
       minute,
@@ -8814,17 +8653,6 @@ function getNetWorth(
     netWorth +
     (game
       ? expansionNetWorth(game, currentMinute) +
-        legacyTerritoryConnections(game).reduce(
-          (sum, line) =>
-            sum +
-            (line.corridorId === "vt-champlain-uplands" ? 0 : line.buildCost) -
-            line.loanAmountLeft,
-          0,
-        ) +
-        (game.territoryNetwork?.landPurchases.reduce(
-          (sum, receipt) => sum + receipt.price,
-          0,
-        ) ?? 0) +
         (game.territoryNetwork?.tilePurchases?.reduce(
           (sum, receipt) => sum + receipt.price,
           0,

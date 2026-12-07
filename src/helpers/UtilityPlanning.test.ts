@@ -52,8 +52,14 @@ it("quotes reference lead times by difficulty and shows only owned or deliberate
   expect(utilityPlanning(easy)?.buildMonths).toBe(12);
   expect(utilityPlanning(expert)?.buildMonths).toBe(39);
   expect(
-    utilityPlanning(easy)?.supplyChanges.map((change) => change.utility),
-  ).toEqual(["Champlain Electric"]);
+    utilityPlanning(easy)?.supplyChanges.map((change) => [
+      change.utility,
+      change.year,
+    ]),
+  ).toEqual([
+    ["Champlain Electric", 2020],
+    ["Champlain Electric", 2025],
+  ]);
   const prospective = utilityPlanning(expert, undefined, "valley-electric")!;
   expect(
     prospective.supplyChanges.find(
@@ -72,7 +78,9 @@ it("quotes reference lead times by difficulty and shows only owned or deliberate
       ?.nominalW,
   ).toBe(60e6);
   easy.date = getDateFromMinute(180 * MINUTES_PER_MONTH, 2005);
-  expect(utilityPlanning(easy)?.supplyChanges).toEqual([]);
+  expect(utilityPlanning(easy)?.supplyChanges).toMatchObject([
+    { year: 2025, contracts: [{ id: "champlain-quebec", nominalW: 0 }] },
+  ]);
 });
 
 it("bases customer and peak-demand guidance on the real tariff-sensitive forecast", () => {

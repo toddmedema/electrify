@@ -16,10 +16,10 @@ function fixture(month = 299) {
     seed: 12345,
     difficulty: "Employee",
   });
-  game.transmission!.inheritedAgreementTerms = 2;
+
   game.facilities = [];
   game.date = getDateFromMinute(156 * MINUTES_PER_MONTH, 2005);
-  const offer = powerAgreementQuote(game, "champlain-quebec", 2)!.receipt;
+  const offer = powerAgreementQuote(game, "champlain-quebec")!.receipt;
   game.transmission!.acceptedAgreements = [offer];
   game.date = getDateFromMinute(month * MINUTES_PER_MONTH, 2005);
   for (const tick of game.timeline) tick.minute += game.date.minute;
@@ -100,7 +100,7 @@ it("can cost more while serving a larger share with constrained merchant access,
     const market = original(...args);
     return market && { ...market, availableSupplyW: 20e6 };
   });
-  jest.spyOn(Transmission, "adjacentMarketPricePerMWh").mockReturnValue(20);
+  jest.spyOn(Transmission, "adjacentMarketPricePerMWh").mockReturnValue(250);
   const { game, offer } = fixture();
   game.transmission!.acceptedAgreements = [];
   const result = computeAgreementForecast(game, offer, "constrained-access");
@@ -184,7 +184,7 @@ it("allows a v3 forecast loss from unused monthly energy despite its below-marke
   const { game } = fixture();
   game.date = getDateFromMinute(156 * MINUTES_PER_MONTH, 2005);
   game.transmission!.acceptedAgreements = [];
-  const offer = powerAgreementQuote(game, "champlain-quebec", 3, 10)!.receipt;
+  const offer = powerAgreementQuote(game, "champlain-quebec", 10)!.receipt;
   game.date = getDateFromMinute(299 * MINUTES_PER_MONTH, 2005);
   currentTick(game)!.customers = 100;
   jest.spyOn(Energy, "getWindOutputFactor").mockReturnValue(1);
@@ -208,9 +208,9 @@ it("uses each offered signing ceiling in the real-reducer forecast and its cache
   game.transmission!.acceptedAgreements = [];
   game.date = getDateFromMinute(156 * MINUTES_PER_MONTH, 2005);
   spot.mockReturnValue(20);
-  const lower = powerAgreementQuote(game, "champlain-quebec", 3, 10)!;
+  const lower = powerAgreementQuote(game, "champlain-quebec", 10)!;
   spot.mockReturnValue(250);
-  const higher = powerAgreementQuote(game, "champlain-quebec", 3, 10)!;
+  const higher = powerAgreementQuote(game, "champlain-quebec", 10)!;
   game.date = getDateFromMinute(299 * MINUTES_PER_MONTH, 2005);
   spot.mockReturnValue(500);
   const lowerForecast = computeAgreementForecast(

@@ -1,5 +1,6 @@
 const { execFileSync } = require("node:child_process");
 const { readFileSync, writeFileSync } = require("node:fs");
+const { validReviewThread } = require("./pr-repair-state");
 
 const bot = /^coderabbitai(?:\[bot\])?$/i;
 const marker =
@@ -14,8 +15,19 @@ const query = `query($owner:String!,$repo:String!,$number:Int!,$threads:[ID!]!) 
     }
   } }
   nodes(ids:$threads) { ... on PullRequestReviewThread {
-    id isResolved pullRequest { id }
+    id isResolved path line originalLine pullRequest { id }
+    comments(first:1) { nodes { author { __typename login } body updatedAt } }
   } }
+}`;
+const verifyThread = `query($thread:ID!) {
+  node(id:$thread) { ... on PullRequestReviewThread {
+    id isResolved
+    pullRequest { number state isDraft isCrossRepository headRefOid repository { nameWithOwner } }
+    comments(first:1) { nodes { author { __typename login } updatedAt } }
+  } }
+}`;
+const resolveThread = `mutation($thread:ID!) {
+  resolveReviewThread(input:{threadId:$thread}) { thread { id isResolved } }
 }`;
 
 const fromBot = (actor) => actor?.__typename === "Bot" && bot.test(actor.login);
@@ -121,8 +133,29 @@ function readyRepairs(
       );
       return [];
     }
+    const reviewThreads = (pull.reviewThreads ?? []).flatMap((thread) => {
+      if (!remaining.includes(thread?.id) || thread.pullRequest?.id !== pull.id)
+        return [];
+      const comment = thread.comments?.nodes?.[0];
+      if (!fromBot(comment?.author)) return [];
+      const { updatedAt, body } = comment;
+      return [
+        {
+          id: thread.id,
+          path: thread.path,
+          line: thread.line ?? thread.originalLine,
+          updatedAt,
+          body: typeof body === "string" ? body.slice(0, 3500) : "",
+        },
+      ];
+    });
     return [
-      { ...record, threadIds: remaining, ownerThreadIds: ownerRemaining },
+      {
+        ...record,
+        threadIds: remaining,
+        ownerThreadIds: ownerRemaining,
+        ...(reviewThreads.length ? { reviewThreads } : {}),
+      },
     ];
   });
 }
@@ -136,6 +169,55 @@ function github(args) {
       stdio: ["ignore", "pipe", "ignore"],
     }),
   );
+}
+
+function codeRabbitResolver(repository, read = github) {
+  return ({ pr, commit, threads }) => {
+    let count = 0;
+    for (const scoped of threads) {
+      if (!validReviewThread(scoped)) continue;
+      const fields = ["-f", `thread=${scoped.id}`];
+      const response = read([
+        "graphql",
+        "-f",
+        `query=${verifyThread}`,
+        ...fields,
+      ]);
+      if (response.errors?.length || !response.data)
+        throw new Error("Unable to verify a CodeRabbit thread.");
+      const node = response.data.node;
+      const pull = node?.pullRequest;
+      const comment = node?.comments?.nodes?.[0];
+      if (
+        node?.id !== scoped.id ||
+        node.isResolved !== false ||
+        pull?.number !== pr ||
+        pull.state !== "OPEN" ||
+        pull.isDraft !== false ||
+        pull.isCrossRepository !== false ||
+        pull.headRefOid !== commit ||
+        pull.repository?.nameWithOwner !== repository ||
+        !fromBot(comment?.author) ||
+        comment.updatedAt !== scoped.updatedAt
+      )
+        continue;
+      const result = read([
+        "graphql",
+        "-f",
+        `query=${resolveThread}`,
+        ...fields,
+      ]);
+      const thread = result.data?.resolveReviewThread?.thread;
+      if (
+        result.errors?.length ||
+        thread?.id !== scoped.id ||
+        thread.isResolved !== true
+      )
+        throw new Error("Unable to resolve a CodeRabbit thread.");
+      count++;
+    }
+    return count;
+  };
 }
 
 function readSnapshot(repository, pr, ids, read = github, clock = Date.now) {
@@ -215,4 +297,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { cooldown, readyRepairs, readSnapshot };
+module.exports = { codeRabbitResolver, cooldown, readyRepairs, readSnapshot };

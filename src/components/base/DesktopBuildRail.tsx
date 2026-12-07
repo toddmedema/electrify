@@ -263,7 +263,7 @@ export default function DesktopBuildRail({
   const previewId = React.useId();
   const previewHintId = React.useId();
   const sizingId = React.useId();
-  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const options = React.useMemo<FacilityShoppingType[]>(
     () =>
       withTerritoryCatalogueLimits(game, [
@@ -536,7 +536,7 @@ export default function DesktopBuildRail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pricingKey, options, hasPreview, siteId, catalogueMode]);
   const quote = option && siteQuotes?.get(option.name);
-  const inspectedTile = siteId ? getTerritoryTile(siteId, game) : undefined;
+  const inspectedTile = siteId ? getTerritoryTile(siteId) : undefined;
   const ownedSite =
     inspectedTile && ownsTerritoryTile(game, inspectedTile)
       ? inspectedTile

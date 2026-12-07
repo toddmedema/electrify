@@ -1,4 +1,3 @@
-import { legacyTerritoryConnections } from "../helpers/Territories";
 import { tilePurchaseQuote, landPurchaseQuote } from "../helpers/Territories";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { getTotalDebt } from "../helpers/Financials";
@@ -924,7 +923,6 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     finalDebt: getTotalDebt([
       ...state.facilities,
       ...(state.transmission?.lines || []),
-      ...legacyTerritoryConnections(state),
       ...(state.utilityExpansion?.loans ?? []),
     ]),
     finalTransmissionLines: state.transmission?.lines || [],

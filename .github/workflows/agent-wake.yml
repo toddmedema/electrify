@@ -112,10 +112,10 @@ jobs:
     # After the rerun, so a PR being rerun already shows as running. A failed or skipped rerun still wakes.
     needs: rerun
     permissions:
-      # The default-branch dispatcher owns repair state and delivers to verified PR refs.
+      # The default-branch dispatcher delivers verified bundles and closes fixed CodeRabbit threads.
       contents: write
       actions: read
-      pull-requests: read
+      pull-requests: write
       checks: read
       statuses: read
     # One at a time, at most one waiting: a burst of events collapses into a single digest.

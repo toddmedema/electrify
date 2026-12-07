@@ -3,10 +3,7 @@ import type {
   ObjectiveContext,
   ObjectiveMonthFacts,
 } from "../data/ScenarioObjectives";
-import {
-  UTILITY_EXPANSION_OBJECTIVES,
-  VALLEY_TWO_GOAL_OBJECTIVES,
-} from "../data/UtilityExpansionObjectives";
+import { UTILITY_EXPANSION_OBJECTIVES } from "../data/UtilityExpansionObjectives";
 import { EMPTY_HISTORY } from "./DateTime";
 import {
   createObjectiveProgress,
@@ -54,11 +51,11 @@ function observe(
   expect(validObjectiveResult(result)).toBe(true);
   return result;
 }
-const objective = (metric: CompiledRuleObjective["metric"]) =>
-  VALLEY_TWO_GOAL_OBJECTIVES.find((value) => value.metric === metric)!;
+
+const objective = UTILITY_EXPANSION_OBJECTIVES[0];
 
 test("three distinct eligible sellers satisfy the acquisition deadline", () => {
-  const acquisition = objective("utilityOwnership");
+  const acquisition = objective;
   expect(
     observe(acquisition, 119, {
       ownedUtilities: [
@@ -76,29 +73,12 @@ test("three distinct eligible sellers satisfy the acquisition deadline", () => {
   ).toMatchObject({ status: "completed", observed: 3, target: 3 });
 });
 
-test("the retired aggregate retention goal was judged only in December 2024", () => {
-  const retention = objective("customerRetention");
-  const baseline = 90000 + 179112 + 56324;
-  expect(observe(retention, 238, {}, baseline, 1).status).toBe("pending");
-  expect(observe(retention, 239, {}, baseline, baseline * 0.9 - 1).status).toBe(
-    "failed",
-  );
-  expect(observe(retention, 239, {}, baseline, baseline * 0.9).status).toBe(
-    "completed",
-  );
-});
-
-test("missing ownership or invalid total customers cannot silently satisfy a mission", () => {
-  expect(observe(objective("utilityOwnership"), 119, {}).status).toBe(
-    "unverifiable",
-  );
-  expect(
-    observe(objective("customerRetention"), 239, {}, 90000, NaN).status,
-  ).toBe("unverifiable");
+test("missing ownership cannot silently satisfy a mission", () => {
+  expect(observe(objective, 119, {}).status).toBe("unverifiable");
 });
 
 test("rebasing acquisition evidence preserves facts and renews all consistency chains", () => {
-  const ownership = objective("utilityOwnership");
+  const ownership = objective;
   const atClose = { ...context, completedMonths: 120 };
   const original = recordObjectiveMonth(
     createObjectiveProgress(UTILITY_EXPANSION_OBJECTIVES, context, 90000),

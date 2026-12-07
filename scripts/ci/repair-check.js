@@ -131,6 +131,11 @@ function parseRepairArguments(args) {
     const [, runner, project, file, title] = match;
     return { runner, project, file, title };
   });
+  const uniqueCases = [
+    ...new Map(
+      cases.map((wanted) => [JSON.stringify(wanted), wanted]),
+    ).values(),
+  ];
   const gates = [
     ...new Set([
       "types",
@@ -146,7 +151,7 @@ function parseRepairArguments(args) {
     mode: "check",
     needsPort: !!(values.full || cases.length || check.needsPort),
     suite,
-    cases,
+    cases: uniqueCases,
     gates,
   };
 }
@@ -185,8 +190,7 @@ function requireCase(report, wanted) {
   return cases[0].test;
 }
 
-function requireFirstAttemptPass(report, wanted) {
-  const test = requireCase(report, wanted);
+function assertFirstAttemptPass(test, title) {
   if (
     test.expectedStatus !== "passed" ||
     test.status !== "expected" ||
@@ -195,8 +199,33 @@ function requireFirstAttemptPass(report, wanted) {
     test.results[0].status !== "passed"
   )
     throw new Error(
-      `The selected case did not pass on its first attempt: ${wanted.title}`,
+      `The selected case did not pass on its first attempt: ${title}`,
     );
+}
+
+function verifyBrowserCases(report, wanted, passed = false) {
+  if (wanted.length === 1) {
+    const [selected] = wanted;
+    const test = requireCase(report, selected);
+    if (passed) assertFirstAttemptPass(test, selected.title);
+    return;
+  }
+  const cases = reportedCases(report.suites ?? []);
+  const missing = wanted.filter(
+    (selected) =>
+      cases.filter((entry) => sameCase(entry, selected)).length !== 1,
+  );
+  if (cases.length !== wanted.length || missing.length)
+    throw new Error(
+      `Expected ${wanted.length} exact browser cases, selected ${cases.length}; missing or ambiguous: ${missing.map(({ title }) => title).join(", ") || "none"}.`,
+    );
+  if (passed)
+    for (const { spec, test } of cases)
+      assertFirstAttemptPass(test, spec.title);
+}
+
+function requireFirstAttemptPass(report, wanted) {
+  verifyBrowserCases(report, [wanted], true);
 }
 
 function print(message) {
@@ -267,21 +296,36 @@ function browserSelection(wanted) {
   ];
 }
 
-function runBrowserCase(wanted, directory) {
+function browserBatches(cases) {
+  const batches = new Map();
+  for (const wanted of cases) {
+    const { runner, project, file } = wanted;
+    const key = JSON.stringify([runner, project, file]);
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(wanted);
+  }
+  return [...batches.values()];
+}
+
+function runBrowserBatch(wanted, directory) {
   mkdirSync(directory);
-  print(`\nChecking ${wanted.runner} / ${wanted.project} / ${wanted.title}`);
-  const { script } = runners[wanted.runner];
-  const selection = browserSelection(wanted);
+  const [{ runner, project, file }] = wanted;
+  print(
+    `\nChecking ${runner} / ${project} / ${file}: ${wanted.map(({ title }) => title).join(", ")}`,
+  );
+  const { script } = runners[runner];
+  const selection = browserSelection(wanted[0]);
+  selection[2] = `--grep=${wanted.map(({ title }) => `(?:${grepPattern(title)})`).join("|")}`;
   const listReport = path.join(directory, "selection.json");
   const runReport = path.join(directory, "results.json");
-  const browserEnv = browserEnvironment(wanted.runner);
+  const browserEnv = browserEnvironment(runner);
   npm(script, [...selection, "--list", "--reporter=json"], {
     ...browserEnv,
     PLAYWRIGHT_JSON_OUTPUT_FILE: listReport,
   });
-  requireCase(JSON.parse(readFileSync(listReport, "utf8")), wanted);
+  verifyBrowserCases(JSON.parse(readFileSync(listReport, "utf8")), wanted);
 
-  const reporter = wanted.runner.startsWith("web")
+  const reporter = runner.startsWith("web")
     ? "list,json,./e2e/expected-error.reporter.ts"
     : "list,json";
   npm(
@@ -295,7 +339,7 @@ function runBrowserCase(wanted, directory) {
     ],
     { ...browserEnv, PLAYWRIGHT_JSON_OUTPUT_FILE: runReport },
   );
-  requireFirstAttemptPass(JSON.parse(readFileSync(runReport, "utf8")), wanted);
+  verifyBrowserCases(JSON.parse(readFileSync(runReport, "utf8")), wanted, true);
 }
 
 function runJestSuites(suites, reports) {
@@ -354,8 +398,8 @@ function main(args) {
   }
   if (options.suite.length) runJestSuites(options.suite, reports);
   if (options.simulation) npm("sim", ["--all"]);
-  for (const [index, wanted] of options.cases.entries())
-    runBrowserCase(wanted, path.join(reports, String(index + 1)));
+  for (const [index, wanted] of browserBatches(options.cases).entries())
+    runBrowserBatch(wanted, path.join(reports, String(index + 1)));
   const current = cleanCandidate(options.base);
   if (current.head !== head || current.base !== base)
     throw new Error(
@@ -378,7 +422,9 @@ module.exports = {
   requireCase,
   requireFirstAttemptPass,
   browserEnvironment,
+  browserBatches,
   browserSelection,
+  verifyBrowserCases,
   grepPattern,
   buildDirectories,
 };

@@ -4,6 +4,7 @@ import { storyHash } from "../data/WorldEvents";
 import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
 import type { DifficultyType, ScenarioType } from "../Types";
 import type { MatchSpec } from "./Types";
+import { supportsCoopScenario } from "./ScenarioAvailability";
 import {
   validModBrowseSummary,
   validSelectedMod,
@@ -128,6 +129,10 @@ export function validBrowseState(value: unknown): value is BrowseState {
     )
   )
     return false;
+  const selected =
+    browse.scenarioId === undefined
+      ? undefined
+      : getScenario(browse.scenarioId);
   return (
     typeof browse.session === "string" &&
     browse.session.length > 0 &&
@@ -139,13 +144,14 @@ export function validBrowseState(value: unknown): value is BrowseState {
     DIFFICULTY_IDS.includes(browse.difficulty) &&
     (browse.scenarioId === undefined ||
       (Number.isSafeInteger(browse.scenarioId) &&
-        !getScenario(browse.scenarioId)?.tutorialSteps &&
-        !!getScenario(browse.scenarioId))) &&
+        !!selected &&
+        supportsCoopScenario(selected))) &&
     (browse.custom === undefined || validCoopCustomScenario(browse.custom)) &&
     (browse.mod === undefined ||
       (browse.card === "MODS" &&
         browse.custom === undefined &&
         validModBrowseSummary(browse.mod) &&
+        supportsCoopScenario({ id: browse.mod.baseScenarioId }) &&
         browse.mod.difficulty === browse.difficulty))
   );
 }

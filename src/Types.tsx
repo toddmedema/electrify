@@ -119,8 +119,6 @@ export interface IntertieUpgradeType {
   constructionKgco2eEmitted?: number;
 }
 
-export type PowerAgreementTermsVersion = 1 | 2 | 3;
-
 export interface PowerAgreementMonth {
   month: number;
   availableMWh: number;
@@ -133,7 +131,7 @@ export interface PowerAgreementMonth {
 
 export interface PowerAgreementAccount {
   agreementId: string;
-  termsVersion: PowerAgreementTermsVersion;
+  termsVersion: 3;
   accountingStartMinute: number;
   accountedThroughMinute: number;
   months: PowerAgreementMonth[];
@@ -156,23 +154,14 @@ interface PowerAgreementReceiptDates {
   startMinute: number;
   endMinute: number;
 }
-export type PowerAgreementReceipt = PowerAgreementReceiptDates &
-  (
-    | {
-        termsVersion: 1 | 2;
-        durationYears?: never;
-        signingMarketPricePerMWh?: never;
-        signingTemperatureC?: never;
-      }
-    | {
-        termsVersion: 3;
-        durationYears: number;
-        /** Undiscounted regional spot; the indexed ceiling starts at this signing price. */
-        signingMarketPricePerMWh: number;
-        /** Conditions needed to reproduce the seeded signing spot without old hourly weather. */
-        signingTemperatureC: number;
-      }
-  );
+export interface PowerAgreementReceipt extends PowerAgreementReceiptDates {
+  termsVersion: 3;
+  durationYears: number;
+  /** Undiscounted regional spot; the indexed ceiling starts at this signing price. */
+  signingMarketPricePerMWh: number;
+  /** Conditions needed to reproduce the seeded signing spot without old hourly weather. */
+  signingTemperatureC: number;
+}
 export interface AcceptPowerAgreementAction {
   blockId: string;
   quoteKey: string;
@@ -191,7 +180,6 @@ export interface TransmissionStateType {
   lines: TransmissionLineOperatingType[];
   acceptedAgreements?: PowerAgreementReceipt[];
   agreementDispatchOrder?: string[];
-  inheritedAgreementTerms?: PowerAgreementTermsVersion;
   agreementAccounts?: PowerAgreementAccount[];
 }
 
@@ -1495,21 +1483,7 @@ export type TerrainType =
   "plains" | "forest" | "hills" | "mountain" | "river" | "lake" | "ocean";
 export type CitySizeType = "small" | "medium" | "large";
 export type TerritoryTileId =
-  | FrontierTerritoryId
-  | `${TerritoryId}:city`
-  | `${TerritoryId}:site-${number}`
-  | `${TerritoryId}:legacy-${number}`;
-/** Frozen overflow property from pre-map saves; persists after its plant is retired. */
-export interface LegacyTerritoryTile {
-  id: TerritoryTileId;
-  territoryId: TerritoryId;
-  q: number;
-  r: number;
-  terrain: TerrainType;
-  siteKind: "industrial" | "wind" | "open-land" | "hydro" | "geothermal";
-  maxPeakW: number;
-  hydroSiteId?: string;
-}
+  FrontierTerritoryId | `${TerritoryId}:city` | `${TerritoryId}:site-${number}`;
 /** Legacy recorded territory readings retained for save history. */
 export interface TerritoryTick {
   demandW: number;
@@ -1540,7 +1514,6 @@ export interface UtilityNetworkAsset {
   retentionLowWatermark: number;
 }
 export interface UtilityExpansionState {
-  sellerFleet: "authored" | "seeded";
   networkAssets: UtilityNetworkAsset[];
   loans: AcquisitionLoan[];
   acquisitions: {
@@ -1624,21 +1597,7 @@ export interface GameType {
     version: 3;
     /** Fresh tutorial runs start with a smaller set of connected home lots. */
     tutorialStarter?: true;
-    landPurchases: {
-      territoryId: LandTerritoryId;
-      minute: number;
-      price: number;
-      legacy?: true;
-    }[];
-    /** Immutable physical footprints, including empty retained property. */
-    legacyTiles?: LegacyTerritoryTile[];
-    /** Existing inland offshore plants keep their installation, never replacement rights. */
-    legacyLakeOffshore?: {
-      facilityId: number;
-      tileId: TerritoryTileId;
-    }[];
-    /** Physical purchases since schema 17; older land receipts retain every original cell. */
-    tilePurchases?: {
+    tilePurchases: {
       tileId: TerritoryTileId;
       minute: number;
       price: number;
@@ -1646,11 +1605,7 @@ export interface GameType {
       connectionDistance?: number;
       /** First minute with both a completed tower and a live route to the grid. */
       connectionMinute?: number;
-      /** Paid under the pre-adjacency visibility rule; new actions never create this marker. */
-      legacy?: true;
     }[];
-    /** Frozen legacy projects: capital and debt remain; routing/construction/upkeep are retired. */
-    legacyConnections: TransmissionLineOperatingType[];
   };
   /**
    * Connections bought on a regional map (every solo scenario outside the Valley board). Land
@@ -1667,36 +1622,9 @@ export interface GameType {
     /** Resolved marks for the shared roster. Published for rendering. */
     utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
     territorial?: import("./helpers/MultiplayerTerritory").TerritorialState;
-    /** Shared finite land claim, projected by the host from all company receipts. */
-    landOwner?: { seat: string; name: string };
-    landOwners?: Partial<
-      Record<LandTerritoryId, { seat: string; name: string }>
-    >;
-    /** Host-owned retained geometry; peer IDs alone cannot reconstruct another fleet. */
-    legacyTiles?: {
-      tile: LegacyTerritoryTile;
-      seat: string;
-      name: string;
-      facility?: {
-        name: FacilityOperatingType["name"];
-        fuel?: FuelNameType;
-        peakW: number;
-        peakWh?: number;
-        yearsToBuildLeft: number;
-        yearsToBuild?: number;
-      };
-    }[];
     tileOwners?: Partial<
-      Record<
-        TerritoryTileId,
-        {
-          seat: string;
-          name: string;
-          connection?: import("./helpers/TerritoryConnections").TileConnection;
-        }
-      >
+      Record<TerritoryTileId, { seat: string; name: string }>
     >;
-    /** Visible foregrounds on claimed land and acquired utility tiles. */
     tileFacilities?: Partial<
       Record<
         TerritoryTileId,
@@ -1725,8 +1653,6 @@ export interface GameType {
       ratingW?: number;
       /** Host projection of both completed, operating endpoints of this peer link. */
       connected?: boolean;
-      /** Host-owned visibility anchors; includes this peer's acquired utility cells. */
-      territoryTileIds?: TerritoryTileId[];
       upgradeRequestedBy?: string;
       /** This player asked for the pending upgrade and waits on the other owner. */
       upgradeRequestedBySelf?: boolean;

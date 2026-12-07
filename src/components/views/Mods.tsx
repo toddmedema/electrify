@@ -52,6 +52,7 @@ import {
   modPlayerDiagnostics,
 } from "../../mods/ModAuthoring";
 import CoopModPreview from "./CoopModPreview";
+import { supportsCoopScenario } from "../../multiplayer/ScenarioAvailability";
 import CoopBrowseBar from "../base/CoopBrowseBar";
 import ModDetails, { ModFacts } from "../base/ModDetails";
 import type { DifficultyType } from "../../Types";
@@ -542,6 +543,7 @@ function ModsLibrary(): React.JSX.Element {
       );
       return;
     }
+    if (coop && !supportsCoopScenario(scenario)) return;
     setPlaying(undefined);
     if (coop?.role === "host") {
       dispatch(
@@ -766,7 +768,12 @@ function ModsLibrary(): React.JSX.Element {
                   preparation.status === "error"
                     ? preparation.error
                     : undefined;
-                const playable = entry.enabled && !issue && peakReady;
+                const soloOnly =
+                  !!coop &&
+                  p.baseScenarioId !== undefined &&
+                  !supportsCoopScenario({ id: p.baseScenarioId });
+                const playable =
+                  entry.enabled && !issue && peakReady && !soloOnly;
                 const offlineWorkshop =
                   entry.source === "workshop" && !steamOnline;
                 return (
@@ -800,6 +807,7 @@ function ModsLibrary(): React.JSX.Element {
                           ? "Workshop"
                           : "Local file"}
                         {!entry.enabled && " · Disabled"}
+                        {soloOnly && " · Solo only"}
                       </Typography>
                       {summary && (
                         <Typography variant="body2" sx={{ mt: 0.5 }}>

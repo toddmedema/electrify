@@ -12,7 +12,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
-import { Provider, useSelector } from "react-redux";
+import { Provider } from "react-redux";
 import cloneDeep from "lodash.clonedeep";
 import { MINUTES_PER_MONTH, getTimeFromTimeline } from "../../helpers/DateTime";
 import gameReducer, {
@@ -46,18 +46,9 @@ import { formatMoneyConcise, formatPurchasePrice } from "../../helpers/Format";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
 import { purchaseTerms } from "../../helpers/Financials";
 import { modScenario } from "../../mods/ModScenario";
-import { acquireUtility, expandFacility } from "../../reducers/GameActions";
+import { expandFacility } from "../../reducers/GameActions";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import { currentTick } from "../../helpers/GameSelectors";
-import { acquisitionQuote, ownedUtility } from "../../helpers/Expansion";
-import {
-  createWorld,
-  checkpointWorld,
-  restoreWorld,
-} from "../../multiplayer/World";
-import { coopSeats } from "../../testing/MultiplayerFixtures";
-import { loadSimData } from "../../testing/SimData";
-import { UTILITY_AREAS } from "../../data/UtilityExpansion";
 import { territoryTileViews } from "../../helpers/TerritoryMapState";
 
 // Exercise Facilities/Network's selection contract; the map owns viewport culling and geometry.
@@ -1478,123 +1469,6 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])(
-  "returns focus to Interties after an acquisition removes the trading row (available: %s)",
-  async (available) => {
-    const initialGame = createGame({ scenarioId: 116, seed: 12345 });
-    currentTick(initialGame)!.cash = acquisitionQuote(
-      initialGame,
-      "ridge-electric",
-    )!.cashDue;
-    const corridorId = "vt-champlain-ridge";
-    const quote = transmission.intertieBuildQuote(
-      corridorId,
-      initialGame.date.year,
-      1,
-      transmission.intertieContextForGame(initialGame),
-    )!;
-    initialGame.transmission!.lines = [
-      {
-        ...quote,
-        id: 1,
-        corridorId,
-        yearsToBuildLeft: 0,
-        minuteCreated: 0,
-        financed: false,
-        loanAmountLeft: 0,
-        loanMonthlyPayment: 0,
-        interestRate: initialGame.interestRate,
-        currentFlowW: 0,
-        paused: false,
-      },
-    ];
-    const store = configureStore({
-      reducer: { game: gameReducer, ui: uiReducer },
-      preloadedState: { game: initialGame },
-    });
-    let acknowledgePurchase!: () => void;
-    const purchaseAcknowledged = new Promise<void>((resolve) => {
-      acknowledgePurchase = resolve;
-    });
-    let acquisitionAvailable = true;
-    function Interties() {
-      const game = useSelector(
-        (state: ReturnType<typeof store.getState>) => state.game,
-      );
-      return (
-        <TransmissionPanel
-          game={game}
-          onBuild={jest.fn()}
-          onUpgrade={jest.fn()}
-          onBuyingRule={jest.fn()}
-          onSellingRule={jest.fn()}
-          onAcquire={
-            acquisitionAvailable
-              ? async (payload) => {
-                  store.dispatch(acquireUtility(payload));
-                  await purchaseAcknowledged;
-                  return ownedUtility(store.getState().game, payload.targetId);
-                }
-              : undefined
-          }
-        />
-      );
-    }
-    const { rerender } = render(
-      <Provider store={store}>
-        <Interties />
-      </Provider>,
-    );
-    const line = screen.getByRole("button", {
-      name: /^Inspect Champlain ↔ Ridge/,
-    });
-    await user.click(line);
-    const purchase = screen.getByRole("button", {
-      name: /^Acquire \(\$.*\) · Ridge Electric$/,
-    });
-    await user.click(purchase);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(purchase).toHaveFocus();
-    await user.click(purchase);
-    await user.keyboard("{Escape}");
-    expect(purchase).toHaveFocus();
-
-    await user.click(purchase);
-    const review = screen.getByRole("dialog", {
-      name: "Acquire Ridge Electric?",
-    });
-    if (!available) {
-      acquisitionAvailable = false;
-      rerender(
-        <Provider store={store}>
-          <Interties />
-        </Provider>,
-      );
-    }
-    expect(
-      within(review).getByRole("button", { name: "Pay cash" }),
-    ).toHaveProperty("disabled", !available);
-    expect(
-      within(review).getByRole("button", { name: "Take loan" }),
-    ).toHaveProperty("disabled", !available);
-    if (!available) return;
-    await user.click(within(review).getByRole("button", { name: "Pay cash" }));
-    expect(line).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("dialog", { name: "Acquire Ridge Electric?" }),
-    ).toBe(review);
-    expect(
-      within(review).queryByText(/more cash needed/),
-    ).not.toBeInTheDocument();
-    await act(async () => acknowledgePurchase());
-    expect(review).not.toBeInTheDocument();
-    // Unmounting the async purchase review also restores the page's accessibility.
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Interties" })).toHaveFocus(),
-    );
-  },
-);
-
 describe("the intertie upgrade control", () => {
   /** A California run whose northern intertie is open and carrying power. */
   function gameWithOpenIntertie(
@@ -2365,38 +2239,6 @@ it("distinguishes facility inspection actions by territory and opens them from t
   await user.keyboard("{Enter}");
   expect(valley).toHaveAttribute("aria-expanded", "true");
   expect(home).toHaveAttribute("aria-expanded", "false");
-});
-
-it("keeps restored co-op trading choices reachable through territory agreements", async () => {
-  loadSimData(UTILITY_AREAS.champlain.location);
-  const world = createWorld(
-    { scenarioId: 116, difficulty: "Employee" },
-    coopSeats(2),
-    "trading-controls",
-    "initial",
-  );
-  world.grids[0].transmission!.buyingRule = "NONE";
-  world.grids[0].transmission!.sellingRule = "NONE";
-  const game = restoreWorld(checkpointWorld(world), "restored").grids[0];
-  const { onBuyingRule, onSellingRule } = renderFacilities(
-    game,
-    null,
-    undefined,
-    "AGREEMENTS",
-  );
-  expect(screen.getByRole("heading", { name: "Co-op trade" })).toBeVisible();
-  const buying = screen.getByRole("combobox", { name: "Buying" });
-  expect(buying).toHaveTextContent("None");
-  await user.click(buying);
-  await user.click(screen.getByRole("option", { name: "Shortages only" }));
-  const selling = screen.getByRole("combobox", {
-    name: "Selling",
-  });
-  expect(selling).toHaveTextContent("None");
-  await user.click(selling);
-  await user.click(screen.getByRole("option", { name: "All profitable" }));
-  expect(onBuyingRule).toHaveBeenCalledWith("SHORTAGES");
-  expect(onSellingRule).toHaveBeenCalledWith("PROFITABLE");
 });
 
 it.each(["FLEET", "FACILITIES"] as const)(

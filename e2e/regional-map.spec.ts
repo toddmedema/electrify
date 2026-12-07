@@ -286,8 +286,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(canvas).toBeVisible();
   const plots = vacantSites(map);
   await expect.poll(() => plots.count()).toBeGreaterThanOrEqual(2);
-  const plotId = await plots.first().getAttribute("data-map-target");
-  await plots.first().press("Enter");
+  const plot = plots.first();
+  const plotId = await plot.getAttribute("data-map-target");
+  expect(plotId).toBeTruthy();
+  await plot.press("Enter");
   const site = page.getByRole("dialog").filter({
     has: page.getByRole("button", { name: "Build here", exact: true }),
   });
@@ -336,6 +338,15 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
     "data-map-facility",
     "Solar",
+  );
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        ({ name, peakW, tileId }) =>
+          name === "Solar" && peakW === 30e6 && tileId === plotId,
+      ),
+    "Build here saves the Solar project on the original site",
   );
 });
 

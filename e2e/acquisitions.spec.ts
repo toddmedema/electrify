@@ -182,8 +182,7 @@ function connectFrontierToSite(game: GameType, tile: TerritoryTileDefinition) {
         next.city ||
         municipalUtilityAt(next)?.plant ||
         game.multiplayer?.tileOwners?.[next.id] ||
-        !isLandTerritoryId(next.territoryId) ||
-        game.multiplayer?.landOwners?.[next.territoryId]
+        !isLandTerritoryId(next.territoryId)
       )
         continue;
       visited.add(next.id);
@@ -192,7 +191,7 @@ function connectFrontierToSite(game: GameType, tile: TerritoryTileDefinition) {
   }
   expect(approach, `a purchasable frontier towards ${tile.id}`).toBeDefined();
   for (const tileId of approach!) {
-    const next = getTerritoryTile(tileId, game)!;
+    const next = getTerritoryTile(tileId)!;
     const quote = tilePurchaseQuote(game, tileId);
     expect(
       quote,
@@ -208,6 +207,9 @@ function connectFrontierToSite(game: GameType, tile: TerritoryTileDefinition) {
   }
   expect(tilePurchaseQuote(game, tile.id)).toBeDefined();
 }
+
+const EXPECTED_FADE_MIX = [0, 0.07, 0.14, 0.22];
+const EXPECTED_FADE_SATURATION = [1, 0.9, 0.78, 0.66];
 
 /** Every mounted tile is a truthful subset of the discovered map; offscreen cells are culled. */
 async function expectPhysicalMap(network: Locator, game: GameType) {
@@ -311,10 +313,10 @@ async function expectPhysicalMap(network: Locator, game: GameType) {
     );
     expect(instance.fog).toBe(view.visibilityDistance);
     expect(instance.fogMix).toBeCloseTo(
-      [0, 0.15, 0.35, 0.6][view.visibilityDistance],
+      EXPECTED_FADE_MIX[view.visibilityDistance],
     );
     expect(instance.saturation).toBeCloseTo(
-      [1, 0.8, 0.45, 0.15][view.visibilityDistance],
+      EXPECTED_FADE_SATURATION[view.visibilityDistance],
     );
   }
   const connections = scene.flatMap((instance) => instance.connections ?? []);
@@ -651,7 +653,7 @@ for (const theme of ["dark"] as const) {
       ).toBeFocused();
       await returnToTerritoryMap(page);
       const game = (await readSavedGame(page))!;
-      const city = getTerritoryTile("champlain:city", game)!;
+      const city = getTerritoryTile("champlain:city")!;
       const surface = await inspectTile(page, city);
       await page.getByRole("button", { name: "Fleet", exact: true }).click();
       // Opening a page from the nav bar moves attention off the map, so the tile and its
@@ -722,10 +724,7 @@ for (const theme of ["dark"] as const) {
     expect(hydro.currentW).toBeGreaterThan(0);
     expect(oil.currentW).toBe(0);
     expect(!!oil.paused).toBe(false);
-    const surface = await inspectTile(
-      page,
-      getTerritoryTile(hydro.tileId, before)!,
-    );
+    const surface = await inspectTile(page, getTerritoryTile(hydro.tileId)!);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
       "Generating",
     );
@@ -752,10 +751,10 @@ for (const theme of ["dark"] as const) {
     await expect(
       surface.getByRole("region", { name: "Economics" }),
     ).toBeVisible();
-    await inspectTile(page, getTerritoryTile(oil.tileId, before)!);
+    await inspectTile(page, getTerritoryTile(oil.tileId)!);
     await expect(surface.locator(".tileFacilityStatus")).toHaveText("Idle");
     await expect(output).toHaveText(/^0\/\S+W · 0%$/);
-    await inspectTile(page, getTerritoryTile(biomass.tileId, before)!);
+    await inspectTile(page, getTerritoryTile(biomass.tileId)!);
     await surface.getByRole("button", { name: /^Pause / }).click();
     await expect(surface.locator(".tileFacilityStatus")).toHaveText(
       "Operation paused",
@@ -773,7 +772,7 @@ for (const theme of ["dark"] as const) {
     const wind = GENERATORS(paused, 20e6, [], []).find(
       (item) => item.name === "Wind",
     )!;
-    const hydroTile = getTerritoryTile(hydro.tileId, paused)!;
+    const hydroTile = getTerritoryTile(hydro.tileId)!;
     const site = [...availableTerritoryTiles(paused, wind, "champlain")]
       .filter((tile) => tile.siteKind === "wind")
       .sort(
@@ -860,13 +859,9 @@ for (const theme of ["dark"] as const) {
     await showMapFacilityStatus(network);
 
     const states = [
-      [getTerritoryTile(hydro.tileId, midpoint)!, "producing", "Generating"],
-      [getTerritoryTile(oil.tileId, midpoint)!, "idle", "Idle"],
-      [
-        getTerritoryTile(biomass.tileId, midpoint)!,
-        "paused",
-        "Operation paused",
-      ],
+      [getTerritoryTile(hydro.tileId)!, "producing", "Generating"],
+      [getTerritoryTile(oil.tileId)!, "idle", "Idle"],
+      [getTerritoryTile(biomass.tileId)!, "paused", "Operation paused"],
       [site, "construction", "Under construction"],
     ] as const;
     const centers = states.map(([tile]) => hexCenter(tile));
@@ -984,8 +979,10 @@ for (const theme of ["dark"] as const) {
           instance.id.startsWith("terrain:") && instance.fog === distance,
       );
       expect(ground, `actual 3D fog ring ${distance}`).toBeDefined();
-      expect(ground!.fogMix).toBeCloseTo([0, 0.15, 0.35, 0.6][distance]);
-      expect(ground!.saturation).toBeCloseTo([1, 0.8, 0.45, 0.15][distance]);
+      expect(ground!.fogMix).toBeCloseTo(EXPECTED_FADE_MIX[distance]);
+      expect(ground!.saturation).toBeCloseTo(
+        EXPECTED_FADE_SATURATION[distance],
+      );
     }
     await expect(
       network.getByRole("heading", { name: "Territories", exact: true }),
@@ -1038,7 +1035,7 @@ for (const theme of ["dark"] as const) {
   }, info) => {
     const network = await startMap(page, theme);
     const before = (await readSavedGame(page))!;
-    const city = getTerritoryTile("champlain:city", before)!;
+    const city = getTerritoryTile("champlain:city")!;
     const surface = await inspectTile(page, city);
     await expect(surface).toContainText("Opening customers");
     await expect(surface).toContainText("Current demand");
@@ -1129,7 +1126,7 @@ for (const theme of ["dark"] as const) {
       initial,
       "ridge-electric",
     )!.equityPrice;
-    const ridge = getTerritoryTile("ridge-electric:city", initial)!;
+    const ridge = getTerritoryTile("ridge-electric:city")!;
     const surface = await inspectTile(page, ridge);
     await expect(surface).toContainText("Peak demand");
     await expectCityDemand(surface, false);
@@ -1520,9 +1517,6 @@ for (const theme of ["dark"] as const) {
     );
     expect(currentTick(owned)!.customers).toBe(currentTick(before)!.customers);
     expect(owned.facilities).toHaveLength(before.facilities.length);
-    expect(owned.territoryNetwork!.landPurchases).toEqual(
-      before.territoryNetwork!.landPurchases,
-    );
     expect(owned.territoryNetwork!.tilePurchases).toEqual([
       { ...quote.purchases[0], minute: owned.date.minute },
     ]);

@@ -647,7 +647,7 @@ it.each([
       name === "Hydro"
         ? getHydroAvailability(game, option.peakW, "parcel-7", siteId).largest!
             .maxPeakW
-        : territoryTilePowerLimit(getTerritoryTile(siteId, game)!);
+        : territoryTilePowerLimit(getTerritoryTile(siteId)!);
     fireEvent.mouseEnter(
       screen.getByRole("button", { name: `Choose sites for ${name}` }),
     );
