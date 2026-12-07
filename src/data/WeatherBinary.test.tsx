@@ -181,6 +181,16 @@ describe("decodeWeather", () => {
     ).toThrow(/describes 24/);
   });
 
+  it("rejects an empty year range or zero scale before unpacking rows", () => {
+    for (const file of [
+      buildFile({ yearCount: 0, hoursPerDay: 24 }),
+      buildFile({ tempScale: 0 }, [{ temp: 1, cloud: 0, wind: 0, precip: 0 }]),
+    ]) {
+      expect(() => readWeatherHeader(file)).toThrow(/no years|zero scale/);
+      expect(() => decodeWeather(file)).toThrow(/no years|zero scale/);
+    }
+  });
+
   // A row's month is worked out from its position -- one recorded day per calendar month -- so a
   // file claiming more days than a year has months would hand every reader of RawWeatherType a
   // MONTH of 13 and up, which is not a month and which nothing downstream would question

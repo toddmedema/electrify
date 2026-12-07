@@ -14,6 +14,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { writeWeatherFile } = require("./write-weather-file");
 
 const OUT_DIR = path.resolve(__dirname, "..", "public", "data", "weather");
 const API = "https://power.larc.nasa.gov/api/temporal/monthly/point";
@@ -138,7 +139,7 @@ function encode(watershed, source) {
     }
   }
   const file = path.join(OUT_DIR, `${watershed.id}.bin`);
-  fs.writeFileSync(file, buffer);
+  writeWeatherFile(file, buffer);
   process.stdout.write(
     `${watershed.id}: ${rowCount} rows from NASA POWER monthly data -> ${file}\n`,
   );
