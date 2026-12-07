@@ -823,26 +823,23 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     checkMonth(collector, state.monthlyHistory[0], formatWhen(state));
     checkWeatherHazards(collector, state, formatWhen(state));
 
-    if (verdict.outcome === "bankrupt") {
+    if (
+      verdict.outcome === "bankrupt" ||
+      (verdict.outcome === "fired" && verdict.cause === "reliability")
+    ) {
       ending = verdict;
       physicallySurvived = false;
       break;
     }
-    if (
-      verdict.outcome === "fired" &&
-      (verdict.cause !== "objective" ||
-        resolved.endOnDecidedObjective ||
-        verdict.atTerm)
-    ) {
+    if (verdict.atTerm) physicallySurvived = true;
+    if (verdict.outcome === "fired" && resolved.endOnDecidedObjective) {
       ending = verdict;
-      physicallySurvived = verdict.atTerm && verdict.cause === "objective";
       break;
     }
-    if (verdict.atTerm) physicallySurvived = true;
-    if (verdict.outcome === "completed") {
+    // An objective-independent study keeps the scored term verdict and runs
+    // the requested accounting horizon. A legacy handover waits for the player.
+    if (verdict.atTerm && verdict.outcome !== "inProgress") {
       ending = verdict;
-      // A requested longer horizon follows Keep playing. A legacy term instead
-      // waits for the player's handover and cannot tick beyond that checkpoint.
       if (state.campaign?.pendingHandover) break;
     }
 
