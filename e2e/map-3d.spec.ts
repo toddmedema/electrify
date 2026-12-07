@@ -6,6 +6,7 @@ import type { TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
   openFacilityInspectorDetails,
+  openFleet,
   readTerritoryMapCamera,
   openMapProjectCatalogue,
   openPane,
@@ -51,6 +52,40 @@ import {
   projectPoint,
   tilePosition3D,
 } from "../src/components/base/territory-3d/Projection";
+
+test("hydro details omit the site name in Fleet and on the map", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const fleet = await openFleet(page);
+  const hydro = fleet.locator(".facilityRow").filter({ hasText: "Hydro" });
+  await hydro.locator(".facilityDisclosure").click();
+  const fleetDetails = hydro.locator(".facilityDetails");
+  await expect(
+    fleetDetails.getByRole("region", { name: "Operation" }),
+  ).toBeVisible();
+  await expect(fleetDetails).not.toContainText(/Site:|AZUTAN 2/i);
+
+  await page.getByRole("button", { name: "Close Fleet", exact: true }).click();
+  const map = page.getByRole("region", { name: "Regional map workspace" });
+  await map
+    .getByRole("button", { name: "Inspect Hydro on map", exact: true })
+    .click();
+  const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
+  await openFacilityInspectorDetails(inspector);
+  const mapDetails = inspector.locator(".facilityDetails");
+  await expect(
+    mapDetails.getByRole("region", { name: "Operation" }),
+  ).toBeVisible();
+  await expect(mapDetails).not.toContainText(/Site:|AZUTAN 2/i);
+  await reviewScreenshot(inspector, {
+    path: info.outputPath("hydro-map-details.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+});
 
 async function startPausedMap(
   page: Page,

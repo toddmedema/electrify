@@ -342,6 +342,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   ).toBeVisible();
   await page.getByRole("button", { name: "Close Trade", exact: true }).click();
   await expect(map).toBeVisible();
+  await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
+    "data-map-facility",
+    "Solar",
+  );
   await waitForSavedGame(
     page,
     (game) =>

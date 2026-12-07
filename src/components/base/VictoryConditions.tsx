@@ -7,10 +7,11 @@ import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
 import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";
 import { scoreLabel, scoreRuleText } from "../../helpers/Scoring";
+import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
 import {
   reliabilityRuleText,
-  scenarioObjectiveDefinitions,
-} from "../../helpers/ObjectiveRules";
+  SOLVENCY_GOAL,
+} from "../../helpers/ObjectiveGoalCopy";
 
 export interface Props {
   scenario: ScenarioType;
@@ -79,7 +80,7 @@ export default function VictoryConditions({
           Requirements
         </Typography>
         <ul className="victorySurvivalList">
-          <li>Finish the term without bankruptcy.</li>
+          <li>{SOLVENCY_GOAL}</li>
           <li>{reliabilityRuleText(difficulty, scenario)}</li>
         </ul>
         {required.length > 0 && objectiveRows(required)}

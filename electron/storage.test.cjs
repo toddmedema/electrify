@@ -77,17 +77,42 @@ test("Steam account paths and offline profile remain isolated", async (t) => {
   assert.equal((await first.read()).cloudState, "offline");
 });
 
-test("corrupt current save recovers previous checkpoint and keeps corrupt evidence", async (t) => {
-  const store = new DesktopSaveStore(
-    directory(t),
-    steam(undefined, "disabled"),
-  );
+test("recovery keeps the last readable backup through a failed replacement and retry", async (t) => {
+  const root = directory(t);
+  const cloud = steam(undefined, "disabled");
+  const store = new DesktopSaveStore(root, cloud);
   const first = { version: 1, records: ["first"] };
+  const next = { version: 1, records: ["next"] };
   await store.write(first);
   await store.write({ version: 1, records: ["second"] });
   fs.writeFileSync(store.filename, "{broken");
   assert.deepEqual((await store.read()).local, first);
   assert.equal(fs.readFileSync(store.filename, "utf8"), "{broken");
+
+  const rename = t.mock.method(fs.promises, "rename", async () => {
+    throw new Error("replacement failed");
+  });
+  // Both the running app and a fresh writer that never read the file can retry.
+  for (const writer of [store, new DesktopSaveStore(root, cloud)]) {
+    await assert.rejects(writer.write(next), /replacement failed/);
+    assert.deepEqual(
+      (await new DesktopSaveStore(root, cloud).read()).local,
+      first,
+    );
+  }
+  rename.mock.restore();
+  const reopened = new DesktopSaveStore(root, cloud);
+  await reopened.write(next);
+  assert.deepEqual((await reopened.read()).local, next);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(`${store.filename}.previous`, "utf8")),
+    first,
+  );
+  await reopened.write(first);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(`${store.filename}.previous`, "utf8")),
+    next,
+  );
 });
 
 test("cloud failure preserves local checkpoint and untrusted remote bytes", async (t) => {

@@ -84,15 +84,23 @@ class DesktopSaveStore {
 
   readLocal() {
     try {
-      return parseLibrary(fs.readFileSync(this.filename, "utf8"));
+      const local = parseLibrary(fs.readFileSync(this.filename, "utf8"));
+      this.recovered = false;
+      return local;
     } catch (error) {
-      if (error.code === "ENOENT") return null;
       // Preserve both files. A torn/corrupt current file can recover the last completed write.
       try {
-        return parseLibrary(
+        const backup = parseLibrary(
           fs.readFileSync(`${this.filename}.previous`, "utf8"),
         );
-      } catch {
+        this.recovered = true;
+        return backup;
+      } catch (backupError) {
+        if (error.code === "ENOENT" && backupError.code === "ENOENT") {
+          this.recovered = false;
+          return null;
+        }
+        this.recovered = undefined;
         throw new Error(
           "The local save backup could not be read. Your files have been preserved.",
         );
@@ -126,7 +134,13 @@ class DesktopSaveStore {
     if (typeof syncCloud !== "boolean")
       throw new Error("Invalid cloud sync flag");
     const json = libraryJson(library);
-    await atomicWriteAsync(this.filename, json);
+    // A fresh process can checkpoint before opening the library. Inspect it once
+    // inside the write queue so recovery never rotates damaged bytes into the backup.
+    if (this.recovered === undefined) this.readLocal();
+    await atomicWriteAsync(this.filename, json, {
+      preservePrevious: this.recovered,
+    });
+    this.recovered = false;
     let cloudState = this.steam.cloudState();
     if (syncCloud && cloudState === "ready") {
       try {
