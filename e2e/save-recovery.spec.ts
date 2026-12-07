@@ -8,6 +8,13 @@ import {
   weatherRequestTest,
 } from "./fixtures";
 import { decodeSave } from "../src/SaveEncoding";
+import { TICK_MINUTES } from "../src/Constants";
+import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
+import { scoredMonthEnd } from "../src/helpers/MonthEndResult";
+import { tickState } from "../src/reducers/Game";
+import { parseSave, serializeSave } from "../src/SaveGame";
+import { savedRunResult } from "../src/SaveModel";
+import { createGame } from "../src/testing/Simulator";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import type { SaveFileType, SaveGameType } from "../src/Types";
 import { openPane, openSavedGames } from "./layout";
@@ -555,53 +562,49 @@ test("a damaged inactive save offers recovery data without blocking a healthy cu
   await expect(saveState(page)).toHaveAttribute("data-save-state", "saved");
 });
 
-test("completed saves remain writable and historical results leave the current run unchanged", async ({
+test("finishing removes the live save and historical results preserve a resumed legacy save", async ({
   page,
 }) => {
-  const id = await startGame(page);
-  await page
-    .getByRole("button", { name: "fast speed", exact: true })
-    .first()
-    .click();
-  await expect(
-    page.locator("#appbar:visible .gameStatusValue.weak"),
-  ).not.toContainText("Jan 2002");
-  await page
-    .getByRole("button", { name: "pause", exact: true })
-    .first()
-    .click();
+  const finishingId = await startGame(page);
+  const id = await copySavedGame(page, finishingId);
+  // A real financed plant carries this utility through its 12-year term.
+  const game = createGame({
+    scenarioId: 101,
+    seed: 444,
+    difficulty: "Intern",
+    initialBuild: {
+      name: "Natural Gas CC",
+      peakW: 300_000_000,
+      financed: true,
+    },
+  });
+  const boundary = 144 * MINUTES_PER_MONTH - TICK_MINUTES;
+  for (
+    let minute = game.date.minute;
+    minute < boundary;
+    minute += TICK_MINUTES
+  ) {
+    const verdict = tickState(game);
+    if (verdict) expect(verdict.outcome).toBe("inProgress");
+  }
+  expect(game.date.minute).toBe(boundary);
   await editSavedGame(
     page,
-    (save) => {
-      // Preserve the reducer's one-row-per-completed-month rollover invariant. Jumping
-      // time with an empty history would intentionally catch up and score on every tick.
-      const realMonth = save.game.monthlyHistory[0];
-      expect(realMonth).toBeDefined();
-      save.game.monthlyHistory = Array.from({ length: 143 }, (_, index) => {
-        const month = 142 - index;
-        return {
-          ...realMonth,
-          year: save.game.startingYear + Math.floor(month / 12),
-          month: (month % 12) + 1,
-        };
-      });
-      const offset = 144 * 1440 - 15 - save.game.date.minute;
-      save.game.date.minute += offset;
-      save.game.date.monthsElapsed = 143;
-      for (const tick of save.game.timeline) tick.minute += offset;
-      save.game.meaningfulDecisions = [
-        {
-          key: "rate",
-          lever: "rate",
-          label: "Changed the retail rate",
-          month: 1,
-          kind: "rate",
-          before: "$0.10/kWh",
-          after: "$0.11/kWh",
-        },
-      ];
-    },
+    (save) => Object.assign(save, serializeSave(game)),
+    finishingId,
+  );
+
+  // Older releases kept the completed snapshot and its score together in the library.
+  const outcome = tickState(game)!;
+  expect(outcome.outcome).toBe("completed");
+  const result = savedRunResult(scoredMonthEnd(game, outcome)!);
+  const completed = serializeSave(game);
+  expect(parseSave(completed)).not.toBeNull();
+  await editSavedGame(
+    page,
+    (save) => Object.assign(save, completed),
     id,
+    result,
   );
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -624,6 +627,15 @@ test("completed saves remain writable and historical results leave the current r
     .getByRole("button", { name: "pause", exact: true })
     .first()
     .click();
+  await changeRate(page);
+  expect(await readSavedGame(page, finishingId)).toBeUndefined();
+  expect(await readWriters(page)).toEqual([]);
+  await openSavedGames(page);
+  await page
+    .locator(`[data-save-id="${id}"]`)
+    .getByRole("button", { name: "Load", exact: true })
+    .click();
+  await expect(saveState(page)).toHaveAttribute("data-active-save-id", id);
   const continuedRate = await changeRate(page);
   await expect
     .poll(async () => (await readSavedGame(page, id))?.dollarsPerkWh)
