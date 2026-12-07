@@ -83,9 +83,6 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 };
 
 let loadingGeneration: number | undefined;
-// Simulation data caches are shared. Finish an older download before starting a newer
-// location, otherwise a stale completion could overwrite the current mission’s cache.
-let dataLoading: Promise<void> = Promise.resolve();
 let loadListeners: Array<{ onError: (message: string) => void }> = [];
 
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
@@ -130,18 +127,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       }
 
       try {
-        const task = dataLoading
-          .catch(() => undefined)
-          .then(async () => {
-            if (!isCurrentLoadingGeneration(request)) return;
-            await loadSimulationData(location).catch((error: Error) => {
-              throw new Error(
-                weatherFailureMessage(error.message, location.name),
-              );
-            });
-          });
-        dataLoading = task;
-        await task;
+        await loadSimulationData(location).catch((error: Error) => {
+          throw new Error(weatherFailureMessage(error.message, location.name));
+        });
         if (!isCurrentLoadingGeneration(request)) return;
         // Import can check ledger structure before the CSV loads; finish its dated
         // price checks before opening the save or allowing the first elapsed tick.

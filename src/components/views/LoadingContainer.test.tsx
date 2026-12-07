@@ -1,9 +1,10 @@
+import * as simulationData from "../../data/SimulationData";
 import { initWeather } from "../../data/Weather";
 import * as Weather from "../../data/Weather";
 import * as Economy from "../../data/Economy";
 import * as FuelPrices from "../../data/FuelPrices";
 import { createGame } from "../../testing/Simulator";
-import { TICKS_PER_MONTH } from "../../Constants";
+import { LOCATIONS, TICKS_PER_MONTH } from "../../Constants";
 import { tickState } from "../../reducers/Game";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -28,6 +29,38 @@ import {
   weatherFailureMessage,
   mapDispatchToProps,
 } from "./LoadingContainer";
+
+it("opens the replacement save while the old city is still downloading", async () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  let finish!: () => void;
+  const load = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce(undefined);
+  const dispatch = jest.fn();
+  const onError = jest.fn();
+  const loading = mapDispatchToProps(dispatch as never);
+  store.dispatch(resume(game));
+  const first = loading.load(game, onError);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const replacement = { ...game, location: LOCATIONS.LA };
+  store.dispatch(resume(replacement));
+  const second = loading.load(replacement, onError);
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  } finally {
+    finish();
+    await Promise.all([first, second]);
+    load.mockRestore();
+  }
+  expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  expect(onError).not.toHaveBeenCalled();
+});
 
 it("restores land bought at a dated price and rejects forged prices after the economy loads", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });

@@ -1,13 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
+import * as simulationData from "../data/SimulationData";
+import { LOCATIONS } from "../Constants";
 import * as desktop from "../Desktop";
 import { useDesktopState } from "../DesktopState";
 import { startDesktopSaves } from "../DesktopSaves";
 import { sessionChanged } from "../SaveLibrary";
 import { saveRepository } from "../SaveSession";
 import { store } from "../Store";
-import { quit } from "../reducers/GameActions";
+import { loaded, quit, resume } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import { MultiplayerSession, SessionState } from "./Session";
 import { showMultiplayerLobby } from "./Registry";
@@ -453,6 +455,50 @@ test("a couch session keeps the latest invitation until local play closes", asyn
   ).not.toContain(newerInvitation);
   await user.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(newerInvitation);
+});
+
+test("leaving a shared game during its data load keeps the current solo screen", async () => {
+  let finish!: () => void;
+  jest.spyOn(simulationData, "loadSimulationData").mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const { notify } = renderRoot();
+  const game = createGame({ scenarioId: 101 });
+  store.dispatch(resume(game));
+  store.dispatch(loaded());
+  const before = store.getState().game;
+  await notify({
+    view: { ...pausedView, game: { ...game, multiplayer: { seat: "guest" } } },
+  });
+  await notify({ view: undefined });
+  await act(async () => finish());
+  expect(store.getState().game).toBe(before);
+});
+
+test("a replacement match waits for its own city when the first download is still pending", async () => {
+  let fail!: (error: Error) => void;
+  const load = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    )
+    .mockResolvedValueOnce(undefined);
+  const { notify } = renderRoot();
+  const game = createGame({ scenarioId: 101 });
+  game.multiplayer = { seat: "guest" };
+  await notify({ view: { ...pausedView, game } });
+  const replacement = { ...game, location: LOCATIONS.LA };
+  await notify({
+    view: { ...pausedView, game: replacement, matchId: "other" },
+  });
+  expect(load).toHaveBeenLastCalledWith(replacement.location);
+  expect(store.getState().game.location).toEqual(replacement.location);
+  await act(async () => fail(new Error("Old location unavailable")));
+  expect(store.getState().ui.dialog.open).toBe(false);
 });
 
 test("session status notifications do not replay a grid before sending the player's command", async () => {
