@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 for (const theme of ["dark"] as const) {
   test(`wide desktop map keeps targets and clustering aligned in ${theme}`, async ({
     page,
