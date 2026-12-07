@@ -15,7 +15,6 @@ export function createForecastDataLoader(): (game: GameType) => Promise<void> {
   return async (game) => {
     if (dataSeed !== game.seed) {
       dataSeed = game.seed;
-      economy = undefined;
       fuelPrices = undefined;
       weather = undefined;
       weatherKey = undefined;

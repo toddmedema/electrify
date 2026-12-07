@@ -94,11 +94,11 @@ it("reloads weather when either the city or watershed changes", async () => {
   expect(mockFuelPrices).toHaveBeenCalledTimes(1);
 });
 
-it("resets all seeded forecast data when a different run seed arrives", async () => {
+it("reuses the economic record when a different run seed arrives", async () => {
   await request();
   await request("london", 8);
   await request("london", 8);
-  expect(mockEconomy).toHaveBeenCalledTimes(2);
+  expect(mockEconomy).toHaveBeenCalledTimes(1);
   expect(mockFuelPrices).toHaveBeenCalledTimes(2);
   expect(mockWeather).toHaveBeenCalledTimes(2);
 });

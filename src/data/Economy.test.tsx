@@ -130,6 +130,36 @@ describe("Economy", () => {
       expect(projectedPrimes(20, SEED + 1)).not.toEqual(first);
     });
 
+    it("matches isolated runs when seeds, dates and starting years alternate", () => {
+      const observations = (
+        seed: number,
+        startingYear: number,
+        year: number,
+      ) => {
+        const date = dateIn(year, 7);
+        return [
+          getPrimeRate(date, seed),
+          getInflationRate(date, seed),
+          getInflationIndex(date, startingYear, seed),
+        ];
+      };
+      const requests = [
+        [1, 2019, 2040],
+        [2, 2019, 2040],
+        [1, 2025, 2045],
+        [3, 2025, 2050],
+        [1, 2019, 2040],
+      ] as const;
+      const isolated = requests.map(([seed, start, year]) => {
+        initEconomyFromCsv(fixtureCsv());
+        return observations(seed, start, year);
+      });
+      initEconomyFromCsv(fixtureCsv());
+      expect(
+        requests.map(([seed, start, year]) => observations(seed, start, year)),
+      ).toEqual(isolated);
+    });
+
     it("projects the same rate cold as it does warm", () => {
       // The cycle chain is built by walking forwards from the seam, so a game resumed years
       // past the data has to land on the same cycle a played one walked into
