@@ -19,7 +19,7 @@ import {
 import { getHydroAvailability, resolveStartingHydroSites } from "./HydroSites";
 import { getViableLocationCount } from "./FacilitySites";
 import { importEmissionsKgco2ePerMWh } from "./ImportEmissions";
-import { getWeather } from "./Weather";
+import { getWeather, hasWeather } from "./Weather";
 import { SCENARIOS } from "./Scenarios";
 import { GREEN_UPLANDS_CORRIDOR_ID } from "./Territories";
 import {

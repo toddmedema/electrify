@@ -242,7 +242,7 @@ it.each([404, 503])(
         initWeather("OfflineCity", resolve),
       );
       expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
-        `Could not load the weather for SF: ${status} fetching OfflineCity's weather file`,
+        `Could not load the weather for OfflineCity: ${status} fetching OfflineCity's weather file`,
       );
     } finally {
       global.fetch = originalFetch;
