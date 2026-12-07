@@ -59,7 +59,7 @@ const OPEN_BUILD_PROMPT = {
   target: BUILD_DOCK,
   action: "Open Build",
   content: (
-    <TutorialPrompt text="When your grid needs more power, you can order a new plant." />
+    <TutorialPrompt text="Order more generating capacity when your grid needs it." />
   ),
 };
 export const chapterPrompts: Record<
@@ -80,7 +80,7 @@ export const chapterPrompts: Record<
     target: ".tileWorkspaceInspector .tileFacilityOutput",
     action: "Read the plant’s output",
     content: (
-      <TutorialPrompt text="The first number shows how much power this plant is supplying now. The second shows its rated output. Both are in megawatts (MW)." />
+      <TutorialPrompt text="The first number is the plant’s output now. The second is its rated output. Both are in megawatts (MW)." />
     ),
   },
   "electricity.openFleet": {
@@ -88,7 +88,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_OPENING,
     action: "Open Fleet",
     content: (
-      <TutorialPrompt text="The map shows where your power plants are. Fleet puts their output and the grid’s demand in one place." />
+      <TutorialPrompt text="Fleet compares what your plants supply with what customers need." />
     ),
   },
   "electricity.readSupply": {
@@ -96,7 +96,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_OPENING,
     action: "Find the supply and demand chart",
     content: (
-      <TutorialPrompt text="The blue bracket marks unused power the plants already generated. Spare capacity is extra power they could still generate. Red shading marks demand the grid couldn’t meet." />
+      <TutorialPrompt text="Blue brackets show unused generation. Spare capacity is power your plants could still produce. Red shading shows demand they couldn’t meet." />
     ),
   },
   "electricity.exploreLayers": {
@@ -120,7 +120,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_WATCH,
     action: "Watch the grid until noon",
     content: (
-      <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon, the clock pauses for the next step." />
+      <TutorialPrompt text="Solar output rises after sunrise. The clock pauses at noon. To pause sooner, select Pause or press Space." />
     ),
   },
   "electricity.pauseSolar": {
@@ -143,9 +143,7 @@ export const chapterPrompts: Record<
     target: "#yearProgressBar",
     hideUi: MISSION_ONE_DEMO_CONTROLS_HIDDEN,
     action: "Read the year progress bar",
-    content: (
-      <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
-    ),
+    content: <TutorialPrompt text="The bar fills as the year passes." />,
   },
   "electricity.reachMidnight": {
     hideUi: MISSION_ONE_LESSON,
@@ -179,7 +177,7 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "speed", "build"],
     action: "Check connection prices",
     content: (
-      <TutorialPrompt text="Use Rapid connection mode to compare site prices. You can buy connections in practice. Select Rapid connection again to turn the prices off." />
+      <TutorialPrompt text="Turn on Rapid connection to compare site prices. Select it again to hide them. You can buy connections in practice." />
     ),
   },
   "generators.watchConstruction": {
@@ -187,14 +185,14 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "build"],
     action: "Select 1× to watch construction advance",
     content: (
-      <TutorialPrompt text="The peaker can supply power once construction finishes. Watch its progress on the map." />
+      <TutorialPrompt text="Watch the peaker’s construction on the map. It starts supplying power when it opens." />
     ),
   },
   "generators.diversify": {
     hideUi: ["balance"],
     action: "Build a second type of generator",
     content: (
-      <TutorialPrompt text="Solar generates in daylight without buying fuel. Order 50 MW of Solar on the marked site. In practice you can choose any technology, size, or available site." />
+      <TutorialPrompt text="Order 50 MW of Solar on the marked site. It generates in daylight without fuel. In practice you can choose any technology, size, or available site." />
     ),
   },
   "finances.openInsights": {
@@ -202,14 +200,14 @@ export const chapterPrompts: Record<
     target: "#insightsNav",
     action: "Open Insights",
     content: (
-      <TutorialPrompt text="Cash is what you can spend now. The monthly profit forecast estimates what’s left after paying to run the grid." />
+      <TutorialPrompt text="Cash is what you can spend now. The monthly forecast shows what you’re likely to earn or lose." />
     ),
   },
   "finances.compareCosts": {
     target: '[aria-label="Monthly profit comparison"]',
     action: "Compare revenue and costs",
     content: (
-      <TutorialPrompt text="The current forecast estimates this month’s results. Expenses exceed revenue, so the forecast shows a loss. Compare Revenue and Expenses in Finance details." />
+      <TutorialPrompt text="The forecast shows a loss because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
     ),
   },
   "finances.openPrograms": {
@@ -223,13 +221,13 @@ export const chapterPrompts: Record<
     target: "#rateSlider",
     action: "Raise the electricity rate",
     content: (
-      <TutorialPrompt text="Charging more helps cover fuel and plant costs. Set the electricity rate to at least 5¢ per kWh." />
+      <TutorialPrompt text="Set the rate to at least 5¢ per kWh to help cover costs." />
     ),
   },
   "finances.earnProfit": {
     action: "Finish the month with a profit",
     content: (
-      <TutorialPrompt text="The new forecast reflects your higher rate. To see the actual result, run the clock to the end of the month." />
+      <TutorialPrompt text="Run the clock to the end of the month to see whether the higher rate covered your costs." />
     ),
   },
   "finances.reviewMonth": {
@@ -243,22 +241,20 @@ export const chapterPrompts: Record<
     skipBeacon: true,
     target: "#programsNav",
     action: "Open Programs",
-    content: (
-      <TutorialPrompt text="More customers switch to your company when you have lower rates." />
-    ),
+    content: <TutorialPrompt text="Lower rates attract more customers." />,
   },
   "pricing.lowerRate": {
     target: "#rateSlider",
     action: "Set a rate below the market price",
     content: (
-      <TutorialPrompt text="A cheaper rate attracts customers, while revenue still has to cover costs. Set 6¢ per kWh or less." />
+      <TutorialPrompt text="Set a rate of 6¢ per kWh or less. You still need to cover costs." />
     ),
   },
   "pricing.findGrowth": {
     target: "#chartInsightsCustomers",
     action: "Find customer growth in Insights",
     content: (
-      <TutorialPrompt text="Your customer base can grow as the population rises, even at the market rate. More customers buy more power, raising sales revenue. Serving that demand can also raise fuel costs and emissions. Check growth here and spare power in Fleet." />
+      <TutorialPrompt text="Even at the market rate, population growth can bring new customers. More sales raise revenue, but serving them can cost more fuel. Check growth here and spare power in Fleet." />
     ),
   },
   "pricing.growCustomers": {
@@ -295,7 +291,7 @@ export const chapterPrompts: Record<
     },
     action: "Set Power to 70 MW",
     content: (
-      <TutorialPrompt text="Power is the most a plant can supply at once, measured in megawatts (MW). Set Power until it reads 70 MW." />
+      <TutorialPrompt text="Power is how much a plant can supply at once. Set it to 70 MW." />
     ),
   },
   "forecasting.orderOil": {
@@ -313,14 +309,14 @@ export const chapterPrompts: Record<
   "forecasting.coverAugust": {
     action: "Keep the lights on through August",
     content: (
-      <TutorialPrompt text="Run the clock through August to see how your new plant handles the heat wave. Start the clock again when it pauses for the heat wave." />
+      <TutorialPrompt text="Run the clock through August. When the heat wave pauses the game, start the clock again." />
     ),
   },
   "forecasting.inspectOpening": {
     target: "[data-tutorial-construction-opening] .eventLogItem",
     action: "Find your plant’s opening in Events",
     content: (
-      <TutorialPrompt text="Events records openings and blackouts. Select your construction entry to find your new plant on the map." />
+      <TutorialPrompt text="In Events, select the plant’s opening to find it on the map." />
     ),
   },
   "forecasting.reviewAugust": {
@@ -345,21 +341,21 @@ export const chapterPrompts: Record<
     ].join(", "),
     action: "Review and accept a supply trade",
     content: (
-      <TutorialPrompt text="Valley Electric and Ridge Electric are neighboring utilities. Each can supply power under one agreement at a time. Compare Valley Electric’s price and minimum payment before accepting its offer." />
+      <TutorialPrompt text="Each supplier can have one agreement with you. Check Valley Electric’s price and minimum payment before accepting." />
     ),
   },
   "trade.openFleet": {
     target: "#fleetNav",
-    action: "Open Fleet to see power flows",
+    action: "Open Fleet",
     content: (
-      <TutorialPrompt text="You’ve signed an agreement. Next you’ll see the power it sends to your grid." />
+      <TutorialPrompt text="You can see how much power the agreement delivers in Fleet." />
     ),
   },
   "trade.importPower": {
     target: "#speedChangeButtons",
     action: "Run the clock until your grid imports power",
     content: (
-      <TutorialPrompt text="The trade below the chart can cover demand once delivery starts. Run the clock until Fleet shows imported power." />
+      <TutorialPrompt text="Watch for imports in Trade below the Fleet chart." />
     ),
   },
   "trade.readFlows": {
@@ -367,7 +363,7 @@ export const chapterPrompts: Record<
     nextLabel: "Finish tutorial",
     action: "Read your trade flows",
     content: (
-      <TutorialPrompt text="Trade shows how much power each supplier is delivering. Drag a row higher to use that supply first." />
+      <TutorialPrompt text="Drag a supplier higher to use its power first." />
     ),
   },
 };

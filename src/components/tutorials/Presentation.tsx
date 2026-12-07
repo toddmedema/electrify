@@ -45,7 +45,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Open Fleet to see how storage works",
       content: (
-        <TutorialPrompt text="Your battery is on order. There’s already a storage plant on the grid to learn from." />
+        <TutorialPrompt text="Your battery is on order. Pumped Hydro is already online." />
       ),
     },
     "storage.inspectCharge": {
@@ -53,7 +53,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Find Pumped Hydro’s charge level",
       content: (
-        <TutorialPrompt text="Pumped Hydro stores energy for later. Its blue vertical bar shows how much energy it holds now, in MWh. Select Next to see how the list order affects it." />
+        <TutorialPrompt text="The blue bar shows how much energy Pumped Hydro holds, in megawatt-hours (MWh)." />
       ),
     },
     "storage.readDispatch": {
@@ -61,7 +61,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Read the dispatch order",
       content: (
-        <TutorialPrompt text="Fleet uses facilities from the top down. Move a facility higher in the list to give its output priority." />
+        <TutorialPrompt text="Fleet uses facilities from the top down. Move one higher to use its power first." />
       ),
     },
     "storage.reorderCoal": {
@@ -97,8 +97,8 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       action: "Try a grid with only coal",
       content: (
         <>
-          <TutorialPrompt text="The bar rose as Pumped Hydro charged. It can release that energy when demand rises above generation." />
-          <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
+          <TutorialPrompt text="Pumped Hydro can use the energy it stored to cover a shortfall." />
+          <TutorialPrompt text="Starting the challenge resets your grid to one coal plant. Build storage to cover the daily peak." />
         </>
       ),
     },
@@ -106,7 +106,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: ["balance"],
       action: "Cover peak demand with storage",
       content: (
-        <TutorialPrompt text="MW is how fast a battery supplies power. MWh is how much energy it can store, which helps it cover longer peaks. Size and build a battery, then fast-forward to cover the daily peak." />
+        <TutorialPrompt text="MW tells you how much power a battery can deliver at once. MWh tells you how much energy it can store. Build a battery, then run the clock through the daily peak." />
       ),
     },
   };

@@ -851,7 +851,7 @@ async function signValleyAgreement(page: Page) {
     }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Accept trade", exact: true }).click();
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   return supplierLogo;
 }
 
@@ -888,7 +888,7 @@ test("closing a tool keeps Trade waiting for Fleet selection", async ({
     await agreements.getByRole("button", { name: "Close Trade" }).click();
   }
   await expect(fleet).toHaveCount(0);
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   await action(page, "Fleet");
   await goal(page, "Run the clock until your grid imports power");
 });
@@ -936,11 +936,11 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     await expect(inspector).toHaveAttribute("data-map-window-front", "true");
     await expect(fleet).toHaveAttribute("data-map-window-front", "false");
   }
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   await page.keyboard.press("Escape");
   await expect(inspector).toHaveCount(0);
   if (!floating) {
-    await goal(page, "Open Fleet to see power flows");
+    await goal(page, "Open Fleet");
     await action(page, "Fleet");
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
