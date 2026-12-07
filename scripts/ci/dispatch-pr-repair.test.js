@@ -6,6 +6,7 @@ const {
   openaiRequest,
 } = require("./dispatch-pr-repair");
 const { dispatchState } = require("./pr-repair-state");
+const { ciBaselineReader } = require("./pr-repair-evidence");
 
 const safetyHelper = {
   type: "inline",
@@ -60,6 +61,10 @@ const record = {
   failed: ["check", "CPU tests and static checks"],
   threadIds: [],
 };
+const validationHelper = {
+  ...safetyHelper,
+  path: "/workspace/pr-repair-runner.cjs",
+};
 const savedTools = [
   { type: "web_search" },
   {
@@ -80,6 +85,7 @@ function fixture({
   sessions = [],
   loseFirstResponse = false,
   rejectFirstResponse,
+  createdStatus = "in_progress",
 } = {}) {
   const posts = [];
   const logs = [];
@@ -104,20 +110,33 @@ function fixture({
             return rejected(route, options);
           }
           const id = `sess_test${posts.length}`;
-          created.set(id, {
+          const session = {
             id,
-            status: "in_progress",
+            status: createdStatus,
+            created_at: Math.floor(Date.now() / 1000),
             metadata: options.body.metadata,
-          });
+          };
+          created.set(id, session);
           if (loseFirstResponse && posts.length === 1)
             throw new Error("Response lost after success");
-          return { id };
+          return { ...session };
         }
         return {
-          data: sessions.filter(
-            ({ metadata }) =>
-              metadata.pr === url.searchParams.get("metadata[pr]"),
-          ),
+          data: url.searchParams.has("metadata[sharedBase]")
+            ? [
+                ...new Map([
+                  ...created,
+                  ...sessions.map((session) => [session.id, session]),
+                ]).values(),
+              ].filter(
+                ({ metadata }) =>
+                  metadata.sharedBase ===
+                  url.searchParams.get("metadata[sharedBase]"),
+              )
+            : sessions.filter(
+                ({ metadata }) =>
+                  metadata.pr === url.searchParams.get("metadata[pr]"),
+              ),
         };
       case "/agents/sessions/sess_test1/turns":
         return { data: [{ id: "turn_test", status }] };
@@ -172,6 +191,7 @@ function fixture({
       request,
       state,
       safetyHelper,
+      validationHelper,
       repository: "toddmedema/electrify",
       agentId: "agent_test",
       templateId: "template_test",
@@ -216,7 +236,7 @@ test("separate sessions for separate PRs with a single agent for routine repairs
   assert.deepEqual(routine.environment, {
     type: "openai_hosted",
     environment_template_id: "template_test",
-    files: [safetyHelper],
+    files: [safetyHelper, validationHelper],
   });
   assert.equal(routine.vault_ids, undefined);
   assert.deepEqual(JSON.parse(routine.input).failed, [
@@ -295,8 +315,17 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
   assert.deepEqual(await evidence(record), {
     run: 103,
     attempt: 2,
-    summary:
-      "CPU tests and static checks\nsrc/Example.test.tsx\nError: [URL omitted]",
+    summary: "CPU tests and static checks\nError: [URL omitted]",
+    baseBranch: "master",
+    jobs: [
+      {
+        job: "CPU tests and static checks",
+        gates: [],
+        tests: ["src/Example.test.tsx"],
+        assertions: [],
+        reproduce: ["npm run check -- --steps tests"],
+      },
+    ],
   });
   assert.ok(
     calls[0].includes(
@@ -318,6 +347,213 @@ test("CI evidence is tied to the failed head and attempt and omits raw logs", as
   run.head_sha = "d".repeat(40);
   assert.equal(await evidence(record), undefined);
   assert.equal(calls.length, 3, "a stale head must not download its job logs");
+});
+
+const chart = "c".repeat(64);
+const clock = "d".repeat(64);
+const browserRecord = { ...record, failed: ["Desktop integration tests"] };
+
+test("one active repair covers matching browser failures on the same base across wakes", async () => {
+  const { dispatch, posts, created, logs } = fixture();
+  const follower = { ...browserRecord, pr: 28, head: "e".repeat(40) };
+  const readCiEvidence = async ({ pr }) => ({
+    run: pr,
+    attempt: 2,
+    baseBranch: "master",
+    fingerprints: pr === 27 ? [chart, clock] : [chart],
+  });
+  let baselineReads = 0;
+  const readCiBaseline = async (base, branch) => {
+    assert.equal(base, record.base);
+    assert.equal(branch, "master");
+    baselineReads++;
+    return {
+      run: 44,
+      attempt: 1,
+      conclusion: "failure",
+      fingerprints: [chart],
+    };
+  };
+  await dispatch({
+    records: [browserRecord, follower],
+    readCiEvidence,
+    readCiBaseline,
+  });
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.metadata.sharedFailures, `${chart},${clock}`);
+  assert.deepEqual(JSON.parse(posts[0].body.input).ciBaseline, {
+    run: 44,
+    attempt: 1,
+    conclusion: "failure",
+    matchingFailures: 1,
+  });
+  assert.equal(baselineReads, 1);
+
+  await dispatch({ records: [follower], readCiEvidence, readCiBaseline });
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /#28: exact browser failures .* #27/);
+  created.get("sess_test1").status = "failed";
+  await dispatch({ records: [follower], readCiEvidence, readCiBaseline });
+  assert.equal(posts.length, 2);
+});
+
+test("distinct bases, independent failures and review work each keep their own repair", async () => {
+  const { dispatch, posts } = fixture();
+  await dispatch({
+    records: [
+      browserRecord,
+      { ...browserRecord, pr: 28, base: "3".repeat(40) },
+      { ...browserRecord, pr: 29, ownerThreadIds: ["PRRT_owner"] },
+      { ...browserRecord, pr: 30 },
+    ],
+    readCiEvidence: async ({ pr }) => ({
+      fingerprints: pr === 30 ? [chart, clock] : [chart],
+    }),
+  });
+  assert.deepEqual(
+    posts.map(({ body }) => body.metadata.pr),
+    ["27", "28", "29", "30"],
+  );
+  assert.equal(posts[2].body.metadata.sharedFailures, undefined);
+});
+
+test("a failed session receipt does not defer a matching PR in the same wake", async () => {
+  const { dispatch, posts } = fixture({ createdStatus: "failed" });
+  await dispatch({
+    records: [browserRecord, { ...browserRecord, pr: 28 }],
+    readCiEvidence: async () => ({ fingerprints: [chart] }),
+  });
+  assert.equal(posts.length, 2);
+});
+
+test("a matching session awaiting client action does not defer another PR", async () => {
+  const { dispatch, posts, created } = fixture();
+  const follower = { ...browserRecord, pr: 28 };
+  const readCiEvidence = async () => ({ fingerprints: [chart] });
+  await dispatch({ records: [browserRecord], readCiEvidence });
+  created.get("sess_test1").status = "requires_action";
+  await dispatch({ records: [follower], readCiEvidence });
+  assert.equal(posts.length, 2);
+});
+
+test("the reader takes the tested base from the checkout, even when run links show a newer base", async () => {
+  const repo = { full_name: "toddmedema/electrify", default_branch: "master" };
+  const sha = "9".repeat(40);
+  let testedBase = "8".repeat(40);
+  const read = ciEvidenceReader(
+    repo.full_name,
+    async () => ({
+      number: record.pr,
+      state: "open",
+      draft: false,
+      head: { repo, ref: "feature", sha: record.head },
+      base: { repo, ref: "master", sha: record.base },
+    }),
+    async (args) => {
+      if (args[0] === "run")
+        return [
+          `Electrify CI checkout: ${sha}`,
+          "Starting Controller journeys",
+          "1) [tv-1080-dark] › e2e/couch.spec.ts:20:5 › shows the chart",
+          "Error: expect(locator).toBeVisible() failed",
+          "Locator: locator('.chart')",
+          "1 flaky",
+          "[tv-1080-dark] › e2e/couch.spec.ts:20:5 › shows the chart",
+          "Controller journeys: FAILED",
+        ]
+          .map((line) => `Desktop integration tests\tUNKNOWN STEP\t${line}`)
+          .join("\n");
+      if (args[1].endsWith(`/git/commits/${sha}`))
+        return JSON.stringify({
+          sha,
+          parents: [{ sha: testedBase }, { sha: record.head }],
+        });
+      return JSON.stringify({
+        workflow_runs: [
+          {
+            id: 7,
+            run_attempt: 2,
+            head_sha: record.head,
+            head_branch: "feature",
+            event: "pull_request",
+            status: "completed",
+            conclusion: "failure",
+            pull_requests: [
+              {
+                number: record.pr,
+                head: { sha: record.head },
+                base: { sha: record.base },
+              },
+            ],
+          },
+        ],
+      });
+    },
+  );
+  const stale = await read(browserRecord);
+  assert.equal(stale.testedBase, testedBase);
+  assert.equal(stale.fingerprints, undefined);
+  assert.equal(stale.jobs[0].tests.length, 1);
+  testedBase = record.base;
+  const exact = await read(browserRecord);
+  assert.equal(exact.testedBase, record.base);
+  assert.equal(exact.fingerprints.length, 1);
+});
+
+test("baseline evidence reads only the settled push run for the exact base branch and SHA", async () => {
+  const calls = [];
+  const correct = {
+    id: 46,
+    run_attempt: 3,
+    head_sha: record.base,
+    head_branch: "master",
+    event: "push",
+    status: "completed",
+    conclusion: "failure",
+  };
+  const read = ciBaselineReader("toddmedema/electrify", async (args) => {
+    calls.push(args);
+    if (args[0] === "api")
+      return JSON.stringify({
+        workflow_runs: [
+          { ...correct, id: 77, head_sha: record.head },
+          { ...correct, id: 88, event: "pull_request" },
+          { ...correct, id: 99, head_branch: "different" },
+          correct,
+        ],
+      });
+    return "Desktop integration tests\tController journeys\t1) [tv-1080-dark] › e2e/couch.spec.ts:40:5 › shows the chart\nDesktop integration tests\tController journeys\tError: expect(locator).toBeVisible() failed\nDesktop integration tests\tController journeys\tLocator: locator('.chart')";
+  });
+  const got = await read(record.base, "master");
+  assert.equal(got.run, 46);
+  assert.equal(got.fingerprints.length, 1);
+  assert.ok(calls[0].includes("event=push"));
+  assert.equal(calls[1][2], "46");
+  assert.ok(calls[1].includes("3"));
+});
+
+test("one blocked repair can try a concrete new plan on the same snapshot", async () => {
+  const retryPlan =
+    "Compare guest reconnect ordering in the full suite and isolated replay.";
+  const { dispatch, posts, created, logs } = fixture({
+    checkpoint: {
+      status: "blocked",
+      commit: null,
+      summary: "Full suite failed.",
+      retryPlan,
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
+  assert.equal(input.headAttempt, 2);
+  assert.equal(input.prior.retryPlan, retryPlan);
+  created.get("sess_test2").status = "failed";
+  await dispatch();
+  assert.equal(posts.length, 2);
+  assert.match(logs.at(-1), /attempt limit reached for this head/);
 });
 
 test("dispatch skips unchanged snapshots and reads the compact checkpoint when the head changes", async () => {
@@ -520,6 +756,95 @@ test("an already validated bundle goes to the trusted writer without a second sa
   await dispatch({ force: true });
   assert.equal(deliveries.length, 2);
   assert.equal(posts.length, 1);
+});
+
+test("a validated push resolves only the CodeRabbit findings scoped at dispatch", async () => {
+  const commit = "c".repeat(40);
+  const rabbit = { id: "PRRT_rabbit", updatedAt: "2026-12-06T10:05:00Z" };
+  const later = { id: "PRRT_later", updatedAt: rabbit.updatedAt };
+  const { dispatch, posts, deliveries, state, created } = fixture({
+    checkpoint: {
+      status: "validated",
+      commit,
+      addressedThreadIds: [rabbit.id, later.id, "PRRT_owner", "PRRT_foreign"],
+    },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  const scope = {
+    ...record,
+    threadIds: [rabbit.id],
+    ownerThreadIds: ["PRRT_owner"],
+    reviewThreads: [{ ...rabbit, body: "Check the validation result." }],
+  };
+  const closed = [];
+  const resolveReviews = async (target) => {
+    assert.equal(deliveries.length, 1);
+    assert.equal((await state.read(record.pr)).lastDelivered, commit);
+    closed.push(target);
+    return target.threads.length;
+  };
+  await dispatch({ records: [scope], resolveReviews });
+  assert.equal(
+    JSON.parse(posts[0].body.input).reviewThreads[0].body,
+    "Check the validation result.",
+  );
+  assert.deepEqual(closed, []);
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [
+      {
+        ...scope,
+        threadIds: [rabbit.id, later.id],
+        reviewThreads: [
+          ...scope.reviewThreads,
+          { ...later, body: "New finding." },
+        ],
+      },
+    ],
+    resolveReviews,
+  });
+  assert.deepEqual(closed, [{ pr: record.pr, commit, threads: [rabbit] }]);
+});
+
+test("a review write outage does not repeat an already verified push", async () => {
+  const commit = "c".repeat(40);
+  const review = { id: "PRRT_find", updatedAt: "2026-12-06T10:05:00Z" };
+  const { dispatch, deliveries, state, created } = fixture({
+    checkpoint: {
+      status: "validated",
+      commit,
+      addressedThreadIds: [review.id],
+    },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  const scope = {
+    ...record,
+    threadIds: [review.id],
+    reviewThreads: [{ ...review, body: "Handle the error." }],
+  };
+  await dispatch({ records: [scope] });
+  created.get("sess_test1").status = "idle";
+  await dispatch({
+    records: [scope],
+    resolveReviews: async () => {
+      throw new Error("unavailable");
+    },
+  });
+  assert.deepEqual((await state.read(record.pr)).pendingReview, {
+    commit,
+    threads: [review],
+  });
+  const resolved = [];
+  await dispatch({
+    records: [{ ...scope, head: commit, failed: [] }],
+    resolveReviews: async ({ threads }) => {
+      resolved.push(...threads);
+      return 1;
+    },
+  });
+  assert.deepEqual(resolved, [review]);
+  assert.equal(deliveries.length, 1);
+  assert.equal((await state.read(record.pr)).pendingReview, null);
 });
 
 test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {

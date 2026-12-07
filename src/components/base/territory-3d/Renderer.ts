@@ -9,7 +9,6 @@ import { interpolateMapLighting } from "./Lighting";
 import { PALETTE } from "./Palette";
 import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import { createMapProgram } from "./MapProgram";
-import { COAST_TRIM_HEIGHT } from "./CoastModels";
 import {
   OCEAN_FALLBACK_FRAGMENT,
   OCEAN_FRAGMENT,
@@ -56,8 +55,8 @@ const MAX_PIXELS = 2500000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
-const FOG_MIX = [0, 0.15, 0.35, 0.6];
-const FOG_SATURATION = [1, 0.8, 0.45, 0.15];
+const FOG_MIX = [0, 0.07, 0.14, 0.22];
+const FOG_SATURATION = [1, 0.9, 0.78, 0.66];
 const MAP_BORDER_MATERIAL = 4;
 const CITY_WINDOW_MATERIAL = 5;
 const RIVER_WATER_MATERIAL = 6;
@@ -137,12 +136,6 @@ ${
     world.y = 0.003;
   }
   gl_Position = uProjection * world;
-  if ((aMaterial.z == ${MAP_BORDER_MATERIAL}.0 ||
-    aMaterial.z == ${MAP_BORDER_GLOW_MATERIAL}.0) && !uShadow) {
-    // Keep territory and selection outlines over coastal cliffs: take the depth
-    // of a point raised above the tallest rim, without moving the outline.
-    gl_Position.z += uProjection[1][2] * ${(COAST_TRIM_HEIGHT + 0.01).toFixed(4)};
-  }
   vNormal = normalize(mat3(aTransform) * aNormal);
   vColor = aColor;
   if (aMaterial.z == ${FOREST_CANOPY_MATERIAL}.0 && uGroundDryness > 0.25 &&
@@ -320,13 +313,19 @@ interface Batch {
 }
 interface Passes {
   receivers: Batch[];
+  relief: Batch[];
   opaque: Batch[];
+  borderGlow: Batch[];
+  borders: Batch[];
   shadows: Batch[];
   transparent: Batch[];
 }
 const emptyPasses = (): Passes => ({
   receivers: [],
+  relief: [],
   opaque: [],
+  borderGlow: [],
+  borders: [],
   shadows: [],
   transparent: [],
 });
@@ -602,7 +601,10 @@ export class MapRenderer {
     const instances = new Map<string, RenderItem[]>();
     for (const batch of [
       ...this.passes.receivers,
+      ...this.passes.relief,
       ...this.passes.opaque,
+      ...this.passes.borderGlow,
+      ...this.passes.borders,
       ...this.passes.transparent,
     ])
       for (const item of batch.items) {
@@ -1004,7 +1006,10 @@ export class MapRenderer {
     const used = new Set<MapMesh>();
     const grouped = {
       receivers: new Map<GpuMesh, RenderItem[]>(),
+      relief: new Map<GpuMesh, RenderItem[]>(),
       opaque: new Map<GpuMesh, RenderItem[]>(),
+      borderGlow: new Map<GpuMesh, RenderItem[]>(),
+      borders: new Map<GpuMesh, RenderItem[]>(),
       shadows: new Map<GpuMesh, RenderItem[]>(),
       transparent: new Map<GpuMesh, RenderItem[]>(),
     };
@@ -1058,9 +1063,11 @@ export class MapRenderer {
             if (items) items.push(item);
             else pass.set(mesh!, [item]);
           };
-          if (part.motion === "steam" || part.material === "map-border-glow")
-            add(grouped.transparent);
+          if (part.material === "map-border-glow") add(grouped.borderGlow);
+          else if (part.material === "map-border") add(grouped.borders);
+          else if (part.motion === "steam") add(grouped.transparent);
           else if (part.receivesShadow) add(grouped.receivers);
+          else if (part.terrainRelief) add(grouped.relief);
           else add(grouped.opaque);
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
         }
@@ -1337,7 +1344,10 @@ export class MapRenderer {
     this.triangles = 0;
     this.drawBatches(this.passes.receivers, bind, false);
     gl.stencilMask(0);
-    this.drawBatches(this.passes.opaque, bind, false);
+    this.drawBatches(this.passes.relief, bind, false);
+    const hasBorders =
+      this.passes.borders.length || this.passes.borderGlow.length;
+    if (!hasBorders) this.drawBatches(this.passes.opaque, bind, false);
     // Receiver value 1 becomes 2 on the first visible shadow fragment. Further
     // casters fail the stencil test: overlap never compounds the shadow alpha.
     gl.stencilMask(0xff);
@@ -1348,6 +1358,20 @@ export class MapRenderer {
     gl.depthMask(false);
     this.drawBatches(this.passes.shadows, bind, true);
     gl.disable(gl.STENCIL_TEST);
+    if (hasBorders) {
+      // Borders mark the same ground hexes used for picking. Paint them on the
+      // terrain image, not at an arbitrary height that could hide foreground
+      // objects. Keep the terrain depth so objects still meet the land normally.
+      gl.disable(gl.DEPTH_TEST);
+      this.drawBatches(this.passes.borderGlow, bind, false);
+      this.drawBatches(this.passes.borders, bind, false);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      this.drawBatches(this.passes.opaque, bind, false);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+    }
     this.drawBatches(this.passes.transparent, bind, false);
     if (this.wildfire.count) {
       if (this.wildfire.draw(gl, frame, this.projection))

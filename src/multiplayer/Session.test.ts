@@ -34,8 +34,11 @@ import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { coopSelection } from "./Choosing";
 import { getBuildFacilityQuote } from "../data/Facilities";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
-import { availableTerritoryTiles } from "../helpers/TerritoryTiles";
+import { newMatchSpec } from "./WorkerProtocol";
+import {
+  multiplayerBuildAvailability,
+  multiplayerTerritoryViews,
+} from "../helpers/MultiplayerTerritory";
 import { currentTick } from "../helpers/GameSelectors";
 import { BROWSE_RESEND_MS, SESSION_PUMP_MS } from "./Timing";
 
@@ -2730,9 +2733,9 @@ test.each([
 );
 
 test("the host builds the exact project site selected through a public session", async () => {
-  loadSimData(UTILITY_AREAS.champlain.location);
+  loadSimData("SF");
   const world = createWorld(
-    { scenarioId: 116, difficulty: "Employee" },
+    newMatchSpec(COOP_TEST_SPEC),
     [
       { id: host, name: "Host" },
       { id: guest, name: "Guest" },
@@ -2743,15 +2746,15 @@ test("the host builds the exact project site selected through a public session",
   const game = world.grids[1];
   currentTick(game)!.cash = 1e9;
   const project = getBuildFacilityQuote(game, { name: "Wind", peakW: 20e6 })!;
-  const sites = availableTerritoryTiles(game, project, "champlain");
+  const sites = multiplayerTerritoryViews(game).filter(
+    ({ tile, owned, reserved }) =>
+      owned &&
+      !reserved &&
+      multiplayerBuildAvailability(game, project, tile.id).buildable,
+  );
   expect(sites.length).toBeGreaterThan(1);
-  const target = sites[sites.length - 1];
-  const quote = getBuildFacilityQuote(
-    game,
-    project,
-    target.territoryId,
-    target.id,
-  )!;
+  const target = sites[sites.length - 1].tile;
+  const quote = getBuildFacilityQuote(game, project, undefined, target.id)!;
   const reviewKey = facilityConstructionReview(
     game,
     quote,
@@ -2768,7 +2771,6 @@ test("the host builds the exact project site selected through a public session",
     payload: {
       facility: { ...project, buildCost: 1, yearsToBuild: 0 },
       financed: false,
-      territoryId: target.territoryId,
       tileId: target.id,
       reviewKey,
     },
@@ -2787,7 +2789,6 @@ test("the host builds the exact project site selected through a public session",
   ).toEqual([
     expect.objectContaining({
       name: project.name,
-      territoryId: target.territoryId,
       tileId: target.id,
       buildCost: quote.buildCost,
       yearsToBuildLeft: quote.yearsToBuild,

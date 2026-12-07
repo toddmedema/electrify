@@ -35,6 +35,8 @@ export interface ModelPart {
   hideWhenInactive?: boolean;
   castsShadow?: boolean;
   receivesShadow?: boolean;
+  /** Opaque land detail drawn beneath ground-aligned map outlines. */
+  terrainRelief?: true;
 }
 export interface MapModel {
   key: string;

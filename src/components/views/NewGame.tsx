@@ -33,6 +33,7 @@ import {
   ScenarioType,
 } from "../../Types";
 import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
+import { supportsCoopScenario } from "../../multiplayer/ScenarioAvailability";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
 
 export interface StateProps {
@@ -207,7 +208,10 @@ export default function NewGame(props: Props): React.JSX.Element {
   const playCounts = getScenarioPlayCounts();
   const ids = Object.keys(playCounts).map(Number);
   const scenarios = SCENARIOS.filter(
-    (s) => !s.tutorialSteps && !isLegacyCampaignScenario(s.id),
+    (s) =>
+      !s.tutorialSteps &&
+      !isLegacyCampaignScenario(s.id) &&
+      (!props.coop || supportsCoopScenario(s)),
   ).sort(
     (a, b) =>
       b.startingYear - a.startingYear ||

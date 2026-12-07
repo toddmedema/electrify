@@ -18,7 +18,9 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
    credential helper or authenticated clone. Give the template no GitHub tokens, SSH or deploy keys,
    Vault attachments, or other repository write access. The agent uses public GitHub endpoints and
    the saved GitHub MCP connector's read-only PR and CI tools where available. The wake runner
-   supplies bounded excerpts from failed Test Code jobs on the exact PR head when logs are available.
+   supplies bounded structured evidence from failed Test Code jobs on the exact PR head when logs
+   are available. Use the [hosted toolchain setup](#prepare-the-hosted-toolchain) for the locked
+   browser, native packages, and renderer smoke test.
 3. Set `PR_REPAIR_AGENT_ID` to the saved agent ID and `PR_REPAIR_READ_ONLY_TEMPLATE_ID` to the new
    template ID. Keep the `OPENAI_API_KEY` Actions secret. Confirm the key can read the agent and
    read, list, and create sessions. Old template and Vault settings have no effect on this workflow.
@@ -31,12 +33,58 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
    with `GITHUB_TOKEN`. Keep GitHub's branch rules in place and approve the PR's workflow run when
    needed. [GitHub token behavior](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
 
+## Prepare the hosted toolchain
+
+From the default branch, generate a template request pinned to a full trusted commit:
+
+```sh
+node scripts/ci/pr-repair-template.js --revision "$REVISION" > repair-template.json
+```
+
+The request pins CI's Node version, checks out the public repository at `/workspace/electrify`,
+and prepares the locked dependencies, Git LFS assets, Linux Chromium dependencies, and
+Playwright headless shell before the first model turn. It checks WebGL2 and synthetic camera
+access, and shares `PLAYWRIGHT_BROWSERS_PATH` with repair commands. For restricted egress,
+pass `--browser-mirror` with an approved HTTPS endpoint serving both locked Chromium and FFmpeg.
+Size the environment for a production renderer build and two test workers.
+
+Submit the JSON to `POST /v1/agents/environments/templates` with
+`OpenAI-Beta: agents=v1`. Create a disposable environment via `POST /v1/agents/environments`
+using the resulting template ID:
+
+```json
+{
+  "environment": {
+    "type": "openai_hosted",
+    "environment_template_id": "YOUR_TEMPLATE_ID"
+  }
+}
+```
+
+Check that the disposable environment connects and its setup passes. In a disposable repair
+session, verify that the same validation worker attached by the dispatcher returns a terminal
+result after its start call exits. Only then switch `PR_REPAIR_READ_ONLY_TEMPLATE_ID`. Repeat
+these checks when changing the template or Playwright revision.
+[OpenAI hosted environments](https://developers.openai.com/api/docs/guides/agents-api/environments/openai-hosted)
+
+## Validation handoff
+
+The agent submits a candidate plan with the exact base and checks to
+`/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair`, which includes prepush
+and can reuse valid gate/build evidence via verified resume. Focused browser cases that share a
+runner, project and file run together, with every requested case proven on its first attempt.
+The agent's programmatic tool loop waits for the worker's terminal JSON without model calls
+between status reads. Failures include a bounded excerpt and point to the full sandbox log.
+
 ## Checkpoints and retries
 
 - The workflow waits until CI and CodeRabbit settle before dispatch. Session metadata scopes each
   attempt to one repository, PR and full head and base SHAs. The dispatcher reserves a session on
   `refs/heads/agent-repair-state/pr-<PR>` before creating it, and checks recorded receipts directly.
   A different snapshot and a manual `force` both respect a live session or unresolved reservation.
+  The limits are two sessions per head and five per PR. A blocked session can use its remaining
+  attempt on the same snapshot if its checkpoint names a concrete new diagnostic or fix. The next
+  session receives that plan and the prior result.
 - If a reservation outlives the runner, pause dispatch and inspect the state ref and OpenAI audit.
   Only after confirming no session was created and no caller can still create it, advance the state
   ref with a child commit retaining the previous state and setting only `pending` to `null`.
@@ -55,6 +103,19 @@ it. The writer does not check out or execute PR files, use PR Git configuration,
 
 ## Feedback and follow-through
 
-The default-branch runner checks unresolved inline reviews by CodeRabbit or the repository owner, then rechecks the head, base, and any active CodeRabbit cooldown before starting a repair. Other comments are not instructions or repair triggers. A later wake retries deferred work; requesting a full CodeRabbit review remains manual.
+The default-branch runner checks unresolved inline reviews by CodeRabbit or the repository owner,
+then rechecks the head, base, and any active CodeRabbit cooldown before starting a repair. The agent
+gets bounded CodeRabbit excerpts and reports the thread IDs fixed by its validated commit. After
+verifying that commit on the PR, the runner resolves only the reported CodeRabbit threads from the
+original scope whose opening comments and PR head still match. A later wake retries a failed
+resolution without pushing again. Requesting a full CodeRabbit review remains manual.
+
+An active repair can cover another PR's identified browser failures when each test, project,
+gate and assertion matches and both CI checkouts prove the same live base. A rerun from an older
+merge commit still supplies diagnostics and can't defer a repair for the current base. A distinct failure, merge conflict or review
+thread still gets its own repair. Where Test Code has already finished on the exact base, the
+dispatcher looks up that run once per wake and supplies matching evidence to the investigator.
+A later wake can reconsider a deferred PR after the investigation stops, and `force` can bypass
+shared-failure deferral while respecting each PR's own reservation.
 
 The read-only follow-through job reports the trusted runner's last verified push for each recent PR. It checks GitHub for that commit's required CI and the PR's actual merge status separately. A sandbox export, attempted delivery, or passing check alone isn't a merge.

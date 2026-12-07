@@ -102,8 +102,7 @@ export function territoryBuildAvailability(
   const { remaining, total, maxPeakW } =
     automatic ?? territoryTileInventory(game, tileId, facility);
   const inventory = { remaining, total, maxPeakW };
-  const requested =
-    tileId === undefined ? undefined : getTerritoryTile(tileId, game);
+  const requested = tileId === undefined ? undefined : getTerritoryTile(tileId);
   const reject = (reason: string) => ({
     buildable: false,
     reason,
@@ -271,11 +270,6 @@ export function territoryForCorridor(corridorId: string): TerritoryId {
 }
 
 /** Legacy investments retain their exact financed balances, without operating as wires. */
-export function legacyTerritoryConnections(
-  game: Pick<GameType, "territoryNetwork">,
-) {
-  return game.territoryNetwork?.legacyConnections ?? [];
-}
 export const LAND_PRICE_2005 = 18e6;
 function landInflation(
   game: Pick<GameType, "seed" | "startingYear">,
@@ -347,7 +341,6 @@ export function ordinaryTileConnectionPrice(
 }
 
 function availableLand(
-  game: GameType,
   owns: ReturnType<typeof createTerritoryTileOwnership>,
   tile: TerritoryTile,
 ): tile is TerritoryTile & { territoryId: LandTerritoryId } {
@@ -355,9 +348,7 @@ function availableLand(
     isLandTerritoryId(tile.territoryId) &&
     isValleyBoardTile(tile.id) &&
     !isValleyWaterScenery(tile) &&
-    !owns(tile) &&
-    !game.multiplayer?.tileOwners?.[tile.id] &&
-    !game.multiplayer?.landOwners?.[tile.territoryId]
+    !owns(tile)
   );
 }
 
@@ -375,7 +366,7 @@ function tilePurchaseContext(
     tile: TerritoryTile,
   ): tile is TerritoryTile & { territoryId: LandTerritoryId } =>
     enabled &&
-    availableLand(game, owns, tile) &&
+    availableLand(owns, tile) &&
     !municipalUtilityAt(tile)?.plant &&
     adjacent(tile);
   const quote = (tile: TerritoryTile) => {
@@ -433,10 +424,10 @@ export function municipalTerritoryOffer(game: GameType, id: unknown) {
   const owns = createTerritoryTileOwnership(game);
   const candidates = [
     utility.city,
-    utility.plant && getTerritoryTile(utility.plant.tileId, game),
+    utility.plant && getTerritoryTile(utility.plant.tileId),
   ];
   const sites = candidates.filter(
-    (tile): tile is TerritoryTile => !!tile && availableLand(game, owns, tile),
+    (tile): tile is TerritoryTile => !!tile && availableLand(owns, tile),
   );
   if (!sites.length) return undefined;
   const pending = pendingTileConnections(game);
@@ -472,7 +463,7 @@ export function createTilePurchaseEligibility(
 }
 
 export function tilePurchaseQuote(game: GameType, tileId: TerritoryTileId) {
-  const tile = getTerritoryTile(tileId, game);
+  const tile = getTerritoryTile(tileId);
   return tile && tilePurchaseContext(game).quote(tile);
 }
 /** Why an inspected network tile has no connection offer. */
@@ -481,10 +472,10 @@ export function unavailableTileConnectionReason(
   tileId: TerritoryTileId,
 ): string | undefined {
   if (!hasTerritoryNetwork(game)) return undefined;
-  const tile = getTerritoryTile(tileId, game);
+  const tile = getTerritoryTile(tileId);
   if (!tile || tilePurchaseContext(game).quote(tile)) return undefined;
   const owns = createTerritoryTileOwnership(game);
-  return availableLand(game, owns, tile) && !municipalUtilityAt(tile)?.plant
+  return availableLand(owns, tile) && !municipalUtilityAt(tile)?.plant
     ? "Connect an adjacent tile first."
     : "This tile cannot be connected.";
 }
@@ -591,7 +582,7 @@ export function energizeTileCustomers(game: GameType): number {
   let customers = 0;
   for (const receipt of game.territoryNetwork?.tilePurchases ?? []) {
     if (receipt.connectionMinute !== game.date.minute) continue;
-    const tile = getTerritoryTile(receipt.tileId, game);
+    const tile = getTerritoryTile(receipt.tileId);
     if (tile?.city)
       customers += customerMarketSizeAt(
         cityCustomerCount(tile.territoryId),

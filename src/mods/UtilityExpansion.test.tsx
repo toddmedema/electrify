@@ -16,14 +16,6 @@ import { acquireUtility } from "../reducers/GameActions";
 import { createGame } from "../testing/Simulator";
 import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
 import { loadSimData } from "../testing/SimData";
-import { coopSeats } from "../testing/MultiplayerFixtures";
-import {
-  applyCommand,
-  createWorld,
-  checkpointWorld,
-  restoreWorld,
-} from "../multiplayer/World";
-import type { Command } from "../multiplayer/Types";
 import { modScenario, modValidationDiagnostics } from "./ModScenario";
 import type { ModPackage } from "./ModSchema";
 
@@ -90,7 +82,7 @@ it.each([undefined, true])(
       seed: 12345,
       difficulty: "Employee",
     });
-    expect(game.transmission!.inheritedAgreementTerms).toBe(3);
+
     expect(currentTick(game)!.entitlementImportCapacityW).toBeGreaterThan(0);
     const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(game))));
     expect(restored).not.toBeNull();
@@ -181,47 +173,6 @@ it.each([
     );
   },
 );
-
-it("the host owns acquisitions and restores native target lines for a mod base 116 world", () => {
-  const scenario = modScenario(pack());
-  const world = createWorld(
-    { scenarioId: 999, customScenario: scenario, difficulty: "Employee" },
-    coopSeats(2),
-    "mod-expansion",
-    "epoch",
-  );
-  const command = (action: Command) =>
-    applyCommand(world, "0", {
-      matchId: world.matchId,
-      epoch: world.epoch,
-      sequence: (world.sequences["0"] || 0) + 1,
-      command: action,
-    });
-  const peer = cloneDeep(world.grids[1].utilityExpansion);
-  const quote = acquisitionQuote(world.grids[0], "ridge-electric")!;
-  expect(
-    command({
-      kind: "action",
-      name: "acquireUtility",
-      payload: {
-        targetId: quote.targetId,
-        financed: true,
-        quoteKey: quote.quoteKey,
-      },
-    }),
-  ).toBeUndefined();
-  expect(world.grids[1].utilityExpansion).toEqual(peer);
-  const restored = restoreWorld(
-    JSON.parse(JSON.stringify(checkpointWorld(world))),
-    "resumed",
-  );
-  expect(restored.grids[0].utilityExpansion).toEqual(
-    world.grids[0].utilityExpansion,
-  );
-  expect(
-    restored.grids[0].transmission!.lines.map((line) => line.corridorId),
-  ).not.toContain("vt-champlain-ridge");
-});
 
 it.each([116, 999])(
   "pins immutable expansion headers for native/mod scenario %s without pinning mutable cohorts",

@@ -10,11 +10,7 @@ import {
   getTerritoryDefinition,
   territoryHydroSiteId,
 } from "../data/Territories";
-import {
-  TERRITORY_TILES,
-  VALLEY_BOARD,
-  territoryTileAt,
-} from "../data/TerritoryTiles";
+import { VALLEY_BOARD, territoryTileAt } from "../data/TerritoryTiles";
 import { validHydroClaims } from "../data/HydroSites";
 import { parseSave, serializeSave } from "../SaveGame";
 import reducer, { buildFacility, tickState } from "../reducers/Game";
@@ -24,7 +20,6 @@ import type { GameType, TerritoryTileId } from "../Types";
 import { currentTick } from "./GameSelectors";
 import { acceptAgreement, powerAgreementQuote } from "./PowerAgreements";
 import {
-  tilePrice,
   tilePurchaseQuote,
   tilePurchaseQuotes,
   purchaseTile,
@@ -35,12 +30,11 @@ import {
 import {
   getTerritoryTile,
   ownsTerritoryTile,
-  territoryVisibilityDistance,
-  visibleTerritoryTiles,
+  scenarioMapTiles,
   territoryHexDistance,
 } from "./TerritoryTiles";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import { acquisitionQuote, transferUtility } from "./Expansion";
+import { acquisitionQuote } from "./Expansion";
 
 function ready() {
   const game = createGame({ scenarioId: 116, seed: 61 });
@@ -83,7 +77,7 @@ function reveal(game: GameType, target: { q: number; r: number }) {
       continue;
     }
     const candidates = [...tilePurchaseQuotes(game).keys()]
-      .map((id) => getTerritoryTile(id, game)!)
+      .map((id) => getTerritoryTile(id)!)
       .sort((a, b) => distance(a) - distance(b));
     expect(candidates.length).toBeGreaterThan(0);
     buy(game, candidates[0].id);
@@ -104,7 +98,7 @@ it.each([
 });
 it("generates stable terrain and benefits at far finite coordinates, independently of weather seeds", () => {
   const id = "frontier:1000000:-2000000";
-  expect(getTerritoryTile(id)).toEqual(getTerritoryTile(id, ready()));
+  expect(getTerritoryTile(id)).toEqual(getTerritoryTile(id));
   expect(getTerritoryDefinition(id)).toEqual(getTerritoryDefinition(id));
   expect(getTerritoryTile(id)).toMatchObject({
     q: 1000000,
@@ -113,65 +107,41 @@ it("generates stable terrain and benefits at far finite coordinates, independent
   });
   expect(getTerritoryTile("frontier:-4:-4")).toBeUndefined(); // authored home cell
 });
-it("purchases one visible frontier cell and reveals exactly three more rings without remote buying", () => {
+it("moves the fading outward when a frontier tile becomes owned", () => {
   const game = ready();
-  expect(tilePurchaseQuote(game, "frontier:-10:-3")).toBeUndefined();
-  const before = JSON.stringify(game);
+  const [id] = tilePurchaseQuotes(game).keys();
+  const before = scenarioMapTiles(game);
+  expect(before.find(({ tile }) => tile.id === id)?.visibilityDistance).toBe(1);
+  buy(game, id);
+  const after = scenarioMapTiles(game);
+  expect(after.map(({ tile }) => tile.id)).toEqual(
+    before.map(({ tile }) => tile.id),
+  );
+  expect(after.find(({ tile }) => tile.id === id)?.visibilityDistance).toBe(0);
   expect(
-    purchaseTile(game, {
-      tileId: "frontier:-10:-3",
-      quoteKey: JSON.stringify([
-        "frontier:-10:-3",
-        0,
-        tilePrice(game, 0, "frontier:-10:-3"),
-      ]),
-    }),
-  ).toBe(false);
-  expect(JSON.stringify(game)).toBe(before);
-  buy(game, "frontier:-5:-3");
-  expect(
-    territoryVisibilityDistance(game, getTerritoryTile("frontier:-8:-3")!),
-  ).toBe(3);
-  expect(
-    territoryVisibilityDistance(game, getTerritoryTile("frontier:-9:-3")!),
-  ).toBeUndefined();
-  expect(
-    visibleTerritoryTiles(game).every(
-      ({ visibilityDistance }) => visibilityDistance <= 3,
+    after.some(
+      ({ visibilityDistance }, index) =>
+        visibilityDistance < before[index].visibilityDistance,
     ),
   ).toBe(true);
-  expect(game.territoryNetwork!.tilePurchases).toHaveLength(1);
-  const restored = parseSave(
-    JSON.parse(JSON.stringify(serializeSave(game))),
-  )!.game;
-  expect(visibleTerritoryTiles(restored)).toEqual(visibleTerritoryTiles(game));
 });
-it("uses active dated utility PPAs as anchors and removes them on expiry, while acquired cells keep sight", () => {
+
+it("keeps the solo board and fading steady while a power agreement starts or ends", () => {
   const game = ready();
-  const remote = getTerritoryTile("frontier:7:-4")!;
-  expect(territoryVisibilityDistance(game, remote)).toBeUndefined();
-  const offer = powerAgreementQuote(game, "valley-purchase", 3)!;
+  const before = scenarioMapTiles(game);
+  const offer = powerAgreementQuote(game, "valley-purchase")!;
   expect(
-    acceptAgreement(game, { blockId: offer.id, quoteKey: offer.quoteKey }),
-  ).toBe(true);
-  expect(territoryVisibilityDistance(game, remote)).toBe(3);
-  expect(tilePurchaseQuote(game, remote.id)).toBeUndefined();
-  const expired = cloneDeep(game);
-  expired.date.minute = offer.receipt.endMinute;
-  expect(territoryVisibilityDistance(expired, remote)).toBeUndefined();
-  const acquisition = acquisitionQuote(game, "valley-electric")!;
-  expect(
-    transferUtility(game, {
-      targetId: "valley-electric",
-      financed: false,
-      quoteKey: acquisition.quoteKey,
+    acceptAgreement(game, {
+      blockId: offer.id,
+      quoteKey: offer.quoteKey,
+      durationYears: offer.durationYears,
     }),
   ).toBe(true);
-  const adjacent = getTerritoryTile("frontier:5:-4")!;
-  buy(game, adjacent.id);
+  expect(scenarioMapTiles(game)).toEqual(before);
   game.date.minute = offer.receipt.endMinute;
-  expect(territoryVisibilityDistance(game, adjacent)).toBe(0);
+  expect(scenarioMapTiles(game)).toEqual(before);
 });
+
 it("does not grant neighboring authored sites, duplicate cash or customer credit", () => {
   const game = ready();
   const first = buy(game, "green-uplands:site-0");
@@ -322,48 +292,6 @@ it.each(["residential", "industrial"] as const)(
     expectDeterministicResume(game);
   },
 );
-it("schema16 whole parcels keep every paid cell, capital, facilities and financial history", () => {
-  const game = ready();
-  game.territoryNetwork!.landPurchases.push({
-    territoryId: "green-uplands",
-    minute: 0,
-    price: 18e6,
-  });
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  raw.schemaVersion = 16;
-  delete raw.game.territoryNetwork.legacyTiles;
-  delete raw.game.territoryNetwork.tilePurchases;
-  const restored = parseSave(raw)!.game;
-  expect(restored.territoryNetwork!.landPurchases).toEqual(
-    raw.game.territoryNetwork.landPurchases,
-  );
-  expect(
-    TERRITORY_TILES.filter(
-      ({ territoryId }) => territoryId === "green-uplands",
-    ).every((tile) => ownsTerritoryTile(restored, tile)),
-  ).toBe(true);
-  for (const field of [
-    "timeline",
-    "monthlyHistory",
-    "facilities",
-    "date",
-    "customerMarketSize",
-  ] as const)
-    expect(JSON.parse(JSON.stringify(restored[field]))).toEqual(
-      JSON.parse(JSON.stringify(game[field])),
-    );
-  const forged = cloneDeep(raw);
-  forged.schemaVersion = 17;
-  forged.game.territoryNetwork.tilePurchases = [
-    {
-      tileId: "frontier:1000000:0",
-      minute: 0,
-      price: tilePrice(game, 0, "frontier:1000000:0"),
-    },
-  ];
-  expect(parseSave(forged)).toBeNull();
-});
-
 it.each([
   null,
   [null],

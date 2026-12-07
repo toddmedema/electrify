@@ -61,7 +61,7 @@ export function territoryBuildTileName(
   game?: Pick<GameType, "facilities">,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): string {
-  const tile = getTerritoryTile(tileId, game);
+  const tile = getTerritoryTile(tileId);
   if (!tile || tile.city) return "Building site";
   const peers = getTerritoryTiles(game).filter(
     (other) =>

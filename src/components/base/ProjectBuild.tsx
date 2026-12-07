@@ -115,7 +115,7 @@ export default function ProjectBuild({
     setMessage("");
     setPaymentMethod(undefined);
   }, [candidate, project, catalogue]);
-  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const quote = React.useMemo(
     () =>
       project && candidate

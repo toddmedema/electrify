@@ -134,6 +134,9 @@ describe("NewGame", () => {
     );
     fireEvent.click(screen.getByLabelText("Open community scenarios"));
     expect(onCommunityScenarios).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
+    expect(screen.queryByTestId("mission-row-116")).toBeNull();
+    expect(screen.getByTestId("mission-row-107")).toBeInTheDocument();
     utils.unmount();
     render(
       <NewGame

@@ -238,7 +238,16 @@ test("announces inherited contract changes without routine-upkeep events and ref
       expect.objectContaining({
         label: "Expected Jan 2020",
         title: "Champlain Electric power purchases change",
-        message: expect.stringContaining("Regional nuclear will end"),
+        message: expect.stringMatching(
+          /Regional nuclear will end.*offers in Trade/,
+        ),
+      }),
+      expect.objectContaining({
+        label: "Expected Jan 2025",
+        title: "Champlain Electric power purchases change",
+        message: expect.stringMatching(
+          /Québec hydro will end.*before January 2025/,
+        ),
       }),
     ]),
   );
@@ -262,8 +271,18 @@ test("announces inherited contract changes without routine-upkeep events and ref
       ...acquired,
       date: getDateFromMinute(180 * MINUTES_PER_MONTH, 2005),
     };
+    const cutoffs = events(after).filter(({ key }) =>
+      key.startsWith("utility:"),
+    );
+    expect(cutoffs).toHaveLength(2);
+    expect(cutoffs.every(({ label }) => label === "Expected Jan 2025")).toBe(
+      true,
+    );
     expect(
-      events(after).some((event) => event.key.startsWith("utility:")),
+      events({
+        ...after,
+        date: getDateFromMinute(240 * MINUTES_PER_MONTH, 2005),
+      }).some(({ key }) => key.startsWith("utility:")),
     ).toBe(false);
     expect(events(game)).toEqual(opening);
   }
@@ -277,7 +296,7 @@ test("refreshes replacement start and expiry announcements when an agreement is 
     selectUpcomingStoryEvents({ game: value } as AppStateType);
   const before = upcoming(game);
   const signed = { ...game, transmission: { ...game.transmission! } };
-  const quote = powerAgreementQuote(signed, "champlain-nuclear", 3, 2)!;
+  const quote = powerAgreementQuote(signed, "champlain-nuclear", 2)!;
   expect(
     acceptAgreement(signed, {
       blockId: quote.id,
@@ -298,7 +317,7 @@ test("refreshes replacement start and expiry announcements when an agreement is 
     expect.objectContaining({
       label: "Expected Jan 2022",
       title: expect.stringContaining("Regional firm ends"),
-      message: expect.stringContaining("95MW"),
+      message: expect.stringMatching(/95MW.*offers in Trade/),
     }),
   ]);
   const started = {

@@ -104,7 +104,7 @@ export default function FacilityCompletionNotice() {
           }}
         >
           {facilities.map((facility) => {
-            const site = getFacilityTile(facility, game);
+            const site = getFacilityTile(facility);
             return (
               <Box component="li" key={facility.id}>
                 <Button

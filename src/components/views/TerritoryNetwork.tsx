@@ -639,7 +639,7 @@ function TileNetwork(props: Props) {
     return hideProject;
   }, [projectVisible, showProject, hideProject, closeProject]);
   const projectPricingKey = mapProject
-    ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${JSON.stringify(game.multiplayer?.landOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
+    ? `${signature(game)}|${game.interestRate}|${JSON.stringify(views.map(({ tile }) => territoryMapTileKey(tile)))}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`
     : undefined;
   const projectSites = React.useMemo(
     () =>

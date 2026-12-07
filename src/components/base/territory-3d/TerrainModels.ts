@@ -1278,6 +1278,8 @@ function build(
         ? [
             {
               mesh: raised,
+              // Raised plains geometry is farm props drawn above map borders.
+              ...(terrain !== "plains" && { terrainRelief: true as const }),
               ...(terrain === "mountain"
                 ? { material: "mountain" as const }
                 : terrain === "hills"

@@ -360,12 +360,7 @@ export function corridorsForGame(
     return [
       ...(game.multiplayer.peers?.map((p) => p.corridor) ?? []),
       ...corridorsForLocation(game.location)
-        .filter(
-          (c) =>
-            starting.includes(c.id) ||
-            (isUtilityExpansionGame(game) &&
-              ["vt-champlain-valley", "vt-champlain-ridge"].includes(c.id)),
-        )
+        .filter((c) => starting.includes(c.id))
         .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!),
     ];
   }

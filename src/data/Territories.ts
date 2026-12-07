@@ -214,11 +214,7 @@ export function purchasedLandTerritories(
   game: Pick<import("../Types").GameType, "territoryNetwork">,
   minute = Infinity,
 ): TerritoryDefinition[] {
-  const ids = new Set<TerritoryId>(
-    game.territoryNetwork?.landPurchases.map(
-      ({ territoryId }) => territoryId,
-    ) ?? [],
-  );
+  const ids = new Set<LandTerritoryId>();
   for (const receipt of Array.isArray(game.territoryNetwork?.tilePurchases)
     ? game.territoryNetwork.tilePurchases
     : []) {

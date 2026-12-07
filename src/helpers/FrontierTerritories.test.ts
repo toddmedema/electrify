@@ -19,7 +19,6 @@ import {
   territoryBuildAvailability,
   territorySiteInventory,
   tilePurchaseQuotes,
-  landPrice,
   landTransferredCustomers,
   territoryDemandByType,
 } from "./Territories";
@@ -81,7 +80,7 @@ function approach(state: GameType, id: LandTerritoryId) {
       continue;
     }
     const nearest = [...tilePurchaseQuotes(current).keys()]
-      .map((tileId) => getTerritoryTile(tileId, current)!)
+      .map((tileId) => getTerritoryTile(tileId)!)
       .sort(
         (a, b) =>
           territoryHexDistance(a, target) - territoryHexDistance(b, target),
@@ -339,35 +338,6 @@ it.each([
     ).not.toBeNull();
   },
 );
-it("upgrades schema14 paid land without changing cash, receipts, assets or provenance", () => {
-  const state = game();
-  state.territoryNetwork!.landPurchases.push({
-    territoryId: "green-uplands",
-    minute: 0,
-    price: landPrice(state, 0),
-  });
-  const raw = JSON.parse(JSON.stringify(serializeSave(state)));
-  raw.schemaVersion = 14;
-  raw.game.territoryNetwork.version = 2;
-  delete raw.game.territoryNetwork.tilePurchases;
-  delete raw.game.territoryNetwork.legacyTiles;
-  const restored = parseSave(raw);
-  expect(restored).not.toBeNull();
-  expect(restored!.game.territoryNetwork!.version).toBe(3);
-  expect(restored!.game.territoryNetwork!.landPurchases).toEqual(
-    state.territoryNetwork!.landPurchases,
-  );
-  expect(restored!.game.runIdentity).toEqual(state.runIdentity);
-  expect(currentTick(restored!.game)!.cash).toBe(currentTick(state)!.cash);
-  const forged = cloneDeep(raw);
-  forged.game.territoryNetwork.landPurchases.push({
-    territoryId: "parcel-0",
-    minute: 0,
-    price: 0,
-  });
-  expect(parseSave(forged)).toBeNull();
-});
-
 it("keeps already-paid program coverage, spending, rollout dates and current meters after buying customers", () => {
   let state = approach(game(), "parcel-1");
   state = reducer(

@@ -1364,18 +1364,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                       Interties are unavailable for this grid.
                     </Typography>
                   ))}
-                {territoryNetwork && game.multiplayer && (
-                  <section>
-                    <Typography component="h3" variant="subtitle1">
-                      Co-op trade
-                    </Typography>
-                    <TradingControls
-                      game={game}
-                      onBuyingRule={onBuyingRule}
-                      onSellingRule={onSellingRule}
-                    />
-                  </section>
-                )}
                 {territoryNetwork && <PowerAgreements game={game} />}
               </div>
             </div>
@@ -1557,7 +1545,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                             game={game}
                             onBuild={onTransmissionBuild}
                             onUpgrade={onTransmissionUpgrade}
-                            onAcquire={this.props.onUtilityAcquire}
                             onCancel={
                               this.props.onTransmissionCancel &&
                               this.cancelFleetIntertie

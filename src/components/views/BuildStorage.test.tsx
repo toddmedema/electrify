@@ -409,11 +409,13 @@ it("puts buildable storage first for every sort while retaining oversized compat
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.date.year = 2030;
   game.timeline[0].cash = 1e12;
-  game.territoryNetwork!.landPurchases.push({
-    territoryId: "green-uplands",
-    minute: 0,
-    price: 18e6,
-  });
+  game.territoryNetwork!.tilePurchases.push(
+    ...Array.from({ length: 7 }, (_, i) => ({
+      tileId: `green-uplands:site-${i}` as const,
+      minute: 0,
+      price: 3e6,
+    })),
+  );
   render(
     <GameToolMemoryContext.Provider
       value={

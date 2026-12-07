@@ -73,6 +73,30 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Valley Events warns about the final inherited supply cutoff @phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=116");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openPane(
+    page.locator(".eventLog"),
+    page.getByRole("button", { name: "Events", exact: true }),
+  );
+  const upcoming = page.getByRole("region", {
+    name: /^(More )?upcoming events$/i,
+  });
+  await expect(upcoming.getByText("Expected Jan 2025")).toBeVisible();
+  await expect(upcoming.getByText(/Québec hydro will end/)).toBeVisible();
+  await expect(
+    upcoming.getByText(/trade that starts before January 2025/),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".eventLog")
+      .getByText(/will remain available for market purchases/),
+  ).toHaveCount(0);
+});
+
 test("the full-screen chart names its numbered events and each badge names itself on hover", async ({
   page,
 }) => {
