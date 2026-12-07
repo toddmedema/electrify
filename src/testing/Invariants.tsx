@@ -1,4 +1,3 @@
-import { legacyTerritoryConnections } from "../helpers/Territories";
 import { connectionAgreements } from "../helpers/PowerAgreements";
 import { UTILITY_AREAS, UTILITY_TARGETS } from "../data/UtilityExpansion";
 import {
@@ -450,7 +449,6 @@ export function checkTick(
   const principal = getTotalDebt([
     ...state.facilities,
     ...(state.transmission?.lines ?? []),
-    ...legacyTerritoryConnections(state),
     ...(state.utilityExpansion?.loans ?? []),
   ]);
   const previousLoan = collector.observeLoanBalance(now.minute, principal);
@@ -479,10 +477,7 @@ export function checkTick(
           sum,
         );
       }, 0) +
-      [
-        ...(state.transmission?.lines || []),
-        ...legacyTerritoryConnections(state),
-      ].reduce(
+      [...(state.transmission?.lines || [])].reduce(
         (acc, line) =>
           acc +
           (line.loanAmountLeft > 0

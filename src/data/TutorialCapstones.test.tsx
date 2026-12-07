@@ -659,7 +659,7 @@ describe("authored tutorial capstones", () => {
   it("requires recorded imports from a signed agreement in Mission 7", () => {
     const objective = capstone(112);
     const unsigned = createGame({ scenarioId: 112 });
-    const quote = powerAgreementQuote(unsigned, "valley-purchase", 3)!;
+    const quote = powerAgreementQuote(unsigned, "valley-purchase")!;
     const signed = gameReducer(
       unsigned,
       acceptPowerAgreement({

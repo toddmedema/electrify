@@ -264,6 +264,7 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
   const fields = new Set<string>();
   for (let variant = 0; variant < 4; variant++) {
     const farm = getTerrainModel("plains", { variant });
+    expect(farm.parts[1].terrainRelief).toBeUndefined();
     const plots = triangles(farm.parts[0].mesh).filter((face) =>
       face.every((p) => p[1] > 0),
     );

@@ -1,5 +1,5 @@
 import * as Economy from "../data/Economy";
-import { loanBalanceAfterTicks, purchaseTerms } from "../helpers/Financials";
+import { loanBalanceAfterTicks } from "../helpers/Financials";
 import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { GENERATORS } from "../data/Facilities";
 import { runMonths } from "./SimulationTestHelpers";
@@ -16,20 +16,9 @@ import reducer, {
 import { acquireUtility } from "../reducers/GameActions";
 import { validUtilityExpansion } from "../helpers/ExpansionValidation";
 import { acquisitionQuote } from "../helpers/Expansion";
-import { territoryDemandShares } from "../helpers/Territories";
 import { currentTick } from "../helpers/GameSelectors";
 import { parseSave, serializeSave } from "../SaveGame";
-import { encodeSave } from "../SaveEncoding";
-import {
-  accessContextForGame,
-  effectiveCorridor,
-} from "../data/IntertieAccess";
-import { inheritedConnection } from "../helpers/PowerAgreements";
-import type {
-  GameType,
-  TransmissionLineOperatingType,
-  UtilityTargetId,
-} from "../Types";
+import type { GameType, UtilityTargetId } from "../Types";
 import { copyOfficialGame } from "./OfficialScenarioExecutionFixtures";
 import {
   gameObjectiveResults,
@@ -56,38 +45,6 @@ function ready(targetId: UtilityTargetId): GameType {
   return game;
 }
 
-function legacyPortfolio() {
-  const game = ready("valley-electric");
-  const context = accessContextForGame(game);
-  const lines = ["vt-champlain-valley", "vt-champlain-ridge"].map(
-    (corridorId, index): TransmissionLineOperatingType => {
-      const quote = effectiveCorridor(corridorId, context)!;
-      expect(quote).toBeDefined();
-      const terms = purchaseTerms(quote.buildCost, true, game.interestRate);
-      currentTick(game)!.cash -= terms.amountDue;
-      const line: TransmissionLineOperatingType = {
-        ...quote,
-        id: index + 2,
-        corridorId,
-        yearsToBuildLeft: 0,
-        minuteCreated: 0,
-        financed: true,
-        loanAmountLeft: terms.loanAmount,
-        loanMonthlyPayment: terms.monthlyPayment,
-        interestRate: game.interestRate,
-        currentFlowW: 0,
-        paused: index === 1,
-      };
-      return line;
-    },
-  );
-  game.transmission!.lines = [inheritedConnection("champlain", 1), ...lines];
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  raw.schemaVersion = 13;
-  delete raw.game.utilityExpansion.sellerFleet;
-  raw.game.territoryNetwork = { version: 1 };
-  return raw;
-}
 function buy(game: GameType, targetId: UtilityTargetId): GameType {
   const quote = acquisitionQuote(game, targetId);
   expect(quote).toBeDefined();
@@ -105,103 +62,6 @@ function roundtrip(game: GameType): GameType {
   expect(saved).not.toBeNull();
   return saved!.game;
 }
-
-function persisted(game: GameType): GameType {
-  const save = serializeSave(game);
-  const expected = JSON.parse(JSON.stringify(game));
-  for (const payload of [save, encodeSave(save)]) {
-    for (const wire of [payload, JSON.parse(JSON.stringify(payload))]) {
-      const parsed = parseSave(wire);
-      expect(parsed).not.toBeNull();
-      expect(JSON.parse(JSON.stringify(parsed!.game))).toEqual(expected);
-    }
-  }
-  return parseSave(JSON.parse(JSON.stringify(encodeSave(save))))!.game;
-}
-
-function expectRetainedInvestment(
-  game: GameType,
-  investment: TransmissionLineOperatingType,
-): TransmissionLineOperatingType {
-  const retained = game.territoryNetwork!.legacyConnections.find(
-    (line) => line.id === investment.id,
-  )!;
-  expect(retained).toBeDefined();
-  expect(retained).toEqual(investment);
-  return retained;
-}
-
-it("retains migrated corridor investments when both utilities are acquired after reload", () => {
-  const raw = legacyPortfolio();
-  const original = cloneDeep(raw);
-  const parsed = parseSave(raw);
-  expect(parsed).not.toBeNull();
-  expect(raw).toEqual(original);
-  let game = persisted(parsed!.game);
-  expect(game.territoryNetwork!.legacyConnections).toEqual(
-    raw.game.transmission.lines,
-  );
-  for (const key of ["timeline", "monthlyHistory", "date"] as const)
-    expect(game[key]).toEqual(raw.game[key]);
-  expect(game.utilityExpansion).toEqual({
-    ...raw.game.utilityExpansion,
-    sellerFleet: "authored",
-  });
-  expect(game.transmission!.lines).toEqual([]);
-  const investments = cloneDeep(game.territoryNetwork!.legacyConnections);
-  expect(investments.filter((line) => line.buildCost > 0)).toHaveLength(2);
-  for (const [index, targetId] of (
-    ["valley-electric", "ridge-electric"] as const
-  ).entries()) {
-    const quote = acquisitionQuote(game, targetId)!;
-    const cash = currentTick(game)!.cash;
-    const customers = currentTick(game)!.customers;
-    const financed = index === 0;
-    const minute = game.date.minute;
-    game = copyOfficialGame(
-      reducer(
-        game,
-        acquireUtility({ targetId, financed, quoteKey: quote.quoteKey }),
-      ),
-    );
-    expect(currentTick(game)!.cash).toBeCloseTo(
-      cash - (financed ? quote.financedCashDue : quote.cashDue),
-      5,
-    );
-    expect(currentTick(game)!.customers).toBeCloseTo(
-      customers + quote.customers,
-      6,
-    );
-    expect(game.date.minute).toBe(minute);
-    expect(
-      territoryDemandShares(game, currentTick(game)!)[targetId],
-    ).toBeGreaterThan(0);
-    for (const investment of investments)
-      expectRetainedInvestment(game, investment);
-    expect(game.transmission!.lines).toEqual([]);
-    game = persisted(game);
-    const before = JSON.stringify(game);
-    generateForecastTimeline(
-      game,
-      currentTick(game)!.cash,
-      currentTick(game)!.customers,
-      3,
-    );
-    expect(JSON.stringify(game)).toBe(before);
-    const paid = investments[index + 1];
-    for (const field of [
-      "capacityW",
-      "buildCost",
-      "annualOperatingCost",
-    ] as const) {
-      const malformed = JSON.parse(JSON.stringify(serializeSave(game)));
-      malformed.game.territoryNetwork.legacyConnections.find(
-        (line: { id: number }) => line.id === paid.id,
-      )[field] += 1;
-      expect(parseSave(malformed)).toBeNull();
-    }
-  }
-});
 
 it.each<UtilityTargetId>(["valley-electric", "ridge-electric"])(
   "%s persists exact ownership, customers, debt and assets through save/resume",
@@ -285,7 +145,7 @@ it("corporate loans survive plant sales and opening asset equity is not counted 
 });
 
 it("rejects inconsistent or forged acquisition import ledgers", () => {
-  const game = buy(parseSave(legacyPortfolio())!.game, "ridge-electric");
+  const game = buy(ready("ridge-electric"), "ridge-electric");
   const mutations: ((g: GameType) => void)[] = [
     (g) => {
       g.utilityExpansion!.networkAssets.push(
@@ -323,17 +183,6 @@ it("rejects inconsistent or forged acquisition import ledgers", () => {
     },
     (g) => {
       g.customerMarketSize += 100;
-    },
-    (g) => {
-      g.territoryNetwork!.legacyConnections.find(
-        (line) => line.corridorId === "vt-champlain-ridge",
-      )!.paused = "paused" as unknown as boolean;
-    },
-    (g) => {
-      const line = g.territoryNetwork!.legacyConnections.find(
-        (line) => line.corridorId === "vt-champlain-ridge",
-      )!;
-      line.currentFlowW = line.capacityW + 1;
     },
     (g) => {
       currentTick(g)!.customers = g.customerMarketSize * 1e6;

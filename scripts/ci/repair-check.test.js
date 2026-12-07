@@ -13,6 +13,8 @@ const path = require("node:path");
 const { configuredStep, steps } = require("../check");
 const {
   browserEnvironment,
+  browserBatches,
+  verifyBrowserCases,
   browserSelection,
   grepPattern,
   parseRepairArguments,
@@ -221,6 +223,40 @@ test("browser evidence requires an actual first-attempt pass of the requested ca
   }
 });
 
+test("a browser batch keeps runner, file and project isolation and rejects any missing or retried case", () => {
+  const another = { ...wanted, title: "switches between connected regions" };
+  const otherProject = { ...wanted, project: "desktop-chromium" };
+  const otherRunner = { ...wanted, runner: "web-all" };
+  const otherFile = { ...wanted, file: "e2e/map-3d.spec.ts" };
+  assert.deepEqual(
+    browserBatches([wanted, otherProject, another, otherRunner, otherFile]),
+    [[wanted, another], [otherProject], [otherRunner], [otherFile]],
+  );
+  const combined = {
+    suites: [...report().suites, ...report({ title: another.title }).suites],
+  };
+  assert.doesNotThrow(() =>
+    verifyBrowserCases(combined, [wanted, another], true),
+  );
+  assert.throws(
+    () => verifyBrowserCases(report(), [wanted, another]),
+    /missing or ambiguous/,
+  );
+  const retried = {
+    suites: [
+      ...report().suites,
+      ...report({
+        title: another.title,
+        results: [{ retry: 1, status: "passed" }],
+      }).suites,
+    ],
+  };
+  assert.throws(
+    () => verifyBrowserCases(retried, [wanted, another], true),
+    /did not pass on its first attempt/,
+  );
+});
+
 function repairFixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), "electrify-repair-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -274,11 +310,15 @@ function repairFixture(t) {
       const projectName = web ? "desktop-chromium" : "deck-800-light";
       const discovery = args.includes("--list");
       if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), web ? "web" : "desktop");
+      const grep = new RegExp(args.find((arg) => arg.startsWith("--grep=")).slice(7));
+      const titles = renderer === "desktop" ? ["opens", "opens another panel", "unused test"] : ["opens"];
+      const specs = titles.filter((title) => grep.test("e2e/" + renderer + ".spec.ts " + title));
+      if (renderer === "desktop") assert.deepEqual(specs, ["opens", "opens another panel"]);
       writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({
-        suites: [{ specs: [{ file: renderer + ".spec.ts", title: "opens", tests: [{
+        suites: [{ specs: specs.map((title) => ({ file: renderer + ".spec.ts", title, tests: [{
           projectName, status: "expected", expectedStatus: "passed",
           results: discovery ? [] : [{ retry: 0, status: "passed" }],
-        }] }] }],
+        }] })) }],
       }));
     }
   `,
@@ -334,6 +374,8 @@ test("the repair CLI serves each case from the correct renderer after both build
     "web:desktop-chromium:e2e/web.spec.ts:opens",
     "--case",
     "controller:deck-800-light:e2e/desktop.spec.ts:opens",
+    "--case",
+    "controller:deck-800-light:e2e/desktop.spec.ts:opens another panel",
   ];
   const result = invoke(base, cases);
   assert.equal(result.status, 0, result.stderr || result.error?.message);

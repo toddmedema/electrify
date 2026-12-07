@@ -577,7 +577,7 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
   // Tutorials sits directly below Play, ahead of the friends and settings group.
   const tutorials = page.getByRole("button", { name: /Tutorials/ });
   const friends = page.getByRole("button", {
-    name: "Play with friends",
+    name: "Play online",
     exact: true,
   });
   const mods = page.getByRole("button", { name: "Mods", exact: true });
@@ -793,6 +793,12 @@ async function startControllerCarbonFee(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Choose a game", exact: true }),
   ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Available games" })
+      .locator("button")
+      .first(),
+  ).toBeFocused();
   const scenario = page.getByRole("button", {
     name: "View Carbon Fee details",
     exact: true,
@@ -800,7 +806,7 @@ async function startControllerCarbonFee(page: Page) {
   await select(page, scenario);
   await input(page, "confirm");
   const start = page.getByRole("button", { name: "Start game", exact: true });
-  await select(page, start);
+  await expect(start).toBeFocused();
   await input(page, "confirm");
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute(
@@ -1206,11 +1212,11 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   await input(page, "back");
   await select(
     page,
-    page.getByRole("button", { name: "Play with friends", exact: true }),
+    page.getByRole("button", { name: "Play online", exact: true }),
   );
   await input(page, "confirm");
   await expect(
-    page.getByRole("dialog", { name: "Play with friends", exact: true }),
+    page.getByRole("dialog", { name: "Play online", exact: true }),
   ).toBeVisible();
   const code = page.getByRole("textbox", {
     name: "Invite code",

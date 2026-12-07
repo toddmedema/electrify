@@ -76,6 +76,21 @@ describe("NewGame", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("enters a co-op challenge row rather than its sort or filter buttons", () => {
+    document.documentElement.setAttribute("data-controller-input", "");
+    try {
+      render(
+        <NewGame
+          {...props({
+            coop: { role: "host", players: [] } as unknown as Props["coop"],
+          })}
+        />,
+      );
+      expect(within(challengeRows()[0]).getByRole("button")).toHaveFocus();
+    } finally {
+      document.documentElement.removeAttribute("data-controller-input");
+    }
+  });
   it("starts with three varied challenge recommendations", () => {
     render(<NewGame {...props()} />);
 
@@ -119,6 +134,9 @@ describe("NewGame", () => {
     );
     fireEvent.click(screen.getByLabelText("Open community scenarios"));
     expect(onCommunityScenarios).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "All challenges" }));
+    expect(screen.queryByTestId("mission-row-116")).toBeNull();
+    expect(screen.getByTestId("mission-row-107")).toBeInTheDocument();
     utils.unmount();
     render(
       <NewGame

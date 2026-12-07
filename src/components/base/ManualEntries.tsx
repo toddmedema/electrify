@@ -1130,8 +1130,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           </GameNavigationLabel>{" "}
           to see <strong>Active</strong> trades and review{" "}
           <strong>Offers</strong>. Across the Valley has offers to buy power or
-          sell surplus. In co-op on the map, set buying and selling under{" "}
-          <strong>Co-op trade</strong>.
+          sell surplus. In co-op, set buying and selling in Trade after
+          connecting to another player.
         </p>
         <p>
           In <strong>Fleet</strong>, Trade shows current imports and exports and
@@ -1148,20 +1148,20 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           A regional connection carries power. Trades set the price, capacity
-          and dates for buying or selling through that connection. Contracted
-          supply serves your customers before market purchases. Sales earn money
-          on surplus power you deliver after serving customers and charging
-          storage. The sale price follows inflation after signing.
+          and dates for buying or selling power. Sales earn money on surplus
+          power you deliver after serving customers and charging storage. The
+          sale price follows inflation after signing.
         </p>
         <p>
           Acquiring another utility can bring its supply trades with their
           original end dates. When a replacement is available, review how much
           power it can deliver, the rate, the term and any monthly energy
           minimum. A minimum means you pay for the difference if you use less.
-          When a trade expires, the connection stays available for market
-          purchases.
+          Across the Valley has no spot purchases. Before a trade ends, arrange
+          replacement supply in Trade or build generation.
         </p>
         <p>
+          On maps with market or peer connections,{" "}
           <strong>Shortages only</strong> buys for unmet customer demand.{" "}
           <strong>Shortages + Charging</strong> also allows market purchases to
           charge utility storage after customer demand is met. Choose{" "}

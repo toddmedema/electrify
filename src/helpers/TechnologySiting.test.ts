@@ -338,29 +338,6 @@ describe("plants an earlier version placed on ordinary land", () => {
       ).toBe(plant.id);
     }
   });
-
-  it("keep their network tile and may still expand there, but are never a new build", () => {
-    const plains: TerritoryTileDefinition = {
-      id: "parcel-1:site-0",
-      territoryId: "parcel-1",
-      q: 0,
-      r: 0,
-      terrain: "plains",
-      siteKind: "open-land",
-      maxPeakW: 1e9,
-    };
-    const pumped = BOUND[1];
-    expect(tileSupportsFacilityTechnology(plains, siting(pumped))).toBe(false);
-    expect(tileSupportsFacilityTechnology(plains, siting(pumped), true)).toBe(
-      true,
-    );
-    expect(tileFitsFacility(plains, asFacility(pumped))).toBe(false);
-    expect(tileFitsFacility(plains, asFacility(pumped), true)).toBe(true);
-    // Retention covers a plant that stands there, never a technology without a resource.
-    expect(tileSupportsFacilityTechnology(plains, siting(BOUND[3]), true)).toBe(
-      false,
-    );
-  });
 });
 
 describe("multiplayer boards", () => {

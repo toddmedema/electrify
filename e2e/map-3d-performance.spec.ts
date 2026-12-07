@@ -89,7 +89,7 @@ for (const theme of ["light"] as const) {
       (facility) => facility.fuel === "Wind" && facility.currentW > 0,
     )!;
     expect(wind).toBeDefined();
-    await panTo(page, map, getTerritoryTile(wind.tileId, game)!);
+    await panTo(page, map, getTerritoryTile(wind.tileId)!);
     const target = map.locator(`[data-map-target="${wind.tileId}"]`);
     await target.focus();
     await target.press("Enter");
@@ -235,7 +235,7 @@ for (const theme of ["light"] as const) {
     const frozen = (await sample(canvas)).light;
     await page.waitForTimeout(180);
     expect((await sample(canvas)).light).toEqual(frozen);
-    await panTo(page, map, getTerritoryTile("champlain:city", game)!);
+    await panTo(page, map, getTerritoryTile("champlain:city")!);
     const actualDate = (await readSavedGame(page))!.date;
     expect(actualDate.minuteOfDay).toBeGreaterThan(540);
     expect(actualDate.minuteOfDay).toBeLessThan(900);

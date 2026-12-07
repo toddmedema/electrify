@@ -72,7 +72,6 @@ import {
 } from "../../helpers/IntertieOutlook";
 import { purchaseTerms } from "../../helpers/Financials";
 import {
-  AcquireUtilityAction,
   GameType,
   BuyingRuleType,
   SellingRuleType,
@@ -103,16 +102,7 @@ import FacilityRowText from "../base/FacilityRowText";
 import { constructionStatus } from "../base/ConstructionProgress";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConfirmDialog from "../base/ConfirmDialog";
-import AcquisitionReviewDialog from "../base/AcquisitionReviewDialog";
-import {
-  isUtilityExpansionGame,
-  ownedUtilityConnection,
-} from "../../helpers/ExpansionContext";
-import {
-  acquisitionTargetForCorridor,
-  acquisitionQuote,
-  utilityOffer,
-} from "../../helpers/Expansion";
+import { ownedUtilityConnection } from "../../helpers/ExpansionContext";
 
 // The row's flow reading leads with one of these, in the import/export vocabulary the section
 // header, exchange summary and chart already use: "Sell" on this list means disposing of a
@@ -253,7 +243,6 @@ function IntertieBuildItem(props: {
   importCapacityW: number;
   exportCapacityW: number;
   year: number;
-  onCompanyReview?: () => void;
 }): React.JSX.Element {
   const { currency, formatPurchasePrice } = useMoney();
   const { cash, corridor, outlook, units } = props;
@@ -338,17 +327,6 @@ function IntertieBuildItem(props: {
           )}
         </>
       }
-      footerActions={
-        props.onCompanyReview && (
-          <Button
-            size="small"
-            onClick={props.onCompanyReview}
-            aria-label={`Acquisition terms for ${name}`}
-          >
-            Acquisition terms
-          </Button>
-        )
-      }
       details={
         <>
           {outlook && (
@@ -413,7 +391,6 @@ export interface TransmissionPanelProps {
   onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
-  onAcquire?: (payload: AcquireUtilityAction) => boolean | Promise<boolean>;
 }
 
 function hasTradingConnection(game: GameType): boolean {
@@ -498,26 +475,14 @@ export default function TransmissionPanel({
   onBuild,
   onBuyingRule,
   onSellingRule,
-  onAcquire,
   onCancel,
   onPause,
   projectsOnly = false,
 }: TransmissionPanelProps) {
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  const { formatMoneyConcise } = useMoney();
   const units = useUnits();
   const theme = useTheme();
   const availableHeadingId = React.useId();
-  const intertiesHeadingRef = React.useRef<HTMLHeadingElement>(null);
-  const focusIntertiesAfterAcquisition = React.useRef(false);
-  const [acquisitionTargetId, setAcquisitionTargetId] = React.useState<
-    string | null
-  >(null);
-  React.useEffect(() => {
-    if (acquisitionTargetId !== null || !focusIntertiesAfterAcquisition.current)
-      return;
-    focusIntertiesAfterAcquisition.current = false;
-    intertiesHeadingRef.current?.focus();
-  }, [acquisitionTargetId]);
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
   const [reviewId, setReviewId] = React.useState<string | null>(null);
@@ -615,41 +580,14 @@ export default function TransmissionPanel({
       aria-labelledby={projectsOnly ? availableHeadingId : undefined}
     >
       {projectsOnly && (
-        <Typography
-          component="h3"
-          variant="subtitle1"
-          id={availableHeadingId}
-          tabIndex={-1}
-          ref={intertiesHeadingRef}
-        >
+        <Typography component="h3" variant="subtitle1" id={availableHeadingId}>
           Available Interties
         </Typography>
-      )}
-      {acquisitionTargetId && (
-        <AcquisitionReviewDialog
-          game={game}
-          targetId={acquisitionTargetId}
-          onClose={() => setAcquisitionTargetId(null)}
-          onAcquire={
-            onAcquire
-              ? async (payload) => {
-                  const accepted = await onAcquire(payload);
-                  if (accepted) {
-                    focusIntertiesAfterAcquisition.current = true;
-                    setSelectedLine(null);
-                  }
-                  return !!accepted;
-                }
-              : undefined
-          }
-        />
       )}
       {!projectsOnly && (
         <section aria-labelledby="your-interties-title">
           <Typography
             id="your-interties-title"
-            ref={intertiesHeadingRef}
-            tabIndex={-1}
             className="facilitySectionLabel"
             variant="subtitle2"
           >
@@ -694,16 +632,6 @@ export default function TransmissionPanel({
             {tradingLines.map((line) => {
               const inherited = inheritedUtilityForCorridor(line.corridorId);
               const agreementText = agreementSummary(game, line.corridorId);
-              const acquisitionTarget = isUtilityExpansionGame(game)
-                ? acquisitionTargetForCorridor(line.corridorId)
-                : undefined;
-              const availableAcquisition =
-                acquisitionTarget && line.yearsToBuildLeft <= 0
-                  ? acquisitionQuote(game, acquisitionTarget.id)
-                  : undefined;
-              const acquisitionLabel = availableAcquisition
-                ? `Acquire (${formatPurchasePrice(availableAcquisition.equityPrice)})`
-                : undefined;
               const peer = game.multiplayer?.peers?.find(
                 (p) => p.corridor.id === line.corridorId,
               );
@@ -883,16 +811,6 @@ export default function TransmissionPanel({
                                 {agreementText}
                               </Typography>
                             )}
-                            {availableAcquisition && (
-                              <Typography
-                                component="span"
-                                variant="caption"
-                                color="primary"
-                                className="utilityAcquisitionHint"
-                              >
-                                Acquisition available
-                              </Typography>
-                            )}
                           </FacilityRowText>
                           <ChevronDownGlyph
                             className="facilityChevron"
@@ -1050,24 +968,6 @@ export default function TransmissionPanel({
                         {inherited && (
                           <PowerAgreements game={game} line={line} />
                         )}
-                        {!building &&
-                          !inherited &&
-                          availableAcquisition &&
-                          onAcquire && (
-                            <div className="transmissionDecisionActions">
-                              <Button
-                                variant="contained"
-                                aria-label={`${acquisitionLabel} · ${availableAcquisition.name}`}
-                                onClick={() =>
-                                  setAcquisitionTargetId(
-                                    availableAcquisition.targetId,
-                                  )
-                                }
-                              >
-                                {acquisitionLabel}
-                              </Button>
-                            </div>
-                          )}
                         {((building && onCancel) || (!building && onPause)) && (
                           <div
                             className="facilityActions"
@@ -1130,10 +1030,6 @@ export default function TransmissionPanel({
         <section aria-label="Connection projects">
           <List dense className="cardList transmissionProjects">
             {unbuiltCorridors.map((corridor) => {
-              const company = acquisitionTargetForCorridor(corridor.id);
-              const offer = company
-                ? utilityOffer(game, company.id)
-                : undefined;
               const capacities = intertieDirectionalCapacities(
                 corridor.id,
                 intertieContext,
@@ -1150,11 +1046,6 @@ export default function TransmissionPanel({
                   interestRate={game.interestRate}
                   outlook={outlookFor(corridor.id, corridor.capacityW)}
                   units={units}
-                  onCompanyReview={
-                    offer
-                      ? () => setAcquisitionTargetId(offer.targetId)
-                      : undefined
-                  }
                   onReview={() => setReviewId(corridor.id)}
                 />
               );

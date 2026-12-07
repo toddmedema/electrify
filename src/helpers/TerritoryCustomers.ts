@@ -36,7 +36,6 @@ export function landCustomerMarket(
 }
 export function landCustomerReceipts(game: Pick<GameType, "territoryNetwork">) {
   return [
-    ...(game.territoryNetwork?.landPurchases ?? []),
     ...(game.territoryNetwork?.tilePurchases ?? []).flatMap((receipt) => {
       const id = receipt.tileId.startsWith("frontier:")
         ? receipt.tileId
@@ -70,7 +69,7 @@ export function landTransferredCustomerTotal(
     0,
   );
 }
-/** Exact dated city transfer, credited once by its physical purchase or retained old receipt. */
+/** Exact dated city transfer, credited once when the site connects. */
 export function landTransferredCustomers(
   game: Pick<GameType, "territoryNetwork" | "date">,
   id: TerritoryId,

@@ -357,9 +357,8 @@ export function validAuthoredTerritoryWeather(
 export function validGameTerritoryWeather(
   value: unknown,
   game: GameType,
-  sharedFirebreaks?: ReadonlySet<string>,
 ): boolean {
   return authoredWildfire(game)
     ? validAuthoredTerritoryWeather(value, game)
-    : validTerritoryWeather(value, game, sharedFirebreaks);
+    : validTerritoryWeather(value, game);
 }

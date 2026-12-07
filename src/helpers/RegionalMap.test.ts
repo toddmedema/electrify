@@ -17,6 +17,10 @@ import { createDataCenterScenario } from "./DataCenterScenario";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { regionalMapViews } from "./RegionalMap";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuotes,
+} from "./RegionalConnections";
 import { isGeneralBuildingLand } from "./TerritoryTiles";
 
 const publicData = (file: string): unknown =>
@@ -29,6 +33,34 @@ const { cities } = publicData("weather/index.json") as {
 const customerSources = parseDataCenterCustomerSources(
   publicData("data-center-customers.json"),
 );
+
+it("fades from property, including newly bought land, independently of intertie status", () => {
+  const game = createGame({ scenarioId: 111, seed: 61 });
+  const views = () => regionalMapViews(game);
+  const levels = () =>
+    Object.fromEntries(
+      views().map(({ tile, visibilityDistance }) => [
+        tile.id,
+        visibilityDistance,
+      ]),
+    );
+  const before = levels();
+  expect(new Set(Object.values(before))).toEqual(new Set([0, 1, 2, 3]));
+  const line = game.transmission!.lines[0];
+  expect(line.yearsToBuildLeft).toBe(0);
+  line.paused = true;
+  expect(levels()).toEqual(before);
+  game.timeline[0].cash = 1e9;
+  const quote = regionalConnectionQuotes(game, views()).values().next().value!;
+  expect(before[quote.tileId]).toBe(1);
+  expect(
+    purchaseRegionalConnection(game, {
+      tileId: quote.tileId,
+      quoteKey: quote.quoteKey,
+    }),
+  ).toBe(true);
+  expect(levels()[quote.tileId]).toBe(0);
+});
 
 it("has an opening city and period-correct reference for every official location", () => {
   for (const scenario of [...SCENARIOS, ...LEGACY_SCENARIOS]) {

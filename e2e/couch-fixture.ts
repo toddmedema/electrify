@@ -1,5 +1,9 @@
 import { BrowserContext, Frame, Page, errors, expect } from "@playwright/test";
-import type { DesktopInputAction, DesktopInputFrame } from "../src/Desktop";
+import type {
+  DesktopBridge,
+  DesktopInputAction,
+  DesktopInputFrame,
+} from "../src/Desktop";
 import type { RoomView, World } from "../src/multiplayer/Types";
 import type { SeatEvent } from "../src/couch/Protocol";
 
@@ -74,7 +78,11 @@ export interface CouchFixture<Actor extends Page | Frame> {
   failNextNative: (
     kind: "setup" | "list-saves" | "close" | "status" | "reload-seat",
   ) => void;
-  input: (actions: Record<string, DesktopInputAction[]>) => Promise<void>;
+  setShellInputDelivery: (enabled: boolean) => void;
+  input: (
+    actions: Record<string, DesktopInputAction[]>,
+    holdingConfirm?: readonly string[],
+  ) => Promise<void>;
 }
 const {
   couchLayout,
@@ -96,6 +104,7 @@ const {
 interface NativeHarness {
   manager: {
     setup: boolean;
+    confirmOnly: boolean;
     bindings: Map<string, string>;
     seats: Map<
       string,
@@ -141,6 +150,7 @@ interface CouchCapabilities {
   steamOnline?: boolean;
   steamInputAvailable?: boolean;
   reduceSeatMotion?: boolean;
+  onCheckpoint?: (world: World) => void;
   captureSeat?: (
     seatId: string,
     capture: () => Promise<Buffer>,
@@ -189,6 +199,19 @@ export async function createCouchFixture(
   const viewport = shell.viewportSize();
   if (native && viewport)
     native.size.splice(0, 2, viewport.width, viewport.height);
+  const validateNativeCheckpoint = native
+    ? (() => {
+        const {
+          LocalCoopSaveStore,
+        } = require("../electron/local-coop-storage.cjs");
+        const saveStore = new LocalCoopSaveStore(
+          "",
+          "offline",
+          require("../electron/coop-codec.cjs"),
+        );
+        return (world: unknown) => saveStore.worldJson(world);
+      })()
+    : undefined;
   const bindings = native?.manager.bindings ?? new Map<string, string>();
   const nativeErrors: string[] = [];
   const nativeCalls = { bind: 0, status: 0, inputFrame: 0 };
@@ -213,6 +236,7 @@ export async function createCouchFixture(
   let sharedInputSeat: string | undefined;
   let playing = false;
   let confirmOnly = false;
+  let shellInputDelivery = true;
   let generation = 0;
   let layout: CouchLayout | undefined;
   let layoutOptions: Record<string, unknown> = {};
@@ -453,6 +477,7 @@ export async function createCouchFixture(
           };
         case "setup-confirm":
           confirmOnly = raw.value === true;
+          if (native) native.manager.confirmOnly = confirmOnly;
           return;
         case "cancel-text":
           cancelledText.push(String(raw.requestId));
@@ -505,7 +530,9 @@ export async function createCouchFixture(
           return saved;
         case "write-save":
           if (saveFailure) throw new Error("Fixture local storage is full");
+          validateNativeCheckpoint?.(raw.world);
           saved = structuredClone(raw.world) as World;
+          options?.onCheckpoint?.(saved);
           updatedAt = Date.now();
           return { id: "saved-local", updatedAt };
         case "overlay": {
@@ -698,7 +725,8 @@ export async function createCouchFixture(
       }
     },
   );
-  await context.addInitScript((online) => {
+  const inputState = { online: steamOnline, connected: steamInputAvailable };
+  await context.addInitScript(({ online, connected }) => {
     if (!/^https?:$/.test(location.protocol)) return;
     localStorage.setItem("audioEnabled", "false");
     localStorage.setItem("interfaceScale", "1.25");
@@ -711,7 +739,9 @@ export async function createCouchFixture(
     const params = new URLSearchParams(location.search);
     const seatId = params.get("couchSeat");
     const replies: Record<string, number> = {};
-    Object.defineProperty(window, "__couchFixtureReplies", { value: replies });
+    Object.defineProperty(window, "__couchFixtureReplies", {
+      value: replies,
+    });
     const native = async (input: Record<string, unknown>) => {
       try {
         return await (
@@ -745,7 +775,7 @@ export async function createCouchFixture(
       resolutions: [{ width: 1920, height: 1080 }],
     };
     const frame = {
-      connected: true,
+      connected,
       actions: [],
       glyphs: { confirm: { label: "A" } },
     } as DesktopInputFrame;
@@ -775,9 +805,8 @@ export async function createCouchFixture(
         },
       };
     }
-    window.electrifyDesktop = {
+    const inputBridge = {
       apiVersion: 1,
-      steamEdition: true,
       getState: async () => ({
         display,
         steam: {
@@ -788,6 +817,32 @@ export async function createCouchFixture(
           cloudEnabled: false,
         },
       }),
+      setInputContext: async () => frame,
+      onInput: (callback) => subscribe("couchControllerInput", callback),
+      showTextInput: async () => ({ status: "cancelled" }),
+      onGameFocusChanged: noop,
+      onBeforeQuit: noop,
+      onPowerStateChanged: noop,
+    } satisfies Pick<
+      DesktopBridge,
+      | "apiVersion"
+      | "getState"
+      | "setInputContext"
+      | "onInput"
+      | "showTextInput"
+      | "onGameFocusChanged"
+      | "onBeforeQuit"
+      | "onPowerStateChanged"
+    >;
+    // Match the actual seat preload. Exposing shell-only methods here can hide
+    // a crash that only appears once a native company renders the game.
+    if (seatId) {
+      Object.defineProperty(window, "electrifyDesktop", { value: inputBridge });
+      return;
+    }
+    window.electrifyDesktop = {
+      ...inputBridge,
+      steamEdition: true,
       setDisplay: async () => display,
       quit: async () => {},
       readSaveLibrary: async () => ({
@@ -809,22 +864,13 @@ export async function createCouchFixture(
       crossplayRequest: async () => ({ ok: false, code: "unavailable" }),
       setActivity: async () => {},
       addTimelineEvent: async () => {},
-      setInputContext: async () => frame,
-      onInput: (callback) => subscribe("couchControllerInput", callback),
-      showTextInput: async () => ({ status: "cancelled" }),
       onStateChanged: noop,
-      onGameFocusChanged: noop,
-      onBeforeQuit: noop,
       readyToQuit: () => {},
-      ...(seatId
-        ? {}
-        : {
-            couchRequest: native,
-            onCouchEvent: (callback: (value: unknown) => void) =>
-              subscribe("couchNativeEvent", callback),
-          }),
+      couchRequest: native,
+      onCouchEvent: (callback: (value: unknown) => void) =>
+        subscribe("couchNativeEvent", callback),
     };
-  }, steamOnline);
+  }, inputState);
   return {
     seats,
     nativeBindings: () => Object.fromEntries(bindings),
@@ -925,7 +971,10 @@ export async function createCouchFixture(
     failNextNative: (kind) => {
       failNextNative.add(kind);
     },
-    async input(actions: Record<string, DesktopInputAction[]>) {
+    setShellInputDelivery: (enabled) => {
+      shellInputDelivery = enabled;
+    },
+    async input(actions, holdingConfirm = []) {
       // Native capturePage never changes the shell's DOM. Embedded capture
       // temporarily suppresses only that outer DOM, so finish its capture work
       // before resolving semantic keyboard scope or focus for a controller frame.
@@ -939,7 +988,12 @@ export async function createCouchFixture(
       const frames = devices.map((device) => ({
         ...device,
         actions: actions[device.id] ?? [],
+        confirmHeld: holdingConfirm.includes(device.id),
       }));
+      const nativeSetupFrame =
+        native?.manager.setup && !sampledPlaying
+          ? native.manager.shellFrame(frames)
+          : undefined;
       await feedDevices(frames);
       if (!sampledPlaying || sampledOverlay) {
         const selected = sampledShared
@@ -952,11 +1006,13 @@ export async function createCouchFixture(
           : undefined;
         const device = sampledBindings.get(sampledOverlay || "local-p1");
         const frame =
-          native && sampledOverlay && !sampledShared
+          nativeSetupFrame ??
+          (native && sampledOverlay && !sampledShared
             ? native.manager.shellFrame(frames)
             : sampledShared
               ? selected?.frame
-              : frames.find((item) => item.id === device);
+              : (frames.find((item) => item.id === device && item.connected) ??
+                frames.find((item) => item.connected && item.actions.length)));
         if (selected && selected.seatId !== sharedInputSeat) {
           sharedInputSeat = selected.seatId;
           await emit({
@@ -966,7 +1022,7 @@ export async function createCouchFixture(
             generation: seats.get(selected.seatId)?.generation,
           });
         }
-        if (frame)
+        if (frame && shellInputDelivery)
           await shell.evaluate(
             (detail) =>
               window.dispatchEvent(

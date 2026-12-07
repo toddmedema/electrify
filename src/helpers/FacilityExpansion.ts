@@ -186,7 +186,7 @@ export function facilityExpansionQuote(
   const tile = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, facility.tileId)
     : hasTerritoryNetwork(game) && facility.tileId
-      ? getTerritoryTile(facility.tileId, game)
+      ? getTerritoryTile(facility.tileId)
       : undefined;
   if ((game.multiplayer?.territorial || hasTerritoryNetwork(game)) && !tile)
     return unavailable("This plant has no expandable building tile.");
@@ -210,10 +210,7 @@ export function facilityExpansionQuote(
   const targetPeakW = isStorage(facility)
     ? facility.peakW + (target.peakW - current.peakW)
     : targetSize;
-  if (
-    tile &&
-    !tileFitsFacility(tile, { ...target, peakW: targetPeakW }, false, true)
-  )
+  if (tile && !tileFitsFacility(tile, { ...target, peakW: targetPeakW }))
     return unavailable(
       "This capacity exceeds the building tile limit.",
       maxSize,
@@ -389,19 +386,14 @@ export function validExpandedFacilityCapacity(
   )
     return false;
   if (!hasTerritoryNetwork(game)) return true;
-  const tile = facility.tileId && getTerritoryTile(facility.tileId, game);
+  const tile = facility.tileId && getTerritoryTile(facility.tileId);
   return (
     !!tile &&
-    tileFitsFacility(
-      tile,
-      {
-        ...facility,
-        peakW: targetPeakW,
-        peakWh: targetPeakWh,
-      },
-      false,
-      true,
-    )
+    tileFitsFacility(tile, {
+      ...facility,
+      peakW: targetPeakW,
+      peakWh: targetPeakWh,
+    })
   );
 }
 

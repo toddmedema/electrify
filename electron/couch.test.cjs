@@ -375,6 +375,41 @@ test("preload handshake publishes its current generation and retains a baseline 
   assert.equal(received[0], baseline);
 });
 
+test("background loads and same-document navigation preserve the live seat port", async () => {
+  const { manager, views, events, ports } = fixture();
+  await manager.open({ seats });
+  const { webContents, identity } = views[0];
+  const initialPort = manager.seats.get("local-p1").port;
+  webContents.emit("did-start-loading");
+  webContents.emit("did-start-navigation", {
+    isMainFrame: false,
+    isSameDocument: false,
+  });
+  webContents.emit("did-start-navigation", {
+    isMainFrame: true,
+    isSameDocument: true,
+  });
+  webContents.emit(
+    "did-frame-navigate",
+    {},
+    "electrify://app/index.html",
+    -1,
+    "",
+    false,
+  );
+  webContents.emit("did-finish-load");
+  assert.equal(events.filter(({ kind }) => kind === "seat-lost").length, 0);
+  assert.equal(views[0].identity.generation, identity.generation);
+  assert.equal(manager.seats.get("local-p1").port, initialPort);
+  assert.equal(ports.length, 2);
+
+  webContents.reload();
+  assert.equal(events.filter(({ kind }) => kind === "seat-lost").length, 1);
+  assert.ok(views[0].identity.generation > identity.generation);
+  assert.notEqual(manager.seats.get("local-p1").port, initialPort);
+  manager.close();
+});
+
 test("explicit controller replacement revokes the old port generation without swapping companies", async () => {
   const { manager, views, ports, events } = fixture();
   manager.inputFrame([
@@ -412,6 +447,23 @@ test("setup readiness confirmation remains seat-owned and cannot click a shell c
   assert.deepEqual(devices[0].actions, ["confirm", "right"]);
   manager.confirmOnly = false;
   assert.deepEqual(manager.shellFrame(devices).actions, ["confirm", "right"]);
+  manager.close();
+});
+
+test("either assigned controller can navigate the shared setup after joining", () => {
+  const { manager } = fixture();
+  manager.setup = true;
+  const frames = [
+    { id: "1", connected: true, actions: ["down"], glyphs: {} },
+    { id: "2", connected: true, actions: ["confirm"], glyphs: {} },
+    { id: "3", connected: true, actions: ["back"], glyphs: {} },
+  ];
+  manager.inputFrame(frames);
+  manager.bind("local-p1", "1");
+  manager.bind("local-p2", "2");
+  assert.equal(manager.shellFrame(frames).id, "2");
+  frames[1].actions = [];
+  assert.equal(manager.shellFrame(frames).id, "1");
   manager.close();
 });
 

@@ -22,7 +22,6 @@ import {
 import {
   AGREEMENT_UTILITIES,
   agreementBasePrice,
-  agreementPrice,
   agreementTermsAt,
   agreementDispatchComparator,
   compareAgreementDispatchPriority,
@@ -33,7 +32,6 @@ import {
 } from "./PowerAgreements";
 import {
   allocateIntertieFlows,
-  intertieOfferLimits,
   firmIntertieOfferLimits,
   transmissionRatingW,
   type IntertieReservation,
@@ -235,7 +233,7 @@ function inheritedFacility(
 export function acquisitionAssets(
   game: GameType,
   targetId: UtilityTargetId,
-  sellerFleet = game.utilityExpansion?.sellerFleet,
+  openingBookValue = false,
 ): FacilityOperatingType[] | undefined {
   const definition = UTILITY_AREAS[targetId];
   const opening = sellerOpening(game, definition.location);
@@ -252,7 +250,7 @@ export function acquisitionAssets(
         nextId++,
         targetId,
         getFacilityTile({ startingAssetId: search.assetId })?.id,
-        sellerFleet === "seeded" && search.assetId && !isStorage(quote)
+        !openingBookValue && search.assetId && !isStorage(quote)
           ? sellerGeneratorAge(game.seed, search.assetId)
           : (search.initialAgeYears ?? 0),
         search.assetId,
@@ -277,11 +275,11 @@ export function regionalAcquisitionValuation(
   );
   let equityPrice = target.equityPrice * index;
   const assumedDebt = target.assumedDebt * index;
-  if (game.utilityExpansion?.sellerFleet === "seeded") {
+  {
     // The listing's base price included its original opening fleet at book value.
     // Replace that component with today's value of the actual seller fleet.
     const opening = { ...game, date: getDateFromMinute(0, 2005) };
-    const referenceAssets = acquisitionAssets(opening, target.id, "authored");
+    const referenceAssets = acquisitionAssets(opening, target.id, true);
     if (!referenceAssets) return undefined;
     const referenceValue = referenceAssets.reduce(
       (sum, asset) => sum + facilityCashBack(asset, 0),
@@ -423,7 +421,7 @@ export function municipalPlantAsset(
   game: GameType,
   { tileId, facility }: MunicipalPlant,
 ) {
-  const tile = getTerritoryTile(tileId, game);
+  const tile = getTerritoryTile(tileId);
   const { name, fuel, peakW } = facility;
   const technology = startingFacilityQuote(
     sellerOpening(game, UTILITY_AREAS.champlain.location),
@@ -436,9 +434,7 @@ export function municipalPlantAsset(
         nextFacilityId(game),
         tile.territoryId,
         tileId,
-        game.utilityExpansion?.sellerFleet === "seeded"
-          ? sellerGeneratorAge(game.seed, tileId)
-          : 0,
+        sellerGeneratorAge(game.seed, tileId),
       )
     : undefined;
 }
@@ -697,29 +693,21 @@ export function agreementSupplyOffers(
           corridorId: agreementCorridorId(source.id, utilityId),
           capacityW: UTILITY_AREAS[utilityId].sourceInterfaceW,
         };
-        const limits = (
-          source.termsVersion >= 2
-            ? firmIntertieOfferLimits
-            : intertieOfferLimits
-        )(
+        const limits = firmIntertieOfferLimits(
           availableLine,
           (context ??= intertieContextForGame(game)),
           now.minute,
           now,
         );
-        const basePrice = agreementBasePrice(game, source);
-        const pricePerMWh =
-          source.termsVersion === 3
-            ? agreementRate(
-                game,
-                basePrice,
-                source.durationYears,
-                availableLine.corridorId,
-                agreementMinute,
-                now,
-                now.minute,
-              )
-            : agreementPrice(game, basePrice, agreementMinute);
+        const pricePerMWh = agreementRate(
+          game,
+          agreementBasePrice(game, source),
+          source.durationYears,
+          availableLine.corridorId,
+          agreementMinute,
+          now,
+          now.minute,
+        );
         return {
           id: source.id,
           termsVersion: source.termsVersion,
@@ -767,50 +755,22 @@ export function allocateAgreementSources(
   }));
 }
 
-/** Fleet ranks useful deliveries after each firm supplier's payable capacity has cleared. */
+/** Fleet ranks useful deliveries after each supplier's payable capacity has cleared. */
 export function dispatchAgreementSources(
   game: Pick<GameType, "transmission">,
-  sources: ReturnType<typeof agreementSupplyOffers>,
   readiness: ReturnType<typeof allocateAgreementSources>,
-  reserved: readonly IntertieReservation[] = [],
 ) {
-  const hasLegacy = sources.length !== readiness.length;
-  const manualOrder = !!game.transmission?.agreementDispatchOrder?.length;
-  if (!hasLegacy && !manualOrder) return readiness;
-  const deliverable = hasLegacy
-    ? sources.map(
-        (source) => readiness.find((firm) => firm.id === source.id) ?? source,
-      )
-    : [...readiness];
-  if (manualOrder) deliverable.sort(agreementDispatchComparator(game));
-  return hasLegacy
-    ? allocateAgreementSources(deliverable, reserved)
-    : deliverable;
+  return game.transmission?.agreementDispatchOrder?.length
+    ? [...readiness].sort(agreementDispatchComparator(game))
+    : readiness;
 }
 
 export function entitlementSources(
   game: GameType,
   now: import("../Types").TickPresentFutureType,
-  reserved: readonly IntertieReservation[] = [],
-  supplierReady = false,
-  legacyOnly = false,
-  excludedAgreementId?: string,
-  agreementMinute = now.minute,
 ) {
-  const offers = agreementSupplyOffers(
+  return dispatchAgreementSources(
     game,
-    now,
-    excludedAgreementId,
-    agreementMinute,
+    allocateAgreementSources(agreementSupplyOffers(game, now)),
   );
-  const eligible = legacyOnly
-    ? offers.filter((source) => source.termsVersion === 1)
-    : offers;
-  const readiness = allocateAgreementSources(
-    eligible.filter((source) => source.termsVersion >= 2),
-    reserved,
-  );
-  return supplierReady
-    ? readiness
-    : dispatchAgreementSources(game, eligible, readiness, reserved);
 }

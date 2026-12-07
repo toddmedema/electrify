@@ -7,7 +7,8 @@ export const useDesktopState =
         const [state, setState] = useState<DesktopState>();
         useEffect(() => {
           const desktop = getDesktop();
-          if (!desktop) return;
+          // The shell owns Steam state. Isolated companies only have seat-level desktop IPC.
+          if (!desktop || window.electrifyCouch?.role === "seat") return;
           let live = true;
           const update = (next: DesktopState) => {
             if (live) setState(next);

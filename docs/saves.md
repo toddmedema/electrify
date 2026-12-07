@@ -53,68 +53,17 @@ that peers with different simulation or message formats can play together.
 
 See [cloud saves](cloud-saves.md) for synchronization and immutable shared snapshots.
 
-Schema 13 located Across the Valley facilities by provenance. Schema 14 replaces
-its physical routing with a company pool and a dated cash land receipt. Existing
-paid land projects grant rights immediately; their original invested capital,
-construction/upgrade progress, debts and financing terms remain in a frozen legacy
-ledger. No refund or new fee is booked. Historical readings, PPAs, acquisitions,
-facilities and oversized existing projects remain. Loan payments continue, while
-wire construction, upkeep and congestion cease. Land value is counted once.
-Current saves validate owned locations, canonical land prices and bounded legacy
-investments; version 1 physical markers cannot enter the current runtime.
-
-Schema 15 extends land receipts to every neutral parcel. Schema 16 assigns one
-physical tile per facility in Across the Valley, preserving the facility's capacity,
-stored energy, construction, financing and history. Cities have no building slot.
-Older over-budget fleets get separate legacy overflow cells rather than losing
-facilities; current saves reject invalid or duplicate placements.
-
-Schema 17 adds individual tile purchase receipts while retaining earlier paid
-whole-area rights and their exact capital value. Coordinate-derived frontier
-geography needs no stored infinite board; receipts and active connections determine
-the visible three-hex frontier.
-
-Schema 18 requires physical adjacency to owned property for new tile purchases.
-Older paid receipts retain their original visibility rule, property and exact cash
-balances. The inland authored ocean becomes a lake; installed offshore plants
-retain their plant-specific siting and wind inputs. Selling the plant removes
-that installation exception and never grants replacement offshore access.
-
-Schema 19 adds optional capacity-expansion projects. Older saves need no new
-project fields. Current saves validate the target, retained installed capacity,
-construction progress, capital terms and unique project identity. An imported
-pending project cannot bypass technology, era or terrain limits; inherited
-installed plants retain their existing capacity.
-
-Schema 20 adds optional coal-to-gas repower projects without changing existing projects.
-
-Schema 21 records the distance to the nearest owned city on new ordinary tile
-receipts. Older receipts keep their exact parcel prices. Later city acquisitions
-leave previous receipts and invested capital intact.
-
-Schema 22 adds optional territory weather. Existing runs start tracking it at
-the next monthly check.
-
-Schema 23 rebuilds the Valley's acquisition and retention goals from saved customer
-history and dated ownership receipts. Paid assets, customer history and finances
-remain intact. Saves made with the schema 22 acquisition preview retain their
-recorded evidence for the new goals.
-
-Schema 24 adds optional loans to capacity-expansion projects. Existing cash
-projects and loans retain their terms. Schema 23 saves from the map branch
-also migrate their earlier Valley goals using the same evidence as schema 22.
+The Valley board and agreement tutorial use current-format saves. Schema 35
+records their fixed tile and acquisition ledgers with the current contract
+terms. Earlier Valley and territory-board saves, including authored Valley
+co-op checkpoints, are unsupported.
 
 Schema 25 introduced the scenario, difficulty and score target for saved friend
 challenges. Ordinary schema 24 saves advance to 25 without a data conversion.
 
-Schema 26 adds dated tile connection construction. Existing tile receipts remain energized.
-
-Schema 27 records the seller fleet rules for Across the Valley. Existing runs
-retain their original NPC generator ages and acquisition prices.
-
 Schema 28 keeps the recorded observations for the remaining official goal in
-ongoing Across the Valley and Legacy runs. Completed Legacy terms retain their
-original objectives and verdicts.
+ongoing Legacy runs. Completed Legacy terms retain their original objectives
+and verdicts.
 
 Schema 32 records connections bought on regional maps, the board every scenario
 outside Across the Valley and its tutorials uses. Land the layout already wires to the
@@ -132,9 +81,5 @@ Schema 34 records sampled terrain on new regional boards. Previously saved
 regional terrain keeps its original layout and connection prices. Territorial
 co-op checkpoints pick their board from the saved match specification.
 
-Recognized published schema 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26 and 27 co-op identities
-have ordered transitions that preserve the run's original scoring provenance.
-Existing company-local land rights, including old duplicate ownership, are
-retained. New claims are exclusive and checked in host command order. Other
-incompatible co-op identities retain their existing rejection behavior. See
-[territories](territories.md).
+Recognized published custom co-op identities can be upgraded when their state
+can still be validated.

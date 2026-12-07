@@ -1,8 +1,6 @@
 import { generateForecastTimeline } from "../reducers/Game";
 import { isStorage } from "../Types";
 import { TICK_MINUTES } from "../Constants";
-import { tilePurchaseQuote } from "../helpers/Territories";
-import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { loanBalanceAfterTicks } from "../helpers/Financials";
 import { deserialize, serialize } from "v8";
 import { forecastWorkerSnapshot } from "../components/base/ForecastWorkerSnapshot";
@@ -10,30 +8,18 @@ import {
   packProjection,
   projectionDecoder,
 } from "../components/base/ProjectionTransport";
-import { UTILITY_AREAS, UTILITY_TARGETS } from "../data/UtilityExpansion";
-import { acquisitionQuote } from "../helpers/Expansion";
+import { UTILITY_TARGETS } from "../data/UtilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { selectProjection } from "../helpers/Projection";
 import { parseSave, serializeSave } from "../SaveGame";
 import type { GameType } from "../Types";
-import {
-  applyCommand,
-  checkpointWorld,
-  createWorld,
-  restoreWorld,
-  stepWorld,
-} from "../multiplayer/World";
-import type { Command, World } from "../multiplayer/Types";
 import { canonical, digest } from "./CanonicalHash";
-import { coopSeats } from "./MultiplayerFixtures";
 import {
   copyOfficialGame,
-  officialQuote,
   playOfficialExecution,
 } from "./OfficialScenarioExecutionFixtures";
-import { loadSimData } from "./SimData";
-import { runSimulation, ScheduledSimActionType } from "./Simulator";
+import { runSimulation, type ScheduledSimActionType } from "./Simulator";
 import {
   EXPANSION_BALANCE_CASES,
   expansionBalanceActions,
@@ -160,156 +146,6 @@ it.each(UTILITY_TARGETS)(
     expect(simulated.finalCash).toBe(currentTick(uninterrupted.game)!.cash);
   },
 );
-
-function command(world: World, seatId: string, action: Command) {
-  const error = applyCommand(world, seatId, {
-    matchId: world.matchId,
-    epoch: world.epoch,
-    sequence: (world.sequences[seatId] ?? 0) + 1,
-    command: action,
-  });
-  if (error)
-    throw new Error(
-      `${seatId} at ${world.grids.find((grid) => grid.multiplayer?.seat === seatId)?.date.monthsElapsed}: ${error}`,
-    );
-}
-function applyScheduled(
-  world: World,
-  index: number,
-  action: ScheduledSimActionType,
-) {
-  const game = world.grids[index],
-    seat = world.seats[index].id;
-  switch (action.type) {
-    case "rate":
-      command(world, seat, { kind: "rate", value: action.dollarsPerkWh });
-      break;
-    case "intertie":
-      command(world, seat, {
-        kind: "action",
-        name: "buildTransmissionLine",
-        payload: {
-          corridorId: action.corridorId,
-          financed: action.financed,
-        },
-      });
-      break;
-    case "tile": {
-      const quote = tilePurchaseQuote(game, action.tileId);
-      if (!quote)
-        throw new Error(`Host connection unavailable: ${action.tileId}`);
-      command(world, seat, {
-        kind: "action",
-        name: "acquireTile",
-        payload: { tileId: action.tileId, quoteKey: quote.quoteKey },
-      });
-      break;
-    }
-    case "acquire": {
-      const quote = acquisitionQuote(game, action.targetId);
-      if (!quote)
-        throw new Error(
-          "Host acquisition was not eligible after completed construction",
-        );
-      command(world, seat, {
-        kind: "action",
-        name: "acquireUtility",
-        payload: {
-          targetId: action.targetId,
-          financed: action.financed,
-          quoteKey: quote.quoteKey,
-        },
-      });
-      break;
-    }
-    case "build":
-      command(world, seat, {
-        kind: "action",
-        name: "buildFacility",
-        payload: {
-          facility: officialQuote(game, action.build),
-          financed: action.build.financed,
-          territoryId: action.build.territoryId,
-        },
-      });
-      break;
-    default:
-      throw new Error(`Unmapped expansion fixture action: ${action.type}`);
-  }
-}
-
-it("host-authoritative co-op reaches 2024 with independent targets and restores purchase, 2017 and late-term checkpoints", () => {
-  loadSimData(UTILITY_AREAS.champlain.location);
-  let world = createWorld(
-    { scenarioId: 116, difficulty: "Employee" },
-    coopSeats(2),
-    "expansion-full-term",
-    "initial",
-  );
-  const actions = UTILITY_TARGETS.map((target) => {
-    const plan = expansionBalanceActions(
-      EXPANSION_BALANCE_CASES.find(
-        ({ id }) => id === `${target.id}-firm-loan`,
-      )!,
-      world.grids[0].seed,
-    );
-    if (target.id === "valley-electric") return plan;
-    // Rival co-op companies use different municipal sellers on the shared map.
-    return plan.flatMap((action): ScheduledSimActionType[] => {
-      if (action.type === "tile")
-        return action.tileId === "green-uplands:site-2"
-          ? [{ ...action, tileId: "parcel-3:site-0" }]
-          : [];
-      if (action.type === "acquire" && action.targetId === "parcel-1")
-        return [{ ...action, targetId: "parcel-5" }];
-      if (action.type === "acquire" && action.targetId === "parcel-11")
-        return [{ ...action, targetId: "parcel-9" }];
-      return [action];
-    });
-  });
-  const reached: number[] = [];
-  for (const seat of world.seats) command(world, seat.id, { kind: "ready" });
-  for (let month = 0; month < 240; month++) {
-    for (let index = 0; index < actions.length; index++)
-      for (const action of actions[index])
-        if (action.month === month) applyScheduled(world, index, action);
-    const until = (month + 1) * MINUTES_PER_MONTH;
-    while (world.grids[0].date.minute < until) {
-      const previous = world.grids[0].date.minute;
-      stepWorld(world);
-      if (world.grids[0].date.minute === previous)
-        throw new Error(`Host stopped at month ${month}: ${world.reason}`);
-    }
-    if (![97, 120, 144, 228].includes(month + 1)) continue;
-    const before = world.grids.map((grid) => digest(serialGame(grid)));
-    world = restoreWorld(
-      JSON.parse(JSON.stringify(checkpointWorld(world))),
-      `restored-${month + 1}`,
-    );
-    expect(world.grids.map((grid) => digest(serialGame(grid)))).toEqual(before);
-    reached.push(month + 1);
-    for (const seat of world.seats) command(world, seat.id, { kind: "ready" });
-  }
-  expect(reached).toEqual([97, 120, 144, 228]);
-  expect(world.grids.map((game) => game.date.monthsElapsed)).toEqual([
-    240, 240,
-  ]);
-  expect(
-    world.grids.map((game) =>
-      game.utilityExpansion!.acquisitions.map(({ targetId }) => targetId),
-    ),
-  ).toEqual([["valley-electric"], ["ridge-electric"]]);
-  expect(
-    world.grids.every((game) =>
-      gameObjectiveResults(game).every(
-        (goal) => !goal.required || goal.status === "completed",
-      ),
-    ),
-  ).toBe(true);
-  expect(
-    Object.values(world.outcomes).map((outcome) => outcome.outcome),
-  ).toEqual(["completed", "completed"]);
-});
 
 it("corporate loans pay only elapsed ticks across the first acquired month close", () => {
   const fixture = EXPANSION_BALANCE_CASES.find(

@@ -38,15 +38,14 @@ export interface TileFacilityView {
   yearsToBuild?: number;
 }
 /** Retained facility IDs are company-local; the map identifies them by physical position. */
-export type TerritoryMapTileKey =
-  TerritoryTileId | `retained:${number}:${number}`;
+export type TerritoryMapTileKey = TerritoryTileId;
+
 export function territoryMapTileKey({
   id,
-  q,
-  r,
-}: Pick<TerritoryTileDefinition, "id" | "q" | "r">): TerritoryMapTileKey {
-  return id.includes(":legacy-") ? `retained:${q}:${r}` : id;
+}: Pick<TerritoryTileDefinition, "id">): TerritoryMapTileKey {
+  return id;
 }
+
 export interface TerritoryTileView {
   tile: TerritoryTileDefinition;
   groundClimate?: RegionalGroundClimate;
@@ -106,48 +105,28 @@ export function territoryTileViews(
   const inherited = Object.values(UTILITY_AREAS).flatMap(
     (area) => area.facilities,
   );
-  const retainedClaims = new Map(
-    game.multiplayer?.legacyTiles?.map((claim) => [
-      `${claim.tile.q},${claim.tile.r}`,
-      claim,
-    ]),
-  );
   const visible = scenarioMapTiles(game, guidedTutorial);
   return visible.map(({ tile, visibilityDistance }) => {
     const isOwned = owns(tile);
-    const retainedClaim = retainedClaims.get(`${tile.q},${tile.r}`);
-    const claim =
-      retainedClaim ??
-      game.multiplayer?.tileOwners?.[tile.id] ??
-      (isLandTerritoryId(tile.territoryId)
-        ? game.multiplayer?.landOwners?.[tile.territoryId]
-        : undefined);
-    const connection = isOwned
-      ? pending.get(tile.id)
-      : !retainedClaim && claim
-        ? game.multiplayer?.tileOwners?.[tile.id]?.connection
-        : undefined;
-    const municipal = !isOwned && !claim ? municipalUtilityAt(tile) : undefined;
-    const acquisitionId =
-      !isOwned && !claim
-        ? municipal?.plant
-          ? municipal.id
-          : tile.territoryId === "valley-electric" ||
-              tile.territoryId === "ridge-electric"
-            ? tile.territoryId
-            : undefined
-        : undefined;
+    const connection = isOwned ? pending.get(tile.id) : undefined;
+    const municipal = isOwned ? undefined : municipalUtilityAt(tile);
+    const acquisitionId = !isOwned
+      ? municipal?.plant
+        ? municipal.id
+        : tile.territoryId === "valley-electric" ||
+            tile.territoryId === "ridge-electric"
+          ? tile.territoryId
+          : undefined
+      : undefined;
     const unclaimedHomeLot =
       !isOwned &&
       game.territoryNetwork?.tutorialStarter &&
       tile.territoryId === "champlain";
     const ownerKey = isOwned
       ? "you"
-      : claim
-        ? `peer:${claim.seat}`
-        : !unclaimedHomeLot && !isLandTerritoryId(tile.territoryId)
-          ? tile.territoryId
-          : municipal && `municipal:${municipal.city.id}`;
+      : !unclaimedHomeLot && !isLandTerritoryId(tile.territoryId)
+        ? tile.territoryId
+        : municipal && `municipal:${municipal.city.id}`;
     const utility =
       (!unclaimedHomeLot && tile.territoryId === "champlain") ||
       tile.territoryId === "valley-electric" ||
@@ -156,21 +135,14 @@ export function territoryTileViews(
         : undefined;
     const ownerName = isOwned
       ? ""
-      : (claim?.name ?? utility?.name ?? municipal?.name ?? "Unowned land");
+      : (utility?.name ?? municipal?.name ?? "Unowned land");
     const operatingFacility = isOwned ? facilities.get(tile.id) : undefined;
-    const peerFacility =
-      !isOwned && claim
-        ? retainedClaim
-          ? retainedClaim.facility
-          : game.multiplayer?.tileFacilities?.[tile.id]
-        : undefined;
     const asset =
-      !isOwned && !claim && !unclaimedHomeLot && tile.startingAssetId
+      !isOwned && !unclaimedHomeLot && tile.startingAssetId
         ? inherited.find((asset) => asset.assetId === tile.startingAssetId)
         : undefined;
     const facility: TileFacilityView | undefined =
       operatingFacility ??
-      peerFacility ??
       (municipal?.plant?.tileId === tile.id
         ? municipal.plant.facility
         : undefined) ??

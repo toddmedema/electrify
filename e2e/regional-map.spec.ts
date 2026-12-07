@@ -151,6 +151,10 @@ test("the facility card balances its actions and aligns expanded sections", asyn
 test("the selected storage card keeps its output and energy gauge together", async ({
   page,
 }, info) => {
+  await page.addInitScript(() => {
+    // Keep the starting battery in the opening camera at the narrowest viewport.
+    Math.random = () => 0.25;
+  });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
   const battery = map.getByRole("button", { name: "Inspect Battery on map" });
@@ -287,7 +291,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(canvas).toBeVisible();
   const plots = vacantSites(map);
   await expect.poll(() => plots.count()).toBeGreaterThanOrEqual(2);
-  await plots.first().press("Enter");
+  const plot = plots.first();
+  const plotId = await plot.getAttribute("data-map-target");
+  expect(plotId).toBeTruthy();
+  await plot.press("Enter");
   const site = page.getByRole("dialog").filter({
     has: page.getByRole("button", { name: "Build here", exact: true }),
   });
@@ -335,6 +342,15 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   ).toBeVisible();
   await page.getByRole("button", { name: "Close Trade", exact: true }).click();
   await expect(map).toBeVisible();
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        ({ name, peakW, tileId }) =>
+          name === "Solar" && peakW === 30e6 && tileId === plotId,
+      ),
+    "Build here saves the Solar project on the original site",
+  );
 });
 
 test("the regional Build dock selects a real site and saves the chosen construction", async ({

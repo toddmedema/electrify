@@ -43,6 +43,7 @@ export interface DifficultyPickerProps {
   readOnly?: boolean;
   /** Omit for authoring controls, which inspect rules rather than start a run. */
   unlockedThrough?: DifficultyType;
+  focusSelectedOnEntry?: boolean;
 }
 
 function isDifficulty(value: unknown): value is DifficultyType {
@@ -59,6 +60,7 @@ export default function DifficultyPicker({
   id,
   readOnly,
   unlockedThrough,
+  focusSelectedOnEntry,
 }: DifficultyPickerProps): React.JSX.Element {
   const descriptionId = React.useId();
   const [inspected, setInspected] = React.useState<DifficultyType>();
@@ -177,6 +179,9 @@ export default function DifficultyPicker({
             value={d}
             key={d}
             disabled={readOnly}
+            data-dialog-primary={
+              focusSelectedOnEntry && d === value ? true : undefined
+            }
             className={lockReason(d) ? "difficultyLocked" : undefined}
             title={
               lockReason(d) ||

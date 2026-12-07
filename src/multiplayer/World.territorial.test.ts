@@ -19,12 +19,15 @@ import {
   multiplayerTerritoryClaimable,
   multiplayerTerritoryTile,
   multiplayerTerritoryTiles,
+  multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { loadSimData } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
+import { modPackage } from "../testing/ModFixtures";
+import { modScenario } from "../mods/ModScenario";
 import {
   applyCommand,
   checkpointWorld,
@@ -70,6 +73,81 @@ function create(count = 2) {
 function save(world: World): World {
   return JSON.parse(JSON.stringify(checkpointWorld(world)));
 }
+
+test("rejects retired Valley matches on creation and checkpoint restore", () => {
+  const valley = { scenarioId: 116, difficulty: "Employee" as const };
+  const mod = modScenario(
+    modPackage({
+      id: "retired-valley-coop",
+      baseScenarioId: 116,
+      seed: 61,
+    }),
+  );
+  const checkpoint = save(create());
+  for (const spec of [valley, { ...COOP_TEST_SPEC, customScenario: mod }]) {
+    expect(() => createWorld(spec, coopSeats(2), "valley", "start")).toThrow(
+      /Choose a scenario or custom game/,
+    );
+    expect(() => hydrateWorld({ ...checkpoint, spec })).toThrow(
+      /Choose a scenario or custom game/,
+    );
+  }
+});
+
+test("rejects a malformed mod before checking scenario eligibility", () => {
+  const customScenario = { ...COOP_TEST_SPEC.customScenario! };
+  Object.assign(customScenario, { mod: {} });
+  expect(() =>
+    createWorld(
+      { ...COOP_TEST_SPEC, customScenario },
+      coopSeats(2),
+      "malformed-mod",
+      "start",
+    ),
+  ).toThrow("Choose a scenario or custom game to play together");
+});
+
+test.each([
+  "acceptedAgreements",
+  "agreementAccounts",
+  "agreementDispatchOrder",
+])("rejects settlement fields on a hosted grid (%s)", (field) => {
+  const checkpoint = save(create());
+  Object.assign(checkpoint.grids[0].transmission!, { [field]: {} });
+  expect(() => hydrateWorld(checkpoint)).toThrow();
+});
+
+test("fades from each player's property and leaves the fade unchanged when a link operates", () => {
+  const world = create();
+  const game = roomView(world, "0").game!;
+  const other = roomView(world, "1").game!;
+  const home = other.multiplayer!.territorial!.homeTileId;
+  const distances = (grid: typeof game) =>
+    Object.fromEntries(
+      multiplayerTerritoryViews(grid).map(({ tile, visibilityDistance }) => [
+        tile.id,
+        visibilityDistance,
+      ]),
+    );
+  const before = distances(game);
+  expect(before[home]).toBe(3);
+  expect(distances(other)[home]).toBe(0);
+  expect(new Set(Object.values(before))).toEqual(new Set([0, 1, 2, 3]));
+  const peers = game.multiplayer!.peers!.map((peer) => ({
+    ...peer,
+    connected: true,
+    ratingW: peer.corridor.capacityW,
+  }));
+  expect(
+    distances({ ...game, multiplayer: { ...game.multiplayer!, peers } }),
+  ).toEqual(before);
+  const target = multiplayerTerritoryTiles(game).find(({ id }) =>
+    multiplayerClaimQuote(game, id),
+  )!.id;
+  expect(before[target]).toBe(1);
+  claim(world, "0", target);
+  expect(distances(roomView(world, "0").game!)[target]).toBe(0);
+});
 
 test("loads both published territorial board versions and preserves the sampled board on resume", () => {
   loadSimData("PIT");

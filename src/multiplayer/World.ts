@@ -1,28 +1,8 @@
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import { upgradeSave } from "../SaveUpgrade";
-import {
-  getFacilityTile,
-  hasTerritoryNetwork,
-  getTerritoryTiles,
-  legacyTerritoryTiles,
-  createTerritoryTileOwnership,
-  connectedPeerTerritoryTiles,
-  getTerritoryTile,
-  territoryVisibilityDistance,
-  visibleTerritoryTiles,
-  territoryHexDistance,
-  isAdjacentToOwnedTerritoryTile,
-} from "../helpers/TerritoryTiles";
-import {
-  territoryGameAtPurchase,
-  type TerritoryPurchaseContext,
-} from "../helpers/TerritoryValidation";
-import { landPurchaseQuote } from "../helpers/Territories";
-import { isLandTerritoryId } from "../data/Territories";
-import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
+import { supportsCoopScenario } from "./ScenarioAvailability";
 import { validCoopCustomScenario } from "./Browse";
 import {
   MULTIPLAYER_LINK_BUDGET_FRACTION,
@@ -33,7 +13,6 @@ import {
   PEER_TRADE_MIN_PRICE_PER_MWH,
   edgeIdFromPeerCorridor,
   peerCorridorId,
-  isPeerCorridorId,
 } from "../data/Multiplayer";
 import {
   copyCommitmentMetadata,
@@ -53,19 +32,9 @@ import { CUSTOM_SCENARIO_ID, getScenario } from "../data/Scenarios";
 import { getStartingCustomers } from "../data/LocationProfiles";
 import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
-import {
-  gameObjectiveResults,
-  hasArchivedValleyGoals,
-  validArchivedValleyGoals,
-} from "../helpers/ObjectiveRules";
+import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
-import { pendingTileConnections } from "../helpers/TerritoryConnections";
-import { MINUTES_PER_MONTH, summarizeHistory } from "../helpers/DateTime";
-import {
-  retainedWildfireFirebreaks,
-  retainedWildfireTerrain,
-  validTerritoryWeather,
-} from "../helpers/TerritoryWildfire";
+import { summarizeHistory } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
 import { storyHash } from "../data/WorldEvents";
 import {
@@ -82,7 +51,6 @@ import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
   multiplayerOwnedTileIds,
-  multiplayerTerritoryTiles,
 } from "../helpers/MultiplayerTerritory";
 import reducer, {
   basePeerTradePrice,
@@ -92,7 +60,6 @@ import reducer, {
   initGame,
   start,
   tickStatePhases,
-  SharedImportClearing,
 } from "../reducers/Game";
 import * as gameActions from "../reducers/GameActions";
 import { clearPeerMarket } from "./Market";
@@ -100,7 +67,6 @@ import {
   validTerritorialOwnership,
   validTerritorialCrossing,
 } from "./WorldTerritorial";
-import { allocateIntertieFlows } from "../helpers/Transmission";
 import type {
   BorderConnection,
   Edge,
@@ -115,7 +81,6 @@ import type {
 import type {
   CompanyResultType,
   FacilityOperatingType,
-  TerritoryTileId,
   GameType,
   LocationType,
   PeerPlan,
@@ -239,9 +204,7 @@ function commandResult(before: GameType, after: GameType): GameType {
   if (recorded && updated) {
     const { cash, netWorth } = updated;
     const ownership =
-      before.customerMarketSize !== after.customerMarketSize ||
-      before.utilityExpansion?.acquisitions.length !==
-        after.utilityExpansion?.acquisitions.length
+      before.customerMarketSize !== after.customerMarketSize
         ? {
             entitlementImportCapacityW: updated.entitlementImportCapacityW,
             customers: updated.customers,
@@ -296,11 +259,11 @@ export function matchScenario(spec: MatchSpec): {
   const location = getScenarioLocation(scenario);
   if (
     !scenario ||
-    scenario.tutorialSteps ||
     scenario.id !== spec.scenarioId ||
     (scenario.mod !== undefined &&
       (!validScenarioMod(scenario.mod, scenario) ||
         scenario.mod.parameters.difficulty !== spec.difficulty)) ||
+    !supportsCoopScenario(scenario) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
       ((spec.territorialVersion !== 1 &&
@@ -372,10 +335,8 @@ export function createWorld(
       ...result.transmission,
       buyingRule: "SHORTAGES",
       sellingRule: "PROFITABLE",
-      lines: (result.transmission?.lines || []).filter(
-        (line) =>
-          scenario.startingInterties?.includes(line.corridorId) ||
-          (isUtilityExpansionGame(result) && line.buildCost === 0),
+      lines: (result.transmission?.lines || []).filter((line) =>
+        scenario.startingInterties?.includes(line.corridorId),
       ),
     };
     result.inGame = true;
@@ -401,17 +362,15 @@ export function createWorld(
         ) * 1000,
       );
       const id = `${i}-${i + 1 + offset}`;
-      const free = isUtilityExpansionGame(grids[i]);
       const project = fixedIntertieProject({
         id: peerCorridorId(id),
         adjacentMarketId: b.id,
         name: b.name,
         routeType: "EXISTING",
         capacityW,
-        buildCost: free ? 0 : (capacityW * EDGE_COST_PER_W) / 2,
-        annualOperatingCost: free
-          ? 0
-          : (capacityW * MULTIPLAYER_LINK_OPERATING_COST_PER_W) / 2,
+        buildCost: (capacityW * EDGE_COST_PER_W) / 2,
+        annualOperatingCost:
+          (capacityW * MULTIPLAYER_LINK_OPERATING_COST_PER_W) / 2,
         yearsToBuild: 0.5,
         ...PEER_CORRIDOR_DERATE,
       });
@@ -564,30 +523,20 @@ function applyCommandOnce(
   selectWeatherLocation(game.location.id);
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
-    let name: GameCommandName = command.name;
-    const buying =
-      name === "acquireLand" ||
-      name === "acquireTile" ||
-      name === "acquireUtility" ||
-      (name === "buildFacility" &&
-        typeof (command.payload as { connectionQuoteKey?: unknown } | null)
-          ?.connectionQuoteKey === "string");
-    // Quotes see the current host ledger, including claims made since the sender's last view.
-    const quotingGame = buying ? territoryGameForWorld(world, index) : game;
+    const name = command.name;
+    // Recheck claims against the host ledger, including moves since the sender's last view.
+    const buying = name === "acquireTile";
+    const quotingGame = buying
+      ? {
+          ...game,
+          multiplayer: {
+            ...game.multiplayer!,
+            tileOwners: worldTileOwners(world),
+          },
+        }
+      : game;
     const validation = validateGameCommand(quotingGame, name, command.payload);
     if ("error" in validation) return validation.error;
-    if (name === "acquireLand") {
-      const quote = landPurchaseQuote(
-        quotingGame,
-        (
-          validation.payload as {
-            territoryId: import("../Types").LandTerritoryId;
-          }
-        ).territoryId,
-      )!;
-      name = "acquireTile";
-      validation.payload = { tileId: quote.tileId, quoteKey: quote.quoteKey };
-    }
     if (
       name === "buildTransmissionLine" &&
       world.spec.territorialVersion !== undefined
@@ -598,19 +547,15 @@ function applyCommandOnce(
       quotingGame,
       commandAction(name, validation.payload),
     );
-    if (name === "acquireUtility" && reduced === quotingGame)
-      return "This acquisition is no longer available";
     const updated = commandResult(game, reduced);
     // Projection data is for the quote/reducer pass, never another persisted source of claims.
     world.grids[index] = buying
       ? {
           ...updated,
-          multiplayer: game.multiplayer?.territorial
-            ? {
-                ...game.multiplayer,
-                territorial: updated.multiplayer!.territorial,
-              }
-            : game.multiplayer,
+          multiplayer: {
+            ...game.multiplayer!,
+            territorial: updated.multiplayer!.territorial,
+          },
         }
       : updated;
     if (
@@ -620,8 +565,6 @@ function applyCommandOnce(
       return "Not enough cash or no site available";
     if (
       name === "acquireTile" &&
-      world.grids[index].territoryNetwork?.tilePurchases?.length ===
-        game.territoryNetwork?.tilePurchases?.length &&
       world.grids[index].multiplayer?.territorial?.claims.length ===
         game.multiplayer?.territorial?.claims.length
     )
@@ -769,13 +712,6 @@ export function stepWorld(world: World): void {
   world.pricePerMWh = Math.max(
     ...active.map((i) => basePeerTradePrice(currentTick(world.grids[i])!)),
   );
-  const sharedImportRounds: SharedImportClearing[] | undefined =
-    world.grids.some((grid) => grid.utilityExpansion) ? [] : undefined;
-  // The monthly fire draw uses the same physical terrain for every seat.
-  const wildfireTerrain =
-    sharedImportRounds && (minute + TICK_MINUTES) % MINUTES_PER_MONTH === 0
-      ? retainedWildfireTerrain(world.grids)
-      : undefined;
   const tradingPlan = (plan: PeerPlan, i: number) => {
     plan = { ...plan };
     const grid = world.grids[i];
@@ -802,46 +738,12 @@ export function stepWorld(world: World): void {
       };
     selectWeatherLocation(g.location.id);
     g.multiplayer!.pricePerMWh = world.pricePerMWh;
-    const phase = tickStatePhases(
-      g,
-      undefined,
-      undefined,
-      sharedImportRounds,
-      wildfireTerrain,
-    );
+    const phase = tickStatePhases(g);
     const planned = phase.next();
-    if (
-      planned.done ||
-      (sharedImportRounds
-        ? !("kind" in planned.value) || planned.value.kind !== "ready"
-        : !("offerW" in planned.value))
-    )
+    if (planned.done || !("offerW" in planned.value))
       throw new Error("A grid could not prepare its shared tick");
-    // With shared regional supply, all grids first stop at supplier readiness.
-    return {
-      phase,
-      plan:
-        "offerW" in planned.value
-          ? tradingPlan(planned.value, i)
-          : {
-              offerW: 0,
-              shortageW: 0,
-              pricePerMWh: world.pricePerMWh,
-              temperatureC: 0,
-              solarIrradianceWM2: 0,
-              emissionsAt: () => 0,
-            },
-    };
+    return { phase, plan: tradingPlan(planned.value, i) };
   });
-  if (sharedImportRounds)
-    phases.forEach(({ phase }, i) => {
-      if (!phase) return;
-      selectWeatherLocation(world.grids[i].location.id);
-      const planned = phase.next();
-      if (planned.done || !("offerW" in planned.value))
-        throw new Error("A grid did not plan after readiness");
-      phases[i].plan = tradingPlan(planned.value, i);
-    });
   // Construction advances during planning, so newly completed crossings can trade this tick.
   world.edges.forEach((edge) => {
     const lines = world.grids.flatMap(
@@ -861,68 +763,17 @@ export function stepWorld(world: World): void {
       !isActive(world, edge.a) ||
       !isActive(world, edge.b);
   });
-  // Each refresh uses the same settlement owner and a fresh regional budget. The barrier
-  // leaves every company settled before reserve, history and month-opening work continues.
-  let round = 0;
-  let plans = phases.map((p) => p.plan);
-  while (true) {
-    const settlements = clearPeerMarket(
-      world.seats.map((s) => s.id),
-      plans,
-      world.edges,
-    );
-    phases.forEach(({ phase }, i) => {
-      if (!phase) return;
-      selectWeatherLocation(world.grids[i].location.id);
-      const settled = phase.next(settlements[i]);
-      if (
-        sharedImportRounds
-          ? settled.done ||
-            !("kind" in settled.value) ||
-            settled.value.kind !== "settled"
-          : !settled.done
-      )
-        throw new Error("A grid did not finish its shared settlement");
-    });
-    if (!sharedImportRounds) break;
-    const clearing = sharedImportRounds[round++];
-    const reserved = [...clearing.reservations];
-    for (const { tick, offers, limitW } of clearing.headroom) {
-      const headroom = allocateIntertieFlows(
-        offers,
-        limitW,
-        0,
-        reserved,
-      ).importedW;
-      const watts = headroom.reduce((sum, value) => sum + value, 0);
-      tick.availableSupplyW = (tick.availableSupplyW ?? tick.supplyW) + watts;
-      tick.reserveW = (tick.reserveW ?? tick.supplyW - tick.demandW) + watts;
-      headroom.forEach((value, i) =>
-        reserved.push({ offer: offers[i], watts: value }),
-      );
-    }
-    let nextPlans = 0;
-    plans = phases.map(({ phase, plan }, i) => {
-      if (!phase) return plan;
-      selectWeatherLocation(world.grids[i].location.id);
-      const next = phase.next();
-      if (next.done) return plan;
-      if (!("kind" in next.value) || next.value.kind !== "ready")
-        throw new Error("A grid did not prepare its next refresh");
-      nextPlans++;
-      return plan;
-    });
-    if (!nextPlans) break;
-    if (nextPlans !== active.length) throw new Error("Shared refresh diverged");
-    plans = phases.map(({ phase, plan }, i) => {
-      if (!phase) return plan;
-      selectWeatherLocation(world.grids[i].location.id);
-      const next = phase.next();
-      if (next.done || !("offerW" in next.value))
-        throw new Error("A grid did not plan its next refresh");
-      return tradingPlan(next.value, i);
-    });
-  }
+  const settlements = clearPeerMarket(
+    world.seats.map((s) => s.id),
+    phases.map(({ plan }) => plan),
+    world.edges,
+  );
+  phases.forEach(({ phase }, i) => {
+    if (!phase) return;
+    selectWeatherLocation(world.grids[i].location.id);
+    if (!phase.next(settlements[i]).done)
+      throw new Error("A grid did not finish its shared settlement");
+  });
   phases.forEach(({ phase }, i) => {
     if (!phase) return;
     const grid = world.grids[i];
@@ -995,13 +846,13 @@ function companyResults(world: World): CompanyResultType[] {
 
 /** Share derivations only within a synchronous publication. */
 export function roomViewBuilder(world: World) {
-  let ownership: ReturnType<typeof worldTerritoryOwnership> | undefined;
+  let tileOwners: ReturnType<typeof worldTileOwners> | undefined;
   let utilityLogos: UtilityLogoClaims | undefined;
   return (seatId: string): RoomView =>
     buildRoomView(
       world,
       seatId,
-      (ownership ??= worldTerritoryOwnership(world)),
+      (tileOwners ??= worldTileOwners(world)),
       (utilityLogos ??= assignUtilityLogos(
         storyHash(world.matchId),
         world.seats,
@@ -1036,50 +887,16 @@ function crossingForSeat(crossing: BorderConnection, edge: Edge, seat: string) {
 function buildRoomView(
   world: World,
   seatId: string,
-  ownership: ReturnType<typeof worldTerritoryOwnership>,
+  tileOwners: ReturnType<typeof worldTileOwners>,
   utilityLogos: UtilityLogoClaims,
 ): RoomView {
   const index = world.seats.findIndex((s) => s.id === seatId);
   if (index < 0) throw new Error("Player is not in this match");
-  const game = territoryGameForWorld(
-    world,
-    index,
-    world.grids,
-    undefined,
-    ownership,
-  );
-  const visible = hasTerritoryNetwork(game) ? visibleTerritoryTiles(game) : [];
+  const game = { ...world.grids[index] };
   const territorial = game.multiplayer?.territorial !== undefined;
-  const visibleIds = new Set(visible.map(({ tile }) => tile.id));
-  const visibleCells = new Set(
-    visible.map(({ tile }) => `${tile.q},${tile.r}`),
-  );
-  const visibleRegions = new Set(visible.map(({ tile }) => tile.territoryId));
-  const tileOwners = { ...ownership.tileOwners };
-  const owns = ownership.owns[index];
-  // Each company can acquire the same utility. Prefer local property, then roster order.
-  for (const { tile } of visible) {
-    if (owns(tile) || tileOwners[tile.id]) continue;
-    const owner = world.grids.findIndex(
-      (grid, owner) =>
-        owner !== index &&
-        grid.utilityExpansion?.acquisitions.some(
-          ({ targetId }) => targetId === tile.territoryId,
-        ),
-    );
-    if (owner >= 0 && !tile.id.includes(":legacy-"))
-      tileOwners[tile.id] = {
-        seat: world.seats[owner].id,
-        name: world.seats[owner].name,
-      };
-  }
   game.multiplayer = {
     ...game.multiplayer!,
     utilityLogos,
-    // Compute sight with complete host footprints, then publish only discovered cells.
-    legacyTiles: game.multiplayer!.legacyTiles?.filter(({ tile }) =>
-      visibleCells.has(`${tile.q},${tile.r}`),
-    ),
     peers: game.multiplayer!.peers?.map((peer) => {
       const other =
         world.grids[world.seats.findIndex((seat) => seat.id === peer.id)];
@@ -1087,6 +904,20 @@ function buildRoomView(
       const edgeId = edgeIdFromPeerCorridor(peer.corridor.id);
       const edge = world.edges.find((e) => e.id === edgeId)!;
       const retired = !isActive(world, peer.id);
+      const connected =
+        !retired &&
+        isActive(world, seatId) &&
+        (!territorial || (!!edge.crossing && !edge.proposal)) &&
+        [game, other].every((grid) =>
+          grid.transmission?.lines.some(
+            (line) =>
+              line.corridorId === peer.corridor.id &&
+              !line.paused &&
+              line.yearsToBuildLeft <= 0 &&
+              line.capacityW > 0 &&
+              line.minuteCreated <= game.date.minute,
+          ),
+        );
       const crossing =
         edge.crossing ??
         (territorial && !retired && isActive(world, seatId)
@@ -1097,9 +928,10 @@ function buildRoomView(
       return {
         ...peer,
         retired,
+        connected,
         ratingW: retired ? 0 : edge.ratingW,
         availableSupplyW:
-          retired || (territorial && !peer.connected)
+          retired || (territorial && !connected)
             ? 0
             : Math.max(0, tick.exportedW || 0, tick.supplyW - tick.demandW),
         ...(crossing && { border: crossingForSeat(crossing, edge, seatId) }),
@@ -1119,41 +951,20 @@ function buildRoomView(
     results: Object.keys(world.outcomes).length
       ? companyResults(world)
       : undefined,
-    landOwners: Object.fromEntries(
-      Object.entries(ownership.landOwners).filter(([id]) =>
-        visibleRegions.has(id as import("../Types").TerritoryId),
-      ),
-    ),
-    tileOwners: territorial
-      ? tileOwners
-      : Object.fromEntries(
-          Object.entries(tileOwners).filter(([id]) =>
-            visibleIds.has(id as TerritoryTileId),
-          ),
+    tileOwners,
+    ...(territorial && {
+      tileFacilities: Object.fromEntries(
+        world.grids.flatMap((grid, owner) =>
+          grid.facilities.flatMap((facility) => {
+            const id = facility.tileId;
+            const seat = world.seats[owner].id;
+            return id && tileOwners[id]?.seat === seat
+              ? [[id, publicFacility(facility, seat)]]
+              : [];
+          }),
         ),
-    ...(territorial || hasTerritoryNetwork(game)
-      ? {
-          tileFacilities: Object.fromEntries(
-            world.grids.flatMap((grid, owner) =>
-              grid.facilities.flatMap((facility) => {
-                const tile = territorial
-                  ? undefined
-                  : getFacilityTile(facility, grid);
-                const id = territorial ? facility.tileId : tile?.id;
-                const seat = world.seats[owner].id;
-                if (
-                  !id ||
-                  tileOwners[id]?.seat !== seat ||
-                  (tile &&
-                    (!ownership.owns[owner](tile) || !visibleIds.has(id)))
-                )
-                  return [];
-                return [[id, publicFacility(facility, seat)]];
-              }),
-            ),
-          ),
-        }
-      : {}),
+      ),
+    }),
     clock: {
       activeSpeed: world.speed,
       selectedSpeed: world.selectedSpeeds[seatId],
@@ -1338,12 +1149,7 @@ function validReceipts(world: World, ids: Set<string>) {
 }
 
 /** A saved grid is a valid single-player save plus exactly this match's peer links. */
-function validGrid(
-  world: World,
-  initial: World,
-  i: number,
-  peers?: TerritoryPurchaseContext,
-) {
+function validGrid(world: World, initial: World, i: number) {
   const g = world.grids[i];
   const outcome = world.outcomes[world.seats[i].id];
   const ending = g.multiplayer?.ending;
@@ -1356,19 +1162,14 @@ function validGrid(
       ending.reason !== outcome.reason)
   )
     return false;
-  let objectiveProgress = g.objectiveProgress;
-  if (outcome) {
-    try {
-      if (hasArchivedValleyGoals(g)) {
-        // Validate the frozen evidence under its own rules before checking the rest
-        // of the grid as a standalone save under current rules.
-        if (!validArchivedValleyGoals(g)) return false;
-        objectiveProgress = undefined;
-      }
-    } catch {
-      return false;
-    }
-  }
+  const transmission = g.transmission;
+  if (
+    !transmission ||
+    transmission.acceptedAgreements !== undefined ||
+    transmission.agreementAccounts !== undefined ||
+    transmission.agreementDispatchOrder !== undefined
+  )
+    return false;
   const scenario = getScenario(g.scenarioId, g.customScenario)!;
   const territorial = world.spec.territorialVersion !== undefined;
   const expectedConnections = initial.grids[i].transmission!.lines;
@@ -1381,23 +1182,8 @@ function validGrid(
           : [],
       )
     : [];
-  const nativeLines = isUtilityExpansionGame(g)
-    ? (g.transmission?.lines ?? []).filter((line) =>
-        [
-          "vt-champlain-valley",
-          "vt-champlain-ridge",
-          "vt-champlain-regional",
-          "vt-valley-regional",
-          "vt-ridge-regional",
-        ].includes(line.corridorId),
-      )
-    : [];
   const lineCount =
-    expectedConnections.filter(
-      (line) => !isUtilityExpansionGame(g) || isPeerCorridorId(line.corridorId),
-    ).length +
-    nativeLines.length +
-    constructedPeerCorridors.length;
+    expectedConnections.length + constructedPeerCorridors.length;
   return (
     !!parseSave(
       serializeSave({
@@ -1409,20 +1195,14 @@ function validGrid(
             tileId: undefined,
           })),
         }),
-        objectiveProgress,
         transmission: intertiesEnabledForScenario(scenario, g.location)
           ? {
               buyingRule: g.transmission!.buyingRule,
               sellingRule: g.transmission!.sellingRule,
-              lines: nativeLines,
-              acceptedAgreements: g.transmission!.acceptedAgreements,
-              agreementDispatchOrder: g.transmission!.agreementDispatchOrder,
-              inheritedAgreementTerms: g.transmission!.inheritedAgreementTerms,
-              agreementAccounts: g.transmission!.agreementAccounts,
+              lines: [],
             }
           : undefined,
       }),
-      peers,
     ) &&
     g.multiplayer?.peers?.length === world.seats.length - 1 &&
     g.transmission?.lines.length === lineCount &&
@@ -1462,16 +1242,10 @@ function validGrid(
     }) &&
     g.transmission.lines.every(
       (line) =>
-        (!hasTerritoryNetwork(g) ||
-          !isPeerCorridorId(line.corridorId) ||
-          (!line.paused &&
-            line.minuteCreated === 0 &&
-            line.yearsToBuildLeft === 0)) &&
         (expectedConnections.some(
           (expected) => expected.corridorId === line.corridorId,
         ) ||
-          constructedPeerCorridors.includes(line.corridorId) ||
-          nativeLines.includes(line)) &&
+          constructedPeerCorridors.includes(line.corridorId)) &&
         validTransmissionLine(line, accessContextForGame(g)),
     )
   );
@@ -1638,29 +1412,14 @@ export function hydrateWorld(value: unknown): World {
     world.matchId,
     world.epoch,
   );
-  const history = territoryPurchaseHistory(world);
   if (
-    !history ||
     !validTerritorialOwnership(world, initial) ||
     // A malformed territorial edge must be rejected before deriving any per-company line list.
     !world.edges.every((edge) => edge && typeof edge === "object") ||
-    !world.grids.every((_grid, i) =>
-      validGrid(world, initial, i, history[i]),
-    ) ||
-    !validEdges(world, ids, initial) ||
-    !validSharedLand(world)
+    !world.grids.every((_grid, i) => validGrid(world, initial, i)) ||
+    !validEdges(world, ids, initial)
   )
     throw new Error(INVALID_GRIDS);
-  if (world.grids.some(hasTerritoryNetwork)) {
-    const firebreaks = retainedWildfireFirebreaks(world.grids);
-    if (
-      firebreaks.size &&
-      !world.grids.every((grid) =>
-        validTerritoryWeather(grid.territoryWeather, grid, firebreaks),
-      )
-    )
-      throw new Error(INVALID_GRIDS);
-  }
   // Some checkpoints record retirement only in the world's seat outcomes.
   result.grids.forEach((grid) => {
     const multiplayer = grid.multiplayer!;
@@ -1669,200 +1428,6 @@ export function hydrateWorld(value: unknown): World {
   });
   restoreCommitments(world, result);
   return result;
-}
-
-/** Both endpoints must really exist and operate; renderer projections never grant sight. */
-function territoryGameForWorld(
-  world: World,
-  index: number,
-  grids = world.grids,
-  minute?: number,
-  ownership = worldTerritoryOwnership(world, grids),
-): GameType {
-  const game = grids[index];
-  const active = (seat: string) => {
-    const owner = world.seats.findIndex((entry) => entry.id === seat);
-    return (
-      owner >= 0 &&
-      (!world.outcomes[seat] ||
-        (minute !== undefined && minute < world.grids[owner].date.minute))
-    );
-  };
-  return {
-    ...game,
-    multiplayer: {
-      ...world.grids[index].multiplayer!,
-      tileOwners: ownership.tileOwners,
-      legacyTiles: grids.flatMap((grid, owner) =>
-        owner === index
-          ? []
-          : legacyTerritoryTiles(grid).map((tile) => {
-              const facility = grid.facilities.find(
-                (plant) => plant.tileId === tile.id,
-              );
-              return {
-                tile,
-                seat: world.seats[owner].id,
-                name: world.seats[owner].name,
-                ...(facility
-                  ? {
-                      facility: {
-                        name: facility.name,
-                        peakW: facility.peakW,
-                        yearsToBuildLeft: facility.yearsToBuildLeft,
-                        ...(facility.yearsToBuildLeft > 0
-                          ? { yearsToBuild: facility.yearsToBuild }
-                          : {}),
-                        ...(facility.fuel !== undefined
-                          ? { fuel: facility.fuel }
-                          : {}),
-                        ...(facility.peakWh !== undefined
-                          ? { peakWh: facility.peakWh }
-                          : {}),
-                      },
-                    }
-                  : {}),
-              };
-            }),
-      ),
-      landOwners: ownership.landOwners,
-      peers: world.grids[index].multiplayer?.peers?.map((peer) => {
-        const other = world.seats.findIndex((seat) => seat.id === peer.id);
-        const edge = game.multiplayer?.territorial
-          ? world.edges.find(
-              ({ id }) => peerCorridorId(id) === peer.corridor.id,
-            )
-          : undefined;
-        const connected =
-          other >= 0 &&
-          (!game.multiplayer?.territorial ||
-            (!!edge?.crossing && !edge.proposal)) &&
-          active(world.seats[index].id) &&
-          active(peer.id) &&
-          [index, other].every((owner) =>
-            grids[owner].transmission?.lines.some(
-              (line) =>
-                line.corridorId === peer.corridor.id &&
-                !line.paused &&
-                line.yearsToBuildLeft <= 0 &&
-                line.capacityW > 0 &&
-                line.minuteCreated <= (minute ?? game.date.minute),
-            ),
-          );
-        return {
-          ...peer,
-          retired: !active(peer.id),
-          connected,
-          territoryTileIds:
-            connected && hasTerritoryNetwork(grids[other])
-              ? ownership.ownedTiles[other].map((tile) => tile.id)
-              : [],
-        };
-      }),
-    },
-  };
-}
-
-const replayRecords = (value: unknown): boolean =>
-  Array.isArray(value) &&
-  value.every(
-    (entry) =>
-      entry !== null && typeof entry === "object" && !Array.isArray(entry),
-  );
-
-/** Admit only reachable receipts, preserving each ledger's order across shared clock instants.
- * Same-minute decisions may interleave; a circular or future claim cannot bootstrap discovery. */
-function territoryPurchaseHistory(
-  world: World,
-): TerritoryPurchaseContext[] | undefined {
-  const contexts: Map<
-    import("../Types").TerritoryTileId,
-    ReturnType<typeof connectedPeerTerritoryTiles>
-  >[] = world.grids.map(() => new Map());
-  if (!world.grids.some(hasTerritoryNetwork)) return contexts;
-  // Replay needs historical anchors before the context-aware grid validation can run.
-  if (
-    world.grids.some(
-      (grid) =>
-        !replayRecords(grid.facilities) ||
-        !replayRecords(grid.territoryNetwork?.landPurchases) ||
-        !replayRecords(grid.territoryNetwork?.legacyTiles) ||
-        grid.territoryNetwork!.legacyTiles!.some(
-          ({ id, q, r }) =>
-            typeof id !== "string" ||
-            !Number.isSafeInteger(q) ||
-            !Number.isSafeInteger(r),
-        ) ||
-        !replayRecords(grid.utilityExpansion?.acquisitions) ||
-        !replayRecords(grid.transmission?.lines) ||
-        (grid.transmission?.acceptedAgreements !== undefined &&
-          !replayRecords(grid.transmission.acceptedAgreements)) ||
-        !replayRecords(grid.multiplayer?.peers) ||
-        grid.multiplayer!.peers!.some(
-          ({ id, corridor }) =>
-            typeof id !== "string" || typeof corridor?.id !== "string",
-        ),
-    )
-  )
-    return undefined;
-  const ledgers = world.grids.map(
-    (grid) => grid.territoryNetwork?.tilePurchases,
-  );
-  if (
-    ledgers.some(
-      (entries, i) =>
-        !Array.isArray(entries) ||
-        entries.some(
-          (receipt) =>
-            !receipt ||
-            !getTerritoryTile(receipt.tileId, {
-              facilities: world.grids[i].facilities,
-              territoryNetwork: world.grids[i].territoryNetwork,
-            }) ||
-            !Number.isSafeInteger(receipt.minute) ||
-            receipt.minute < 0 ||
-            receipt.minute > world.grids[i].date.minute ||
-            receipt.minute % TICK_MINUTES !== 0,
-        ),
-    )
-  )
-    return undefined;
-  const admitted = ledgers.map(
-    () => [] as NonNullable<(typeof ledgers)[number]>,
-  );
-  const positions = ledgers.map(() => 0);
-  while (ledgers.some((entries, i) => positions[i] < entries!.length)) {
-    const minute = Math.min(
-      ...ledgers.map(
-        (entries, i) => entries![positions[i]]?.minute ?? Infinity,
-      ),
-    );
-    let progress = false;
-    for (let i = 0; i < ledgers.length; i++) {
-      const receipt = ledgers[i]![positions[i]];
-      if (!receipt || receipt.minute !== minute) continue;
-      const historical = world.grids.map((grid, owner) =>
-        territoryGameAtPurchase(grid, minute, admitted[owner]),
-      );
-      const game = territoryGameForWorld(world, i, historical, minute);
-      const tile = getTerritoryTile(receipt.tileId, game)!;
-      if (
-        receipt.legacy === true
-          ? territoryVisibilityDistance(game, tile) === undefined
-          : !isAdjacentToOwnedTerritoryTile(game, tile)
-      )
-        continue;
-      const anchor = connectedPeerTerritoryTiles(game).find(
-        (peerTile) => territoryHexDistance(peerTile, tile) <= 3,
-      );
-      if (anchor) contexts[i].set(tile.id, [anchor]);
-      admitted[i].push(receipt);
-      positions[i]++;
-      progress = true;
-    }
-    if (!progress) return undefined;
-  }
-  return contexts;
 }
 
 export function restoreWorld(
@@ -1884,119 +1449,22 @@ export function restoreWorld(
   return result;
 }
 
-function worldOwnedTerritoryTiles(
-  grid: GameType,
-  owns = createTerritoryTileOwnership(grid),
-) {
-  const tiles = new Map([
-    ...getTerritoryTiles().map((tile) => [tile.id, tile] as const),
-    ...legacyTerritoryTiles(grid).map((tile) => [tile.id, tile] as const),
-    ...(grid.territoryNetwork?.tilePurchases ?? []).flatMap(({ tileId }) => {
-      const tile = getTerritoryTile(tileId, grid);
-      return tile ? [[tile.id, tile] as const] : [];
-    }),
-  ]);
-  return [...tiles.values()].filter(owns);
-}
-
-/** Host-only projection from validated receipts. Historical replay supplies its own grids. */
-function worldTerritoryOwnership(world: World, grids = world.grids) {
-  const owns = grids.map((grid) => {
-    if (!grid.multiplayer?.territorial)
-      return createTerritoryTileOwnership(grid);
-    const ids = new Set<TerritoryTileId>(multiplayerOwnedTileIds(grid));
-    return (tile: TerritoryTileDefinition) => ids.has(tile.id);
-  });
-  const ownedTiles = grids.map((grid, index) => {
-    if (grid.multiplayer?.territorial)
-      return multiplayerTerritoryTiles(grid).filter(owns[index]);
-    return hasTerritoryNetwork(grid)
-      ? worldOwnedTerritoryTiles(grid, owns[index])
-      : [];
-  });
-  const pending = grids.map(pendingTileConnections);
-  const tileOwners = Object.fromEntries(
-    ownedTiles.flatMap((tiles, index) =>
-      tiles
-        .filter(
-          (tile) =>
-            grids[index].multiplayer?.territorial ||
-            isLandTerritoryId(tile.territoryId) ||
-            tile.id.includes(":legacy-"),
-        )
-        .map(
-          (tile) =>
-            [
-              tile.id,
-              {
-                seat: world.seats[index].id,
-                name: world.seats[index].name,
-                ...(pending[index].has(tile.id) && {
-                  connection: pending[index].get(tile.id),
-                }),
-              },
-            ] as const,
-        ),
+function worldTileOwners(
+  world: World,
+): NonNullable<NonNullable<GameType["multiplayer"]>["tileOwners"]> {
+  return Object.fromEntries(
+    world.grids.flatMap((grid, index) =>
+      multiplayerOwnedTileIds(grid).map((id) => [
+        id,
+        { seat: world.seats[index].id, name: world.seats[index].name },
+      ]),
     ),
   );
-  const landOwners = Object.fromEntries(
-    grids.flatMap((grid, index) =>
-      (grid.territoryNetwork?.landPurchases ?? []).map(
-        (receipt) =>
-          [
-            receipt.territoryId,
-            { seat: world.seats[index].id, name: world.seats[index].name },
-          ] as const,
-      ),
-    ),
-  );
-  return { owns, ownedTiles, tileOwners, landOwners };
 }
-
-// Master ca7b8c4e shipped territory weather; preview e2abbfbb changed the Valley goals.
-const SCHEMA_22_MASTER_RULES =
-  "coop-2-bddc08bd9f13d3fb912bccfa5401e85283039c61e31340ec6a252cd503884fef";
-const SCHEMA_22_PREVIEW_RULES =
-  "coop-2-65d7bc6c94fc95425c4781b2a0039977949b473ac9928a597914f29b449643a6";
-
-// Master 16f9a7fa changed the Valley goals. Map branch 382cc36a added project loans.
-const SCHEMA_23_MASTER_RULES =
-  "coop-2-8bf797b211b8ee017e7f4e23f67019de651918233f43a90a2a047d0bec4e724d";
-const SCHEMA_23_MAP_RULES =
-  "coop-2-3a64b92f0462af2eb6286821f118c030f25aaf65b546a4a7652e87b1dbcd3e33";
-
-// These published schema-24 builds use this checkpoint layout. The rules
-// hash also covers Steam transport and the runtime's source.
-const SCHEMA_24_PUBLISHED_RULES = new Set([
-  "coop-2-52b30cebdf5c08f453a29c4d1b445fa8a949e8c6f354f2f344683029b032f167", // a9209513
-  "coop-2-b5084b0368736d579e1ffc5cfbcaf4b8a7b4a2b6097b45dfaafbf85556810755", // 11ff7f50
-  "coop-2-70cc82f8acaacdd1aed5daf5fe8c078bccdf2873eeecdc58b7bcdb1973aa9bc7", // 0e009432
-]);
-
-const SCHEMA_25_PUBLISHED_RULES = new Set([
-  "coop-2-3feb6e137a61620e3bbb4d9b0a6960226b5f8b6e8a358cae794ae5279836dff3", // 7e7ec8df
-  "coop-2-160dd9f6da3cd8499431940cea88dcfd070d36e945c75655c7811f2e37c8edd5", // d43a3645, 7d037aa8, bbbd78b4
-  "coop-2-f1cf5b58532f5e815675d7631016012d04330986791fcf22caf12648d7c03b37", // b9dc8ae5
-  "coop-2-165b41cf808b6f16d07c057c875ce7258bbdd83124e49b4443763d902d8a5fb1", // 3f73fa5a
-]);
-
-// Master 82f6bcaf introduced dated tile connection construction.
-const SCHEMA_26_MASTER_RULES =
-  "coop-2-034bb11beaf34e90f634716c1541df5fb10d056388b6455dbe92d64e8fdcd941";
 
 /** Recognized published worlds follow ordered migrations; arbitrary runtime identities never do. */
 function upgradeTerritoryWorld(value: unknown): unknown {
   const old = value as Partial<World> | null;
-  const publishedSchema24 =
-    old?.gameSchema === 24 &&
-    typeof old.rules === "string" &&
-    SCHEMA_24_PUBLISHED_RULES.has(old.rules);
-  const publishedSchema25 =
-    old?.gameSchema === 25 &&
-    typeof old.rules === "string" &&
-    SCHEMA_25_PUBLISHED_RULES.has(old.rules);
-  const publishedSchema26 =
-    old?.gameSchema === 26 && old.rules === SCHEMA_26_MASTER_RULES;
   const publishedOnline =
     typeof old?.rules === "string" &&
     Object.hasOwn(publishedOnlineRules, old.rules) &&
@@ -2005,71 +1473,9 @@ function upgradeTerritoryWorld(value: unknown): unknown {
   if (
     !old ||
     old.schema !== 3 ||
-    !(
-      (old.gameSchema === 13 &&
-        old.rules ===
-          "coop-2-34d99333d49691071b390dc49bfe6c73e43562c61b9fcbf7974f5996b10deaca") ||
-      (old.gameSchema === 14 &&
-        old.rules ===
-          "coop-2-b4c8f4641c919057a7b569242464c24e26bcec444ef68954be2796b7734bbbb8") ||
-      (old.gameSchema === 15 &&
-        old.rules ===
-          "coop-2-c12bab1ee04886f40ff0274d35e968e07cf7c3306f9e5ea006140bb973163fe4") ||
-      (old.gameSchema === 16 &&
-        old.rules ===
-          "coop-2-06e4afd05778c47de20788acd02787291d3f09456465a0a89ace5fbeadd2d018") ||
-      (old.gameSchema === 17 &&
-        old.rules ===
-          "coop-2-b590dfc2a358c3d4fd7c14330f8a5e92181b38944a04098dc416dcfbbf904907") ||
-      (old.gameSchema === 19 &&
-        (old.rules ===
-          "coop-2-c85efcd401375172030f9ab31b7b1f81f0ecf4f450732f36d86e265355e91bef" ||
-          old.rules ===
-            "coop-2-fdb701fc666648e148ecc4d6a02e4b2001090bc79052092a4e567ea9184714ef")) ||
-      // Published schema 20: coal repowers in master 40c3cafc, and expansion loans in preview 7a1d58e.
-      (old.gameSchema === 20 &&
-        (old.rules ===
-          "coop-2-cf979e3b45deb328dd12a266f291e16398174095d47beca6df0d4f9da1dbd577" ||
-          old.rules ===
-            "coop-2-f55523858de9d3d66c6be60626ffab92225cba0047b3e4611ad639f83b4aad90")) ||
-      // Published masters 89557e6/095c194 and acquisition branch 755cf1d9 share schema 21.
-      (old.gameSchema === 21 &&
-        (old.rules ===
-          "coop-2-fcb444f119733dd48aef5c28f13cb78fc856be210f448c495109eb5987d70476" ||
-          old.rules ===
-            "coop-2-15c753596aead2c7b8214074ea6ee123deffa20b96db9d73b4abd0e420548a55" ||
-          old.rules ===
-            "coop-2-8423406cc7fc00c2bcf0e3cd7b647ad746beabc840cbeb1fc847e15d0389d64c")) ||
-      (old.gameSchema === 22 &&
-        (old.rules === SCHEMA_22_MASTER_RULES ||
-          old.rules === SCHEMA_22_PREVIEW_RULES)) ||
-      (old.gameSchema === 23 &&
-        (old.rules === SCHEMA_23_MASTER_RULES ||
-          old.rules === SCHEMA_23_MAP_RULES)) ||
-      publishedSchema24 ||
-      publishedSchema25 ||
-      publishedSchema26 ||
-      publishedOnline
-    ) ||
+    !publishedOnline ||
     !Array.isArray(old.grids) ||
-    !old.grids.every(
-      (grid) =>
-        !!grid &&
-        typeof grid === "object" &&
-        (old.gameSchema === 15 ||
-          old.gameSchema === 16 ||
-          old.gameSchema === 17 ||
-          old.gameSchema === 19 ||
-          old.gameSchema === 20 ||
-          old.gameSchema === 21 ||
-          old.gameSchema === 22 ||
-          old.gameSchema === 23 ||
-          publishedSchema24 ||
-          publishedSchema25 ||
-          publishedSchema26 ||
-          publishedOnline ||
-          isUtilityExpansionGame(grid)),
-    )
+    !old.grids.every((grid) => grid && typeof grid === "object")
   )
     return value;
   const result = cloneDeep(old) as World;
@@ -2079,77 +1485,18 @@ function upgradeTerritoryWorld(value: unknown): unknown {
         delete seat.utilityLogo;
     }
   }
-  const publishedValleyRules =
-    old.rules === SCHEMA_22_MASTER_RULES || old.rules === SCHEMA_23_MAP_RULES
-      ? "published-master"
-      : old.rules === SCHEMA_22_PREVIEW_RULES ||
-          old.rules === SCHEMA_23_MASTER_RULES
-        ? "acquisition-preview"
-        : undefined;
   for (let i = 0; i < result.grids.length; i++) {
-    const grid = result.grids[i];
-    const upgraded = upgradeSave(
-      { schemaVersion: old.gameSchema, game: grid },
-      publishedValleyRules,
-    );
+    const upgraded = upgradeSave({
+      schemaVersion: old.gameSchema,
+      game: result.grids[i],
+    });
     if (!upgraded) return value;
-    const migrated = upgraded.game as GameType;
-    const seat = result.seats?.[i];
-    const ending = seat && result.outcomes?.[seat.id];
-    if (ending && hasArchivedValleyGoals(grid)) {
-      // A retired company keeps the goals that produced its recorded outcome.
-      migrated.objectiveProgress = grid.objectiveProgress;
-    }
-    result.grids[i] = migrated;
+    result.grids[i] = upgraded.game as GameType;
   }
   result.gameSchema = SAVE_SCHEMA_VERSION;
   result.rules = RULES;
   return result;
 }
-function validSharedLand(world: World): boolean {
-  const retained = world.grids.flatMap(
-    (grid) => grid.territoryNetwork?.landPurchases ?? [],
-  );
-  if (
-    ![...new Set(retained.map((receipt) => receipt.territoryId))].every(
-      (id) => {
-        const claims = retained.filter((receipt) => receipt.territoryId === id);
-        return (
-          claims.length <= 1 ||
-          (id === "green-uplands" &&
-            claims.every((receipt) => receipt.legacy === true))
-        );
-      },
-    )
-  )
-    return false;
-  // Grandfathered retained rights may overlap each other, but no new purchase may alias them.
-  const retainedCoordinates = new Set(
-    world.grids.flatMap((grid) => {
-      const purchases = new Set(
-        grid.territoryNetwork?.tilePurchases?.map(({ tileId }) => tileId),
-      );
-      return worldOwnedTerritoryTiles(grid)
-        .filter((tile) => !purchases.has(tile.id))
-        .map((tile) => `${tile.q},${tile.r}`);
-    }),
-  );
-  const seen = new Set<string>();
-  for (const grid of world.grids)
-    for (const receipt of grid.territoryNetwork?.tilePurchases ?? []) {
-      const tile = getFacilityTile({ tileId: receipt.tileId }, grid);
-      if (
-        !tile ||
-        seen.has(`${tile.q},${tile.r}`) ||
-        retainedCoordinates.has(`${tile.q},${tile.r}`) ||
-        retained.some(({ territoryId }) => territoryId === tile.territoryId)
-      )
-        return false;
-      seen.add(`${tile.q},${tile.r}`);
-    }
-  return true;
-}
-
 /** Check the envelope before the worker attempts to load another version's scenario data. */
 export function savedMatchSpec(value: unknown): MatchSpec {
   const raw = upgradeTerritoryWorld(value) as {

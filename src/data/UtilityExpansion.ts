@@ -7,8 +7,9 @@ import type {
 
 /** Fictional 2005-dollar portfolios; the historical reference years are not a reconstruction. */
 export const EXPANSION_SCENARIO_ID = 116;
-/** Authored legacy-contract renewal date, announced from the opening briefing. */
+/** The major reductions and final expiry of the inherited supply portfolio. */
 export const UTILITY_CONTRACT_RENEWAL_YEAR = 2020;
+export const UTILITY_CONTRACT_END_YEAR = 2025;
 /** Existing Ridge package, quoted by winterizationPrice for 100 MW in January 2005 dollars.
  * Freeze inherited book cost so import validation does not depend on economy loading.
  * New construction continues to use the dated winterization owner.
@@ -296,20 +297,35 @@ export function getUtilityArea(
     ? UTILITY_AREAS[id as UtilityId]
     : undefined;
 }
+export function utilityEntitlementEndYear(
+  source: UtilityEntitlementDefinition,
+) {
+  return source.reducedNominalW === 0 && source.reductionYear !== undefined
+    ? source.reductionYear
+    : UTILITY_CONTRACT_END_YEAR;
+}
+
+export function utilityEntitlementCapacityAt(
+  source: UtilityEntitlementDefinition,
+  year: number,
+) {
+  if (year >= utilityEntitlementEndYear(source)) return 0;
+  return source.reductionYear !== undefined && year >= source.reductionYear
+    ? (source.reducedNominalW ?? source.nominalW)
+    : source.nominalW;
+}
+
 /** Dates own caps, so a late acquisition cannot restart Valley's expired supply. */
 export function utilityEntitlementsAt(
   areaId: UtilityId,
   year: number,
 ): UtilityEntitlementDefinition[] {
-  if (year > 2024) return [];
+  if (year >= UTILITY_CONTRACT_END_YEAR) return [];
   return UTILITY_AREAS[areaId].entitlements
     .filter((source) => !source.balancing)
     .map((source) => ({
       ...source,
-      nominalW:
-        source.reductionYear !== undefined && year >= source.reductionYear
-          ? (source.reducedNominalW ?? source.nominalW)
-          : source.nominalW,
+      nominalW: utilityEntitlementCapacityAt(source, year),
     }));
 }
 

@@ -8,30 +8,7 @@ import {
   validExpandFacilityAction,
   validCancelFacilityExpansionAction,
 } from "../helpers/FacilityExpansion";
-import {
-  getTerritoryTile,
-  isTerritoryTileId,
-  territoryVisibilityDistance,
-} from "../helpers/TerritoryTiles";
-import {
-  movedAgreementOrder,
-  validPowerAgreementAction,
-} from "../helpers/PowerAgreements";
 import { isBuyingRule, isSellingRule } from "../helpers/TradingRules";
-import {
-  acquisitionPaymentDue,
-  acquisitionQuote,
-  validAcquisitionAction,
-} from "../helpers/Expansion";
-import { isLandTerritoryId, isTerritoryId } from "../data/Territories";
-import {
-  validLandPurchaseAction,
-  validTilePurchaseAction,
-  tilePurchaseQuote,
-  landPurchaseQuote,
-  hasTerritoryNetwork,
-  territoryBuildAvailability,
-} from "../helpers/Territories";
 import { currentTick } from "../helpers/GameSelectors";
 import {
   multiplayerBuildAvailability,
@@ -47,10 +24,6 @@ import {
 } from "../helpers/BuildValidation";
 import { withResilienceOptions } from "../helpers/Hazards";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
-import {
-  projectReview,
-  withProjectSiteOwnership,
-} from "../helpers/ProjectBuild";
 import { validPolicyChange } from "../helpers/Policies";
 import { validScenarioResponse } from "../helpers/ScenarioChoices";
 import { isCoalRepower, isStorage } from "../Types";
@@ -75,7 +48,6 @@ const facility: Validator = (game, payload) =>
     : { error: "Plant not found" };
 
 const line: Validator = (game, payload) =>
-  !hasTerritoryNetwork(game) &&
   Number.isSafeInteger(payload) &&
   game.transmission?.lines.some(
     (l) =>
@@ -114,7 +86,6 @@ function validProposalResponse(
 const peerLine: Validator = (game, payload) => {
   const target = payload as ConnectionOrder | null;
   if (
-    hasTerritoryNetwork(game) ||
     !target ||
     !game.multiplayer?.peers?.some(
       (p) => p.corridor.id === target.corridorId,
@@ -167,24 +138,14 @@ const buildFacility: Validator = (game, payload) => {
     return {
       error: "Build for the company without an operating-area destination",
     };
-  if (
-    build.territoryId !== undefined &&
-    (!hasTerritoryNetwork(game) || !isTerritoryId(build.territoryId))
-  )
-    return { error: "Choose a valid territory for this build" };
-  const territoryId = isTerritoryId(build.territoryId)
-    ? build.territoryId
-    : "champlain";
+  if (build.territoryId !== undefined || build.connectionQuoteKey !== undefined)
+    return { error: "Choose a valid site on your grid" };
   const territorial = game.multiplayer?.territorial;
-  const network = hasTerritoryNetwork(game);
-  const regional = !territorial && !network;
   if (
     build.tileId !== undefined &&
     !(territorial
       ? typeof build.tileId === "string"
-      : network
-        ? isTerritoryTileId(build.tileId, game)
-        : regionalTileCoordinates(build.tileId))
+      : regionalTileCoordinates(build.tileId))
   )
     return { error: "Choose a valid tile for this build" };
   // The territorial placement helper verifies actual membership and ownership below.
@@ -193,40 +154,26 @@ const buildFacility: Validator = (game, payload) => {
   const size = requestedFacilitySize(requested);
   if (size === undefined || size > 1e12)
     return { error: "Choose a valid facility size" };
-  const connection =
-    !territorial && build.connectionQuoteKey !== undefined && tileId
-      ? tilePurchaseQuote(game, tileId)
-      : undefined;
-  if (
-    build.connectionQuoteKey !== undefined &&
-    connection?.quoteKey !== build.connectionQuoteKey
-  )
-    return { error: "Project terms changed. Review the updated project." };
-  const pricingGame = connection
-    ? withProjectSiteOwnership(game, connection)
-    : game;
   let quote = getBuildFacilityQuote(
-    pricingGame,
+    game,
     { ...requested, resilience: undefined },
-    territoryId,
-    regional ? undefined : tileId,
+    undefined,
+    territorial ? tileId : undefined,
   );
   if (!quote) return { error: "That build is unavailable" };
   if (!validResilienceRecord(quote.fuel, requested.resilience))
     return { error: "Choose valid facility options" };
   if (!isStorage(quote) && requested.resilience)
-    quote = withResilienceOptions(quote, pricingGame, requested.resilience);
+    quote = withResilienceOptions(quote, game, requested.resilience);
   if (
-    regional &&
+    !territorial &&
     tileId &&
     !regionalProjectSite(regionalMapViews(game), quote, tileId)
   )
     return { error: "Choose an available site for this build" };
   let selectedTileId = tileId;
-  if (territorial || hasTerritoryNetwork(game)) {
-    const availability = territorial
-      ? multiplayerBuildAvailability(game, quote, tileId)
-      : territoryBuildAvailability(pricingGame, quote, territoryId, tileId);
+  if (territorial) {
+    const availability = multiplayerBuildAvailability(game, quote, tileId);
     if (!availability.buildable)
       return {
         error: availability.reason ?? "That territory cannot host this build",
@@ -237,59 +184,24 @@ const buildFacility: Validator = (game, payload) => {
     const selectedQuote = getBuildFacilityQuote(
       game,
       requested,
-      territoryId,
+      undefined,
       selectedTileId,
     );
     if (!selectedQuote)
       return { error: "That build is unavailable at this site" };
     quote = selectedQuote;
   }
-  if (build.reviewKey !== undefined || connection) {
-    const selectedQuote =
-      !territorial && selectedTileId !== tileId
-        ? getBuildFacilityQuote(
-            pricingGame,
-            requested,
-            territoryId,
-            selectedTileId,
-          )
-        : quote;
-    const key =
-      selectedQuote &&
-      (connection
-        ? projectReview(
-            game,
-            {
-              facility: selectedQuote,
-              tile: getTerritoryTile(connection.tileId, game)!,
-              connection,
-            },
-            build.financed,
-          ).buildKey
-        : facilityConstructionReview(
-            game,
-            selectedQuote,
-            build.financed,
-            selectedTileId,
-          ).key);
-    if (!selectedQuote || !key || build.reviewKey !== key) {
-      return {
-        error: "Construction terms changed. Review the updated project.",
-      };
-    }
-    quote = selectedQuote;
-  }
+  if (
+    build.reviewKey !== undefined &&
+    build.reviewKey !==
+      facilityConstructionReview(game, quote, build.financed, selectedTileId)
+        .key
+  )
+    return { error: "Construction terms changed. Review the updated project." };
   return {
     payload: {
       facility: quote,
       financed: build.financed,
-      ...(connection
-        ? {
-            reviewKey: build.reviewKey,
-            connectionQuoteKey: connection.quoteKey,
-          }
-        : {}),
-      ...(hasTerritoryNetwork(game) ? { territoryId } : {}),
       ...(selectedTileId ? { tileId: selectedTileId } : {}),
     },
   };
@@ -298,81 +210,21 @@ const buildFacility: Validator = (game, payload) => {
 /** The co-op allowlist: every game action a player may send, with its payload check. */
 const GAME_COMMAND_VALIDATORS = {
   acquireTile: (game, payload) => {
-    if (game.multiplayer?.territorial) {
-      const request = payload as {
-        tileId?: unknown;
-        quoteKey?: unknown;
-      } | null;
-      const tile = multiplayerTerritoryTile(game, request?.tileId);
-      const owner = tile && game.multiplayer.tileOwners?.[tile.id];
-      if (owner && owner.seat !== game.multiplayer.seat)
-        return { error: `This land tile is already owned by ${owner.name}` };
-      const quote = multiplayerClaimQuote(game, request?.tileId);
-      if (!quote || quote.quoteKey !== request?.quoteKey)
-        return {
-          error: "This land tile is unavailable or its quote has changed",
-        };
-      if ((currentTick(game)?.cash ?? -1) < quote.price)
-        return {
-          error: "This land tile is unaffordable with your current cash",
-        };
-      return { payload: { tileId: quote.tileId, quoteKey: quote.quoteKey } };
-    }
-    const tile = getTerritoryTile(
-      (payload as { tileId?: unknown } | null)?.tileId,
-      game,
-    );
-    const claim =
-      tile &&
-      isLandTerritoryId(tile.territoryId) &&
-      (game.multiplayer?.tileOwners?.[tile.id] ??
-        game.multiplayer?.landOwners?.[tile.territoryId]);
-    if (
-      tile &&
-      claim &&
-      claim.seat !== game.multiplayer?.seat &&
-      territoryVisibilityDistance(game, tile) !== undefined
-    )
-      return { error: `This land tile is already owned by ${claim.name}` };
-    if (!validTilePurchaseAction(game, payload))
+    if (!game.multiplayer?.territorial)
+      return { error: "This game has no land claims" };
+    const request = payload as { tileId?: unknown; quoteKey?: unknown } | null;
+    const tile = multiplayerTerritoryTile(game, request?.tileId);
+    const owner = tile && game.multiplayer.tileOwners?.[tile.id];
+    if (owner && owner.seat !== game.multiplayer.seat)
+      return { error: `This land tile is already owned by ${owner.name}` };
+    const quote = multiplayerClaimQuote(game, request?.tileId);
+    if (!quote || quote.quoteKey !== request?.quoteKey)
       return {
         error: "This land tile is unavailable or its quote has changed",
       };
-    if (
-      (currentTick(game)?.cash ?? -1) <
-      tilePurchaseQuote(game, payload.tileId)!.price
-    )
+    if ((currentTick(game)?.cash ?? -1) < quote.price)
       return { error: "This land tile is unaffordable with your current cash" };
-    return { payload };
-  },
-  acquireLand: (game, payload) =>
-    !validLandPurchaseAction(game, payload)
-      ? {
-          error:
-            "This land purchase is already owned, unavailable or its quote has changed",
-        }
-      : (currentTick(game)?.cash ?? -1) <
-          landPurchaseQuote(game, payload.territoryId)!.price
-        ? { error: "This land purchase is unaffordable with your current cash" }
-        : { payload },
-  acceptPowerAgreement: (game, payload) =>
-    validPowerAgreementAction(game, payload)
-      ? { payload }
-      : { error: "This trade offer has changed. Review it again." },
-  reprioritizePowerAgreement: (game, payload) =>
-    movedAgreementOrder(game, payload)
-      ? { payload }
-      : { error: "Choose an available trade and dispatch position" },
-  acquireUtility: (game, payload) => {
-    if (!validAcquisitionAction(payload))
-      return { error: "Choose a valid acquisition" };
-    const quote = acquisitionQuote(game, payload.targetId);
-    if (!quote || quote.quoteKey !== payload.quoteKey)
-      return { error: "This acquisition quote has changed. Review it again." };
-    const due = acquisitionPaymentDue(quote, payload.financed);
-    return (currentTick(game)?.cash ?? -1) >= due
-      ? { payload }
-      : { error: "Not enough cash for this acquisition" };
+    return { payload: { tileId: quote.tileId, quoteKey: quote.quoteKey } };
   },
   buildFacility,
   sellFacility: (game, payload) =>

@@ -23,7 +23,7 @@ function isolated() {
     quoteKey: quote.quoteKey,
   });
   game.facilities = [];
-  game.transmission!.inheritedAgreementTerms = 1;
+
   game.transmission!.buyingRule = "NONE";
   game.transmission!.sellingRule = "NONE";
   return game;
@@ -116,7 +116,7 @@ it("remote storage charges and discharges from the shared pool without a line", 
 it("neighbor contracts are finite, nonstacking and terminate as external supply on acquisition", () => {
   const game = createGame({ scenarioId: 116, seed: 61 });
   currentTick(game)!.cash = 1e9;
-  const quote = powerAgreementQuote(game, "ridge-purchase", 3, 1)!;
+  const quote = powerAgreementQuote(game, "ridge-purchase", 1)!;
   expect(quote).toBeDefined();
   expect(quote.deliverableW).toBeLessThanOrEqual(30e6);
   expect(

@@ -41,10 +41,7 @@ import {
   validUtilityExpansionSetup,
   validUtilityExpansionHeader,
 } from "./ExpansionContext";
-import {
-  validTerritoryNetwork,
-  type TerritoryPurchaseContext,
-} from "./TerritoryValidation";
+import { validTerritoryNetwork } from "./TerritoryValidation";
 
 const nonnegative = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -118,10 +115,7 @@ function validAcquiredFacilityExpansion(
 }
 
 /** Current saves contain one company and one bounded, receipt-owned acquisition ledger. */
-export function validUtilityExpansion(
-  game: GameType,
-  peers?: TerritoryPurchaseContext,
-): boolean {
+export function validUtilityExpansion(game: GameType): boolean {
   if (obsoleteAreaState(game)) return false;
   const state = game.utilityExpansion;
   if (!isUtilityExpansionGame(game))
@@ -130,18 +124,14 @@ export function validUtilityExpansion(
       game.facilities.every(
         (facility) => facility.acquiredExpansion === undefined,
       ) &&
-      validTerritoryNetwork(game, peers)
+      validTerritoryNetwork(game)
     );
   if (
     !state ||
     !record(state) ||
     Object.keys(state).some(
-      (key) =>
-        !["sellerFleet", "networkAssets", "loans", "acquisitions"].includes(
-          key,
-        ),
+      (key) => !["networkAssets", "loans", "acquisitions"].includes(key),
     ) ||
-    (state.sellerFleet !== "authored" && state.sellerFleet !== "seeded") ||
     !Array.isArray(state.networkAssets) ||
     !Array.isArray(state.acquisitions) ||
     !Array.isArray(state.loans) ||
@@ -153,7 +143,7 @@ export function validUtilityExpansion(
     (game.customScenario && !validUtilityExpansionSetup(game.customScenario))
   )
     return false;
-  if (!validTerritoryNetwork(game, peers)) return false;
+  if (!validTerritoryNetwork(game)) return false;
   const targets = new Set<UtilityTargetId>();
   for (const receipt of state.acquisitions) {
     if (
@@ -250,8 +240,7 @@ export function validUtilityExpansion(
     if (municipal) {
       const purchases =
         game.territoryNetwork?.tilePurchases?.filter(
-          ({ tileId, minute, legacy }) =>
-            !legacy &&
+          ({ tileId, minute }) =>
             minute === loan.minuteCreated &&
             (tileId === municipal.city.id ||
               tileId === municipal.plant?.tileId),

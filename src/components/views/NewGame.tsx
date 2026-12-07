@@ -33,6 +33,7 @@ import {
   ScenarioType,
 } from "../../Types";
 import CoopBrowseBar, { CoopSavesButton } from "../base/CoopBrowseBar";
+import { supportsCoopScenario } from "../../multiplayer/ScenarioAvailability";
 import { isLegacyCampaignScenario } from "../../data/LegacyCampaign";
 
 export interface StateProps {
@@ -207,7 +208,10 @@ export default function NewGame(props: Props): React.JSX.Element {
   const playCounts = getScenarioPlayCounts();
   const ids = Object.keys(playCounts).map(Number);
   const scenarios = SCENARIOS.filter(
-    (s) => !s.tutorialSteps && !isLegacyCampaignScenario(s.id),
+    (s) =>
+      !s.tutorialSteps &&
+      !isLegacyCampaignScenario(s.id) &&
+      (!props.coop || supportsCoopScenario(s)),
   ).sort(
     (a, b) =>
       b.startingYear - a.startingYear ||
@@ -280,10 +284,29 @@ export default function NewGame(props: Props): React.JSX.Element {
     (sort) => sort.value === effectiveChallengeSort,
   )!.label;
 
+  const customGame = (
+    <>
+      <MissionSectionHeader>Custom game</MissionSectionHeader>
+      <div className="groupedList">
+        <MissionListItem
+          key={CUSTOM_SCENARIO_ID}
+          s={DEFAULT_CUSTOM_SCENARIO}
+          completed={false}
+          onSelect={props.onCustomGame}
+          readOnly={guest}
+        />
+      </div>
+    </>
+  );
   return (
     <ScreenPage
       id="listCard"
-      title={props.coop ? "Choose a game together" : "Choose a game"}
+      controllerEntry=".missionList .missionItem button"
+      title={
+        props.coop && !props.coop.local
+          ? "Choose a game together"
+          : "Choose a game"
+      }
       onBack={props.onBack}
       trailing={<CoopSavesButton coop={props.coop} />}
     >
@@ -397,17 +420,8 @@ export default function NewGame(props: Props): React.JSX.Element {
             />
           ))}
         </div>
-        <MissionSectionHeader>Custom game</MissionSectionHeader>
-        <div className="groupedList">
-          <MissionListItem
-            key={CUSTOM_SCENARIO_ID}
-            s={DEFAULT_CUSTOM_SCENARIO}
-            completed={false}
-            onSelect={props.onCustomGame}
-            readOnly={guest}
-          />
-        </div>
-        {props.onCommunityScenarios && !guest && (
+        {!props.coop?.local && customGame}
+        {props.onCommunityScenarios && !guest && !props.coop?.local && (
           <>
             <MissionSectionHeader>Community scenarios</MissionSectionHeader>
             <div className="groupedList">

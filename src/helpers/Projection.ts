@@ -1,5 +1,4 @@
 import { utilityAcquisitions } from "./Expansion";
-import { legacyTerritoryConnections } from "./Territories";
 import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { GAME_TO_REAL_YEARS } from "../Constants";
 import { getScenario } from "../data/Scenarios";
@@ -165,7 +164,7 @@ export function facilitySignature(game: GameType): string {
       ].join(":"),
     )
     .join("|");
-  return `${facilities}/${game.transmission?.buyingRule || "SHORTAGES"}/${game.transmission?.sellingRule || "SURPLUS"}/${transmission}/${JSON.stringify(game.transmission?.acceptedAgreements ?? [])}/${game.transmission?.inheritedAgreementTerms ?? ""}/${game.transmission?.agreementDispatchOrder?.join(",") ?? ""}`;
+  return `${facilities}/${game.transmission?.buyingRule || "SHORTAGES"}/${game.transmission?.sellingRule || "SURPLUS"}/${transmission}/${JSON.stringify(game.transmission?.acceptedAgreements ?? [])}/${game.transmission?.agreementDispatchOrder?.join(",") ?? ""}`;
 }
 
 /**
@@ -209,26 +208,15 @@ export function projectionSignature(game: GameType): string {
         ),
       },
     ),
-    // Property transactions affect the forecast. Retained connection debt is
-    // refreshed at rollover, like facility debt, rather than on every payment.
+    // Property transactions and newly energized tiles affect the forecast.
     territory
       ? JSON.stringify([
-          territory.landPurchases,
           territory.tilePurchases,
           territory.tilePurchases?.filter(
             ({ connectionMinute }) =>
               connectionMinute !== undefined &&
               connectionMinute <= game.date.minute,
           ).length,
-          territory.legacyConnections.map(
-            ({
-              id,
-              corridorId,
-              buildCost,
-              loanMonthlyPayment,
-              interestRate,
-            }) => [id, corridorId, buildCost, loanMonthlyPayment, interestRate],
-          ),
         ])
       : "",
     // Regional connections spend cash the same way, so they refresh the forecast too.
@@ -303,7 +291,6 @@ function buildProjection(
       debtPrincipal: getTotalDebt([
         ...state.facilities,
         ...(state.transmission?.lines ?? []),
-        ...legacyTerritoryConnections(state),
         ...(state.utilityExpansion?.loans ?? []),
       ]),
       ...(state.utilityExpansion

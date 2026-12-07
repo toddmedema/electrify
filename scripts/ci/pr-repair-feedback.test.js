@@ -1,6 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { cooldown, readyRepairs } = require("./pr-repair-feedback");
+const {
+  codeRabbitResolver,
+  cooldown,
+  readyRepairs,
+} = require("./pr-repair-feedback");
 
 const head = "a".repeat(40);
 const base = "b".repeat(40);
@@ -147,6 +151,101 @@ test("passes through only still-unresolved in-scope thread IDs and drops a feedb
       { pr: 3, threadIds: [], ownerThreadIds: ["unresolved"] },
     ],
   );
+});
+
+test("supplies only authenticated CodeRabbit text from the exact scoped PR", () => {
+  const comment = { author: bot, body: "A".repeat(4000), updatedAt: when(0) };
+  const thread = (id, author = bot, pr = "pr_node", isResolved = false) => ({
+    id,
+    isResolved,
+    path: "src/example.js",
+    originalLine: 12,
+    pullRequest: { id: pr },
+    comments: { nodes: [{ ...comment, author }] },
+  });
+  const reviewThreads = [
+    thread("PRRT_bot"),
+    thread("PRRT_human", { ...bot, __typename: "User" }),
+    thread("PRRT_foreign", bot, "other"),
+    thread("PRRT_closed", bot, "pr_node", true),
+  ];
+  const record = {
+    pr: 27,
+    head,
+    base,
+    failed: ["check"],
+    threadIds: reviewThreads.map(({ id }) => id),
+  };
+  const [ready] = readyRepairs([record], () => ({ ...pull(), reviewThreads }), {
+    now,
+  });
+  assert.deepEqual(ready.reviewThreads, [
+    {
+      id: "PRRT_bot",
+      path: "src/example.js",
+      line: 12,
+      updatedAt: comment.updatedAt,
+      body: "A".repeat(3500),
+    },
+  ]);
+});
+
+test("only a still-open bot thread on the delivered head may be resolved", () => {
+  const ids = [
+    "valid",
+    "human",
+    "edited",
+    "advanced",
+    "foreign",
+    "other_pr",
+    "closed",
+  ];
+  const targets = ids.map((id) => ({ id, updatedAt: when(0) }));
+  const pullRequest = {
+    state: "OPEN",
+    number: 27,
+    isCrossRepository: false,
+    isDraft: false,
+    repository: { nameWithOwner: "owner/repo" },
+    headRefOid: head,
+  };
+  const mutations = [];
+  const resolve = codeRabbitResolver("owner/repo", (args) => {
+    const id = args.at(-1).slice("thread=".length);
+    if (args[2].includes("mutation")) {
+      mutations.push(id);
+      return {
+        data: { resolveReviewThread: { thread: { id, isResolved: true } } },
+      };
+    }
+    return {
+      data: {
+        node: {
+          id,
+          isResolved: id === "closed",
+          pullRequest: {
+            ...pullRequest,
+            number: id === "other_pr" ? 43 : pullRequest.number,
+            headRefOid: id === "advanced" ? base : head,
+            repository:
+              id === "foreign"
+                ? { nameWithOwner: "other/repo" }
+                : pullRequest.repository,
+          },
+          comments: {
+            nodes: [
+              {
+                author: id === "human" ? { ...bot, __typename: "User" } : bot,
+                updatedAt: when(id === "edited" ? 1 : 0),
+              },
+            ],
+          },
+        },
+      },
+    };
+  });
+  assert.equal(resolve({ pr: 27, commit: head, threads: targets }), 1);
+  assert.deepEqual(mutations, ["valid"]);
 });
 
 test("checks every page of the recent comment window and defers an incomplete window", () => {
