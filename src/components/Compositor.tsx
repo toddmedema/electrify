@@ -10,6 +10,7 @@ import {
   DialogTitle,
   IconButton,
   SnackbarContent,
+  type Theme,
 } from "@mui/material";
 import AppIcon from "./base/AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
@@ -426,6 +427,10 @@ const tutorialCompletionSx = {
     },
     "& > .MuiButton-root:first-of-type": { marginInlineEnd: "auto" },
     [`@media ${COMPACT_TUTORIAL_ACTIONS_MEDIA}`]: {
+      // An achievement can overlap the footer on a phone, but must not block Next.
+      position: "relative",
+      zIndex: (theme: Theme) => theme.zIndex.snackbar + 1,
+      backgroundColor: "background.paper",
       paddingInline: "12px",
       paddingBottom: "max(16px, env(safe-area-inset-bottom))",
       "& > .MuiButton-root": { paddingInline: "4px" },
