@@ -127,7 +127,7 @@ it("lists each projected failure separately and removes redundant goal forecasts
   expect(failures).toHaveLength(2);
   expect(failures[0]).toHaveTextContent("Cash below $0 by Jan 2022.");
   expect(failures[1]).toHaveTextContent(
-    "More than 5% blackouts 3 months in a row by Jan 2025.",
+    "More than 5% of monthly demand left unserved 3 months in a row by Jan 2025.",
   );
   expect(outlook).not.toHaveTextContent("If you build nothing");
   expect(
@@ -152,7 +152,7 @@ it("lists each projected failure separately and removes redundant goal forecasts
     /Not started|Recorded:|months completed|Delivered customer electricity divided/,
   );
   expect(conditions).toHaveTextContent(
-    "Don't have more than 5% blackouts 3 months in a row.",
+    "Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
   );
   expect(
     outlook.compareDocumentPosition(conditions) &

@@ -14,7 +14,9 @@ export const allowedBlackouts = (difficulty: DifficultyType): string =>
   formatRequiredShare(1 - reliabilityThreshold(difficulty));
 
 export function reliabilityGoalText(difficulty: DifficultyType): string {
-  return `Don't have more than ${allowedBlackouts(difficulty)} blackouts 3 months in a row.`;
+  return `Don't leave more than ${allowedBlackouts(
+    difficulty,
+  )} of demand unserved in each of 3 consecutive months.`;
 }
 
 export function reliabilityRuleText(

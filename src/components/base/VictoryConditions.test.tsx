@@ -98,7 +98,7 @@ it("keeps internal decision tracking out of player victory conditions", () => {
     screen.queryByTestId("meaningful-decision-history"),
   ).not.toBeInTheDocument();
   expect(screen.getByText(/Keep the power flowing/)).toHaveTextContent(
-    "Keep the power flowing. Don't have more than 3% blackouts 3 months in a row.",
+    "Keep the power flowing. Don't leave more than 3% of demand unserved in each of 3 consecutive months.",
   );
 });
 
@@ -110,7 +110,7 @@ it("explains the CEO reliability limit", () => {
     />,
   );
   expect(screen.getByText(/Keep the power flowing/)).toHaveTextContent(
-    "Keep the power flowing. Don't have more than 0.5% blackouts 3 months in a row.",
+    "Keep the power flowing. Don't leave more than 0.5% of demand unserved in each of 3 consecutive months.",
   );
 });
 

@@ -332,7 +332,7 @@ for (const [theme, winning] of [
     await page.keyboard.press("Enter");
     await expect(easy).toHaveAttribute("aria-pressed", "true");
     await expect(launch).toContainText(
-      "Keep the power flowing. Don't have more than 5% blackouts 3 months in a row.",
+      "Keep the power flowing. Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
     );
     await expect(launch).toContainText("Retain your starting customers");
     await expect(launch).toContainText(
@@ -517,7 +517,9 @@ for (const [theme, winning] of [
       );
       await expect(
         scenario.getByRole("region", { name: "Goals" }),
-      ).toContainText("Don't have more than 5% blackouts 3 months in a row.");
+      ).toContainText(
+        "Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
+      );
       await expect(
         scenario.getByRole("region", { name: "Goals" }),
       ).not.toContainText(/months completed|Not started/);

@@ -35,7 +35,7 @@ for (const theme of ["light"] as const) {
     );
     await expect(
       requirements.getByText(
-        "Don't have more than 10% blackouts 3 months in a row.",
+        "Don't leave more than 10% of demand unserved in each of 3 consecutive months.",
         {
           exact: true,
         },

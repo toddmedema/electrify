@@ -11,7 +11,7 @@ test.each<[DifficultyType, string]>([
   "%s states the unserved share rather than the supply target",
   (difficulty, share) => {
     expect(reliabilityRuleText(difficulty)).toBe(
-      `Keep the power flowing. Don't have more than ${share} blackouts 3 months in a row.`,
+      `Keep the power flowing. Don't leave more than ${share} of demand unserved in each of 3 consecutive months.`,
     );
   },
 );

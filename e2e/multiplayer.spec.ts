@@ -1913,7 +1913,7 @@ for (const [scenarioId, width] of [
     const target =
       scenarioId === 106
         ? "Keep ≥90% of customer baseline by Dec 2035"
-        : "Don't have more than 5% blackouts 3 months in a row.";
+        : "Don't leave more than 5% of demand unserved in each of 3 consecutive months.";
     const showGoal = async (page: Page) => {
       const panel = page.getByRole("region", { name: "Scenario", exact: true });
       await openPane(

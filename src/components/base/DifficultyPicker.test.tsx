@@ -32,7 +32,7 @@ describe("DifficultyPicker", () => {
     );
     expect(
       screen.getByText(
-        `${DIFFICULTY_DESCRIPTIONS.Manager} Keep the power flowing. Don't have more than 3% blackouts 3 months in a row.`,
+        `${DIFFICULTY_DESCRIPTIONS.Manager} Keep the power flowing. Don't leave more than 3% of demand unserved in each of 3 consecutive months.`,
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText(DIFFICULTY_LABELS.Manager));

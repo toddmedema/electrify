@@ -308,7 +308,7 @@ for (const theme of ["dark"] as const) {
     await months.click();
     const dialog = page.getByRole("region", { name: "Scenario", exact: true });
     await expect(dialog).toContainText(
-      "Don't have more than 10% blackouts 3 months in a row.",
+      "Don't leave more than 10% of demand unserved in each of 3 consecutive months.",
     );
     await expect(dialog).toContainText("Don't go bankrupt.");
     await expect(months).toHaveAttribute("aria-expanded", "true");

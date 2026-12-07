@@ -75,7 +75,9 @@ export function scenarioLossSummary(
     if (risk.id === "cash")
       phrase = `Cash below ${formatMoneyConcise(0, currency)}`;
     else if (risk.id === "survival")
-      phrase = `More than ${allowedBlackouts(game.difficulty)} blackouts 3 months in a row`;
+      phrase = `More than ${allowedBlackouts(
+        game.difficulty,
+      )} of monthly demand left unserved 3 months in a row`;
     else if (result) {
       const objective = result.objective;
       const target = objectiveValueText(
