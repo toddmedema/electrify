@@ -8,6 +8,7 @@ import * as React from "react";
 import {
   Button,
   Checkbox,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -1333,6 +1334,22 @@ export default class Insights extends React.Component<Props, State> {
     if (now) requestProjection(game, now);
   }
 
+  // While the worker recomputes the forecast the visible charts stay put; this small status
+  // tells the player they are refreshing rather than finished. It rides the charts' time
+  // controls, which stay with the charts in both the pane and the full-screen view.
+  private renderForecastStatus(): React.JSX.Element {
+    return (
+      <span
+        className="insightsForecastStatus"
+        role="status"
+        aria-label="Updating forecast"
+      >
+        Updating…
+        <CircularProgress size="0.75rem" color="inherit" aria-hidden="true" />
+      </span>
+    );
+  }
+
   private available(layer: InsightLayerDefinition, projection: ProjectionView) {
     return (
       !layer.availability ||
@@ -1503,6 +1520,7 @@ export default class Insights extends React.Component<Props, State> {
     range: ChartViewportRange,
     minSpan: number,
     hintId = "insightsViewportHint",
+    updating = false,
   ) {
     const full = rangesEqual(bounds, range);
     const scenarioRange = clampChartViewport(
@@ -1561,6 +1579,7 @@ export default class Insights extends React.Component<Props, State> {
         >
           {rangeLabel}
         </Typography>
+        {updating && this.renderForecastStatus()}
         <div className="insightsViewportButtons">
           {iconButton(
             "Pan earlier",
@@ -2338,14 +2357,16 @@ export default class Insights extends React.Component<Props, State> {
                 <Typography variant="h6">Insights</Typography>
               </Toolbar>
             </div>
-            <Typography role="status" sx={{ padding: 2 }}>
-              Calculating forecast…
-            </Typography>
+            <div className="insightsForecastLoading" role="status">
+              <CircularProgress size={20} aria-hidden="true" />
+              <Typography>Calculating forecast…</Typography>
+            </div>
           </div>
           <ToolScrollMemory scrollRef={this.paneRef} id="insights.scroll" />
         </GameCard>
       );
     }
+    const updating = !projectionReady(game);
     const viewportBounds = projection.domain.x;
     const minViewportSpan = Math.min(
       viewportBounds[1] - viewportBounds[0],
@@ -2698,6 +2719,8 @@ export default class Insights extends React.Component<Props, State> {
               viewportBounds,
               viewportRange,
               minViewportSpan,
+              "insightsViewportHint",
+              updating,
             )}
           </div>
           {this.renderLayerPanel(projection)}
@@ -2795,6 +2818,7 @@ export default class Insights extends React.Component<Props, State> {
                     viewportRange,
                     minViewportSpan,
                     "expandedViewportHint",
+                    updating,
                   )}
                   {!!upcomingEvents.length && renderEventRail(true, true)}
                   <DialogContent className="expandedChartContent">

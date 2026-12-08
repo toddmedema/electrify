@@ -153,6 +153,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+// While the worker recomputes the forecast, a small status sits between the date and the time
+// buttons so the charts read as refreshing rather than finished.
+.insightsForecastStatus {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--font-color-faded);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
 .insightsViewportButtons {
   display: flex;
   flex: 0 0 auto;

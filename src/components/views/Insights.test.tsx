@@ -1274,6 +1274,82 @@ describe("Insights layers", () => {
     }
   });
 
+  it("shows a spinner while the forecast loads and an updating status while it refreshes", () => {
+    const originalWorker = global.Worker;
+    let publish: (() => void) | undefined;
+    const subscription = jest
+      .spyOn(DeferredProjection, "subscribeProjection")
+      .mockImplementation((listener) => {
+        publish = listener;
+        return jest.fn();
+      });
+    const ready = jest
+      .spyOn(DeferredProjection, "projectionReady")
+      .mockReturnValue(true);
+    const request = jest
+      .spyOn(DeferredProjection, "requestProjection")
+      .mockImplementation(() => {});
+    const projection = jest
+      .spyOn(DeferredProjection, "readProjection")
+      .mockReturnValue(tutorialProjection);
+    // A month ahead of the cached forecast, so the rollover keeps the old chart on screen.
+    const rollover = {
+      ...tutorialGame,
+      date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
+    };
+    // The pane's chart help links dispatch into the UI slice; the charts themselves are mocked.
+    const store = configureStore({ reducer: { ui: uiReducer } });
+    const pane = (game: GameType) => (
+      <Provider store={store}>
+        <Insights
+          game={game}
+          selectedFacilityId={null}
+          facilityDragActive={false}
+        />
+      </Provider>
+    );
+    let view;
+    try {
+      loadSimData(tutorialGame.location);
+      global.Worker = jest.fn() as unknown as typeof Worker;
+
+      // Nothing cached and a worker available: the pane shows the loading filler, not a blank.
+      ready.mockReturnValue(false);
+      view = renderUI(pane(tutorialGame));
+      expect(screen.getByText(/Calculating forecast/)).toBeTruthy();
+      expect(
+        screen.queryByRole("status", { name: "Updating forecast" }),
+      ).toBeNull();
+      view.unmount();
+
+      // A cached month stays on screen while the worker recomputes it; the charts flag it.
+      ready.mockReturnValue(true);
+      view = renderUI(pane(tutorialGame));
+      expect(
+        screen.queryByRole("status", { name: "Updating forecast" }),
+      ).toBeNull();
+      ready.mockReturnValue(false);
+      view.rerender(pane(rollover));
+      expect(
+        screen.getByRole("status", { name: "Updating forecast" }),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Calculating forecast/)).toBeNull();
+      // The fresh result lands and the refresh status clears.
+      ready.mockReturnValue(true);
+      act(() => publish?.());
+      expect(
+        screen.queryByRole("status", { name: "Updating forecast" }),
+      ).toBeNull();
+    } finally {
+      if (view) view.unmount();
+      global.Worker = originalWorker;
+      projection.mockRestore();
+      ready.mockRestore();
+      request.mockRestore();
+      subscription.mockRestore();
+    }
+  });
+
   it("checks required tutorial layers when the selected preset omits them", async () => {
     loadSimData(tutorialGame.location);
     cacheProjection(tutorialGame, tutorialProjection);

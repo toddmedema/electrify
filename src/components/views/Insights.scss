@@ -194,6 +194,15 @@
   text-align: center;
 }
 
+// The pane has nothing to show yet while its first worker result is in flight.
+.insightsForecastLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-2;
+  padding: 48px 16px;
+}
+
 .insights .insightsTrackHeader > .MuiTypography-h6 {
   font-size: var(--font-size-subtitle);
   font-weight: 600;
