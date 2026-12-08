@@ -371,6 +371,10 @@ for (const theme of ["light"] as const) {
       "pointer leave must preserve keyboard selection",
     ).toBeVisible();
     const selectedTime = await time.textContent();
+    const grid = details.locator(".chartTooltipValues");
+    const keyboardColumns = await grid.evaluate(
+      (el) => getComputedStyle(el).gridTemplateColumns,
+    );
     await expect(chart.getByRole("status")).toContainText(selectedTime!);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(details).toContainText("Total supply:");
@@ -408,6 +412,7 @@ for (const theme of ["light"] as const) {
     await image.press("Home");
     await expect(details).toBeVisible();
     await expect(details).toHaveCSS("pointer-events", "auto");
+    await expect(grid).toHaveCSS("grid-template-columns", keyboardColumns);
     await image.press("Escape");
     await expect(details).toBeHidden();
     await expect(chart.getByRole("status")).toBeEmpty();
@@ -763,6 +768,31 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   await expect(details).not.toContainText("Blackout:");
   await chart.getByRole("img").press("Escape");
   await page.evaluate(() => document.fonts.ready);
+  const plot = chart.locator(".u-over");
+  await chart.scrollIntoViewIfNeeded();
+  const plotBox = (await plot.boundingBox())!;
+  // The first recorded tick has every flow present, including the two opposing trades.
+  await page.mouse.move(plotBox.x + 1, plotBox.y + plotBox.height / 2);
+  await expect(details).toContainText("150MW unmet");
+  await expect(details).toContainText("Storage charging:");
+  await expect(details).toBeInViewport({ ratio: 1 });
+  const card = (await details.boundingBox())!;
+  expect(card.y).toBeGreaterThanOrEqual(plotBox.y + plotBox.height);
+  const chartBox = (await chart.getByRole("img").boundingBox())!;
+  expect(card.x).toBeGreaterThanOrEqual(chartBox.x - 1);
+  expect(card.x + card.width).toBeLessThanOrEqual(
+    chartBox.x + chartBox.width + 1,
+  );
+  expect(
+    await details.evaluate((el) =>
+      Math.max(
+        el.scrollHeight - el.clientHeight,
+        el.scrollWidth - el.clientWidth,
+      ),
+    ),
+  ).toBeLessThanOrEqual(1);
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await expect(details).toBeHidden();
   await reviewScreenshot(chart, {
     path: info.outputPath("concurrent-flow-fixture.png"),
   });

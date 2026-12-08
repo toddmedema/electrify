@@ -76,6 +76,22 @@
   flex: 0 0 auto;
 }
 
+// Below the plot, use the pane width (bounded by the chart) and let the longer supply
+// labels borrow room from the load column. Keyboard details keep their scrollable layout.
+@container facilities (max-width: 360px) {
+  .chartTooltip-breakdown[data-hover-below] {
+    width: 100cqw;
+
+    .chartTooltipValues {
+      grid-template-columns: fit-content(55%) minmax(0, 1fr);
+
+      > div {
+        min-inline-size: 0;
+      }
+    }
+  }
+}
+
 @media (max-width: ($phone_width - 1px)) {
   .facilities .facilitiesBody {
     display: block;

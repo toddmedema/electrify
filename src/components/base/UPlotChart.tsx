@@ -311,6 +311,7 @@ function tooltipPlugin<S>(
         }
         el.style.display = "block";
         const hoverBelow = tooltipBelow && !keyboard;
+        el.toggleAttribute("data-hover-below", hoverBelow);
         el.style.pointerEvents = hoverBelow ? "none" : "";
         if (hoverBelow) {
           // Pinned below the plot so the breakdown never covers the data it describes. It
