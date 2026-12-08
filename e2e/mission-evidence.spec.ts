@@ -228,13 +228,13 @@ for (const theme of ["dark"] as const) {
     await page.keyboard.press("Enter");
     await page
       .getByRole("dialog", { name: "Grid status", exact: true })
-      .getByRole("button", { name: "View supply forecast" })
+      .getByRole("button", { name: "View reserve forecast" })
       .click();
     await expect(
       page.getByRole("region", { name: "Insights", exact: true }),
     ).toBeVisible();
     await expect(
-      page.locator('.insights:visible [data-layer="supplyDemand"]'),
+      page.locator('.insights:visible [data-layer="spareCapacity"]'),
     ).toBeVisible();
 
     await editSavedGame(page, (save) => {

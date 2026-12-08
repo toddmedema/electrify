@@ -2010,6 +2010,12 @@ $pane_header_height: 48px;
   width: 320px;
   pointer-events: auto;
   overscroll-behavior: contain;
+  font-weight: var(--font-weight-regular);
+
+  strong {
+    font-weight: var(--font-weight-emphasis);
+  }
+
   .chartTooltipValues {
     gap: 8px;
     line-height: 1.45;

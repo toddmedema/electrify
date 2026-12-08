@@ -12,6 +12,7 @@ for (const theme of ["dark"] as const) {
       localStorage.clear();
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
+      localStorage.setItem("insightsLayers", JSON.stringify(["cash"]));
       Math.random = () => 0.25;
     }, theme);
     await page.goto("/?scenario=116");
@@ -36,7 +37,7 @@ for (const theme of ["dark"] as const) {
     });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole("button", { name: "View supply forecast" }),
+      dialog.getByRole("button", { name: "View reserve forecast" }),
     ).toBeFocused();
     await expect(
       dialog.getByRole("heading", { name: "Now · Stable" }),
@@ -49,7 +50,7 @@ for (const theme of ["dark"] as const) {
     await expect(dialog).toContainText(/About [\d.,]+[kMGT]?Wh unmet/);
     await expect(dialog).toContainText(/[\d.,]+[kMGT]?W peak shortfall at/);
     await expect(
-      dialog.getByRole("button", { name: "View supply forecast" }),
+      dialog.getByRole("button", { name: "View reserve forecast" }),
     ).toHaveClass(/MuiButton-contained/);
     expect(
       await dialog.evaluate(
@@ -83,11 +84,20 @@ for (const theme of ["dark"] as const) {
     const destinations = [
       ["Manage fleet", "Fleet"],
       ["Open Trade", "Trade"],
-      ["View supply forecast", "Insights"],
+      ["View reserve forecast", "Insights"],
     ];
     for (const [index, [action, region]] of destinations.entries()) {
       await status.click();
-      await dialog.getByRole("button", { name: action, exact: true }).click();
+      const destination = dialog.getByRole("button", {
+        name: action,
+        exact: true,
+      });
+      if (action === "View reserve forecast") {
+        await expect(destination).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        await destination.click();
+      }
       await expect(dialog).toHaveCount(0);
       const panel = page.getByRole("region", { name: region, exact: true });
       await expect(panel).toBeVisible();
@@ -98,14 +108,22 @@ for (const theme of ["dark"] as const) {
     }
     const forecast = page
       .getByRole("region", { name: "Insights", exact: true })
-      .getByRole("region", { name: "Supply & Demand evidence", exact: true });
+      .getByRole("region", {
+        name: "Lowest reserve evidence",
+        exact: true,
+      });
     // Insights opens before the long-range forecast worker has finished.
     await expect(
       forecast.getByRole("img", {
-        name: /^Monthly ranges of estimated electricity supply and demand/,
+        name: /Monthly lowest reserve/,
       }),
     ).toBeVisible({ timeout: 60_000 });
-    await expect(forecast.locator("#chartForecastSupplyDemand")).toBeVisible();
+    await expect(forecast.locator("#chartMonthlySpareCapacity")).toBeVisible();
+    await expect(forecast).toBeFocused();
+    await expect(forecast.getByText(/Temporary evidence/)).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("insightsLayers")),
+    ).toBe(JSON.stringify(["cash"]));
   });
 
   test(`legacy grid status opens existing trading controls in ${theme}`, async ({

@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_CUSTOM_SCENARIO,
   CUSTOM_SCENARIO_ID,
+  FINANCES_TUTORIAL_ID,
   getScenario,
   TUTORIALS,
 } from "../data/Scenarios";
@@ -29,7 +30,7 @@ import {
   selectTutorialActions,
   tutorialGateMiddleware,
 } from "./Tutorial";
-import uiReducer from "./UI";
+import uiReducer, { insightsChartExpanded } from "./UI";
 import { quit, tutorialInspectedMapFacility } from "./GameActions";
 import { createGame } from "../testing/Simulator";
 import userReducer from "./User";
@@ -399,6 +400,17 @@ describe("tutorialGateMiddleware", () => {
 
     store.dispatch({ type: "test/do-it" });
     expect(store.getState().game.tutorialStep).toBe(1);
+  });
+
+  it("advances the Finances full-screen step from the real UI chart action", () => {
+    const steps = getScenario(FINANCES_TUTORIAL_ID, undefined)!.tutorialSteps!;
+    const index = steps.findIndex(({ id }) => id === "finances.expandChart");
+    expect(index).toBeGreaterThanOrEqual(0);
+    const store = tutorialStore(steps, { tutorialStep: index });
+
+    store.dispatch(insightsChartExpanded("cash"));
+
+    expect(store.getState().game.tutorialStep).toBe(index + 1);
   });
 
   it("chains through a newly reached predicate gate that is already satisfied", () => {

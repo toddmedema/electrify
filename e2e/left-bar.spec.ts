@@ -394,8 +394,18 @@ for (const theme of ["light", "dark"] as const) {
       expect(buttonSurface.color).not.toBe("rgba(0, 0, 0, 0)");
       expect(buttonSurface.widthShare).toBeCloseTo(0.9);
       expect(buttonSurface.heightShare).toBeCloseTo(0.9);
-      expect(buttonSurface.iconWidth).toBe(38);
-      expect(buttonSurface.iconHeight).toBe(38);
+      // A rail shorter than its catalogue shrinks its icons to 70% to fit more of it.
+      const condensed =
+        (await rail
+          .getByRole("group", {
+            name: "Construction technology list",
+            exact: true,
+          })
+          .getAttribute("data-condensed")) === "true";
+      const iconSize = condensed ? 26.6 : 38;
+      // Chromium quantizes fractional CSS pixels to 1/64, so allow that rounding.
+      expect(buttonSurface.iconWidth).toBeCloseTo(iconSize, 1);
+      expect(buttonSurface.iconHeight).toBeCloseTo(iconSize, 1);
       const artwork = await icons.evaluateAll((buttons) =>
         buttons.map((button) => ({
           name: button
@@ -741,7 +751,7 @@ for (const theme of ["light", "dark"] as const) {
     const width = page.viewportSize()!.width;
     test.skip(width < 1024, "The short left bar is a desktop layout");
     await page.setViewportSize({ width, height: 560 });
-    const network = await startMap(page, theme);
+    const network = await startMapWithStorage(page, theme);
     const rail = network.getByRole("complementary", {
       name: "Build facilities",
       exact: true,
@@ -761,7 +771,15 @@ for (const theme of ["light", "dark"] as const) {
     await technologies.evaluate((element) => {
       element.scrollTop = 0;
     });
-    await expect(last).not.toBeInViewport();
+    // Condensing fits more of the catalogue than the unscaled rail did, so the last entry
+    // may be partly visible; it must still need scrolling to become fully visible.
+    const visibleRatio = await last.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const visible =
+        Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+      return visible / box.height;
+    });
+    expect(visibleRatio).toBeLessThan(1);
     await rail.focus();
     const stepsToLast = await last.evaluate((button) => {
       const buttons = Array.from(
@@ -772,7 +790,8 @@ for (const theme of ["light", "dark"] as const) {
     for (let index = 0; index < stepsToLast; index++)
       await page.keyboard.press("Tab");
     await expect(last).toBeFocused();
-    await expect(last).toBeInViewport({ ratio: 1 });
+    // Scrolling rounds to whole pixels, so a condensed entry can land a fraction short.
+    await expect(last).toBeInViewport({ ratio: 0.99 });
     const lastName = (await last.getAttribute("aria-label"))!.replace(
       "Choose sites for ",
       "",
@@ -820,5 +839,54 @@ for (const theme of ["light", "dark"] as const) {
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(560);
     expect(geometry.overflow).toBeLessThanOrEqual(1);
+
+    const icon = last.locator("img");
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    await last.focus();
+    await expect(last).toBeFocused();
+    const compact = await technologies.evaluate((list) => ({
+      naturalHeight: list.scrollHeight,
+      outsideHeight: innerHeight - list.clientHeight,
+    }));
+    const resizeErrors: string[] = [];
+    page.on("pageerror", (error) => {
+      if (error.message.includes("ResizeObserver loop"))
+        resizeErrors.push(error.message);
+    });
+    const compactWidth = await icon.evaluate(
+      (image) => getComputedStyle(image).width,
+    );
+    const mountedIcon = await icon.elementHandle();
+    await page.setViewportSize({ width, height: 1600 });
+    await expect(icon).toHaveCSS("width", "38px");
+    expect(await mountedIcon!.evaluate((element) => element.isConnected)).toBe(
+      true,
+    );
+    await expect(last).toBeFocused();
+    expect(await technologies.evaluate((list) => list.scrollTop)).toBe(0);
+    const fullHeight = await technologies.evaluate((list) => list.scrollHeight);
+    const between =
+      compact.outsideHeight +
+      Math.round((compact.naturalHeight + fullHeight) / 2);
+    await page.setViewportSize({ width, height: between });
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    expect(
+      await technologies.evaluate(
+        (list) => list.scrollHeight - list.clientHeight,
+      ),
+    ).toBe(0);
+    const widths = await icon.evaluate(async (image) => {
+      const frames: string[] = [];
+      for (let i = 0; i < 8; i++) {
+        await new Promise(requestAnimationFrame);
+        frames.push(getComputedStyle(image).width);
+      }
+      return frames;
+    });
+    expect(widths).toEqual(Array(8).fill(compactWidth));
+    await page.setViewportSize({ width, height: 560 });
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    await expect(last).toBeFocused();
+    expect(resizeErrors.length).toBeLessThanOrEqual(1);
   });
 }

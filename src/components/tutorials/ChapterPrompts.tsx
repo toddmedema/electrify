@@ -227,6 +227,13 @@ export const chapterPrompts: Record<
       <TutorialPrompt text="T is this year: it is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
     ),
   },
+  "finances.expandChart": {
+    target: '.insightsTrack[data-layer="cash"] .insightsExpandChart',
+    action: "Expand the chart full screen",
+    content: (
+      <TutorialPrompt text="The expand button at a chart’s edge shows it full screen, with room to zoom. Expand the Cash chart, then close it to come back." />
+    ),
+  },
   "finances.openPrograms": {
     target: "#programsNav",
     action: "Open Programs",

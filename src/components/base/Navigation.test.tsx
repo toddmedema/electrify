@@ -320,7 +320,7 @@ describe("Navigation", () => {
     expect(badge()).toHaveClass("MuiBadge-invisible");
   });
 
-  it("lists the map tools in shortcut order and leaves Build at the end", () => {
+  it("lists the map tools in dock order, with Build after Fleet and Events before Scenario", () => {
     renderNavigation();
 
     const dock = screen.getByRole("navigation", { name: "Game actions" });
@@ -331,12 +331,12 @@ describe("Navigation", () => {
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual([
       "Fleet",
+      "Build",
       "Trade",
-      "Events",
       "Programs",
       "Insights",
+      "Events",
       "Scenario",
-      "Build",
     ]);
     expect(screen.queryByRole("button", { name: "Facilities" })).toBeNull();
   });
@@ -358,8 +358,8 @@ describe("Navigation", () => {
     [4, 3, ["Fleet", "Programs", "Insights"]],
     [3, 0, ["Fleet", "Programs", "Insights"]],
     [5, 0, ["Fleet", "Programs", "Insights"]],
-    [112, 0, ["Fleet", "Trade", "Events", "Programs", "Insights"]],
-    [112, 4, ["Fleet", "Trade", "Events", "Programs", "Insights"]],
+    [112, 0, ["Fleet", "Trade", "Programs", "Insights", "Events"]],
+    [112, 4, ["Fleet", "Trade", "Programs", "Insights", "Events"]],
   ])(
     "shows only taught actions in tutorial %s step %s",
     (scenarioId, tutorialStep, actions) => {

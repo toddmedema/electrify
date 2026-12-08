@@ -76,6 +76,30 @@
   flex: 0 0 auto;
 }
 
+// Below the plot, use the pane width (bounded by the chart) and let the longer supply
+// labels borrow room from the load column. Keyboard details keep their scrollable layout.
+@container facilities (max-width: 360px) {
+  .chartTooltip-breakdown[data-hover-below] {
+    width: 100cqw;
+    // Wider system fonts can wrap the load column to seven lines. Keep the rows at
+    // their normal line height and take the extra room from the card's spacing.
+    padding-block: 4px;
+
+    .chartTooltipContext {
+      margin-top: 4px;
+      padding-top: 4px;
+    }
+
+    .chartTooltipValues {
+      grid-template-columns: fit-content(55%) minmax(0, 1fr);
+
+      > div {
+        min-inline-size: 0;
+      }
+    }
+  }
+}
+
 @media (max-width: ($phone_width - 1px)) {
   .facilities .facilitiesBody {
     display: block;

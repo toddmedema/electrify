@@ -99,6 +99,8 @@ export interface Props {
   speed?: SpeedType;
   /** Keep wind out of the tooltip; Mission 1's fleet can't act on it. */
   hideWind?: boolean;
+  /** Keep the hover breakdown below the plot so it can't cover the data. */
+  tooltipBelow?: boolean;
 }
 
 // Everything the plot's callbacks read. Rebuilt every render and handed to UPlotChart, which
@@ -487,7 +489,7 @@ export function formatProductionTooltip(
     state.hideWind,
   );
   const loads: Array<[string, number | undefined]> = [
-    ["Storage charging", storageChargingW(d)],
+    ["Storage", storageChargingW(d)],
     [SOURCE_LEGEND.Interties, d.exportedW],
   ];
   const shortfall = shortfallTooltip(
@@ -699,6 +701,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
         exactHeight={props.exactHeight}
         ariaLabel={`Chart of electricity supply and demand over the day. Day/night ribbon: ${describeDayNight(dayNight)}. Generation is grouped as Variable and Dispatchable. Storage discharge and imports add to supply; charging and exports use matching patterned bands above customer demand. The top load boundary includes charging and exports. Unfilled gaps between total load and supply show unused surplus. ${blackoutCount ? `${blackoutCount} blackout period${blackoutCount === 1 ? "" : "s"} shaded` : "No blackouts"}`}
         interactiveTooltip
+        tooltipBelow={props.tooltipBelow}
         formatSummaryValue={(value, _series, point) =>
           (isForecast[point] ? formatForecastWatts : formatWatts)(value)
         }

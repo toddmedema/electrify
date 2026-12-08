@@ -222,6 +222,7 @@ export default function DesktopBuildRail({
 }) {
   const rail = React.useRef<HTMLElement>(null);
   const technologyList = React.useRef<HTMLDivElement>(null);
+  const [condensed, setCondensed] = React.useState(false);
   const origin = React.useRef<HTMLButtonElement>();
   const previewPanel = React.useRef<HTMLElement>(null);
   const dismissTimer = React.useRef<ReturnType<typeof setTimeout>>();
@@ -241,7 +242,7 @@ export default function DesktopBuildRail({
     category: "generator" | "storage";
     pinned: boolean;
   }>();
-  const [sizingTop, setSizingTop] = React.useState(0);
+  const [sizingTop, setSizingTop] = React.useState("8px");
   const catalogueMode = !hasTerritoryNetwork(game);
   const legacyBounds = getLegacyBuildBounds(game);
   const generatorMin = legacyBounds ? wToSliderTick(legacyBounds.minW) : 0;
@@ -319,6 +320,32 @@ export default function DesktopBuildRail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pricingKey, options, catalogueMode, siteId],
   );
+  React.useLayoutEffect(() => {
+    const railElement = rail.current;
+    const list = technologyList.current;
+    if (!railElement || !list) return;
+    const measure = () => {
+      if (list.clientHeight <= 0) return;
+      if (condensed) {
+        // A list that overflows when compact cannot fit full-size buttons.
+        if (list.scrollHeight > list.clientHeight) return;
+        list.style.setProperty("--build-rail-scale", "1");
+      }
+      // Read both heights at full size so fixed padding is measured as-is.
+      const shouldCondense = list.scrollHeight > list.clientHeight;
+      if (condensed) list.style.removeProperty("--build-rail-scale");
+      if (shouldCondense !== condensed) setCondensed(shouldCondense);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    // The compact list may stop growing before the rail does.
+    observer.observe(railElement);
+    if (generatorSizeButton.current)
+      observer.observe(generatorSizeButton.current);
+    observer.observe(list);
+    for (const section of Array.from(list.children)) observer.observe(section);
+    return () => observer.disconnect();
+  }, [condensed, options]);
   const cash = currentTick(game)?.cash ?? 0;
   const canChoose = (facility: FacilityShoppingType) =>
     !busy &&
@@ -358,18 +385,33 @@ export default function DesktopBuildRail({
   const positionSizing = React.useCallback(() => {
     const button = origin.current?.getBoundingClientRect();
     const bounds = rail.current?.getBoundingClientRect();
-    if (button && bounds) {
-      setSizingTop(button.top - bounds.top + button.height / 2);
+    const panel = sizingPanel.current?.getBoundingClientRect();
+    if (button && bounds && panel) {
+      const centered =
+        button.top - bounds.top + (button.height - panel.height) / 2;
+      setSizingTop(
+        `clamp(8px, ${centered}px, calc(100% - var(--game-dock-clearance, 80px) - ${panel.height}px))`,
+      );
     }
   }, []);
   React.useEffect(() => () => clearTimer(), [clearTimer]);
   React.useLayoutEffect(() => {
     if (sizing?.pinned) sizingInput.current?.focus({ preventScroll: true });
   }, [sizing]);
-  React.useEffect(() => {
-    if (!sizing) return;
-    window.addEventListener("resize", positionSizing);
-    return () => window.removeEventListener("resize", positionSizing);
+  React.useLayoutEffect(() => {
+    const panel = sizingPanel.current;
+    const container = rail.current;
+    const button = origin.current;
+    if (!sizing || !panel || !container || !button) return;
+    positionSizing();
+    const observer = new ResizeObserver(positionSizing);
+    observer.observe(panel);
+    observer.observe(container);
+    observer.observe(button);
+    // The generator list can move the Storage button without resizing it.
+    for (const section of Array.from(technologyList.current?.children ?? []))
+      observer.observe(section);
+    return () => observer.disconnect();
   }, [sizing, positionSizing]);
   const showSizeControls = !buildGuide;
   React.useEffect(() => {
@@ -664,7 +706,6 @@ export default function DesktopBuildRail({
       clearTimer();
       origin.current = button;
       clearPreview();
-      positionSizing();
       setSizing({ category, pinned });
     };
     return (
@@ -714,6 +755,7 @@ export default function DesktopBuildRail({
       </span>
       <div
         className="desktopBuildTechnologies"
+        data-condensed={condensed ? "true" : undefined}
         ref={technologyList}
         role="group"
         aria-label="Construction technology list"
@@ -853,9 +895,7 @@ export default function DesktopBuildRail({
           id={sizingId}
           ref={sizingPanel}
           aria-label={`${sizeControlLabel(sizing.category === "storage")} sizing`}
-          style={{
-            top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
-          }}
+          style={{ top: sizingTop }}
           onMouseEnter={clearTimer}
           onMouseLeave={leaveSizing}
         >

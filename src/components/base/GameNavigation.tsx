@@ -26,18 +26,18 @@ export const GAME_TOOLS: {
     keys: ["F"],
   },
   {
+    id: "BUILD_GENERATORS",
+    label: "Build",
+    triggerId: "buildNav",
+    icon: <ConceptIcon concept="build" />,
+    keys: ["B"],
+  },
+  {
     id: "AGREEMENTS",
     label: "Trade",
     triggerId: "agreementsNav",
     icon: <AppIcon glyph={HandshakeIcon} />,
     keys: ["T"],
-  },
-  {
-    id: "EVENTS",
-    label: "Events",
-    triggerId: "eventsNav",
-    icon: <AppIcon glyph={ClockCounterClockwiseIcon} />,
-    keys: ["E"],
   },
   {
     id: "PROGRAMS",
@@ -54,18 +54,18 @@ export const GAME_TOOLS: {
     keys: ["I"],
   },
   {
+    id: "EVENTS",
+    label: "Events",
+    triggerId: "eventsNav",
+    icon: <AppIcon glyph={ClockCounterClockwiseIcon} />,
+    keys: ["E"],
+  },
+  {
     id: "SCENARIO",
     label: "Scenario",
     triggerId: "scenarioNav",
     icon: <ConceptIcon concept="goal" />,
     keys: ["S"],
-  },
-  {
-    id: "BUILD_GENERATORS",
-    label: "Build",
-    triggerId: "buildNav",
-    icon: <ConceptIcon concept="build" />,
-    keys: ["B"],
   },
 ];
 

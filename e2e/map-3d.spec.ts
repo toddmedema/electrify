@@ -1893,33 +1893,48 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
     reducedMotion: info.project.use.hasTouch ? "reduce" : "no-preference",
   });
   await startPausedMap(page, info.project.use.hasTouch ? "dark" : "light");
+  const activeSave = page.locator("#appbar [data-active-save-id]");
+  await expect(activeSave).toHaveAttribute("data-save-state", "saved");
+  const saveId = await activeSave.getAttribute("data-active-save-id");
+  if (!saveId)
+    throw new Error("Expected the active solar scenario to have a save ID.");
+
+  // Prepare the fixture after unloading the full-motion map.
+  await page.goto("/");
+  const resume = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(resume).toBeVisible();
   const site = "champlain:site-12";
-  await editSavedGame(page, (save) => {
-    loadSimData(save.game.location);
-    const facility = getBuildFacilityQuote(
-      save.game,
-      { name: "Solar", peakW: 6e6 },
-      "champlain",
-      site,
-    )!;
-    save.game = structuredClone(
-      gameReducer(
+  await editSavedGame(
+    page,
+    (save) => {
+      expect(save.game.scenarioId).toBe(116);
+      loadSimData(save.game.location);
+      const facility = getBuildFacilityQuote(
         save.game,
-        buildFacility({
-          facility,
-          financed: false,
-          territoryId: "champlain",
-          tileId: site,
-        }),
-      ),
-    );
-    const solar = save.game.facilities.find(({ tileId }) => tileId === site)!;
-    solar.yearsToBuildLeft = solar.yearsToBuild / 2 + YEARS_PER_TICK / 2;
-    save.game.speed = "PAUSED";
-  });
+        { name: "Solar", peakW: 6e6 },
+        "champlain",
+        site,
+      )!;
+      save.game = structuredClone(
+        gameReducer(
+          save.game,
+          buildFacility({
+            facility,
+            financed: false,
+            territoryId: "champlain",
+            tileId: site,
+          }),
+        ),
+      );
+      const solar = save.game.facilities.find(({ tileId }) => tileId === site)!;
+      solar.yearsToBuildLeft = solar.yearsToBuild / 2 + YEARS_PER_TICK / 2;
+      save.game.speed = "PAUSED";
+    },
+    saveId,
+  );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await resume.click();
   const map = await returnToTerritoryMap(page);
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
@@ -1969,6 +1984,7 @@ test("solar assembly resumes at its saved stage and adds panels as the clock adv
   await reviewScreenshot(viewport, {
     path: info.outputPath("solar-installation.png"),
   });
+  await expect(activeSave).toHaveAttribute("data-active-save-id", saveId);
 });
 
 test("hail falls on the struck solar site and leaves visibly broken panels during repairs", async ({

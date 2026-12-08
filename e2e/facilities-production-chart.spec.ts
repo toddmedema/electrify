@@ -1,6 +1,6 @@
 import { reviewScreenshot } from "./review-screenshot";
 import path from "path";
-import { expect, Page, test } from "./fixtures";
+import { expect, Locator, Page, test } from "./fixtures";
 import { TICK_MS } from "../src/Constants";
 import { openAvailableInterties, openBuild, openFleet } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
@@ -253,6 +253,18 @@ async function fundPortugalIntertie(page: Page) {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
+async function expectTooltipFontWeights(tooltip: Locator) {
+  await expect(tooltip.getByText(/^Demand:/)).toHaveCSS("font-weight", "400");
+  await expect(tooltip.getByText(/^Total supply:/)).toHaveCSS(
+    "font-weight",
+    "600",
+  );
+  await expect(tooltip.getByText(/^Total load:/)).toHaveCSS(
+    "font-weight",
+    "600",
+  );
+}
+
 for (const theme of ["light"] as const) {
   test(`storage and complete demand remain compact and inspectable in ${theme} @phone`, async ({
     page,
@@ -340,8 +352,9 @@ for (const theme of ["light"] as const) {
     };
     await selectPoint(charging);
     const details = chart.locator(".chartTooltip");
-    await expect(details).toContainText("Storage charging:");
-    await expect(details).toContainText("Demand:");
+    const columns = details.locator(".chartTooltipValues > div");
+    await expect(columns.last()).toContainText("Storage:");
+    await expect(columns.last()).toContainText("Demand:");
     const time = details.locator(":scope > div").first();
     const firstTime = await time.textContent();
     await image.press("ArrowRight");
@@ -349,7 +362,7 @@ for (const theme of ["light"] as const) {
     await selectPoint(exporting);
     await expect(details).toContainText("Trade:");
     await selectPoint(discharging);
-    await expect(details).toContainText("Storage:");
+    await expect(columns.first()).toContainText("Storage:");
     await image.press("End");
     await image.press("Escape");
     await expect(details).toBeHidden();
@@ -371,6 +384,10 @@ for (const theme of ["light"] as const) {
       "pointer leave must preserve keyboard selection",
     ).toBeVisible();
     const selectedTime = await time.textContent();
+    const grid = details.locator(".chartTooltipValues");
+    const keyboardColumns = await grid.evaluate(
+      (el) => getComputedStyle(el).gridTemplateColumns,
+    );
     await expect(chart.getByRole("status")).toContainText(selectedTime!);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(details).toContainText("Total supply:");
@@ -407,6 +424,8 @@ for (const theme of ["light"] as const) {
     await expect(time).not.toHaveText(selectedTime!);
     await image.press("Home");
     await expect(details).toBeVisible();
+    await expect(details).toHaveCSS("pointer-events", "auto");
+    await expect(grid).toHaveCSS("grid-template-columns", keyboardColumns);
     await image.press("Escape");
     await expect(details).toBeHidden();
     await expect(chart.getByRole("status")).toBeEmpty();
@@ -420,9 +439,10 @@ for (const theme of ["light"] as const) {
       .focus();
     await expect(details).toBeHidden();
     await expect(chart.getByRole("status")).toBeEmpty();
-    // Hover details stay within the plot, including at opposite corners on narrow screens.
+    // Inspect both edges without obscuring the plot or clipping the breakdown.
     await chart.scrollIntoViewIfNeeded();
     const hoverBounds = (await plot.boundingBox())!;
+    const chartBounds = (await image.boundingBox())!;
     let previousHoverTime: string | null = null;
     for (const [x, y] of [
       [1, 1],
@@ -437,43 +457,38 @@ for (const theme of ["light"] as const) {
         await expect(hoverTime).not.toHaveText(previousHoverTime);
       previousHoverTime = await hoverTime.textContent();
       const tip = (await tooltip.boundingBox())!;
-      expect(tip.x).toBeGreaterThanOrEqual(hoverBounds.x - 1);
-      expect(tip.y).toBeGreaterThanOrEqual(hoverBounds.y - 1);
+      expect(tip.x).toBeGreaterThanOrEqual(chartBounds.x - 1);
+      expect(tip.y).toBeGreaterThanOrEqual(hoverBounds.y + hoverBounds.height);
       expect(tip.x + tip.width).toBeLessThanOrEqual(
-        hoverBounds.x + hoverBounds.width + 1,
+        chartBounds.x + chartBounds.width + 1,
       );
-      expect(tip.y + tip.height).toBeLessThanOrEqual(
-        hoverBounds.y + hoverBounds.height + 1,
-      );
-    }
-    // A pointer that outruns the tooltip and lands on it still moves the cursor, so the tooltip
-    // follows instead of freezing under it.
-    {
-      await page.mouse.move(
-        hoverBounds.x + hoverBounds.width * 0.25,
-        hoverBounds.y + 4,
-      );
-      const tooltip = chart.locator(".chartTooltip");
-      const time = tooltip.locator(":scope > div").first();
-      const before = await time.textContent();
-      const tip = (await tooltip.boundingBox())!;
-      // One jump, so the only move event lands on the tooltip rather than the plot.
-      await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2);
-      await expect(time).not.toHaveText(before!);
-    }
-    if (
-      process.env.REVIEW_SCREENSHOT_DIR &&
-      info.project.name === "desktop-chromium"
-    ) {
-      await page.screenshot({
-        path: path.join(
-          process.env.REVIEW_SCREENSHOT_DIR,
-          "chart-hover-desktop.png",
+      await expect(tooltip).toBeInViewport({ ratio: 1 });
+      await expect(tooltip).toHaveCSS("pointer-events", "none");
+      const overflow = await tooltip.evaluate((el) =>
+        Math.max(
+          el.scrollHeight - el.clientHeight,
+          el.scrollWidth - el.clientWidth,
         ),
-        animations: "disabled",
-      });
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
     }
-    await page.mouse.move(0, 0);
+    await expectTooltipFontWeights(details);
+    const lastTip = (await details.boundingBox())!;
+    await reviewScreenshot(page, {
+      path: info.outputPath(`chart-hover-${theme}.png`),
+      animations: "disabled",
+      clip: {
+        x: chartBounds.x,
+        y: hoverBounds.y,
+        width: chartBounds.width,
+        height: lastTip.y + lastTip.height - hoverBounds.y,
+      },
+    });
+    // Moving onto the former breakdown area leaves the plot and dismisses the hover.
+    await page.mouse.move(
+      lastTip.x + lastTip.width / 2,
+      lastTip.y + lastTip.height / 2,
+    );
     await expect(details).toBeHidden();
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".MuiSnackbar-root")).toHaveCount(0);
@@ -755,18 +770,41 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   await chart.getByRole("img").focus();
   await chart.getByRole("img").press("Home");
   const details = chart.locator(".chartTooltip");
-  for (const direction of [
-    "Storage:",
-    "Storage charging:",
-    "Trade:",
-    "Trade:",
-  ]) {
-    await expect(details).toContainText(direction);
-  }
+  const columns = details.locator(".chartTooltipValues > div");
+  await expect(columns.first()).toContainText("Storage: 100MW");
+  await expect(columns.last()).toContainText("Storage: 180MW");
+  await expect(columns.first()).toContainText("Trade: 100MW");
+  await expect(columns.last()).toContainText("Trade: 20MW");
   await expect(details).toContainText("150MW unmet");
   await expect(details).not.toContainText("Blackout:");
   await chart.getByRole("img").press("Escape");
   await page.evaluate(() => document.fonts.ready);
+  const plot = chart.locator(".u-over");
+  await chart.scrollIntoViewIfNeeded();
+  const plotBox = (await plot.boundingBox())!;
+  // The first recorded tick has every flow present, including the two opposing trades.
+  await page.mouse.move(plotBox.x + 1, plotBox.y + plotBox.height / 2);
+  await expect(details).toContainText("150MW unmet");
+  await expect(columns.last()).toContainText("Storage: 180MW");
+  await expectTooltipFontWeights(details);
+  await expect(details).toBeInViewport({ ratio: 1 });
+  const card = (await details.boundingBox())!;
+  expect(card.y).toBeGreaterThanOrEqual(plotBox.y + plotBox.height);
+  const chartBox = (await chart.getByRole("img").boundingBox())!;
+  expect(card.x).toBeGreaterThanOrEqual(chartBox.x - 1);
+  expect(card.x + card.width).toBeLessThanOrEqual(
+    chartBox.x + chartBox.width + 1,
+  );
+  expect(
+    await details.evaluate((el) =>
+      Math.max(
+        el.scrollHeight - el.clientHeight,
+        el.scrollWidth - el.clientWidth,
+      ),
+    ),
+  ).toBeLessThanOrEqual(1);
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await expect(details).toBeHidden();
   await reviewScreenshot(chart, {
     path: info.outputPath("concurrent-flow-fixture.png"),
   });

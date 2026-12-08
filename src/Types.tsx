@@ -321,7 +321,7 @@ export type StoryActionTargetType =
   | {
       card: "INSIGHTS";
       eventKey?: string;
-      layer?: "FINANCES" | "SUPPLY_DEMAND" | "FUEL_PRICES";
+      layer?: "FINANCES" | "SUPPLY_DEMAND" | "SPARE_CAPACITY" | "FUEL_PRICES";
     }
   | {
       card: "EVENTS";
@@ -976,6 +976,7 @@ export type TutorialStepId =
   | "generators.diversify"
   | "finances.openInsights"
   | "finances.compareCosts"
+  | "finances.expandChart"
   | "finances.openPrograms"
   | "finances.raiseRate"
   | "finances.earnProfit"
@@ -2093,6 +2094,9 @@ export interface UIType {
   previewDifficulty?: DifficultyType;
   // The Insights date range outlives the pane, which unmounts when a narrow layout switches cards.
   insightsViewport?: { viewport: [number, number]; month: number };
+  // The chart Insights is holding full screen. Transient presentation state; the tutorial uses
+  // the expand action itself, so a stale value can never pre-satisfy a step.
+  insightsChartExpanded?: string;
   evidenceRequest?: EvidenceRequestType;
   mapFocus?: MapFocusTarget;
   evidenceSequence?: number;

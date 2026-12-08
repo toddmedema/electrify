@@ -27,7 +27,9 @@ import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
 import * as GameModule from "../../reducers/Game";
 import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
 import { cancelPolicy, schedulePolicy } from "../../reducers/GameActions";
-import uiReducer from "../../reducers/UI";
+import uiReducer, { requestEvidence } from "../../reducers/UI";
+import cardReducer, { navigate } from "../../reducers/Card";
+import InsightsContainer from "./InsightsContainer";
 import { createGame } from "../../testing/Simulator";
 import { loadSimData } from "../../testing/SimData";
 import {
@@ -37,7 +39,11 @@ import {
   selectProjection,
 } from "../../helpers/Projection";
 import * as DeferredProjection from "../base/DeferredProjection";
-import { GameType, TickPresentFutureType } from "../../Types";
+import {
+  GameType,
+  StoryActionTargetType,
+  TickPresentFutureType,
+} from "../../Types";
 import Insights, {
   INSIGHT_PRESETS,
   INSIGHT_LAYERS,
@@ -839,6 +845,69 @@ describe("Insights layers", () => {
     cacheProjection(overviewGame, overviewProjection);
   });
 
+  it.each([
+    ["SPARE_CAPACITY", "Lowest reserve"],
+    [undefined, "Supply & Demand"],
+    ["retired-capacity", "Supply & Demand"],
+    ["constructor", "Supply & Demand"],
+    ["__proto__", "Supply & Demand"],
+  ] as const)(
+    "routes %s evidence from Overview to %s",
+    async (layer, label) => {
+      const request = {
+        id: 1,
+        runId: 0,
+        // Saved targets can have older strings outside the authored union.
+        target: { card: "INSIGHTS", layer } as StoryActionTargetType,
+      };
+      const onEvidenceReady = jest.fn();
+      render(
+        <Insights
+          game={overviewGame}
+          selectedFacilityId={null}
+          facilityDragActive={false}
+          evidenceRequest={request}
+          onEvidenceReady={onEvidenceReady}
+        />,
+      );
+      const track = screen.getByRole("region", { name: `${label} evidence` });
+      await waitFor(() =>
+        expect(onEvidenceReady).toHaveBeenCalledWith(request, track),
+      );
+    },
+  );
+
+  it("adds fallback evidence only when a legacy navigation target requests it", async () => {
+    const layers = JSON.stringify(["cash"]);
+    localStorage.setItem("insightsLayers", layers);
+    const store = configureStore({
+      reducer: { card: cardReducer, game: () => overviewGame, ui: uiReducer },
+    });
+    const target = JSON.parse(
+      '{"card":"INSIGHTS","layer":"retired-capacity"}',
+    ) as StoryActionTargetType;
+    store.dispatch(navigate({ name: "INSIGHTS", storyTarget: target }));
+    renderUI(
+      <Provider store={store}>
+        <InsightsContainer />
+      </Provider>,
+    );
+    expect(
+      screen.getByRole("region", { name: "Cash evidence" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Supply & Demand evidence" }),
+    ).toBeNull();
+    act(() => {
+      store.dispatch(requestEvidence(target));
+    });
+    const fallback = await screen.findByRole("region", {
+      name: "Supply & Demand evidence",
+    });
+    await waitFor(() => expect(fallback).toHaveFocus());
+    expect(localStorage.getItem("insightsLayers")).toBe(layers);
+  });
+
   it("discards retired layers from stored views and presets", async () => {
     const legacyLayers = [
       "revenue",
@@ -1141,7 +1210,12 @@ describe("Insights layers", () => {
       screen.getByRole("combobox", { name: "Insight preset" }),
     ).toHaveTextContent("Overview");
     const headings = screen.getAllByRole("heading", { level: 3 });
-    const expected = ["Supply & Demand", "Cash", "Emissions (tonnes CO₂e)"];
+    const expected = [
+      "Supply & Demand",
+      "Lowest reserve",
+      "Cash",
+      "Emissions (tonnes CO₂e)",
+    ];
     expect(headings).toHaveLength(expected.length);
     expected.forEach((label, index) =>
       expect(headings[index]).toHaveTextContent(label),
@@ -2135,11 +2209,11 @@ describe("Insights layers", () => {
     expect(withRequiredLayers(["profit"], 4)).toEqual([
       "financeDetails",
       "profit",
+      "cash",
     ]);
-    expect(withRequiredLayers(["profit", "financeDetails"], 4)).toEqual([
-      "profit",
-      "financeDetails",
-    ]);
+    expect(withRequiredLayers(["cash", "profit", "financeDetails"], 4)).toEqual(
+      ["cash", "profit", "financeDetails"],
+    );
   });
 
   it("plots the exchange over the forecast's own time axis, beside the current reading", () => {
@@ -2222,7 +2296,13 @@ describe("Insights layers", () => {
     await user.click(labelledCheckbox("Profit"));
     await user.click(labelledButton("Move Profit up"));
 
-    const layers = ["supplyDemand", "cash", "profit", "emissions"];
+    const layers = [
+      "supplyDemand",
+      "spareCapacity",
+      "cash",
+      "profit",
+      "emissions",
+    ];
     expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toEqual(layers);
     view.unmount();
     view = renderInsights();

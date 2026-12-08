@@ -8,6 +8,7 @@ import { UnknownAction } from "@reduxjs/toolkit";
 import { SCENARIOS } from "../data/Scenarios";
 import { reprioritizeFacility, togglePauseFacility } from "../reducers/Game";
 import { generatorSizeChanged } from "../reducers/GameActions";
+import { insightsChartExpanded } from "../reducers/UI";
 import type { AppDispatch } from "../Store";
 import { CardNameType, NavigateActionType, TutorialStepType } from "../Types";
 import { mapDispatchToProps } from "./CompositorContainer";
@@ -216,6 +217,7 @@ describe("walkthrough steps", () => {
     generatorSizeChanged.type,
     reprioritizeFacility.type,
     togglePauseFacility.type,
+    insightsChartExpanded.type,
   ]);
 
   it("uses real game actions for every action gate", () => {

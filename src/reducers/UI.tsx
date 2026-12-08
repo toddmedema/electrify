@@ -87,6 +87,13 @@ export const uiSlice = createSlice({
       if (action.payload) state.mapFocus = action.payload;
       else delete state.mapFocus;
     },
+    insightsChartExpanded: (
+      state,
+      action: PayloadAction<string | undefined>,
+    ) => {
+      if (action.payload) state.insightsChartExpanded = action.payload;
+      else delete state.insightsChartExpanded;
+    },
     delta: (state, action: PayloadAction<Partial<UIType>>) => {
       return { ...state, ...action.payload };
     },
@@ -195,6 +202,7 @@ export const uiSlice = createSlice({
       delete state.evidenceRequest;
       delete state.mapFocus;
       delete state.insightsViewport;
+      delete state.insightsChartExpanded;
       state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
     });
     builder.addCase(loaded, (state) => {
@@ -226,6 +234,7 @@ export const uiSlice = createSlice({
         delete state.evidenceRequest;
         delete state.mapFocus;
         delete state.insightsViewport;
+        delete state.insightsChartExpanded;
         state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
       },
     );
@@ -269,6 +278,7 @@ export const {
   acknowledgeEvidence,
   setMapFocus,
   viewForecastingOpening,
+  insightsChartExpanded,
   delta,
   snackbarClose,
   showFastForwardBlackouts,
