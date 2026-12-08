@@ -628,6 +628,17 @@ function TileNetwork(props: Props) {
       else {
         clearProject();
         setSelected(inspected);
+        // Closing a project opened for the floating inspector's rail site
+        // returns to that inspector. Clearing the rail site alone leaves focus alone.
+        if (
+          projectOpenedFromRail.current &&
+          tileWindow?.front &&
+          railSite &&
+          railSite === tile?.id
+        ) {
+          setActivation((value) => value + 1);
+          return;
+        }
       }
       const rail = projectOpenedFromRail.current
         ? map.current?.querySelector<HTMLElement>(".desktopBuildRail")
@@ -639,7 +650,15 @@ function TileNetwork(props: Props) {
           ?.querySelector<HTMLElement>("#buildNav");
       restoreToolTriggerFocus(trigger ?? null, dismissedBy);
     },
-    [clearProject, inspected, reviewingPowerCatalogue, setSelected],
+    [
+      clearProject,
+      inspected,
+      railSite,
+      reviewingPowerCatalogue,
+      setSelected,
+      tile?.id,
+      tileWindow?.front,
+    ],
   );
   React.useLayoutEffect(() => {
     if (!projectVisible || !showProject) return;

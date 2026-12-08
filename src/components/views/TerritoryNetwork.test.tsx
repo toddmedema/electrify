@@ -158,6 +158,7 @@ function show(
   width?: number,
   scale = 1,
   selectedTile?: TerritoryMapTileKey,
+  floatingInspection = false,
 ) {
   const memory = new Map<string, unknown>(
     selectedTile ? [["network.tile", selectedTile]] : undefined,
@@ -197,6 +198,7 @@ function show(
     openPanels?: GameToolType[];
   }) {
     const [projectRequested, setProjectRequested] = React.useState(false);
+    const tray = React.useRef<HTMLDivElement>(null);
     const returnToMap = React.useCallback(() => {
       onInspect();
       setProjectRequested(false);
@@ -204,7 +206,15 @@ function show(
     requestProject = () => setProjectRequested(true);
     return (
       <MapWorkspacePanelContext.Provider
-        value={{ open, returnToMap, projectRequested, openPanels }}
+        value={{
+          open,
+          returnToMap,
+          projectRequested,
+          openPanels,
+          tileWindow: floatingInspection
+            ? { tray, stackingIndex: 0, front: true, raise: jest.fn() }
+            : undefined,
+        }}
       >
         <GameWorkspaceLayoutContext.Provider
           value={
@@ -218,6 +228,7 @@ function show(
         >
           <button onClick={requestProject}>Build</button>
           <Connected />
+          <div ref={tray} />
         </GameWorkspaceLayoutContext.Provider>
       </MapWorkspacePanelContext.Provider>
     );
@@ -947,6 +958,26 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   expect(wind).toHaveAttribute("aria-pressed", "true");
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
   expect(currentTick(store.getState().game)!.cash).toBe(1e9);
+});
+
+it("returns focus to the floating tile inspector when its project closes", async () => {
+  const game = ready();
+  show(game, 1280, 1, undefined, true);
+  inspect(freeTile(game).id);
+  const heading = within(surface()).getByRole("heading", { level: 3 });
+  const rail = screen.getByRole("complementary", { name: "Build facilities" });
+  expect(rail).toHaveFocus();
+  await openProjectPlanner(
+    within(rail).getByRole("button", { name: "Choose sites for Wind" }),
+  );
+  const project = screen.getByRole("dialog", { name: /^Wind · / });
+  expect(within(project).getByRole("heading")).toHaveFocus();
+  expect(within(project).getByRole("button", { name: "Cash" })).toBeEnabled();
+  fireEvent.keyDown(within(project).getByRole("button", { name: "Cancel" }), {
+    key: "Escape",
+  });
+  expect(project).not.toBeInTheDocument();
+  expect(heading).toHaveFocus();
 });
 
 it.each([
