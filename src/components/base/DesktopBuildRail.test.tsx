@@ -213,7 +213,7 @@ it("keeps a fixed icon order and fades technologies the company cannot afford", 
   expect(wind()).toHaveAttribute("aria-disabled", "false");
 });
 
-it("identifies a size-filtered technology and enables it after lowering Power", () => {
+it("identifies an oversized technology and enables it after lowering its size in Generators", () => {
   const { onProject } = show();
   const power = screen.getByRole("button", { name: /^Generators:/ });
   fireEvent.click(power);
@@ -223,7 +223,7 @@ it("identifies a size-filtered technology and enables it after lowering Power", 
   expect(wind()).toHaveAttribute("aria-disabled", "true");
   fireEvent.focus(wind());
   expect(screen.getByLabelText("Wind technology preview")).toHaveTextContent(
-    /Reduce Power/,
+    "Choose a smaller size in Generators.",
   );
   fireEvent.click(wind());
   expect(onProject).not.toHaveBeenCalled();

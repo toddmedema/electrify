@@ -631,7 +631,7 @@ test("Mission 6 · reviewing Insights, Build and Power preserves the active Oil 
   await expect(comparison).toHaveText(terms, { useInnerText: true });
 });
 
-test("Mission 6 · reviewing Power preserves the desktop project and site", async ({
+test("Mission 6 · reviewing Generators preserves the desktop project and site", async ({
   page,
 }, info) => {
   test.skip(!!info.project.use.hasTouch, "Uses the desktop left bar");
@@ -640,7 +640,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   await goal(page, "Find the summer shortage");
   await next(page);
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(page, "Set Generators to 70 MW");
   const rail = await openMapProjectCatalogue(page);
   await rail.getByRole("button", { name: /^Generators:/ }).click();
   const size = rail.getByRole("slider", { name: "Generator capacity" });
@@ -678,7 +678,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   for (const { name, run } of interactions) {
     await test.step(name, async () => {
       await next(page, "Back");
-      await goal(page, "Set Power to 70 MW");
+      await goal(page, "Set Generators to 70 MW");
       await run();
       await next(page, "Resume");
       await goal(page, "Get Oil online before August");
@@ -695,7 +695,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
 
 test("Mission 6 · read a shortage forecast and finish a new generator", async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(90000);
   await page.addInitScript(() => {
     localStorage.setItem("eventHistoryFilters", JSON.stringify(["BLACKOUTS"]));
@@ -703,7 +703,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await startTutorialCampaignChapter(
     page,
     5,
-    test.info().project.use.hasTouch ? "dark" : "light",
+    info.project.use.hasTouch ? "dark" : "light",
   );
   await expect(
     tutorialMap(page).locator("canvas.territory3DCanvas"),
@@ -724,7 +724,12 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await next(page);
   await goal(page, "Open Build");
   await action(page, "Build");
-  await goal(page, "Set Power to 70 MW");
+  await goal(
+    page,
+    info.project.use.hasTouch
+      ? "Set Power to 70 MW"
+      : "Set Generators to 70 MW",
+  );
   // The lesson advances before the Build panel can finish opening.
   const catalogue = tutorialMap(page).locator(
     ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
