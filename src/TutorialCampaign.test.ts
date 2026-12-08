@@ -1,6 +1,9 @@
-import { TUTORIALS } from "./data/Scenarios";
+import cloneDeep from "lodash.clonedeep";
+
+import { SCENARIOS, TUTORIALS } from "./data/Scenarios";
 import { encodeSave } from "./SaveEncoding";
-import { serializeSave } from "./SaveGame";
+import { parseSave, serializeSave } from "./SaveGame";
+import { tickState } from "./reducers/Game";
 import { createGame } from "./testing/Simulator";
 import {
   carriesTutorialGrid,
@@ -44,6 +47,60 @@ describe("tutorial campaign checkpoints", () => {
     expect(decoded?.teachingGrid?.game.timeline[0].cash).toBe(
       original.timeline[0].cash,
     );
+  });
+
+  it("restores an older Mission 1 checkpoint at the same objective and clock", () => {
+    SCENARIOS[0] = {
+      ...electricity,
+      startingMonth: undefined,
+      facilities: electricity.facilities!.map((facility) => ({
+        ...facility,
+        peakW: facility.fuel === "Coal" ? 600_000_000 : 55_000_000,
+      })),
+    };
+    let legacy: GameType;
+    try {
+      legacy = createGame({ scenarioId: electricity.id });
+    } finally {
+      SCENARIOS[0] = electricity;
+    }
+    const opening = {
+      ...legacy,
+      tutorialCampaign: true,
+      tutorialStep: 0,
+    } as const;
+    const current = cloneDeep({ ...opening, tutorialStep: 6 });
+    while (current.date.minute < 60) tickState(current);
+    const packedLegacy = (game: GameType) =>
+      encodeSave({ ...serializeSave(game), schemaVersion: 36 });
+    const decoded = decodeTutorialCampaign({
+      current: packedLegacy(current),
+      opening: packedLegacy(opening),
+      revision: 3,
+    });
+
+    expect(decoded?.opening.game.tutorialStep).toBe(0);
+    const saved = decoded!.current;
+    const step = electricity.tutorialSteps![saved.game.tutorialStep];
+    expect(step.id).toBe("electricity.watchNoon");
+    expect(step.pauseAtMinute?.(saved.game)).toBe(720);
+    expect(saved.game.date).toEqual(current.date);
+    expect(saved.game.startingMonth ?? 1).toBe(1);
+    expect(saved.game.facilities).toEqual(current.facilities);
+    expect(saved.game.monthlyHistory).toEqual(current.monthlyHistory);
+    expect(saved.game.timeline[0].cash).toBe(current.timeline[0].cash);
+    expect(parseSave(encodeSave(saved))).toEqual(saved);
+
+    expect(
+      parseSave(packedLegacy({ ...current, tutorialStep: 12 })),
+    ).toBeNull();
+    expect(
+      parseSave(packedLegacy({ ...current, tutorialStep: 6.5 })),
+    ).toBeNull();
+    expect(
+      parseSave(packedLegacy({ ...current, tutorialStep: 11 }))?.game
+        .tutorialStep,
+    ).toBe(electricity.tutorialSteps!.length);
   });
 
   it("rejects an invalid checkpoint position or the opening from a different chapter", () => {

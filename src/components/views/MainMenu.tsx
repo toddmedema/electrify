@@ -211,7 +211,7 @@ const MainMenu = (props: Props): React.JSX.Element => {
           </Button>
           {/* One campaign, not a lesson list: always on offer, resuming wherever the player left it. */}
           <Button size="large" color="primary" onClick={props.onTutorials}>
-            {props.resumeTutorials ? "Resume tutorials" : "Tutorials"}
+            {props.resumeTutorials ? "Resume tutorial" : "Tutorial"}
           </Button>
           {props.hasSavedGames && (
             <Button

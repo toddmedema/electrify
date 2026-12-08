@@ -1622,7 +1622,7 @@ export const gameSlice = createSlice({
       if (!steps) return;
       const lessonPauseMinute =
         state.tutorialStep >= 0
-          ? getTutorialStep(state)?.pauseAtMinute
+          ? getTutorialStep(state)?.pauseAtMinute?.(state)
           : undefined;
       // Catch-up ticks share one private state. Snapshotting the modified draft again for every
       // step recursively copied the whole forecast and fleet, magnifying a dropped frame into

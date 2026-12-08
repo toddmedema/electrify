@@ -244,13 +244,17 @@ describe("tutorial step actions", () => {
         !isGatedStep(step) &&
         !(step.continueOnClick && step.continueOnClick === step.target),
     );
+    // The map pan and zoom steps carry no target; the noon watch holds the chart target.
     expect(readings.map((step) => step.target)).toEqual([
       ".tileWorkspaceInspector .tileFacilityOutput",
       "#chartSupplyDemand",
+      undefined,
+      undefined,
       ".territoryMapLayerToggle",
+      "#chartSupplyDemand",
       "#yearProgressBar",
     ]);
-    expect(steps.length - readings.length).toBe(6);
+    expect(steps.length - readings.length).toBe(5);
   });
 
   it("keeps the game menu available while the first mission hides speed controls", () => {

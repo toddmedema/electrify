@@ -23,6 +23,7 @@ import {
   TutorialMessage,
 } from "../Types";
 import {
+  MINUTES_PER_MONTH,
   deriveExpandedSummary,
   getTimeFromTimeline,
 } from "../helpers/DateTime";
@@ -37,7 +38,11 @@ import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 export const FINANCES_TUTORIAL_ID = 4;
 
 const MISSION_ONE_SOLAR = "scenario-0-sun";
-const MISSION_ONE_NOON = 12 * 60;
+// July's weather and demand let the tuned fleet cover every hour but the demonstrated one.
+const MISSION_ONE_STARTING_MONTH = 7;
+// Older checkpoints retain their January grid. Noon is relative to the saved opening month.
+const missionOneNoon = ({ startingMonth }: GameType) =>
+  ((startingMonth ?? 1) - 1) * MINUTES_PER_MONTH + 12 * 60;
 
 const missionOneSolar = (game: GameType) =>
   game.facilities.find(
@@ -143,23 +148,24 @@ export const SCENARIOS: ScenarioType[] = [
     // Capstone retries rebuild the exact same weather, demand and market conditions.
     seed: 249001,
     startingYear: 2019,
+    startingMonth: MISSION_ONE_STARTING_MONTH,
     cash: 220000000,
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
     durationMonths: 1,
     facilities: [
-      // Coal's minimum output makes unused generation visible when demand is low.
-      // The smaller Solar array lets Coal safely replace its noon output in one tick.
+      // Pausing Solar at noon shows a shortfall on the chart while the clock is stopped.
+      // With both plants running, the fleet covers the full day.
       {
         assetId: "scenario-0-coal",
         fuel: "Coal",
-        peakW: 600000000,
+        peakW: 380_000_000,
         initialAgeYears: 12,
       },
       {
         assetId: MISSION_ONE_SOLAR,
         fuel: "Sun",
-        peakW: 55_000_000,
+        peakW: 135_000_000,
         initialAgeYears: 5,
       },
     ],
@@ -191,6 +197,14 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FLEET",
       },
       {
+        id: "electricity.panMap",
+        card: "FACILITIES",
+      },
+      {
+        id: "electricity.zoomMap",
+        card: "FACILITIES",
+      },
+      {
         id: "electricity.exploreLayers",
         card: "FACILITIES",
       },
@@ -202,7 +216,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         id: "electricity.watchNoon",
         card: "FLEET",
-        pauseAtMinute: MISSION_ONE_NOON,
+        pauseAtMinute: missionOneNoon,
       },
       {
         id: "electricity.pauseSolar",
@@ -225,7 +239,10 @@ export const SCENARIOS: ScenarioType[] = [
         card: "FLEET",
         capstone: {
           preserveProgress: true,
-          success: (s) => s.game.date.minute >= 1440 && !hasBlackout(s),
+          success: (s) =>
+            s.game.date.minute >=
+              (s.game.startingMonth ?? 1) * MINUTES_PER_MONTH &&
+            !hasBlackout(s),
           failure: hasBlackout,
           successMessage: { promptId: "electricity.succeeded" },
           failureMessage: { promptId: "electricity.failed" },

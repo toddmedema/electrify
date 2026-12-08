@@ -5,6 +5,7 @@ import {
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
+import { captureLiveTick } from "../LiveTick";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
   buildFacility,
@@ -71,7 +72,7 @@ describe("authored tutorial capstones", () => {
     jest.useRealTimers();
   });
 
-  it("shows a safe, reversible change in live dispatch when Solar pauses at noon", () => {
+  it("shows the noon shortfall without advancing the clock or logging a blackout", () => {
     const steps = tutorial(0).tutorialSteps!;
     const noon = steps.find(
       (step) =>
@@ -89,14 +90,18 @@ describe("authored tutorial capstones", () => {
     const read = (state: GameType) =>
       getTimeFromTimeline(state.date.minute, state.timeline)!;
 
-    expect(noon.pauseAtMinute).toBe(720);
+    // July's noon is 8640 + 720 minutes into the game year.
+    expect(noon.pauseAtMinute?.(game)).toBe(9360);
+    // The tuned fleet covers every hour of the day while both plants run; only the
+    // demonstrated pause dips below demand.
     expect(
-      game.timeline.some(({ supplyW, demandW }) => supplyW > demandW),
+      game.timeline.every(({ supplyW, demandW }) => supplyW >= demandW),
     ).toBe(true);
-    expect(tickUntil(game, ({ game }) => game.date.minute >= 720)).toBe(true);
-    expect(game.date.minute).toBe(720);
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 9360)).toBe(true);
+    expect(game.date.minute).toBe(9360);
     const before = read(game);
     expect(before.supplyByFuel.Sun).toBeGreaterThan(0);
+    expect(before.reserveW).toBeGreaterThan(0);
     expect(pause.advanceOn!(appState(game))).toBe(false);
     expect(
       pause.advanceOn!(
@@ -104,29 +109,77 @@ describe("authored tutorial capstones", () => {
       ),
     ).toBe(false);
 
-    const paused = gameReducer(game, togglePauseFacility(solar.id));
+    // The demonstration replans dispatch at a frozen clock. It doesn't run the simulated outage.
+    const demonstration = gameReducer(
+      game,
+      delta({
+        inGame: true,
+        speed: "PAUSED",
+        tutorialStep: steps.indexOf(pause),
+      }),
+    );
+    const paused = gameReducer(demonstration, togglePauseFacility(solar.id));
     const during = read(paused);
     expect(pause.advanceOn!(appState(paused))).toBe(true);
     expect(resume.advanceOn!(appState(paused))).toBe(false);
     expect(during.supplyByFuel.Sun ?? 0).toBe(0);
     expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
-    expect(during.supplyW).toBeGreaterThanOrEqual(during.demandW);
-    expect(during.reserveW).toBeGreaterThan(0);
+    expect(during.supplyW).toBeLessThan(during.demandW);
     expect(paused.date.minute).toBe(game.date.minute);
+    expect(gameReducer(paused, tick())).toBe(paused);
+    expect(paused.blackout).toBeUndefined();
+    expect(paused.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(false);
 
     const resumed = gameReducer(paused, togglePauseFacility(solar.id));
+    const after = read(resumed);
     expect(resume.advanceOn!(appState(resumed))).toBe(true);
-    expect(read(resumed).supplyByFuel).toEqual(before.supplyByFuel);
-    expect(read(resumed).reserveW).toBe(before.reserveW);
+    expect(after.supplyW).toBeGreaterThanOrEqual(after.demandW);
+    expect(resumed.date.minute).toBe(9360);
+    expect(resumed.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
+      false,
+    );
     expect(tickUntil(cloneDeep(resumed), capstone(0).success, 96)).toBe(true);
+  });
+
+  it("fails Mission 1 for a real capstone blackout even when the grid has recovered", () => {
+    const game = createGame({ scenarioId: 0 });
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 9360)).toBe(true);
+    const steps = tutorial(0).tutorialSteps!;
+    const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
+    const challenge = gameReducer(
+      game,
+      delta({
+        inGame: true,
+        speed: "PAUSED",
+        tutorialStep: steps.findIndex(({ capstone }) => capstone !== undefined),
+      }),
+    );
+    const withoutSolar = gameReducer(challenge, togglePauseFacility(solar.id));
+    const running = gameReducer(withoutSolar, setSpeed("FAST"));
+
+    // A slow frame can advance several simulated hours before the objective sees the state.
+    const midnight = gameReducer(
+      running,
+      captureLiveTick(tick(), { steps: (12 * 60) / TICK_MINUTES }),
+    );
+    expect(midnight.date.minute).toBe(10080);
+    expect(midnight.blackout).toBeUndefined();
+    expect(
+      midnight.eventLog.filter(({ kind }) => kind === "BLACKOUT"),
+    ).toHaveLength(1);
+    expect(midnight.eventLog.some(({ kind }) => kind === "BLACKOUT_OVER")).toBe(
+      true,
+    );
+    expect(capstone(0).failure?.(appState(midnight))).toBe(true);
+    expect(capstone(0).success(appState(midnight))).toBe(false);
   });
 
   it("holds Mission 1 at noon when a running clock owes several ticks", () => {
     const game = createGame({ scenarioId: 0 });
     const observation = tutorial(0).tutorialSteps!.findIndex(
-      ({ pauseAtMinute }) => pauseAtMinute === 720,
+      ({ id }) => id === "electricity.watchNoon",
     );
-    expect(tickUntil(game, ({ game }) => game.date.minute === 705)).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute === 9345)).toBe(true);
     const ready = gameReducer(
       { ...game, inGame: true, speed: "PAUSED", tutorialStep: observation },
       tick(),
@@ -137,7 +190,7 @@ describe("authored tutorial capstones", () => {
       expect(running.speed).toBe("FAST");
       wallClock.mockReturnValue(90);
       const atNoon = gameReducer(running, tick());
-      expect(atNoon.date.minute).toBe(720);
+      expect(atNoon.date.minute).toBe(9360);
       expect(atNoon.speed).toBe("PAUSED");
     } finally {
       wallClock.mockRestore();

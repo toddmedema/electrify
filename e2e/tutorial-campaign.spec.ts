@@ -23,7 +23,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     testInfo.project.use.hasTouch ? "dark" : "light",
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
 
   await expect(hud(page)).toContainText("Chapter 1: Electricity");
   await expect(solar(page)).toBeAttached();
@@ -84,7 +84,7 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
 
   await page.reload();
   await page
-    .getByRole("button", { name: "Resume tutorials", exact: true })
+    .getByRole("button", { name: "Resume tutorial", exact: true })
     .click();
   await expect(hud(page)).toContainText("Chapter 3: Storage");
   await expect(solar(page)).toHaveCount(0);

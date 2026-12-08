@@ -342,8 +342,6 @@ export const tutorialGateMiddleware: Middleware =
         try {
           byAction = freshAction && matchesActionGate(step, action, state);
           byState = !!(
-            (step.pauseAtMinute !== undefined &&
-              state.game.date.minute >= step.pauseAtMinute) ||
             (step.advanceOn && step.advanceOn(state)) ||
             (step.continueOn && step.continueOn(state)) ||
             (step.capstone && step.capstone.success(state))

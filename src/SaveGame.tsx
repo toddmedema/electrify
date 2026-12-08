@@ -67,7 +67,7 @@ import {
   intertiesEnabledForScenario,
   corridorsForLocation,
 } from "./data/AdjacentMarkets";
-import { FINANCES_TUTORIAL_ID, getScenario } from "./data/Scenarios";
+import { FINANCES_TUTORIAL_ID, getScenario, TUTORIALS } from "./data/Scenarios";
 import { FORECASTING_TUTORIAL_ID } from "./data/TutorialConstruction";
 
 /**
@@ -780,10 +780,18 @@ export function parseSave(raw: unknown): SaveGameType | null {
   )
     return null;
   if (!validSavedCustomScenario(game.customScenario)) return null;
-  // The opening month is part of the scenario contract, not an editable extension of its term.
+  const startingMonth = game.startingMonth ?? 1;
+  const [electricity, generators] = TUTORIALS;
+  // Keep January for old Electricity checkpoints and keep July when the same grid reaches
+  // Generators. Other exercises still need to match their scenario's opening month.
+  const retainedTeachingGrid =
+    game.tutorialCampaign === true &&
+    ((scenario === electricity && startingMonth === 1) ||
+      (scenario === generators && startingMonth === electricity.startingMonth));
   if (
-    (game.startingMonth ?? 1) !== (scenario?.startingMonth ?? 1) ||
-    game.date.monthsElapsed < (game.startingMonth ?? 1) - 1
+    (!retainedTeachingGrid &&
+      startingMonth !== (scenario?.startingMonth ?? 1)) ||
+    game.date.monthsElapsed < startingMonth - 1
   )
     return null;
   if (

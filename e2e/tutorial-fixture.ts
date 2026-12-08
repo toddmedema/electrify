@@ -20,7 +20,7 @@ export function tutorialJournal(tutorials: number[]) {
 // button starts it; a stored checkpoint instead resumes, which the label names.
 export async function selectTutorialLesson(page: Page, id: number) {
   void id;
-  await page.getByRole("button", { name: /^(Resume )?tutorials$/i }).click();
+  await page.getByRole("button", { name: /^(Resume )?tutorial$/i }).click();
   await expect(page.locator(".tutorialHud")).toBeVisible();
 }
 
@@ -66,7 +66,7 @@ export async function startTutorialCampaignChapter(
     localStorage.setItem("theme", theme);
   }, theme);
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   for (const mission of TUTORIALS) {
     await expect(page.locator(".tutorialHud")).toContainText(
       mission.name.replace(/^Mission /, "Chapter "),
@@ -108,11 +108,31 @@ export async function readTutorialSupplyChart(page: Page) {
   const hud = page.locator(".tutorialHud");
   await expect(hud).toContainText("Find the supply and demand chart");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(hud).toContainText("Pan the map");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(hud).toContainText("Zoom the map");
+  await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(hud).toContainText("Explore Map layers");
   await hud.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "slow speed", exact: true }),
   ).toBeVisible();
+}
+
+export async function continueAfterTutorialNoon(
+  page: Page,
+  activate: (button: Locator) => Promise<void> = (button) => button.click(),
+) {
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "9360",
+  );
+  const next = page.locator(".tutorialHud").getByRole("button", {
+    name: "Next",
+    exact: true,
+  });
+  await expect(next).toBeEnabled();
+  await activate(next);
 }
 
 export async function completeTutorialSolarDemonstration(
@@ -130,15 +150,15 @@ export async function completeTutorialSolarDemonstration(
   await expect(pause).toHaveClass(/tutorialTarget/);
   await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
     "data-game-minute",
-    "720",
+    "9360",
   );
   await activate(pause);
   await expect(resume).toBeVisible();
   await expect(resume).toHaveClass(/tutorialTarget/);
-  await expect(hud).toContainText("Coal picked up the load");
+  await expect(hud).toContainText("short of demand");
   await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
     "data-game-minute",
-    "720",
+    "9360",
   );
   await activate(resume);
   await expect(hud).toContainText("Read the year progress bar");
