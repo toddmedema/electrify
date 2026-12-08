@@ -102,6 +102,8 @@ jest.mock("./TerritoryHexMap", () => ({
     selected?: TerritoryMapTileKey;
     onSelect: (key: TerritoryMapTileKey, activate?: boolean) => void;
     projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
+    projectPlanning?: boolean;
+    onDeselect?: () => void;
     onProjectDrop?: (key: TerritoryMapTileKey) => void;
     onTileMenu: (anchor: {
       key: TerritoryMapTileKey;
@@ -110,7 +112,12 @@ jest.mock("./TerritoryHexMap", () => ({
     }) => void;
   }) => (
     <div aria-label="Tile map">
-      <button className="territoryMapBuyToggle">Rapid connection mode</button>
+      <button
+        className="territoryMapBuyToggle"
+        onClick={props.projectPlanning ? props.onDeselect : undefined}
+      >
+        Rapid connection mode
+      </button>
       {props.views
         .filter(
           ({ tile, owned, connectable }) =>
@@ -960,24 +967,53 @@ it("uses the persistent desktop rail for Build and owned empty tiles, preselecti
   expect(currentTick(store.getState().game)!.cash).toBe(1e9);
 });
 
-it("returns focus to the floating tile inspector when its project closes", async () => {
-  const game = ready();
-  show(game, 1280, 1, undefined, true);
-  inspect(freeTile(game).id);
-  const heading = within(surface()).getByRole("heading", { level: 3 });
+it.each(["Escape", "Cancel", "Rapid connection mode"])(
+  "leaves focus on the appropriate surface when %s closes a tile project",
+  async (action) => {
+    const game = ready();
+    show(game, 1280, 1, undefined, true);
+    inspect(freeTile(game).id);
+    const heading = within(surface()).getByRole("heading", { level: 3 });
+    const rail = screen.getByRole("complementary", {
+      name: "Build facilities",
+    });
+    expect(rail).toHaveFocus();
+    await openProjectPlanner(
+      within(rail).getByRole("button", { name: "Choose sites for Wind" }),
+    );
+    const project = screen.getByRole("dialog", { name: /^Wind · / });
+    expect(within(project).getByRole("heading")).toHaveFocus();
+    expect(within(project).getByRole("button", { name: "Cash" })).toBeEnabled();
+    const cancel = within(project).getByRole("button", { name: "Cancel" });
+    if (action === "Escape") fireEvent.keyDown(cancel, { key: "Escape" });
+    else if (action === "Cancel") fireEvent.click(cancel);
+    else fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(project).not.toBeInTheDocument();
+    expect(action === "Rapid connection mode" ? rail : heading).toHaveFocus();
+  },
+);
+
+it("returns focus to the rail when a project was dropped on a different tile", async () => {
+  show(ready(), 1280, 1, undefined, true);
+  inspect("champlain:site-13");
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toHaveFocus();
-  await openProjectPlanner(
-    within(rail).getByRole("button", { name: "Choose sites for Wind" }),
-  );
+  const wind = within(rail).getByRole("button", {
+    name: "Choose sites for Wind",
+  });
+  const dropTarget = screen.getByRole("button", {
+    name: "Inspect champlain:site-12",
+  });
+  fireEvent.dragStart(wind, { dataTransfer: { setData: jest.fn() } });
+  fireEvent.drop(dropTarget);
+  await act(async () => Promise.resolve());
   const project = screen.getByRole("dialog", { name: /^Wind · / });
-  expect(within(project).getByRole("heading")).toHaveFocus();
-  expect(within(project).getByRole("button", { name: "Cash" })).toBeEnabled();
+  expect(dropTarget).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(within(project).getByRole("button", { name: "Cancel" }), {
     key: "Escape",
   });
   expect(project).not.toBeInTheDocument();
-  expect(heading).toHaveFocus();
+  expect(rail).toHaveFocus();
 });
 
 it.each([
