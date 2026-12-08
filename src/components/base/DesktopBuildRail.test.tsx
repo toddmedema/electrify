@@ -213,9 +213,9 @@ it("keeps a fixed icon order and fades technologies the company cannot afford", 
   expect(wind()).toHaveAttribute("aria-disabled", "false");
 });
 
-it("identifies a size-filtered technology and enables it after lowering Power", () => {
+it("identifies an oversized technology and enables it after lowering its size in Generators", () => {
   const { onProject } = show();
-  const power = screen.getByRole("button", { name: /^Power:/ });
+  const power = screen.getByRole("button", { name: /^Generators:/ });
   fireEvent.click(power);
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.change(slider, { target: { value: slider.getAttribute("max") } });
@@ -223,7 +223,7 @@ it("identifies a size-filtered technology and enables it after lowering Power", 
   expect(wind()).toHaveAttribute("aria-disabled", "true");
   fireEvent.focus(wind());
   expect(screen.getByLabelText("Wind technology preview")).toHaveTextContent(
-    /Reduce Power/,
+    "Choose a smaller size in Generators.",
   );
   fireEvent.click(wind());
   expect(onProject).not.toHaveBeenCalled();
@@ -239,13 +239,13 @@ it("identifies a size-filtered technology and enables it after lowering Power", 
   );
 });
 
-it.each(["Power", "Wind"])(
+it.each(["Generators", "Wind"])(
   "commits the final generator Power after wheeling over %s",
   (target) => {
     jest.useFakeTimers();
     try {
       const { onGeneratorPowerCommit } = show();
-      const power = screen.getByRole("button", { name: /^Power:/ });
+      const power = screen.getByRole("button", { name: /^Generators:/ });
       fireEvent.click(power);
       fireEvent.change(
         screen.getByRole("slider", { name: "Generator capacity" }),
@@ -255,20 +255,20 @@ it.each(["Power", "Wind"])(
       );
 
       const wheel = (deltaY: number) =>
-        fireEvent.wheel(target === "Power" ? power : wind(), {
+        fireEvent.wheel(target === "Generators" ? power : wind(), {
           deltaY,
           shiftKey: target === "Wind",
         });
       wheel(-100);
-      expect(power).toHaveAccessibleName("Power: 70MW");
+      expect(power).toHaveAccessibleName("Generators: 70MW");
       expect(onGeneratorPowerCommit).not.toHaveBeenCalled();
       wheel(-100);
-      expect(power).toHaveAccessibleName("Power: 80MW");
+      expect(power).toHaveAccessibleName("Generators: 80MW");
       act(() => jest.runOnlyPendingTimers());
       expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6]]);
 
       wheel(100);
-      expect(power).toHaveAccessibleName("Power: 70MW");
+      expect(power).toHaveAccessibleName("Generators: 70MW");
       act(() => jest.runOnlyPendingTimers());
       expect(onGeneratorPowerCommit.mock.calls).toEqual([[80e6], [70e6]]);
     } finally {
@@ -278,8 +278,14 @@ it.each(["Power", "Wind"])(
 );
 
 it.each([
-  ["Wind", /^Power:/, "Power: 20MW", "Power: 30MW", /^Energy:/],
-  ["Battery", /^Energy:/, "Energy: 100MWh", "Energy: 200MWh", /^Power:/],
+  ["Wind", /^Generators:/, "Generators: 20MW", "Generators: 30MW", /^Storage:/],
+  [
+    "Battery",
+    /^Storage:/,
+    "Storage: 100MWh",
+    "Storage: 200MWh",
+    /^Generators:/,
+  ],
 ] as const)(
   "sizes the category on Shift-scroll over %s while keeping its preview open",
   (name, label, initial, increased, otherLabel) => {
@@ -311,17 +317,17 @@ it.each([
 
 it("restores wheel sizing after leaving guided build mode", () => {
   const { update } = show();
-  const power = () => screen.getByRole("button", { name: /^Power:/ });
-  const energy = () => screen.getByRole("button", { name: /^Energy:/ });
+  const power = () => screen.getByRole("button", { name: /^Generators:/ });
+  const energy = () => screen.getByRole("button", { name: /^Storage:/ });
   const initialPower = power().getAttribute("aria-label")!;
   const initialEnergy = energy().getAttribute("aria-label")!;
 
   update(false, 0, TUTORIAL_SOLAR);
   expect(
-    screen.queryByRole("button", { name: /^Power:/ }),
+    screen.queryByRole("button", { name: /^Generators:/ }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: /^Energy:/ }),
+    screen.queryByRole("button", { name: /^Storage:/ }),
   ).not.toBeInTheDocument();
 
   update();
@@ -440,7 +446,7 @@ it("opens sizing on hover and keeps it open after a click until an outside press
   show();
   jest.useFakeTimers();
   try {
-    const trigger = screen.getByRole("button", { name: /Energy:/ });
+    const trigger = screen.getByRole("button", { name: /Storage:/ });
     const technologies = screen.getByRole("group", {
       name: "Construction technology list",
     });
@@ -451,7 +457,7 @@ it("opens sizing on hover and keeps it open after a click until an outside press
     });
     const slider = screen.getByRole("slider", { name: "Storage capacity" });
     expect(slider).not.toHaveFocus();
-    const sizing = screen.getByRole("region", { name: "Energy sizing" });
+    const sizing = screen.getByRole("region", { name: "Storage sizing" });
     expect(slider).toHaveAccessibleDescription(
       /Compare the resulting Discharge power \(MW\) and duration/,
     );
@@ -485,9 +491,9 @@ it.each(["trigger", "slider"])(
     show();
     jest.useFakeTimers();
     try {
-      const trigger = screen.getByRole("button", { name: /Power:/ });
+      const trigger = screen.getByRole("button", { name: /Generators:/ });
       fireEvent.mouseEnter(trigger);
-      const sizing = screen.getByRole("region", { name: "Power sizing" });
+      const sizing = screen.getByRole("region", { name: "Generators sizing" });
       const slider = within(sizing).getByRole("slider", {
         name: "Generator capacity",
       });
@@ -509,7 +515,7 @@ it.each(["trigger", "slider"])(
 
 it("uses independent remembered power and energy sliders without changing an already chosen project", () => {
   const { memory, onProject } = show();
-  fireEvent.click(screen.getByRole("button", { name: /Power:/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "12" },
   });
@@ -517,7 +523,7 @@ it("uses independent remembered power and energy sliders without changing an alr
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
   fireEvent.click(wind());
   expect(onProject.mock.calls[0][0].peakW).toBe(4e7);
-  fireEvent.click(screen.getByRole("button", { name: /Energy:/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Storage:/ }));
   const energy = screen.getByRole("slider", { name: "Storage capacity" });
   expect(energy).toHaveFocus();
   fireEvent.scroll(
@@ -569,10 +575,102 @@ it("enters a technology preview with Right Arrow and Escape returns to the icon"
   window.removeEventListener("keydown", mapCapture, true);
 });
 
+it("discarded hover timers cannot open a tooltip on keyboard preview entry", () => {
+  jest.useFakeTimers();
+  const { unmount } = show();
+  try {
+    const technology = wind();
+    act(() => technology.focus());
+    fireEvent.mouseOver(technology);
+    expect(screen.getByLabelText("Wind technology preview")).toBeVisible();
+
+    fireEvent.keyDown(technology, { key: "Escape" });
+    expect(
+      screen.queryByLabelText("Wind technology preview"),
+    ).not.toBeInTheDocument();
+    expect(technology).toHaveFocus();
+    act(() => jest.advanceTimersByTime(500));
+    fireEvent.mouseOut(technology, { relatedTarget: document.body });
+    act(() => jest.advanceTimersByTime(1000));
+
+    fireEvent.keyDown(technology, { key: "ArrowRight" });
+    expect(screen.getByLabelText("Wind technology preview")).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    fireEvent.mouseOver(technology);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind.*Shift/);
+  } finally {
+    unmount();
+    act(() => jest.runOnlyPendingTimers());
+    jest.useRealTimers();
+  }
+});
+
+it.each([0, 500])(
+  "retiring a preview discards its %i ms old hover across a keyboard round trip",
+  (delay) => {
+    jest.useFakeTimers();
+    const { unmount } = show();
+    try {
+      const first = wind();
+      const next = screen.getByRole("button", {
+        name: "Choose sites for Battery",
+      });
+      act(() => first.focus());
+      fireEvent.mouseOver(first);
+      if (delay > 0) act(() => jest.advanceTimersByTime(delay));
+      const expectedTooltips = delay > 0 ? 1 : 0;
+      expect(screen.queryAllByRole("tooltip")).toHaveLength(expectedTooltips);
+      expect(
+        screen.queryAllByRole("tooltip", { name: /^Wind\b/ }),
+      ).toHaveLength(expectedTooltips);
+
+      act(() => next.focus());
+      expect(screen.getByLabelText("Battery technology preview")).toBeVisible();
+      act(() => first.focus());
+      expect(screen.getByLabelText("Wind technology preview")).toBeVisible();
+      act(() => jest.advanceTimersByTime(600));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+      fireEvent.mouseOut(first, { relatedTarget: next });
+      fireEvent.mouseOver(next, { relatedTarget: first });
+      act(() => jest.advanceTimersByTime(500));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(/Battery.*Shift/);
+    } finally {
+      unmount();
+      act(() => jest.runOnlyPendingTimers());
+      jest.useRealTimers();
+    }
+  },
+);
+
+it("opens a held touch on the active technology and dismisses on release", () => {
+  jest.useFakeTimers();
+  const { unmount } = show();
+  try {
+    const button = wind();
+    act(() => button.focus());
+    fireEvent.touchStart(button);
+    act(() => jest.advanceTimersByTime(1200));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind.*Shift/);
+    fireEvent.touchEnd(button);
+    act(() => jest.advanceTimersByTime(1500));
+    // React commits the close before MUI starts the exit transition.
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  } finally {
+    unmount();
+    act(() => jest.runOnlyPendingTimers());
+    jest.useRealTimers();
+  }
+});
+
 it("returns keyboard focus after dismissing sizing and technology previews with Escape", async () => {
   document.documentElement.dataset.keyboardNavigation = "true";
   const { onProject } = show();
-  const size = screen.getByRole("button", { name: /Power:/ });
+  const size = screen.getByRole("button", { name: /Generators:/ });
   await userEvent.tab();
   expect(size).toHaveFocus();
   expect(
@@ -670,7 +768,7 @@ it.each([
         price: 0,
       });
     });
-    fireEvent.click(screen.getByRole("button", { name: /Power:/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
     fireEvent.change(
       screen.getByRole("slider", { name: "Generator capacity" }),
       {
@@ -775,7 +873,7 @@ it("explains why construction is unavailable when inspecting a city", () => {
 
 it("disables an oversized project until the player changes the sizing", () => {
   const { game, onProject } = show();
-  fireEvent.click(screen.getByRole("button", { name: /Power:/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "34" },
   });

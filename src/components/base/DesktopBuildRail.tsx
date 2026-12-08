@@ -86,6 +86,8 @@ const technologyOrder = [
 
 const storageBounds = { min: 4, max: 37 };
 const WHEEL_COMMIT_DELAY_MS = 200;
+const sizeControlLabel = (storage: boolean) =>
+  storage ? "Storage" : "Generators";
 
 function catalogueSites(
   game: GameType,
@@ -135,7 +137,7 @@ function catalogueSites(
             : !facility.available
               ? "Not available here yet."
               : !sizeBuildable || hydroAvailability?.status === "too-large"
-                ? `Reduce ${storage ? "Energy" : "Power"} to find a size that fits.`
+                ? "Too large for any remaining site."
                 : (availability?.reason ??
                   (typeof availabilityDetails.secondaryText === "string"
                     ? availabilityDetails.secondaryText
@@ -189,7 +191,7 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
             : !facility.available
               ? "Not available here yet."
               : hasSuitableTerrain && !fitsTerrain
-                ? `Reduce ${isStorage(facility) ? "Energy" : "Power"} to fit an available site.`
+                ? "Too large for any remaining site."
                 : "No suitable connected or adjacent sites are available.";
         return [facility.name, { minimumDue, reason }] as const;
       }),
@@ -226,6 +228,10 @@ export default function DesktopBuildRail({
   const suppressFocus = React.useRef(false);
   const [previewName, setPreviewName] = React.useState<string>();
   const [tooltipName, setTooltipName] = React.useState<string>();
+  const tooltipRequest = React.useRef<{
+    anchor: HTMLButtonElement;
+    event: Event;
+  }>();
   const [previewEntry, setPreviewEntry] = React.useState(0);
   const generatorSizeButton = React.useRef<HTMLButtonElement>(null);
   const storageSizeButton = React.useRef<HTMLButtonElement>(null);
@@ -322,18 +328,22 @@ export default function DesktopBuildRail({
     if (canChoose(facility) || busy) return undefined;
     const reason = sites.get(facility.name)?.reason;
     return reason
-      ? buildRailSiteReason(reason, isStorage(facility) ? "Energy" : "Power")
+      ? buildRailSiteReason(reason, sizeControlLabel(isStorage(facility)))
       : "Not enough cash.";
   };
   const clearTimer = React.useCallback(() => {
     if (dismissTimer.current !== undefined) clearTimeout(dismissTimer.current);
   }, []);
-  const dismiss = React.useCallback(() => {
-    clearTimer();
+  const clearPreview = React.useCallback(() => {
+    tooltipRequest.current = undefined;
     setPreviewName(undefined);
     setTooltipName(undefined);
+  }, []);
+  const dismiss = React.useCallback(() => {
+    clearTimer();
+    clearPreview();
     setSizing(undefined);
-  }, [clearTimer]);
+  }, [clearPreview, clearTimer]);
   const dismissAndReturn = React.useCallback(
     (event: KeyboardEvent) => {
       dismiss();
@@ -475,6 +485,13 @@ export default function DesktopBuildRail({
   const show = (option: FacilityShoppingType, button: HTMLButtonElement) => {
     if (busy || suppressFocus.current || sizing?.pinned) return;
     clearTimer();
+    if (origin.current !== button) {
+      // The incoming button's mouseover can run before its row's mouseenter.
+      // Retire the old hover or hold while keeping the incoming button's request.
+      if (tooltipRequest.current?.anchor !== button)
+        tooltipRequest.current = undefined;
+      setTooltipName((name) => (name === option.name ? name : undefined));
+    }
     origin.current = button;
     setSizing(undefined);
     setPreviewName(option.name);
@@ -482,9 +499,17 @@ export default function DesktopBuildRail({
   const leave = () => {
     clearTimer();
     dismissTimer.current = setTimeout(() => {
-      if (!rail.current?.contains(document.activeElement))
-        setPreviewName(undefined);
+      if (!rail.current?.contains(document.activeElement)) clearPreview();
     }, 160);
+  };
+  const rememberTooltipRequest = (
+    event: React.SyntheticEvent<HTMLButtonElement>,
+  ) => {
+    if (!busy && !sizing?.pinned)
+      tooltipRequest.current = {
+        anchor: event.currentTarget,
+        event: event.nativeEvent,
+      };
   };
   const leaveSizing = () => {
     clearTimer();
@@ -564,7 +589,7 @@ export default function DesktopBuildRail({
     : quotedSiteIssue
       ? buildRailSiteReason(
           quotedSiteIssue,
-          isStorage(option) ? "Energy" : "Power",
+          sizeControlLabel(isStorage(option)),
         )
       : quote?.facility
         ? quote.connectionCost +
@@ -636,14 +661,14 @@ export default function DesktopBuildRail({
   const technologyGroups = buildGuide ? [!!buildGuide.storage] : [false, true];
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
-    const label = storage ? "Energy" : "Power";
+    const label = sizeControlLabel(storage);
     const value = sliderTickToW(storage ? storageSize : generatorSize);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
       if (busy || suppressFocus.current || (!pinned && sizing?.pinned)) return;
       clearTimer();
       origin.current = button;
-      setPreviewName(undefined);
+      clearPreview();
       positionSizing();
       setSizing({ category, pinned });
     };
@@ -685,11 +710,8 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {!buildGuide?.storage && (
-        <div className="desktopBuildSizing">
-          <h3>Generators</h3>
-          {showSizeControls && sizeControl(false)}
-        </div>
+      {!buildGuide?.storage && showSizeControls && (
+        <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move
@@ -718,7 +740,7 @@ export default function DesktopBuildRail({
             !event.currentTarget.contains(button ?? null) ||
             (button !== document.activeElement && !button?.matches(":hover"))
           )
-            setPreviewName(undefined);
+            clearPreview();
         }}
       >
         {technologyGroups.map((storage) => (
@@ -728,13 +750,8 @@ export default function DesktopBuildRail({
               storage ? "Storage technologies" : "Generator technologies"
             }
           >
-            {storage && (
-              <>
-                <h3>Storage</h3>
-                {showSizeControls && (
-                  <div className="desktopBuildSizing">{sizeControl(true)}</div>
-                )}
-              </>
+            {storage && showSizeControls && (
+              <div className="desktopBuildSizing">{sizeControl(true)}</div>
             )}
             {options
               .filter(
@@ -756,7 +773,10 @@ export default function DesktopBuildRail({
                     open={
                       previewName === item.name && tooltipName === item.name
                     }
-                    onOpen={() => setTooltipName(item.name)}
+                    onOpen={(event) => {
+                      if (tooltipRequest.current?.event === event.nativeEvent)
+                        setTooltipName(item.name);
+                    }}
                     onClose={() =>
                       setTooltipName((name) =>
                         name === item.name ? undefined : name,
@@ -766,7 +786,7 @@ export default function DesktopBuildRail({
                       item.name,
                       disabledReason(item),
                       !busy &&
-                        `Shift + scroll to adjust ${storage ? "Energy" : "Power"}`,
+                        `Shift + scroll to adjust ${storage ? "energy" : "power"}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -799,6 +819,8 @@ export default function DesktopBuildRail({
                       aria-pressed={project?.name === item.name}
                       aria-keyshortcuts="ArrowRight"
                       aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
+                      onMouseOver={rememberTooltipRequest}
+                      onTouchStart={rememberTooltipRequest}
                       onFocus={(event) => show(item, event.currentTarget)}
                       onKeyDown={(event) => {
                         if (event.key !== "ArrowRight" || busy) return;
@@ -835,7 +857,7 @@ export default function DesktopBuildRail({
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
-          aria-label={`${sizing.category === "storage" ? "Energy" : "Power"} sizing`}
+          aria-label={`${sizeControlLabel(sizing.category === "storage")} sizing`}
           style={{
             top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
           }}

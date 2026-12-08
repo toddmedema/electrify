@@ -1775,7 +1775,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     exact: true,
   });
   const buildEntry = (await rail.isVisible())
-    ? rail.getByRole("button", { name: /^Power:/ })
+    ? rail.getByRole("button", { name: /^Generators:/ })
     : page.getByRole("button", { name: "Build", exact: true });
   await expect(buildEntry).toBeInViewport({ ratio: 1 });
   const tile = await selectMapTile(page, "champlain:site-13");

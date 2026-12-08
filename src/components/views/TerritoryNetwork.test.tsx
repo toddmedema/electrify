@@ -1094,7 +1094,7 @@ it.each([
         : territoryTilePowerLimit(getTerritoryTile(siteId)!);
     const { store } = show(game, 1280);
     inspect(siteId);
-    fireEvent.click(screen.getByRole("button", { name: /Power:/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
     fireEvent.change(
       screen.getByRole("slider", { name: "Generator capacity" }),
       {
