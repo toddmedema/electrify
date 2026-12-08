@@ -1029,8 +1029,8 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   ).toMatchObject({ name: "Solar" });
 });
 
-it.each(["loading panel", "map site"])(
-  "does not take focus again after loading when it was left on the %s",
+it.each(["planner heading", "map site"])(
+  "leaves focus on the %s once the planner has loaded",
   async (left) => {
     show(ready(), 1280);
     fireEvent.click(
