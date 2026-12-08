@@ -141,13 +141,16 @@ export default function TileWorkspaceSurface({
   const front = window?.front;
   React.useLayoutEffect(() => {
     if (hidden) return;
+    const previousFocus = lastFocus.current;
+    lastFocus.current = { key: focusKey, selector: initialFocusSelector };
+    // Opening Build can clear the rail target while the inspector stays open.
+    // That change leaves focus with the newly opened panel.
     if (
       stacked &&
-      lastFocus.current?.key === focusKey &&
-      lastFocus.current.selector === initialFocusSelector
+      previousFocus?.key === focusKey &&
+      (!initialFocusSelector || previousFocus.selector === initialFocusSelector)
     )
       return;
-    lastFocus.current = { key: focusKey, selector: initialFocusSelector };
     if (front === false) return;
     const map =
       mapRef?.current ?? surface.current?.closest(".territoryNetwork");
