@@ -106,11 +106,10 @@ export function TooltipGroup({
       children.props.onPointerOut?.(event);
       if (disabled || event.pointerType === "touch") return;
       const target = tooltipTarget(event.currentTarget, event.target);
-      if (
-        target === anchor &&
-        target !== tooltipTarget(event.currentTarget, event.relatedTarget)
-      ) {
-        hide();
+      const next = tooltipTarget(event.currentTarget, event.relatedTarget);
+      // Keep the popper mounted when the pointer crosses directly to another anchor.
+      if (target && target === anchor && target !== next) {
+        show(event.buttons ? undefined : next);
       }
     },
     onFocus: (event) => {
