@@ -1313,33 +1313,34 @@ describe("Insights layers", () => {
       loadSimData(tutorialGame.location);
       global.Worker = jest.fn() as unknown as typeof Worker;
 
-      // Nothing cached and a worker available: the pane shows the loading filler, not a blank.
       ready.mockReturnValue(false);
       view = renderUI(pane(tutorialGame));
-      expect(screen.getByText(/Calculating forecast/)).toBeTruthy();
+      const loading = screen.getByRole("status");
+      expect(loading).toHaveTextContent("Calculating forecast");
       expect(
-        screen.queryByRole("status", { name: "Updating forecast" }),
-      ).toBeNull();
+        within(loading).getByRole("progressbar", { hidden: true }),
+      ).toHaveAttribute("aria-hidden", "true");
       view.unmount();
 
-      // A cached month stays on screen while the worker recomputes it; the charts flag it.
       ready.mockReturnValue(true);
       view = renderUI(pane(tutorialGame));
-      expect(
-        screen.queryByRole("status", { name: "Updating forecast" }),
-      ).toBeNull();
+      const toolbar = within(
+        screen.getByRole("region", { name: "Chart time navigation" }),
+      );
+      const status = toolbar.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+
       ready.mockReturnValue(false);
       view.rerender(pane(rollover));
-      expect(
-        screen.getByRole("status", { name: "Updating forecast" }),
-      ).toBeTruthy();
+      expect(toolbar.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent("Updating forecast");
+      expect(within(status).getByText("Updating…")).toBeVisible();
       expect(screen.queryByText(/Calculating forecast/)).toBeNull();
-      // The fresh result lands and the refresh status clears.
+
       ready.mockReturnValue(true);
       act(() => publish?.());
-      expect(
-        screen.queryByRole("status", { name: "Updating forecast" }),
-      ).toBeNull();
+      expect(toolbar.getByRole("status")).toBe(status);
+      expect(status).toBeEmptyDOMElement();
     } finally {
       if (view) view.unmount();
       global.Worker = originalWorker;

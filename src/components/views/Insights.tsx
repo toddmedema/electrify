@@ -1334,22 +1334,6 @@ export default class Insights extends React.Component<Props, State> {
     if (now) requestProjection(game, now);
   }
 
-  // While the worker recomputes the forecast the visible charts stay put; this small status
-  // tells the player they are refreshing rather than finished. It rides the charts' time
-  // controls, which stay with the charts in both the pane and the full-screen view.
-  private renderForecastStatus(): React.JSX.Element {
-    return (
-      <span
-        className="insightsForecastStatus"
-        role="status"
-        aria-label="Updating forecast"
-      >
-        Updating…
-        <CircularProgress size="0.75rem" color="inherit" aria-hidden="true" />
-      </span>
-    );
-  }
-
   private available(layer: InsightLayerDefinition, projection: ProjectionView) {
     return (
       !layer.availability ||
@@ -1519,8 +1503,8 @@ export default class Insights extends React.Component<Props, State> {
     bounds: ChartViewportRange,
     range: ChartViewportRange,
     minSpan: number,
-    hintId = "insightsViewportHint",
-    updating = false,
+    hintId: string,
+    updating: boolean,
   ) {
     const full = rangesEqual(bounds, range);
     const scenarioRange = clampChartViewport(
@@ -1572,14 +1556,29 @@ export default class Insights extends React.Component<Props, State> {
         aria-label="Chart time navigation"
         aria-describedby={hintId}
       >
-        <Typography
-          className="insightsViewportDate"
-          variant="body2"
-          aria-label={`Displayed date range: ${rangeLabel}`}
-        >
-          {rangeLabel}
-        </Typography>
-        {updating && this.renderForecastStatus()}
+        <div className="insightsViewportReadout">
+          <Typography
+            className="insightsViewportDate"
+            variant="body2"
+            aria-label={`Displayed date range: ${rangeLabel}`}
+          >
+            {rangeLabel}
+          </Typography>
+          {/* Keep the live region mounted so a refresh changes its contents. */}
+          <div className="insightsForecastStatus" role="status">
+            {updating && (
+              <>
+                <span className="srOnly">Updating forecast</span>
+                <span aria-hidden="true">Updating…</span>
+                <CircularProgress
+                  size="0.75rem"
+                  color="inherit"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+          </div>
+        </div>
         <div className="insightsViewportButtons">
           {iconButton(
             "Pan earlier",

@@ -144,24 +144,26 @@
   background: var(--bg-primary);
 }
 
-.insightsViewportDate {
+.insightsViewportReadout {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.insightsViewportDate {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-// While the worker recomputes the forecast, a small status sits between the date and the time
-// buttons so the charts read as refreshing rather than finished.
+// Stack the status with the date so it does not take width from the date or buttons.
 .insightsForecastStatus {
-  display: inline-flex;
-  flex: 0 0 auto;
+  display: flex;
   align-items: center;
   gap: 4px;
   color: var(--font-color-faded);
   font-size: var(--font-size-caption);
+  line-height: 1.2;
   white-space: nowrap;
 }
 
