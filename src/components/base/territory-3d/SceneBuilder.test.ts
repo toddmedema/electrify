@@ -1373,7 +1373,7 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
   expect(high[1].model).toBe(low[1].model);
 });
 
-it("returns a dam's lake to ordinary water when no plant operates it", () => {
+it("keeps the carved basin when the plant stops operating or is removed", () => {
   const builder = new SceneBuilder({
     terrain: getTerrainModel,
     structure: getStructureModel,
@@ -1405,6 +1405,18 @@ it("returns a dam's lake to ordinary water when no plant operates it", () => {
   const stopped = build(idle);
   expect(stopped[0].waterLevel).toBeUndefined();
   expect(stopped[0].model).toBe(running[0].model);
+  const retired = {
+    ...idle,
+    facility: undefined,
+    reservoirSite: true,
+  };
+  const rebuilt = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  }).build([retired], tiles, [], 0, "run");
+  expect(rebuilt).toHaveLength(1);
+  expect(rebuilt[0].waterLevel).toBeUndefined();
+  expect(rebuilt[0].model).toBe(running[0].model);
   // Operating again restores the same reservoir terrain, with no new model.
   const resumed = build(operating);
   expect(resumed[0].waterLevel).toBe(0.27);

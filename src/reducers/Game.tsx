@@ -3,7 +3,11 @@ import {
   tutorialStartingTile,
 } from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
-import { regionalMapViews, regionalProjectSite } from "../helpers/RegionalMap";
+import {
+  regionalMapViews,
+  regionalProjectSite,
+  regionalTileCoordinates,
+} from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
   projectReview,
@@ -1698,6 +1702,7 @@ export const gameSlice = createSlice({
     initGame: (state, action: PayloadAction<NewGameAction>) => {
       delete state.territoryNetwork;
       delete state.regionalConnections;
+      delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
       delete state.territoryWeather;
       delete state.campaign;
@@ -3180,6 +3185,18 @@ function applySellFacility(state: GameType, id: number): boolean {
       : `Sold ${sold.name}, ${sold.peakWh ? formatWattHours(sold.peakWh) : formatWatts(sold.peakW)} for ${formatMoneyConcise(facilityCashBack(sold, state.date.minute), currencyForLocation(state.location, state.startingYear))}`,
   );
   const ownedState = `${sold.name}:${sold.peakWh ?? sold.peakW}:${sold.loanAmountTotal > 0 || sold.repowerLoan ? "financed" : "cash"}`;
+  if (
+    !state.multiplayer &&
+    sold.tileId &&
+    regionalTileCoordinates(sold.tileId) &&
+    isConventionalHydro(sold) &&
+    sold.hydroSiteId &&
+    state.commissionedHydroSiteIds.includes(sold.hydroSiteId)
+  )
+    (state.retiredRegionalDams ??= []).push({
+      siteId: sold.hydroSiteId,
+      tileId: sold.tileId,
+    });
   endWeatherHazardsForFacility(state, id);
   // in one loop, refund cash from selling + remove from list
   state.facilities = state.facilities.filter((g: FacilityOperatingType) => {

@@ -139,6 +139,8 @@ const migrations: readonly Migration[] = [
       },
     };
   },
+  // 36 -> 37: retain chosen reservoir tiles when their dams are sold. Older saves have no receipts.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

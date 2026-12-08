@@ -328,7 +328,7 @@ export class SceneBuilder {
             ? "scorched"
             : undefined;
       const damAngle =
-        kind === "hydro" &&
+        (kind === "hydro" || view.reservoirSite) &&
         (tile.terrain === "river" || tile.terrain === "lake")
           ? damBearing(
               tile,
@@ -379,7 +379,7 @@ export class SceneBuilder {
             0,
           );
         const ground = this.factories.terrain(tile.terrain, {
-          footprint,
+          footprint: damAngle === undefined ? footprint : 0,
           weather,
           groundClimate,
           variant:
@@ -413,7 +413,7 @@ export class SceneBuilder {
         ];
         const model = followsTerrain
           ? this.factories.structure(kind, growth, size, undefined, terrain)
-          : standardModel && damAngle !== undefined
+          : standardModel && kind === "hydro" && damAngle !== undefined
             ? facingDam(standardModel, damAngle)
             : standardModel;
         // A river mouth keeps its open channel to the sea, and a lake keeps its
@@ -495,7 +495,7 @@ export class SceneBuilder {
             ? {
                 id: `structure:${tileKey}`,
                 position:
-                  damAngle === undefined
+                  kind !== "hydro" || damAngle === undefined
                     ? structurePosition
                     : damPosition(structurePosition, damAngle),
                 fog: view.visibilityDistance,
@@ -562,7 +562,7 @@ export class SceneBuilder {
         cell.construction = {
           stage,
           model:
-            damAngle === undefined
+            kind !== "hydro" || damAngle === undefined
               ? construction
               : facingDam(construction, damAngle),
         };

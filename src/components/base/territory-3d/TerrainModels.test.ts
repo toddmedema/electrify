@@ -647,7 +647,6 @@ it.each(["river", "lake"] as const)(
     const open = getTerrainModel(terrain, { ports });
     const dam = hydroTerrain(open, 3);
     expect(hydroTerrain(open, 3)).toBe(dam);
-    expect(dam.parts[0]).toBe(open.parts[0]);
     const upstream = dam.parts.find(
       (part) => part.material === "reservoir-water",
     )!;
@@ -684,6 +683,31 @@ it.each(["river", "lake"] as const)(
     }
   },
 );
+
+it("replaces the upstream river banks with a wider basin and leaves the tailwater alone", () => {
+  const open = getTerrainModel("river", { ports: [1, 4] });
+  const dam = hydroTerrain(open, 3);
+  const ground = (model: MapModel) =>
+    triangles(
+      model.parts.find(({ material }) => material === "freshwater-ground")!
+        .mesh,
+    );
+  const basinArea = (model: MapModel) =>
+    ground(model)
+      .filter((face) =>
+        face.every(([x, y]) => x < 0.21 && y < -0.05 && y > -0.09),
+      )
+      .reduce((area, face) => area + projectedArea(face), 0);
+
+  expect(basinArea(dam) - basinArea(open)).toBeGreaterThan(0.25);
+
+  const downstream = (model: MapModel) =>
+    ground(model)
+      .flat()
+      .filter(([x, y, z]) => x > 0.35 && y === 0 && Math.abs(z) > 0.12);
+  expect(downstream(open).length).toBeGreaterThan(0);
+  expect(downstream(dam)).toEqual(expect.arrayContaining(downstream(open)));
+});
 
 it("floods both banks at full storage and exposes them when the reservoir drains", () => {
   const bearing = 3;
