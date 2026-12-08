@@ -392,6 +392,8 @@ export interface TransmissionPanelProps {
   onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
+  /** The fleet pauses while a drag is in motion, and reports it here. */
+  facilityDragActive?: boolean;
 }
 
 function hasTradingConnection(game: GameType): boolean {
@@ -479,6 +481,7 @@ export default function TransmissionPanel({
   onCancel,
   onPause,
   projectsOnly = false,
+  facilityDragActive,
 }: TransmissionPanelProps) {
   const { formatMoneyConcise } = useMoney();
   const units = useUnits();
@@ -487,6 +490,11 @@ export default function TransmissionPanel({
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
   const [reviewId, setReviewId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    // An expanded line is taller than its neighbours, so a reorder drag would
+    // shove the list around. Settle it before the drag moves anything.
+    if (facilityDragActive) setSelectedLine(null);
+  }, [facilityDragActive]);
   const state = game.transmission ?? {
     buyingRule: "SHORTAGES",
     sellingRule: "SURPLUS",

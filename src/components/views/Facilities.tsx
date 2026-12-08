@@ -23,7 +23,6 @@ import RemovableDraggable, {
 } from "../base/RemovableDraggable";
 import {
   Button,
-  Checkbox,
   Chip,
   List,
   ListItem,
@@ -118,9 +117,7 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   selected: boolean;
   bulkSelected: boolean;
   selectionEnabled: boolean;
-  showCheckboxes: boolean;
   selectionCount: number;
-  onToggleSelection: (id: number, event: React.MouseEvent) => void;
   onRowClick: (id: number, event: React.MouseEvent) => void;
   onContextMenu: (id: number, event: React.MouseEvent) => void;
   storyOutputMultiplier: number;
@@ -566,7 +563,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 />
                 {props.selectionEnabled && (
                   <span className="facilitySelectionSlot" aria-hidden>
-                    {props.bulkSelected && !props.showCheckboxes && (
+                    {props.bulkSelected && (
                       <AppIcon
                         glyph={CheckIcon}
                         weight="bold"
@@ -598,19 +595,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               <span id={repowerProgressId} className="srOnly">
                 {activityLabel}
               </span>
-            )}
-            {props.showCheckboxes && (
-              <Checkbox
-                className="facilitySelectionCheckbox"
-                size="small"
-                checked={props.bulkSelected}
-                onClick={(event) => props.onToggleSelection(facility.id, event)}
-                slotProps={{
-                  input: {
-                    "aria-label": `Select ${facility.name}`,
-                  },
-                }}
-              />
             )}
           </div>
           {selected && (
@@ -854,9 +838,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     }
   };
 
-  private onToggleSelection = (id: number, event: React.MouseEvent) =>
-    this.onRowClick(id, event, true);
-
   private onContextMenu = (id: number, event: React.MouseEvent) => {
     if (!this.mouseEnabled()) return;
     event.preventDefault();
@@ -947,8 +928,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
 
   private focusedPreviewDisclosure = () =>
     document.activeElement
-      ?.closest(".facilitySelectionCheckbox")
-      ?.closest(".facilityRowHeader")
+      ?.closest(".facilityRow")
       ?.querySelector<HTMLButtonElement>(".facilityDisclosure") ?? null;
 
   private resetModifierPreview = () => {
@@ -1212,6 +1192,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   private startDispatchDrag = () => {
     this.dragging = true;
     this.speedBeforeDrag = this.props.game.speed;
+    // An expanded row is taller than its neighbours, so the drag would shove them around.
+    // Settle the list before the drag moves anything.
+    if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
     this.props.onFacilityDragStart(this.speedBeforeDrag);
   };
 
@@ -1265,8 +1248,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     );
     const selectionEnabled = this.mouseEnabled();
     const selectionMode = this.selectionModeActive();
-    const showCheckboxes =
-      selectionEnabled && (this.state.modifierHeld || selectionMode);
     const facilitiesCount = game.facilities.length;
     const territoryNetwork = hasTerritoryNetwork(game);
     const territorial = !!game.multiplayer?.territorial;
@@ -1458,8 +1439,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                                 (f) => f.id === g.id,
                               )}
                               selectionEnabled={selectionEnabled}
-                              showCheckboxes={showCheckboxes}
-                              onToggleSelection={this.onToggleSelection}
                               selectionCount={selection.length}
                               selected={selectedFacilityId === g.id}
                               storyOutputMultiplier={storyOutputMultiplier(
@@ -1536,6 +1515,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                         >
                           <TransmissionPanel
                             game={game}
+                            facilityDragActive={this.props.facilityDragActive}
                             onBuild={onTransmissionBuild}
                             onCancel={
                               this.props.onTransmissionCancel &&

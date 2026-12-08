@@ -76,7 +76,7 @@ for (const theme of ["dark"] as const) {
       }
       return;
     }
-    const checkboxes = pane.getByRole("checkbox", { name: /^Select / });
+    const checkboxes = pane.getByRole("checkbox");
     await expect(checkboxes).toHaveCount(0);
     await disclosure(0).click({ trial: true });
     const idleLayout = await fleetLayout();
@@ -103,11 +103,12 @@ for (const theme of ["dark"] as const) {
       });
     const textBox = await textLayout();
     await page.keyboard.down("Shift");
-    await expect(checkboxes).toHaveCount(5);
+    // A modifier only previews; the row itself keeps its text in place.
+    await expect(checkboxes).toHaveCount(0);
     expect(await textLayout()).toEqual(textBox);
     await page.keyboard.down("Control");
     await page.keyboard.up("Shift");
-    await expect(checkboxes).toHaveCount(5);
+    await expect(checkboxes).toHaveCount(0);
     await page.keyboard.up("Control");
     await expect(checkboxes).toHaveCount(0);
     await disclosure(1).focus();
@@ -115,7 +116,7 @@ for (const theme of ["dark"] as const) {
     await page.keyboard.press("Tab");
     await expect(rows.nth(1).locator(".facilityDragHandle")).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(checkboxes.first()).toBeFocused();
+    await expect(disclosure(0)).toBeFocused();
     await page.keyboard.up("Shift");
     await expect(disclosure(0)).toBeFocused();
     await expect(checkboxes).toHaveCount(0);
@@ -130,14 +131,20 @@ for (const theme of ["dark"] as const) {
     await disclosure(0).click();
     await expect(checkboxes).toHaveCount(0);
     await disclosure(2).click({ modifiers: ["Shift"] });
-    await expect(checkboxes).toHaveCount(5);
-    // Once selection starts, checkboxes work without a modifier and inspection preserves it.
-    await checkboxes.nth(3).check();
+    await expect(checkboxes).toHaveCount(0);
+    await expect(pane.locator(".bulkSelected")).toHaveCount(3);
+    // Rows mark their own selection; a plain click inspects without toggling it.
+    await expect(disclosure(3)).toHaveAttribute("aria-pressed", "false");
+    await disclosure(3).click({ modifiers: ["Meta"] });
     await expect(disclosure(3)).toHaveAttribute("aria-expanded", "false");
-    await checkboxes.nth(3).uncheck();
+    await expect(
+      pane.locator(".facilitySelectionBar").getByRole("status"),
+    ).toHaveText("4 facilities selected");
+    await disclosure(3).click({ modifiers: ["Meta"] });
+    await expect(pane.locator(".bulkSelected")).toHaveCount(3);
     await disclosure(4).click();
     await expect(disclosure(4)).toHaveAttribute("aria-expanded", "true");
-    await expect(checkboxes.nth(4)).not.toBeChecked();
+    await expect(disclosure(4)).toHaveAttribute("aria-pressed", "false");
     await disclosure(4).click();
     await expect(
       pane.locator(".facilitySelectionBar").getByRole("status"),
@@ -214,9 +221,25 @@ for (const theme of ["dark"] as const) {
     expect((await readSavedGame(page))!.facilities.some((f) => f.paused)).toBe(
       false,
     );
+    // Starting a drag settles the list first: an expanded row is taller than its
+    // neighbours, and the drag would shove them around. A canceled drag exercises the
+    // same start without any drop geometry to reason about.
+    await disclosure(0).click();
+    await expect(disclosure(0)).toHaveAttribute("aria-expanded", "true");
+    await rows.first().locator(".facilityDragHandle").focus();
+    await page.keyboard.press("Space");
+    await expect(rows.first()).toHaveClass(/dragging/);
+    await expect(disclosure(0)).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Escape");
+    await expect(rows.first()).not.toHaveClass(/dragging/);
+    await expect(pane.locator(".facilitySelectionBar")).toHaveCount(0);
+    // Re-derive the pair the group drags below expect.
+    await disclosure(0).click();
+    await disclosure(2).click({ modifiers: ["Meta"] });
+
     const drag = async (source: number, destination: number) => {
-      // Expanded details can put the destination outside the viewport. Collapse through
-      // the disclosure before capturing coordinates; inspection preserves the selected group.
+      // Keep every row collapsed before measuring: the drop index is judged by where the
+      // pointer ends, and a taller source row would move the destination under it.
       const expanded = pane.locator(
         '.facilityDisclosure[aria-expanded="true"]',
       );
@@ -348,7 +371,7 @@ for (const theme of ["dark"] as const) {
         ),
       });
       await expect(actions).toBeVisible();
-      await expect(checkboxes).toHaveCount(3);
+      await expect(pane.locator(".bulkSelected")).toHaveCount(2);
       await expect(pane).toHaveJSProperty(
         "scrollWidth",
         await pane.evaluate((el) => el.clientWidth),

@@ -176,6 +176,7 @@ export default function OperationsPriorities({
                 ...next,
                 title: next.title || "Next announced event",
               }}
+              data-event-key={next.key}
               onPointerEnter={() => setHeldNext(next)}
               onPointerLeave={(event) => {
                 if (!event.currentTarget.contains(document.activeElement))
@@ -187,7 +188,7 @@ export default function OperationsPriorities({
                   setHeldNext(undefined);
               }}
               onActivate={() =>
-                onEvidence(next.actionTarget || { card: "EVENTS" })
+                onEvidence({ card: "INSIGHTS", eventKey: next.key })
               }
             />
           </ul>

@@ -86,7 +86,10 @@ test("the next-event destination stays stable while keyboard focus is on it", as
   view.rerender(<OperationsPriorities {...passed} upcoming={[second]} />);
   expect(button).toHaveFocus();
   fireEvent.click(button);
-  expect(passed.onEvidence).toHaveBeenCalledWith(first.actionTarget);
+  expect(passed.onEvidence).toHaveBeenCalledWith({
+    card: "INSIGHTS",
+    eventKey: "first",
+  });
   await act(async () => button.blur());
   expect(screen.getByRole("button", { name: /A new load/ })).toBeVisible();
 });

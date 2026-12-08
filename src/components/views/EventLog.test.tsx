@@ -239,7 +239,7 @@ describe("EventLog", () => {
     await user.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalledWith({
       card: "INSIGHTS",
-      layer: "FUEL_PRICES",
+      eventKey: "story:103:shale-boom:freeze",
     });
     expect(screen.queryByText("Critical")).not.toBeInTheDocument();
   });

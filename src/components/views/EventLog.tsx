@@ -190,11 +190,24 @@ export default function EventLog(props: Props): React.JSX.Element {
       !facilityDragActive
     ) {
       if (requestsBlackouts) setShowBlackoutsForVisit(true);
+      // A jump from the top bar lands on the event's own card. A list item is not
+      // focusable, so hand evidence to the button inside it when there is one.
+      let element: HTMLElement | null = null;
+      if (request.target.eventKey) {
+        const key = request.target.eventKey;
+        const card = Array.from(
+          evidenceAnchor.current?.querySelectorAll<HTMLElement>(
+            "[data-event-key]",
+          ) ?? [],
+        ).find((item) => item.dataset.eventKey === key);
+        element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
+      }
       onEvidenceReady?.(
         request,
-        operations || requestsBlackouts
-          ? historyAnchor.current
-          : evidenceAnchor.current,
+        element ??
+          (operations || requestsBlackouts
+            ? historyAnchor.current
+            : evidenceAnchor.current),
       );
     }
   }, [
@@ -309,6 +322,7 @@ export default function EventLog(props: Props): React.JSX.Element {
                   className="ongoing"
                   event={event}
                   key={event.key}
+                  data-event-key={event.key}
                   onActivate={
                     event.actionTarget
                       ? () => onSelect(event.actionTarget)
@@ -361,10 +375,9 @@ export default function EventLog(props: Props): React.JSX.Element {
                     className="upcoming"
                     event={event}
                     key={event.key}
-                    onActivate={
-                      event.actionTarget
-                        ? () => onSelect(event.actionTarget)
-                        : undefined
+                    data-event-key={event.key}
+                    onActivate={() =>
+                      onSelect({ card: "INSIGHTS", eventKey: event.key })
                     }
                   />
                 ))}
