@@ -614,8 +614,12 @@ it.each([0, 500])(
       });
       act(() => first.focus());
       fireEvent.mouseOver(first);
-      act(() => jest.advanceTimersByTime(delay));
-      if (delay) expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind/);
+      if (delay > 0) act(() => jest.advanceTimersByTime(delay));
+      const expectedTooltips = delay > 0 ? 1 : 0;
+      expect(screen.queryAllByRole("tooltip")).toHaveLength(expectedTooltips);
+      expect(
+        screen.queryAllByRole("tooltip", { name: /^Wind\b/ }),
+      ).toHaveLength(expectedTooltips);
 
       act(() => next.focus());
       expect(screen.getByLabelText("Battery technology preview")).toBeVisible();
