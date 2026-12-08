@@ -468,6 +468,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(generator.getByRole("rowheader")).toHaveText([
         "Build cost",
         "Build time",
+        "Lifetime profit",
         "Lifetime cost",
         "Expected capacity factor",
         "Direct emissions",
@@ -482,16 +483,19 @@ for (const theme of ["light", "dark"] as const) {
       });
       await expect(advancedGenerator).toHaveCount(0);
       const readouts = await generator.getByRole("row").evaluateAll((rows) =>
-        rows.slice(0, 4).map((row) => {
-          const label = row.children[0];
-          const value = row.children[1];
-          return {
-            labelLeft: label.getBoundingClientRect().left,
-            valueRight: value.getBoundingClientRect().right,
-            divider: getComputedStyle(value).borderBottom,
-            height: row.getBoundingClientRect().height,
-          };
-        }),
+        rows
+          .slice(0, 5)
+          .filter((row) => row.children[0].textContent !== "Lifetime profit")
+          .map((row) => {
+            const label = row.children[0];
+            const value = row.children[1];
+            return {
+              labelLeft: label.getBoundingClientRect().left,
+              valueRight: value.getBoundingClientRect().right,
+              divider: getComputedStyle(value).borderBottom,
+              height: row.getBoundingClientRect().height,
+            };
+          }),
       );
       expect(readouts).toEqual(Array(4).fill(readouts[0]));
       await expect(preview.locator(".buildOptionDescription")).not.toBeEmpty();
@@ -508,6 +512,9 @@ for (const theme of ["light", "dark"] as const) {
       await advanced.focus();
       await page.keyboard.press("Enter");
       await expect(advanced).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        advancedGenerator.getByRole("row", { name: /^Lifetime output/ }),
+      ).toContainText(/\d(?:[.,]\d+)?[KMGT]Wh/);
       await expect(
         advancedGenerator.getByRole("rowheader", {
           name: "Typical monthly output",
