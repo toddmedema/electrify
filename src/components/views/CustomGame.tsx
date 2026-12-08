@@ -278,6 +278,10 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const { game, onBack, onDelta, onStart } = props;
   const units = useUnits();
   const local = !!props.coop?.local;
+  // Local co-op and online share the simplified setup: the fiddly numbers (seed, customers,
+  // cash) are hidden and the fleet defaults to the regional mix. Only the couch chrome - the
+  // location picker, the roster bar and the page wrapper - is keyed to local alone.
+  const coop = !!props.coop;
   const [scenario, setScenario] = React.useState<ScenarioType>(() =>
     prepareCustomSetup(
       local
@@ -614,7 +618,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
    * 2080 and leaving seven cents behind would silently hand back a game that cannot be won.
    */
   const changeStartingYear = (startingYear: number) => {
-    const cash = local ? undefined : nearestIndex(cashOptions, scenario.cash);
+    const cash = coop ? undefined : nearestIndex(cashOptions, scenario.cash);
     const fee = nearestIndex(feeOptions, scenario.feePerKgCO2e * 1000);
     if (scenario.startingFleetSource === "regional") setFleetStale(true);
     change({
@@ -775,7 +779,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       {difficultyRow}
                     </>
                   )}
-                  <TableRow hidden={local}>
+                  <TableRow hidden={coop}>
                     <TableCell>Customers</TableCell>
                     <TableCell>
                       <Slider
@@ -896,7 +900,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                       </Select>
                     </TableCell>
                   </TableRow>
-                  <TableRow hidden={local}>
+                  <TableRow hidden={coop}>
                     <TableCell>Cash</TableCell>
                     <TableCell>
                       <Select
@@ -960,7 +964,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                     </TableCell>
                   </TableRow>
                   {!local && difficultyRow}
-                  <TableRow hidden={local}>
+                  <TableRow hidden={coop}>
                     <TableCell>Seed</TableCell>
                     <TableCell>
                       {/* Everything random in a run - weather, fuel prices - comes from the seed, so
