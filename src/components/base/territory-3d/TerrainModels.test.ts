@@ -6,7 +6,13 @@ import { PALETTE } from "./Palette";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
-import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
+import {
+  RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
+  WATERSHED_LEVEL_OFFSETS,
+  reservoirLift,
+  waterLevelOffset,
+} from "./WaterSurface";
 
 const TERRAINS: readonly TerrainType[] = [
   "plains",
@@ -651,12 +657,12 @@ it.each(["river", "lake"] as const)(
     expect(
       Array.from(upstream.mesh.positions)
         .filter((_, i) => i % 3 === 0)
-        .every((x) => x < 0.061),
+        .every((x) => x <= RESERVOIR_DAM_CUT + EPSILON),
     ).toBe(true);
     expect(
       Array.from(downstream.mesh.positions)
         .filter((_, i) => i % 3 === 0)
-        .every((x) => x > 0.059),
+        .every((x) => x >= RESERVOIR_DAM_CUT - EPSILON),
     ).toBe(true);
     for (const edge of ports) {
       const z = (model: MapModel) =>
@@ -678,6 +684,29 @@ it.each(["river", "lake"] as const)(
     }
   },
 );
+
+it("floods both banks at full storage and exposes them when the reservoir drains", () => {
+  const bearing = 3;
+  const river = getTerrainModel("river", { ports: [1, 4] });
+  const dam = hydroTerrain(river, bearing);
+  const pool = dam.parts.find(
+    ({ material }) => material === "reservoir-water",
+  )!;
+  const ambient = waterLevelOffset(WATERSHED_LEVEL_OFFSETS, 0.5);
+  const floodedArea = (fill: number) =>
+    triangles(pool.mesh)
+      .filter((face) =>
+        face.every(([x, , z]) => {
+          const lift = reservoirLift(x, z, fill, (bearing * Math.PI) / 6);
+          return ambient + (RESERVOIR_FULL_HEIGHT - ambient) * lift > 0;
+        }),
+      )
+      .reduce((area, face) => area + projectedArea(face), 0);
+
+  expect(floodedArea(0)).toBe(0);
+  expect(floodedArea(0.6)).toBeLessThan(floodedArea(1));
+  expect(floodedArea(1)).toBeGreaterThan(Math.sqrt(3) / 4);
+});
 
 it.each([
   [3, "river-water"],

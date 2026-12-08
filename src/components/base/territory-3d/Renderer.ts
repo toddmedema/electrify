@@ -29,9 +29,12 @@ import {
 import {
   HEX_FLANK_X,
   HEX_FLANK_Z,
+  RESERVOIR_CORNER_ROUNDING,
+  RESERVOIR_DAM_CUT,
   RESERVOIR_EDGE_BLEND,
   RESERVOIR_FULL_HEIGHT,
   RESERVOIR_WALL_BLEND,
+  RESERVOIR_WALL_REACH,
   WATERSHED_LEVEL_OFFSETS,
   reservoirLift,
   waterLevelOffset,
@@ -145,11 +148,15 @@ void main() {
   }
   if (reservoir) {
     vec2 local = abs(aPosition.xz);
-    float edge = max(local.x, dot(local, vec2(${HEX_FLANK_X}, ${HEX_FLANK_Z})));
-    float acrossWall = abs(dot(aPosition.xz, vec2(cos(aMaterial.y), -sin(aMaterial.y))));
+    float hexEdge = max(local.x, dot(local, vec2(${HEX_FLANK_X}, ${HEX_FLANK_Z})));
+    float edge = max(hexEdge, length(local) * ${RESERVOIR_CORNER_ROUNDING});
+    vec2 facing = vec2(sin(aMaterial.y), cos(aMaterial.y));
+    float acrossWall = abs(dot(aPosition.xz, vec2(facing.y, -facing.x)));
+    float downstream = dot(aPosition.xz, facing);
     float edgeFade = 1.0 - smoothstep(${0.5 - RESERVOIR_EDGE_BLEND}, 0.5, edge);
     float wallFade = 1.0 - smoothstep(${RESERVOIR_WALL_BLEND[0]}, ${RESERVOIR_WALL_BLEND[1]}, acrossWall);
-    float fill = aMaterial.x * edgeFade * wallFade;
+    float fartherUpstream = 1.0 - smoothstep(${RESERVOIR_DAM_CUT - RESERVOIR_WALL_REACH}, ${RESERVOIR_DAM_CUT}, downstream);
+    float fill = aMaterial.x * edgeFade * mix(wallFade, 1.0, fartherUpstream);
     world.y = mix(world.y, aTransform[3].y + ${RESERVOIR_FULL_HEIGHT}, fill);
   }
   vSurfacePosition = world.xyz;

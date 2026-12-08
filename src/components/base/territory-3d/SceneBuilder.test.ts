@@ -1179,6 +1179,8 @@ it("follows measured production through idle, pause and construction without cha
 it("keeps the operating base lit when a separate map badge reports construction", () => {
   const { builder } = setup();
   const { view } = operatingView();
+  const tiles = [view.tile];
+  const opening = builder.build([view], tiles, [], 0, "run")[1];
   const badge = jest
     .spyOn(facilityStatus, "facilityMapStatus")
     .mockReturnValue({
@@ -1186,9 +1188,9 @@ it("keeps the operating base lit when a separate map badge reports construction"
       label: "Adding capacity",
     });
   try {
-    const result = builder.build([view], [view.tile], [], 0, "run");
+    const result = builder.build([view], tiles, [], 0, "run");
     expect(result[1]).toMatchObject({ active: true, producing: true });
-    expect(result[1].model).toBe(model);
+    expect(result[1].model).toBe(opening.model);
   } finally {
     badge.mockRestore();
   }
@@ -1253,69 +1255,85 @@ it("uses the surveyed drainage for canonical coordinates and leaves renamed loca
   ).toBeUndefined();
 });
 
-it("faces an operating dam and its construction model toward the outlet through a bend", () => {
-  const builder = new SceneBuilder({
-    terrain: getTerrainModel,
-    structure: getStructureModel,
-  });
-  const center = view();
-  const hydro = {
-    name: "Hydro" as const,
-    fuel: "Hydro" as const,
-    peakW: 10e6,
-    yearsToBuildLeft: 0,
-  };
-  center.tile = { ...center.tile, terrain: "river" };
-  const west = { ...view(-1).tile, q: -1, terrain: "river" as const };
-  const northeast = {
-    ...west,
-    id: "green-uplands:site-3" as const,
-    q: 1,
-    r: -1,
-  };
-  const coast = {
-    ...northeast,
-    id: "green-uplands:site-4" as const,
-    q: 2,
-    terrain: "ocean" as const,
-  };
-  const tiles = [center.tile, west, northeast, coast];
-  const built = builder.build(
-    [{ ...center, facility: hydro }],
-    tiles,
-    [],
-    0,
-    "run",
-  );
-  const model = built.find(({ id }) => id.startsWith("structure:"))!.model;
-  const spill = model.parts.find((part) => part.motion === "flow")!.mesh
-    .positions;
-  let x = 0;
-  let z = 0;
-  for (let i = 0; i < spill.length; i += 3) {
-    x += spill[i];
-    z += spill[i + 2];
-  }
-  expect(x).toBeGreaterThan(0);
-  expect(z).toBeLessThan(0);
-  const building = builder.build(
-    [
-      {
-        ...center,
-        facility: { ...hydro, yearsToBuild: 1, yearsToBuildLeft: 0.15 },
-      },
-    ],
-    tiles,
-    [],
-    0,
-    "run",
-  );
-  const construction = building.find(({ id }) =>
-    id.startsWith("structure:"),
-  )!.model;
-  expect(construction).not.toBe(model);
-  expect(construction.terminals).toEqual(model.terminals);
-});
+it.each([10e6, 200e6, 600e6])(
+  "fits a %i W dam and its construction at the downstream end of a river bend",
+  (peakW) => {
+    const builder = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const center = view();
+    const hydro = {
+      name: "Hydro" as const,
+      fuel: "Hydro" as const,
+      peakW,
+      yearsToBuildLeft: 0,
+    };
+    center.tile = { ...center.tile, terrain: "river" };
+    const west = { ...view(-1).tile, q: -1, terrain: "river" as const };
+    const northeast = {
+      ...west,
+      id: "green-uplands:site-3" as const,
+      q: 1,
+      r: -1,
+    };
+    const coast = {
+      ...northeast,
+      id: "green-uplands:site-4" as const,
+      q: 2,
+      terrain: "ocean" as const,
+    };
+    const tiles = [center.tile, west, northeast, coast];
+    const built = builder.build(
+      [{ ...center, facility: hydro }],
+      tiles,
+      [],
+      0,
+      "run",
+    );
+    const dam = built.find(({ id }) => id.startsWith("structure:"))!;
+    expect(dam.position[0]).toBeGreaterThan(0.055);
+    expect(dam.position[2]).toBeLessThan(-0.055);
+    const { model } = dam;
+    let farthest = 0;
+    for (const { mesh } of model.parts) {
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const x = Math.abs(mesh.positions[i] + dam.position[0]);
+        const z = Math.abs(mesh.positions[i + 2] + dam.position[2]);
+        farthest = Math.max(farthest, x, x / 2 + (z * Math.sqrt(3)) / 2);
+      }
+    }
+    expect(farthest).toBeLessThanOrEqual(0.500001);
+    const spill = model.parts.find((part) => part.motion === "flow")!.mesh
+      .positions;
+    let x = 0;
+    let z = 0;
+    for (let i = 0; i < spill.length; i += 3) {
+      x += spill[i];
+      z += spill[i + 2];
+    }
+    expect(x).toBeGreaterThan(0);
+    expect(z).toBeLessThan(0);
+    const building = builder.build(
+      [
+        {
+          ...center,
+          facility: { ...hydro, yearsToBuild: 1, yearsToBuildLeft: 0.15 },
+        },
+      ],
+      tiles,
+      [],
+      0,
+      "run",
+    );
+    const construction = building.find(({ id }) =>
+      id.startsWith("structure:"),
+    )!;
+    expect(construction.position).toEqual(dam.position);
+    expect(construction.model).not.toBe(model);
+    expect(construction.model.terminals).toEqual(model.terminals);
+  },
+);
 
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
   const builder = new SceneBuilder({

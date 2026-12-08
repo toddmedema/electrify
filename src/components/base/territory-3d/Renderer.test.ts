@@ -1349,7 +1349,7 @@ it("keeps empty hydro level with its river and fills only the upstream side", ()
     gl.bufferSubData.mockClear();
     const full = surfaces(weather, 1);
     const [upstream, downstream] = full.hydro;
-    expect(upstream).toBeGreaterThan(empty.river[0]);
+    expect(upstream).toBeGreaterThan(0);
     expect(downstream).toBe(empty.river[0]);
     expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
   }

@@ -1,5 +1,4 @@
 import { regionalGroundClimate } from "../../../data/RegionalGeography";
-import { closestHexEdge } from "../../../helpers/HexNeighbors";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
 import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import type { LocationType, TerrainType } from "../../../Types";
@@ -125,25 +124,18 @@ export function waterwayFlow(
   return direction;
 }
 
-/** Use the tangent through the channel bend so the wall crosses both banks. */
+/** As the dam approaches the edge, align it to the channel at its outlet. */
 export function damBearing(
   tile: TerritoryTileDefinition,
   terrainAt: ReadonlyMap<string, TerrainType>,
   flow: ReadonlyMap<string, number>,
   offMapRiverEdge?: number | null,
 ) {
-  const ports = connectedEdges(tile, terrainAt, offMapRiverEdge);
-  const downstream = flow.get(key(tile)) ?? ports[0];
-  if (downstream === undefined) return 0;
-  const upstream = closestHexEdge(
-    ports.filter((port) => port !== downstream),
-    (downstream + 3) % 6,
-  );
-  const [dx, , dz] = tilePosition3D(nextAt(tile, downstream));
-  const [ux, , uz] =
-    upstream === undefined
-      ? tilePosition3D(tile)
-      : tilePosition3D(nextAt(tile, upstream));
-  // Bearings land on 30-degree steps, keeping shared geometry caches bounded.
-  return Math.round(Math.atan2(dx - ux, dz - uz) / (Math.PI / 6));
+  const downstream =
+    flow.get(key(tile)) ?? connectedEdges(tile, terrainAt, offMapRiverEdge)[0];
+  // An isolated lake has no flow hint. Face a tile side so the spillway has room.
+  if (downstream === undefined) return 1;
+  const [q, r] = HEX_NEIGHBORS[downstream];
+  const [x, , z] = tilePosition3D({ q, r });
+  return Math.round(Math.atan2(x, z) / (Math.PI / 6));
 }

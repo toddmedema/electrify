@@ -35,7 +35,7 @@ import {
 } from "./CoastModels";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
-import { facingDam, hydroTerrain } from "./HydroWater";
+import { damPosition, facingDam, hydroTerrain } from "./HydroWater";
 import { damBearing, waterwayFlow } from "./WaterwayFlow";
 import type {
   FacilityConstructionStage,
@@ -406,6 +406,11 @@ export class SceneBuilder {
         });
         const terrain =
           damAngle === undefined ? ground : hydroTerrain(ground, damAngle);
+        const structurePosition: Vec3 = [
+          position[0],
+          terrain.supportY ?? 0,
+          position[2],
+        ];
         const model = followsTerrain
           ? this.factories.structure(kind, growth, size, undefined, terrain)
           : standardModel && damAngle !== undefined
@@ -489,7 +494,10 @@ export class SceneBuilder {
           structure: model
             ? {
                 id: `structure:${tileKey}`,
-                position: [position[0], terrain.supportY ?? 0, position[2]],
+                position:
+                  damAngle === undefined
+                    ? structurePosition
+                    : damPosition(structurePosition, damAngle),
                 fog: view.visibilityDistance,
                 active: false,
                 model,

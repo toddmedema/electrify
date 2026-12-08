@@ -2975,7 +2975,7 @@ function hydro(
       crest: 0.18,
       bow: 0.065,
       crestWidth: 0.037,
-      reach: 0.41,
+      reach: 0.385,
       house: [0.11, 0.092, 0.088],
     },
     large: {
@@ -2983,7 +2983,7 @@ function hydro(
       crest: 0.21,
       bow: 0.075,
       crestWidth: 0.042,
-      reach: 0.41,
+      reach: 0.385,
       house: [0.1, 0.09, 0.095],
     },
   }[size];
@@ -3149,7 +3149,7 @@ function hydro(
 
   // Leave room for the full roof downstream of the right abutment.
   const roofDepth = houseD + 0.014;
-  const houseX = span * 0.78;
+  const houseX = span * 0.76;
   // Sit the powerhouse downstream of the toe so the face does not cut the roof.
   const houseZ =
     Math.max(downstreamZ(houseX, 0) + 0.02, abutmentFront + 0.012) +
