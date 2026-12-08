@@ -4,6 +4,7 @@ import {
   sliderTickToW,
   wToSliderTick,
   buildSizeOptions,
+  expansionSizeOptions,
   largestAffordableBuildSize,
 } from "./BuildSizing";
 import { FacilityOperatingType } from "../Types";
@@ -46,6 +47,36 @@ describe("size slider", () => {
 
   it("rounds an exact size down to its tick", () => {
     expect(wToSliderTick(450e6)).toBe(wToSliderTick(400e6));
+  });
+});
+
+describe("expansionSizeOptions", () => {
+  const megawatts = (current: number, maximum: number) =>
+    expansionSizeOptions(current * 1e6, maximum * 1e6).map(
+      (size) => size / 1e6,
+    );
+
+  it("starts one build-slider step above the current size", () => {
+    expect(megawatts(60, 300)).toEqual([70, 80, 90, 100, 200, 300]);
+    expect(megawatts(65, 90)).toEqual([70, 80, 90]);
+    expect(megawatts(9, 30)).toEqual([10, 20, 30]);
+    expect(megawatts(1000, 3000)).toEqual([2000, 3000]);
+  });
+
+  it("ends at the exact limit, even when it is the only size left", () => {
+    expect(megawatts(150, 420)).toEqual([200, 300, 400, 420]);
+    expect(megawatts(80, 85)).toEqual([85]);
+    expect(expansionSizeOptions(50000, 75000)).toEqual([60000, 70000, 75000]);
+  });
+
+  it("offers nothing without room to grow", () => {
+    expect(megawatts(80, 80)).toEqual([]);
+    expect(megawatts(80, 70)).toEqual([]);
+  });
+
+  it("ignores float noise just under a step or a power of ten", () => {
+    expect(expansionSizeOptions(70e6 - 1e-8, 90e6)).toEqual([80e6, 90e6]);
+    expect(expansionSizeOptions(1e9 - 1e-7, 2e9)).toEqual([2e9]);
   });
 });
 

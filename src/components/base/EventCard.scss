@@ -35,7 +35,10 @@
     }
   }
 
-  &.importance-CRITICAL {
+  // A forecast stays neutral: it must not look like an emergency before it has happened.
+  &.importance-CRITICAL:not(.upcoming) {
+    // The red edge takes its width from the padding, so text stays in line with other rows.
+    padding-left: calc(1rem - 4px);
     border-left: 4px solid $blackout_red;
     background: var(--blackout-tint);
 
@@ -78,7 +81,7 @@
 .eventLogWhen {
   grid-column: 2;
   margin-top: $space-1;
-  font-size: var(--font-size-caption-sm);
+  font-size: var(--font-size-caption);
 }
 
 // The one kind of event a player scrolls back through the log looking for
@@ -88,11 +91,6 @@
   .eventLogIcon {
     color: $blackout_red;
   }
-}
-
-.base_main .eventLogItem {
-  border-style: solid;
-  border-radius: var(--radius-md);
 }
 
 html[data-interface-scale]:not([data-interface-scale="1"]) {

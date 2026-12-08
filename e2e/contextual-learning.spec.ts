@@ -228,20 +228,25 @@ for (const theme of ["dark"] as const) {
       await page.getByRole("button", { name: /^Sort facilities:/ }).click();
       await page.getByRole("menuitem", { name: "Build time" }).click();
     }
-    const first = page.locator(".buildOption").first();
-    const metrics = await first.locator(".buildOptionMetrics").innerText();
+    const siteChoice = await build
+      .locator('button[aria-label^="Select site for"]:enabled')
+      .first()
+      .getAttribute("aria-label");
+    if (!siteChoice) throw new Error("Storage site selection needs a label");
+    const siteAction = page.getByRole("button", {
+      name: siteChoice,
+      exact: true,
+    });
+    const option = build.locator(".buildOption").filter({ has: siteAction });
+    const selectSite = option.locator(siteAction);
+    const metrics = await option.locator(".buildOptionMetrics").innerText();
     await expect(
       page.getByRole("button", {
         name: /power, energy & duration|charging & losses/i,
       }),
     ).toHaveCount(0);
-    await page
-      .locator('.buildOption button[aria-label^="Select site for"]:enabled')
-      .first()
-      .click();
-    const purchase = await selectOwnedProjectSite(page);
-    const help = purchase.getByRole("button", {
-      name: "What is interest rate?",
+    const help = option.getByRole("button", {
+      name: "What is efficiency?",
       exact: true,
     });
     await expect(help).toBeVisible();
@@ -256,11 +261,11 @@ for (const theme of ["dark"] as const) {
     // Just the entry, beside the term, rather than the whole manual over the decision
     await expect(
       manual.getByRole("heading", {
-        name: "Interest rates & inflation",
+        name: "Round-trip efficiency",
         exact: true,
       }),
     ).toBeVisible();
-    await expect(manual).toContainText("prime rate");
+    await expect(manual).toContainText("charging energy");
     await expect(
       manual.getByRole("textbox", { name: "Search the manual" }),
     ).toHaveCount(0);
@@ -288,25 +293,26 @@ for (const theme of ["dark"] as const) {
     await expect(manual).toBeVisible();
     await page.mouse.click(4, viewport.height - 4);
     await expect(manual).not.toBeVisible();
-    await expect(
-      purchase.getByRole("button", { name: "Loan", exact: true }),
-    ).toBeVisible();
-    // A second lookup must close to the same draft without creating a history loop.
+    await expect(selectSite).toBeEnabled();
+    // Repeated lookups must return to the same draft.
     await help.click();
     await expect(manual).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(manual).not.toBeVisible();
+    await expect(selectSite).toBeEnabled();
+    await expect(help).toBeFocused();
+    await selectSite.click();
+    const purchase = await selectOwnedProjectSite(page);
     await expect(
       purchase.getByRole("button", { name: "Loan", exact: true }),
     ).toBeVisible();
-    await expect(help).toBeFocused();
     await purchase
       .getByRole("button", { name: "Close project", exact: true })
       .click();
     await expect(purchase).not.toBeVisible();
     await openBuild(page);
     await expect(capacity).toHaveAttribute("aria-valuenow", selectedCapacity!);
-    await expect(first.locator(".buildOptionMetrics")).toHaveText(metrics, {
+    await expect(option.locator(".buildOptionMetrics")).toHaveText(metrics, {
       useInnerText: true,
     });
     if (await sort.isVisible()) {

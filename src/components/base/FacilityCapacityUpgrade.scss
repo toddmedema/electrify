@@ -34,9 +34,17 @@
   overflow-wrap: anywhere;
 }
 
+// The size row borrows the build catalog's grid, not its header rule or its sort column.
 .facilityCapacityControls.constructionControls {
   grid-template-columns: max-content minmax(80px, 1fr);
-  padding-inline: var(--space-4);
+  padding: 0 var(--space-4) var(--space-2);
+  border-bottom: 0;
+
+  .constructionCapacitySlider.MuiSlider-root {
+    // The thumb overhangs each end of the track; a full-width slider scrolls the dialog.
+    width: auto;
+    margin-inline: var(--space-3);
+  }
 }
 
 .facilityCapacityNotes {

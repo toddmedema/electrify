@@ -317,6 +317,19 @@ export default function EventLog(props: Props): React.JSX.Element {
         tabIndex={-1}
         aria-label="Announced events and event history evidence"
       >
+        {multiplayer && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ px: 2, py: 1, overflowWrap: "anywhere" }}
+          >
+            Events for{" "}
+            <CouchPlayerText seatId={multiplayer.seat}>
+              {companyName}
+            </CouchPlayerText>
+            .
+          </Typography>
+        )}
         {ongoing.length > 0 && (
           <section
             className="eventLogSection ongoingEvents"
@@ -331,19 +344,6 @@ export default function EventLog(props: Props): React.JSX.Element {
                 Ongoing events
               </Typography>
             </header>
-            {props.game?.multiplayer && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mb: 1, overflowWrap: "anywhere" }}
-              >
-                Events for{" "}
-                <CouchPlayerText seatId={multiplayer?.seat}>
-                  {companyName}
-                </CouchPlayerText>
-                .
-              </Typography>
-            )}
             <ul className="eventLogList">
               {ongoing.map((event) => (
                 <StoryEventCard
@@ -377,23 +377,9 @@ export default function EventLog(props: Props): React.JSX.Element {
                   Upcoming events
                 </Typography>
               </header>
-              {props.game?.multiplayer && (
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 1, overflowWrap: "anywhere" }}
-                >
-                  Events for{" "}
-                  <CouchPlayerText seatId={multiplayer?.seat}>
-                    {companyName}
-                  </CouchPlayerText>
-                  .
-                </Typography>
-              )}
               <ul className="eventLogList">
                 {list.map((event, index) => {
-                  // The held and next announcements lead the operations list, exactly as the
-                  // goals section's Upcoming card did, so focus survives a rollover.
+                  // The held and next announcements lead the operations list so focus survives a rollover.
                   const priority =
                     operations &&
                     (event.key === next?.key || event.key === held?.key);
@@ -498,7 +484,7 @@ export default function EventLog(props: Props): React.JSX.Element {
               >
                 <Button
                   id="eventHistoryFilterButton"
-                  className="eventHistoryFilterButton"
+                  className="eventLogSectionAction"
                   size="small"
                   onClick={(event) => setFilterAnchor(event.currentTarget)}
                   aria-label={`Filter event history, ${filterLabel}`}
@@ -603,19 +589,6 @@ export default function EventLog(props: Props): React.JSX.Element {
                   : activeFilters.length === 1
                     ? activeFilters[0].emptyMessage
                     : "No events match the selected types yet."}
-              </Typography>
-            )}
-            {props.game?.multiplayer && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mb: 1, overflowWrap: "anywhere" }}
-              >
-                Events for{" "}
-                <CouchPlayerText seatId={multiplayer?.seat}>
-                  {companyName}
-                </CouchPlayerText>
-                .
               </Typography>
             )}
             <EventHistoryList
