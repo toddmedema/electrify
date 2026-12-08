@@ -390,10 +390,11 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             {!storage && maxOutputFactor < 1 && (
               <Stat
                 label="Current max output"
+                // Wear from age remains when no hazard is active, so its help explains that
                 entry={
                   hazard
                     ? MANUAL_ENTRY.WEATHER_DAMAGE
-                    : MANUAL_ENTRY.ACCOUNTING_LIFETIME
+                    : MANUAL_ENTRY.OUTPUT_DEGRADATION
                 }
                 value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
               />
