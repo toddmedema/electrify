@@ -494,7 +494,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(readouts).toEqual(Array(4).fill(readouts[0]));
       const profit = generator.getByRole("row", { name: /^Lifetime profit/ });
       await expect(profit.locator(".buildComparisonMarker")).toContainText(
-        /Better|Lower|Typical/,
+        /Better|Best|Lower|Typical/,
       );
       await expect(profit).not.toContainText(
         "If all output sells at your rate",
@@ -709,8 +709,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       storage
         .getByRole("row", { name: /^Round-trip efficiency/ })
-        .getByText("Better"),
-    ).toHaveAttribute("data-tone", "good");
+        .getByText("Best"),
+    ).toHaveAttribute("data-tone", "best");
     await expect(
       storage.getByRole("row", { name: /^Build cost/ }).getByText("Worse"),
     ).toHaveAttribute("data-tone", "bad");

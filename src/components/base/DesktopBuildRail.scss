@@ -203,6 +203,7 @@
       font-size: 0.75rem;
       color: var(--font-color-faded);
 
+      &[data-tone="best"],
       &[data-tone="good"] {
         color: var(--delta-good);
       }

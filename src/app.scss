@@ -3400,6 +3400,10 @@ $pane_header_height: 48px;
     grid-column: span 2;
     min-width: 0;
     margin: 0;
+    // No longer a manual region: only its label links to the manual, so the chart below keeps
+    // its own inspection affordance. These carry the layout the region once provided.
+    position: relative;
+    min-height: var(--control-size);
 
     // Same neutral marks as the build cards' typical-year lines
     .sparklineLine,

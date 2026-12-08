@@ -118,7 +118,7 @@ export default function HydroWaterSection(props: {
           }
         />
         {values.length > 2 && lowPoint && (
-          <div className="facilityStat facilityWaterOutlook manual-help-region">
+          <div className="facilityStat facilityWaterOutlook">
             <Typography variant="caption" color="textSecondary" component="dt">
               <ManualLink
                 entry={MANUAL_ENTRY.HYDROPOWER}
@@ -127,7 +127,6 @@ export default function HydroWaterSection(props: {
                     ? "reservoir forecast for all your dams, next 12 months: no refill expected"
                     : "reservoir forecast"
                 }
-                region
               >
                 {fleet ? "All your dams, next 12 months" : "Next 12 months"}
                 {emptyAllYear && fleet && ": no refill expected"}
