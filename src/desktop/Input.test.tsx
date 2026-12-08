@@ -747,47 +747,53 @@ it.each([
   },
 );
 
+function hoverConfirmScenario(focusInMap: boolean) {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  const tile = jest.fn();
+  const other = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="territoryMap">
+          <button
+            data-map-target="tile-1"
+            data-controller-hovered="true"
+            onClick={tile}
+          >
+            Hovered tile
+          </button>
+          {focusInMap ? <button onClick={other}>Map control</button> : null}
+        </div>
+        {!focusInMap && <button onClick={other}>Dock control</button>}
+      </div>
+    </main>,
+  );
+  screen.getByRole("button", { name: /control/ }).focus();
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  return {
+    f,
+    tile,
+    other,
+  };
+}
+
 it.each([
-  ["a map control", true],
-  ["a workspace control", false],
+  // The player aimed the stick at the hovered tile, so A clicks it.
+  ["a map control", true, 0, 1],
+  // Focus on a workspace control keeps its own confirm behavior.
+  ["a workspace control", false, 1, 0],
 ] as const)(
   "confirm clicks the controller-hovered map tile when focus is on %s",
-  async (description, focusInMap) => {
-    store.dispatch(delta({ inGame: true }));
-    store.dispatch(navigate("FACILITIES"));
-    const tile = jest.fn();
-    const other = jest.fn();
-    render(
-      <main className="base_main">
-        <div className="gameWorkspace">
-          <div className="territoryMap">
-            <button
-              data-map-target="tile-1"
-              data-controller-hovered="true"
-              onClick={tile}
-            >
-              Hovered tile
-            </button>
-            {focusInMap ? <button onClick={other}>Map control</button> : null}
-          </div>
-          {!focusInMap && <button onClick={other}>Dock control</button>}
-        </div>
-      </main>,
-    );
-    screen.getByRole("button", { name: /control/ }).focus();
-    const f = bridge();
-    stop = startDesktopInput(store, f.desktop);
+  async (description, focusInMap, expectedTarget, expectedOther) => {
+    const { f, tile, other } = hoverConfirmScenario(focusInMap);
     await act(async () => Promise.resolve());
     f.emit({ actions: ["confirm"] });
-    if (focusInMap) {
-      // The player aimed the stick at the hovered tile, so A clicks it.
-      expect(tile).toHaveBeenCalledTimes(1);
-      expect(other).not.toHaveBeenCalled();
-    } else {
-      // Focus on a workspace control keeps its own confirm behavior.
-      expect(other).toHaveBeenCalledTimes(1);
-      expect(tile).not.toHaveBeenCalled();
-    }
+    expect(
+      [tile, other][expectedTarget],
+    ).toHaveBeenCalledTimes(1);
+    expect([tile, other][expectedOther]).not.toHaveBeenCalled();
   },
 );
 
