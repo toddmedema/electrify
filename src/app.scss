@@ -3303,13 +3303,14 @@ $pane_header_height: 48px;
   }
 
   .facilityStat {
+    --facility-stat-caption-line-height: 16px;
     min-width: 0;
     overflow-wrap: anywhere;
 
     dt {
       margin: 0 0 4px;
       font-size: var(--font-size-caption-sm);
-      line-height: 16px;
+      line-height: var(--facility-stat-caption-line-height);
       color: var(--font-color-faded);
     }
 
@@ -3400,6 +3401,34 @@ $pane_header_height: 48px;
     grid-column: span 2;
     min-width: 0;
     margin: 0;
+
+    .manual-link {
+      min-width: 0;
+      width: 100%;
+    }
+
+    &:not(.facilityWaterOutlookEmpty) {
+      --forecast-target-space: calc(
+        var(--control-size) - var(--facility-stat-caption-line-height)
+      );
+
+      dt {
+        display: flow-root;
+        position: relative;
+      }
+
+      // Keep the text in the stat caption and reserve the rest of the tap target
+      // in the space above the chart.
+      .manual-link {
+        display: flex;
+        align-items: flex-start;
+        margin-block-end: calc(0px - var(--forecast-target-space));
+      }
+
+      dd {
+        padding-block-start: var(--forecast-target-space);
+      }
+    }
 
     // Same neutral marks as the build cards' typical-year lines
     .sparklineLine,

@@ -637,12 +637,7 @@ export default function DesktopBuildRail({
             : undefined,
         ),
     );
-    return {
-      caption: isStorage(facility)
-        ? `Compared with typical buildable storage${siteId ? " at this site" : ""}`
-        : undefined,
-      markers,
-    };
+    return { markers };
     // As with the quotes, planning inputs own the forecast comparison.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

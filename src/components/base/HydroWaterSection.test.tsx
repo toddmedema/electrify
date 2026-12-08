@@ -50,6 +50,14 @@ afterEach(() => {
   });
 });
 
+function forecastOutlook(link: HTMLElement) {
+  // The wrapper is not a control; the link and the chart are.
+  // eslint-disable-next-line testing-library/no-node-access
+  const outlook = link.closest(".facilityWaterOutlook");
+  if (!outlook) throw new Error("Forecast link is outside its outlook");
+  return outlook;
+}
+
 it("opens hydropower help from the construction status", () => {
   const water = within(showWater(0.5, false, undefined, undefined, 1));
   const heading = water.getByRole("heading", { name: "Water" });
@@ -67,6 +75,9 @@ it("announces the fleet forecast scope and no-refill warning when its chart is a
   );
   expect(forecast).toHaveAccessibleName(/all your dams, next 12 months/i);
   expect(forecast).toHaveAccessibleName(/no refill expected/i);
+  expect(forecast).not.toHaveClass("manual-link-region");
+  expect(forecastOutlook(forecast)).toHaveClass("facilityWaterOutlookEmpty");
+  expect(forecastOutlook(forecast)).not.toHaveClass("manual-help-region");
   expect(water.queryByRole("img", { name: /Reservoir forecast/ })).toBeNull();
   fireEvent.click(forecast);
   expect(store.getState().ui.manualHelpEntry).toBe(MANUAL_ENTRY.HYDROPOWER);
@@ -83,9 +94,12 @@ it.each([false, true])(
       fleet ? "All your dams, next 12 months" : "Next 12 months",
     );
     expect(forecast).not.toHaveTextContent("no refill expected");
-    expect(
-      water.getByRole("img", { name: /Reservoir forecast/ }),
-    ).toBeInTheDocument();
+    expect(forecast).not.toHaveClass("manual-link-region");
+    const outlook = forecastOutlook(forecast);
+    expect(outlook).not.toHaveClass("manual-help-region");
+    expect(outlook).not.toHaveClass("facilityWaterOutlookEmpty");
+    const chart = water.getByRole("img", { name: /Reservoir forecast/ });
+    expect(forecast).not.toContainElement(chart);
   },
 );
 

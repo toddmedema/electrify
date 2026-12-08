@@ -123,6 +123,18 @@ for (const colorScheme of ["light"] as const) {
           });
           const outlook = water.locator(".facilityWaterOutlook");
           await expect(outlook).toBeVisible();
+          const labelHeights = await water.evaluate((element) => {
+            const height = (selector: string) =>
+              element.querySelector(selector)?.getBoundingClientRect().height ??
+              0;
+            return {
+              reservoir: height(".facilityStat dt"),
+              forecast: height(".facilityWaterOutlook dt"),
+            };
+          });
+          expect(
+            Math.abs(labelHeights.forecast - labelHeights.reservoir),
+          ).toBeLessThan(2);
           const stats = water.locator(".facilityStats");
           // The water worker can change status copy and scroll anchoring while it settles.
           // Read related rectangles in one frame so they describe the same layout.
@@ -440,8 +452,61 @@ for (const theme of ["light"] as const) {
       name: "Monthly reservoir forecast for all your dams",
     });
     await expect(group).toBeVisible();
+    const water = row.getByRole("region", { name: "Water", exact: true });
+    const help = water.getByRole("button", {
+      name: "What is reservoir forecast?",
+    });
+    await help.scrollIntoViewIfNeeded();
+    const geometry = await water.evaluate((element) => {
+      const reservoir = element.querySelector(".facilityStat dt")!;
+      const forecast = element.querySelector(".facilityWaterOutlook dt")!;
+      const button = forecast.querySelector("button")!.getBoundingClientRect();
+      const chart = element
+        .querySelector(".facilityWaterOutlook .interactiveSparkline")!
+        .getBoundingClientRect();
+      return {
+        coarsePointer: matchMedia("(pointer: coarse)").matches,
+        buttonHeight: button.height,
+        captionHeightDifference: Math.abs(
+          reservoir.getBoundingClientRect().height -
+            forecast.getBoundingClientRect().height,
+        ),
+        targetOverlapsChart: button.bottom > chart.top,
+      };
+    });
+    expect(geometry.coarsePointer).toBe(Boolean(info.project.use.hasTouch));
+    expect(
+      geometry.buttonHeight,
+      "forecast help target height",
+    ).toBeGreaterThanOrEqual(geometry.coarsePointer ? 44 : 40);
+    expect(geometry.captionHeightDifference).toBeLessThan(2);
+    expect(
+      geometry.targetOverlapsChart,
+      "forecast help overlaps the chart",
+    ).toBe(false);
+
+    const target = { x: 8, y: Math.floor(geometry.buttonHeight) - 2 };
+    if (geometry.coarsePointer) {
+      await help.tap({ position: target });
+    } else {
+      await help.click({ position: target });
+    }
+    const manual = page.locator(".manual-popover");
+    await expect(
+      manual.getByRole("heading", { name: "Hydropower & reservoirs" }),
+    ).toBeVisible();
+    await manual.getByRole("button", { name: "close", exact: true }).click();
+    await expect(manual).toBeHidden();
+
     const summary = (await group.textContent())!;
     const chart = group.getByRole("img");
+    if (geometry.coarsePointer) {
+      await chart.tap({ position: { x: 1, y: 1 } });
+    } else {
+      await chart.hover({ position: { x: 1, y: 1 } });
+    }
+    await expect(group).toContainText("Now · Jan 2023");
+    await expect(manual).toBeHidden();
     await chart.hover({ position: { x: 1, y: 14 } });
     await expect(group).toContainText("Now · Jan 2023");
     await expect(group).toContainText(/\d+% full/);
@@ -465,7 +530,6 @@ for (const theme of ["light"] as const) {
         (element) => element.scrollWidth - element.clientWidth,
       ),
     ).toBeLessThanOrEqual(1);
-    const water = row.getByRole("region", { name: "Water", exact: true });
     await water.scrollIntoViewIfNeeded();
     await group.focus();
     await group.press("Home");
