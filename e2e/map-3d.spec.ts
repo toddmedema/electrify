@@ -1889,9 +1889,9 @@ test("shows extreme cold on the 3D map and explains the plant derate", async ({
 test("solar assembly resumes at its saved stage and adds panels as the clock advances", async ({
   page,
 }, info) => {
-  await page.emulateMedia({
-    reducedMotion: info.project.use.hasTouch ? "reduce" : "no-preference",
-  });
+  // Nothing here measures motion, and full motion keeps even a paused map redrawing,
+  // which starves every later step on a software renderer.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await startPausedMap(page, info.project.use.hasTouch ? "dark" : "light");
   const site = "champlain:site-12";
   await editSavedGame(page, (save) => {

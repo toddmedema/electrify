@@ -1029,6 +1029,26 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   ).toMatchObject({ name: "Solar" });
 });
 
+it.each(["loading panel", "map site"])(
+  "does not take focus again after loading when it was left on the %s",
+  async (left) => {
+    show(ready(), 1280);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Choose sites for Solar" }),
+    );
+    expect(surface()).toHaveTextContent("Loading project planner");
+    const heading = () => within(surface()).getByRole("heading");
+    expect(heading()).toHaveFocus();
+    const site = screen.getByRole("button", {
+      name: "Inspect champlain:site-13",
+    });
+    if (left === "map site") act(() => site.focus());
+    await act(async () => Promise.resolve());
+    expect(surface()).not.toHaveTextContent("Loading project planner");
+    expect(left === "map site" ? site : heading()).toHaveFocus();
+  },
+);
+
 it("ignores an operating plant while a highlighted site is still required", async () => {
   const game = ready();
   const plant = game.facilities.find(

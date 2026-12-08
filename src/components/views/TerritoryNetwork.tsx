@@ -11,7 +11,7 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import MapPanelSlide from "../base/MapPanelSlide";
-import { MapProjectPanel } from "../base/MapPanelWindow";
+import { MapProjectPanel, ProjectFocusHandoff } from "../base/MapPanelWindow";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
@@ -151,25 +151,28 @@ function DeferredProjectBuild({
       }),
     ),
   );
+  const focusHandoff = React.useRef(false);
   return (
-    <React.Suspense
-      fallback={
-        <MapProjectPanel
-          catalogue={props.catalogue}
-          title={
-            !props.catalogue && props.project
-              ? `${props.project.name} · ${formatWatts(props.project.peakW)}`
-              : "Build"
-          }
-          focusKey="project-loading"
-          onClose={props.onClose}
-        >
-          <p role="status">Loading project planner…</p>
-        </MapProjectPanel>
-      }
-    >
-      <ProjectBuild {...props} />
-    </React.Suspense>
+    <ProjectFocusHandoff.Provider value={focusHandoff}>
+      <React.Suspense
+        fallback={
+          <MapProjectPanel
+            catalogue={props.catalogue}
+            title={
+              !props.catalogue && props.project
+                ? `${props.project.name} · ${formatWatts(props.project.peakW)}`
+                : "Build"
+            }
+            focusKey="project-loading"
+            onClose={props.onClose}
+          >
+            <p role="status">Loading project planner…</p>
+          </MapProjectPanel>
+        }
+      >
+        <ProjectBuild {...props} />
+      </React.Suspense>
+    </ProjectFocusHandoff.Provider>
   );
 }
 
