@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
@@ -83,6 +84,52 @@ for (const count of [2, 3, 4]) {
       assert.equal((await reopened.list()).slots.length, 0);
     }));
 }
+
+test("a retired company mark stays readable without hiding the rest of the library", () =>
+  fixture(async ({ store, directory }) => {
+    const retired = world();
+    retired.seats[0].utilityLogo = "hookwater";
+    retired.seats[1].utilityLogo = "sunburst";
+    const plain = world();
+    plain.matchId = "two";
+    const slot = (name, id, canonical) => ({
+      id,
+      name,
+      updatedAt: 5,
+      digest: crypto.createHash("sha256").update(canonical).digest("hex"),
+      world: codec.parse(canonical),
+    });
+    const library = {
+      schema: 1,
+      kind: "local",
+      ownerId: owner,
+      slots: [
+        slot("Retired mark", "a".repeat(32), store.worldJson(retired, true)),
+        slot("Plain campaign", "b".repeat(32), store.worldJson(plain)),
+      ],
+    };
+    fs.writeFileSync(
+      path.join(directory, "local-coop-library.json"),
+      codec.stringify(library),
+    );
+    const reopened = new LocalCoopSaveStore(directory, owner, codec);
+    const listed = await reopened.list();
+    assert.deepEqual(
+      listed.slots.map((item) => item.name),
+      ["Retired mark", "Plain campaign"],
+    );
+    const selected = await reopened.select("a".repeat(32));
+    assert.equal(selected.seats[0].utilityLogo, "hookwater");
+    assert.equal(selected.seats[1].utilityLogo, "sunburst");
+    const next = world();
+    next.revision = 2;
+    next.seats[0].utilityLogo = "hookwater";
+    await assert.rejects(reopened.save(next), /logical company roster/);
+    assert.equal(
+      (await reopened.select("a".repeat(32))).seats[0].utilityLogo,
+      "hookwater",
+    );
+  }));
 
 test("local company logos round-trip while duplicate or malformed logos are rejected", () =>
   fixture(async ({ store }) => {
