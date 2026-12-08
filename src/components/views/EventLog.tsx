@@ -223,19 +223,17 @@ export default function EventLog(props: Props): React.JSX.Element {
     run: string;
     event: UpcomingStoryEventType;
   }>();
-  const next = operations && props.onEvidence ? upcoming[0] : undefined;
+  // The Operations pane lists announcements itself, between its goals and the history.
+  const showsPriorities = operations && !!props.onEvidence;
   const held =
-    operations && heldAnnouncement?.run === operationsKey
+    heldAnnouncement?.run === operationsKey
       ? heldAnnouncement.event
       : undefined;
-  // Keep the old card under the pointer or focus through a rollover. Its replacement
-  // uses the same list so it stays mounted when focus moves to it and releases the old card.
-  const priorityUpcoming: UpcomingStoryEventType[] = [];
-  if (held) priorityUpcoming.push(held);
-  if (next && next.key !== held?.key) priorityUpcoming.push(next);
-  const laterUpcoming =
-    next || held
-      ? upcoming.filter(({ key }) => key !== next?.key && key !== held?.key)
+  // Keep the old card under the pointer or focus through a rollover. Its replacements
+  // share the list, so they stay mounted when focus moves to them and releases the old card.
+  const priorityUpcoming =
+    held && !upcoming.some(({ key }) => key === held.key)
+      ? [held, ...upcoming]
       : upcoming;
   const [historyFilters, setHistoryFilters] = React.useState<
     EventHistoryFilterType[]
@@ -307,6 +305,19 @@ export default function EventLog(props: Props): React.JSX.Element {
         tabIndex={-1}
         aria-label="Announced events and event history evidence"
       >
+        {multiplayer && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ px: 2, py: 1, overflowWrap: "anywhere" }}
+          >
+            Events for{" "}
+            <CouchPlayerText seatId={multiplayer.seat}>
+              {companyName}
+            </CouchPlayerText>
+            .
+          </Typography>
+        )}
         {ongoing.length > 0 && (
           <section
             className="eventLogSection ongoingEvents"
@@ -321,19 +332,6 @@ export default function EventLog(props: Props): React.JSX.Element {
                 Ongoing events
               </Typography>
             </header>
-            {props.game?.multiplayer && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mb: 1, overflowWrap: "anywhere" }}
-              >
-                Events for{" "}
-                <CouchPlayerText seatId={multiplayer?.seat}>
-                  {companyName}
-                </CouchPlayerText>
-                .
-              </Typography>
-            )}
             <ul className="eventLogList">
               {ongoing.map((event) => (
                 <StoryEventCard
@@ -352,7 +350,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             </ul>
           </section>
         )}
-        {operations && props.game && props.onEvidence && (
+        {showsPriorities && props.game && props.onEvidence && (
           <OperationsPriorities
             key={operationsKey}
             game={props.game}
@@ -366,7 +364,7 @@ export default function EventLog(props: Props): React.JSX.Element {
           />
         )}
         <div>
-          {laterUpcoming.length > 0 && (
+          {!showsPriorities && upcoming.length > 0 && (
             <section
               className="eventLogSection upcomingEvents"
               aria-labelledby="upcomingEventsTitle"
@@ -377,24 +375,11 @@ export default function EventLog(props: Props): React.JSX.Element {
                   component="h3"
                   variant="subtitle2"
                 >
-                  {operations ? "More upcoming events" : "Upcoming events"}
+                  Upcoming events
                 </Typography>
               </header>
-              {props.game?.multiplayer && (
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 1, overflowWrap: "anywhere" }}
-                >
-                  Events for{" "}
-                  <CouchPlayerText seatId={multiplayer?.seat}>
-                    {companyName}
-                  </CouchPlayerText>
-                  .
-                </Typography>
-              )}
               <ul className="eventLogList">
-                {laterUpcoming.map((event) => (
+                {upcoming.map((event) => (
                   <StoryEventCard
                     className="upcoming"
                     event={event}
@@ -432,7 +417,7 @@ export default function EventLog(props: Props): React.JSX.Element {
               >
                 <Button
                   id="eventHistoryFilterButton"
-                  className="eventHistoryFilterButton"
+                  className="eventLogSectionAction"
                   size="small"
                   onClick={(event) => setFilterAnchor(event.currentTarget)}
                   aria-label={`Filter event history, ${filterLabel}`}
@@ -537,19 +522,6 @@ export default function EventLog(props: Props): React.JSX.Element {
                   : activeFilters.length === 1
                     ? activeFilters[0].emptyMessage
                     : "No events match the selected types yet."}
-              </Typography>
-            )}
-            {props.game?.multiplayer && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mb: 1, overflowWrap: "anywhere" }}
-              >
-                Events for{" "}
-                <CouchPlayerText seatId={multiplayer?.seat}>
-                  {companyName}
-                </CouchPlayerText>
-                .
               </Typography>
             )}
             <EventHistoryList

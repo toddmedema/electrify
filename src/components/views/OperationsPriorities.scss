@@ -1,45 +1,7 @@
 .operationsPriorities {
   max-width: 480px;
   margin-inline: auto;
-  padding: 0 0 12px;
   color: var(--font-color-primary);
-
-  // Goal and event cards are the Events history's own; the pane already supplies the gutter.
-  .eventLogList {
-    padding: 0;
-  }
-}
-
-.operationsSection {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-
-  & + & {
-    margin-top: 12px;
-  }
-}
-
-.operationsSectionHeader {
-  min-height: var(--control-size);
-  padding-inline: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  .MuiButtonBase-root {
-    min-height: var(--control-size);
-  }
-
-  .MuiIconButton-root {
-    min-width: var(--control-size);
-  }
-
-  h3 {
-    margin: 0;
-    font-size: var(--font-size-body2);
-    font-weight: var(--font-weight-emphasis);
-  }
 }
 
 .operationsGoalTarget {
@@ -47,8 +9,7 @@
   margin-top: 4px;
 }
 
-.operationsGoalTarget,
-.operationsEmpty {
+.operationsGoalTarget {
   color: var(--font-color-faded);
   font-size: var(--font-size-caption);
 }
@@ -57,26 +18,13 @@
   display: inline-flex;
 }
 
-.operationsEmpty {
-  margin: 4px 0;
-  line-height: 1.5;
-}
-
 #operationsHistory,
 .operationsPane .eventHistory {
   scroll-margin-block-start: 12px;
 }
 
-@media (pointer: coarse) {
-  .operationsSectionHeader .MuiIconButton-root {
-    min-width: max(44px, var(--control-size));
-    min-height: max(44px, var(--control-size));
-  }
-}
-
 html[data-interface-scale]:not([data-interface-scale="1"]) {
   .operationsPriorities {
     max-width: none;
-    padding-bottom: 0.75rem;
   }
 }

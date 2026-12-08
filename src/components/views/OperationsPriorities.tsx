@@ -1,5 +1,5 @@
 import * as React from "react";
-import { IconButton, Menu, MenuItem } from "@mui/material";
+import { Button, Menu, MenuItem, Typography } from "@mui/material";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
@@ -65,19 +65,27 @@ export default function OperationsPriorities({
     <div className="operationsPriorities" data-operations-priorities>
       <section
         aria-labelledby="operationsGoalsTitle"
-        className="operationsSection"
+        className="eventLogSection"
       >
-        <header className="operationsSectionHeader">
-          <h3 id="operationsGoalsTitle">Goals</h3>
-          <IconButton
+        <header className="eventLogSectionHeader">
+          <Typography
+            id="operationsGoalsTitle"
+            component="h3"
+            variant="subtitle2"
+          >
+            Goals
+          </Typography>
+          <Button
+            className="eventLogSectionAction"
             size="small"
+            startIcon={<AppIcon glyph={PushPinIcon} fontSize="small" />}
             onClick={(event) => setGoalAnchor(event.currentTarget)}
             aria-label="Choose pinned goals"
             aria-haspopup="menu"
             aria-expanded={!!goalAnchor}
           >
-            <AppIcon glyph={PushPinIcon} fontSize="small" />
-          </IconButton>
+            Pin
+          </Button>
         </header>
         <Menu
           transitionDuration={0}
@@ -156,26 +164,36 @@ export default function OperationsPriorities({
           })}
         </ul>
         {pinned.length === 0 && (
-          <p className="operationsEmpty">Pin a goal to keep it in view.</p>
+          <Typography
+            className="eventLogEmpty"
+            variant="body2"
+            color="textSecondary"
+          >
+            Pin a goal to keep it in view.
+          </Typography>
         )}
       </section>
 
       <section
         aria-labelledby="operationsNextTitle"
-        className="operationsSection"
+        className="eventLogSection"
       >
-        <header className="operationsSectionHeader">
-          <h3 id="operationsNextTitle">Upcoming</h3>
+        <header className="eventLogSectionHeader">
+          <Typography
+            id="operationsNextTitle"
+            component="h3"
+            variant="subtitle2"
+          >
+            Upcoming
+          </Typography>
         </header>
         {upcoming.length ? (
           <ul className="eventLogList">
             {upcoming.map((event) => (
               <StoryEventCard
                 key={event.key}
-                event={{
-                  ...event,
-                  title: event.title || "Next announced event",
-                }}
+                className="upcoming"
+                event={event}
                 data-event-key={event.key}
                 onPointerEnter={({ currentTarget }) => {
                   const active = document.activeElement;
@@ -206,7 +224,13 @@ export default function OperationsPriorities({
             ))}
           </ul>
         ) : (
-          <p className="operationsEmpty">No announced events ahead.</p>
+          <Typography
+            className="eventLogEmpty"
+            variant="body2"
+            color="textSecondary"
+          >
+            No announced events ahead.
+          </Typography>
         )}
       </section>
     </div>

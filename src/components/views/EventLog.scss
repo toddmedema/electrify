@@ -6,88 +6,59 @@
   display: grid;
   gap: 0;
   margin: 0;
-  padding: 0 0 $space-2;
+  padding: 0;
   list-style: none;
 }
 
-.eventLogSection {
-  padding-top: $space-2;
+// Goals, ongoing, upcoming and history are one kind of section with one rule between them.
+.eventLogSection:not(.eventHistory) {
+  padding-bottom: $space-2;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .eventLogSectionHeader {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1px;
-  align-items: center;
-  padding: 0 $space-4 $space-2;
-}
-
-.upcomingEvents > .eventLogSectionHeader,
-.eventHistory > .eventLogSectionHeader {
   position: sticky;
   top: 0;
   z-index: 3;
-  padding-top: $space-2;
-  margin-top: -$space-2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  min-height: var(--control-size);
+  padding: 0 $space-4;
   background: var(--bg-primary);
+
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-body2);
+    font-weight: var(--font-weight-emphasis);
+  }
 }
 
-.eventHistoryFilterButton {
+// Text buttons in a section header line their label up with the rows' right edge.
+.eventLogSectionAction {
   min-height: var(--control-size);
-  padding-inline: 8px;
-  margin: -5px -8px -5px 0;
+  padding-inline: $space-2;
+  margin-right: -$space-2;
   color: var(--interactive-blue);
+}
+
+@media (pointer: coarse) {
+  .eventLogSectionHeader {
+    min-height: max(44px, var(--control-size));
+  }
+
+  .eventLogSectionAction {
+    min-height: max(44px, var(--control-size));
+  }
 }
 
 .eventHistoryFilterCheck {
   width: 24px;
 }
 
-// Active scenario effects stay pinned above the historical feed for their whole duration, so
-// a player can always answer "what is changing the grid right now?" after dismissing the alert.
-.ongoingEvents {
-  border-bottom: 1px solid var(--border-strong);
-  background: var(--blackout-tint);
-
-  .eventLogIcon {
-    color: $blackout_red;
-  }
-}
-
-// Forecasts are grouped on a sunken surface and deliberately stay neutral: a future critical
-// event should not look like a red, active emergency before it has happened.
-.upcomingEvents {
-  border-bottom: 1px solid var(--border-strong);
-  background: var(--bg-sunken);
-
-  .eventLogItem {
-    border-style: solid;
-    border-left: 4px solid var(--border-strong);
-    background: var(--bg-primary);
-
-    &.importance-NOTABLE,
-    &.importance-CRITICAL {
-      border-left-color: var(--border-strong);
-      background: var(--bg-primary);
-    }
-  }
-}
-
-// In a sheet, upcoming events share the list's one surface.
-@media (max-width: 1023px) {
-  .upcomingEvents {
-    background: transparent;
-
-    .eventLogItem,
-    .eventLogItem.importance-NOTABLE,
-    .eventLogItem.importance-CRITICAL {
-      border-left: 0;
-      background: transparent;
-    }
-  }
-}
-
 .eventLogEmpty {
   display: block;
-  padding: $space-4;
+  margin: 0;
+  padding: $space-2 $space-4;
 }

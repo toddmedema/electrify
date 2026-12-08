@@ -81,7 +81,7 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
   await row.locator(".facilityDisclosure").click();
   await row.getByRole("button", { name: "Upgrade capacity" }).click();
   const review = page.getByRole("dialog", { name: /Upgrade.*capacity/ });
-  const slider = review.getByRole("slider", { name: "New capacity (MW)" });
+  const slider = review.getByRole("slider", { name: "New capacity" });
   const readout = review.locator(".constructionCapacity");
   await expect(slider).toBeVisible();
   expect((await readout.boundingBox())!.x).toBeLessThan(
@@ -94,16 +94,24 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
     "aria-valuenow",
     (await slider.getAttribute("aria-valuemin"))!,
   );
-  await expect(review.getByRole("button", { name: "Pay cash" })).toBeDisabled();
+  // The leftmost stop is already one step bigger than the plant, so it has terms.
   await expect(
-    review.getByRole("button", { name: "Take loan" }),
-  ).toBeDisabled();
+    review.getByRole("table", { name: "Cash and loan comparison" }),
+  ).toBeVisible();
   await slider.press("End");
   await expect(slider).toHaveAttribute(
     "aria-valuenow",
     (await slider.getAttribute("aria-valuemax"))!,
   );
-  await expect(review.getByText("Loan option", { exact: true })).toBeVisible();
+  // The thumb overhangs its track, so a full-width slider would scroll the dialog sideways.
+  expect(
+    await review
+      .locator(".MuiDialogContent-root")
+      .evaluate((content) => content.scrollWidth - content.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  await expect(
+    review.getByRole("table", { name: "Cash and loan comparison" }),
+  ).toBeVisible();
   await review.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(review).toBeHidden();
 });

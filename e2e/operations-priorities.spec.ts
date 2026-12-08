@@ -149,16 +149,12 @@ test("all upcoming events stay accessible above history in a short pane", async 
       flex: "0 0 210px",
     });
   });
-  const more = page.getByRole("region", { name: "More upcoming events" });
-  await expect(more).toBeVisible();
-  const nextTitle = await page
-    .locator(".operationsPriorities .operationsSection")
-    .last()
-    .locator(".eventLogItem strong")
-    .textContent();
-  expect(nextTitle).toBeTruthy();
-  await expect(more.getByText(nextTitle!, { exact: true })).toHaveCount(0);
-  expect(await more.locator(".eventLogItem").count()).toBeGreaterThan(0);
+  const upcoming = page.getByRole("region", { name: "Upcoming", exact: true });
+  await expect(upcoming).toBeVisible();
+  expect(await upcoming.locator(".eventLogItem").count()).toBeGreaterThan(1);
+  await expect(
+    page.getByRole("region", { name: /upcoming events/i }),
+  ).toHaveCount(0);
   await page.locator(".eventHistory").scrollIntoViewIfNeeded();
   await expect(
     page.getByRole("button", { name: "Filter event history, All events" }),

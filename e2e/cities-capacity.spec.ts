@@ -100,7 +100,7 @@ test(
     const dialog = capacityDialog(page);
     await expectDialogToFit(dialog);
     const slider = dialog.getByRole("slider", {
-      name: "New capacity (MW)",
+      name: "New capacity",
       exact: true,
     });
     await slider.press("Home");
@@ -417,7 +417,7 @@ for (const theme of ["light", "dark"] as const) {
     const dialog = capacityDialog(page);
     await expectDialogToFit(dialog);
     const slider = dialog.getByRole("slider", {
-      name: "New capacity (MW)",
+      name: "New capacity",
       exact: true,
     });
     await slider.press("Home");
@@ -428,17 +428,20 @@ for (const theme of ["light", "dark"] as const) {
     if (quote.status !== "ready") throw new Error(quote.reason);
     expect(quote.cost).toBeLessThanOrEqual(currentTick(before)!.cash);
     for (const label of [
-      "Cash option",
-      "Loan option",
+      "Capacity",
       "Added maintenance",
       "Added capacity online in",
     ])
       await expect(dialog.getByText(label, { exact: true })).toBeVisible();
+    // The cash column states the price as both the amount due now and the total.
     await expect(
-      dialog.getByText(`${formatPurchasePrice(quote.cost)} now`, {
-        exact: true,
-      }),
-    ).toBeVisible();
+      dialog
+        .getByRole("table", { name: "Cash and loan comparison" })
+        .getByRole("cell", {
+          name: formatPurchasePrice(quote.cost),
+          exact: true,
+        }),
+    ).toHaveCount(2);
     const payment = dialog.getByRole("button", {
       name: "Pay cash",
       exact: true,

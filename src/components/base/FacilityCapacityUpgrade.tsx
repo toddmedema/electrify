@@ -37,9 +37,9 @@ import {
 } from "../../helpers/Financials";
 import { getInflationIndex } from "../../data/Economy";
 import { currentCash } from "../../helpers/GameSelectors";
+import { expansionSizeOptions } from "../../helpers/BuildSizing";
 import {
   formatBuildMonths,
-  formatNumber,
   formatWatts,
   formatWattHours,
 } from "../../helpers/Format";
@@ -85,7 +85,6 @@ export default function FacilityCapacityUpgrade({
   const money = useMoney(currency);
   const storage = isStorage(facility);
   const size = facility.peakWh ?? facility.peakW;
-  const unit = storage ? "MWh" : "MW";
   const capacity = storage ? formatWattHours : formatWatts;
   // Closed inspectors need physical eligibility, not three complete economic catalogues per tick.
   const tile = facility.tileId ? getTerritoryTile(facility.tileId) : undefined;
@@ -118,9 +117,13 @@ export default function FacilityCapacityUpgrade({
     !!onExpand &&
     !physicalUnavailable &&
     !facility.expansionInProgress;
-  const initialTarget = Math.min(
-    physicalMaximum,
-    size + Math.max(1, Math.round(size / 4e6)) * 1e6,
+  // Open at the step nearest a quarter more capacity.
+  const initialTarget = expansionSizeOptions(size, physicalMaximum).reduce(
+    (best, option) =>
+      Math.abs(option - size * 1.25) < Math.abs(best - size * 1.25)
+        ? option
+        : best,
+    Infinity,
   );
   const [open, setOpen] = React.useState(expandOnMount);
   const [targetSize, setTargetSize] = React.useState(initialTarget);
@@ -184,15 +187,17 @@ export default function FacilityCapacityUpgrade({
     [pricingKey, facilityId, size],
   );
   const maximum = availability?.maxSize ?? physicalMaximum;
-  const selectedSize = Math.max(size, Math.min(targetSize, maximum));
-  const sliderSteps = Math.max(0, Math.ceil((maximum - size) / 1e6));
-  // Use integer slider steps, preserving both exact bounds even for fractional MW caps.
+  const sizes = expansionSizeOptions(size, maximum);
+  // A limit can move while the review is open, so keep the step at or below the last choice.
+  const selectedStep = Math.max(
+    0,
+    sizes.filter((option) => option <= targetSize).length - 1,
+  );
+  const selectedSize = sizes[selectedStep] ?? size;
+  // A site with room for only one size shows a full, locked track.
+  const fixedSize = sizes.length < 2;
   const capacityAtStep = (step: number) =>
-    Math.max(size, Math.min(maximum, size + step * 1e6));
-  const selectedStep =
-    selectedSize === maximum
-      ? sliderSteps
-      : Math.round((selectedSize - size) / 1e6);
+    sizes[Math.min(step, sizes.length - 1)] ?? size;
   const quote = React.useMemo(
     () =>
       pricingKey === undefined
@@ -408,38 +413,51 @@ export default function FacilityCapacityUpgrade({
             cashDisabled={!ready || changed}
             loanDisabled={!ready || changed}
             hideFacts={!ready}
-            cashLabel="Cash option"
+            comparePayments
+            leadingFacts={[
+              {
+                concept: "build",
+                label: "Capacity",
+                value: `${capacity(size)} → ${capacity(selectedSize)}`,
+              },
+            ]}
             upkeepLabel="Added maintenance"
             upkeepPerMonth={
               ((ready?.annualOperatingCostDelta ?? 0) *
                 getInflationIndex(game.date, game.startingYear, game.seed)) /
               ((facility.costIndexAtBuild ?? 1) * 12)
             }
-            onlineInMonths={ready && Math.round(ready.yearsToBuild * 12)}
-            onlineInLabel="Added capacity online in"
+            extraFacts={
+              ready && [
+                {
+                  concept: "time",
+                  label: "Added capacity online in",
+                  value: `${Math.round(ready.yearsToBuild * 12)} months`,
+                  detail:
+                    "Current capacity keeps operating during construction.",
+                },
+              ]
+            }
             cancelLabel="Cancel"
             onClose={close}
             onPurchase={start}
             preface={
               <div className="facilityCapacityControls constructionControls">
                 <Typography className="constructionCapacity" variant="body2">
-                  <strong>
-                    {formatNumber(selectedSize / 1e6, { notation: "standard" })}{" "}
-                    {unit}
-                  </strong>
+                  <Typography component="strong">
+                    {capacity(selectedSize)}
+                  </Typography>
                 </Typography>
                 <Slider
-                  aria-label={`New capacity (${unit})`}
+                  aria-label="New capacity"
                   className="constructionCapacitySlider"
-                  disabled={pending || sliderSteps === 0}
+                  disabled={pending || fixedSize}
                   scale={(step) => capacityAtStep(step) / 1e6}
-                  getAriaValueText={(value) =>
-                    `${formatNumber(value, { notation: "standard" })} ${unit}`
-                  }
+                  getAriaValueText={(value) => capacity(value * 1e6)}
                   min={0}
-                  max={Math.max(1, sliderSteps)}
+                  max={Math.max(1, sizes.length - 1)}
                   step={1}
-                  value={selectedStep}
+                  value={fixedSize ? 1 : selectedStep}
                   onChange={(_event, value) => {
                     if (typeof value === "number")
                       changeTarget(capacityAtStep(value));
@@ -448,34 +466,32 @@ export default function FacilityCapacityUpgrade({
               </div>
             }
             afterFacts={
-              <div className="facilityCapacityNotes">
-                {ready ? (
-                  <Typography variant="body2" color="textSecondary">
-                    Current capacity keeps operating during construction.
-                  </Typography>
-                ) : (
-                  <DialogContentText>
-                    {quote?.status === "unavailable"
-                      ? quote.reason
-                      : "Choose a larger capacity."}
-                  </DialogContentText>
-                )}
-                {changed && (
-                  <div className="facilityCapacityReview">
+              (!ready || changed) && (
+                <div className="facilityCapacityNotes">
+                  {!ready && (
                     <DialogContentText>
-                      The quote changed. Review the updated terms before paying.
+                      {unavailable ??
+                        (quote?.status === "unavailable" ? quote.reason : null)}
                     </DialogContentText>
-                    <Button
-                      disabled={pending}
-                      onClick={() => {
-                        setReviewedKey(loanQuote?.quoteKey);
-                      }}
-                    >
-                      Review updated quote
-                    </Button>
-                  </div>
-                )}
-              </div>
+                  )}
+                  {changed && (
+                    <div className="facilityCapacityReview">
+                      <DialogContentText>
+                        The quote changed. Review the updated terms before
+                        paying.
+                      </DialogContentText>
+                      <Button
+                        disabled={pending}
+                        onClick={() => {
+                          setReviewedKey(loanQuote?.quoteKey);
+                        }}
+                      >
+                        Review updated quote
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )
             }
           />
         </CurrencyContext.Provider>

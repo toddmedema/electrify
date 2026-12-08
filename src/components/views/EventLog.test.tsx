@@ -102,9 +102,15 @@ describe("EventLog", () => {
     const history = screen.getByRole("region", { name: "Event history" });
     expect(within(history).queryByText(/Future announcement/)).toBeNull();
     expect(screen.getAllByText(/Future announcement/)).toHaveLength(4);
+    // Every announcement shares the one Upcoming section.
     expect(
-      screen.getByRole("region", { name: "More upcoming events" }),
-    ).toBeVisible();
+      within(screen.getByRole("region", { name: "Upcoming" })).getAllByText(
+        /Future announcement/,
+      ),
+    ).toHaveLength(4);
+    expect(
+      screen.queryByRole("region", { name: /upcoming events/i }),
+    ).toBeNull();
     // The top bar owns the live grid state; the rail keeps only what it adds.
     expect(screen.queryByRole("heading", { name: "Right now" })).toBeNull();
     expect(screen.queryByText(/Projects & outcomes/)).toBeNull();
