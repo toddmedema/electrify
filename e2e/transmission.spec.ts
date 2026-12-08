@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
 import {
@@ -6,6 +7,29 @@ import {
   openPane,
   openFleet,
 } from "./layout";
+
+async function expectIntertieHeadingGap(projects: Locator) {
+  const [headingBox, northBox, southBox] = await Promise.all([
+    projects
+      .getByRole("heading", { name: "Available Interties" })
+      .boundingBox(),
+    projects.getByTestId("transmission-project-california-north").boundingBox(),
+    projects.getByTestId("transmission-project-california-south").boundingBox(),
+  ]);
+  const headingGap = northBox!.y - headingBox!.y - headingBox!.height;
+  const cardGap = southBox!.y - northBox!.y - northBox!.height;
+  expect(headingGap).toBeGreaterThanOrEqual(0);
+  expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
+}
+
+test("Available Interties clears its heading at full desktop height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game" }).click();
+  await expectIntertieHeadingGap(await openAvailableInterties(page));
+});
 
 test("California players can build and understand an intertie @phone @minimum-phone", async ({
   page,
@@ -42,17 +66,7 @@ test("California players can build and understand an intertie @phone @minimum-ph
   const northernProject = projects.getByTestId(
     "transmission-project-california-north",
   );
-  const [headingBox, northBox, southBox] = await Promise.all([
-    projects
-      .getByRole("heading", { name: "Available Interties" })
-      .boundingBox(),
-    northernProject.boundingBox(),
-    projects.getByTestId("transmission-project-california-south").boundingBox(),
-  ]);
-  const headingGap = northBox!.y - headingBox!.y - headingBox!.height;
-  const cardGap = southBox!.y - northBox!.y - northBox!.height;
-  expect(headingGap).toBeGreaterThanOrEqual(0);
-  expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
+  await expectIntertieHeadingGap(projects);
   await northernProject
     .getByRole("button", { name: "Show Pacific Northwest details" })
     .click();
