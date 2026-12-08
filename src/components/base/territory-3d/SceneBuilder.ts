@@ -35,7 +35,8 @@ import {
 } from "./CoastModels";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { surfaceHeight } from "./SurfaceHeight";
-import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
+import { facingDam, hydroTerrain } from "./HydroWater";
+import { damBearing, waterwayFlow } from "./WaterwayFlow";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -49,6 +50,7 @@ import type {
 
 interface TileScene {
   groundClimate?: TerrainModelOptions["groundClimate"];
+  damAngle?: number;
   weather?: TerrainModelOptions["weather"];
   tile: TerritoryTileDefinition;
   offMapRiverEdge?: TerritoryTileView["offMapRiverEdge"];
@@ -86,37 +88,6 @@ function fillFraction(
   )
     return undefined;
   return Math.max(0, Math.min(1, stored / capacity));
-}
-
-const reservoirLakes = new WeakMap<MapModel, MapModel>();
-const reservoirSources = new WeakMap<MapModel, MapModel>();
-
-/** The lake surface rises and falls with the dam. Weather no longer lifts it too. */
-function reservoirLake(model: MapModel): MapModel {
-  if (reservoirSources.has(model)) return model;
-  const cached = reservoirLakes.get(model);
-  if (cached) return cached;
-  const controlled: MapModel = {
-    ...model,
-    key: `${model.key}:reservoir`,
-    parts: model.parts.map((part) =>
-      part.material === "watershed-water" || part.material === "river-water"
-        ? {
-            ...part,
-            material: "water",
-            waterLevelRange: WATERSHED_LEVEL_OFFSETS,
-          }
-        : part,
-    ),
-  };
-  reservoirLakes.set(model, controlled);
-  reservoirSources.set(controlled, model);
-  return controlled;
-}
-
-/** The terrain a dam tile shows when no operating plant sets its reservoir. */
-function uncontrolledLake(model: MapModel): MapModel {
-  return reservoirSources.get(model) ?? model;
 }
 
 function reservoirFill(facility?: FacilityOperatingType) {
@@ -282,6 +253,8 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
+  private waterFlow: ReadonlyMap<string, number> = new Map();
+  private downstream?: readonly [number, number];
   private farms = new Map<string, number>();
   private cells = new Map<string, TileScene>();
   private instances: MapInstance[] = [];
@@ -294,11 +267,23 @@ export class SceneBuilder {
     minute: number,
     runKey: string,
     cityGrowth?: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>,
+    waterwayViews: readonly Pick<
+      TerritoryTileView,
+      "tile" | "offMapRiverEdge"
+    >[] = views,
+    downstream?: readonly [dq: number, dr: number],
   ): MapInstance[] {
-    if (allTiles !== this.tiles) {
+    if (allTiles !== this.tiles || downstream !== this.downstream) {
       this.tiles = allTiles;
+      this.downstream = downstream;
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
+      );
+      this.waterFlow = waterwayFlow(
+        allTiles,
+        this.terrainAt,
+        waterwayViews,
+        downstream,
       );
       this.farms.clear();
       this.cells.clear();
@@ -342,6 +327,16 @@ export class SceneBuilder {
           view.disaster?.ground === "scorched"
             ? "scorched"
             : undefined;
+      const damAngle =
+        kind === "hydro" &&
+        (tile.terrain === "river" || tile.terrain === "lake")
+          ? damBearing(
+              tile,
+              this.terrainAt,
+              this.waterFlow,
+              view.offMapRiverEdge,
+            )
+          : undefined;
       const frost = view.disaster?.frost !== undefined;
       const cabled = this.cableLandings.has(tileKey);
       let cell = this.cells.get(tileKey);
@@ -351,6 +346,7 @@ export class SceneBuilder {
         cell.offMapRiverEdge !== view.offMapRiverEdge ||
         cell.kind !== kind ||
         cell.size !== size ||
+        cell.damAngle !== damAngle ||
         cell.growth !== growth ||
         cell.groundClimate !== groundClimate ||
         cell.weather !== weather ||
@@ -382,11 +378,10 @@ export class SceneBuilder {
                 : edges,
             0,
           );
-        const terrain = this.factories.terrain(tile.terrain, {
+        const ground = this.factories.terrain(tile.terrain, {
           footprint,
           weather,
           groundClimate,
-          damShore: kind === "hydro",
           variant:
             tile.terrain === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
@@ -409,9 +404,13 @@ export class SceneBuilder {
                 ? { adjacentEdges: neighborEdges(tile.terrain) }
                 : {}),
         });
+        const terrain =
+          damAngle === undefined ? ground : hydroTerrain(ground, damAngle);
         const model = followsTerrain
           ? this.factories.structure(kind, growth, size, undefined, terrain)
-          : standardModel;
+          : standardModel && damAngle !== undefined
+            ? facingDam(standardModel, damAngle)
+            : standardModel;
         // A river mouth keeps its open channel to the sea, and a lake keeps its
         // own shore ring. Mouths and the map's edge read as open water.
         const mouths = (ports ?? []).reduce(
@@ -445,6 +444,7 @@ export class SceneBuilder {
           : undefined;
         cell = {
           tile,
+          damAngle,
           offMapRiverEdge: view.offMapRiverEdge,
           groundClimate,
           weather,
@@ -499,7 +499,7 @@ export class SceneBuilder {
         this.cells.set(tileKey, cell);
       }
       const lakeFog =
-        tile.terrain === "lake" && kind !== "hydro"
+        tile.terrain === "lake"
           ? lakeCornerFog(
               tile.q,
               tile.r,
@@ -511,20 +511,9 @@ export class SceneBuilder {
         cell.terrain = { ...cell.terrain, frost, lakeFog };
       if (cell.coast && cell.coast.frost !== frost)
         cell.coast = { ...cell.coast, frost };
-      // A hydro tile's lake follows the dam's reservoir while the plant operates.
-      // Otherwise it returns to the ordinary watershed terrain with no stale level.
       const reservoir = reservoirFill(view.operatingFacility);
-      if (kind === "hydro") {
-        const model =
-          reservoir === undefined
-            ? uncontrolledLake(cell.terrain.model)
-            : reservoirLake(cell.terrain.model);
-        if (
-          cell.terrain.waterLevel !== reservoir ||
-          cell.terrain.model !== model
-        )
-          cell.terrain = { ...cell.terrain, model, waterLevel: reservoir };
-      }
+      if (kind === "hydro" && cell.terrain.waterLevel !== reservoir)
+        cell.terrain = { ...cell.terrain, waterLevel: reservoir };
       const position = cell.structure?.position ?? cell.terrain.position;
       const model = cell.model;
       const endpoint: WireEndpoint = { position };
@@ -552,20 +541,24 @@ export class SceneBuilder {
         view.facility && !tile.city && view.operatingFacility
           ? facilityOperatingStatus(view.operatingFacility, minute)
           : facilityMapStatus(view, minute);
-      if (stage !== undefined && kind && cell.construction?.stage !== stage)
+      if (stage !== undefined && kind && cell.construction?.stage !== stage) {
+        const construction = cell.structureTerrain
+          ? this.factories.structure(
+              kind,
+              undefined,
+              size,
+              stage,
+              cell.structureTerrain,
+            )
+          : this.factories.structure(kind, undefined, size, stage);
         cell.construction = {
           stage,
-          model: cell.structureTerrain
-            ? this.factories.structure(
-                kind,
-                undefined,
-                size,
-                stage,
-                cell.structureTerrain,
-              )
-            : this.factories.structure(kind, undefined, size, stage),
+          model:
+            damAngle === undefined
+              ? construction
+              : facingDam(construction, damAngle),
         };
-      else if (stage === undefined) cell.construction = undefined;
+      } else if (stage === undefined) cell.construction = undefined;
       const connection = view.connection;
       const displayedModel =
           kind === "tower" && connection

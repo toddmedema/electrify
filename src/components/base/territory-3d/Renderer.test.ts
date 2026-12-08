@@ -1,3 +1,5 @@
+import { hydroTerrain } from "./HydroWater";
+import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { MeshBuilder } from "./MeshBuilder";
@@ -1273,10 +1275,10 @@ it("raises river and lake water in the same draw passes when the watershed gets 
       ({ id, waterSurfaceY }) => [id, waterSurfaceY?.[0]] as const,
     );
   const dryLevels = Object.fromEntries(surfaces(dry));
-  expect(dryLevels.lake).toBeCloseTo(-0.045);
+  expect(dryLevels.lake).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[0]);
   expect(dryLevels.river).toBeCloseTo(dryLevels.lake!);
   expect(dryLevels.ocean).toBe(0);
-  expect(dryLevels.headwaters).toBeGreaterThan(-0.01);
+  expect(dryLevels.headwaters).toBeGreaterThan(dryLevels.lake! + 0.03);
   expect(dryLevels.headwaters).toBeLessThan(0);
   expect(gl.uniform4f).toHaveBeenCalledWith(
     { name: "uWeather" },
@@ -1302,6 +1304,55 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   expect(wet.drawCalls).toBe(dry.drawCalls);
   expect(gl.bufferSubData).not.toHaveBeenCalled();
   expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
+
+it("keeps empty hydro level with its river and fills only the upstream side", () => {
+  const { renderer, gl } = setup();
+  const riverModel = getTerrainModel("river", { ports: [1, 4] });
+  const hydroModel = hydroTerrain(riverModel, 3);
+  const base: MapInstance = {
+    id: "river",
+    model: riverModel,
+    position: [0, 0, 0],
+    active: false,
+    fog: 0,
+  };
+  const basin = {
+    ...base,
+    id: "hydro",
+    model: hydroModel,
+    position: [1, 0, 0] as const,
+  };
+  const surfaces = (weatherLevel: number, stored: number) => {
+    renderer.update([base, { ...basin, waterLevel: stored }], {
+      ...frame,
+      weather: {
+        rain: 0,
+        snowfall: 0,
+        cloud: 0,
+        wind: 0,
+        waterLevel: weatherLevel,
+        snowpack: 0,
+      },
+    });
+    flush(0);
+    return Object.fromEntries(
+      renderer
+        .diagnostics(true)
+        .scene!.map(({ id, waterSurfaceY }) => [id, waterSurfaceY!]),
+    );
+  };
+  for (const weather of [0, 0.8]) {
+    const empty = surfaces(weather, 0);
+    expect(empty.hydro).toEqual([empty.river[0], empty.river[0]]);
+    gl.bufferSubData.mockClear();
+    const full = surfaces(weather, 1);
+    const [upstream, downstream] = full.hydro;
+    expect(upstream).toBeGreaterThan(empty.river[0]);
+    expect(downstream).toBe(empty.river[0]);
+    expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
+  }
   renderer.dispose();
 });
 

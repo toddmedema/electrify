@@ -22,7 +22,16 @@ import {
   projectPoint,
   projectionMatrix,
 } from "./Projection";
-import { WATERSHED_LEVEL_OFFSETS, waterLevelOffset } from "./WaterSurface";
+import {
+  HEX_FLANK_X,
+  HEX_FLANK_Z,
+  RESERVOIR_EDGE_BLEND,
+  RESERVOIR_FULL_HEIGHT,
+  RESERVOIR_WALL_BLEND,
+  WATERSHED_LEVEL_OFFSETS,
+  reservoirLift,
+  waterLevelOffset,
+} from "./WaterSurface";
 import { rotorAngle } from "./RotorPose";
 import { WildfireParticles } from "./WildfireParticles";
 import type {
@@ -63,6 +72,13 @@ const RIVER_WATER_MATERIAL = 6;
 const MAP_BORDER_GLOW_MATERIAL = 8;
 const FOREST_CANOPY_MATERIAL = 9;
 const HILL_MATERIAL = 10;
+const RESERVOIR_WATER_MATERIAL = 11;
+const SPILLWAY_WATER_MATERIAL = 12;
+const FRESHWATER_GROUND_MATERIAL = 13;
+const isRiverWater = (material: ModelPart["material"]) =>
+  material === "river-water" || material === "reservoir-water";
+const hasReservoirLevel = (part: ModelPart) =>
+  !!part.waterLevelRange || part.material === "reservoir-water";
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
 const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
   ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
@@ -116,10 +132,21 @@ vec2 lakeFogStyle(vec2 local, uint samples, vec2 center) {
 }
 void main() {
   vec4 world = aTransform * vec4(aPosition, 1.0);
-  if (aMaterial.z == 2.0 || aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
+  bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
+  bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
+  if (aMaterial.z == 2.0 || river) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
     // Elevated headwater vertices represent a higher *dry* channel only.
-    if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) world.y -= aPosition.y * uWeather.z;
+    if (river) world.y -= aPosition.y * uWeather.z;
+  }
+  if (reservoir) {
+    vec2 local = abs(aPosition.xz);
+    float edge = max(local.x, dot(local, vec2(${HEX_FLANK_X}, ${HEX_FLANK_Z})));
+    float acrossWall = abs(dot(aPosition.xz, vec2(cos(aMaterial.y), -sin(aMaterial.y))));
+    float edgeFade = 1.0 - smoothstep(${0.5 - RESERVOIR_EDGE_BLEND}, 0.5, edge);
+    float wallFade = 1.0 - smoothstep(${RESERVOIR_WALL_BLEND[0]}, ${RESERVOIR_WALL_BLEND[1]}, acrossWall);
+    float fill = aMaterial.x * edgeFade * wallFade;
+    world.y = mix(world.y, aTransform[3].y + ${RESERVOIR_FULL_HEIGHT}, fill);
   }
   vSurfacePosition = world.xyz;
 ${
@@ -148,9 +175,10 @@ ${
     vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
   }
   vStyle = aStyle;
-  if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.w > 0.0)
+  if (river && aMaterial.w > 0.0)
     vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
   vMaterial = aMaterial;
+  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
     vMaterial.x = step(aColor.r, service);
@@ -213,7 +241,9 @@ void main() {
 ${ocean ? `  bool ocean = vMaterial.z == ${OCEAN_WATER_MATERIAL}.0;\n` : ""}  vec3 base = cityWindow
     ? mix(vec3(0.22, 0.33, 0.37), vec3(0.39, 0.69, 0.66), vMaterial.x)
     : mix(vColor, vec3(1.0, 0.71, 0.32), vMaterial.x);
-  bool riverWater = vMaterial.z == ${RIVER_WATER_MATERIAL}.0;
+  bool riverWater = vMaterial.z == ${RIVER_WATER_MATERIAL}.0 ||
+    vMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0 ||
+    vMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0;
   vec3 lit;
 ${
   ocean
@@ -237,6 +267,14 @@ ${
     if (vMaterial.z == ${HILL_MATERIAL}.0) {
       float rise = smoothstep(0.0, 0.24, vSurfacePosition.y);
       base *= mix(vec3(1.0), vec3(1.045, 1.015, 0.975), rise);
+    }
+    if (vMaterial.z == ${FRESHWATER_GROUND_MATERIAL}.0 && vSurfacePosition.y < 0.0 && normal.y > 0.18) {
+      // Colour varies across the exposed mineral shelf and the finer sediment below.
+      vec2 shore = vSurfacePosition.xz;
+      float patches = surfaceNoise(shore * 9.0);
+      float grains = surfaceNoise(shore * 27.0 + 1.7);
+      float sediment = patches * 0.74 + grains * 0.26 - 0.5;
+      base += sediment * vec3(0.112, 0.087, 0.052);
     }
     if (!riverWater && vMaterial.w > 0.0 && normal.y > 0.08) {
       // Anchor the glaze to the landscape. Bare rock and shaded foliage show through.
@@ -621,20 +659,42 @@ export class MapRenderer {
       for (const { part, pose } of items) {
         const vertices = part.mesh.positions;
         triangles += vertices.length / 9;
-        const river = part.material === "river-water";
+        const river = isRiverWater(part.material);
+        const reservoir = part.material === "reservoir-water";
         const watershed = river || part.material === "watershed-water";
         const waterLevel = this.paintedAtmosphere?.waterLevel;
         const riverRiseFade = river ? waterLevelOffset([0, 1], waterLevel) : 0;
         const surfaceOffset = watershed
           ? waterLevelOffset(WATERSHED_LEVEL_OFFSETS, waterLevel)
           : 0;
-        const offsetAt = (y: number) => surfaceOffset - y * riverRiseFade;
+        const offsetAt = (i: number) => {
+          const y = vertices[i + 1];
+          const ambient = surfaceOffset - y * riverRiseFade;
+          if (!reservoir) return ambient;
+          const fill = reservoirLift(
+            vertices[i],
+            vertices[i + 2],
+            pose[20],
+            pose[21],
+          );
+          return ambient + (RESERVOIR_FULL_HEIGHT - y - ambient) * fill;
+        };
         if (
           watershed ||
           part.material === "water" ||
           part.material === "ocean-water"
         )
-          waterSurfaceY.push(pose[13] + vertices[1] + offsetAt(vertices[1]));
+          waterSurfaceY.push(
+            reservoir
+              ? vertices.reduce(
+                  (highest, y, i) =>
+                    i % 3 === 1
+                      ? Math.max(highest, pose[13] + y + offsetAt(i - 1))
+                      : highest,
+                  -Infinity,
+                )
+              : pose[13] + vertices[1] + offsetAt(0),
+          );
         for (let i = 0; i < vertices.length; i += 3)
           for (let axis = 0; axis < 3; axis++) {
             const value =
@@ -642,7 +702,7 @@ export class MapRenderer {
               pose[axis + 4] * vertices[i + 1] +
               pose[axis + 8] * vertices[i + 2] +
               pose[axis + 12] +
-              (axis === 1 ? offsetAt(vertices[i + 1]) : 0);
+              (axis === 1 ? offsetAt(i) : 0);
             min[axis] = Math.min(min[axis], value);
             max[axis] = Math.max(max[axis], value);
           }
@@ -988,7 +1048,7 @@ export class MapRenderer {
       let data: Float32Array | undefined;
       for (let index = 0; index < batch.items.length; index++) {
         const item = batch.items[index];
-        if (!item.part.waterLevelRange) continue;
+        if (!hasReservoirLevel(item.part)) continue;
         const updated = updates.get(item.instance.id);
         if (!updated) continue;
         item.instance = updated;
@@ -1102,7 +1162,7 @@ export class MapRenderer {
             ),
             revision: this.poseRevision,
           };
-          if (items.some((item) => item.part.waterLevelRange))
+          if (items.some((item) => hasReservoirLevel(item.part)))
             this.waterBatches.push(batch);
           if (!batch.hasOcean) hasLandBatch = true;
           candidates.push(batch);
@@ -1213,7 +1273,10 @@ export class MapRenderer {
     )
       ? 1
       : 0;
-    pose[21] = facility && instance.active ? 1.06 : 1;
+    if (part.material === "reservoir-water")
+      pose[20] = instance.waterLevel ?? 0;
+    pose[21] =
+      part.reservoirBearing ?? (facility && instance.active ? 1.06 : 1);
     pose[22] =
       part.material === "water"
         ? 1
@@ -1231,18 +1294,27 @@ export class MapRenderer {
                     ? RIVER_WATER_MATERIAL
                     : part.material === "ocean-water"
                       ? OCEAN_WATER_MATERIAL
-                      : part.material === "forest-canopy"
-                        ? FOREST_CANOPY_MATERIAL
-                        : part.material === "hill"
-                          ? HILL_MATERIAL
-                          : 0;
+                      : part.material === "reservoir-water"
+                        ? RESERVOIR_WATER_MATERIAL
+                        : part.material === "spillway-water"
+                          ? SPILLWAY_WATER_MATERIAL
+                          : part.material === "freshwater-ground"
+                            ? FRESHWATER_GROUND_MATERIAL
+                            : part.material === "forest-canopy"
+                              ? FOREST_CANOPY_MATERIAL
+                              : part.material === "hill"
+                                ? HILL_MATERIAL
+                                : 0;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
         ? (instance.shore ?? 0)
-        : pose[22] === RIVER_WATER_MATERIAL
+        : isRiverWater(part.material)
           ? (instance.lakeFog ?? 0)
-          : instance.frost && pose[22] !== 1 && pose[22] !== 2
+          : instance.frost &&
+              pose[22] !== 1 &&
+              pose[22] !== 2 &&
+              pose[22] !== SPILLWAY_WATER_MATERIAL
             ? 1
             : 0;
   }

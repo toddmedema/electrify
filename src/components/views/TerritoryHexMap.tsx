@@ -259,12 +259,14 @@ export default function TerritoryHexMap({
   const topology = useStableArray(
     views.map((view) => ({
       tile: view.tile,
+      offMapRiverEdge: view.offMapRiverEdge,
       ownerKey: view.ownerKey,
       developed: view.developed,
       submerged: needsSubmergedCable(view),
     })),
     (a, b) =>
       sameTile(a.tile, b.tile) &&
+      a.offMapRiverEdge === b.offMapRiverEdge &&
       a.ownerKey === b.ownerKey &&
       a.developed === b.developed &&
       a.submerged === b.submerged,
@@ -1465,6 +1467,7 @@ export default function TerritoryHexMap({
                 views={renderedViews}
                 tiles={tiles}
                 authoredInland={authoredInland}
+                location={location}
                 cityGrowth={cityGrowth}
                 ownership={topology}
                 ownerPalette={ownerPalette}

@@ -18,6 +18,7 @@ import {
   type FacilityStructureKind,
 } from "./StructureMesh";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
+import { DAM_WATER_CUT, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -2958,7 +2959,8 @@ function hydro(
   stage?: FacilityConstructionStage,
 ): MapModel {
   const body = new MeshBuilder(),
-    flow = new MeshBuilder();
+    flow = new MeshBuilder(),
+    spill = new MeshBuilder();
   const layout = {
     small: {
       span: 0.28,
@@ -2987,10 +2989,10 @@ function hydro(
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
     stage === 0 ? crest * 0.28 : stage === 1 ? crest * 0.4 : crest * 0.5;
-  // The abutments run from the lakeshore to just past the wall's ends at z = 0.2,
+  // The abutments run behind the reservoir face to just past the wall ends,
   // so the wall is embedded in each bank rather than stopping short of it.
-  const abutmentBack = 0.1,
-    abutmentFront = 0.21;
+  const abutmentBack = DAM_WATER_CUT - 0.09,
+    abutmentFront = DAM_WATER_CUT + 0.05;
   const abutmentZ = (abutmentBack + abutmentFront) / 2,
     abutmentDepth = abutmentFront - abutmentBack;
   // Earth abutments carry the dam into both banks instead of leaving it in the channel.
@@ -3003,25 +3005,43 @@ function hydro(
     );
   }
   if (stage === 0) {
-    body.box([0, 0.028, 0.18], [span * 1.6, 0.056, 0.036], P.timber);
+    body.box([0, 0.028, DAM_WATER_CUT], [span * 1.6, 0.056, 0.036], P.timber);
     return facilityModel("hydro", body, []);
   }
 
   const panelCount = size === "large" ? 8 : 6;
   const damHeight = stage === 1 ? crest * 0.52 : crest;
-  // Vertical face across the full arch. The top stays with the wall, not back over the shore.
-  const toeZ = (x: number) => 0.2 + bow * (1 - (x / span) ** 2);
+  // The upstream wall sits just behind the cut; the downstream face bows out
+  // over its submerged foundation. Both faces and the crest are visible.
+  const backZ = DAM_WATER_CUT - 0.014;
+  const toeZ = (x: number) =>
+    DAM_WATER_CUT + 0.01 + bow * (1 - (x / span) ** 2);
   const crestZ = toeZ;
   const faceZ = toeZ;
+  const crestConcrete = rgb("#DCE4E4");
   for (let i = 0; i < panelCount; i++) {
     const x0 = -span + (i * 2 * span) / panelCount;
     const x1 = -span + ((i + 1) * 2 * span) / panelCount;
     body.quad(
-      [x0, 0.012, toeZ(x0)],
-      [x1, 0.012, toeZ(x1)],
+      [x0, WATERSHED_BANK_DEPTH, toeZ(x0)],
+      [x1, WATERSHED_BANK_DEPTH, toeZ(x1)],
       [x1, damHeight, crestZ(x1)],
       [x0, damHeight, crestZ(x0)],
       P.steel,
+    );
+    body.quad(
+      [x1, WATERSHED_BANK_DEPTH, backZ],
+      [x0, WATERSHED_BANK_DEPTH, backZ],
+      [x0, damHeight, backZ],
+      [x1, damHeight, backZ],
+      P.steelShade,
+    );
+    body.quad(
+      [x0, damHeight, backZ],
+      [x0, damHeight, crestZ(x0)],
+      [x1, damHeight, crestZ(x1)],
+      [x1, damHeight, backZ],
+      crestConcrete,
     );
   }
 
@@ -3036,7 +3056,7 @@ function hydro(
       [notch, spillBottom, spillZ1],
       [notch * 0.72, spillTop, spillZ0],
       [-notch * 0.72, spillTop, spillZ0],
-      stage === 3 ? P.steelShade : P.deepWater,
+      P.steelShade,
     );
     if (stage === 3)
       body.box(
@@ -3044,12 +3064,22 @@ function hydro(
         [notch * 1.4, 0.026, 0.018],
         P.timber,
       );
-    if (stage === undefined)
-      for (const t of [0.25, 0.55, 0.82]) {
-        const y = spillBottom + (spillTop - spillBottom) * (1 - t);
-        const z = spillZ0 + (spillZ1 - spillZ0) * t;
-        flow.box([0, y, z], [notch * 0.85, 0.008, 0.012], P.water);
+    if (stage === undefined) {
+      const toe = WATERSHED_BANK_DEPTH;
+      const plungeZ = spillZ1 + 0.011;
+      spill.quad(
+        [-notch, toe, plungeZ],
+        [notch, toe, plungeZ],
+        [notch * 0.72, spillTop, spillZ0 + 0.003],
+        [-notch * 0.72, spillTop, spillZ0 + 0.003],
+        P.riverWater,
+      );
+      for (const t of [0.28, 0.57, 0.85]) {
+        const y = spillTop + (toe - spillTop) * t;
+        const z = spillZ0 + (plungeZ - spillZ0) * t + 0.009;
+        flow.box([0, y, z], [notch * 0.86, 0.005, 0.006], P.riverWater);
       }
+    }
     // Short dry toe. It stays on the face and does not become a second pond.
     body.box([0, 0.01, faceZ(0) + 0.018], [notch * 2, 0.012, 0.016], P.steel);
   }
@@ -3058,7 +3088,8 @@ function hydro(
   const roofDepth = houseD + 0.014;
   const houseX = span * 0.78;
   // Sit the powerhouse downstream of the toe so the face does not cut the roof.
-  const houseZ = toeZ(houseX) + 0.02 + roofDepth / 2;
+  const houseZ =
+    Math.max(toeZ(houseX) + 0.02, abutmentFront + 0.012) + roofDepth / 2;
   if (stage === 1) {
     body.box([houseX, 0.02, houseZ], [houseW, 0.04, houseD], P.earth);
     return facilityModel("hydro", body, []);
@@ -3099,7 +3130,14 @@ function hydro(
 
   return facilityModel("hydro", body, terminals, [
     glazing,
-    effect(flow.build(), "flow"),
+    {
+      mesh: spill.build(),
+      material: "spillway-water",
+      hideWhenInactive: true,
+      castsShadow: false,
+      receivesShadow: true,
+    },
+    { ...effect(flow.build(), "flow"), material: "spillway-water" },
   ]);
 }
 

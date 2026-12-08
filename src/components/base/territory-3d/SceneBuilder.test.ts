@@ -19,6 +19,7 @@ import { getStructureModel } from "./StructureModels";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import { TERRITORY_OWNER_PALETTE } from "../TerritoryMapLayout";
 import { buildWildfireEmitters, isBurningTerrain } from "./WildfireFront";
+import { regionalDrainage } from "./WaterwayFlow";
 
 const model: MapModel = {
   key: "test-structure",
@@ -306,7 +307,6 @@ test("terrain reserves the structure footprint and unknown operation stays still
   const result = builder.build([tile], [tile.tile], [], 0, "run");
   expect(terrain).toHaveBeenCalledWith("plains", {
     footprint: 0.7,
-    damShore: false,
     variant: expect.any(Number),
     ports: undefined,
   });
@@ -1244,6 +1244,79 @@ it.each(["Battery", "Pumped Hydro"] as const)(
   },
 );
 
+it("uses the surveyed drainage for canonical coordinates and leaves renamed locations to local topology", () => {
+  const paris = { id: "Paris", name: "Paris", lat: 48.8566, long: 2.3522 };
+  const direction = regionalDrainage(paris);
+  expect(direction?.[0]).toBeLessThan(0);
+  expect(
+    regionalDrainage({ ...paris, lat: 32.3, long: -95.3 }),
+  ).toBeUndefined();
+});
+
+it("faces an operating dam and its construction model toward the outlet through a bend", () => {
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const center = view();
+  const hydro = {
+    name: "Hydro" as const,
+    fuel: "Hydro" as const,
+    peakW: 10e6,
+    yearsToBuildLeft: 0,
+  };
+  center.tile = { ...center.tile, terrain: "river" };
+  const west = { ...view(-1).tile, q: -1, terrain: "river" as const };
+  const northeast = {
+    ...west,
+    id: "green-uplands:site-3" as const,
+    q: 1,
+    r: -1,
+  };
+  const coast = {
+    ...northeast,
+    id: "green-uplands:site-4" as const,
+    q: 2,
+    terrain: "ocean" as const,
+  };
+  const tiles = [center.tile, west, northeast, coast];
+  const built = builder.build(
+    [{ ...center, facility: hydro }],
+    tiles,
+    [],
+    0,
+    "run",
+  );
+  const model = built.find(({ id }) => id.startsWith("structure:"))!.model;
+  const spill = model.parts.find((part) => part.motion === "flow")!.mesh
+    .positions;
+  let x = 0;
+  let z = 0;
+  for (let i = 0; i < spill.length; i += 3) {
+    x += spill[i];
+    z += spill[i + 2];
+  }
+  expect(x).toBeGreaterThan(0);
+  expect(z).toBeLessThan(0);
+  const building = builder.build(
+    [
+      {
+        ...center,
+        facility: { ...hydro, yearsToBuild: 1, yearsToBuildLeft: 0.15 },
+      },
+    ],
+    tiles,
+    [],
+    0,
+    "run",
+  );
+  const construction = building.find(({ id }) =>
+    id.startsWith("structure:"),
+  )!.model;
+  expect(construction).not.toBe(model);
+  expect(construction.terminals).toEqual(model.terminals);
+});
+
 it("follows the conventional hydro reservoir without rebuilding the terrain", () => {
   const builder = new SceneBuilder({
     terrain: getTerrainModel,
@@ -1266,10 +1339,14 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
   const tiles = [tile.tile];
   const build = () => builder.build([tile], tiles, [], 0, "run");
   const low = build();
-  const surface = low[0].model.parts.find((part) => part.waterLevelRange);
+  const surface = low[0].model.parts.find(
+    (part) => part.material === "reservoir-water",
+  );
   expect(low[0].waterLevel).toBe(0.27);
-  expect(surface?.material).toBe("water");
-  expect(surface?.waterLevelRange).toEqual([-0.045, -0.0005]);
+  expect(surface).toBeDefined();
+  expect(
+    low[0].model.parts.some((part) => part.material === "river-water"),
+  ).toBe(true);
   expect(low[1].waterLevel).toBeUndefined();
   hydro.reservoirWh = 80;
   const high = build();
@@ -1304,13 +1381,12 @@ it("returns a dam's lake to ordinary water when no plant operates it", () => {
     builder.build([tile], tiles, [], 0, "run");
   const running = build(operating);
   expect(running[0].waterLevel).toBe(0.27);
-  expect(running[0].model.key).toMatch(/:reservoir$/);
+  expect(
+    running[0].model.parts.some((part) => part.material === "reservoir-water"),
+  ).toBe(true);
   const stopped = build(idle);
   expect(stopped[0].waterLevel).toBeUndefined();
-  expect(stopped[0].model.key).not.toMatch(/:reservoir$/);
-  expect(stopped[0].model.parts.some((part) => part.waterLevelRange)).toBe(
-    false,
-  );
+  expect(stopped[0].model).toBe(running[0].model);
   // Operating again restores the same reservoir terrain, with no new model.
   const resumed = build(operating);
   expect(resumed[0].waterLevel).toBe(0.27);

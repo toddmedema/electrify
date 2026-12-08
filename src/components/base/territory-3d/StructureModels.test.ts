@@ -1,3 +1,4 @@
+import { DAM_WATER_CUT, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import { PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
@@ -290,7 +291,10 @@ describe.each(variants)("$kind $size model", ({ kind, size }) => {
     }
     expect(triangles).toBeLessThan(1500);
     const ground = vertices(model.parts[0].mesh);
-    expect(Math.min(...ground.map((v) => v[1]))).toBeGreaterThanOrEqual(-0.001);
+    const foundation = Math.min(...ground.map((v) => v[1]));
+    const lowestFooting =
+      kind === "hydro" ? WATERSHED_BANK_DEPTH - 0.001 : -0.001;
+    expect(foundation).toBeGreaterThanOrEqual(lowestFooting);
     expect(
       Math.max(...ground.map((v) => v[2])) -
         Math.min(...ground.map((v) => v[2])),
@@ -770,7 +774,9 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   const mesh = parts[0].mesh;
   const points = vertices(mesh);
   expect(parts.some((part) => part.material === "water")).toBe(false);
-  const spillway = coloredVertices(mesh, PALETTE.deepWater);
+  const chute = parts.find((part) => part.material === "spillway-water")!;
+  expect(chute.hideWhenInactive).toBe(true);
+  const spillway = coloredVertices(chute.mesh, PALETTE.riverWater);
   const house = coloredVertices(mesh, PALETTE.cream).filter(
     (point) => point[1] > 0.05,
   );
@@ -780,7 +786,9 @@ it("sets a hydro dam into the banks, with lake-level water and a side powerhouse
   expect(Math.max(...house.map((point) => point[1]))).toBeLessThan(
     Math.max(...points.map((point) => point[1])),
   );
-  expect(Math.min(...spillway.map((point) => point[1]))).toBeLessThan(0.06);
+  expect(Math.min(...spillway.map((point) => point[1]))).toBeCloseTo(
+    WATERSHED_BANK_DEPTH,
+  );
   expect(Math.max(...spillway.map((point) => point[1]))).toBeGreaterThan(0.1);
   const crest = coloredVertices(mesh, PALETTE.steel).filter(
     ([x, y]) => Math.abs(y - 0.18) < 0.002 && Math.abs(x) < 0.34,
@@ -815,20 +823,24 @@ it.each(["small", "large"] as const)(
       ([x, y]) => Math.abs(x) < span * 0.5 && y > 0.04 && y < crest - 0.02,
     );
     expect(face.length).toBeGreaterThan(0);
-    const crestLine = coloredVertices(mesh, PALETTE.steel).filter(
+    const crestLine = vertices(mesh).filter(
       ([x, y]) => Math.abs(x) < 0.04 && y > crest - 0.001,
     );
-    const toeLine = coloredVertices(mesh, PALETTE.steel).filter(
-      ([x, y]) => Math.abs(x) < 0.04 && y < 0.03,
+    const foundation = [
+      ...coloredVertices(mesh, PALETTE.steel),
+      ...coloredVertices(mesh, PALETTE.steelShade),
+    ].filter(
+      ([x, y]) =>
+        Math.abs(x) < 0.04 && Math.abs(y - WATERSHED_BANK_DEPTH) < 0.001,
     );
-    const crestEdge = crestLine.map((point) => point[2]);
-    const toeEdge = toeLine.map((point) => point[2]);
-    expect(Math.max(...crestEdge) - Math.min(...crestEdge)).toBeLessThan(0.02);
-    // The crest stays on the wall. It does not reach back over the lakeshore.
-    expect(Math.min(...crestEdge)).toBeGreaterThan(Math.min(...toeEdge) - 0.01);
+    for (const crossSection of [crestLine, foundation]) {
+      const z = crossSection.map((point) => point[2]);
+      expect(Math.min(...z)).toBeLessThan(DAM_WATER_CUT);
+      expect(Math.max(...z)).toBeGreaterThan(DAM_WATER_CUT);
+    }
     const rockZ = coloredVertices(mesh, PALETTE.rock).map((point) => point[2]);
-    expect(Math.min(...rockZ)).toBeCloseTo(0.1, 5);
-    expect(Math.max(...rockZ)).toBeCloseTo(0.21, 5);
+    expect(Math.min(...rockZ)).toBeLessThan(DAM_WATER_CUT);
+    expect(Math.max(...rockZ)).toBeGreaterThan(DAM_WATER_CUT);
     // Each end of the wall is set into its abutment, with no gap between them.
     const wallEnds = coloredVertices(mesh, PALETTE.steel).filter(
       ([x, y]) => Math.abs(Math.abs(x) - span) < 0.0001 && y > 0.04,
@@ -850,7 +862,11 @@ it.each(["small", "large"] as const)(
     );
     const notch = size === "large" ? 0.07 : 0.05;
     const apron = coloredVertices(mesh, PALETTE.steel).filter(
-      ([x, y, z]) => y < 0.02 && z > 0.23 && Math.abs(x) < notch + 0.001,
+      ([x, y, z]) =>
+        y > 0 &&
+        y < 0.02 &&
+        z > DAM_WATER_CUT + 0.065 &&
+        Math.abs(x) < notch + 0.001,
     );
     expect(apron.length).toBeGreaterThan(0);
     expect(
