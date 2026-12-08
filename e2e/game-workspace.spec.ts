@@ -348,7 +348,7 @@ for (const theme of ["light", "dark"] as const) {
     await session.detach();
     await expect(insights).not.toHaveClass(/Mui-focusVisible/);
     // A physical keyboard on the same touch device still receives visible focus when closing.
-    await page.keyboard.press("t");
+    await page.keyboard.press("i");
     await expect(insightsPane).toBeVisible();
     const title = insightsPane.getByRole("heading", {
       name: "Insights",
@@ -765,7 +765,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     await page.keyboard.press("Tab");
     await page.locator("#programsNav").focus();
     await expect(
-      page.getByRole("tooltip", { name: "Programs (R, P)", exact: true }),
+      page.getByRole("tooltip", { name: "Programs (P)", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("tooltip")).toHaveCount(0);

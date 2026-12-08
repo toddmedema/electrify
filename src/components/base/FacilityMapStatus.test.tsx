@@ -197,7 +197,7 @@ it.each([
 it.each([
   [-20e6, "charging", "Charging"],
   [0, "idle", "Idle"],
-  [20e6, "producing", "Discharging"],
+  [20e6, "discharging", "Discharging"],
 ])("uses storage's signed measured %i W", (watts, kind, label) => {
   const facility = storage();
   facility.currentW = watts;
@@ -208,6 +208,20 @@ it.each([
   };
   expect(facilityMapStatus(view, 0)).toEqual({ kind, label });
 });
+
+it.each([
+  [98, "charging", "Charging"],
+  [99.5, "idle", "Idle"],
+])(
+  "reports a battery drawing power at %s MWh stored as %s",
+  (storedMWh, kind, label) => {
+    const facility = storage();
+    // 100 MWh of capacity in the fixture; the display rounds above 99% to a full charge
+    facility.currentW = -20e6;
+    facility.currentWh = storedMWh * 1e6;
+    expect(facilityOperatingStatus(facility, 0)).toEqual({ kind, label });
+  },
+);
 
 it("recognizes only an active offline retrofit as construction", () => {
   const { view, facility } = ready();

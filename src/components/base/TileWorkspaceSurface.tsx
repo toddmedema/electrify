@@ -71,6 +71,7 @@ const facilityActivity: Record<
   construction: "UPGRADING",
   paused: "PAUSED",
   producing: "RUNNING",
+  discharging: "DISCHARGING",
   idle: "IDLE",
   charging: "CHARGING",
 };
