@@ -29,6 +29,7 @@ import {
   type TerritoryMapTileKey,
 } from "../../helpers/TerritoryMapState";
 import { ownsTerritoryTile } from "../../helpers/TerritoryTiles";
+import { isValleyWaterScenery } from "../../data/TerritoryTiles";
 import {
   multiplayerClaimQuote,
   multiplayerTerritoryViews,
@@ -43,7 +44,7 @@ import {
   TerritoryTilePurchasesProvider,
   useTerritoryTilePurchases,
 } from "../base/TerritoryTilePurchases";
-import TerritoryHexMap from "./TerritoryHexMap";
+import TerritoryHexMap, { projectSiteHoverReason } from "./TerritoryHexMap";
 import { hexCenter } from "../base/TerritoryHexGeometry";
 import * as HexGeometry from "../base/TerritoryHexGeometry";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
@@ -480,6 +481,66 @@ it("uses project candidates for construction and connection quotes for Rapid eli
   expect(
     rapid.store.getState().game.territoryNetwork!.tilePurchases,
   ).toHaveLength(0);
+});
+
+it("swaps the project dead end for a connect-first hint on distant unclaimed build land", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const views = territoryTileViews(game);
+  const unclaimed = (view: (typeof views)[number]) =>
+    !view.owned && !view.ownerKey;
+  const distantLand = views.find(
+    (view) =>
+      unclaimed(view) &&
+      view.visibilityDistance > 1 &&
+      view.tile.terrain === "plains",
+  )!;
+  const sceneryWater = views.find(
+    (view) =>
+      unclaimed(view) &&
+      view.visibilityDistance > 1 &&
+      isValleyWaterScenery(view.tile),
+  )!;
+  const adjacentLand = views.find(
+    (view) =>
+      unclaimed(view) &&
+      view.visibilityDistance === 1 &&
+      !isValleyWaterScenery(view.tile),
+  )!;
+  const ownedVacant = views.find(
+    (view) => view.owned && !view.facility && !view.tile.city,
+  )!;
+  for (const view of [distantLand, sceneryWater, adjacentLand, ownedVacant])
+    expect(view).toBeDefined();
+  // Only unclaimed land beyond the player's border earns the connect hint.
+  expect(projectSiteHoverReason(game, distantLand, distantLand.tile)).toBe(
+    "Connect to this tile to build here",
+  );
+  for (const view of [sceneryWater, adjacentLand, ownedVacant])
+    expect(projectSiteHoverReason(game, view, view.tile)).toBe(
+      "Unavailable for this project",
+    );
+  // Outside a territory-network game the connect mechanic does not exist.
+  const noNetwork = { ...game, territoryNetwork: undefined };
+  expect(projectSiteHoverReason(noNetwork, distantLand, distantLand.tile)).toBe(
+    "Unavailable for this project",
+  );
+});
+
+it("renders the connect-first hint in the tooltip of a distant unclaimed site", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const land = territoryTileViews(game).find(
+    (view) =>
+      !view.owned &&
+      !view.ownerKey &&
+      view.visibilityDistance > 1 &&
+      view.tile.terrain === "plains",
+  )!;
+  expect(land).toBeDefined();
+  // Center the camera on the site so the culled map renders it.
+  const map = show(1e9, false, land.tile.id, new Map());
+  expect(map.target(land.tile.id)).toHaveAccessibleDescription(
+    /Connect to this tile to build here/,
+  );
 });
 
 it("keeps foreign company hover colors ahead of project eligibility", () => {

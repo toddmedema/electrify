@@ -65,7 +65,7 @@ test("ordinary starting hills offer general technologies and retain special-site
   const rail = page.getByRole("complementary", { name: "Build facilities" });
   if (await rail.isVisible()) {
     await expect(rail).toBeFocused();
-    const power = rail.getByRole("button", { name: /^Power:/ });
+    const power = rail.getByRole("button", { name: /^Generators:/ });
     await power.click();
     await expect(power).toHaveAttribute("aria-expanded", "true");
     await setMapProjectCapacity(rail, false, "0");

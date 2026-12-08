@@ -630,7 +630,7 @@ export default function DesktopBuildRail({
   const technologyGroups = buildGuide ? [!!buildGuide.storage] : [false, true];
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
-    const label = storage ? "Energy" : "Power";
+    const label = storage ? "Storage" : "Generators";
     const value = sliderTickToW(storage ? storageSize : generatorSize);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
@@ -679,11 +679,8 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {!buildGuide?.storage && (
-        <div className="desktopBuildSizing">
-          <h3>Generators</h3>
-          {showSizeControls && sizeControl(false)}
-        </div>
+      {!buildGuide?.storage && showSizeControls && (
+        <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move
@@ -722,13 +719,8 @@ export default function DesktopBuildRail({
               storage ? "Storage technologies" : "Generator technologies"
             }
           >
-            {storage && (
-              <>
-                <h3>Storage</h3>
-                {showSizeControls && (
-                  <div className="desktopBuildSizing">{sizeControl(true)}</div>
-                )}
-              </>
+            {storage && showSizeControls && (
+              <div className="desktopBuildSizing">{sizeControl(true)}</div>
             )}
             {options
               .filter(
@@ -814,7 +806,7 @@ export default function DesktopBuildRail({
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
-          aria-label={`${sizing.category === "storage" ? "Energy" : "Power"} sizing`}
+          aria-label={`${sizing.category === "storage" ? "Storage" : "Generators"} sizing`}
           style={{
             top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
           }}

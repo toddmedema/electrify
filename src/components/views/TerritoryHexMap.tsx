@@ -9,6 +9,11 @@ import { utilityBranding } from "../../helpers/UtilityBranding";
 import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
 import { isLandTerritoryId } from "../../data/Territories";
+import {
+  isValleyBoardTile,
+  isValleyWaterScenery,
+  type TerritoryTileDefinition,
+} from "../../data/TerritoryTiles";
 import { TERRAIN_LABELS } from "../../data/TerrainLabels";
 import {
   territoryMapTileKey,
@@ -38,6 +43,7 @@ import {
   formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
+import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
 import {
   facilityMapStatus,
   needsSubmergedCable,
@@ -119,6 +125,28 @@ function useStableArray<T>(next: T[], equal: (a: T, b: T) => boolean): T[] {
   )
     retained.current = next;
   return retained.current;
+}
+/** Unclaimed board land the player can connect to once their territory reaches it. */
+function isConnectableBuildLand(tile: TerritoryTileDefinition): boolean {
+  return (
+    isLandTerritoryId(tile.territoryId) &&
+    isValleyBoardTile(tile.id) &&
+    !isValleyWaterScenery(tile)
+  );
+}
+/** Distant unclaimed build land earns a connect-first hint instead of a dead end. */
+export function projectSiteHoverReason(
+  game: GameType,
+  view: TerritoryTileView,
+  tile: TerritoryTileDefinition,
+): string {
+  return hasTerritoryNetwork(game) &&
+    !view.owned &&
+    !view.ownerKey &&
+    view.visibilityDistance > 1 &&
+    isConnectableBuildLand(tile)
+    ? "Connect to this tile to build here"
+    : "Unavailable for this project";
 }
 function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
   return (
@@ -914,7 +942,7 @@ export default function TerritoryHexMap({
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
     if (showingProjectSites && !view.facility && !tile.city)
-      return unavailable("Unavailable for this project");
+      return unavailable(projectSiteHoverReason(game, view, tile));
     if (territorial || regional) return available("");
     if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
@@ -1760,7 +1788,7 @@ export default function TerritoryHexMap({
                       ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
                       : facility || tile.city
                         ? label
-                        : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
+                        : `Inspect ${territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
                     : quote && pricePreview
                       ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
                       : quote

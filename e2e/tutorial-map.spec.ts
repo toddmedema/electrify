@@ -642,7 +642,7 @@ test("Mission 6 · reviewing Power preserves the desktop project and site", asyn
   await action(page, "Build");
   await goal(page, "Set Power to 70 MW");
   const rail = await openMapProjectCatalogue(page);
-  await rail.getByRole("button", { name: /^Power:/ }).click();
+  await rail.getByRole("button", { name: /^Generators:/ }).click();
   const size = rail.getByRole("slider", { name: "Generator capacity" });
   await size.fill("14");
   await size.press("ArrowRight");
@@ -730,7 +730,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
     ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
   );
   await expect(catalogue).toBeVisible();
-  const sizing = catalogue.getByRole("button", { name: /^Power:/ });
+  const sizing = catalogue.getByRole("button", { name: /^Generators:/ });
   const desktop = await sizing.isVisible();
   if (desktop) {
     await expect(sizing).toHaveClass(/tutorialTarget/);
