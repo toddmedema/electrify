@@ -15,6 +15,10 @@ import { setSpeed } from "../../reducers/Game";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 import type { AppStateType } from "../../Types";
 import { territoryTileLabel } from "./TerritoryMapLayout";
+import { useModalOpen } from "./DeferredSnackbar";
+
+// A modal dialog holds a decision. A nonmodal one, such as a selected tile, leaves the game usable.
+const MODAL_DIALOG = '.MuiModal-root:not(.MuiModal-hidden) [role$="dialog"]';
 
 export function facilityCompletionVisible({
   game,
@@ -41,22 +45,23 @@ export default function FacilityCompletionNotice() {
     state.ui.facilityCompletionPause ? state.game : undefined,
   );
   const visible = useAppSelector(facilityCompletionVisible);
-  const layerRef = React.useRef<HTMLDivElement>(null);
+  const modal = useModalOpen(MODAL_DIALOG, visible);
+  // State rather than a ref: the node arrives, and moves, after this component has committed.
+  const [layer, setLayer] = React.useState<HTMLDivElement | null>(null);
   const titleId = React.useId();
   React.useLayoutEffect(() => {
-    const node = layerRef.current;
-    if (!visible || !node) return;
+    if (!layer) return;
     // A dialog that opens over the page marks every other body child hidden.
     // This notice has to stay announced on top of that dialog.
-    const reveal = () => node.removeAttribute("aria-hidden");
+    const reveal = () => layer.removeAttribute("aria-hidden");
     reveal();
     const observer = new MutationObserver(reveal);
-    observer.observe(node, {
+    observer.observe(layer, {
       attributes: true,
       attributeFilter: ["aria-hidden"],
     });
     return () => observer.disconnect();
-  }, [visible]);
+  }, [layer]);
   const active =
     notice &&
     game?.inGame &&
@@ -79,13 +84,23 @@ export default function FacilityCompletionNotice() {
   if (!active || !game || !hasFacilities || !visible) return null;
 
   return (
-    <Portal container={document.body}>
+    // Only a dialog needs the notice outside the app frame, where controller focus can't follow.
+    <Portal container={document.body} disablePortal={!modal}>
       <Snackbar
-        ref={layerRef}
+        ref={setLayer}
         open
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        className="snackbar-above-nav snackbar-above-map-controls"
-        sx={{ zIndex: (theme) => theme.zIndex.tooltip + 1 }}
+        // Over a dialog, sit at the top where its actions stay clear.
+        anchorOrigin={{
+          vertical: modal ? "top" : "bottom",
+          horizontal: "center",
+        }}
+        className={`facilityCompletionNotice${modal ? "" : " snackbar-above-nav snackbar-above-map-controls"}`}
+        // Above a dialog but under its own feedback toast. Otherwise stay under the menus and
+        // popovers the player opens.
+        sx={{
+          zIndex: (theme) =>
+            modal ? theme.zIndex.snackbar - 1 : theme.zIndex.modal - 40,
+        }}
       >
         <Paper
           component="section"
@@ -185,6 +200,8 @@ export default function FacilityCompletionNotice() {
             </Button>
             <Button
               variant="contained"
+              // The clock can't run behind a decision the player hasn't made.
+              disabled={modal}
               onClick={() => dispatch(setSpeed(notice.resumeSpeed))}
               sx={{ minHeight: 44 }}
             >

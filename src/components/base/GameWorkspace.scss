@@ -315,6 +315,13 @@ html:has(.gameWorkspace:not([data-desktop-map]) .territoryMapControl)
   ) !important;
 }
 
+// A toast with an action shares the construction notice's edge, so the notice makes room for it.
+// The desktop map anchors both at the top instead, further down.
+html:has(.gameWorkspace:not([data-desktop-map])):has(.snackbar.MuiSnackbar-root)
+  .facilityCompletionNotice.snackbar-above-nav.snackbar-above-map-controls {
+  bottom: calc(var(--game-dock-clearance) + 88px) !important;
+}
+
 html:has(
   .app_container:not(.menu-layout) main:not([inert]) [data-desktop-map]
 ) {
@@ -322,6 +329,11 @@ html:has(
   body > .achievementToast.MuiSnackbar-root {
     top: var(--desktop-map-notification-top);
     bottom: auto !important;
+  }
+
+  &:has(.snackbar.MuiSnackbar-root)
+    .facilityCompletionNotice.snackbar-above-nav {
+    top: calc(var(--desktop-map-notification-top) + 80px);
   }
 
   // A notification over a floating tool must not catch clicks on its title.

@@ -4,21 +4,24 @@ import { Snackbar, SnackbarProps } from "@mui/material";
 /** Include nonmodal workspace dialogs, which can contain the same plant actions. */
 const MODAL_SELECTOR = '.MuiDialog-root, [role="dialog"]';
 
-function modalOpen(): boolean {
-  return !!document.querySelector(MODAL_SELECTOR);
-}
-
 /** Whether a dialog is showing, tracked across dialogs owned by any component. */
-export function useModalOpen(): boolean {
-  const [open, setOpen] = React.useState(modalOpen);
-  React.useEffect(() => {
-    const update = () => setOpen(modalOpen());
+export function useModalOpen(
+  selector = MODAL_SELECTOR,
+  watching = true,
+): boolean {
+  const [open, setOpen] = React.useState(
+    () => !!document.querySelector(selector),
+  );
+  // Before paint, so a surface that appears over a dialog never flashes in its other position.
+  React.useLayoutEffect(() => {
+    if (!watching) return;
+    const update = () => setOpen(!!document.querySelector(selector));
     update();
     const observer = new MutationObserver(update);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, []);
-  return open;
+  }, [selector, watching]);
+  return watching && open;
 }
 
 /**

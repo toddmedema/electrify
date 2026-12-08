@@ -21,6 +21,21 @@
   background: var(--bg-primary);
 }
 
+// Whatever is scrolled or focused into view has to land below the pinned time controls. The room
+// is reserved on the content: scroll padding on the pane would jump the page whenever a pinned
+// control took focus.
+.insightsNavigation ~ * :is(.insightsTrack, button, input, [tabindex]) {
+  scroll-margin-top: 4rem;
+}
+
+// The controls can wrap onto a second row at larger interface scales.
+html[data-interface-scale]:not([data-interface-scale="1"])
+  .insightsNavigation
+  ~ *
+  :is(.insightsTrack, button, input, [tabindex]) {
+  scroll-margin-top: 5.5rem;
+}
+
 .insightsRateMetrics,
 .insightsRateMarkMobile {
   display: none;
