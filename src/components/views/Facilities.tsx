@@ -75,6 +75,7 @@ import FacilityRowIcon, {
   type FacilityActivityType,
   facilityStoredFraction,
 } from "../base/FacilityRowIcon";
+import { storageIsFull } from "../base/FacilityMapStatus";
 import FacilityRowText from "../base/FacilityRowText";
 import {
   constructionFraction,
@@ -290,8 +291,10 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   } else if (storage) {
     // Use the same dispatch reading as the flow bar. Render-to-render energy deltas
     // disappear on selection and cannot describe an already-running battery on mount.
+    // Past the full charge level the meter reads 100%, so a trickle of charging would print
+    // "100% · charging"; report idle instead.
     activity =
-      facility.currentW < 0
+      facility.currentW < 0 && !storageIsFull(storage)
         ? "CHARGING"
         : facility.currentW > 0
           ? "DISCHARGING"

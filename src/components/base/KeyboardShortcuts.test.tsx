@@ -56,14 +56,14 @@ describe("the keyboard shortcuts", () => {
     expect(bound.has("shift+9")).toBe(true);
   });
 
-  it("maps the six consecutive keys and their aliases to the dock in order", () => {
+  it("gives each dock tool a single letter taken from its label, in dock order", () => {
     expect(GAME_TOOLS.map(({ id, keys }) => [id, keys])).toEqual([
-      ["FLEET", ["Q", "F"]],
-      ["AGREEMENTS", ["W", "A"]],
+      ["FLEET", ["F"]],
+      ["AGREEMENTS", ["T"]],
       ["EVENTS", ["E"]],
-      ["PROGRAMS", ["R", "P"]],
-      ["INSIGHTS", ["T", "I"]],
-      ["SCENARIO", ["Y", "S"]],
+      ["PROGRAMS", ["P"]],
+      ["INSIGHTS", ["I"]],
+      ["SCENARIO", ["S"]],
       ["BUILD_GENERATORS", ["B"]],
     ]);
     GAME_TOOLS.forEach(({ id, keys }) => {
