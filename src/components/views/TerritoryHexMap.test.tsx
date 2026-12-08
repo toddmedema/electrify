@@ -389,6 +389,18 @@ it("pans with the middle button without connecting or selecting a tile", () => {
   expect(map.store.getState().game.territoryNetwork!.tilePurchases).toEqual([]);
 });
 
+const controllerHoverTargets = () =>
+  screen
+    .getAllByRole<HTMLButtonElement>("button")
+    .filter((button) => button.dataset.controllerHovered === "true");
+
+function controllerPan(viewport: HTMLElement, x: number, y = 0) {
+  fireEvent(
+    viewport,
+    new CustomEvent(controllerMapPanEvent, { detail: { x, y } }),
+  );
+}
+
 it("steps the controller hover one tile per stick input, with the view following", async () => {
   const map = show();
   const { viewport, stage, onSelect } = map;
@@ -403,16 +415,6 @@ it("steps the controller hover one tile per stick input, with the view following
     const scale = Number(viewport.dataset.cameraScale);
     return { x: -Number(match[1]) / scale, y: -Number(match[2]) / scale };
   };
-  const hovered = () =>
-    screen
-      .getAllByRole<HTMLButtonElement>("button")
-      .filter((button) => button.dataset.controllerHovered === "true");
-  const dispatchPan = (x: number, y: number) =>
-    act(() =>
-      viewport.dispatchEvent(
-        new CustomEvent(controllerMapPanEvent, { detail: { x, y } }),
-      ),
-    );
   const keyAt = (point: { q: number; r: number }) =>
     tiles.find((tile) => tile.q === point.q && tile.r === point.r)!.id;
 
@@ -426,24 +428,76 @@ it("steps the controller hover one tile per stick input, with the view following
   const first = hexStepToward(origin, board, direction)!;
   const transform = stage.style.transform;
 
-  dispatchPan(direction.x, direction.y);
-  expect(hovered().map((button) => button.dataset.mapTarget)).toEqual([
-    keyAt(first),
-  ]);
+  controllerPan(viewport, direction.x, direction.y);
+  expect(
+    controllerHoverTargets().map((button) => button.dataset.mapTarget),
+  ).toEqual([keyAt(first)]);
   // The hovered tile is the view's center, so the view moves with it.
   await waitFor(() => expect(stage.style.transform).not.toBe(transform));
 
   const reverse = { x: -direction.x, y: -direction.y };
   const back = hexStepToward(first, board, reverse)!;
   expect([back.q, back.r]).toEqual([origin.q, origin.r]);
-  dispatchPan(reverse.x, reverse.y);
-  expect(hovered().map((button) => button.dataset.mapTarget)).toEqual([
-    keyAt(origin),
-  ]);
+  controllerPan(viewport, reverse.x, reverse.y);
+  expect(
+    controllerHoverTargets().map((button) => button.dataset.mapTarget),
+  ).toEqual([keyAt(origin)]);
 
   // A pointer-free click activates the hovered tile.
-  fireEvent.click(hovered()[0]);
+  fireEvent.click(controllerHoverTargets()[0]);
   expect(onSelect).toHaveBeenLastCalledWith(keyAt(origin), true);
+});
+
+it("keeps the controller's confirm target when an outward step hits the board edge", () => {
+  const { viewport, target, onSelect } = show();
+  // The east end of this row is six steps from the opening camera's tile.
+  for (let step = 0; step < 6; step++) controllerPan(viewport, 1);
+  const edge = target("valley-electric:site-8");
+  expect(controllerHoverTargets()).toEqual([edge]);
+
+  controllerPan(viewport, 1);
+  expect(controllerHoverTargets()).toEqual([edge]);
+  fireEvent.click(edge);
+  expect(onSelect).toHaveBeenLastCalledWith("valley-electric:site-8", true);
+});
+
+it("marks the controller target when a quick series of steps outruns the camera", () => {
+  jest.useFakeTimers();
+  jest.spyOn(document, "hidden", "get").mockReturnValue(false);
+  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+  try {
+    const { viewport, stage, target, onSelect } = show();
+    const transform = stage.style.transform;
+    expect(target("valley-electric:site-6")).toBeUndefined();
+
+    // Each sample arrives before the camera can paint, and the last tile is
+    // outside the initial set of mounted buttons.
+    for (let step = 0; step < 4; step++) controllerPan(viewport, 1);
+    expect(stage.style.transform).toBe(transform);
+    expect(target("valley-electric:site-6")).toBeUndefined();
+
+    act(() => jest.advanceTimersByTime(250));
+    const destination = target("valley-electric:site-6");
+    expect(destination).toBeInTheDocument();
+    expect(controllerHoverTargets()).toEqual([destination]);
+    fireEvent.click(destination);
+    expect(onSelect).toHaveBeenLastCalledWith("valley-electric:site-6", true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("releases controller hover when pointer hover takes over", async () => {
+  const { viewport, target } = show();
+  controllerPan(viewport, 1);
+  expect(controllerHoverTargets()).toHaveLength(1);
+
+  fireEvent.pointerMove(target("champlain:site-13"), {
+    clientX: 130,
+    clientY: 120,
+  });
+  expect(await screen.findByRole("tooltip")).toBeVisible();
+  expect(controllerHoverTargets()).toHaveLength(0);
 });
 
 it("explains and colors physical building eligibility without guessing from terrain", () => {
