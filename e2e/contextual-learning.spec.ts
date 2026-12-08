@@ -228,20 +228,24 @@ for (const theme of ["dark"] as const) {
       await page.getByRole("button", { name: /^Sort facilities:/ }).click();
       await page.getByRole("menuitem", { name: "Build time" }).click();
     }
-    const first = build
-      .locator(".buildOption")
-      .filter({
-        has: page.locator('button[aria-label^="Select site for"]:enabled'),
-      })
-      .first();
-    const metrics = await first.locator(".buildOptionMetrics").innerText();
-    const selectSite = first.getByRole("button", { name: /^Select site for/ });
+    const siteChoice = await build
+      .locator('button[aria-label^="Select site for"]:enabled')
+      .first()
+      .getAttribute("aria-label");
+    if (!siteChoice) throw new Error("Storage site selection needs a label");
+    const siteAction = page.getByRole("button", {
+      name: siteChoice,
+      exact: true,
+    });
+    const option = build.locator(".buildOption").filter({ has: siteAction });
+    const selectSite = option.locator(siteAction);
+    const metrics = await option.locator(".buildOptionMetrics").innerText();
     await expect(
       page.getByRole("button", {
         name: /power, energy & duration|charging & losses/i,
       }),
     ).toHaveCount(0);
-    const help = first.getByRole("button", {
+    const help = option.getByRole("button", {
       name: "What is efficiency?",
       exact: true,
     });
@@ -308,7 +312,7 @@ for (const theme of ["dark"] as const) {
     await expect(purchase).not.toBeVisible();
     await openBuild(page);
     await expect(capacity).toHaveAttribute("aria-valuenow", selectedCapacity!);
-    await expect(first.locator(".buildOptionMetrics")).toHaveText(metrics, {
+    await expect(option.locator(".buildOptionMetrics")).toHaveText(metrics, {
       useInnerText: true,
     });
     if (await sort.isVisible()) {
