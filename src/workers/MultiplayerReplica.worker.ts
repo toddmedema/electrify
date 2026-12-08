@@ -1,7 +1,4 @@
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
-import { initWeather } from "../data/Weather";
-import { waitForLoad } from "../helpers/WaitForLoad";
+import { loadSimulationData } from "../data/SimulationData";
 import { matchScenario } from "../multiplayer/World";
 import { ReplicaRuntime } from "../multiplayer/ReplicaRuntime";
 import type { ReplicaRequest } from "../multiplayer/ReplicaProtocol";
@@ -11,11 +8,7 @@ const runtime = new ReplicaRuntime(
   (response) => worker.postMessage(response),
   async (spec) => {
     const { location } = matchScenario(spec);
-    await Promise.all([
-      waitForLoad(initEconomy),
-      waitForLoad(initFuelPrices),
-      waitForLoad((done) => initWeather(location, done)),
-    ]);
+    await loadSimulationData(location);
   },
 );
 // Replica workers deliberately never install account achievement hooks.

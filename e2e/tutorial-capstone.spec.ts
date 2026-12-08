@@ -1,5 +1,6 @@
 import {
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   readTutorialSupplyChart,
   selectTutorialLesson,
   tutorialCoal,
@@ -110,15 +111,7 @@ async function completeMission(
   ).toBeVisible();
 
   await activate(page.getByRole("button", { name: "normal speed" }));
-  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
-  await expect(
-    page.locator("#appbar [data-game-minute]"),
-  ).toHaveAttribute("data-game-minute", "9360");
-  await activate(
-    page
-      .locator(".tutorialHud")
-      .getByRole("button", { name: "Next", exact: true }),
-  );
+  await continueAfterTutorialNoon(page, activate);
   await completeTutorialSolarDemonstration(page, activate);
   await expect(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
@@ -130,6 +123,9 @@ async function completeMission(
     // The capstone has no target, so on desktop its card docks below the speed controls.
     await expect(objective).toHaveAttribute("data-placement", "bottom");
     await expect(objective).toBeInViewport();
+    await page.getByRole("button", { name: "Close Fleet", exact: true }).click({
+      trial: true,
+    });
   }
   await expectObjectiveFits();
   await reviewScreenshot(page, { path: testInfo.outputPath("capstone.png") });

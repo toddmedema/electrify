@@ -30,8 +30,9 @@ import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
-import { withLiveTickEffects } from "../SaveEffects";
 import { snackbarClose } from "./UI";
+import { multiplayerSnapshot } from "./GameActions";
+import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { change as changeSettings } from "./Settings";
 import { navigate } from "./Card";
 
@@ -178,9 +179,20 @@ describe("construction emissions", () => {
         }).toEqual({ events: [], announced: false });
         expect(constructionEvents(state)).toEqual([]);
 
-        const live = cloneDeep(forecast);
-        withLiveTickEffects({ monthEnd: jest.fn() }, () => tickState(live));
-        jest.runOnlyPendingTimers();
+        // A co-op peer settles its grid directly. Only a running window publishes a notice.
+        const peer = cloneDeep(forecast);
+        if (mode === "co-op") tickState(peer);
+        else {
+          store.dispatch(
+            changeSettings({ autoPauseOnFacilityCompletion: false }),
+          );
+          store.dispatch(resume(forecast));
+          store.dispatch(loaded());
+          store.dispatch(setSpeed("NORMAL"));
+          jest.advanceTimersByTime(TICK_MS.NORMAL + 16);
+        }
+        const live = mode === "co-op" ? peer : store.getState().game;
+        jest.advanceTimersByTime(0);
         expect(live.facilities.find(({ id }) => id === built.id)).toMatchObject(
           {
             yearsToBuildLeft: 0,
@@ -200,12 +212,53 @@ describe("construction emissions", () => {
         );
         expect(announced()).toBe(publishes);
       } finally {
+        store.dispatch(quit());
+        store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: true }));
         store.dispatch(snackbarClose());
         jest.clearAllTimers();
         jest.useRealTimers();
       }
     },
   );
+
+  it("keeps a subscriber's detached commissioning off the live clock", () => {
+    jest.useFakeTimers();
+    const game = richGame();
+    const detached = cloneDeep(
+      buildFacilityWithDuration(
+        game,
+        quoteFor(game, "Wind", 100000000),
+        1 / TICKS_PER_YEAR,
+      ),
+    );
+    let unsubscribe = () => {};
+    try {
+      store.dispatch(quit());
+      store.dispatch(snackbarClose());
+      store.dispatch(resume(game));
+      store.dispatch(loaded());
+      store.dispatch(setSpeed("NORMAL"));
+      unsubscribe = store.subscribe(() => {
+        unsubscribe();
+        tickState(detached);
+      });
+      store.dispatch(tick());
+      jest.runOnlyPendingTimers();
+      expect(
+        detached.eventLog.some(
+          (event) => event.message === "Construction complete: Wind, 100MW",
+        ),
+      ).toBe(true);
+      expect(store.getState().ui.snackbar.message).not.toBe(
+        "Construction complete: Wind, 100MW",
+      );
+    } finally {
+      unsubscribe();
+      store.dispatch(quit());
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
+  });
 
   it("does not rewrite already-booked construction emissions when reforecasting", () => {
     let state = richGame();
@@ -463,6 +516,71 @@ describe("facility commissioning pauses", () => {
     jest.clearAllTimers();
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("does not deliver queued solo construction news after the same grid moves to co-op", () => {
+    const game = richGame();
+    const built = buildFacilityWithDuration(
+      game,
+      quoteFor(game, "Wind", 20e6),
+      1 / TICKS_PER_YEAR,
+    );
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
+    store.dispatch(resume(built));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("NORMAL"));
+    now += TICK_MS.NORMAL;
+    store.dispatch(tick());
+    const settled = store.getState().game;
+    expect(settled.eventLog[0].kind).toBe("CONSTRUCTION");
+    store.dispatch(
+      multiplayerSnapshot({ ...settled, multiplayer: { seat: "host" } }),
+    );
+    jest.runOnlyPendingTimers();
+    expect(store.getState().ui.snackbar.message).not.toContain(
+      "Construction complete",
+    );
+  });
+
+  it("does not show a closing verdict over the run opened from a commissioning notice", () => {
+    const game = createGame({
+      scenarioId: CUSTOM_SCENARIO_ID,
+      scenario: {
+        ...SCENARIOS[0],
+        id: CUSTOM_SCENARIO_ID,
+        tutorialSteps: undefined,
+        durationMonths: 1,
+      },
+    });
+    for (let step = 1; step < TICKS_PER_MONTH; step++) tickState(game);
+    const built = buildFacilityWithDuration(
+      game,
+      quoteFor(game, "Wind", 20e6),
+      1 / TICKS_PER_YEAR,
+    );
+    const replacement = richGame();
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    store.dispatch(quit());
+    store.dispatch(resume(built));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("NORMAL"));
+    const stop = store.subscribe(() => {
+      if (!store.getState().ui.facilityCompletionPause) return;
+      stop();
+      store.dispatch(resume(replacement));
+      store.dispatch(loaded());
+    });
+    try {
+      now += TICK_MS.NORMAL;
+      store.dispatch(tick());
+      expect(store.getState().game.scenarioId).toBe(replacement.scenarioId);
+      expect(store.getState().ui.victory).toBeNull();
+    } finally {
+      stop();
+    }
   });
 
   it.each([

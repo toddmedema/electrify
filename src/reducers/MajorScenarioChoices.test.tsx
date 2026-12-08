@@ -1,8 +1,9 @@
+import { createLiveGameReducer } from "../LiveGameReducer";
 import { GENERATORS } from "../data/Facilities";
 import cloneDeep from "lodash.clonedeep";
 import { TICK_MINUTES } from "../Constants";
 import { createGame } from "../testing/Simulator";
-import reducer, {
+import {
   generateNewTimeline,
   tickState,
   delta,
@@ -39,6 +40,8 @@ import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import { hasWinterization } from "../helpers/Winterization";
 import { buildStorySnapshot, storyOutputMultiplier } from "../helpers/Story";
 import { roundTrip } from "../testing/SaveForgery";
+
+const reducer = createLiveGameReducer();
 
 function ready(scenarioId: number, month: number) {
   const game = createGame({ scenarioId, difficulty: "Intern", seed: 2468 });

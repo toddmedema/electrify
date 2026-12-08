@@ -1,6 +1,20 @@
 import { readFile } from "fs/promises";
-import { expect, Locator, Page, Route, test } from "./fixtures";
+import {
+  expect,
+  Locator,
+  Page,
+  Route,
+  test,
+  weatherRequestTest,
+} from "./fixtures";
 import { decodeSave } from "../src/SaveEncoding";
+import { TICK_MINUTES } from "../src/Constants";
+import { MINUTES_PER_MONTH } from "../src/helpers/DateTime";
+import { scoredMonthEnd } from "../src/helpers/MonthEndResult";
+import { tickState } from "../src/reducers/Game";
+import { parseSave, serializeSave } from "../src/SaveGame";
+import { savedRunResult } from "../src/SaveModel";
+import { createGame } from "../src/testing/Simulator";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import type { SaveFileType, SaveGameType } from "../src/Types";
 import { openPane, openSavedGames } from "./layout";
@@ -54,9 +68,9 @@ async function setStorageFault(page: Page, failed: boolean) {
 const saveState = (page: Page) =>
   page.locator("#appbar:visible [data-save-state]").first();
 
-async function startGame(page: Page, initialFailure = false) {
+async function startGame(page: Page, initialFailure = false, scenarioId = 101) {
   await installStorageFault(page, initialFailure);
-  await page.goto("/?scenario=101");
+  await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await expect(page.locator("#appbar:visible")).toBeVisible();
   await expect(saveState(page)).toHaveAttribute(
@@ -112,6 +126,24 @@ async function importCopy(page: Page, id: string) {
   )!;
   expect(copy.metadata.lastPlayedAt).toBeUndefined();
   return copy.metadata.id;
+}
+
+/** Switch from a live Austin grid to an unplayed SF save that this document has never loaded. */
+async function prepareColdResume(page: Page) {
+  const seedId = await startGame(page);
+  await openSavedGames(page);
+  const copyId = await importCopy(page, seedId);
+  const seed = page.locator(`[data-save-id="${seedId}"]`);
+  await seed.getByRole("button", { name: /^Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete saved game?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(seed).toHaveCount(0);
+  await startGame(page, false, 107);
+  await openSavedGames(page);
+  return copyId;
 }
 
 async function readWriters(page: Page): Promise<WriterRecord[]> {
@@ -373,91 +405,88 @@ test("failed active deletion restores its writer and successful deletion cannot 
   expect(await readSaveRecords(page)).toHaveLength(0);
 });
 
-test("failed Resume data loading releases the target, preserves played order, and clears gameplay history", async ({
-  page,
-}) => {
-  const id = await startGame(page);
-  await openSavedGames(page);
-  const copyId = await importCopy(page, id);
-  await page.route("**/data/weather/**", (route) => route.abort("failed"));
-  await page
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  const failure = page.getByRole("dialog", {
-    name: "Could not prepare this game",
-  });
-  await expect(failure).toContainText("Could not load the weather");
-  const records = await readSaveRecords(page);
-  expect(records).toHaveLength(2);
-  expect(
-    records.find((record) => record.metadata.id === copyId)!.metadata
-      .lastPlayedAt,
-  ).toBeUndefined();
-  expect(await readWriters(page)).toEqual([]);
-  await failure.getByRole("button", { name: "OK", exact: true }).click();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Continue", exact: true }),
-  ).toBeVisible();
-  await expect(page.locator("#appbar:visible")).toHaveCount(0);
-});
+weatherRequestTest(
+  "failed Resume data loading releases the target, preserves played order, and clears gameplay history",
+  async ({ page }) => {
+    const copyId = await prepareColdResume(page);
+    await page.route("**/data/weather/**", (route) => route.abort("failed"));
+    await page
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    const failure = page.getByRole("dialog", {
+      name: "Could not prepare this game",
+    });
+    await expect(failure).toContainText("Could not load the weather");
+    const records = await readSaveRecords(page);
+    expect(records).toHaveLength(2);
+    expect(
+      records.find((record) => record.metadata.id === copyId)!.metadata
+        .lastPlayedAt,
+    ).toBeUndefined();
+    expect(await readWriters(page)).toEqual([]);
+    await failure.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Continue", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("#appbar:visible")).toHaveCount(0);
+  },
+);
 
-test("a delayed Resume cannot commit after a fresh writer takes its expired lease", async ({
-  page,
-  context,
-}) => {
-  const id = await startGame(page);
-  await openSavedGames(page);
-  const copyId = await importCopy(page, id);
-  const held: Route[] = [];
-  await page.route("**/data/weather/**", (route) => {
-    held.push(route);
-  });
-  await page
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  // SF requires its city and watershed records. Waiting for both prevents a partially held load.
-  await expect.poll(() => held.length).toBe(2);
-  await expireWriter(page, copyId);
-  const other = await context.newPage();
-  await other.goto("/");
-  await other.getByRole("button", { name: "Saves", exact: true }).click();
-  await other
-    .locator('[data-save-id="' + copyId + '"]')
-    .getByRole("button", {
-      name: "Load",
-      exact: true,
-    })
-    .click();
-  await expect(saveState(other)).toHaveAttribute("data-save-state", "saved");
-  const newer = (await readSaveRecords(other)).find(
-    (record) => record.metadata.id === copyId,
-  )!;
-  await Promise.all(held.map((route) => route.continue()));
-  await page.unroute("**/data/weather/**");
-  await expect(
-    page.getByRole("dialog", { name: "Could not prepare this game" }),
-  ).toContainText(/another tab|newer progress/);
-  const latest = (await readSaveRecords(other)).find(
-    (record) => record.metadata.id === copyId,
-  )!;
-  expect(latest.metadata.revision).toBe(newer.metadata.revision);
-  expect(latest.metadata.lastPlayedAt).toBe(newer.metadata.lastPlayedAt);
-  expect(latest.save).toEqual(newer.save);
-  await expect(other.locator("#appbar:visible")).toBeVisible();
-  await expect(page.locator("#appbar:visible")).toHaveCount(0);
-  expect((await readWriters(other)).map((writer) => writer.saveId)).toEqual([
-    copyId,
-  ]);
-});
+weatherRequestTest(
+  "a delayed Resume cannot commit after a fresh writer takes its expired lease",
+  async ({ page, context }) => {
+    const copyId = await prepareColdResume(page);
+    const held: Route[] = [];
+    await page.route("**/data/weather/**", (route) => {
+      held.push(route);
+    });
+    await page
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    // SF requires its city and watershed records. Waiting for both prevents a partially held load.
+    await expect.poll(() => held.length).toBe(2);
+    await expireWriter(page, copyId);
+    const other = await context.newPage();
+    await other.goto("/");
+    await other.getByRole("button", { name: "Saves", exact: true }).click();
+    await other
+      .locator('[data-save-id="' + copyId + '"]')
+      .getByRole("button", {
+        name: "Load",
+        exact: true,
+      })
+      .click();
+    await expect(saveState(other)).toHaveAttribute("data-save-state", "saved");
+    const newer = (await readSaveRecords(other)).find(
+      (record) => record.metadata.id === copyId,
+    )!;
+    await Promise.all(held.map((route) => route.continue()));
+    await page.unroute("**/data/weather/**");
+    await expect(
+      page.getByRole("dialog", { name: "Could not prepare this game" }),
+    ).toContainText(/another tab|newer progress/);
+    const latest = (await readSaveRecords(other)).find(
+      (record) => record.metadata.id === copyId,
+    )!;
+    expect(latest.metadata.revision).toBe(newer.metadata.revision);
+    expect(latest.metadata.lastPlayedAt).toBe(newer.metadata.lastPlayedAt);
+    expect(latest.save).toEqual(newer.save);
+    await expect(other.locator("#appbar:visible")).toBeVisible();
+    await expect(page.locator("#appbar:visible")).toHaveCount(0);
+    expect((await readWriters(other)).map((writer) => writer.saveId)).toEqual([
+      copyId,
+    ]);
+  },
+);
 
 test("a damaged inactive save offers recovery data without blocking a healthy current game", async ({
   page,
@@ -533,53 +562,49 @@ test("a damaged inactive save offers recovery data without blocking a healthy cu
   await expect(saveState(page)).toHaveAttribute("data-save-state", "saved");
 });
 
-test("completed saves remain writable and historical results leave the current run unchanged", async ({
+test("finishing removes the live save and historical results preserve a resumed legacy save", async ({
   page,
 }) => {
-  const id = await startGame(page);
-  await page
-    .getByRole("button", { name: "fast speed", exact: true })
-    .first()
-    .click();
-  await expect(
-    page.locator("#appbar:visible .gameStatusValue.weak"),
-  ).not.toContainText("Jan 2002");
-  await page
-    .getByRole("button", { name: "pause", exact: true })
-    .first()
-    .click();
+  const finishingId = await startGame(page);
+  const id = await copySavedGame(page, finishingId);
+  // A real financed plant carries this utility through its 12-year term.
+  const game = createGame({
+    scenarioId: 101,
+    seed: 444,
+    difficulty: "Intern",
+    initialBuild: {
+      name: "Natural Gas CC",
+      peakW: 300_000_000,
+      financed: true,
+    },
+  });
+  const boundary = 144 * MINUTES_PER_MONTH - TICK_MINUTES;
+  for (
+    let minute = game.date.minute;
+    minute < boundary;
+    minute += TICK_MINUTES
+  ) {
+    const verdict = tickState(game);
+    if (verdict) expect(verdict.outcome).toBe("inProgress");
+  }
+  expect(game.date.minute).toBe(boundary);
   await editSavedGame(
     page,
-    (save) => {
-      // Preserve the reducer's one-row-per-completed-month rollover invariant. Jumping
-      // time with an empty history would intentionally catch up and score on every tick.
-      const realMonth = save.game.monthlyHistory[0];
-      expect(realMonth).toBeDefined();
-      save.game.monthlyHistory = Array.from({ length: 143 }, (_, index) => {
-        const month = 142 - index;
-        return {
-          ...realMonth,
-          year: save.game.startingYear + Math.floor(month / 12),
-          month: (month % 12) + 1,
-        };
-      });
-      const offset = 144 * 1440 - 15 - save.game.date.minute;
-      save.game.date.minute += offset;
-      save.game.date.monthsElapsed = 143;
-      for (const tick of save.game.timeline) tick.minute += offset;
-      save.game.meaningfulDecisions = [
-        {
-          key: "rate",
-          lever: "rate",
-          label: "Changed the retail rate",
-          month: 1,
-          kind: "rate",
-          before: "$0.10/kWh",
-          after: "$0.11/kWh",
-        },
-      ];
-    },
+    (save) => Object.assign(save, serializeSave(game)),
+    finishingId,
+  );
+
+  // Older releases kept the completed snapshot and its score together in the library.
+  const outcome = tickState(game)!;
+  expect(outcome.outcome).toBe("completed");
+  const result = savedRunResult(scoredMonthEnd(game, outcome)!);
+  const completed = serializeSave(game);
+  expect(parseSave(completed)).not.toBeNull();
+  await editSavedGame(
+    page,
+    (save) => Object.assign(save, completed),
     id,
+    result,
   );
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -602,6 +627,15 @@ test("completed saves remain writable and historical results leave the current r
     .getByRole("button", { name: "pause", exact: true })
     .first()
     .click();
+  await changeRate(page);
+  expect(await readSavedGame(page, finishingId)).toBeUndefined();
+  expect(await readWriters(page)).toEqual([]);
+  await openSavedGames(page);
+  await page
+    .locator(`[data-save-id="${id}"]`)
+    .getByRole("button", { name: "Load", exact: true })
+    .click();
+  await expect(saveState(page)).toHaveAttribute("data-active-save-id", id);
   const continuedRate = await changeRate(page);
   await expect
     .poll(async () => (await readSavedGame(page, id))?.dollarsPerkWh)

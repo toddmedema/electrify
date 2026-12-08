@@ -158,6 +158,7 @@ export function hailOccurs(game: GameType, key: string, monthIndex: number) {
 export function representativeMinTempC(
   date: DateType,
   seed: number,
+  seriesId: string,
   temperatureOffsetC = 0,
   modeledPast = false,
 ): number {
@@ -167,7 +168,7 @@ export function representativeMinTempC(
       { ...date, hourOfDay: hour, minuteOfDay: hour * 60 },
       seed,
       0,
-      undefined,
+      seriesId,
       modeledPast,
     );
     min = Math.min(min, reading.TEMP_C);

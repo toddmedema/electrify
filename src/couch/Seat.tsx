@@ -1,3 +1,4 @@
+import { loadSimulationData } from "../data/SimulationData";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { StyledEngineProvider } from "@mui/material/styles";
 import { ThemedApp } from "../App";
@@ -7,10 +8,6 @@ import CompositorContainer from "../components/CompositorContainer";
 import UnitsProvider from "../components/base/UnitsContext";
 import ScenarioChoiceDialog from "../components/base/ScenarioChoiceDialog";
 import { startDesktopInput } from "../desktop/Input";
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
-import { initWeather } from "../data/Weather";
-import { waitForLoad } from "../helpers/WaitForLoad";
 import { multiplayerSnapshot } from "../reducers/GameActions";
 import { applyPresentation } from "../reducers/Settings";
 import { layoutChanged } from "../reducers/UI";
@@ -133,11 +130,7 @@ export default function CouchSeat() {
   useEffect(() => {
     if (!location) return;
     let live = true;
-    void Promise.all([
-      waitForLoad(initEconomy),
-      waitForLoad(initFuelPrices),
-      waitForLoad((done) => initWeather(location, done)),
-    ])
+    void loadSimulationData(location)
       .then(() => {
         if (live) setLoaded(true);
       })
@@ -147,7 +140,7 @@ export default function CouchSeat() {
     return () => {
       live = false;
     };
-  }, [location?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [location?.id, location?.watershedId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <StyledEngineProvider injectFirst>
       <ThemedApp>

@@ -1,9 +1,11 @@
+import * as simulationData from "../../data/SimulationData";
+import * as workspace from "../base/MapWorkspaceLoader";
 import { initWeather } from "../../data/Weather";
 import * as Weather from "../../data/Weather";
 import * as Economy from "../../data/Economy";
 import * as FuelPrices from "../../data/FuelPrices";
 import { createGame } from "../../testing/Simulator";
-import { TICKS_PER_MONTH } from "../../Constants";
+import { LOCATIONS, TICKS_PER_MONTH } from "../../Constants";
 import { tickState } from "../../reducers/Game";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -28,6 +30,71 @@ import {
   weatherFailureMessage,
   mapDispatchToProps,
 } from "./LoadingContainer";
+
+it("opens the replacement save while the old city is still downloading", async () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  let finish!: () => void;
+  const load = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce(undefined);
+  const dispatch = jest.fn();
+  const onError = jest.fn();
+  const loading = mapDispatchToProps(dispatch as never);
+  store.dispatch(resume(game));
+  const first = loading.load(game, onError);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const replacement = { ...game, location: LOCATIONS.LA };
+  store.dispatch(resume(replacement));
+  const second = loading.load(replacement, onError);
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  } finally {
+    finish();
+    await Promise.all([first, second]);
+    load.mockRestore();
+  }
+  expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("waits for the game screen before opening a save and shares that wait across mounts", async () => {
+  const game = createGame({ scenarioId: 116, seed: 12345 });
+  const data = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockResolvedValue(undefined);
+  const actualWorkspace = workspace.loadMapWorkspace();
+  let release!: () => void;
+  const loadingWorkspace = jest
+    .spyOn(workspace, "loadMapWorkspace")
+    .mockReturnValue(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }).then(() => actualWorkspace),
+    );
+  const dispatch = jest.fn();
+  const onError = jest.fn();
+  const loading = mapDispatchToProps(dispatch as never);
+  store.dispatch(resume(game));
+  const first = loading.load(game, onError);
+  try {
+    await loading.load(game, onError);
+    expect(loadingWorkspace).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await first;
+    loadingWorkspace.mockRestore();
+    data.mockRestore();
+  }
+  expect(dispatch.mock.calls).toEqual([[loaded()]]);
+  expect(onError).not.toHaveBeenCalled();
+});
 
 it("restores land bought at a dated price and rejects forged prices after the economy loads", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
@@ -239,10 +306,10 @@ it.each([404, 503])(
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status });
     try {
       const failure = await new Promise<string | undefined>((resolve) =>
-        initWeather("SF", resolve),
+        initWeather("OfflineCity", resolve),
       );
       expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
-        `Could not load the weather for SF: ${status} fetching SF's weather file`,
+        `Could not load the weather for OfflineCity: ${status} fetching OfflineCity's weather file`,
       );
     } finally {
       global.fetch = originalFetch;
@@ -258,10 +325,10 @@ it("preserves weather decoding failures without connection advice", async () => 
   });
   try {
     const failure = await new Promise<string | undefined>((resolve) =>
-      initWeather("SF", resolve),
+      initWeather("OfflineCity", resolve),
     );
     expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
-      "Could not load the weather for SF: Weather file is 0 bytes, too short to be one",
+      "Could not load the weather for OfflineCity: Weather file is 0 bytes, too short to be one",
     );
   } finally {
     global.fetch = originalFetch;
@@ -274,7 +341,7 @@ it("gives connection advice when the weather fetch rejects", async () => {
   global.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
   try {
     const failure = await new Promise<string | undefined>((resolve) =>
-      initWeather("SF", resolve),
+      initWeather("OfflineCity", resolve),
     );
     expect(weatherFailureMessage(failure!, "San Francisco, CA")).toBe(
       "Could not load the weather for San Francisco, CA. Check your connection and try again.",

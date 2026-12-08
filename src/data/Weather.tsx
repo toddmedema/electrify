@@ -1,3 +1,4 @@
+import { SeedProjections } from "../helpers/SeedProjections";
 import { weatherLocationIds } from "../helpers/WeatherLocations";
 import { DAYS_PER_MONTH, DAYS_PER_YEAR, EQUATOR_RADIANCE } from "../Constants";
 import { DateType, LocationType, RawWeatherType } from "../Types";
@@ -39,20 +40,34 @@ const ANOMALY_PERSISTENCE = 0.3;
 const FORECAST_HEADROOM_SDS = 1.5;
 
 interface WeatherSeriesType {
-  // Ordered oldest first. Forecast rows are appended to this series only, so a watershed and the
-  // city it supplies can be walked independently without one replacing the other.
-  weather: RawWeatherType[];
   climatology: MonthClimatologyType[];
   recordedRows: readonly RawWeatherType[];
 }
 
 const weatherSeries = new Map<string, WeatherSeriesType>();
-let loadedLocation: string | undefined;
-/** The authoritative co-op worker keeps several recorded locations loaded at once. */
-export function selectWeatherLocation(id: string): void {
-  if (!weatherSeries.has(id)) throw new Error(`Weather not loaded for ${id}`);
-  loadedLocation = id;
+
+// Two runs can stay warm, each with its city and separate watershed.
+const projections = new SeedProjections(
+  () => new Map<WeatherSeriesType, RawWeatherType[]>(),
+);
+function projectedWeather(series: WeatherSeriesType, seed: number) {
+  const regions = projections.forSeed(seed);
+  let rows = regions.get(series);
+  if (!rows) {
+    rows = series.recordedRows.slice();
+    if (regions.size === 2) regions.delete(regions.keys().next().value!);
+    regions.set(series, rows);
+  }
+  return rows;
 }
+
+/** A location without a loaded watershed uses its own observed rainfall. */
+export function basinWeatherId(location: LocationType): string {
+  return location.watershedId && weatherSeries.has(location.watershedId)
+    ? location.watershedId
+    : location.id;
+}
+
 /** A menu forecast needs actual local and watershed records, never a dummy reading. */
 export function hasWeather(location: LocationType): boolean {
   return weatherLocationIds(location).every((id) => weatherSeries.has(id));
@@ -82,15 +97,17 @@ const PHYSICAL_BOUNDS: Record<ForecastFieldType, { min: number; max: number }> =
   };
 
 function activeForecastFields(
-  series: WeatherSeriesType,
+  rows: readonly RawWeatherType[],
 ): readonly ForecastFieldType[] {
-  return series.weather[0]?.WIND_OFFSHORE_KPH !== undefined
+  return rows[0]?.WIND_OFFSHORE_KPH !== undefined
     ? [...FORECAST_FIELDS, OFFSHORE_FIELD]
     : FORECAST_FIELDS;
 }
 
 function getSeries(seriesId?: string): WeatherSeriesType | undefined {
-  return weatherSeries.get(seriesId || loadedLocation || "");
+  return seriesId === undefined
+    ? weatherSeries.values().next().value
+    : weatherSeries.get(seriesId);
 }
 
 /**
@@ -101,14 +118,11 @@ function getSeries(seriesId?: string): WeatherSeriesType | undefined {
  * whose output the simulation cannot calculate.
  */
 export function hasOffshoreWind(location?: LocationType): boolean {
-  const decoded = getSeries()?.weather[0]?.WIND_OFFSHORE_KPH !== undefined;
-  if (!location) {
-    return decoded;
-  }
-  if (location.offshore !== true) {
-    return false;
-  }
-  return loadedLocation === location.id ? decoded : true;
+  const series = getSeries(location?.id);
+  const decoded = series?.recordedRows[0]?.WIND_OFFSHORE_KPH !== undefined;
+  return location
+    ? location.offshore === true && (!series || decoded)
+    : decoded;
 }
 
 interface FieldStatsType {
@@ -124,13 +138,6 @@ interface MonthClimatologyType {
   historicRows: number[];
   stats: Record<ForecastFieldType, FieldStatsType>;
 }
-
-// One entry per calendar month, built once per load from whatever was loaded. Every location gets
-// its seasonality from its own multi-decade record rather than from anything written per location here,
-// which is what makes this scale with the weather catalogue.
-// Bumped by every initWeather call, so an earlier download that lands after a later one can tell
-// that it is no longer the load anybody is waiting on
-let loadGeneration = 0;
 
 // Which calendar month a day index falls in, 0 based. Written against the constants rather than
 // assuming twelve days a year, so raising DAYS_PER_MONTH does not silently scramble the seasons.
@@ -163,11 +170,7 @@ function buildClimatology(rows: RawWeatherType[]): MonthClimatologyType[] {
   // Built up locally and assigned at the end, so the closures below capture a const and
   // no-loop-func stays satisfied -- the same reason resetFuelPrices empties in place
   const months: MonthClimatologyType[] = [];
-  const fields = activeForecastFields({
-    weather: rows,
-    climatology: [],
-    recordedRows: rows,
-  });
+  const fields = activeForecastFields(rows);
   const loadedDays = Math.floor(rows.length / ROWS_PER_DAY);
   const dailyMeans: number[][][] = [];
   for (let slot = 0; slot < MONTHS_PER_YEAR; slot++) {
@@ -235,7 +238,6 @@ export function initWeatherFromRows(
   if (rows.length < ROWS_PER_YEAR) {
     if (!append) {
       weatherSeries.clear();
-      loadedLocation = undefined;
     }
     throw new Error(
       `Weather data for ${location} holds ${rows.length} rows, and a forecast needs at least the ${ROWS_PER_YEAR} of one year`,
@@ -243,15 +245,11 @@ export function initWeatherFromRows(
   }
   if (!append) {
     weatherSeries.clear();
-    loadedLocation = location;
-  } else if (!loadedLocation) {
-    loadedLocation = location;
   }
   const calibratedRows = rows.slice(0, EXPECTED_ROWS);
   weatherSeries.set(location, {
-    weather: calibratedRows,
     climatology: buildClimatology(calibratedRows),
-    recordedRows: calibratedRows.slice(),
+    recordedRows: calibratedRows,
   });
   if (rows.length < EXPECTED_ROWS) {
     console.warn(
@@ -276,7 +274,7 @@ export function initWeatherFromBinary(
 export function getRecordedWeatherRows(
   seriesId?: string,
 ): readonly RawWeatherType[] {
-  const series = getSeries(seriesId) || getSeries();
+  const series = getSeries(seriesId);
   return series ? series.recordedRows : [];
 }
 
@@ -298,7 +296,7 @@ export function getMonthlyClimatology(
   monthIndex: number,
   seriesId?: string,
 ): MonthlyClimatologyType | undefined {
-  const series = getSeries(seriesId) || getSeries();
+  const series = getSeries(seriesId);
   if (!series) {
     return undefined;
   }
@@ -318,6 +316,27 @@ export function getMonthlyClimatology(
 
 class WeatherFetchError extends Error {}
 
+const pendingRecords = new Map<string, Promise<void>>();
+
+function loadWeatherRecord(id: string): Promise<void> {
+  if (weatherSeries.has(id)) return Promise.resolve();
+  const pending = pendingRecords.get(id);
+  if (pending) return pending;
+  const path = `/data/weather/${id}.bin`;
+  const load = fetch(path, simulationDataRequest(path))
+    .catch((error: Error) => {
+      throw new WeatherFetchError(error.message);
+    })
+    .then(async (response) => {
+      if (!response.ok)
+        throw new Error(`${response.status} fetching ${id}'s weather file`);
+      initWeatherFromBinary(id, await response.arrayBuffer(), true);
+    })
+    .finally(() => pendingRecords.delete(id));
+  pendingRecords.set(id, load);
+  return load;
+}
+
 /**
  * Downloads a location's record, for the browser. Offline play is covered by the service worker,
  * which caches the scenario's weather (see helpers/OfflineData).
@@ -330,60 +349,19 @@ export function initWeather(
   location: string | LocationType,
   callback?: (failure?: string) => void,
 ) {
-  // Reset immediately, so a failed load can't be played on the last game's weather. The
-  // climatology goes with it: leaving the last location's monthly means behind would
-  // forecast a reading against a city it never came from.
-  weatherSeries.clear();
-  loadedLocation = undefined;
-  // Two loads can be in flight at once -- backing out of the loading screen and picking somewhere
-  // else -- and without this the slower one wins simply by finishing last, handing the player a
-  // game played somewhere they didn't choose
-  const generation = ++loadGeneration;
-  const done = (failure?: string) => {
-    if (generation !== loadGeneration) {
-      return; // Superseded by a later initWeather; that call owns the callback now
-    }
-    if (callback) {
-      callback(failure);
-    }
-  };
   const localId = typeof location === "string" ? location : location.id;
   const ids = weatherLocationIds(location);
   if (ids.some((id) => !isValidLocationId(id))) {
     // A location id is now any string rather than a checked union, and it arrives here from a
     // saved game on its way into a URL
-    return done(
+    return callback?.(
       `"${ids.join(", ")}" is not a location id weather can be loaded for`,
     );
   }
-  Promise.all(
-    ids.map((id) =>
-      fetch(
-        `/data/weather/${id}.bin`,
-        simulationDataRequest(`/data/weather/${id}.bin`),
-      )
-        .catch((error: Error) => {
-          throw new WeatherFetchError(error.message);
-        })
-        .then((response: Response) => {
-          if (!response.ok) {
-            throw new Error(`${response.status} fetching ${id}'s weather file`);
-          }
-          return response.arrayBuffer().then((buffer) => ({ id, buffer }));
-        }),
-    ),
-  )
-    .then((loaded) => {
-      if (generation !== loadGeneration) {
-        return; // A later load is already the one that counts; don't overwrite its rows
-      }
-      loaded.forEach(({ id, buffer }, index) =>
-        initWeatherFromBinary(id, buffer, index > 0),
-      );
-      done();
-    })
+  Promise.all(ids.map(loadWeatherRecord))
+    .then(() => callback?.())
     .catch((e: Error) => {
-      done(
+      callback?.(
         `Could not ${e instanceof WeatherFetchError ? "fetch" : "load"} the weather for ${localId}: ${e.message}`,
       );
     });
@@ -399,19 +377,20 @@ export function initWeather(
  */
 function forecastThroughDay(
   series: WeatherSeriesType,
+  weather: RawWeatherType[],
   seed: number,
   throughDay: number,
 ) {
-  if (series.weather.length === 0) {
+  if (weather.length === 0) {
     return; // Nothing loaded to extrapolate from
   }
   // A partially loaded final day gets regenerated rather than half-read
   for (
-    let day = Math.floor(series.weather.length / ROWS_PER_DAY);
+    let day = Math.floor(weather.length / ROWS_PER_DAY);
     day <= throughDay;
     day++
   ) {
-    forecastDay(series, seed, day);
+    forecastDay(series, weather, seed, day);
   }
 }
 
@@ -427,10 +406,7 @@ export function getWeather(
   seriesId?: string,
   modeledPast = false,
 ): RawWeatherType {
-  // A custom location generally has no separate basin, so callers may request its own id. If a
-  // curated watershed was not loaded, falling back to the primary series is safer than returning
-  // a dry dummy and silently making every hydro plant useless.
-  const series = getSeries(seriesId) || getSeries();
+  const series = getSeries(seriesId);
   if (!series) {
     return DUMMY_WEATHER;
   }
@@ -438,7 +414,7 @@ export function getWeather(
   // Ordinary 1980 hydrology reads a two-year lookback; preserve its empty pre-record history.
   // Only a trusted campaign caller opts into the modeled nineteenth-century climate.
   if (beforeRecord && !modeledPast) return DUMMY_WEATHER;
-  const weather = beforeRecord ? series.recordedRows : series.weather;
+  let weather = series.recordedRows;
   const minuteOfHour = date.minuteOfDay % 60;
   // Bootstrap one complete recorded year for each early synthetic year. The same seed/year draw
   // is used for city and watershed, retaining geographical and wet/dry-year coherence. Negative
@@ -458,8 +434,16 @@ export function getWeather(
   const nextRow = beforeRecord ? (row + 1) % weather.length : row + 1;
 
   // Forecast whatever is missing, including the next row's day when blending across midnight
-  if (!beforeRecord)
-    forecastThroughDay(series, seed, Math.floor(nextRow / ROWS_PER_DAY));
+  if (!beforeRecord && nextRow >= weather.length) {
+    const projected = projectedWeather(series, seed);
+    forecastThroughDay(
+      series,
+      projected,
+      seed,
+      Math.floor(nextRow / ROWS_PER_DAY),
+    );
+    weather = projected;
+  }
 
   if (!weather[row] || !weather[nextRow]) {
     return weather[row] || DUMMY_WEATHER;
@@ -559,15 +543,15 @@ function clampToField(
  */
 function forecastDay(
   series: WeatherSeriesType,
+  weather: RawWeatherType[],
   seed: number,
   dayIndex: number,
 ) {
-  const weather = series.weather;
   const slot = monthSlotOf(dayIndex);
   const month = series.climatology[slot];
   const previousYearRow = (dayIndex - DAYS_PER_YEAR) * ROWS_PER_DAY;
   const draw = dayIndex * DRAWS_PER_FORECAST_DAY;
-  const fields = activeForecastFields(series);
+  const fields = activeForecastFields(series.recordedRows);
 
   // A real day of this same month, whose hour to hour shape this day borrows. Addressed by day
   // index on its own stream: a uniform drawn from the anomalies' stream would land on one of the

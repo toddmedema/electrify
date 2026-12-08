@@ -1,9 +1,11 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
-import { TutorialStepType } from "../../Types";
-import TutorialHud, { TutorialHudProps } from "./TutorialHud";
-import TutorialPrompt from "./TutorialPrompt";
+import TutorialHud, {
+  TutorialHudProps,
+  PresentedTutorialStep,
+} from "./TutorialHud";
+import TutorialPrompt from "../tutorials/TutorialPrompt";
 import {
   resetInputPresentation,
   updateInputPresentation,
@@ -23,8 +25,8 @@ afterEach(() => {
 });
 
 function objective(
-  overrides: Partial<TutorialStepType> = {},
-): TutorialStepType {
+  overrides: Partial<PresentedTutorialStep> = {},
+): PresentedTutorialStep {
   return {
     card: "FACILITIES",
     target: "#tutorial-target",
@@ -59,13 +61,13 @@ describe("TutorialHud", () => {
       {
         capstone: {
           success: () => false,
-          successMessage: "Complete.",
-          failureMessage: "Try again.",
+          successMessage: { promptId: "forecasting.succeeded" },
+          failureMessage: { promptId: "forecasting.failed" },
         },
       },
       false,
     ],
-  ] as [string, Partial<TutorialStepType>, boolean][])(
+  ] as [string, Partial<PresentedTutorialStep>, boolean][])(
     "reserves the desktop background sweep for manual steps (%s)",
     (_name, overrides, manual) => {
       jest.useFakeTimers();
@@ -386,8 +388,8 @@ describe("TutorialHud", () => {
           target: undefined,
           capstone: {
             success: () => false,
-            successMessage: "Ready in time.",
-            failureMessage: "Capacity arrived late.",
+            successMessage: { promptId: "forecasting.succeeded" },
+            failureMessage: { promptId: "forecasting.failed" },
           },
         })}
       />,
@@ -604,6 +606,43 @@ describe("TutorialHud", () => {
     expect(screen.queryByTestId("tutorial-target-ring")).toBeNull();
     requestFrame.mockRestore();
     cancelFrame.mockRestore();
+  });
+
+  it("docks a targetless prompt beside an open tool window", () => {
+    jest.useFakeTimers();
+    render(
+      <div className="app_container" data-testid="game-frame">
+        <main className="base_main">
+          <div id="appbar" data-testid="game-bar">
+            <div id="speedChangeButtons" data-testid="speed-controls" />
+          </div>
+          <section className="gameToolPanel" aria-label="Fleet" />
+        </main>
+        <TutorialHud
+          {...props({ desktop: true, step: objective({ target: undefined }) })}
+        />
+      </div>,
+    );
+    const app = screen.getByTestId("game-frame");
+    const bar = screen.getByTestId("game-bar");
+    const speed = screen.getByTestId("speed-controls");
+    const fleet = screen.getByRole("region", { name: "Fleet" });
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(app, 0, 0, 1024, 768);
+    stubRect(bar, 0, 0, 1024, 60);
+    stubRect(speed, 800, 0, 1000, 60);
+    stubRect(fleet, 680, 68, 1000, 530);
+    stubRect(prompt, 0, 0, 360, 160);
+
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
+    expect(
+      parseFloat(prompt.style.getPropertyValue("--tutorial-left")) + 360,
+    ).toBeLessThanOrEqual(fleet.getBoundingClientRect().left);
+
+    stubRect(fleet, 12, 68, 1012, 530);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-placement");
   });
 
   it("moves one floating prompt with its target and restores the header when the target is gone", () => {

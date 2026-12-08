@@ -1,4 +1,7 @@
-import { tutorialPresentation } from "../components/tutorials/Presentation";
+import {
+  tutorialMessage,
+  tutorialPresentation,
+} from "../components/tutorials/Presentation";
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
@@ -87,15 +90,13 @@ describe("authored tutorial capstones", () => {
       getTimeFromTimeline(state.date.minute, state.timeline)!;
 
     // July's noon is 8640 + 720 minutes into the game year.
-    expect(noon.pauseAtMinute).toBe(9360);
+    expect(noon.pauseAtMinute?.(game)).toBe(9360);
     // The tuned fleet covers every hour of the day while both plants run; only the
     // demonstrated pause dips below demand.
     expect(
       game.timeline.every(({ supplyW, demandW }) => supplyW >= demandW),
     ).toBe(true);
-    expect(
-      tickUntil(game, ({ game }) => game.date.minute >= 9360),
-    ).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 9360)).toBe(true);
     expect(game.date.minute).toBe(9360);
     const before = read(game);
     expect(before.supplyByFuel.Sun).toBeGreaterThan(0);
@@ -121,9 +122,9 @@ describe("authored tutorial capstones", () => {
     const blacked = cloneDeep(paused);
     tickState(blacked);
     expect(blacked.blackout).toBeDefined();
-    expect(
-      blacked.eventLog.some((event) => event.kind === "BLACKOUT"),
-    ).toBe(true);
+    expect(blacked.eventLog.some((event) => event.kind === "BLACKOUT")).toBe(
+      true,
+    );
 
     const resumed = gameReducer(blacked, togglePauseFacility(solar.id));
     const after = read(resumed);
@@ -139,19 +140,15 @@ describe("authored tutorial capstones", () => {
     expect(
       recovered.eventLog.some((event) => event.kind === "BLACKOUT_OVER"),
     ).toBe(true);
-    expect(
-      tickUntil(cloneDeep(recovered), capstone(0).success, 96),
-    ).toBe(true);
+    expect(tickUntil(cloneDeep(recovered), capstone(0).success, 96)).toBe(true);
   });
 
   it("holds Mission 1 at noon when a running clock owes several ticks", () => {
     const game = createGame({ scenarioId: 0 });
     const observation = tutorial(0).tutorialSteps!.findIndex(
-      ({ pauseAtMinute }) => pauseAtMinute === 9360,
+      ({ id }) => id === "electricity.watchNoon",
     );
-    expect(
-      tickUntil(game, ({ game }) => game.date.minute === 9345),
-    ).toBe(true);
+    expect(tickUntil(game, ({ game }) => game.date.minute === 9345)).toBe(true);
     const ready = gameReducer(
       { ...game, inGame: true, speed: "PAUSED", tutorialStep: observation },
       tick(),
@@ -471,9 +468,12 @@ describe("authored tutorial capstones", () => {
     const balanced = createGame({ scenarioId: 3, dollarsPerkWh: 0.06 });
     const tooCheap = createGame({ scenarioId: 3, dollarsPerkWh: 0 });
     const tooExpensive = createGame({ scenarioId: 3, dollarsPerkWh: 0.1 });
-    const feedback = objective.failureMessage as (
-      state: AppStateType,
-    ) => string;
+    const feedback = (state: AppStateType) =>
+      tutorialMessage(
+        typeof objective.failureMessage === "function"
+          ? objective.failureMessage(state)
+          : objective.failureMessage,
+      );
 
     expect(tickUntil(balanced, objective.success, 700)).toBe(true);
     expect(tickUntil(tooCheap, objective.failure!, 700)).toBe(true);

@@ -18,7 +18,7 @@ export interface BrowserCardEntry {
   position: number;
   menu?: CardNameType;
   entry?: string;
-  manualTrail?: string[];
+  manualLink?: { from: string; depth: number };
 }
 
 export function browserCardEntry(): BrowserCardEntry | undefined {
@@ -34,18 +34,14 @@ export function browserCardEntry(): BrowserCardEntry | undefined {
     position: value.position,
     menu: menuCards.includes(value.menu) ? value.menu : undefined,
     entry: typeof value.entry === "string" ? value.entry : undefined,
-    manualTrail:
-      Array.isArray(value.manualTrail) &&
-      value.manualTrail.every((item: unknown) => typeof item === "string")
-        ? value.manualTrail
+    manualLink:
+      typeof value.manualLink?.from === "string" &&
+      Number.isSafeInteger(value.manualLink.depth) &&
+      value.manualLink.depth > 0 &&
+      value.manualLink.depth <= value.position
+        ? value.manualLink
         : undefined,
   };
-}
-
-export function returningToBrowserCard() {
-  const visit = performance.getEntriesByType?.("navigation")[0] as
-    PerformanceNavigationTiming | undefined;
-  return visit?.type === "back_forward" && !!browserCardEntry();
 }
 
 export function writeBrowserCard(

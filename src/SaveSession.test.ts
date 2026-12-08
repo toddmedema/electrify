@@ -10,12 +10,15 @@ import {
   quitSavedGame,
   exportCurrentSave,
   startSaveSessions,
-  saveSessionMiddleware,
   snapshotSavedGame,
   checkpointForDesktopExit,
   releaseDesktopSaveWriter,
   renewDesktopSaveWriter,
 } from "./SaveSession";
+import { configureStore } from "@reduxjs/toolkit";
+import { liveClockMiddleware } from "./LiveClock";
+import { createLiveGameReducer } from "./LiveGameReducer";
+import { TICKS_PER_MONTH, TICK_MINUTES, TICK_MS } from "./Constants";
 import { downloadSave } from "./SaveFile";
 import { store } from "./Store";
 import { navigateBack } from "./reducers/Card";
@@ -38,7 +41,7 @@ import type {
   SaveGameType,
 } from "./Types";
 import { parseSave, serializeSave } from "./SaveGame";
-import { TUTORIALS } from "./data/Scenarios";
+import { CUSTOM_SCENARIO_ID, SCENARIOS, TUTORIALS } from "./data/Scenarios";
 import {
   checkpointTutorialCampaignForExit,
   continueTutorialCampaign,
@@ -47,15 +50,11 @@ import {
   openTutorialCampaign,
   resetTutorialCampaignExercise,
 } from "./TutorialCampaign";
-import {
-  currentLiveTickEffects,
-  subscribeCloudSaveRequests,
-  withLiveTickEffects,
-} from "./SaveEffects";
+import { subscribeCloudSaveRequests } from "./SaveEffects";
 import { sessionChanged } from "./SaveLibrary";
 import { delta, loaded, setSpeed, tick, tickState } from "./reducers/Game";
-import { TICK_MINUTES, TICK_MS } from "./Constants";
 import { MINUTES_PER_MONTH } from "./helpers/DateTime";
+import uiReducer from "./reducers/UI";
 import { registerMultiplayerRuntime } from "./multiplayer/Registry";
 
 jest.mock("./SaveFile", () => ({ downloadSave: jest.fn() }));
@@ -345,22 +344,6 @@ test("suspending a writer settles in-flight creation and cancels its queued snap
   expect(repository.writeSnapshot).not.toHaveBeenCalled();
 });
 
-test("transient run effects restore the previous scope, including when reduction throws", () => {
-  const outer = { monthEnd: jest.fn() },
-    inner = { monthEnd: jest.fn() };
-  expect(currentLiveTickEffects()).toBeUndefined();
-  withLiveTickEffects(outer, () => {
-    expect(() =>
-      withLiveTickEffects(inner, () => {
-        expect(currentLiveTickEffects()).toBe(inner);
-        throw Error("reducer failure");
-      }),
-    ).toThrow("reducer failure");
-    expect(currentLiveTickEffects()).toBe(outer);
-  });
-  expect(currentLiveTickEffects()).toBeUndefined();
-});
-
 test("failed resume loading releases the target and Back cannot expose abandoned gameplay", async () => {
   const repository = require("./SaveRepository").mockRepository;
   const target = record();
@@ -537,12 +520,12 @@ test("a failed source lease release retains the live game and offers transition 
   expect(await quitSavedGame()).toBe(true);
 });
 
-async function openActive() {
+async function openActive(saved = record()) {
   const repository = require("./SaveRepository").mockRepository;
   await quitSavedGame();
   store.dispatch(dialogClose());
   repository.prepareResume.mockResolvedValue({
-    record: record(),
+    record: saved,
     lease: { saveId: "A", writerToken: "handoff-A", revision: 1 },
   });
   expect(await resumeSavedGame("A")).toBe(true);
@@ -827,6 +810,64 @@ test("a confirmed discard bypasses the checkpoint only for the prepared replacem
   }
 });
 
+test("closing another store’s run leaves the open solo save intact", async () => {
+  const other = createGame({
+    scenarioId: CUSTOM_SCENARIO_ID,
+    scenario: {
+      ...SCENARIOS[0],
+      id: CUSTOM_SCENARIO_ID,
+      durationMonths: 1,
+      tutorialSteps: undefined,
+    },
+  });
+  for (let step = 1; step < TICKS_PER_MONTH; step++) tickState(other);
+  const repository = await openActive({
+    ...record(),
+    save: serializeSave(other),
+  });
+  const reduceGame = createLiveGameReducer();
+  const initial = { ...store.getState(), game: { ...other, inGame: true } };
+  const second = configureStore({
+    reducer: (state = initial, action) => ({
+      ...state,
+      game: reduceGame(state.game, action),
+      ui: uiReducer(state.ui, action),
+    }),
+    middleware: (defaults) =>
+      defaults({ serializableCheck: false, immutableCheck: false }).concat(
+        liveClockMiddleware,
+      ),
+  });
+  let elapsed = 0;
+  const now = jest.spyOn(performance, "now").mockImplementation(() => elapsed);
+  const finalize = jest.spyOn(ActiveSaveSession.prototype, "outcome");
+  repository.delete.mockClear();
+  try {
+    second.dispatch(setSpeed("FAST"));
+    elapsed += TICK_MS.FAST;
+    second.dispatch(tick());
+    expect(second.getState().ui.victory?.outcome).toBe("completed");
+    expect(finalize).not.toHaveBeenCalled();
+    expect(repository.delete).not.toHaveBeenCalled();
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("FAST"));
+    elapsed += TICK_MS.FAST;
+    store.dispatch(tick());
+    expect(store.getState().ui.victory?.outcome).toBe("completed");
+    expect(finalize).toHaveBeenCalledTimes(1);
+    await eventually(() => repository.delete.mock.calls.length === 1);
+    expect(repository.delete).toHaveBeenCalledWith(
+      "A",
+      expect.objectContaining({ saveId: "A" }),
+    );
+  } finally {
+    finalize.mockRestore();
+    now.mockRestore();
+    second.dispatch(quit());
+    await quitSavedGame();
+  }
+});
+
 test("handoff fences decisions and checkpoints while release waits, and only the newest accepted intent proceeds", async () => {
   const repository = await openActive();
   store.dispatch(
@@ -851,9 +892,8 @@ test("handoff fences decisions and checkpoints while release waits, and only the
   store.dispatch(manualHelpClose());
   expect(store.getState().game).toBe(savedGame);
   expect(store.getState().ui.dialog.open).toBe(true);
-  const next = jest.fn();
-  saveSessionMiddleware(store)(next)({ type: "game/tick" });
-  expect(next).toHaveBeenCalledWith({ type: "game/tick" });
+  store.dispatch(tick());
+  expect(store.getState().game).toBe(savedGame);
   const second = runSaveTransition(newer);
   expect(store.getState().saves.transitioning).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 0));

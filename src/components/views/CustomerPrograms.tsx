@@ -1,3 +1,4 @@
+import "./CustomerPrograms.scss";
 import { useMoney } from "../base/CurrencyContext";
 import {
   activeScenario,

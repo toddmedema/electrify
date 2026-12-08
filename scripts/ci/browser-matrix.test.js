@@ -75,6 +75,11 @@ test("viewport routing keeps shared behavior and distinct browser contracts", ()
   const cases = list(["--config=e2e/ci.playwright.config.ts"]);
 
   assertProjects(cases, "first year and resumes from IndexedDB", [desktop]);
+  assertProjects(
+    cases,
+    "dismissing an achievement notification during loading",
+    [desktop, minimum],
+  );
   assertProjects(cases, "locked generator survives resume", [desktop, phone]);
   assertProjects(cases, "capacity review actions remain reachable", [
     desktop,

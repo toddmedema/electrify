@@ -76,7 +76,7 @@ import {
 } from "./base/SwipeDismiss";
 import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
-import { store } from "../Store";
+import { store, useAppSelector } from "../Store";
 import { openEvidence } from "../helpers/Evidence";
 import LazyViewBoundary, { lazyView } from "./base/LazyViewBoundary";
 import { loadSavedGames } from "./views/SavedGamesLoader";
@@ -380,8 +380,10 @@ export function isGameCard(name: CardNameType) {
 function WorkspaceTutorialHud({
   workspace,
   settings,
+  step,
   ...props
-}: Omit<TutorialHudProps, "desktop"> & {
+}: Omit<TutorialHudProps, "desktop" | "nextDisabled" | "step"> & {
+  step: TutorialStepType;
   workspace: React.RefObject<HTMLElement>;
   settings: SettingsType;
 }) {
@@ -389,8 +391,25 @@ function WorkspaceTutorialHud({
     workspace,
     settings.interfaceScale,
   );
+  const nextDisabled = useAppSelector(({ game }) => {
+    const pauseMinute = step.pauseAtMinute?.(game);
+    return (
+      props.reviewNextLabel === undefined &&
+      pauseMinute !== undefined &&
+      game.date.minute < pauseMinute
+    );
+  });
+  const presented = React.useMemo(
+    () => ({ ...step, ...tutorialPresentation(step) }),
+    [step],
+  );
   return (
-    <TutorialHud {...props} desktop={effectiveWidth >= SIDE_TOOL_MIN_WIDTH} />
+    <TutorialHud
+      {...props}
+      step={presented}
+      nextDisabled={nextDisabled}
+      desktop={effectiveWidth >= SIDE_TOOL_MIN_WIDTH}
+    />
   );
 }
 
@@ -719,7 +738,7 @@ export default class Compositor extends React.Component<Props, {}> {
           ? GAME_WORKSPACE_KEY
           : this.props.card.name;
     const transitionNodeRef = this.nodeRefFor(transitionKey);
-    // Chrome the step hides is dropped by app.scss rules on this attribute, so no pane or bar
+    // Chrome the step hides is dropped by TutorialHud.scss rules on this attribute, so no pane or bar
     // needs to know about tutorials to step aside
     const hiddenUi = tutorialPresentation(shownTutorialStep)?.hideUi;
     const menuLayout = !isGameCard(this.props.card.name);

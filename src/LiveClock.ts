@@ -1,0 +1,199 @@
+import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
+import type { RunEffectDispatch } from "./RunEndEffects";
+import { facilityCompletionsSince, tick } from "./reducers/Game";
+import {
+  snackbarOpen,
+  showFacilityCompletionPause,
+  showFastForwardBlackouts,
+} from "./reducers/UI";
+import { TICK_MS } from "./Constants";
+import type { AppStateType, SpeedType } from "./Types";
+import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
+import { presentMonthEnd } from "./RunEndEffects";
+import {
+  blackoutToastCanShow,
+  createBlackoutBatch,
+  summarizeFastForwardBlackouts,
+} from "./helpers/BlackoutToast";
+
+// Snap compositor jitter within a quarter step; retain the remainder across frames.
+const TICK_SNAP = 0.25;
+const MAX_FRAME_GAP_MS = 1000;
+const MIN_PRESENTATION_INTERVAL_MS = 1000 / 60;
+
+function liveClock(api: MiddlewareAPI<RunEffectDispatch, AppStateType>) {
+  let previous: number | undefined;
+  let debt = 0;
+  let cancel: (() => void) | undefined;
+
+  const sync = () => {
+    const { inGame, speed, multiplayer } = api.getState().game;
+    if (!inGame || speed === "PAUSED" || multiplayer) {
+      cancel?.();
+      cancel = undefined;
+      previous = undefined;
+      debt = 0;
+      return;
+    }
+    previous ??= performance.now();
+    if (cancel) return;
+    const onFrame = () => {
+      cancel = undefined;
+      const { speed: current } = api.getState().game;
+      const elapsed = Math.max(0, performance.now() - (previous ?? 0));
+      if (debt + elapsed >= TICK_MS[current] * (1 - TICK_SNAP))
+        api.dispatch(tick());
+      else sync();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      const frame = requestAnimationFrame(onFrame);
+      cancel = () => cancelAnimationFrame(frame);
+    } else {
+      const timer = setTimeout(
+        onFrame,
+        Math.max(TICK_MS[speed], MIN_PRESENTATION_INTERVAL_MS),
+      );
+      cancel = () => clearTimeout(timer);
+    }
+  };
+  function steps(speed: SpeedType): number {
+    const now = performance.now();
+    debt += Math.min(Math.max(0, now - (previous ?? now)), MAX_FRAME_GAP_MS);
+    previous = now;
+    const count = Math.floor(debt / TICK_MS[speed] + TICK_SNAP);
+    debt -= count * TICK_MS[speed];
+    return count;
+  }
+  return { steps, sync };
+}
+const isFastForward = (speed: SpeedType) =>
+  speed === "FAST" || speed === "ULTRA";
+
+/** A subscriber may replace the run between two notifications from one tick. */
+function sameSoloRun(before: AppStateType, current: AppStateType): boolean {
+  return (
+    current.game.inGame &&
+    !current.game.multiplayer &&
+    current.ui.evidenceRunId === before.ui.evidenceRunId &&
+    current.game.scenarioId === before.game.scenarioId &&
+    current.game.seed === before.game.seed
+  );
+}
+
+/** Commissioning pauses and blackout summaries both belong to the live solo clock. */
+export const liveClockMiddleware: Middleware<
+  object,
+  AppStateType,
+  RunEffectDispatch
+> = (api) => {
+  let groupingBlackouts = false;
+  const clock = liveClock(api);
+
+  return (next) => (action) => {
+    if (!tick.match(action)) {
+      const result = next(action);
+      clock.sync();
+      if (!isFastForward(api.getState().game.speed)) groupingBlackouts = false;
+      return result;
+    }
+    const before = api.getState();
+    const { game, settings } = before;
+    if (!game.inGame || game.multiplayer || game.speed === "PAUSED")
+      return next(action);
+
+    const continuingGroup = groupingBlackouts;
+    const batch = isFastForward(game.speed)
+      ? createBlackoutBatch(
+          continuingGroup && before.ui.fastForwardBlackouts?.ongoing,
+        )
+      : undefined;
+    const receipt: LiveTickReceipt = {
+      steps: clock.steps(game.speed),
+      notices: [],
+      blackouts: batch,
+    };
+    const liveTick = tick(
+      settings.autoPauseOnFacilityCompletion === false ? action.payload : true,
+    );
+    const result = next(captureLiveTick(liveTick, receipt));
+    clock.sync();
+    const after = api.getState();
+    if (!sameSoloRun(before, after)) {
+      groupingBlackouts = false;
+      return result;
+    }
+
+    const previous = after.ui.fastForwardBlackouts;
+    const settledBatch = batch && after.game.date.minute !== game.date.minute;
+    const summary = settledBatch
+      ? summarizeFastForwardBlackouts(
+          continuingGroup ? previous : undefined,
+          batch,
+        )
+      : undefined;
+    if (settledBatch) {
+      // A quiet tick can keep the burst alive, but doesn't open a new notice.
+      groupingBlackouts = !!summary && isFastForward(after.game.speed);
+    }
+    if (summary && summary !== previous) {
+      api.dispatch(showFastForwardBlackouts(summary));
+    } else if (
+      !summary &&
+      previous?.ongoing &&
+      game.blackout &&
+      !after.game.blackout
+    ) {
+      api.dispatch(showFastForwardBlackouts({ ...previous, ongoing: false }));
+    }
+
+    if (
+      settings.autoPauseOnFacilityCompletion !== false &&
+      after.game.eventLog !== game.eventLog &&
+      sameSoloRun(before, api.getState())
+    ) {
+      const facilityIds = facilityCompletionsSince(
+        after.game.eventLog,
+        game.eventLog[0]?.id ?? 0,
+      );
+      if (facilityIds.length)
+        api.dispatch(
+          showFacilityCompletionPause({
+            facilityIds,
+            minute: after.game.date.minute,
+            resumeSpeed: game.speed,
+          }),
+        );
+    }
+    for (const notice of receipt.notices ?? []) {
+      setTimeout(() => {
+        const state = api.getState();
+        if (!sameSoloRun(before, state)) return;
+        const { game: current, ui } = state;
+        if (
+          notice.kind === "construction" &&
+          ui.facilityCompletionPause?.minute === notice.minute &&
+          ui.facilityCompletionPause.facilityIds.includes(notice.facilityId)
+        )
+          return;
+        if (notice.kind === "blackout") {
+          if (
+            current.date.minute < notice.minute ||
+            !!current.blackout !== notice.inBlackout ||
+            !blackoutToastCanShow(ui.snackbar)
+          )
+            return;
+          api.dispatch(
+            snackbarOpen({
+              message: notice.message,
+              open: true,
+              timeout: 4000,
+            }),
+          );
+        } else api.dispatch(snackbarOpen(notice.message));
+      }, 0);
+    }
+    if (receipt.verdict && sameSoloRun(before, api.getState()))
+      presentMonthEnd(api, after.game, receipt.verdict);
+    return result;
+  };
+};

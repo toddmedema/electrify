@@ -66,7 +66,9 @@ for (const platform of ["standalone", "ios"]) {
     await expect(sound).toBeChecked();
     await sound.uncheck();
     await page.reload();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Settings", exact: true }),
+    ).toBeVisible();
     await expect(sound).not.toBeChecked();
   });
 }

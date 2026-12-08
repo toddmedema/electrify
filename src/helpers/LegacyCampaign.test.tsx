@@ -1,6 +1,6 @@
 import { store } from "../Store";
 import { playOutOnTheStore } from "../testing/LiveClockFixture";
-import { getGameEffects } from "../StoreRegistry";
+import { runEffects } from "../RunEndEffects";
 import { encodeSave } from "../SaveEncoding";
 import {
   savedRunResult,
@@ -402,7 +402,7 @@ test("a resumed later generation does not mistake missing presentation history f
 test("all nine generations retain bounded, verifiable saves past 1200 global months", () => {
   jest.useFakeTimers();
   const submit = jest
-    .spyOn(getGameEffects(), "submitHighscore")
+    .spyOn(runEffects, "submitHighscore")
     .mockImplementation(() => {});
   try {
     let game = firstCompany();
@@ -514,6 +514,7 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
         scoreBreakdown: breakdown,
         outcome: "completed",
       }),
+      expect.any(Function),
     );
     expect(store.getState().ui.victory?.debrief?.startingCash).toBe(
       openingDebrief.startingCash,
@@ -538,7 +539,7 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
 test("a failed campaign never submits a competitive score", () => {
   jest.useFakeTimers();
   const submit = jest
-    .spyOn(getGameEffects(), "submitHighscore")
+    .spyOn(runEffects, "submitHighscore")
     .mockImplementation(() => {});
   try {
     const game = prepareClosingProtocolGeneration(firstCompany());

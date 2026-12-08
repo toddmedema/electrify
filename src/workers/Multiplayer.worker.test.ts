@@ -11,9 +11,11 @@ import type {
 import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
 
 jest.mock("../data/Economy", () => ({
+  hasEconomy: () => false,
   initEconomy: (done: () => void) => done(),
 }));
 jest.mock("../data/FuelPrices", () => ({
+  hasFuelPrices: () => false,
   initFuelPrices: (done: () => void) => done(),
 }));
 jest.mock("../data/Weather", () => ({

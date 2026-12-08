@@ -23,7 +23,7 @@ import {
 } from "../../helpers/Scoring";
 import { useUnits } from "./UnitsContext";
 import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
-import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
+import CustomerGrowthChallenge from "../tutorials/CustomerGrowthChallenge";
 import { formatScore, formatForecastNumber } from "../../helpers/Format";
 import { getMissionStatus } from "../../helpers/MissionStatus";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";

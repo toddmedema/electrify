@@ -1,4 +1,4 @@
-import { returningToBrowserCard } from "./BrowserHistory";
+import { browserCardEntry } from "./BrowserHistory";
 import { hasStoredWebAccount } from "./WebAuth";
 import { ACHIEVEMENT_STORAGE_KEY } from "./achievements/StorageKey";
 
@@ -7,7 +7,7 @@ export async function canStartLightweightHome(): Promise<boolean> {
     window.location.pathname !== "/" ||
     window.location.search ||
     window.location.hash ||
-    returningToBrowserCard()
+    browserCardEntry()
   )
     return false;
   // Safari's install instructions live in the normal menu; retain that flow on Apple touch devices.

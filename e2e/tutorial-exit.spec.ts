@@ -1,5 +1,6 @@
 import {
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   openTutorialChapterMenu,
   readTutorialSupplyChart,
   selectTutorialLesson,
@@ -23,12 +24,19 @@ test("starting the clock carries a running clock into Mission 1's noon observati
   page,
 }) => {
   await reachStartTimeStep(page);
-  await page.getByRole("button", { name: "normal speed" }).click();
-  await expect(page.getByText("Watch the grid until noon")).toBeVisible();
-  // The clock ran at normal speed until the demonstration paused it at noon.
+  await page.getByRole("button", { name: "slow speed" }).click();
+  const hud = page.locator(".tutorialHud");
+  await expect(hud).toContainText("Watch the grid until noon");
   await expect(
-    page.getByRole("button", { name: "pause", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    hud.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  const paused = page.getByRole("button", { name: "pause", exact: true });
+  await expect(paused).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "normal speed" }).click();
+  await expect(paused).toHaveAttribute("aria-pressed", "true");
+  await expect(hud).toContainText("Watch the grid until noon");
+  await continueAfterTutorialNoon(page);
+  await expect(hud).toContainText("Pause Solar");
 });
 
 // Leaving the tutorial is the game menu's job now that the HUD has no Exit button of its own.
@@ -62,14 +70,7 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
 test("main menu does not record an unfinished tutorial", async ({ page }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
-  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
-  await expect(
-    page.locator("#appbar [data-game-minute]"),
-  ).toHaveAttribute("data-game-minute", "9360");
-  await page
-    .locator(".tutorialHud")
-    .getByRole("button", { name: "Next", exact: true })
-    .click();
+  await continueAfterTutorialNoon(page);
   await completeTutorialSolarDemonstration(page);
   await openTutorialChapterMenu(page, "Main menu");
   // The campaign resumes at the finished chapter's final step, not the lesson's first.

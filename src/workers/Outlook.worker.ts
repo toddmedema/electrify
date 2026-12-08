@@ -2,10 +2,9 @@ import {
   computeOutlook,
   OutlookRequest,
 } from "../components/base/OutlookForecast";
-import { createForecastDataLoader } from "./ForecastData";
+import { loadSimulationData } from "../data/SimulationData";
 
 const worker = globalThis as unknown as Worker;
-const loadData = createForecastDataLoader();
 let pending: OutlookRequest | undefined;
 let running = false;
 
@@ -17,7 +16,7 @@ async function runPending(): Promise<void> {
       pending;
     pending = undefined;
     try {
-      await loadData(game);
+      await loadSimulationData(game.location);
       if (pending) continue;
       worker.postMessage({
         requestId,

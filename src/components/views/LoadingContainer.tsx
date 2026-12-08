@@ -1,14 +1,11 @@
+import { loadSimulationData } from "../../data/SimulationData";
 import { activeScenario } from "../../helpers/GameSelectors";
 import type { Dispatch, UnknownAction } from "@reduxjs/toolkit";
 import type { AppDispatch, AppThunk } from "../../Store";
 import { connect } from "react-redux";
 import { logEvent } from "../../Globals";
-import { initEconomy } from "../../data/Economy";
-import { initFuelPrices } from "../../data/FuelPrices";
-import { initWeather } from "../../data/Weather";
 import { getStartingCustomers } from "../../data/LocationProfiles";
 import { getScenarioLocation } from "../../helpers/Locations";
-import { waitForLoad } from "../../helpers/WaitForLoad";
 import { navigate } from "../../reducers/Card";
 import { initGame, loaded, delta } from "../../reducers/Game";
 import { isResumedGame } from "../../SaveGame";
@@ -86,28 +83,24 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   };
 };
 
-let loadingGeneration: number | undefined;
-// Simulation data caches are shared. Finish an older download before starting a newer
-// location, otherwise a stale completion could overwrite the current mission’s cache.
-let dataLoading: Promise<void> = Promise.resolve();
-let loadListeners: Array<{ onError: (message: string) => void }> = [];
+let pendingLoad:
+  { generation: number; onError: Array<(message: string) => void> } | undefined;
 
 export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     onExit: () => void quitSavedGame({ toScenarioList: true }),
     load: async (game: GameType, onError: (message: string) => void) => {
       const request = getLoadingGeneration();
-      if (loadingGeneration !== request) loadListeners = [];
-      loadListeners.push({ onError });
-      if (loadingGeneration === request) {
-        // StrictMode and card transitions can mount the loading view twice. Both renders share
-        // this module, so only the first one starts the downloads.
+      // StrictMode and transitions can mount two loading views for the same request.
+      if (pendingLoad?.generation === request) {
+        pendingLoad.onError.push(onError);
         return;
       }
-      loadingGeneration = request;
+      const load = { generation: request, onError: [onError] };
+      pendingLoad = load;
       const reportError = (message: string) => {
         if (isCurrentLoadingGeneration(request))
-          loadListeners.forEach((listener) => listener.onError(message));
+          load.onError.forEach((notify) => notify(message));
       };
       // resume() has already restored the whole slice by the time a saved game reaches this
       // screen, so all that's left is re-reading the CSVs it couldn't carry
@@ -118,47 +111,27 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         resumed,
       });
       const scenario = activeScenario(game);
-      if (!scenario) {
-        reportError("Mission not found. Choose another from the mission list.");
-        if (loadingGeneration === request) loadingGeneration = undefined;
-        loadListeners = [];
-        return;
-      }
-      // Resumes keep the location their forecasts were built from.
-      const location = resumed ? game.location : getScenarioLocation(scenario);
-      if (!location) {
-        reportError("We couldn't find the location data for this mission.");
-        if (loadingGeneration === request) loadingGeneration = undefined;
-        loadListeners = [];
-        return;
-      }
-
       try {
-        const task = dataLoading
-          .catch(() => undefined)
-          .then(async () => {
-            if (!isCurrentLoadingGeneration(request)) return;
-            await Promise.all([
-              waitForLoad((done) =>
-                initWeather(location, (failure) =>
-                  done(
-                    failure && weatherFailureMessage(failure, location.name),
-                  ),
-                ),
-              ),
-              waitForLoad(initFuelPrices),
-              waitForLoad(initEconomy),
-            ]);
-          });
-        dataLoading = task;
-        // The screen download must not break the shared sequencing of simulation data loads.
-        // Keep the plug visible until both data and gameplay code can mount the save.
-        const workspaceReady = loadMapWorkspace().catch(() => {
-          throw new Error(
-            "Could not load the game screen. Check your connection and try again.",
-          );
-        });
-        await Promise.all([task, workspaceReady]);
+        if (!scenario)
+          throw new Error("Mission not found. Choose another mission.");
+        // Resumes keep the location their forecasts were built from.
+        const location = resumed
+          ? game.location
+          : getScenarioLocation(scenario);
+        if (!location)
+          throw new Error("We couldn't find this mission's location.");
+        await Promise.all([
+          loadSimulationData(location).catch((error: unknown) => {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            throw new Error(weatherFailureMessage(message, location.name));
+          }),
+          loadMapWorkspace().catch(() => {
+            throw new Error(
+              "Could not load the game screen. Check your connection and try again.",
+            );
+          }),
+        ]);
         if (!isCurrentLoadingGeneration(request)) return;
         // Import can check ledger structure before the CSV loads; finish its dated
         // price checks before opening the save or allowing the first elapsed tick.
@@ -203,10 +176,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             : "Couldn't load game data. Check your connection and try again.",
         );
       } finally {
-        if (loadingGeneration === request) {
-          loadingGeneration = undefined;
-          loadListeners = [];
-        }
+        if (pendingLoad === load) pendingLoad = undefined;
       }
     },
   };

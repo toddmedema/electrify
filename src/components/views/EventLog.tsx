@@ -1,3 +1,4 @@
+import "./EventLog.scss";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import {

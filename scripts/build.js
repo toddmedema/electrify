@@ -3,7 +3,6 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { buildVersion, writeBuildVersion } = require("./build-version");
 const { verifyEditionBundle } = require("./verify-edition-bundle");
-const { coopRelayUrl } = require("../electron/coop-relay-url.cjs");
 
 const steamAppId = process.env.REACT_APP_STEAM_APP_ID;
 if (
@@ -24,7 +23,6 @@ if (site.status !== 0) process.exit(site.status || 1);
 
 const version = buildVersion();
 const output = process.env.BUILD_PATH || "build";
-const relay = coopRelayUrl(process.env.REACT_APP_COOP_RELAY_URL);
 const result = spawnSync(
   process.execPath,
   [path.join(__dirname, "production-build.js"), ...process.argv.slice(2)],
@@ -33,7 +31,6 @@ const result = spawnSync(
     env: {
       ...process.env,
       REACT_APP_VERSION: version,
-      REACT_APP_COOP_RELAY_URL: relay?.href || "",
     },
   },
 );

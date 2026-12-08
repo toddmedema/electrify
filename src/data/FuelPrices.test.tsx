@@ -210,8 +210,11 @@ describe("getFuelPricesPerMBTU", () => {
 
   it("projects different prices for a different seed", () => {
     const first = { ...pricesIn(FIXTURE_ENDING_YEAR + 1, 6) };
+    const other = pricesIn(FIXTURE_ENDING_YEAR + 1, 6, SEED + 1);
+    expect(other).not.toEqual(first);
+    expect(pricesIn(FIXTURE_ENDING_YEAR + 1, 6)).toEqual(first);
     initFuelPricesFromCsv(fixtureCsv());
-    expect(pricesIn(FIXTURE_ENDING_YEAR + 1, 6, SEED + 1)).not.toEqual(first);
+    expect(pricesIn(FIXTURE_ENDING_YEAR + 1, 6, SEED + 1)).toEqual(other);
   });
 
   it("explains itself rather than hanging when nothing has been loaded", () => {

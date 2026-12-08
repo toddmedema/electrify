@@ -1,3 +1,4 @@
+import { loadSimulationData } from "../data/SimulationData";
 import {
   lazy,
   Suspense,
@@ -10,11 +11,7 @@ import {
 import { getDesktop } from "../Desktop";
 import { firebaseAppAuth, login } from "../Globals";
 import type { GameType } from "../Types";
-import { initEconomy } from "../data/Economy";
-import { initFuelPrices } from "../data/FuelPrices";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
-import { initWeather } from "../data/Weather";
-import { waitForLoad } from "../helpers/WaitForLoad";
 import { store, useAppSelector } from "../Store";
 import { multiplayerSnapshot, quit } from "../reducers/GameActions";
 import { navigate } from "../reducers/Card";
@@ -301,49 +298,52 @@ export default function MultiplayerRoot() {
         setCouchOpen(true);
       } else if (!localSession.current) setOpen(true);
     });
-    let live = true,
-      initialized = false,
-      loading = false;
+    let live = true;
+    let preparing: { key: string; ready: boolean } | undefined;
     let appliedGame: GameType | undefined;
     const sync = () => {
-      const current = session.getSnapshot();
-      if (!current.view?.game) {
-        appliedGame = undefined;
-        if (initialized) {
-          initialized = false;
+      const { view } = session.getSnapshot();
+      if (!view?.game) {
+        preparing = undefined;
+        if (appliedGame) {
+          appliedGame = undefined;
           registerMultiplayerRuntime(undefined);
           store.dispatch(quit());
         }
         return;
       }
-      if (loading) return;
-      if (!initialized) {
-        loading = true;
-        const location = current.view.game.location;
-        void Promise.all([
-          waitForLoad(initEconomy),
-          waitForLoad(initFuelPrices),
-          waitForLoad((done) => initWeather(location, done)),
-        ])
-          .then(async () => {
-            if (!live) return;
-            const entered = await runSaveTransition(() => {
-              initialized = true;
-              loading = false;
-              registerMultiplayerRuntime({
-                command: (command) => session.command(command),
-                submit: (command) => session.submit(command),
-                activity: (reason) => session.setActivity(reason),
-                leave: (options) => session.leave(options),
-                exportSave: () => session.exportSave(),
-              });
-              setOpen(false);
-              sync();
+      const { game, matchId } = view;
+      const { location } = game;
+      const key = `${matchId}/${location.id}/${location.watershedId ?? ""}`;
+      if (preparing?.key !== key) {
+        const request = { key, ready: false };
+        preparing = request;
+        const current = () => live && preparing === request;
+        const publish = () => {
+          if (!current()) return;
+          request.ready = true;
+          if (!appliedGame) {
+            registerMultiplayerRuntime({
+              command: (command) => session.command(command),
+              submit: (command) => session.submit(command),
+              activity: (reason) => session.setActivity(reason),
+              leave: (options) => session.leave(options),
+              exportSave: () => session.exportSave(),
             });
-            if (!entered) loading = false;
+            setOpen(false);
+          }
+          sync();
+        };
+        void loadSimulationData(location)
+          .then(async () => {
+            if (!current()) return;
+            if (appliedGame) publish();
+            else if (!(await runSaveTransition(publish)) && current())
+              preparing = undefined;
           })
           .catch((error) => {
-            loading = false;
+            if (!current()) return;
+            preparing = undefined;
             store.dispatch(
               dialogOpen({
                 open: true,
@@ -359,9 +359,9 @@ export default function MultiplayerRoot() {
       }
       // Pending commands, lobby heartbeats and save status also notify this subscription.
       // They must not replay the previous grid and repaint the whole game before input is sent.
-      if (appliedGame === current.view.game) return;
-      appliedGame = current.view.game;
-      store.dispatch(multiplayerSnapshot(appliedGame));
+      if (!preparing.ready || appliedGame === game) return;
+      appliedGame = game;
+      store.dispatch(multiplayerSnapshot(game));
     };
     const stop = session.subscribe(sync);
     const stopCoop = session.subscribe(syncCoop);

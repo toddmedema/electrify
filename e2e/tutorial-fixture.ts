@@ -119,6 +119,22 @@ export async function readTutorialSupplyChart(page: Page) {
   ).toBeVisible();
 }
 
+export async function continueAfterTutorialNoon(
+  page: Page,
+  activate: (button: Locator) => Promise<void> = (button) => button.click(),
+) {
+  await expect(page.locator("#appbar [data-game-minute]")).toHaveAttribute(
+    "data-game-minute",
+    "9360",
+  );
+  const next = page.locator(".tutorialHud").getByRole("button", {
+    name: "Next",
+    exact: true,
+  });
+  await expect(next).toBeEnabled();
+  await activate(next);
+}
+
 export async function completeTutorialSolarDemonstration(
   page: Page,
   activate: (button: Locator) => Promise<void> = (button) => button.click(),

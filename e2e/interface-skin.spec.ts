@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, test } from "./fixtures";
+import { expect, test, weatherRequestTest } from "./fixtures";
 import { foregroundContrast } from "./contrast";
 import { openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
@@ -145,55 +145,59 @@ test("clock speed buttons show one, two, three and four chevrons", async ({
   }
 });
 
-test("Continue centers the loading plug and respects reduced motion", async ({
-  page,
-}, info) => {
-  await page.goto("/?scenario=108");
-  await page.getByRole("button", { name: "Start game", exact: true }).click();
-  await expect(
-    page.locator("#appbar:visible [data-save-state]").first(),
-  ).toHaveAttribute("data-save-state", "saved");
+weatherRequestTest(
+  "Continue centers the loading plug and respects reduced motion",
+  async ({ page }, info) => {
+    await page.goto("/?scenario=108");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+    await expect(
+      page.locator("#appbar:visible [data-save-state]").first(),
+    ).toHaveAttribute("data-save-state", "saved");
 
-  let releaseWeather!: () => void;
-  const weatherGate = new Promise<void>((resolve) => {
-    releaseWeather = resolve;
-  });
-  await page.route("**/data/weather/*.bin", async (route) => {
-    await weatherGate;
-    await route.continue();
-  });
-  try {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-    const status = page.getByText("Loading", { exact: true });
-    await expect(status).toHaveRole("status");
-    const art = page.locator(".missionLoadingArt");
-    await expect(art).toBeVisible();
-    await expect(art).toHaveAttribute("aria-hidden", "true");
-    const box = (await art.boundingBox())!;
-    const viewport = page.viewportSize()!;
-    expect(
-      Math.abs(box.x + box.width / 2 - viewport.width / 2),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(box.y + box.height / 2 - viewport.height / 2),
-    ).toBeLessThanOrEqual(1);
-    await expect(art).toHaveCSS("animation-name", "missionLoadingSpin");
-    await expect(art).toHaveCSS("animation-iteration-count", "infinite");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(art).toHaveCSS("animation-name", "none");
-    await expect(art.locator(".missionLoadingSpark").first()).toHaveCSS(
-      "opacity",
-      "1",
-    );
-    // The previous card is still painted until the crossfade ends.
-    await expect(page.locator("#menuCard")).toHaveCount(0);
-    await reviewScreenshot(page, {
-      path: info.outputPath("scenario-loading-plug.png"),
-      scale: "css",
+    let releaseWeather!: () => void;
+    const weatherGate = new Promise<void>((resolve) => {
+      releaseWeather = resolve;
     });
-  } finally {
-    releaseWeather();
-  }
-  await expect(page.locator("#appbar:visible")).toBeVisible();
-});
+    await page.route("**/data/weather/*.bin", async (route) => {
+      await weatherGate;
+      await route.continue();
+    });
+    try {
+      await page.goto("/");
+      await Promise.all([
+        page.waitForRequest("**/data/weather/*.bin"),
+        page.getByRole("button", { name: "Continue", exact: true }).click(),
+      ]);
+      const status = page.getByText("Loading", { exact: true });
+      await expect(status).toHaveRole("status");
+      const art = page.locator(".missionLoadingArt");
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute("aria-hidden", "true");
+      const box = (await art.boundingBox())!;
+      const viewport = page.viewportSize()!;
+      expect(
+        Math.abs(box.x + box.width / 2 - viewport.width / 2),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(box.y + box.height / 2 - viewport.height / 2),
+      ).toBeLessThanOrEqual(1);
+      await expect(art).toHaveCSS("animation-name", "missionLoadingSpin");
+      await expect(art).toHaveCSS("animation-iteration-count", "infinite");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(art).toHaveCSS("animation-name", "none");
+      await expect(art.locator(".missionLoadingSpark").first()).toHaveCSS(
+        "opacity",
+        "1",
+      );
+      // The previous card is still painted until the crossfade ends.
+      await expect(page.locator("#menuCard")).toHaveCount(0);
+      await reviewScreenshot(page, {
+        path: info.outputPath("scenario-loading-plug.png"),
+        scale: "css",
+      });
+    } finally {
+      releaseWeather();
+    }
+    await expect(page.locator("#appbar:visible")).toBeVisible();
+  },
+);

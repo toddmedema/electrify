@@ -1,3 +1,4 @@
+import { chapterPrompts } from "./ChapterPrompts";
 import * as React from "react";
 import type {
   TutorialStepPresentation,
@@ -10,7 +11,7 @@ import {
   STORAGE_DEMO_HYDRO,
   type StorageTutorialStepId,
 } from "../../data/StorageTutorial";
-import TutorialPrompt from "../base/TutorialPrompt";
+import TutorialPrompt from "./TutorialPrompt";
 import StorageChargingPrompt from "./StorageChargingPrompt";
 import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
 
@@ -44,7 +45,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Open Fleet to see how storage works",
       content: (
-        <TutorialPrompt text="Your battery is on order. There’s already a storage plant on the grid to learn from." />
+        <TutorialPrompt text="Your battery is on order. Pumped Hydro is already online." />
       ),
     },
     "storage.inspectCharge": {
@@ -52,7 +53,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Find Pumped Hydro’s charge level",
       content: (
-        <TutorialPrompt text="Pumped Hydro stores energy for later. Its blue vertical bar shows how much energy it holds now, in MWh. Select Next to see how the list order affects it." />
+        <TutorialPrompt text="The blue bar shows how much energy Pumped Hydro holds, in megawatt-hours (MWh)." />
       ),
     },
     "storage.readDispatch": {
@@ -60,7 +61,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: STORAGE_BEFORE_DEMO,
       action: "Read the dispatch order",
       content: (
-        <TutorialPrompt text="Fleet uses facilities from the top down. Move a facility higher in the list to give its output priority." />
+        <TutorialPrompt text="Fleet uses facilities from the top down. Move one higher to use its power first." />
       ),
     },
     "storage.reorderCoal": {
@@ -96,8 +97,8 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       action: "Try a grid with only coal",
       content: (
         <>
-          <TutorialPrompt text="The bar rose as Pumped Hydro charged. It can release that energy when demand rises above generation." />
-          <TutorialPrompt text="The challenge resets your grid to one coal plant. You’ll use storage to cover the daily peak." />
+          <TutorialPrompt text="Pumped Hydro can use the energy it stored to cover a shortfall." />
+          <TutorialPrompt text="Starting the challenge resets your grid to one coal plant. Build storage to cover the daily peak." />
         </>
       ),
     },
@@ -105,20 +106,51 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       hideUi: ["balance"],
       action: "Cover peak demand with storage",
       content: (
-        <TutorialPrompt text="MW is how fast a battery supplies power. MWh is how much energy it can store, which helps it cover longer peaks. Size and build a battery, then fast-forward to cover the daily peak." />
+        <TutorialPrompt text="MW tells you how much power a battery can deliver at once. MWh tells you how much energy it can store. Build a battery, then run the clock through the daily peak." />
       ),
     },
   };
 
+const prompts = { ...chapterPrompts, ...storagePrompts };
 const messages = {
+  "electricity.succeeded":
+    "You saw how Coal responds when Solar stops and how both plants cover demand through the day. Next, build a plant of your own.",
+  "electricity.failed":
+    "Demand exceeded supply. Watch the supply and demand lines as you try again.",
+  "generators.succeeded": "You planned two projects with different strengths.",
+  "generators.failed":
+    "Order a different generator type from your first purchase. Your starting coal plant does not count.",
+  "finances.succeeded": "Your electricity revenue covered the grid’s expenses.",
+  "finances.failed":
+    "Try a higher rate so your revenue covers expenses. Keep enough supply to avoid blackouts.",
+  "pricing.succeeded":
+    "You attracted more customers and kept the grid profitable.",
+  "forecasting.succeeded":
+    "You spotted a shortage and built in time to cover it.",
+  "forecasting.failed":
+    "Try a 70 MW Oil plant on a connected site. Check it comes online before August, then run the clock through August.",
+  "trade.succeeded": "Your grid drew power from a neighboring utility.",
+  "trade.failed": "Keep the trade active and run the clock.",
+  "pricing.blackout":
+    "A blackout occurred. Add enough supply to serve your customers.",
+  "pricing.missedTargetAndLoss":
+    "You missed the customer target, and the last month was unprofitable. Try a rate that attracts customers and covers costs.",
+  "pricing.missedTarget":
+    "You missed the customer target. Try lowering your rate to attract more customers.",
+  "pricing.lossAboveMarket":
+    "Your last month was unprofitable. Reduce costs so you can make a profit below 7¢ per kWh.",
+  "pricing.lossBelowMarket":
+    "Your last month was unprofitable. Try raising your rate to cover costs.",
+  "pricing.rateAboveMarket":
+    "Your final rate was too high. Finish below 7¢ per kWh.",
   "storage.peakCovered":
     "You stored spare electricity and used it to cover peak demand.",
   "storage.peakMissed":
     "Build storage with enough output and energy to cover the peaks for a full day.",
-} satisfies Record<Exclude<TutorialMessage, string>["promptId"], string>;
+} satisfies Record<TutorialMessage["promptId"], string>;
 
 export function tutorialMessage(message: TutorialMessage) {
-  return typeof message === "string" ? message : messages[message.promptId];
+  return messages[message.promptId];
 }
 
 export function tutorialPresentation(
@@ -128,5 +160,5 @@ export function tutorialPresentation(
   step: TutorialStepType | undefined,
 ): TutorialStepPresentation | undefined;
 export function tutorialPresentation(step: TutorialStepType | undefined) {
-  return step && ("id" in step ? storagePrompts[step.id] : step);
+  return step && prompts[step.id];
 }

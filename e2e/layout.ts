@@ -1,4 +1,6 @@
 import { expect, Locator, Page } from "@playwright/test";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
+import { readSavedGame } from "./save-fixture";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 
 /** Both providers must remain equal, usable columns at every supported width. */
@@ -274,11 +276,14 @@ export async function selectTerritoryMapTile(
   const target = map.locator(`[data-map-target="${tile.id}"]`);
   const viewport = map.locator(".territoryMapViewport");
   const point = hexCenter(tile);
-  for (let attempt = 0; attempt < 20 && !(await target.count()); attempt++) {
+  let previousDistance = Infinity;
+  while (!(await target.count())) {
     const camera = await readTerritoryMapCamera(viewport);
     const dx = (camera.x - point.x) * camera.scale;
     const dy = (camera.y - point.y) * camera.scale;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) break;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 1 || distance >= previousDistance) break;
+    previousDistance = distance;
     const box = (await viewport.boundingBox())!;
     const step = Math.min(
       1,
@@ -298,6 +303,18 @@ export async function selectTerritoryMapTile(
   await target.press("Enter");
   await expect(target).toHaveAttribute("aria-pressed", "true");
   return target;
+}
+
+/** Open a generated regional facility through the map, including sites outside the opening camera. */
+export async function selectRegionalMapFacility(map: Locator, name: string) {
+  const page = map.page();
+  const game = (await readSavedGame(page))!;
+  const site = regionalMapViews(game).find(
+    ({ facility }) => facility?.name === name,
+  );
+  if (!site) throw new Error(`No regional map site for ${name}`);
+  const target = await selectTerritoryMapTile(page, site.tile, map);
+  await expect(target).toHaveAccessibleName(`Inspect ${name} on map`);
 }
 
 /** Open the map catalogue through its public entry point at the current effective width.

@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures";
 
+test.use({ serviceWorkers: "block" });
+
 for (const theme of ["dark"] as const) {
   test(`wide desktop map keeps targets and clustering aligned in ${theme}`, async ({
     page,
@@ -74,10 +76,9 @@ for (const theme of ["dark"] as const) {
       }),
     );
     await page.reload();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
-    await page
-      .getByRole("button", { name: "View Custom Game details" })
-      .click();
+    await expect(
+      page.getByRole("heading", { name: "Custom setup", exact: true }),
+    ).toBeVisible();
     // The production two-column grid caps its map near 629px. Exercise ResizeObserver
     // above 700px too, to catch mismatches between hit targets and clustering geometry.
     await page.addStyleTag({

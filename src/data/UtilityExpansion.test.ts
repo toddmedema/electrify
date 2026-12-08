@@ -19,7 +19,7 @@ import {
 import { getHydroAvailability, resolveStartingHydroSites } from "./HydroSites";
 import { getViableLocationCount } from "./FacilitySites";
 import { importEmissionsKgco2ePerMWh } from "./ImportEmissions";
-import { getWeather, hasWeather, initWeather } from "./Weather";
+import { getWeather, hasWeather } from "./Weather";
 import { SCENARIOS } from "./Scenarios";
 import { GREEN_UPLANDS_CORRIDOR_ID } from "./Territories";
 import {
@@ -184,6 +184,11 @@ describe("Across the Valley catalog", () => {
 });
 
 it("browser and worker initialization await the single company weather record", async () => {
+  let weather!: typeof import("./Weather");
+  jest.isolateModules(() => {
+    weather = require("./Weather");
+  });
+  const { initWeather, hasWeather } = weather;
   const originalFetch = global.fetch;
   const fetchWeather = jest.fn((input: RequestInfo | URL) => {
     const id = String(input).split("/").at(-1)!;
@@ -213,11 +218,17 @@ it("browser and worker initialization await the single company weather record", 
     global.fetch = jest.fn(() =>
       Promise.resolve({ ok: false, status: 404 } as Response),
     );
+    const withBasin = {
+      ...UTILITY_AREAS.champlain.location,
+      watershedId: "MissingBasin",
+    };
     const failure = await new Promise<string | undefined>((resolve) =>
-      initWeather(UTILITY_AREAS.champlain.location, resolve),
+      initWeather(withBasin, resolve),
     );
     expect(failure).toMatch(/Could not load the weather/);
-    expect(hasWeather(UTILITY_AREAS.champlain.location)).toBe(false);
+    expect(hasWeather(withBasin)).toBe(false);
+    expect(hasWeather(UTILITY_AREAS.champlain.location)).toBe(true);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   } finally {
     global.fetch = originalFetch;
   }

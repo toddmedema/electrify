@@ -9,32 +9,18 @@ import {
   tutorialViewedMapTool,
   tutorialRateCommitted,
 } from "../reducers/GameActions";
-import * as React from "react";
-import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge";
-
-import TutorialPrompt, {
-  TutorialMapLayersPrompt,
-  TutorialMapPanPrompt,
-  TutorialMapZoomPrompt,
-} from "../components/base/TutorialPrompt";
 import {
   STORAGE_DEMO_COAL,
   STORAGE_DEMO_HYDRO,
   STORAGE_TUTORIAL_STEPS,
 } from "./StorageTutorial";
 import {
-  BUILD_DOCK,
-  SLOW_CLOCK,
-  PROJECT_PAYMENT,
-} from "../components/tutorials/Targets";
-import TutorialSolarDispatchPrompt from "../components/base/TutorialSolarDispatchPrompt";
-import TutorialResultPrompt from "../components/base/TutorialResultPrompt";
-import {
   AppStateType,
   GameType,
   ScenarioType,
   TutorialStepType,
-  TutorialUiIdType,
+  TutorialStepRules,
+  TutorialMessage,
 } from "../Types";
 import {
   MINUTES_PER_MONTH,
@@ -51,76 +37,27 @@ import { regionalizeVariableStartingCapacity } from "./DataCenterPowerMix";
 
 export const FINANCES_TUTORIAL_ID = 4;
 
-const MISSION_ONE_LESSON: TutorialUiIdType[] = ["balance", "rapidConnection"];
-const MISSION_ONE_DEMO_CONTROLS_HIDDEN: TutorialUiIdType[] = [
-  ...MISSION_ONE_LESSON,
-  "speed",
-  "facilityActions",
-];
-const MISSION_ONE_CLOCK_HIDDEN: TutorialUiIdType[] = [
-  ...MISSION_ONE_DEMO_CONTROLS_HIDDEN,
-  "date",
-  "yearProgress",
-  "gridStatus",
-];
-const MISSION_ONE_OPENING: TutorialUiIdType[] = [
-  ...MISSION_ONE_CLOCK_HIDDEN,
-  "mapLayers",
-];
-const MISSION_ONE_WATCH: TutorialUiIdType[] = [
-  ...MISSION_ONE_LESSON,
-  "facilityActions",
-  "yearProgress",
-  "gridStatus",
-];
-const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
-  ...MISSION_ONE_DEMO_CONTROLS_HIDDEN,
-  "inspector",
-  "yearProgress",
-];
 const MISSION_ONE_SOLAR = "scenario-0-sun";
 // July's weather and demand let the tuned fleet cover every hour but the demonstrated one.
 const MISSION_ONE_STARTING_MONTH = 7;
-// date.minute counts minutes of the game year, so the noon the demo pauses at is 8640 + 720,
-// not 720: the July clock starts six days into the year and is past January's noon at birth.
-const MISSION_ONE_NOON =
-  (MISSION_ONE_STARTING_MONTH - 1) * MINUTES_PER_MONTH + 12 * 60;
-
-const CLOSED_FLEET = '#fleetNav[aria-expanded="false"]';
-const PAUSE_SOLAR = '[aria-label="Pause Solar"]';
-const RESUME_SOLAR = '[aria-label="Resume Solar"]';
+// Older checkpoints retain their January grid. Noon is relative to the saved opening month.
+const missionOneNoon = ({ startingMonth }: GameType) =>
+  ((startingMonth ?? 1) - 1) * MINUTES_PER_MONTH + 12 * 60;
 
 const missionOneSolar = (game: GameType) =>
   game.facilities.find(
     ({ startingAssetId }) => startingAssetId === MISSION_ONE_SOLAR,
   );
 
-const MAP_COAL = '[data-map-facility="Coal"][data-owned="true"]';
-const MAP_LAYERS = ".territoryMapLayerToggle";
-const RAPID_CONNECTION = ".territoryMapBuyToggle";
-const OWNED_PROJECT_SITE = '[data-project-site="owned"]';
-const OPEN_BUILD_STEP: TutorialStepType = {
+const OPEN_BUILD_STEP: TutorialStepRules = {
   phase: "OPEN_BUILD",
   card: "FACILITIES",
   revealActions: ["BUILD_GENERATORS"],
-  target: BUILD_DOCK,
-  action: "Open Build",
-  content: (
-    <TutorialPrompt text="When your grid needs more power, you can order a new plant." />
-  ),
   advanceOnAction: (action) =>
     tutorialViewedMapTool.match(action) &&
     action.payload === "BUILD_GENERATORS",
 };
 const FORECASTING_PROJECT_POWER_W = 70_000_000;
-
-function projectTarget(technology: string) {
-  return [
-    `${technology}:not([aria-disabled="true"])`,
-    `.territoryNetwork:not(:has(.projectCandidateActions)) ${OWNED_PROJECT_SITE}`,
-    PROJECT_PAYMENT,
-  ].join(", ");
-}
 
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");
@@ -170,20 +107,18 @@ const pricingCapstoneSucceeded = (state: AppStateType) =>
   (latestMonthProfit(state) ?? 0) > 0 &&
   !hasBlackout(state);
 
-const pricingCapstoneFailure = (state: AppStateType) => {
-  if (hasBlackout(state))
-    return "A blackout occurred. Add enough supply to serve your customers.";
+const pricingCapstoneFailure = (state: AppStateType): TutorialMessage => {
+  if (hasBlackout(state)) return { promptId: "pricing.blackout" };
   const missedTarget = !pricingReachedCustomerTarget(state);
   const unprofitable = (latestMonthProfit(state) ?? 0) <= 0;
   if (missedTarget && unprofitable)
-    return "You missed the customer target, and the last month was unprofitable. Try a rate that attracts customers and covers costs.";
-  if (missedTarget)
-    return "You missed the customer target. Try lowering your rate to attract more customers.";
+    return { promptId: "pricing.missedTargetAndLoss" };
+  if (missedTarget) return { promptId: "pricing.missedTarget" };
   if (unprofitable)
     return state.game.dollarsPerkWh >= 0.07
-      ? "Your last month was unprofitable. Reduce costs so you can make a profit below 7¢ per kWh."
-      : "Your last month was unprofitable. Try raising your rate to cover costs.";
-  return "Your final rate was too high. Finish below 7¢ per kWh.";
+      ? { promptId: "pricing.lossAboveMarket" }
+      : { promptId: "pricing.lossBelowMarket" };
+  return { promptId: "pricing.rateAboveMarket" };
 };
 
 const forecastingCapstoneSucceeded = (state: AppStateType) =>
@@ -225,9 +160,6 @@ export const SCENARIOS: ScenarioType[] = [
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
     durationMonths: 1,
-    endTitle: "Mission complete!",
-    endMessage:
-      "You learned how to keep electricity supply above demand as the day changes.",
     facilities: [
       // Coal is the bottleneck the lesson hangs on: pausing Solar at noon drops supply below
       // demand, so the demonstration causes a real, visible blackout. A larger fleet would ride
@@ -248,10 +180,8 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
-        skipBeacon: true,
+        id: "electricity.inspectCoal",
         card: "FACILITIES",
-        hideUi: MISSION_ONE_OPENING,
-        target: MAP_COAL,
         advanceOnAction: (action, s) =>
           tutorialInspectedMapFacility.match(action) &&
           s.game.facilities.some(
@@ -259,135 +189,72 @@ export const SCENARIOS: ScenarioType[] = [
               facility.id === action.payload &&
               facility.startingAssetId === "scenario-0-coal",
           ),
-        action: "Inspect the coal plant on the map",
-        content: (
-          <TutorialPrompt text="You run a power company. Your coal and solar plants supply electricity to the grid." />
-        ),
       },
       {
+        id: "electricity.readOutput",
         card: "FACILITIES",
-        hideUi: MISSION_ONE_OPENING,
-        target: ".tileWorkspaceInspector .tileFacilityOutput",
         reviewFacilityAssetId: "scenario-0-coal",
-        action: "Read the plant’s output",
-        content: (
-          <TutorialPrompt text="The first number shows how much power this plant is supplying now. The second shows its rated output. Both are in megawatts (MW)." />
-        ),
       },
       {
+        id: "electricity.openFleet",
         card: "FACILITIES",
-        target: "#fleetNav",
         revealActions: ["FLEET"],
-        hideUi: MISSION_ONE_OPENING,
         advanceOn: (s) => s.card.name === "FLEET",
-        action: "Open Fleet",
-        content: (
-          <TutorialPrompt text="The map shows where your power plants are. Fleet shows their output and the grid’s demand in one list." />
-        ),
       },
       {
+        id: "electricity.readSupply",
         card: "FLEET",
-        target: "#chartSupplyDemand",
-        hideUi: MISSION_ONE_OPENING,
-        action: "Find the supply and demand chart",
-        content: (
-          <TutorialPrompt text="The supply and demand chart shows how well your power plants are meeting demand. Supply above demand is unused surplus." />
-        ),
       },
       {
+        id: "electricity.panMap",
         card: "FACILITIES",
-        hideUi: MISSION_ONE_CLOCK_HIDDEN,
-        action: "Pan the map",
-        content: <TutorialMapPanPrompt />,
-        reviewText:
-          "You can pan the map to find your plants, with a mouse, a touch, or the arrow keys.",
       },
       {
+        id: "electricity.zoomMap",
         card: "FACILITIES",
-        hideUi: MISSION_ONE_CLOCK_HIDDEN,
-        action: "Zoom the map",
-        content: <TutorialMapZoomPrompt />,
-        reviewText: "Zoom in to inspect plants up close, or out to see the whole grid.",
       },
       {
+        id: "electricity.exploreLayers",
         card: "FACILITIES",
-        target: MAP_LAYERS,
-        hideUi: MISSION_ONE_CLOCK_HIDDEN,
-        action: "Explore Map layers",
-        content: <TutorialMapLayersPrompt />,
-        reviewText:
-          "Map layers show Facility status or Names on the map.",
       },
       {
+        id: "electricity.startClock",
         card: "FLEET",
-        target: SLOW_CLOCK,
-        hideUi: MISSION_ONE_WATCH,
         advanceOn: (s) => s.game.speed !== "PAUSED",
-        action: "Start the clock",
-        content: (
-          <TutorialPrompt text="The clock starts at midnight. Select 1× or press 1 to see demand rise as the city wakes up." />
-        ),
       },
       {
+        id: "electricity.watchNoon",
         card: "FLEET",
-        target: "#chartSupplyDemand",
-        hideUi: MISSION_ONE_WATCH,
-        pauseAtMinute: MISSION_ONE_NOON,
-        action: "Watch the grid until noon",
-        content: (
-          <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready." />
-        ),
+        pauseAtMinute: missionOneNoon,
       },
       {
+        id: "electricity.pauseSolar",
         card: "FLEET",
-        target: `${PAUSE_SOLAR}, ${CLOSED_FLEET}`,
-        hideUi: MISSION_ONE_DEMO_FROZEN,
         facilityPauseAssetId: MISSION_ONE_SOLAR,
         advanceOn: ({ game }) => missionOneSolar(game)?.paused === true,
-        action: "Pause Solar",
-        content: <TutorialSolarDispatchPrompt />,
-        reviewText:
-          "Pause Solar at midday and see how Coal responds when the grid loses a source of power.",
       },
       {
+        id: "electricity.resumeSolar",
         card: "FLEET",
-        target: `${RESUME_SOLAR}, ${CLOSED_FLEET}`,
-        hideUi: MISSION_ONE_DEMO_FROZEN,
         facilityPauseAssetId: MISSION_ONE_SOLAR,
         advanceOn: ({ game }) => missionOneSolar(game)?.paused === false,
-        action: "Resume Solar",
-        content: <TutorialSolarDispatchPrompt result />,
-        reviewText:
-          "With Solar paused, Coal picked up the load and the grid had less reserve. Restart Solar to bring that reserve back.",
       },
       {
+        id: "electricity.readYear",
         card: "FLEET",
-        target: "#yearProgressBar",
-        hideUi: MISSION_ONE_DEMO_CONTROLS_HIDDEN,
-        action: "Read the year progress bar",
-        content: (
-          <TutorialPrompt text="This bar fills as the calendar year passes. Your mission goal is in the walkthrough above." />
-        ),
       },
       {
+        id: "electricity.reachMidnight",
         card: "FLEET",
-        hideUi: MISSION_ONE_LESSON,
-        action: "Reach midnight without a blackout",
-        content: (
-          <TutorialPrompt text="Solar fades in the evening, so coal picks up the load. Select 12× or press 3 to watch the rest of the day." />
-        ),
         capstone: {
           preserveProgress: true,
-          success:
-            (s) =>
-              s.game.date.minute >=
-                  (s.game.startingMonth ?? 1) * MINUTES_PER_MONTH &&
-              !missionOneCapstoneBlackout(s),
+          success: (s) =>
+            s.game.date.minute >=
+              (s.game.startingMonth ?? 1) * MINUTES_PER_MONTH &&
+            !missionOneCapstoneBlackout(s),
           failure: missionOneCapstoneBlackout,
-          successMessage:
-            "You saw how Coal responds when Solar stops and how both plants cover demand through the day. Next, build a plant of your own.",
-          failureMessage:
-            "Demand exceeded supply. Watch the supply and demand lines as you try again.",
+          successMessage: { promptId: "electricity.succeeded" },
+          failureMessage: { promptId: "electricity.failed" },
         },
       },
     ],
@@ -405,9 +272,6 @@ export const SCENARIOS: ScenarioType[] = [
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
     durationMonths: 12,
-    endTitle: "Mission complete!",
-    endMessage:
-      "You learned how to select and build generators that complement your grid’s needs.",
     facilities: [
       {
         assetId: "scenario-1-coal",
@@ -418,46 +282,27 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
+        id: "generators.openBuild",
         ...OPEN_BUILD_STEP,
-        skipBeacon: true,
-        hideUi: ["balance", "rapidConnection"],
       },
       {
-        hideUi: ["balance", "rapidConnection"],
+        id: "generators.orderPeaker",
         buildGuide: TUTORIAL_PEAKER,
-        // The worked site already has a map highlight.
-        target: `${BUILD_DOCK}, [aria-label="Select site for Natural Gas Peaker"]:not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
-        desktop: {
-          target: `:is([aria-label="Choose sites for Natural Gas Peaker"], [aria-label="Select site for Natural Gas Peaker"]):not([aria-disabled="true"]), ${PROJECT_PAYMENT}`,
-          content: (
-            <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in the left bar. Select the marked site, then choose Cash or Loan." />
-          ),
-        },
         advanceOn: ({ game }) =>
           game.facilities.some(
             (facility) =>
               facility.name === "Natural Gas Peaker" &&
               isChapterPurchase(game, facility),
           ),
-        action: "Build a gas peaker",
-        content: (
-          <TutorialPrompt text="Choose the 20 MW Natural Gas Peaker in Build. Select the marked site, then choose Cash or Loan." />
-        ),
       },
       {
+        id: "generators.inspectConnections",
         card: "FACILITIES",
-        target: RAPID_CONNECTION,
         phase: "CONNECTION_PRICES",
-        hideUi: ["balance", "speed", "build"],
-        action: "Check connection prices",
-        content: (
-          <TutorialPrompt text="Use Rapid connection mode to compare site prices. You can buy connections in practice. Select Rapid connection again to turn the prices off." />
-        ),
       },
       {
+        id: "generators.watchConstruction",
         card: "FACILITIES",
-        target: SLOW_CLOCK,
-        hideUi: ["balance", "build"],
         advanceOn: ({ game }) =>
           game.speed === "SLOW" &&
           game.facilities.some(
@@ -466,25 +311,16 @@ export const SCENARIOS: ScenarioType[] = [
               isChapterPurchase(game, facility) &&
               game.date.minute > facility.minuteCreated,
           ),
-        action: "Select 1× to watch construction advance",
-        content: (
-          <TutorialPrompt text="The peaker can supply power once construction finishes. Watch its progress on the map." />
-        ),
       },
       {
+        id: "generators.diversify",
         card: "FACILITIES",
-        hideUi: ["balance"],
-        action: "Build a second type of generator",
         buildGuide: TUTORIAL_SOLAR,
-        content: (
-          <TutorialPrompt text="Solar generates in daylight without buying fuel. Order 50 MW of Solar on the marked site. In practice you can choose any technology, size, or available site." />
-        ),
         capstone: {
           preserveProgress: true,
           success: generatorCapstoneSucceeded,
-          successMessage: "You planned two projects with different strengths.",
-          failureMessage:
-            "Order a different generator type from your first purchase. Your starting coal plant does not count.",
+          successMessage: { promptId: "generators.succeeded" },
+          failureMessage: { promptId: "generators.failed" },
         },
       },
     ],
@@ -502,10 +338,7 @@ export const SCENARIOS: ScenarioType[] = [
     cash: 220000000,
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
-    durationMonths: 24, // Initial forecast span; the capstone has no time limit.
-    endTitle: "Mission complete!",
-    endMessage:
-      "You learned how to store spare electricity and use it to cover peak demand.",
+    durationMonths: 24,
     facilities: [
       {
         assetId: STORAGE_DEMO_HYDRO,
@@ -537,9 +370,6 @@ export const SCENARIOS: ScenarioType[] = [
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.03,
     durationMonths: 1,
-    endTitle: "Mission complete!",
-    endMessage:
-      "Your closed month finished with a profit. You can return to Finance details to see its results alongside the new forecast.",
     facilities: [
       {
         assetId: "scenario-4-pumped-hydro",
@@ -556,72 +386,46 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
-        skipBeacon: true,
+        id: "finances.openInsights",
         card: "FACILITIES",
-        target: "#insightsNav",
         revealActions: ["INSIGHTS"],
         advanceOn: (s) => s.card.name === "INSIGHTS",
-        action: "Open Insights",
-        content: (
-          <TutorialPrompt text="Cash is what you can spend now. The monthly profit forecast estimates what’s left after paying to run the grid." />
-        ),
       },
       {
+        id: "finances.compareCosts",
         card: "INSIGHTS",
-        target: '[aria-label="Monthly profit comparison"]',
-        action: "Compare revenue and costs",
-        content: (
-          <TutorialPrompt text="The current forecast estimates this month’s results. Expenses exceed revenue, so the forecast shows a loss. Compare Revenue and Expenses in Finance details." />
-        ),
       },
       {
-        target: "#programsNav",
+        id: "finances.openPrograms",
         revealActions: ["PROGRAMS"],
         advanceOn: (s) => s.card.name === "PROGRAMS",
-        action: "Open Programs",
-        content: (
-          <TutorialPrompt text="The grid is spending more than it earns. You can raise the electricity rate to help cover those costs." />
-        ),
       },
       {
+        id: "finances.raiseRate",
         card: "PROGRAMS",
-        target: "#rateSlider",
         advanceOnAction: (action, s) =>
           tutorialRateCommitted.match(action) && s.game.dollarsPerkWh >= 0.05,
-        action: "Raise the electricity rate",
-        content: (
-          <TutorialPrompt text="Charging more helps cover fuel and plant costs. Set the electricity rate to at least 5¢ per kWh." />
-        ),
       },
       {
+        id: "finances.earnProfit",
         card: "INSIGHTS",
-        action: "Finish the month with a profit",
-        content: (
-          <TutorialPrompt text="The new forecast reflects your higher rate. To see the actual result, run the clock to the end of the month." />
-        ),
         capstone: {
           preserveProgress: true,
           checkpoint: { dollarsPerkWh: 0.03 },
           success: financesCapstoneSucceeded,
           failure: (s) =>
             s.game.date.monthsElapsed >= 1 && !financesCapstoneSucceeded(s),
-          successMessage:
-            "Your electricity revenue covered the grid’s expenses.",
-          failureMessage:
-            "Try a higher rate so your revenue covers expenses. Keep enough supply to avoid blackouts.",
+          successMessage: { promptId: "finances.succeeded" },
+          failureMessage: { promptId: "finances.failed" },
         },
       },
       {
+        id: "finances.reviewMonth",
         card: "INSIGHTS",
-        target: '[aria-label="Monthly profit comparison"]',
         resultReview: {
           name: "INSIGHTS",
           storyTarget: { card: "INSIGHTS", layer: "FINANCES" },
         },
-        action: "Review the closed month",
-        content: <TutorialResultPrompt lesson="finances" />,
-        reviewText:
-          "Compare the opening forecast with the closed month's result to see what changing the electricity rate did to profit.",
       },
     ],
   },
@@ -638,9 +442,6 @@ export const SCENARIOS: ScenarioType[] = [
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
     durationMonths: 12,
-    endTitle: "Mission complete!",
-    endMessage:
-      "You learned how to price electricity to attract customers while covering your costs.",
     facilities: [
       {
         assetId: "scenario-3-pumped-hydro",
@@ -657,47 +458,30 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
-        skipBeacon: true,
+        id: "pricing.openPrograms",
         card: "FACILITIES",
-        target: "#programsNav",
         advanceOn: (s) => s.card.name === "PROGRAMS",
-        action: "Open Programs",
-        content: (
-          <TutorialPrompt text="More customers switch to your company when you have lower rates." />
-        ),
       },
       {
+        id: "pricing.lowerRate",
         card: "PROGRAMS",
-        target: "#rateSlider",
         advanceOnAction: (action, s) =>
           tutorialRateCommitted.match(action) && s.game.dollarsPerkWh <= 0.06,
-        action: "Set a rate below the market price",
-        content: (
-          <TutorialPrompt text="A cheaper rate attracts customers, while revenue still has to cover costs. Set 6¢ per kWh or less." />
-        ),
       },
       {
+        id: "pricing.findGrowth",
         card: "INSIGHTS",
-        target: "#chartInsightsCustomers",
-        action: "Find customer growth in Insights",
-        content: (
-          <TutorialPrompt text="Your customer base can grow as the population rises, even at the market rate. More customers buy more power, raising sales revenue. Serving that demand can also raise fuel costs and emissions. Check growth here and spare power in Fleet." />
-        ),
       },
       {
+        id: "pricing.growCustomers",
         card: "INSIGHTS",
-        action: "Grow customers 5% while staying profitable",
-        content: <CustomerGrowthChallenge />,
-        reviewText:
-          "Keep rates competitive as more customers join, and make sure the grid can supply the extra demand.",
         capstone: {
           preserveProgress: true,
           success: pricingCapstoneSucceeded,
           failure: (s) =>
             hasBlackout(s) ||
             (s.game.date.monthsElapsed >= 6 && !pricingCapstoneSucceeded(s)),
-          successMessage:
-            "You attracted more customers and kept the grid profitable.",
+          successMessage: { promptId: "pricing.succeeded" },
           failureMessage: pricingCapstoneFailure,
         },
       },
@@ -716,8 +500,6 @@ export const SCENARIOS: ScenarioType[] = [
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
     durationMonths: 12,
-    endTitle: "Mission complete!",
-    endMessage: "You spotted a shortage and built in time to cover it.",
     facilities: [
       // The starting fleet covers demand until the announced August heat wave.
       {
@@ -735,64 +517,34 @@ export const SCENARIOS: ScenarioType[] = [
     ],
     tutorialSteps: [
       {
-        skipBeacon: true,
+        id: "forecasting.openInsights",
         card: "FACILITIES",
-        target: "#insightsNav",
-        hideUi: ["build"],
         advanceOn: (s) => s.card.name === "INSIGHTS",
-        action: "Open Insights",
-        content: (
-          <TutorialPrompt text="A heat wave is coming. Check how much power customers will need before deciding what to build." />
-        ),
       },
       {
+        id: "forecasting.readShortage",
         card: "INSIGHTS",
-        target: "#chartForecastSupplyDemand",
-        hideUi: ["build"],
-        action: "Find the summer shortage",
-        content: (
-          <TutorialPrompt text="Compare the August shortfall with the power your new plant can supply. Leave some room in case demand rises higher than forecast." />
-        ),
       },
       {
+        id: "forecasting.openBuild",
         ...OPEN_BUILD_STEP,
       },
       {
+        id: "forecasting.setPower",
         phase: "GENERATOR_POWER",
-        target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
-        desktop: {
-          target:
-            '.desktopBuildSize[aria-label^="Power:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
-        },
-        action: "Set Power to 70 MW",
-        content: (
-          <TutorialPrompt text="Power is the most a plant can supply at once, measured in megawatts (MW). Set Power until it reads 70 MW." />
-        ),
         advanceOnAction: (action) =>
           tutorialGeneratorPowerChanged.match(action) &&
           action.payload === FORECASTING_PROJECT_POWER_W,
       },
       {
+        id: "forecasting.orderOil",
         phase: "FORECASTING_BUILD",
         buildGuide: TUTORIAL_OIL,
-        target: `${BUILD_DOCK}, ${projectTarget('[aria-label="Select site for Oil"]')}`,
-        desktop: {
-          target: projectTarget(
-            ':is([aria-label="Choose sites for Oil"], [aria-label="Select site for Oil"])',
-          ),
-        },
         advanceOn: (s) => s.game.facilities.some(isForecastingProject),
-        action: "Get Oil online before August",
-        content: (
-          <TutorialPrompt text="Oil builds quickly, with high fuel costs and emissions. Choose Oil and the marked site. Check the online date before paying." />
-        ),
       },
       {
+        id: "forecasting.coverAugust",
         card: "FACILITIES",
-        action: "Keep the lights on through August",
-        content: (
-          <TutorialPrompt text="Run the clock through August to see how your new plant handles the heat wave. Start the clock again when it pauses for the heat wave." />
-        ),
         capstone: {
           preserveProgress: true,
           retryFromPreviousStep: true,
@@ -801,36 +553,26 @@ export const SCENARIOS: ScenarioType[] = [
             hasBlackout(s) ||
             (s.game.date.monthsElapsed >= 8 &&
               !forecastingCapstoneSucceeded(s)),
-          successMessage:
-            "You spotted a shortage and built in time to cover it.",
-          failureMessage:
-            "Try a 70 MW Oil plant on a connected site. Check it comes online before August, then run the clock through August.",
+          successMessage: { promptId: "forecasting.succeeded" },
+          failureMessage: { promptId: "forecasting.failed" },
         },
       },
       {
+        id: "forecasting.inspectOpening",
         card: "EVENTS",
         revealActions: ["EVENTS"],
         phase: "FORECASTING_OPENING",
-        target: "[data-tutorial-construction-opening] .eventLogItem",
         advanceOn: ({ game, ui }) => {
           const opening = forecastingOpeningEvent(game);
           return !!opening && opening.id === ui.forecastingOpeningViewed;
         },
-        action: "Find your plant’s opening in Events",
-        content: (
-          <TutorialPrompt text="Events records openings and blackouts. Select your construction entry to find your new plant on the map." />
-        ),
       },
       {
-        target: "#chartForecastSupplyDemand",
+        id: "forecasting.reviewAugust",
         resultReview: {
           name: "INSIGHTS",
           storyTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
         },
-        action: "Review the August result",
-        content: <TutorialResultPrompt lesson="forecasting" />,
-        reviewText:
-          "Compare the forecast shortage with actual demand through August to see whether the new plant covered the peak.",
       },
     ],
   },
@@ -852,66 +594,38 @@ export const SCENARIOS: ScenarioType[] = [
     dollarsPerkWh: 0.105,
     durationMonths: 24,
     intertiesEnabled: true,
-    endTitle: "Mission complete!",
-    endMessage:
-      "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
     facilities: UTILITY_AREAS.champlain.facilities,
     tutorialSteps: [
       {
-        skipBeacon: true,
+        id: "trade.openTrade",
         card: "FACILITIES",
         revealActions: ["AGREEMENTS"],
-        target: "#agreementsNav",
         advanceOn: (s) => s.card.name === "AGREEMENTS",
-        action: "Open Trade",
-        content: (
-          <TutorialPrompt text="It’s 2005 in the Champlain Valley. Your grid can buy backup power from utilities across its borders." />
-        ),
       },
       {
+        id: "trade.acceptTrade",
         card: "AGREEMENTS",
-        target: [
-          '[aria-label="Review Valley Electric supply trade"]',
-          '[role="dialog"] .MuiDialogActions-root button.MuiButton-contained',
-        ].join(", "),
         advanceOn: acceptedAgreement,
-        action: "Review and accept a supply trade",
-        content: (
-          <TutorialPrompt text="Valley Electric and Ridge Electric are neighboring utilities. Each can supply power under one agreement at a time. Compare Valley Electric’s price and minimum payment before accepting its offer." />
-        ),
       },
       {
+        id: "trade.openFleet",
         card: "AGREEMENTS",
-        target: "#fleetNav",
         advanceOnAction: (action) =>
           tutorialViewedMapTool.match(action) && action.payload === "FLEET",
-        action: "Open Fleet to see power flows",
-        content: (
-          <TutorialPrompt text="You’ve signed an agreement. Next you’ll see the power it sends to your grid." />
-        ),
       },
       {
+        id: "trade.importPower",
         card: "FLEET",
-        target: "#speedChangeButtons",
-        action: "Run the clock until your grid imports power",
-        content: (
-          <TutorialPrompt text="The trade below the chart can cover demand once delivery starts. Run the clock until Fleet shows imported power." />
-        ),
         capstone: {
           preserveProgress: true,
           success: hasImportedFromAgreement,
-          successMessage: "Your grid drew power from a neighboring utility.",
-          failureMessage: "Keep the trade active and run the clock.",
+          successMessage: { promptId: "trade.succeeded" },
+          failureMessage: { promptId: "trade.failed" },
         },
       },
       {
+        id: "trade.readFlows",
         card: "FLEET",
-        target: '.fleetAgreements [role="list"]',
-        nextLabel: "Finish tutorial",
-        action: "Read your trade flows",
-        content: (
-          <TutorialPrompt text="Trade shows how much power each supplier is delivering. Drag a row higher to use that supply first." />
-        ),
       },
     ],
   },

@@ -1,4 +1,4 @@
-import { tutorialPresentation } from "../tutorials/Presentation";
+import "./TutorialHud.scss";
 import AppIcon from "./AppIcon";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -8,23 +8,27 @@ import { Button, Typography } from "@mui/material";
 import * as React from "react";
 import {
   TutorialStepPresentation,
-  TutorialStepType,
+  TutorialStepRules,
   isGatedStep,
 } from "../../Types";
 import { useControllerInput } from "../../desktop/InputPresentation";
 import { inputScope } from "../../desktop/InputNavigation";
-import { tutorialInputText } from "./TutorialPrompt";
+import { tutorialInputText } from "../tutorials/TutorialPrompt";
+
+export type PresentedTutorialStep = TutorialStepRules &
+  TutorialStepPresentation;
 
 export interface TutorialHudProps {
   desktop: boolean;
   onBack: () => void;
   onExitTour?: () => void;
   onNext: () => void;
+  nextDisabled?: boolean;
   onPractice?: () => void;
   onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
   onAutoAdvance?: () => void;
-  step: TutorialStepType;
+  step: PresentedTutorialStep;
   stepIndex: number;
   chapter?: string;
   totalSteps: number;
@@ -286,6 +290,18 @@ function isActiveTarget(element: Element) {
   );
 }
 
+function toolWindowBounds(
+  workspace: Element | null | undefined,
+  target?: Element,
+) {
+  return Array.from(workspace?.querySelectorAll(TOOL_WINDOW) ?? [])
+    .filter(
+      (panel) => (!target || !panel.contains(target)) && isActiveTarget(panel),
+    )
+    .map((panel) => panel.getBoundingClientRect())
+    .filter((rect) => rect.width > 0 && rect.height > 0);
+}
+
 function isCoveredByToolWindow(element: Element, ring: RingBox) {
   const hit = document
     .elementsFromPoint?.(ring.left + ring.width / 2, ring.top + ring.height / 2)
@@ -367,12 +383,7 @@ function placePrompt(
 
   // Leave the tool’s neighboring controls reachable when the target is a readout or chart.
   const targetWindow = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
-  const coveredWindows = workspace
-    ? Array.from(workspace.querySelectorAll(TOOL_WINDOW))
-        .filter((panel) => !panel.contains(element) && isActiveTarget(panel))
-        .map((panel) => panel.getBoundingClientRect())
-        .filter((rect) => rect.width > 0 && rect.height > 0)
-    : [];
+  const coveredWindows = toolWindowBounds(workspace, element);
   const targetLeft = targetWindow?.left ?? target.left;
   const targetRight = targetWindow?.right ?? target.left + target.width;
   const targetTop = targetWindow?.top ?? target.top;
@@ -459,11 +470,6 @@ function applyPromptPlacement(
   prompt.style.setProperty("--tutorial-arrow", `${placement.arrow}px`);
 }
 
-/**
- * Where a card with no target docks on desktop: below the speed controls, right-aligned, its
- * arrow pointing at them -- or below the app bar when the controls are hidden for the step.
- * The in-flow row it would otherwise take sits above the game and pushes the map down.
- */
 function isAnchorable(element: HTMLElement | null): element is HTMLElement {
   return (
     !!element &&
@@ -473,10 +479,11 @@ function isAnchorable(element: HTMLElement | null): element is HTMLElement {
   );
 }
 
+/** Dock under the game bar where the card can leave open tools reachable. */
 function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
   const container = prompt.closest(".app_container");
   const workspace = container?.querySelector(".base_main:not([inert])");
-  if (!workspace) return;
+  if (!workspace || !container) return;
   const speed = workspace.querySelector<HTMLElement>("#speedChangeButtons");
   const anchor = isAnchorable(speed)
     ? speed
@@ -484,16 +491,49 @@ function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
   if (!isAnchorable(anchor)) return;
   const bar = anchor.getBoundingClientRect();
   const card = prompt.getBoundingClientRect();
-  if (!card.width || !card.height) return;
-  const left = Math.max(
-    PROMPT_EDGE,
-    Math.min(bar.right - card.width, window.innerWidth - card.width - PROMPT_EDGE),
+  const frame = container.getBoundingClientRect();
+  const minLeft = Math.max(0, frame.left) + PROMPT_EDGE;
+  const maxLeft =
+    Math.min(window.innerWidth, frame.right) - PROMPT_EDGE - card.width;
+  const top = bar.bottom + PROMPT_GAP;
+  if (
+    !card.width ||
+    !card.height ||
+    maxLeft < minLeft ||
+    top + card.height > Math.min(window.innerHeight, frame.bottom) - PROMPT_EDGE
+  )
+    return;
+
+  const panels = toolWindowBounds(workspace).filter(
+    (panel) => panel.top < top + card.height && panel.bottom > top,
   );
+  const preferred = Math.max(
+    minLeft,
+    Math.min(bar.right - card.width, maxLeft),
+  );
+  const candidates = [
+    preferred,
+    ...panels.flatMap((panel) => [
+      panel.left - card.width - PROMPT_GAP,
+      panel.right + PROMPT_GAP,
+    ]),
+  ];
+  candidates.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
+  const left = candidates.find(
+    (x) =>
+      x >= minLeft &&
+      x <= maxLeft &&
+      panels.every((panel) => x + card.width <= panel.left || x >= panel.right),
+  );
+  if (left === undefined) return;
   return {
     side: "bottom",
     left,
-    top: bar.bottom + PROMPT_GAP,
-    arrow: Math.max(16, Math.min(bar.left + bar.width / 2 - left, card.width - 16)),
+    top,
+    arrow: Math.max(
+      16,
+      Math.min(bar.left + bar.width / 2 - left, card.width - 16),
+    ),
   };
 }
 
@@ -555,6 +595,7 @@ export default function TutorialHud({
   onBack,
   onExitTour,
   onNext,
+  nextDisabled = false,
   onPractice,
   onInspectResult,
   onAutoAdvance,
@@ -566,12 +607,11 @@ export default function TutorialHud({
   reviewNextLabel,
 }: TutorialHudProps): React.JSX.Element {
   const controllerInput = useControllerInput();
-  const presentation = tutorialPresentation(step);
   const {
     action: resolvedAction,
     content,
     target,
-  } = resolveStep(presentation, desktop);
+  } = resolveStep(step, desktop);
   const action = tutorialInputText(resolvedAction, controllerInput);
   const reviewing = reviewNextLabel !== undefined;
   const gated = isGatedStep(step);
@@ -579,7 +619,7 @@ export default function TutorialHud({
   // advances on an in-game deed keeps it as a quiet fallback, so the ringed control is the one
   // thing on screen asking to be tapped
   const requiresNext =
-    reviewing || (!gated && !step.continueOn && !presentation.continueOnClick);
+    reviewing || (!gated && !step.continueOn && !step.continueOnClick);
   const inspectFirst = Boolean(onInspectResult);
   const emphasizeNext = requiresNext && !inspectFirst;
   const cue = requiresNext
@@ -591,14 +631,13 @@ export default function TutorialHud({
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!emphasizeNext || reviewing) return;
+    if (!emphasizeNext || reviewing || nextDisabled) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, emphasizeNext, reviewing]);
+  }, [step, stepIndex, emphasizeNext, reviewing, nextDisabled]);
   const showBarSweep = emphasizeNext && desktop && attentionReady;
   const nextLabel =
-    reviewNextLabel ??
-    (onPractice ? "Continue" : (presentation.nextLabel ?? "Next"));
+    reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
   const showActionIcons = desktop || !onPractice;
   const progressText = `${stepIndex + 1} of ${totalSteps}`;
   const advanceOnClick = onAutoAdvance ?? onNext;
@@ -606,7 +645,7 @@ export default function TutorialHud({
   const prompt = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    if (!controllerInput || !requiresNext || reviewing) return;
+    if (!controllerInput || !requiresNext || reviewing || nextDisabled) return;
     const focusNext = () => {
       const button = nextControl.current;
       if (!button || !inputScope().contains(button)) return false;
@@ -628,10 +667,17 @@ export default function TutorialHud({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
+  }, [
+    controllerInput,
+    requiresNext,
+    reviewing,
+    stepIndex,
+    inspectFirst,
+    nextDisabled,
+  ]);
 
   React.useEffect(() => {
-    if (!presentation.continueOnClick || gated || reviewing) {
+    if (!step.continueOnClick || gated || reviewing) {
       return;
     }
     let active = true;
@@ -640,7 +686,7 @@ export default function TutorialHud({
       if (!(target instanceof Element)) {
         return;
       }
-      const control = target.closest(presentation.continueOnClick!);
+      const control = target.closest(step.continueOnClick!);
       if (!control || control.matches(":disabled, [aria-disabled='true']")) {
         return;
       }
@@ -658,7 +704,7 @@ export default function TutorialHud({
       active = false;
       document.removeEventListener("click", onClick, true);
     };
-  }, [presentation.continueOnClick, gated, reviewing, advanceOnClick]);
+  }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
   React.useLayoutEffect(() => {
     const promptElement = desktop ? prompt.current : null;
@@ -853,7 +899,7 @@ export default function TutorialHud({
   return (
     <section
       ref={prompt}
-      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${presentation.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
+      className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
     >
       {showBarSweep && (
@@ -947,6 +993,7 @@ export default function TutorialHud({
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : undefined
             }
+            disabled={nextDisabled}
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}

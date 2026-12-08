@@ -1,5 +1,6 @@
 import {
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   readTutorialSupplyChart,
   selectTutorialLesson,
 } from "./tutorial-fixture";
@@ -179,6 +180,7 @@ test("a real mission stacks simultaneous awards and persists them without repeat
   await selectTutorialLesson(page, 0);
   await readTutorialSupplyChart(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await continueAfterTutorialNoon(page);
   await completeTutorialSolarDemonstration(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await expect(
@@ -236,10 +238,29 @@ test("a real mission stacks simultaneous awards and persists them without repeat
     const popupBounds = (await graduate.boundingBox())!;
     return navTop - (popupBounds.y + popupBounds.height);
   };
-  // The next mission changes the chrome after the dialog closes. Wait for its measured
-  // clearance and the popup's entrance transition, rather than sampling an intermediate frame.
-  await expect.poll(gap).toBeGreaterThanOrEqual(8);
-  await expect.poll(gap).toBeLessThanOrEqual(24);
+  if (viewport.width < 600) {
+    const next = page.getByRole("button", {
+      name: "Next chapter",
+      exact: true,
+    });
+    const stack = page.locator(".achievementToastStack");
+    await expect
+      .poll(async () => {
+        const [awards, button] = await Promise.all([
+          stack.boundingBox(),
+          next.boundingBox(),
+        ]);
+        return (
+          awards !== null &&
+          button !== null &&
+          awards.y + awards.height <= button.y
+        );
+      })
+      .toBe(true);
+  } else {
+    await expect.poll(gap).toBeGreaterThanOrEqual(8);
+    await expect.poll(gap).toBeLessThanOrEqual(24);
+  }
   await expect(popup).toHaveRole("button");
   await expect(popup.locator("button")).toHaveCount(0);
   await expect

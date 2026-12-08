@@ -1,3 +1,4 @@
+import "./EventCard.scss";
 import * as React from "react";
 import { Typography } from "@mui/material";
 
@@ -21,7 +22,7 @@ interface Props extends Omit<
 
 /**
  * The card every event-style row shares: the Events history, ongoing and upcoming events, and the
- * Operations pane's pinned goals and next event. Styles live under `.eventLogItem` in app.scss.
+ * Operations pane's pinned goals and next event. Styles live under `.eventLogItem` in EventCard.scss.
  */
 export default function EventCard({
   component: Component = "li",

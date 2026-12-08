@@ -22,6 +22,9 @@
     "uplot": "^1.6.32"
   },
   "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@babel/preset-react": "7.29.7",
+    "@babel/preset-typescript": "7.29.7",
     "@firebase/rules-unit-testing": "5.0.0",
     "@playwright/test": "^1.62.1",
     "@testing-library/dom": "^10.4.1",
@@ -34,6 +37,7 @@
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@types/react-transition-group": "^4.4.12",
+    "babel-loader": "8.4.1",
     "electron": "44.9.1",
     "electron-builder": "26.15.3",
     "fake-indexeddb": "^6.2.5",
@@ -41,7 +45,8 @@
     "prettier": "^3.9.6",
     "react-scripts": "5.0.1",
     "sass": "^1.103.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "webpack": "5.109.2"
   },
   "scripts": {
     "start": "node scripts/dev/run.js start",
@@ -373,11 +378,26 @@
     }
   },
   "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "~1.14.7"
+    },
     "@tootallnate/once": "^2.0.1",
+    "app-builder-lib@26.15.3": {
+      "tar": "8.1.4"
+    },
     "bfj": "^9.1.3",
     "fast-uri": "^3.1.6",
+    "firebase-tools@15.36.0": {
+      "tar": "8.1.4"
+    },
+    "node-gyp@12.4.0 || 13.1.0": {
+      "tar": "^7.5.24"
+    },
     "qs": "^6.17.0",
-    "serialize-javascript": "^7.0.3",
+    "serialize-javascript": "^7.1.5",
+    "sockjs": {
+      "websocket-driver": "^0.8.3"
+    },
     "svgo": "^2.8.4",
     "react-scripts": {
       "resolve-url-loader": "5.0.0",

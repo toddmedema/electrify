@@ -293,6 +293,7 @@ export default function AchievementNotifications(): React.JSX.Element {
   const hasNotifications = entries.length > 0;
   // Height of the phone tab bar when one is actually on screen; tutorials and build cards hide it.
   const [navClearance, setNavClearance] = React.useState(0);
+  const [chapterActionsTop, setChapterActionsTop] = React.useState<number>();
   React.useLayoutEffect(() => {
     if (!hasNotifications) return;
     const inspect = () => {
@@ -309,6 +310,11 @@ export default function AchievementNotifications(): React.JSX.Element {
           modal ||
           document.body,
       );
+      // A compact chapter dialog and its awards both need reachable controls.
+      const chapterActions = modal?.classList.contains("tutorialCompleteDialog")
+        ? modal.querySelector(".MuiDialogActions-root")
+        : undefined;
+      setChapterActionsTop(chapterActions?.getBoundingClientRect().top);
       const nav = document.getElementById("navfooter");
       setNavClearance(
         nav?.getClientRects().length
@@ -317,10 +323,6 @@ export default function AchievementNotifications(): React.JSX.Element {
               Math.round(window.innerHeight - nav.getBoundingClientRect().top),
             )
           : 0,
-      );
-      setScrollable(
-        !!stack.current &&
-          stack.current.scrollHeight > stack.current.clientHeight,
       );
     };
     inspect();
@@ -336,6 +338,17 @@ export default function AchievementNotifications(): React.JSX.Element {
   }, [hasNotifications]);
   const open =
     hasNotifications && !state.steamAvailable && !pageHidden && !snackbarOpen;
+  React.useLayoutEffect(() => {
+    const node = stack.current;
+    if (!open || !node) return;
+    const measure = () => setScrollable(node.scrollHeight > node.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // Check the committed layout, after the dialog and dock insets have resized the stack.
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [chapterActionsTop, container, entries.length, navClearance, open]);
   return (
     <Portal container={container}>
       <>
@@ -362,6 +375,10 @@ export default function AchievementNotifications(): React.JSX.Element {
             style={
               {
                 "--achievement-nav-clearance": `${navClearance}px`,
+                "--achievement-chapter-actions-top":
+                  chapterActionsTop === undefined
+                    ? undefined
+                    : `${chapterActionsTop}px`,
               } as React.CSSProperties
             }
           >

@@ -237,8 +237,11 @@ describe("hailMonthlyProbability", () => {
 describe("representativeMinTempC", () => {
   it("adds the story temperature offset to the day's coldest hour", () => {
     const date = getDateFromMinute(0, 2020);
-    const base = representativeMinTempC(date, 1);
-    expect(representativeMinTempC(date, 1, -6)).toBeCloseTo(base - 6, 9);
+    const base = representativeMinTempC(date, 1, DENVER.id);
+    expect(representativeMinTempC(date, 1, DENVER.id, -6)).toBeCloseTo(
+      base - 6,
+      9,
+    );
   });
 
   it("uses modeled weather only when the campaign opts in", () => {
@@ -265,13 +268,15 @@ describe("representativeMinTempC", () => {
             { ...date, hourOfDay: hour, minuteOfDay: hour * 60 },
             1,
             0,
-            undefined,
+            "cold-campaign",
             true,
           ).TEMP_C,
       ),
     );
-    expect(representativeMinTempC(date, 1)).toBe(0);
-    expect(representativeMinTempC(date, 1, -6, true)).toBe(coldest - 6);
+    expect(representativeMinTempC(date, 1, "cold-campaign")).toBe(0);
+    expect(representativeMinTempC(date, 1, "cold-campaign", -6, true)).toBe(
+      coldest - 6,
+    );
   });
 });
 

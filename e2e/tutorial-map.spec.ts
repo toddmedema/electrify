@@ -5,6 +5,7 @@ import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
   buildTutorialProject,
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   openTutorialChapterMenu,
   reachableTutorialTile,
   startTutorialCampaignChapter,
@@ -225,11 +226,7 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   if (info.project.use.hasTouch) await slow.click();
   else await page.keyboard.press("1");
   await goal(page, "Watch the grid until noon");
-  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
-  await expect(
-    page.locator("#appbar [data-game-minute]"),
-  ).toHaveAttribute("data-game-minute", "9360");
-  await next(page);
+  await continueAfterTutorialNoon(page);
   const pauseSolar = page.getByRole("button", {
     name: "Pause Solar",
     exact: true,
@@ -863,7 +860,7 @@ async function signValleyAgreement(page: Page) {
     }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Accept trade", exact: true }).click();
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   return supplierLogo;
 }
 
@@ -900,7 +897,7 @@ test("closing a tool keeps Trade waiting for Fleet selection", async ({
     await agreements.getByRole("button", { name: "Close Trade" }).click();
   }
   await expect(fleet).toHaveCount(0);
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   await action(page, "Fleet");
   await goal(page, "Run the clock until your grid imports power");
 });
@@ -948,11 +945,11 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     await expect(inspector).toHaveAttribute("data-map-window-front", "true");
     await expect(fleet).toHaveAttribute("data-map-window-front", "false");
   }
-  await goal(page, "Open Fleet to see power flows");
+  await goal(page, "Open Fleet");
   await page.keyboard.press("Escape");
   await expect(inspector).toHaveCount(0);
   if (!floating) {
-    await goal(page, "Open Fleet to see power flows");
+    await goal(page, "Open Fleet");
     await action(page, "Fleet");
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");

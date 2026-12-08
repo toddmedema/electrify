@@ -1,3 +1,4 @@
+import { createLiveGameReducer } from "../../LiveGameReducer";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -14,7 +15,9 @@ import CampaignHandover from "./CampaignHandover";
 import CampaignHandoverContainer from "./CampaignHandoverContainer";
 import { selectNextTermObjectives } from "./CampaignHandoverContainer";
 import { closingCompany } from "../../testing/LegacyCampaignProtocolFixtures";
-import gameReducer, { continueLegacyCampaign } from "../../reducers/Game";
+import { continueLegacyCampaign } from "../../reducers/Game";
+
+const gameReducer = createLiveGameReducer();
 
 const nextObjectives = scenarioObjectiveDefinitions(LEGACY_SCENARIOS[1]);
 

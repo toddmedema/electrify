@@ -278,7 +278,9 @@ test("fresh desktop sound is on, local menu cues require user input, and saved m
     .toBe("false");
   await page.reload();
   await focusGame();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("switch", { name: "Sound", exact: true }),
   ).not.toBeChecked();
@@ -1002,7 +1004,9 @@ test("offline Recorded highlights preference persists and unsupported native Tim
   expect(steam.timelineSupported).toBe(false);
   await page.reload();
   await focusGame();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("switch", { name: "Recorded highlights", exact: true }),
   ).toBeChecked();

@@ -27,6 +27,8 @@ test("Back, Forward, Escape and the header retrace ordinary cards at the same ad
   await onCard(page, "Choose a game", "/#");
   await page.getByRole("button", { name: "View Custom Game details" }).click();
   await onCard(page, "Custom setup", "/#");
+  await page.reload();
+  await onCard(page, "Custom setup", "/#");
   await page.goBack();
   await onCard(page, "Choose a game", "/#");
   await page.goForward();
@@ -86,6 +88,8 @@ test("manual links retrace their source entry and the header leaves the whole vi
     .locator("#manual-how-to-play-content")
     .getByRole("link", { name: "blackouts", exact: true })
     .click();
+  await expect(target).toBeFocused();
+  await page.reload();
   await expect(target).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(source).toBeFocused();

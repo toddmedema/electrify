@@ -1,6 +1,6 @@
 import {
   browserCardEntry,
-  returningToBrowserCard,
+  type BrowserCardEntry,
   writeBrowserCard,
 } from "./BrowserHistory";
 import { currentInviteFragment } from "./multiplayer/CrossplayInvite";
@@ -37,7 +37,6 @@ interface Visit {
   // a fresh Redux stack. Ordinary visits only need their single remembered card name.
   remembered?: CardNameType;
   base?: CardNameType[];
-  manualTrail?: string[];
   run?: number;
 }
 
@@ -82,6 +81,7 @@ function createBrowserNavigation(store: AppStore) {
     push: boolean,
     visit: Partial<Visit>,
     url?: string,
+    manualLink?: BrowserCardEntry["manualLink"],
   ) {
     if (push) {
       position++;
@@ -93,7 +93,6 @@ function createBrowserNavigation(store: AppStore) {
       ...visit,
       id,
       destination: { name, entry, storyTarget, url: card.url },
-      manualTrail: card.manualTrail,
       run: store.getState().game.inGame || name === "LOADING" ? run : undefined,
     };
     writeBrowserCard(
@@ -101,7 +100,7 @@ function createBrowserNavigation(store: AppStore) {
         id,
         position,
         menu: visits[position].run === undefined ? name : undefined,
-        manualTrail: card.manualTrail,
+        manualLink,
         entry,
       },
       push,
@@ -132,6 +131,11 @@ function createBrowserNavigation(store: AppStore) {
     // The hashchange listener consumes and scrubs an incoming invite after popstate.
     if (currentInviteFragment()) return;
     const marker = browserCardEntry();
+    // Earlier links each have their own entry. Redux needs only the immediate
+    // source to distinguish Escape from the header closing the whole manual.
+    const manualTrail = marker?.manualLink
+      ? [marker.manualLink.from]
+      : undefined;
     const before = position;
     position = marker?.position ?? 0;
     const target = visits[position];
@@ -156,7 +160,7 @@ function createBrowserNavigation(store: AppStore) {
           ...target.destination,
           restored: {
             history,
-            manualTrail: target.manualTrail,
+            manualTrail,
             toPrevious: back,
           },
         }),
@@ -184,13 +188,19 @@ function createBrowserNavigation(store: AppStore) {
             destination.name,
             ...(destination.name === "MAIN_MENU" ? [] : ["MAIN_MENU" as const]),
           ],
-          manualTrail: marker?.manualTrail,
+          manualTrail,
           toPrevious: back,
         },
       }),
     );
     const card = store.getState().card;
-    write(card, false, { base: card.history }, destination.url);
+    write(
+      card,
+      false,
+      { base: card.history },
+      destination.url,
+      marker?.manualLink,
+    );
   }
 
   return {
@@ -198,7 +208,7 @@ function createBrowserNavigation(store: AppStore) {
       const destination = publicDestination();
       const card = store.getState().card;
       window.addEventListener("popstate", restore);
-      if (returningToBrowserCard() || (destination && browserCardEntry())) {
+      if (browserCardEntry()) {
         restore();
         return;
       }
@@ -212,7 +222,7 @@ function createBrowserNavigation(store: AppStore) {
         backPending = true;
         const skip =
           card.name === "MANUAL" && !card.manualTrail?.length
-            ? (visits[position]?.manualTrail?.length ?? 0)
+            ? (browserCardEntry()?.manualLink?.depth ?? 0)
             : 0;
         window.history.go(-Math.min(position, skip + 1));
         return true;
@@ -240,12 +250,15 @@ function createBrowserNavigation(store: AppStore) {
         if (to.restored) return;
         const visit = visits[position];
         const linked = to.fromEntry !== undefined && before.name === "MANUAL";
+        let manualLink;
         if (linked) {
+          const previous = browserCardEntry()!;
+          manualLink = {
+            from: to.fromEntry!,
+            depth: (previous.manualLink?.depth ?? 0) + 1,
+          };
           visit.destination = { ...visit.destination, entry: to.fromEntry };
-          writeBrowserCard(
-            { ...browserCardEntry()!, entry: to.fromEntry },
-            false,
-          );
+          writeBrowserCard({ ...previous, entry: to.fromEntry }, false);
         }
         const push = !to.replaceCurrentCard;
         const remembered = linked ? undefined : card.history?.[0];
@@ -255,6 +268,7 @@ function createBrowserNavigation(store: AppStore) {
           push,
           { remembered, base },
           to.url ?? scenarioListUrl() + "#",
+          manualLink,
         );
         return;
       }

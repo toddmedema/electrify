@@ -2,7 +2,12 @@ import { expect, Page } from "@playwright/test";
 import { decodeSave, encodeSave } from "../src/SaveEncoding";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import { selectContinueSave } from "../src/SaveModel";
-import type { GameType, SaveGameType, SaveMetadata } from "../src/Types";
+import type {
+  GameType,
+  SaveGameType,
+  SaveMetadata,
+  SavedRunResult,
+} from "../src/Types";
 
 type WireRecord = { metadata: SaveMetadata; save: unknown };
 
@@ -157,6 +162,7 @@ export async function editSavedGame<T>(
   page: Page,
   edit: (save: SaveGameType) => T,
   saveId?: string,
+  historicalResult?: SavedRunResult,
 ): Promise<T> {
   await flushSave(page);
   const record = await selectedRecord(page, saveId);
@@ -164,7 +170,15 @@ export async function editSavedGame<T>(
   const save = decodeSave(record.save) as SaveGameType;
   const result = edit(save);
   await page.evaluate(
-    ({ databaseName, id, wire, date, scenarioId, difficulty }) =>
+    ({
+      databaseName,
+      id,
+      wire,
+      date,
+      scenarioId,
+      difficulty,
+      historicalResult,
+    }) =>
       new Promise<void>((resolve, reject) => {
         const request = indexedDB.open(databaseName);
         request.onerror = () => reject(request.error);
@@ -180,6 +194,7 @@ export async function editSavedGame<T>(
             tx.objectStore("saves").put({
               ...metadata.result,
               revision: metadata.result.revision + 1,
+              ...(historicalResult && { status: historicalResult.outcome }),
               date,
               scenarioId,
               difficulty,
@@ -188,6 +203,7 @@ export async function editSavedGame<T>(
             tx.objectStore("payloads").put({
               ...payload.result,
               save: JSON.parse(wire),
+              ...(historicalResult && { result: historicalResult }),
             });
           tx.objectStore("sessions").delete(id);
           tx.onabort = () => reject(tx.error);
@@ -202,6 +218,7 @@ export async function editSavedGame<T>(
       id: record.metadata.id,
       wire: JSON.stringify(encodeSave(save)),
       date: { month: save.game.date.month, year: save.game.date.year },
+      historicalResult,
       scenarioId: save.game.scenarioId,
       difficulty: save.game.difficulty,
     },
