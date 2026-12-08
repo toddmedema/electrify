@@ -84,6 +84,7 @@ let faulted: string | undefined;
 let lastControlHeartbeat = performance.now();
 let awaitingLocalClockCheck = false;
 const LOCAL_TICK_STALL_MS = 1000;
+let localTickDue = Infinity;
 let lastSave = 0;
 let timer: ReturnType<typeof setTimeout>;
 let viewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -274,13 +275,34 @@ function fault(error: unknown) {
   }
 }
 function scheduleLoop(delay: number) {
-  const due = local ? Date.now() + delay : 0;
-  timer = setTimeout(
-    () => loop(local && Date.now() - due >= LOCAL_TICK_STALL_MS),
-    delay,
-  );
+  if (local) localTickDue = Date.now() + delay;
+  timer = setTimeout(loop, delay);
 }
-function loop(interrupted = false) {
+function holdInterruptedLocalClock() {
+  // A worker can wake before the shell receives the OS power event. Hold the clock
+  // until the shell refreshes native focus and power and forwards their current blockers.
+  if (
+    local &&
+    !awaitingLocalClockCheck &&
+    Date.now() - localTickDue >= LOCAL_TICK_STALL_MS
+  ) {
+    awaitingLocalClockCheck = true;
+    post({ kind: "local-clock-interrupted" });
+  }
+}
+function rescheduleOnSpeedChange(
+  running: World,
+  previousSpeed: World["speed"],
+) {
+  if (previousSpeed === running.speed) return;
+  // A shell message can arrive before the overdue callback. Check its deadline
+  // before a new timer replaces it.
+  holdInterruptedLocalClock();
+  if (awaitingLocalClockCheck) return;
+  clearTimeout(timer);
+  scheduleLoop(TICK_MS[running.speed]);
+}
+function loop() {
   if (!world) return;
   const started = performance.now();
   try {
@@ -294,12 +316,7 @@ function loop(interrupted = false) {
       );
       requestRecords(true);
     }
-    // A worker can wake before the shell receives the OS power event. Hold the clock
-    // until the shell refreshes native focus and power and forwards their current blockers.
-    if (interrupted && !world.paused && !awaitingLocalClockCheck) {
-      awaitingLocalClockCheck = true;
-      post({ kind: "local-clock-interrupted" });
-    }
+    if (!world.paused) holdInterruptedLocalClock();
     if (!awaitingLocalClockCheck && enforceAuthority(world)) replicated!.step();
     requestRecords();
     requestViews();
@@ -400,10 +417,7 @@ function handle(request: WorkerRequest, running: World) {
       );
     if (recovery) recovery.setShellBlockers(request.reasons);
     else replicated!.setBlockers(request.reasons);
-    if (local && !awaitingLocalClockCheck && previousSpeed !== running.speed) {
-      clearTimeout(timer);
-      scheduleLoop(TICK_MS[running.speed]);
-    }
+    if (local) rescheduleOnSpeedChange(running, previousSpeed);
     requestRecords(true);
     requestViews({ force: true });
   } else if (request.kind === "replication-open") {
@@ -427,10 +441,7 @@ function handle(request: WorkerRequest, running: World) {
         sequence: request.envelope.sequence,
         error,
       });
-    if (!awaitingLocalClockCheck && previousSpeed !== running.speed) {
-      clearTimeout(timer);
-      scheduleLoop(TICK_MS[running.speed]);
-    }
+    rescheduleOnSpeedChange(running, previousSpeed);
     requestViews({
       urgent: true,
       receipt: {
