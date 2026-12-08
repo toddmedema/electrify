@@ -18,6 +18,7 @@ import {
   MapWorkspacePanelContext,
 } from "./GameWorkspaceContext";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
+import { FleetMapCueProvider } from "./FleetMapCue";
 import Facilities from "../views/FacilitiesContainer";
 import Programs from "../views/Programs";
 import Insights from "../views/InsightsContainer";
@@ -362,131 +363,138 @@ export default function MapWorkspace({
         }}
       >
         <MapWorkspacePanelContext.Provider value={panel}>
-          <BuildForecastProvider>
-            <div
-              className="gameWorkspace"
-              data-map-workspace="true"
-              data-persistent-map="true"
-              data-desktop-map={desktopMap || undefined}
-              data-map-windows={floating || undefined}
-              data-compact-dock={effectiveWidth < 700}
-              data-dock-size={
-                effectiveWidth >= 2200
-                  ? "large"
-                  : effectiveWidth >= 1600
-                    ? "medium"
-                    : "normal"
-              }
-              ref={workspace}
-              style={{
-                ["--game-tool-width" as string]: `${presentation.toolWidth}px`,
-              }}
-            >
-              <GameAppBar
-                scenarioOpen={visiblePanels.includes("SCENARIO")}
-                onCloseScenario={() => close("SCENARIO", false)}
-                eventStatus={
-                  desktopMap && (
-                    <MapEventStatus
-                      open={visiblePanels.includes("EVENTS")}
-                      onToggle={toggleTool}
-                    />
-                  )
-                }
-              />
+          <FleetMapCueProvider>
+            <BuildForecastProvider>
               <div
-                className="gameStage"
-                data-layout="map"
-                data-panel-count={floating ? windows.length : openPanels.length}
+                className="gameWorkspace"
+                data-map-workspace="true"
+                data-persistent-map="true"
+                data-desktop-map={desktopMap || undefined}
+                data-map-windows={floating || undefined}
+                data-compact-dock={effectiveWidth < 700}
+                data-dock-size={
+                  effectiveWidth >= 2200
+                    ? "large"
+                    : effectiveWidth >= 1600
+                      ? "medium"
+                      : "normal"
+                }
+                ref={workspace}
+                style={{
+                  ["--game-tool-width" as string]: `${presentation.toolWidth}px`,
+                }}
               >
-                <div className="gameMapStage" data-chart-viewport>
-                  <Facilities
-                    paneId="mapPane"
-                    territoryView="FACILITIES"
-                    onTerritoryView={(view, peer) => {
-                      if (view === "AGREEMENTS") setAgreementPeer(peer);
-                      if (view !== "FACILITIES" && openPanels.includes(view)) {
-                        raise(view);
-                        focusHeading(view);
-                      } else dispatch(navigate(view));
-                    }}
-                  />
-                </div>
+                <GameAppBar
+                  scenarioOpen={visiblePanels.includes("SCENARIO")}
+                  onCloseScenario={() => close("SCENARIO", false)}
+                  eventStatus={
+                    desktopMap && (
+                      <MapEventStatus
+                        open={visiblePanels.includes("EVENTS")}
+                        onToggle={toggleTool}
+                      />
+                    )
+                  }
+                />
                 <div
-                  className="gameToolTray"
-                  ref={tray}
-                  hidden={projectCoversTool}
+                  className="gameStage"
+                  data-layout="map"
+                  data-panel-count={
+                    floating ? windows.length : openPanels.length
+                  }
                 >
-                  <TransitionGroup component={null}>
-                    {MAP_PANELS.map((tool, slot) => {
-                      const stackingIndex = windows.indexOf(tool.id);
-                      if (stackingIndex < 0) return null;
-                      const closePanel = () => close(tool.id);
-                      return (
-                        <MapPanelSlide key={tool.id}>
-                          <MapPanelWindow
-                            tool={tool.id}
-                            label={tool.label}
-                            icon={tool.icon}
-                            stackingIndex={stackingIndex}
-                            front={tool.id === active}
-                            floating={
-                              floating
-                                ? {
-                                    area,
-                                    slot,
-                                    defaultWidth: presentation.toolWidth,
-                                    scale: presentation.scale,
-                                  }
-                                : undefined
-                            }
-                            onRaise={(toClose) => raise(tool.id, toClose)}
-                            onClose={closePanel}
-                            onBack={
-                              tool.id === "PROGRAMS" ? programBack : undefined
-                            }
-                          >
-                            <GameToolCloseContext.Provider value={closePanel}>
-                              {isMapView(tool.id) && (
-                                <Facilities
-                                  territoryView={tool.id}
-                                  agreementPeer={agreementPeer}
-                                  paneId={
-                                    tool.id === "AGREEMENTS"
-                                      ? "agreementsPane"
-                                      : undefined
-                                  }
-                                />
-                              )}
-                              {tool.id === "PROGRAMS" && (
-                                <Programs
-                                  onClose={closePanel}
-                                  onBackChange={setProgramBack}
-                                />
-                              )}
-                              {tool.id === "INSIGHTS" && <Insights />}
-                              {tool.id === "EVENTS" && <EventLog />}
-                              {tool.id === "SCENARIO" && <ScenarioDetails />}
-                            </GameToolCloseContext.Provider>
-                          </MapPanelWindow>
-                        </MapPanelSlide>
-                      );
-                    })}
-                  </TransitionGroup>
+                  <div className="gameMapStage" data-chart-viewport>
+                    <Facilities
+                      paneId="mapPane"
+                      territoryView="FACILITIES"
+                      onTerritoryView={(view, peer) => {
+                        if (view === "AGREEMENTS") setAgreementPeer(peer);
+                        if (
+                          view !== "FACILITIES" &&
+                          openPanels.includes(view)
+                        ) {
+                          raise(view);
+                          focusHeading(view);
+                        } else dispatch(navigate(view));
+                      }}
+                    />
+                  </div>
+                  <div
+                    className="gameToolTray"
+                    ref={tray}
+                    hidden={projectCoversTool}
+                  >
+                    <TransitionGroup component={null}>
+                      {MAP_PANELS.map((tool, slot) => {
+                        const stackingIndex = windows.indexOf(tool.id);
+                        if (stackingIndex < 0) return null;
+                        const closePanel = () => close(tool.id);
+                        return (
+                          <MapPanelSlide key={tool.id}>
+                            <MapPanelWindow
+                              tool={tool.id}
+                              label={tool.label}
+                              icon={tool.icon}
+                              stackingIndex={stackingIndex}
+                              front={tool.id === active}
+                              floating={
+                                floating
+                                  ? {
+                                      area,
+                                      slot,
+                                      defaultWidth: presentation.toolWidth,
+                                      scale: presentation.scale,
+                                    }
+                                  : undefined
+                              }
+                              onRaise={(toClose) => raise(tool.id, toClose)}
+                              onClose={closePanel}
+                              onBack={
+                                tool.id === "PROGRAMS" ? programBack : undefined
+                              }
+                            >
+                              <GameToolCloseContext.Provider value={closePanel}>
+                                {isMapView(tool.id) && (
+                                  <Facilities
+                                    territoryView={tool.id}
+                                    agreementPeer={agreementPeer}
+                                    paneId={
+                                      tool.id === "AGREEMENTS"
+                                        ? "agreementsPane"
+                                        : undefined
+                                    }
+                                  />
+                                )}
+                                {tool.id === "PROGRAMS" && (
+                                  <Programs
+                                    onClose={closePanel}
+                                    onBackChange={setProgramBack}
+                                  />
+                                )}
+                                {tool.id === "INSIGHTS" && <Insights />}
+                                {tool.id === "EVENTS" && <EventLog />}
+                                {tool.id === "SCENARIO" && <ScenarioDetails />}
+                              </GameToolCloseContext.Provider>
+                            </MapPanelWindow>
+                          </MapPanelSlide>
+                        );
+                      })}
+                    </TransitionGroup>
+                  </div>
                 </div>
+                <Navigation
+                  showMapBuild
+                  showEventStatus={!desktopMap}
+                  buildDestination={undefined}
+                  openTools={[
+                    ...visiblePanels,
+                    ...(projectOpen ? (["BUILD_GENERATORS"] as const) : []),
+                  ]}
+                  onToggle={toggleTool}
+                />
               </div>
-              <Navigation
-                showMapBuild
-                showEventStatus={!desktopMap}
-                buildDestination={undefined}
-                openTools={[
-                  ...visiblePanels,
-                  ...(projectOpen ? (["BUILD_GENERATORS"] as const) : []),
-                ]}
-                onToggle={toggleTool}
-              />
-            </div>
-          </BuildForecastProvider>
+            </BuildForecastProvider>
+          </FleetMapCueProvider>
         </MapWorkspacePanelContext.Provider>
       </GameWorkspaceLayoutContext.Provider>
     </GameToolMemoryContext.Provider>

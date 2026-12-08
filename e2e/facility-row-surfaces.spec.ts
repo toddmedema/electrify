@@ -1,4 +1,8 @@
-import { buildTutorialProject, startTutorialMission } from "./tutorial-fixture";
+import {
+  buildTutorialProject,
+  setTutorialStorageEnergy,
+  startTutorialMission,
+} from "./tutorial-fixture";
 import { expect, test } from "./fixtures";
 
 for (const theme of ["light"] as const) {
@@ -6,6 +10,7 @@ for (const theme of ["light"] as const) {
     page,
   }, testInfo) => {
     await startTutorialMission(page, 2, theme);
+    await setTutorialStorageEnergy(page);
     await buildTutorialProject(page, "Lithium Battery", { storage: true });
     await page.getByRole("button", { name: "Fleet", exact: true }).click();
     await expect(page.locator(".tutorialHud")).toContainText(

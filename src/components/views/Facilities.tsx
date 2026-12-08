@@ -1,6 +1,7 @@
 import "./Fleet.scss";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { getTutorialStep } from "../../data/Scenarios";
+import { useFleetMapCue } from "../base/FleetMapCue";
 import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
@@ -247,6 +248,12 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     upgrading && retrofitOutputMultiplier(facility, game.date.minute) > 0;
   const offlineForWork = underConstruction || (upgrading && !partialUpgrade);
   const storage = isStorage(facility) ? facility : undefined;
+  const { setHoveredFacilityId } = useFleetMapCue();
+  const pointAtFacility = (id: number | null) => {
+    setHoveredFacilityId((current) =>
+      id === null ? (current === facility.id ? null : current) : id,
+    );
+  };
   const disclosure = React.useRef<HTMLButtonElement>(null);
   const repowerProgressId = React.useId();
   const wasBuilding = React.useRef(underConstruction);
@@ -275,6 +282,14 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     const timer = window.setTimeout(() => setReady(false), 2400);
     return () => window.clearTimeout(timer);
   }, [ready]);
+  React.useEffect(
+    () => () => {
+      setHoveredFacilityId((current) =>
+        current === facility.id ? null : current,
+      );
+    },
+    [facility.id, setHoveredFacilityId],
+  );
 
   let activity: FacilityActivityType = "RUNNING";
   if (underConstruction) {
@@ -459,6 +474,15 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           data-fuel={fuel}
           data-facility={facility.name}
           style={getDraggableStyle(provided.draggableProps?.style)}
+          onMouseEnter={() => pointAtFacility(facility.id)}
+          onMouseLeave={() => pointAtFacility(null)}
+          onFocus={() => pointAtFacility(facility.id)}
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (next instanceof Node && event.currentTarget.contains(next))
+              return;
+            pointAtFacility(null);
+          }}
         >
           <div
             className={`facilityRowHeader${arriving ? " facilityArrival" : ""}${ready ? " facilityReady" : ""}`}
@@ -894,7 +918,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
 
   private modalOpen = () =>
     !!document.querySelector(
-      '.MuiModal-root:not(.MuiModal-hidden), [data-manual-help="true"], [data-scenario-choice="true"], [data-data-center-guide="true"]',
+      '.MuiModal-root:not(.MuiModal-hidden), [data-manual-help="true"], [data-data-center-guide="true"]',
     );
 
   private onGlobalSelectionKeyDown = (event: KeyboardEvent) =>

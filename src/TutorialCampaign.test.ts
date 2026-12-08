@@ -103,6 +103,39 @@ describe("tutorial campaign checkpoints", () => {
     ).toBe(electricity.tutorialSteps!.length);
   });
 
+  it("keeps a Mission 3 checkpoint on the same objective after the Energy step is inserted", () => {
+    const opening = {
+      ...createGame({ scenarioId: storage.id }),
+      tutorialCampaign: true,
+      tutorialStep: 0,
+    } as const;
+    const reading = cloneDeep({ ...opening, tutorialStep: 3 });
+    const finished = cloneDeep({
+      ...opening,
+      tutorialStep: storage.tutorialSteps!.length - 1,
+    });
+    const packed = (game: GameType) =>
+      encodeSave({ ...serializeSave(game), schemaVersion: 38 });
+    expect(parseSave(packed(opening))?.game.tutorialStep).toBe(0);
+    expect(
+      storage.tutorialSteps![parseSave(packed(opening))!.game.tutorialStep].id,
+    ).toBe("storage.setEnergy");
+    const restored = parseSave(packed(reading))!;
+    expect(restored.game.tutorialStep).toBe(4);
+    expect(storage.tutorialSteps![restored.game.tutorialStep].id).toBe(
+      "storage.readDispatch",
+    );
+    expect(restored.game.facilities).toEqual(reading.facilities);
+    tickState(restored.game);
+    expect(parseSave(packed(finished))?.game.tutorialStep).toBe(
+      storage.tutorialSteps!.length,
+    );
+    expect(parseSave(packed({ ...opening, tutorialStep: 9 }))).toBeNull();
+    expect(
+      parseSave(encodeSave(serializeSave(opening)))?.game.tutorialStep,
+    ).toBe(0);
+  });
+
   it("rejects an invalid checkpoint position or the opening from a different chapter", () => {
     const electricityGame = {
       ...createGame({ scenarioId: electricity.id }),

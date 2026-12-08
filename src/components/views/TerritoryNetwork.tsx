@@ -77,11 +77,13 @@ import TerritoryTileMenu from "./TerritoryTileMenu";
 import AcquisitionReviewDialog from "../base/AcquisitionReviewDialog";
 import ConceptIcon from "../base/ConceptIcon";
 import { useMoney } from "../base/CurrencyContext";
+import { useFleetMapCue } from "../base/FleetMapCue";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import {
   tutorialViewedMapTool,
   tutorialInspectedMapFacility,
   tutorialGeneratorPowerChanged,
+  tutorialStorageEnergyChanged,
 } from "../../reducers/GameActions";
 import {
   findTileControl,
@@ -350,6 +352,14 @@ function TileNetwork(props: Props) {
     (watts: number) => dispatch(tutorialGeneratorPowerChanged(watts)),
     [dispatch],
   );
+  const commitTutorialEnergy = React.useCallback(
+    (wattHours: number) => dispatch(tutorialStorageEnergyChanged(wattHours)),
+    [dispatch],
+  );
+  const detailFacilityId = useAppSelector(
+    (state) => state.ui.selectedFacilityId,
+  );
+  const { hoveredFacilityId } = useFleetMapCue();
   const { formatMoneyConcise: money, formatPurchasePrice } = useMoney();
   const { views, authoredInland } = React.useMemo(() => {
     if (territorial)
@@ -856,6 +866,11 @@ function TileNetwork(props: Props) {
               ? commitTutorialPower
               : undefined
           }
+          onStorageEnergyCommit={
+            tutorialStep?.phase === "STORAGE_ENERGY"
+              ? commitTutorialEnergy
+              : undefined
+          }
           onProject={openRailProject}
           onProjectDrag={
             reviewedStep === undefined ? setDraggedProject : undefined
@@ -899,6 +914,8 @@ function TileNetwork(props: Props) {
           game={game}
           views={views}
           authoredInland={authoredInland}
+          highlightedFacilityId={hoveredFacilityId}
+          detailFacilityId={detailFacilityId}
           selected={selected}
           inspected={view && !planning ? inspected : undefined}
           onSelect={inspect}

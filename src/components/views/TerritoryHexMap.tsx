@@ -189,11 +189,52 @@ export interface MapTileMenuTarget {
   left: number;
 }
 
+function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
+  if (!viewport || scale <= 0) return { x: 0, y: 0 };
+  const map = viewport.getBoundingClientRect();
+  if (map.width <= 0 || map.height <= 0) return { x: 0, y: 0 };
+  let left = map.left;
+  let right = map.right;
+  let top = map.top;
+  let bottom = map.bottom;
+  const stage = viewport.closest(".gameStage");
+  const panels = stage?.querySelectorAll<HTMLElement>(
+    ".gameToolPanel, .desktopBuildRail",
+  );
+  panels?.forEach((panel) => {
+    if (panel.closest("[hidden]")) return;
+    const box = panel.getBoundingClientRect();
+    if (box.width < 8 || box.height < 8) return;
+    const overlaps =
+      Math.min(right, box.right) > Math.max(left, box.left) &&
+      Math.min(bottom, box.bottom) > Math.max(top, box.top);
+    if (!overlaps) return;
+    const coversLeft = box.left <= left + 8;
+    const coversRight = box.right >= right - 8;
+    const coversTop = box.top <= top + 8;
+    const coversBottom = box.bottom >= bottom - 8;
+    if (coversLeft && !coversRight)
+      left = Math.max(left, Math.min(box.right, right - 48));
+    else if (coversRight && !coversLeft)
+      right = Math.min(right, Math.max(box.left, left + 48));
+    if (coversTop && !coversBottom)
+      top = Math.max(top, Math.min(box.bottom, bottom - 48));
+    else if (coversBottom && !coversTop)
+      bottom = Math.min(bottom, Math.max(box.top, top + 48));
+  });
+  return {
+    x: ((left + right) / 2 - (map.left + map.right) / 2) / scale,
+    y: ((top + bottom) / 2 - (map.top + map.bottom) / 2) / scale,
+  };
+}
+
 interface Props {
   game: GameType;
   views: readonly TerritoryTileView[];
   authoredInland?: true;
   regional?: boolean;
+  highlightedFacilityId?: number | null;
+  detailFacilityId?: number | null;
   selected?: TerritoryMapTileKey;
   inspected?: TerritoryMapTileKey;
   onSelect: (id: TerritoryMapTileKey, inspect?: boolean) => void;
@@ -219,6 +260,8 @@ export default function TerritoryHexMap({
   views,
   authoredInland,
   regional = false,
+  highlightedFacilityId,
+  detailFacilityId,
   selected,
   inspected,
   onSelect,
@@ -1075,6 +1118,39 @@ export default function TerritoryHexMap({
     () => tiles.find((tile) => territoryMapTileKey(tile) === activeSelected),
     [tiles, activeSelected],
   );
+  const highlightedView = React.useMemo(
+    () =>
+      highlightedFacilityId == null
+        ? undefined
+        : views.find(
+            (view) => view.operatingFacility?.id === highlightedFacilityId,
+          ),
+    [highlightedFacilityId, views],
+  );
+  const highlightedKey = highlightedView
+    ? territoryMapTileKey(highlightedView.tile)
+    : undefined;
+  const centeredDetail = React.useRef<number | null>(null);
+  React.useLayoutEffect(() => {
+    if (detailFacilityId == null) {
+      centeredDetail.current = null;
+      return;
+    }
+    if (
+      !size.width ||
+      !size.height ||
+      centeredDetail.current === detailFacilityId
+    )
+      return;
+    const view = views.find(
+      (item) => item.operatingFacility?.id === detailFacilityId,
+    );
+    if (!view) return;
+    centeredDetail.current = detailFacilityId;
+    const point = hexCenter(view.tile);
+    const shift = uncoveredMapCenterShift(viewport.current, scale);
+    setCamera({ x: point.x - shift.x, y: point.y - shift.y });
+  }, [detailFacilityId, scale, setCamera, size.height, size.width, views]);
   const wires = React.useMemo(() => {
     const rendered = new Set(renderedTiles.map(territoryMapTileKey));
     return allWires.filter(
@@ -1608,6 +1684,12 @@ export default function TerritoryHexMap({
                 ownerPalette={ownerPalette}
                 peerColors={peerColors}
                 selectedTile={selectedTile}
+                highlightedTile={
+                  highlightedView &&
+                  highlightedView.tile.id !== selectedTile?.id
+                    ? highlightedView.tile
+                    : undefined
+                }
                 wires={wires}
                 minute={game.date.minute}
                 minuteOfDay={game.date.minuteOfDay}
@@ -1820,6 +1902,7 @@ export default function TerritoryHexMap({
                 key={key}
                 type="button"
                 data-map-target={key}
+                data-fleet-highlight={key === highlightedKey || undefined}
                 data-map-facility={view.facility?.name}
                 data-map-construction={
                   view.facility?.yearsToBuildLeft ? true : undefined

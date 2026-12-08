@@ -884,6 +884,7 @@ export interface TutorialStepRules {
     | "GENERATOR_CHOICES"
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
+    | "STORAGE_ENERGY"
     | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"

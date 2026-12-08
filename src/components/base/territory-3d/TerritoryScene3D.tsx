@@ -43,6 +43,7 @@ export default function TerritoryScene3D({
   ownerPalette,
   peerColors,
   selectedTile,
+  highlightedTile,
   wires,
   minute,
   minuteOfDay,
@@ -67,6 +68,7 @@ export default function TerritoryScene3D({
   ownerPalette: Readonly<Record<string, string>>;
   peerColors: Readonly<Record<string, string>>;
   selectedTile?: TerritoryTileDefinition;
+  highlightedTile?: TerritoryTileDefinition;
   wires: readonly HexWire[];
   minute: number;
   minuteOfDay: number;
@@ -134,13 +136,21 @@ export default function TerritoryScene3D({
     () => (selectedTile ? buildSelectionBorder(selectedTile) : undefined),
     [selectedTile],
   );
+  const highlightBorder = React.useMemo(
+    () =>
+      highlightedTile
+        ? buildSelectionBorder(highlightedTile, "border:fleet-highlight")
+        : undefined,
+    [highlightedTile],
+  );
   const instances = React.useMemo(
     () => [
       ...scene,
       ...(ownershipBorder ? [ownershipBorder] : []),
       ...(selectionBorder ? [selectionBorder] : []),
+      ...(highlightBorder ? [highlightBorder] : []),
     ],
-    [scene, ownershipBorder, selectionBorder],
+    [scene, ownershipBorder, selectionBorder, highlightBorder],
   );
   const lighting = React.useMemo(
     () =>

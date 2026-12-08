@@ -66,6 +66,22 @@ beforeEach(() => {
   };
 });
 
+test("pauses in view while the rest of the game stays available", () => {
+  render(
+    <ThemeProvider theme={theme}>
+      <button type="button">Sell Coal</button>
+      <ScenarioChoiceDialog />
+    </ThemeProvider>,
+  );
+  const choice = screen.getByRole("dialog", {
+    name: "Choose a connection schedule",
+  });
+  expect(choice).toHaveAttribute("aria-modal", "false");
+  expect(document.body).not.toHaveAttribute("aria-hidden", "true");
+  expect(screen.getByRole("button", { name: "Sell Coal" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Sell Coal" }));
+});
+
 test("explains funding and both binding schedules accessibly before a choice", () => {
   renderDialog();
   const funded = screen.getByRole("button", { name: "Accept funding" });

@@ -37,7 +37,13 @@ import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelecto
 import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
+import {
+  acceptPowerAgreement,
+  loaded,
+  resume,
+  tutorialStorageEnergyChanged,
+} from "../reducers/GameActions";
+import { TUTORIAL_BATTERY } from "./TutorialMap";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -329,6 +335,32 @@ describe("authored tutorial capstones", () => {
       buildFacility({ facility: solar, financed: true }),
     );
     expect(capstone(1).success(appState(game))).toBe(false);
+  });
+
+  it("advances the storage lesson only after Energy is set to 200 MWh", () => {
+    const step = tutorial(2).tutorialSteps!.find(
+      ({ id }) => id === "storage.setEnergy",
+    )!;
+    const state = appState(createGame({ scenarioId: 2 }));
+    const gate = step.advanceOnAction;
+    expect(typeof gate).toBe("function");
+    if (typeof gate !== "function") return;
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size / 2), state),
+    ).toBe(false);
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size), state),
+    ).toBe(true);
+    expect(tutorialPresentation(step).action).toBe("Set Storage to 200 MWh");
+    expect(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.setEnergy",
+      ),
+    ).toBeLessThan(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.orderBattery",
+      ),
+    );
   });
 
   it("protects the two facilities needed by the storage reorder lesson", () => {

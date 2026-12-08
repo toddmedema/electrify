@@ -1,4 +1,5 @@
 import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+import { getTutorialStep } from "../../data/Scenarios";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
   useTerritoryBuildDestination,
@@ -467,6 +468,7 @@ export interface DispatchProps {
     reviewKey: string,
   ) => FacilityPurchaseSubmission;
   onBack: () => void;
+  onSizeCommit?: (wattHours: number) => void;
 }
 
 export type Props = StateProps &
@@ -612,6 +614,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
             setSliderTick(value);
             setExactSizes({});
           }}
+          onSliderCommit={
+            getTutorialStep(game)?.phase === "STORAGE_ENERGY"
+              ? (tick) => props.onSizeCommit?.(sliderTickToW(tick))
+              : undefined
+          }
           onSortChange={(value) => setSort(value as StorageSortKey)}
         />
       )}

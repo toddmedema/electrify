@@ -76,8 +76,10 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
     default: function MockScene({
       frame,
       onState,
+      highlightedTile,
     }: {
       frame: Pick<MapFrame, "cityService">;
+      highlightedTile?: { id: string };
       onState: (state: RendererState) => void;
     }) {
       React.useEffect(() => {
@@ -89,6 +91,7 @@ jest.mock("../base/territory-3d/TerritoryScene3D", () => {
       return (
         <meter
           data-testid="map-scene"
+          data-highlighted-tile={highlightedTile?.id ?? ""}
           min={0}
           max={1}
           value={frame.cityService}
@@ -237,8 +240,19 @@ function show(
     );
   }
   let otherTile: TerritoryTileId | undefined;
+  const fleetCue: {
+    set?: (cue: {
+      highlightedFacilityId?: number;
+      detailFacilityId?: number | null;
+    }) => void;
+  } = {};
   function Workspace() {
     const activeGame = useAppSelector((state) => state.game);
+    const [cue, setCue] = React.useState<{
+      highlightedFacilityId?: number;
+      detailFacilityId?: number | null;
+    }>({});
+    fleetCue.set = setCue;
     const [inspectionOpen, setInspectionOpen] = React.useState(
       inspectionInitiallyOpen,
     );
@@ -251,6 +265,8 @@ function show(
         <TerritoryHexMap
           game={activeGame}
           views={territoryTileViews(activeGame)}
+          highlightedFacilityId={cue.highlightedFacilityId}
+          detailFacilityId={cue.detailFacilityId}
           project={project}
           projectPlanning={!!projectSites}
           projectPending={projectPending}
@@ -317,8 +333,49 @@ function show(
     setOtherTile: (id: TerritoryTileId) => {
       otherTile = id;
     },
+    setFleetCue: (cue: {
+      highlightedFacilityId?: number;
+      detailFacilityId?: number | null;
+    }) => {
+      act(() => fleetCue.set?.(cue));
+    },
   };
 }
+it("highlights a fleet facility and centers the map when its details open", async () => {
+  const restore3D = enable3D();
+  const width = jest
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockReturnValue(1280);
+  const height = jest
+    .spyOn(HTMLElement.prototype, "clientHeight", "get")
+    .mockReturnValue(800);
+  try {
+    const map = show();
+    const facility = territoryTileViews(map.store.getState().game).find(
+      (view) => view.operatingFacility && view.tile.id !== "champlain:city",
+    )!;
+    const button = map.target(facility.tile.id);
+    map.setFleetCue({ highlightedFacilityId: facility.operatingFacility!.id });
+    expect(button).toHaveAttribute("data-fleet-highlight", "true");
+    expect(await screen.findByTestId("map-scene")).toHaveAttribute(
+      "data-highlighted-tile",
+      facility.tile.id,
+    );
+    map.setFleetCue({
+      highlightedFacilityId: facility.operatingFacility!.id,
+      detailFacilityId: facility.operatingFacility!.id,
+    });
+    const center = tileCenter(button, map.stage);
+    expect(center.x).toBeCloseTo(640, 0);
+    expect(center.y).toBeCloseTo(400, 0);
+    map.setFleetCue({});
+    expect(button).not.toHaveAttribute("data-fleet-highlight");
+  } finally {
+    width.mockRestore();
+    height.mockRestore();
+    restore3D();
+  }
+});
 it("updates the mounted map from the current tick as service falls and returns", async () => {
   const restore = enable3D();
   try {
