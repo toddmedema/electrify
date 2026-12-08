@@ -22,6 +22,9 @@ export interface ModelPart {
     | "ocean-water"
     | "watershed-water"
     | "river-water"
+    | "reservoir-water"
+    | "spillway-water"
+    | "freshwater-ground"
     | "hill"
     | "mountain"
     | "forest-canopy"
@@ -29,8 +32,12 @@ export interface ModelPart {
     | "map-border-glow";
   /** Tile-width offsets at empty and full storage, respectively. */
   waterLevelRange?: readonly [empty: number, full: number];
+  /** Wall bearing in radians, used to blend a reservoir around the abutments. */
+  reservoirBearing?: number;
   position?: Vec3;
   motion?: MapMotion;
+  /** Peak flow displacement along each model axis. */
+  flowAmplitude?: Vec3;
   phaseOffset?: number;
   hideWhenInactive?: boolean;
   castsShadow?: boolean;
@@ -77,8 +84,6 @@ export interface TerrainModelOptions {
   adjacentEdges?: number;
   /** Shared edges between hill and mountain terrain, in HEX_NEIGHBORS order. */
   foothillEdges?: number;
-  /** Clip lake water to the far side of a dam. +Z, toward the camera, stays shore. */
-  damShore?: boolean;
 }
 export type FacilitySize = "small" | "medium" | "large";
 export type FacilityConstructionStage = 0 | 1 | 2 | 3;

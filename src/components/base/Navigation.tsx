@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Badge, Button, IconButton, Tooltip } from "@mui/material";
+import { Badge, Button, IconButton } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";

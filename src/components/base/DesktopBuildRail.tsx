@@ -61,6 +61,7 @@ import {
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
 import { useToolState } from "./GameToolMemory";
+import { Tooltip } from "./ThemedTooltip";
 import "./DesktopBuildRail.scss";
 
 const technologyOrder = [
@@ -224,6 +225,7 @@ export default function DesktopBuildRail({
   const dismissTimer = React.useRef<ReturnType<typeof setTimeout>>();
   const suppressFocus = React.useRef(false);
   const [previewName, setPreviewName] = React.useState<string>();
+  const [tooltipName, setTooltipName] = React.useState<string>();
   const [previewEntry, setPreviewEntry] = React.useState(0);
   const generatorSizeButton = React.useRef<HTMLButtonElement>(null);
   const storageSizeButton = React.useRef<HTMLButtonElement>(null);
@@ -329,6 +331,7 @@ export default function DesktopBuildRail({
   const dismiss = React.useCallback(() => {
     clearTimer();
     setPreviewName(undefined);
+    setTooltipName(undefined);
     setSizing(undefined);
   }, [clearTimer]);
   const dismissAndReturn = React.useCallback(
@@ -570,6 +573,7 @@ export default function DesktopBuildRail({
           ? "Not enough cash."
           : undefined
         : disabledReason(option);
+  const { dollarsPerkWh } = game;
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
       return undefined;
@@ -596,6 +600,7 @@ export default function DesktopBuildRail({
       facility,
       peers,
       !forecast,
+      dollarsPerkWh,
       (generator) =>
         typicalCapacityFactor(
           generator,
@@ -624,6 +629,7 @@ export default function DesktopBuildRail({
     cash,
     sites,
     forecast,
+    dollarsPerkWh,
     quote,
     catalogueMode,
   ]);
@@ -743,30 +749,19 @@ export default function DesktopBuildRail({
                   }}
                   onMouseLeave={leave}
                 >
-                  <button
-                    type="button"
-                    className="desktopBuildTechnology"
-                    data-build-size={storage ? "storage" : "generator"}
-                    aria-disabled={!canChoose(item)}
-                    draggable={
-                      !!onProjectDrag &&
-                      !busy &&
-                      (sites.get(item.name)?.minimumDue ?? Infinity) <= cash
+                  <Tooltip
+                    describeChild
+                    disableFocusListener
+                    enterDelay={500}
+                    open={
+                      previewName === item.name && tooltipName === item.name
                     }
-                    onDragStart={(event) => {
-                      if (!event.currentTarget.draggable || !onProjectDrag) {
-                        event.preventDefault();
-                        return;
-                      }
-                      event.dataTransfer.effectAllowed = "copy";
-                      event.dataTransfer.setData(
-                        "application/x-electrify-project",
-                        "",
-                      );
-                      dismiss();
-                      onProjectDrag(selectProject(item));
-                    }}
-                    onDragEnd={() => onProjectDrag?.(undefined)}
+                    onOpen={() => setTooltipName(item.name)}
+                    onClose={() =>
+                      setTooltipName((name) =>
+                        name === item.name ? undefined : name,
+                      )
+                    }
                     title={[
                       item.name,
                       disabledReason(item),
@@ -775,33 +770,59 @@ export default function DesktopBuildRail({
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                    aria-label={`Choose sites for ${item.name}`}
-                    aria-pressed={project?.name === item.name}
-                    aria-keyshortcuts="ArrowRight"
-                    aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
-                    onFocus={(event) => show(item, event.currentTarget)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "ArrowRight" || busy) return;
-                      event.preventDefault();
-                      show(item, event.currentTarget);
-                      setPreviewEntry((value) => value + 1);
-                    }}
-                    onClick={() => {
-                      if (busy) return;
-                      if (project?.name === item.name) {
-                        dismiss();
-                        onProject?.(undefined);
-                      } else {
-                        choose(item);
-                      }
-                    }}
                   >
-                    <img
-                      src={`/images/${item.name.toLowerCase()}.svg`}
-                      draggable={false}
-                      alt=""
-                    />
-                  </button>
+                    <button
+                      type="button"
+                      className="desktopBuildTechnology"
+                      data-build-size={storage ? "storage" : "generator"}
+                      aria-disabled={!canChoose(item)}
+                      draggable={
+                        !!onProjectDrag &&
+                        !busy &&
+                        (sites.get(item.name)?.minimumDue ?? Infinity) <= cash
+                      }
+                      onDragStart={(event) => {
+                        if (!event.currentTarget.draggable || !onProjectDrag) {
+                          event.preventDefault();
+                          return;
+                        }
+                        event.dataTransfer.effectAllowed = "copy";
+                        event.dataTransfer.setData(
+                          "application/x-electrify-project",
+                          "",
+                        );
+                        dismiss();
+                        onProjectDrag(selectProject(item));
+                      }}
+                      onDragEnd={() => onProjectDrag?.(undefined)}
+                      aria-label={`Choose sites for ${item.name}`}
+                      aria-pressed={project?.name === item.name}
+                      aria-keyshortcuts="ArrowRight"
+                      aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
+                      onFocus={(event) => show(item, event.currentTarget)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowRight" || busy) return;
+                        event.preventDefault();
+                        show(item, event.currentTarget);
+                        setPreviewEntry((value) => value + 1);
+                      }}
+                      onClick={() => {
+                        if (busy) return;
+                        if (project?.name === item.name) {
+                          dismiss();
+                          onProject?.(undefined);
+                        } else {
+                          choose(item);
+                        }
+                      }}
+                    >
+                      <img
+                        src={`/images/${item.name.toLowerCase()}.svg`}
+                        draggable={false}
+                        alt=""
+                      />
+                    </button>
+                  </Tooltip>
                 </div>
               ))}
           </section>

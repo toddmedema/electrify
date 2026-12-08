@@ -42,6 +42,17 @@ test("California players can build and understand an intertie @phone @minimum-ph
   const northernProject = projects.getByTestId(
     "transmission-project-california-north",
   );
+  const [headingBox, northBox, southBox] = await Promise.all([
+    projects
+      .getByRole("heading", { name: "Available Interties" })
+      .boundingBox(),
+    northernProject.boundingBox(),
+    projects.getByTestId("transmission-project-california-south").boundingBox(),
+  ]);
+  const headingGap = northBox!.y - headingBox!.y - headingBox!.height;
+  const cardGap = southBox!.y - northBox!.y - northBox!.height;
+  expect(headingGap).toBeGreaterThanOrEqual(0);
+  expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
   await northernProject
     .getByRole("button", { name: "Show Pacific Northwest details" })
     .click();
@@ -102,6 +113,17 @@ test("California players can build and understand an intertie @phone @minimum-ph
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
   await expect(line.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
+  const inspectLine = line.getByRole("button", { name: /^Inspect/ });
+  await inspectLine.click();
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "true");
+  const grip = facilities.getByRole("button", { name: /^Reorder/ }).first();
+  await grip.focus();
+  await page.keyboard.press("Space");
+  await expect(facilities.locator(".facilityRow.dragging")).toHaveCount(1);
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(facilities.locator(".facilityRow.dragging")).toHaveCount(0);
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "false");
   expect(
     await line.evaluate((element) => {
       const row = element

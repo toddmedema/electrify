@@ -2,27 +2,14 @@ import { isUtilityLogo, type UtilityLogoId } from "./UtilityLogoCatalog";
 export {
   UTILITY_LOGOS,
   isUtilityLogo,
+  isRetiredUtilityLogo,
   utilityLogoName,
   validUtilityLogoRoster,
+  validStoredUtilityLogoRoster,
   type UtilityLogoId,
 } from "./UtilityLogoCatalog";
 
 export type UtilityLogoClaims = Readonly<Record<string, UtilityLogoId>>;
-
-// The save upgrade accepts these former choices without putting them back in the picker.
-const retiredUtilityLogos = new Set([
-  "reservoir-spillway",
-  "hookwater",
-  "dawnshore",
-  "beaconfell",
-  "cell-stack",
-  "stonestep",
-  "switch-contacts",
-  "transformer-coil",
-]);
-
-export const isRetiredUtilityLogo = (value: unknown): boolean =>
-  typeof value === "string" && retiredUtilityLogos.has(value);
 
 export const utilityLogoSrc = (id: UtilityLogoId) =>
   `/images/utility-logos/${id}.svg`;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   buildSpeedOptions,
   MultiplayerSpeedOptionsProps,
@@ -75,18 +75,19 @@ test("multiplayer adds only other players' icons along the bottom of the standar
     ),
   ).toBeInTheDocument();
   expect(screen.queryByTestId("speed-peer-ULTRA-1")).not.toBeInTheDocument();
-  // Hovering a speed names who chose it.
-  expect(screen.getByRole("button", { name: "normal speed" })).toHaveAttribute(
-    "title",
-    "3×: Player 2",
-  );
-  expect(screen.getByRole("button", { name: "fast speed" })).toHaveAttribute(
-    "title",
-    "12×: nobody",
-  );
+  const normalSpeed = screen.getByRole("button", { name: "normal speed" });
+  const fastSpeed = screen.getByRole("button", { name: "fast speed" });
+  expect(normalSpeed).not.toHaveAttribute("title");
+  expect(fastSpeed).not.toHaveAttribute("title");
+
+  fireEvent.pointerOver(normalSpeed);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/^3×: Player 2$/);
+  fireEvent.pointerOver(fastSpeed);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/^12×: nobody$/);
+
   fireEvent.click(screen.getByRole("button", { name: "ultra speed" }));
   expect(onSpeedChange).toHaveBeenCalledWith("ULTRA");
-  fireEvent.click(screen.getByRole("button", { name: "normal speed" }));
+  fireEvent.click(normalSpeed);
   expect(onSpeedChange).toHaveBeenCalledWith("NORMAL");
 });
 
@@ -136,28 +137,28 @@ test("temporary pauses keep chosen speeds and identify the cause without a statu
   );
   const group = screen.getByRole("group", { name: "your game speed" });
   expect(group).toHaveAttribute("data-active-speed", "PAUSED");
-  expect(screen.getByRole("button", { name: "pause" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  const pause = screen.getByRole("button", { name: "pause" });
+  expect(pause).toHaveAttribute("aria-current", "true");
   expect(group).toHaveAccessibleDescription(
     /Game speed: Paused. Your selection: 24×/,
   );
   expect(group).toHaveAccessibleDescription(
     /Player 2 selected 3×; paused: Building capacity/,
   );
-  expect(group).toHaveAttribute(
-    "title",
-    expect.stringContaining("Player 2: Building capacity"),
+  expect(group).not.toHaveAttribute("title");
+  fireEvent.pointerOver(group);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(
+    "Player 2: Building capacity",
   );
-  expect(
-    within(screen.getByRole("button", { name: "pause" })).getByTestId(
-      "speed-peer-PAUSED-2",
-    ),
-  ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "pause" })).toHaveAttribute(
-    "title",
-    "Paused: Player 2: Building capacity",
+  expect(within(pause).getByTestId("speed-peer-PAUSED-2")).toBeInTheDocument();
+
+  expect(pause).not.toHaveAttribute("title");
+  act(() => pause.focus());
+  expect(screen.getByRole("tooltip")).toHaveTextContent(
+    /^Paused: Player 2: Building capacity$/,
+  );
+  expect(pause).toHaveAccessibleDescription(
+    /Paused: Player 2: Building capacity$/,
   );
   expect(
     within(screen.getByRole("button", { name: "normal speed" })).queryByTestId(

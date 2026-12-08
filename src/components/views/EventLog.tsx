@@ -7,9 +7,9 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
@@ -24,7 +24,7 @@ import ConceptIcon from "../base/ConceptIcon";
 import { UpcomingStoryEventType } from "./StoryEventSelectors";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isPaneLayout } from "../../Globals";
-import { GameType } from "../../Types";
+import { EvidenceTargetType, GameType } from "../../Types";
 import EventCard from "../base/EventCard";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
@@ -103,6 +103,7 @@ export interface StateProps {
 }
 
 export interface DispatchProps {
+  onEvidence?: (target: EvidenceTargetType) => void;
   onEvidenceReady?: (
     request: import("../../Types").EvidenceRequestType,
     element: HTMLElement | null,
@@ -188,11 +189,24 @@ export default function EventLog(props: Props): React.JSX.Element {
       !facilityDragActive
     ) {
       if (requestsBlackouts) setShowBlackoutsForVisit(true);
+      // A jump from the top bar lands on the event's own card. A list item is not
+      // focusable, so hand evidence to the button inside it when there is one.
+      let element: HTMLElement | null = null;
+      if (request.target.eventKey) {
+        const key = request.target.eventKey;
+        const card = Array.from(
+          evidenceAnchor.current?.querySelectorAll<HTMLElement>(
+            "[data-event-key]",
+          ) ?? [],
+        ).find((item) => item.dataset.eventKey === key);
+        element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
+      }
       onEvidenceReady?.(
         request,
-        operations || requestsBlackouts
-          ? historyAnchor.current
-          : evidenceAnchor.current,
+        element ??
+          (operations || requestsBlackouts
+            ? historyAnchor.current
+            : evidenceAnchor.current),
       );
     }
   }, [
@@ -202,7 +216,37 @@ export default function EventLog(props: Props): React.JSX.Element {
     operations,
     requestsBlackouts,
   ]);
-  const { events, onOpen, onSelect, upcoming = [], ongoing = [] } = props;
+  const {
+    events,
+    onOpen,
+    onSelect,
+    onEvidence,
+    upcoming = [],
+    ongoing = [],
+  } = props;
+  const operationsKey = `${props.game?.scenarioId}:${props.game?.seed}:${props.game?.startingYear}`;
+  const [heldAnnouncement, setHeldAnnouncement] = React.useState<{
+    run: string;
+    event: UpcomingStoryEventType;
+  }>();
+  const next = operations && props.onEvidence ? upcoming[0] : undefined;
+  const held =
+    operations && heldAnnouncement?.run === operationsKey
+      ? heldAnnouncement.event
+      : undefined;
+  // Keep the old card under the pointer or focus through a rollover. Its replacement
+  // uses the same list so it stays mounted when focus moves to it and releases the old card.
+  const priorityUpcoming: UpcomingStoryEventType[] = [];
+  if (held) priorityUpcoming.push(held);
+  if (next && next.key !== held?.key) priorityUpcoming.push(next);
+  const laterUpcoming =
+    next || held
+      ? upcoming.filter(({ key }) => key !== next?.key && key !== held?.key)
+      : upcoming;
+  // The merged pane keeps one list: the held and next announcements lead, the rest follow.
+  const list = operations
+    ? [...priorityUpcoming, ...laterUpcoming]
+    : laterUpcoming;
   const [historyFilters, setHistoryFilters] = React.useState<
     EventHistoryFilterType[]
   >(() => {
@@ -306,6 +350,8 @@ export default function EventLog(props: Props): React.JSX.Element {
                   className="ongoing"
                   event={event}
                   key={event.key}
+                  data-event-key={event.key}
+                  tabIndex={event.actionTarget ? undefined : -1}
                   onActivate={
                     event.actionTarget
                       ? () => onSelect(event.actionTarget)
@@ -317,7 +363,7 @@ export default function EventLog(props: Props): React.JSX.Element {
           </section>
         )}
         <div>
-          {upcoming.length > 0 && (
+          {list.length > 0 && (
             <section
               className="eventLogSection upcomingEvents"
               aria-labelledby="upcomingEventsTitle"
@@ -345,23 +391,86 @@ export default function EventLog(props: Props): React.JSX.Element {
                 </Typography>
               )}
               <ul className="eventLogList">
-                {upcoming.map((event, index) => (
-                  <StoryEventCard
-                    className="upcoming"
-                    // The nearest event is the pane's headline, so an unnamed one still reads.
-                    event={
-                      index === 0 && !event.title
-                        ? { ...event, title: "Next announced event" }
-                        : event
-                    }
-                    key={event.key}
-                    onActivate={
-                      event.actionTarget
-                        ? () => onSelect(event.actionTarget)
-                        : undefined
-                    }
-                  />
-                ))}
+                {list.map((event, index) => {
+                  // The held and next announcements lead the operations list, exactly as the
+                  // goals section's Upcoming card did, so focus survives a rollover.
+                  const priority =
+                    operations &&
+                    (event.key === next?.key || event.key === held?.key);
+                  return (
+                    <StoryEventCard
+                      className="upcoming"
+                      // The first card is the pane's headline, so an unnamed one still reads.
+                      event={
+                        (index === 0 || priority) && !event.title
+                          ? { ...event, title: "Next announced event" }
+                          : event
+                      }
+                      key={event.key}
+                      data-event-key={event.key}
+                      onPointerEnter={
+                        priority
+                          ? ({ currentTarget }) => {
+                              const active = document.activeElement;
+                              // Moving the pointer over the replacement must preserve
+                              // keyboard focus on the held announcement until the player
+                              // moves it themselves.
+                              if (
+                                currentTarget.contains(active) ||
+                                !currentTarget.parentElement?.contains(active)
+                              )
+                                setHeldAnnouncement({
+                                  run: operationsKey,
+                                  event,
+                                });
+                            }
+                          : undefined
+                      }
+                      onPointerLeave={
+                        priority
+                          ? (pointer) => {
+                              if (
+                                !pointer.currentTarget.parentElement?.contains(
+                                  document.activeElement,
+                                )
+                              )
+                                setHeldAnnouncement(undefined);
+                            }
+                          : undefined
+                      }
+                      onFocus={
+                        priority
+                          ? () =>
+                              setHeldAnnouncement({
+                                run: operationsKey,
+                                event,
+                              })
+                          : undefined
+                      }
+                      onBlur={
+                        priority
+                          ? (focus) => {
+                              if (!focus.currentTarget.matches(":hover"))
+                                setHeldAnnouncement(undefined);
+                            }
+                          : undefined
+                      }
+                      onActivate={
+                        priority
+                          ? () =>
+                              onEvidence?.({
+                                card: "INSIGHTS",
+                                eventKey: event.key,
+                              })
+                          : () =>
+                              onSelect({
+                                card: "INSIGHTS",
+                                eventKey: event.key,
+                              })
+                      }
+                    />
+                  );
+                })}
               </ul>
             </section>
           )}

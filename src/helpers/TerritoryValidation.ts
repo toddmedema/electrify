@@ -1,4 +1,9 @@
-import { regionalMapViews, validRegionalPlacements } from "./RegionalMap";
+import {
+  regionalMapViews,
+  regionalTileCoordinates,
+  validRegionalPlacements,
+} from "./RegionalMap";
+import { getHydroSite } from "../data/HydroSites";
 import { MAX_REGIONAL_CONNECTIONS } from "./RegionalConnections";
 import {
   pendingTileConnections,
@@ -222,6 +227,43 @@ export function validTerritoryPurchasePrices(game: GameType): boolean {
   );
 }
 
+function validRetiredRegionalDams(game: GameType): boolean {
+  const dams = game.retiredRegionalDams;
+  if (dams === undefined) return true;
+  if (
+    !Array.isArray(dams) ||
+    game.multiplayer ||
+    !Array.isArray(game.commissionedHydroSiteIds)
+  )
+    return false;
+  const sites = new Set(
+    game.facilities.map((facility) => facility?.hydroSiteId),
+  );
+  const plots = new Set<TerritoryTileId>();
+  const connected = new Set<TerritoryTileId>(
+    Array.isArray(game.regionalConnections)
+      ? game.regionalConnections.map((receipt) => receipt?.tileId)
+      : [],
+  );
+  return dams.every((dam) => {
+    if (
+      !record(dam) ||
+      Object.keys(dam).length !== 2 ||
+      typeof dam.siteId !== "string" ||
+      !game.commissionedHydroSiteIds.includes(dam.siteId) ||
+      !getHydroSite(dam.siteId) ||
+      !regionalTileCoordinates(dam.tileId) ||
+      sites.has(dam.siteId) ||
+      plots.has(dam.tileId) ||
+      connected.has(dam.tileId)
+    )
+      return false;
+    sites.add(dam.siteId);
+    plots.add(dam.tileId);
+    return true;
+  });
+}
+
 /** Derived balances may be absent in historical frames; they are never migration inputs. */
 export function validTerritoryNetwork(game: GameType): boolean {
   if (
@@ -229,6 +271,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
     (game.regionalMapVersion !== 3 || game.multiplayer)
   )
     return false;
+  if (!validRetiredRegionalDams(game)) return false;
   if (!isUtilityExpansionGame(game) && !isTutorialMapGame(game)) {
     return (
       game.territoryNetwork === undefined &&
@@ -245,6 +288,7 @@ export function validTerritoryNetwork(game: GameType): boolean {
   }
   if (
     game.regionalConnections !== undefined ||
+    game.retiredRegionalDams !== undefined ||
     game.regionalMapVersion !== undefined ||
     !record(game.territoryNetwork) ||
     game.territoryNetwork.version !== 3 ||

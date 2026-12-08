@@ -1,5 +1,5 @@
 import * as React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import EventLog from "./EventLog";
 import * as Globals from "../../Globals";
@@ -12,6 +12,59 @@ jest.mock("../base/GameCard", () => (props: { children: React.ReactNode }) => (
 describe("EventLog", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => jest.restoreAllMocks());
+  it("reaches the new upcoming event while the previous announcement still has focus", () => {
+    jest.spyOn(Globals, "isPaneLayout").mockReturnValue(true);
+    const first = {
+      key: "first",
+      title: "Fuel supply change",
+      message: "Fuel prices will rise.",
+      label: "Feb 2025",
+    };
+    const second = {
+      key: "second",
+      title: "A new load",
+      message: "Demand will rise.",
+      label: "Mar 2025",
+    };
+    const props = {
+      game: createGame({ scenarioId: 111 }),
+      events: [],
+      onOpen: jest.fn(),
+      onSelect: jest.fn(),
+      onEvidence: jest.fn(),
+      onEvidenceReady: jest.fn(),
+    };
+    const view = render(<EventLog {...props} upcoming={[first, second]} />);
+    const focused = screen.getByRole("button", { name: /Fuel supply change/ });
+    act(() => focused.focus());
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventKey: second.key } as const,
+    };
+    view.rerender(
+      <EventLog {...props} upcoming={[second]} evidenceRequest={request} />,
+    );
+    expect(focused).toHaveFocus();
+    fireEvent.click(focused);
+    expect(props.onEvidence).toHaveBeenCalledWith({
+      card: "INSIGHTS",
+      eventKey: first.key,
+    });
+    const next = screen.getByRole("button", { name: /A new load/ });
+    expect(props.onEvidenceReady).toHaveBeenCalledWith(request, next);
+    fireEvent.pointerOver(next);
+    expect(focused).toHaveFocus();
+    act(() => next.focus());
+    expect(focused).not.toBeInTheDocument();
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+    expect(props.onEvidence).toHaveBeenLastCalledWith({
+      card: "INSIGHTS",
+      eventKey: second.key,
+    });
+  });
+
   it("keeps all announcements above history without duplicates and targets it for evidence", () => {
     jest.spyOn(Globals, "isPaneLayout").mockReturnValue(true);
     const onEvidenceReady = jest.fn();
@@ -238,7 +291,7 @@ describe("EventLog", () => {
     await user.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalledWith({
       card: "INSIGHTS",
-      layer: "FUEL_PRICES",
+      eventKey: "story:103:shale-boom:freeze",
     });
     expect(screen.queryByText("Critical")).not.toBeInTheDocument();
   });

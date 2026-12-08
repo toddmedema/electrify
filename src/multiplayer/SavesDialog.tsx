@@ -24,6 +24,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../components/base/ThemedTooltip";
 import { OverflowMenuGlyph } from "../components/base/Glyphs";
 import { focusInitialDialogAction } from "../components/base/dialogFocus";
 import { crossplayFailure } from "./CrossplayApi";
@@ -223,13 +224,14 @@ export default function SavesDialog({
                           color="text.secondary"
                           sx={{ mt: 0.5 }}
                         >
-                          <time
-                            dateTime={savedAt.toISOString()}
-                            title={timestamp}
-                            aria-label={`Saved ${timestamp}`}
-                          >
-                            Saved {timestamp}
-                          </time>
+                          <Tooltip title={timestamp} describeChild>
+                            <time
+                              dateTime={savedAt.toISOString()}
+                              aria-label={`Saved ${timestamp}`}
+                            >
+                              Saved {timestamp}
+                            </time>
+                          </Tooltip>
                         </Typography>
                         <Box className="coopCampaignResume">
                           <Button

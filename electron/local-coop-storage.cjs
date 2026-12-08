@@ -6,7 +6,10 @@ const { atomicWriteAsync } = require("./storage.cjs");
 const {
   hasPersistedSeatFields,
 } = require("../src/multiplayer/PersistedSeats.js");
-const { validUtilityLogoRoster } = require("../src/data/UtilityLogoCatalog.js");
+const {
+  validStoredUtilityLogoRoster,
+  validUtilityLogoRoster,
+} = require("../src/data/UtilityLogoCatalog.js");
 
 const MAX_WORLD_BYTES = 16 * 1024 * 1024;
 const MAX_LIBRARY_BYTES = 64 * 1024 * 1024;
@@ -58,7 +61,7 @@ class LocalCoopSaveStore {
     this.queue = Promise.resolve();
   }
 
-  worldJson(world) {
+  worldJson(world, acceptRetired = false) {
     if (
       !record(world) ||
       Object.keys(world).some((key) => !WORLD_KEYS.has(key)) ||
@@ -84,7 +87,9 @@ class LocalCoopSaveStore {
           seat.id === `local-p${i + 1}` &&
           validName(seat.name),
       ) ||
-      !validUtilityLogoRoster(world.seats) ||
+      !(acceptRetired
+        ? validStoredUtilityLogoRoster(world.seats)
+        : validUtilityLogoRoster(world.seats)) ||
       !Array.isArray(world.grids) ||
       world.grids.length !== world.seats.length ||
       !world.grids.every(
@@ -145,7 +150,9 @@ class LocalCoopSaveStore {
         slot.updatedAt < 0 ||
         typeof slot.digest !== "string" ||
         !/^[a-f0-9]{64}$/.test(slot.digest) ||
-        hash(this.worldJson(slot.world)) !== slot.digest
+        // Retired marks were valid when these files were written. Rejecting them
+        // here hides every campaign in the library, including ones with current logos.
+        hash(this.worldJson(slot.world, true)) !== slot.digest
       )
         throw new Error(preserved);
       ids.add(slot.id);
