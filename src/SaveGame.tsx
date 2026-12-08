@@ -780,9 +780,14 @@ export function parseSave(raw: unknown): SaveGameType | null {
   )
     return null;
   if (!validSavedCustomScenario(game.customScenario)) return null;
+  // A carried teaching grid keeps the opening month of the chapter it was born in, which can
+  // differ from the current chapter's scenario (Mission 1 opens in July); the chapter handoff is
+  // validated above. The elapsed clock still bounds it to the months it could have reached.
+  const carriedTutorialGrid = game.tutorialCampaign === true;
   // The opening month is part of the scenario contract, not an editable extension of its term.
   if (
-    (game.startingMonth ?? 1) !== (scenario?.startingMonth ?? 1) ||
+    (!carriedTutorialGrid &&
+      (game.startingMonth ?? 1) !== (scenario?.startingMonth ?? 1)) ||
     game.date.monthsElapsed < (game.startingMonth ?? 1) - 1
   )
     return null;

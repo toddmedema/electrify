@@ -4253,6 +4253,9 @@ $pane_header_height: 48px;
     flex: none;
     width: 1.25rem;
     height: 1.25rem;
+    // The row tops the icon to the line box, whose leading floats the text below it;
+    // the nudge brings the glyph back to the text's optical center.
+    margin-top: 0.125em;
     color: $font_color_faded;
   }
 }
@@ -4264,10 +4267,6 @@ $pane_header_height: 48px;
   font-size: var(--font-size-body1);
   font-weight: 400;
   line-height: 1.4;
-}
-
-.tutorialHudStep:has(.tutorialHudAction svg) .tutorialPrompt {
-  padding-inline-start: 28px;
 }
 
 // A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.

@@ -459,6 +459,44 @@ function applyPromptPlacement(
   prompt.style.setProperty("--tutorial-arrow", `${placement.arrow}px`);
 }
 
+/**
+ * Where a card with no target docks on desktop: below the speed controls, right-aligned, its
+ * arrow pointing at them -- or below the app bar when the controls are hidden for the step.
+ * The in-flow row it would otherwise take sits above the game and pushes the map down.
+ */
+function isAnchorable(element: HTMLElement | null): element is HTMLElement {
+  return (
+    !!element &&
+    isActiveTarget(element) &&
+    element.getBoundingClientRect().width > 0 &&
+    element.getBoundingClientRect().height > 0
+  );
+}
+
+function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
+  const container = prompt.closest(".app_container");
+  const workspace = container?.querySelector(".base_main:not([inert])");
+  if (!workspace) return;
+  const speed = workspace.querySelector<HTMLElement>("#speedChangeButtons");
+  const anchor = isAnchorable(speed)
+    ? speed
+    : workspace.querySelector<HTMLElement>("#appbar");
+  if (!isAnchorable(anchor)) return;
+  const bar = anchor.getBoundingClientRect();
+  const card = prompt.getBoundingClientRect();
+  if (!card.width || !card.height) return;
+  const left = Math.max(
+    PROMPT_EDGE,
+    Math.min(bar.right - card.width, window.innerWidth - card.width - PROMPT_EDGE),
+  );
+  return {
+    side: "bottom",
+    left,
+    top: bar.bottom + PROMPT_GAP,
+    arrow: Math.max(16, Math.min(bar.left + bar.width / 2 - left, card.width - 16)),
+  };
+}
+
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
   const buildOption = element.closest("[data-build-option]");
@@ -623,8 +661,38 @@ export default function TutorialHud({
   }, [presentation.continueOnClick, gated, reviewing, advanceOnClick]);
 
   React.useLayoutEffect(() => {
+    const promptElement = desktop ? prompt.current : null;
+    let placement: PromptPlacement | undefined;
+    const applyIfChanged = (next: PromptPlacement | undefined) => {
+      if (
+        !promptElement ||
+        (next?.side === placement?.side &&
+          next?.left === placement?.left &&
+          next?.top === placement?.top &&
+          next?.arrow === placement?.arrow)
+      )
+        return;
+      applyPromptPlacement(promptElement, next);
+      placement = next;
+    };
     if (!target) {
-      return;
+      // A step with no target takes no row of its own on desktop: the card docks to the
+      // game's chrome, which the in-flow row would push out of the way.
+      if (!promptElement) return;
+      let frame = 0;
+      const sync = () => applyIfChanged(anchorCardPlacement(promptElement));
+      sync();
+      if (typeof window.requestAnimationFrame === "function") {
+        const tick = () => {
+          sync();
+          frame = window.requestAnimationFrame(tick);
+        };
+        frame = window.requestAnimationFrame(tick);
+      }
+      return () => {
+        if (frame) window.cancelAnimationFrame(frame);
+        applyPromptPlacement(promptElement);
+      };
     }
     try {
       document.querySelector(target);
@@ -650,8 +718,6 @@ export default function TutorialHud({
     // Targets are looked up again on every pass, not just when the step starts: a control can
     // mount after the step begins (a list that is still loading) or be replaced by a new node
     // (the layout switching between phone and panes), and the cue must follow it there.
-    const promptElement = desktop ? prompt.current : null;
-    let placement: PromptPlacement | undefined;
     const sync = () => {
       const current = new Set(
         Array.from(document.querySelectorAll(target)).filter(isActiveTarget),
@@ -722,19 +788,18 @@ export default function TutorialHud({
       );
       if (promptElement) {
         const anchor = singlePromptAnchor(groups, line);
-        const next = anchor
-          ? placePrompt(promptElement, anchor.ring, anchor.element)
-          : undefined;
-
-        if (
-          next?.side !== placement?.side ||
-          next?.left !== placement?.left ||
-          next?.top !== placement?.top ||
-          next?.arrow !== placement?.arrow
-        ) {
-          applyPromptPlacement(promptElement, next);
-          placement = next;
-        }
+        // A modal step keeps its prompt in the header row; a step whose targets can't be
+        // framed falls back to docking with the game's own chrome.
+        const modal = groups.some(({ elements }) =>
+          elements.some((element) => element.closest('[aria-modal="true"]')),
+        );
+        applyIfChanged(
+          anchor
+            ? placePrompt(promptElement, anchor.ring, anchor.element)
+            : modal
+              ? undefined
+              : anchorCardPlacement(promptElement),
+        );
       }
       groups.forEach(({ elements, visibleBox }) =>
         elements.forEach((element, index) =>

@@ -19,6 +19,9 @@ import * as User from "./User";
 function customScenario(overrides: Partial<ScenarioType>): ScenarioType {
   return {
     ...SCENARIOS[0],
+    // Mission 1 now opens in July; reset so the runs below behave like the January-scoped ones
+    // they were written for, unless a test opts into a specific month.
+    startingMonth: 1,
     id: CUSTOM_SCENARIO_ID,
     tutorialSteps: undefined,
     ...overrides,
@@ -380,7 +383,10 @@ describe("finishing a tutorial", () => {
     let state = createGame({ scenarioId: tutorial.id });
     const initialStep = state.tutorialStep;
     state.speed = "FAST";
-    while (state.date.monthsElapsed < tutorial.durationMonths) {
+    // Mission 1 opens in July, so its one-month run ends on the absolute month, not the duration.
+    const endMonth =
+      (tutorial.startingMonth ?? 1) - 1 + (tutorial.durationMonths ?? 1);
+    while (state.date.monthsElapsed < endMonth) {
       state = tick(state);
     }
     jest.runOnlyPendingTimers();
@@ -402,7 +408,9 @@ describe("finishing a tutorial", () => {
     // Mission 1's one-day capstone and one-month scenario boundary are the same game instant.
     // The capstone success must pause and explain the result instead of racing a second, stale
     // scenario-complete dialog onto the screen.
-    playOutOnTheStore(state, tutorial.durationMonths);
+    const endMonth =
+      (tutorial.startingMonth ?? 1) - 1 + (tutorial.durationMonths ?? 1);
+    playOutOnTheStore(state, endMonth);
     jest.runOnlyPendingTimers();
 
     const completed = store.getState();

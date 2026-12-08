@@ -25,8 +25,9 @@ test("starting the clock carries a running clock into Mission 1's noon observati
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed" }).click();
   await expect(page.getByText("Watch the grid until noon")).toBeVisible();
+  // The clock ran at normal speed until the demonstration paused it at noon.
   await expect(
-    page.getByRole("button", { name: "normal speed" }),
+    page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -35,7 +36,7 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   const hud = page.locator(".tutorialHud");
   await expect(hud).toContainText("Inspect the coal plant on the map");
   await expect(
@@ -48,7 +49,7 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Resume tutorials", exact: true }),
+    page.getByRole("button", { name: "Resume tutorial", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".snackbarContent")).toBeHidden();
   // The campaign resumes its checkpoint, which this test left on the lesson's first step.
@@ -61,6 +62,14 @@ test("the game menu returns directly to the main menu and leaves the unfinished 
 test("main menu does not record an unfinished tutorial", async ({ page }) => {
   await reachStartTimeStep(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
+  await expect(
+    page.locator("#appbar [data-game-minute]"),
+  ).toHaveAttribute("data-game-minute", "9360");
+  await page
+    .locator(".tutorialHud")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
   await completeTutorialSolarDemonstration(page);
   await openTutorialChapterMenu(page, "Main menu");
   // The campaign resumes at the finished chapter's final step, not the lesson's first.
@@ -74,14 +83,14 @@ test("an unreadable tutorial checkpoint can be discarded and replaced", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   const opening = page.getByText("Inspect the coal plant on the map", {
     exact: true,
   });
   await expect(opening).toBeVisible();
   await openTutorialChapterMenu(page, "Main menu");
   const resume = page.getByRole("button", {
-    name: "Resume tutorials",
+    name: "Resume tutorial",
     exact: true,
   });
   await expect(resume).toBeVisible();
@@ -117,7 +126,7 @@ test("an unreadable tutorial checkpoint can be discarded and replaced", async ({
   );
 
   const recovery = page.getByRole("dialog", {
-    name: "Could not open Tutorials",
+    name: "Could not open the tutorial",
   });
   await resume.click();
   await expect(recovery).toBeVisible();

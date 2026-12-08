@@ -13,7 +13,9 @@ import * as React from "react";
 import CustomerGrowthChallenge from "../components/base/CustomerGrowthChallenge";
 
 import TutorialPrompt, {
-  TutorialMapOrientationPrompt,
+  TutorialMapLayersPrompt,
+  TutorialMapPanPrompt,
+  TutorialMapZoomPrompt,
 } from "../components/base/TutorialPrompt";
 import {
   STORAGE_DEMO_COAL,
@@ -35,6 +37,7 @@ import {
   TutorialUiIdType,
 } from "../Types";
 import {
+  MINUTES_PER_MONTH,
   deriveExpandedSummary,
   getTimeFromTimeline,
 } from "../helpers/DateTime";
@@ -76,7 +79,12 @@ const MISSION_ONE_DEMO_FROZEN: TutorialUiIdType[] = [
   "yearProgress",
 ];
 const MISSION_ONE_SOLAR = "scenario-0-sun";
-const MISSION_ONE_NOON = 12 * 60;
+// July's weather and demand let the tuned fleet cover every hour but the demonstrated one.
+const MISSION_ONE_STARTING_MONTH = 7;
+// date.minute counts minutes of the game year, so the noon the demo pauses at is 8640 + 720,
+// not 720: the July clock starts six days into the year and is past January's noon at birth.
+const MISSION_ONE_NOON =
+  (MISSION_ONE_STARTING_MONTH - 1) * MINUTES_PER_MONTH + 12 * 60;
 
 const CLOSED_FLEET = '#fleetNav[aria-expanded="false"]';
 const PAUSE_SOLAR = '[aria-label="Pause Solar"]';
@@ -116,6 +124,13 @@ function projectTarget(technology: string) {
 
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");
+
+// The noon demonstration causes exactly one blackout, and the event log keeps it for the rest
+// of the run. The capstone grades what happens after, so it fails only on a new blackout: one
+// in progress, or a second one already logged.
+const missionOneCapstoneBlackout = (state: AppStateType) =>
+  state.game.blackout !== undefined ||
+  state.game.eventLog.filter((event) => event.kind === "BLACKOUT").length > 1;
 
 function isChapterPurchase(
   game: GameType,
@@ -205,6 +220,7 @@ export const SCENARIOS: ScenarioType[] = [
     // Capstone retries rebuild the exact same weather, demand and market conditions.
     seed: 249001,
     startingYear: 2019,
+    startingMonth: MISSION_ONE_STARTING_MONTH,
     cash: 220000000,
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.07,
@@ -213,18 +229,20 @@ export const SCENARIOS: ScenarioType[] = [
     endMessage:
       "You learned how to keep electricity supply above demand as the day changes.",
     facilities: [
-      // Coal's minimum output makes unused generation visible when demand is low.
-      // The smaller Solar array lets Coal safely replace its noon output in one tick.
+      // Coal is the bottleneck the lesson hangs on: pausing Solar at noon drops supply below
+      // demand, so the demonstration causes a real, visible blackout. A larger fleet would ride
+      // through the pause; a smaller one dips on its own. Solar is large enough that the
+      // shortfall reads clearly on the chart, and both plants still cover the rest of the day.
       {
         assetId: "scenario-0-coal",
         fuel: "Coal",
-        peakW: 600000000,
+        peakW: 380_000_000,
         initialAgeYears: 12,
       },
       {
         assetId: MISSION_ONE_SOLAR,
         fuel: "Sun",
-        peakW: 55_000_000,
+        peakW: 135_000_000,
         initialAgeYears: 5,
       },
     ],
@@ -264,7 +282,7 @@ export const SCENARIOS: ScenarioType[] = [
         advanceOn: (s) => s.card.name === "FLEET",
         action: "Open Fleet",
         content: (
-          <TutorialPrompt text="The map shows where your power plants are. Fleet puts their output and the grid’s demand in one place." />
+          <TutorialPrompt text="The map shows where your power plants are. Fleet shows their output and the grid’s demand in one list." />
         ),
       },
       {
@@ -273,17 +291,32 @@ export const SCENARIOS: ScenarioType[] = [
         hideUi: MISSION_ONE_OPENING,
         action: "Find the supply and demand chart",
         content: (
-          <TutorialPrompt text="The blue bracket marks unused power the plants already generated. Spare capacity is extra power they could still generate. Red shading marks demand the grid couldn’t meet." />
+          <TutorialPrompt text="The supply and demand chart shows how well your power plants are meeting demand. Supply above demand is unused surplus." />
         ),
+      },
+      {
+        card: "FACILITIES",
+        hideUi: MISSION_ONE_CLOCK_HIDDEN,
+        action: "Pan the map",
+        content: <TutorialMapPanPrompt />,
+        reviewText:
+          "You can pan the map to find your plants, with a mouse, a touch, or the arrow keys.",
+      },
+      {
+        card: "FACILITIES",
+        hideUi: MISSION_ONE_CLOCK_HIDDEN,
+        action: "Zoom the map",
+        content: <TutorialMapZoomPrompt />,
+        reviewText: "Zoom in to inspect plants up close, or out to see the whole grid.",
       },
       {
         card: "FACILITIES",
         target: MAP_LAYERS,
         hideUi: MISSION_ONE_CLOCK_HIDDEN,
         action: "Explore Map layers",
-        content: <TutorialMapOrientationPrompt />,
+        content: <TutorialMapLayersPrompt />,
         reviewText:
-          "Drag the map to pan and zoom in to inspect plants. On touchscreens, pinch to zoom.",
+          "Map layers show Facility status or Names on the map.",
       },
       {
         card: "FLEET",
@@ -302,7 +335,7 @@ export const SCENARIOS: ScenarioType[] = [
         pauseAtMinute: MISSION_ONE_NOON,
         action: "Watch the grid until noon",
         content: (
-          <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon, the clock pauses for the next step." />
+          <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready." />
         ),
       },
       {
@@ -345,8 +378,12 @@ export const SCENARIOS: ScenarioType[] = [
         ),
         capstone: {
           preserveProgress: true,
-          success: (s) => s.game.date.minute >= 1440 && !hasBlackout(s),
-          failure: hasBlackout,
+          success:
+            (s) =>
+              s.game.date.minute >=
+                  (s.game.startingMonth ?? 1) * MINUTES_PER_MONTH &&
+              !missionOneCapstoneBlackout(s),
+          failure: missionOneCapstoneBlackout,
           successMessage:
             "You saw how Coal responds when Solar stops and how both plants cover demand through the day. Next, build a plant of your own.",
           failureMessage:

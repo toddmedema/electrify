@@ -85,6 +85,8 @@ const COMPLETION_FLASH_MS = 900;
 const HANDOVER_CAMERA_SHIFT_MS = 600;
 // Widen all nine openings while keeping the final board's phone targets at least 44px high.
 const LEGACY_ZOOM_STEP = 0.045;
+// One arrow-key press moves the map about a hex. Key repeat carries it across the territory.
+const ARROW_PAN_PX = 120;
 
 const CITY_GROWTH_LABEL: Record<CityGrowthSector, string> = {
   Residential: "homes",
@@ -1173,6 +1175,10 @@ export default function TerritoryHexMap({
       .sort((a, b) => a.distance - b.distance)[0];
     if (!next) return;
     event.preventDefault();
+    // The arrows are the map's pan keys: move the camera with the key, about a hex per
+    // press. revealTile still runs afterwards and pulls a selection back into view only
+    // when the fixed step is not enough.
+    panBy(-direction[0] * ARROW_PAN_PX, -direction[1] * ARROW_PAN_PX);
     const key = territoryMapTileKey(next.tile);
     focusAfterNavigation.current = key;
     onSelect(key);
@@ -1285,6 +1291,24 @@ export default function TerritoryHexMap({
         data-camera-scale={scale}
         tabIndex={-1}
         ref={viewport}
+        onKeyDown={(event) => {
+          // The region itself holds focus after the map jumps to news. Arrow keys then pan
+          // exactly as they do over a focused tile; keys aimed at a child control pass on.
+          if (event.target !== viewport.current || covered) return;
+          const direction =
+            event.key === "ArrowLeft"
+              ? [-1, 0]
+              : event.key === "ArrowRight"
+                ? [1, 0]
+                : event.key === "ArrowUp"
+                  ? [0, -1]
+                  : event.key === "ArrowDown"
+                    ? [0, 1]
+                    : undefined;
+          if (!direction) return;
+          event.preventDefault();
+          panBy(-direction[0] * ARROW_PAN_PX, -direction[1] * ARROW_PAN_PX);
+        }}
         onDragOver={(event) => {
           if (!onProjectDrop) return;
           const key = pointerTile(event);

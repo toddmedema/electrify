@@ -848,7 +848,11 @@ export interface TutorialStepRules {
   resultReview?: NavigateActionType;
   /** Hold a completed live demonstration at its result for the next step. */
   pauseOnAdvance?: boolean;
-  /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
+  /**
+   * Hold the clock when date.minute reaches this minute of the game year (the same clock the
+   * capstone's success reads), even during a catch-up batch. The step itself stays ungated:
+   * the player reads the paused state and continues with Next.
+   */
   pauseAtMinute?: number;
   // Reopen the map inspection for this starting asset when reviewing the step.
   reviewFacilityAssetId?: string;
@@ -972,12 +976,7 @@ export const TUTORIAL_UI_SELECTORS: Record<TutorialUiIdType, string[]> = {
 };
 
 export function isGatedStep(step: TutorialStepType): boolean {
-  return !!(
-    step.advanceOn ||
-    step.advanceOnAction ||
-    step.capstone ||
-    step.pauseAtMinute !== undefined
-  );
+  return !!(step.advanceOn || step.advanceOnAction || step.capstone);
 }
 
 // A walkthrough moving between two steps. Both ends are named because Back and Next need

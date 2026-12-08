@@ -110,12 +110,27 @@ async function completeMission(
   ).toBeVisible();
 
   await activate(page.getByRole("button", { name: "normal speed" }));
+  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
+  await expect(
+    page.locator("#appbar [data-game-minute]"),
+  ).toHaveAttribute("data-game-minute", "9360");
+  await activate(
+    page
+      .locator(".tutorialHud")
+      .getByRole("button", { name: "Next", exact: true }),
+  );
   await completeTutorialSolarDemonstration(page, activate);
   await expect(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
   ).toBeVisible();
   await expect(page.locator(".tutorialHudHint")).toHaveCount(0);
-  await expectObjectiveInHeader();
+  if (testInfo.project.use.hasTouch) {
+    await expectObjectiveInHeader();
+  } else {
+    // The capstone has no target, so on desktop its card docks below the speed controls.
+    await expect(objective).toHaveAttribute("data-placement", "bottom");
+    await expect(objective).toBeInViewport();
+  }
   await expectObjectiveFits();
   await reviewScreenshot(page, { path: testInfo.outputPath("capstone.png") });
 

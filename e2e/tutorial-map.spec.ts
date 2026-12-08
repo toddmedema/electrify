@@ -194,13 +194,20 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   await page.locator("#chartSupplyDemand").click();
   await goal(page, "Find the supply and demand chart");
   await next(page);
-  await goal(page, "Explore Map layers");
+  await goal(page, "Pan the map");
   await expect(hud(page)).toContainText(
-    info.project.use.hasTouch ? "Pinch to zoom" : "scroll to zoom",
+    info.project.use.hasTouch ? "Tap and drag to pan" : "arrow keys",
   );
   const slow = page.getByRole("button", { name: "slow speed", exact: true });
   await expect(slow).toBeHidden();
   await expect(rapid).toBeHidden();
+  await next(page);
+  await goal(page, "Zoom the map");
+  await expect(hud(page)).toContainText(
+    info.project.use.hasTouch ? "Pinch to zoom" : "Scroll to zoom",
+  );
+  await next(page);
+  await goal(page, "Explore Map layers");
   await expect(layers).toHaveClass(/tutorialTarget/);
   await layers.click();
   const layerMenu = page.getByRole("dialog", { name: "Map layers" });
@@ -218,6 +225,11 @@ test("Mission 1 · inspect the 3D map, read Fleet and keep a full day supplied",
   if (info.project.use.hasTouch) await slow.click();
   else await page.keyboard.press("1");
   await goal(page, "Watch the grid until noon");
+  // The demonstration pauses the clock at noon; advance to the step that targets the Pause button.
+  await expect(
+    page.locator("#appbar [data-game-minute]"),
+  ).toHaveAttribute("data-game-minute", "9360");
+  await next(page);
   const pauseSolar = page.getByRole("button", {
     name: "Pause Solar",
     exact: true,
