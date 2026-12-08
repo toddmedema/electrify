@@ -1348,7 +1348,7 @@ export default class Insights extends React.Component<Props, State> {
       <section
         id="insightsLayerPanel"
         className="insightsLayerPanel"
-        aria-label="Data layers"
+        aria-label="Charts"
         onKeyDown={this.closeLayersOnEscape}
       >
         {GROUPS.map((group) => {

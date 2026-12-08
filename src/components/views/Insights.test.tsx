@@ -1145,11 +1145,11 @@ describe("Insights layers", () => {
     document.addEventListener("keydown", outer);
     try {
       await user.click(labelledButton(/Charts/));
-      const panel = screen.getByRole("region", { name: "Data layers" });
+      const panel = screen.getByRole("region", { name: "Charts" });
       within(panel).getAllByRole("checkbox")[0].focus();
       await user.keyboard("{Escape}");
       expect(
-        screen.queryByRole("region", { name: "Data layers" }),
+        screen.queryByRole("region", { name: "Charts" }),
       ).not.toBeInTheDocument();
       expect(labelledButton(/Charts/)).toHaveFocus();
       // The workspace's pane-closing handler sees the Escape as already handled.
@@ -1262,7 +1262,7 @@ describe("Insights layers", () => {
 
     const expectRequiredLayers = () => {
       // Scope label lookup to the editor, avoiding repeated scans of the finance table.
-      const panel = screen.getByLabelText("Data layers");
+      const panel = screen.getByLabelText("Charts");
       expect(panel).toHaveRole("region");
       expect(isInaccessible(panel)).toBe(false);
       for (const name of ["Profit", "Finance details"]) {

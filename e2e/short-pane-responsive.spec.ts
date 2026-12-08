@@ -15,7 +15,10 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
   const eventsButton = page
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name: "Events", exact: true });
-  const operationsTitle = events.getByText("Operations", { exact: true });
+  const eventsHeading = page.getByRole("heading", {
+    name: "Events",
+    exact: true,
+  });
   const ultra = page.getByRole("button", { name: "ultra speed", exact: true });
 
   for (const [width, height, operations, wide] of [
@@ -32,8 +35,11 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
 
     await openPane(events, eventsButton);
     await expect(events).toBeVisible();
-    if (operations) await expect(operationsTitle).toBeVisible();
-    else await expect(operationsTitle).toHaveCount(0);
+    // The tool heading is Events. The card's own title sits in a pane header the
+    // workspace hides, so the operations variant is the pane class.
+    await expect(eventsHeading).toBeVisible();
+    if (operations) await expect(events).toHaveClass(/operationsPane/);
+    else await expect(events).not.toHaveClass(/operationsPane/);
     const history = events.getByRole("button", {
       name: "Filter event history, All events",
     });

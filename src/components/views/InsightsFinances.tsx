@@ -6,6 +6,7 @@ import type {
   GameType,
   MonthlyHistoryType,
 } from "../../Types";
+import { MONTHS } from "../../Constants";
 import { currencyForLocation } from "../../helpers/Currency";
 import {
   deriveExpandedSummary,
@@ -43,6 +44,25 @@ interface YearPeriod {
   year: number;
   result?: DerivedHistoryType;
   projected?: boolean;
+  // Set when the column is not January–December, so a mid-year start is not
+  // compared with a full year as if the scales matched.
+  span?: string;
+}
+
+function yearSpan(months: number[]): string | undefined {
+  const present = [...new Set(months)].sort((a, b) => a - b);
+  if (present.length === 0 || present.length === 12) return undefined;
+  const contiguous = present.every(
+    (month, index) => index === 0 || month === present[index - 1] + 1,
+  );
+  if (
+    !contiguous ||
+    present.some((month) => month < 1 || month > MONTHS.length)
+  )
+    return `${present.length} months`;
+  const first = MONTHS[present[0] - 1];
+  const last = MONTHS[present[present.length - 1] - 1];
+  return first === last ? first : `${first}–${last}`;
 }
 
 interface Props {
@@ -64,11 +84,21 @@ export default function InsightsFinances({
   const recorded = game.monthlyHistory;
   const currentDate = { year: game.date.year, month: game.date.monthNumber };
   const currentMonth = monthKey(currentDate);
+  const recordedMonths = React.useMemo(
+    () => new Set(recorded.map(monthKey)),
+    [recorded],
+  );
   // During rollover, the pane can briefly keep the previous projection. Its closed month now
-  // comes from the recorded ledger, even before the worker publishes a fresh forecast.
+  // comes from the recorded ledger, even before the worker publishes a fresh forecast. A forecast
+  // row for a month already in the ledger must not be added again.
   const forecast = React.useMemo(
-    () => projected.filter((month) => monthKey(month) >= currentMonth),
-    [projected, currentMonth],
+    () =>
+      projected.filter(
+        (month) =>
+          monthKey(month) >= currentMonth &&
+          !recordedMonths.has(monthKey(month)),
+      ),
+    [projected, currentMonth, recordedMonths],
   );
   // Recorded months arrive newest-first; chronological order keeps the level fields honest.
   const months = React.useMemo(
@@ -93,6 +123,7 @@ export default function InsightsFinances({
       year,
       result: deriveExpandedSummary(total),
       projected: yearMonths.some(({ projected }) => projected),
+      span: yearSpan(yearMonths.map(({ date }) => date.month)),
     };
   };
   const periods: YearPeriod[] = [
@@ -125,10 +156,14 @@ export default function InsightsFinances({
         <thead>
           <tr>
             <td />
-            {periods.map(({ label, year }) => (
+            {periods.map(({ label, year, span, projected }) => (
               <th scope="col" key={label}>
                 {label}
-                <span className="insightsFinancePeriod">{year}</span>
+                <span className="insightsFinancePeriod">
+                  {year}
+                  {span ? ` · ${span}` : ""}
+                </span>
+                {projected && <span className="srOnly">Forecast</span>}
               </th>
             ))}
           </tr>
