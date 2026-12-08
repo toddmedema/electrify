@@ -20,8 +20,6 @@ ipcRenderer.on("couch:port", (event, identity) => {
   port = event.ports[0];
   port.onmessage = ({ data }) => {
     if (!callbacks.size) {
-      // Liveness pulses must never evict the unacknowledged initial baseline.
-      if (data?.kind === "pulse") return;
       const previous = queued.findIndex(
         (message) => message?.kind === data?.kind,
       );

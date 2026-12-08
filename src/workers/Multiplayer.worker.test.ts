@@ -40,9 +40,9 @@ jest.mock("../multiplayer/World", () => {
       roomView(world, seatId),
     checkpointWorld: (world: World) => world,
     worldBlockers: (world: World) => blockers.get(world) || [],
-    setWorldBlockers: (world: World, reasons: string[]) => {
+    setWorldBlockers: jest.fn((world: World, reasons: string[]) => {
       blockers.set(world, [...reasons]);
-    },
+    }),
     pauseWorld: (world: World, reason: string) => {
       world.speed = "PAUSED";
       world.paused = true;
@@ -174,7 +174,7 @@ test("the host worker schedules every tick at the shared speed and reschedules s
   }
 });
 
-test("idle paused couch workers send small pulses, suppress unchanged views, and force checkpoint projections", async () => {
+test("idle paused couch workers publish only changed views and checkpoints", async () => {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
@@ -219,15 +219,12 @@ test("idle paused couch workers send small pulses, suppress unchanged views, and
     expect(
       post.mock.calls.filter(([event]) => event.kind === "views"),
     ).toHaveLength(1);
-    expect(
-      post.mock.calls.filter(([event]) => event.kind === "keepalive"),
-    ).toHaveLength(11);
-    expect(post).toHaveBeenCalledWith({
-      kind: "keepalive",
-      matchId: "match",
-      epoch: "epoch",
-      revision: 0,
-    });
+    expect(post.mock.calls.map(([event]) => event.kind)).toEqual([
+      "views",
+      "summary",
+      "checkpoint",
+      "checkpoint",
+    ]);
     // Full saves retain their cadence; an explicit checkpoint forces a complete local projection.
     expect(
       post.mock.calls.filter(([event]) => event.kind === "checkpoint"),
@@ -823,6 +820,95 @@ test("local shell summaries follow an active company's calendar and publish curr
   }
 });
 
+test.each(["command", "blockers"] as const)(
+  "a local %s message cannot skip lifecycle refresh when the tick timer is overdue",
+  async (kind) => {
+    jest.useFakeTimers();
+    const scope = globalThis as unknown as Worker;
+    const previousMessage = scope.onmessage;
+    const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
+    const { createWorld, applyCommand, setWorldBlockers, stepWorld } =
+      jest.requireMock("../multiplayer/World");
+    const actualWorld = jest.requireActual<
+      typeof import("../multiplayer/World")
+    >("../multiplayer/World");
+    const world = {
+      matchId: "match",
+      epoch: "epoch",
+      revision: 0,
+      speed: "SLOW",
+      paused: false,
+      reason: "",
+      grids: [{ date: { minute: 0 } }],
+      outcomes: {},
+      ready: [],
+      selectedSpeeds: { host: "SLOW" },
+      activities: {},
+      sequences: {},
+      receipts: {},
+      seats: [{ id: "host" }],
+    } as unknown as World;
+    createWorld.mockReturnValue(world);
+    applyCommand.mockImplementation(actualWorld.applyCommand);
+    setWorldBlockers.mockImplementation(actualWorld.setWorldBlockers);
+    try {
+      require("./Multiplayer.worker");
+      const send = async (data: WorkerRequest) =>
+        scope.onmessage!({ data } as MessageEvent<WorkerRequest>);
+      await send({
+        kind: "create",
+        local: true,
+        spec: { scenarioId: 101, difficulty: "Employee" },
+        seats: [{ id: "host", name: "Host" }],
+        matchId: "match",
+        epoch: "epoch",
+      });
+      if (kind === "blockers") {
+        await send({ kind, reasons: ["Window unfocused"] });
+      }
+      expect(world.paused).toBe(kind === "blockers");
+
+      stepWorld.mockClear();
+      // Simulate sleep without delivering the overdue timer before the shell message.
+      jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      if (kind === "blockers") {
+        await send({ kind, reasons: [] });
+      } else {
+        await send({
+          kind,
+          sender: "host",
+          envelope: {
+            matchId: "match",
+            epoch: "epoch",
+            sequence: 1,
+            command: { kind: "speed", speed: "NORMAL" },
+          },
+        });
+      }
+      expect(world.speed).toBe(kind === "blockers" ? "SLOW" : "NORMAL");
+
+      jest.advanceTimersByTime(1000);
+      expect(
+        post.mock.calls.filter(
+          ([event]) => event.kind === "local-clock-interrupted",
+        ),
+      ).toHaveLength(1);
+      expect(stepWorld).not.toHaveBeenCalled();
+
+      await send({ kind: "local-clock-ready" });
+      jest.advanceTimersByTime(TICK_MS[world.speed] - 1);
+      expect(stepWorld).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      expect(stepWorld).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.clearAllTimers();
+      post.mockRestore();
+      scope.onmessage = previousMessage;
+      jest.useRealTimers();
+    }
+  },
+);
+
 test("a slow couch shell bounds cloned views while ticks, receipts, checkpoints and safety stops continue", async () => {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
@@ -874,17 +960,29 @@ test("a slow couch shell bounds cloned views while ticks, receipts, checkpoints 
       matchId: "match",
       epoch: "epoch",
     });
-    // Leave the first bundle outstanding while the real worker scheduler keeps ticking.
-    jest.advanceTimersByTime(1000);
+    // Leave the first bundle outstanding past the network watchdog deadline.
+    jest.advanceTimersByTime(6000);
+    expect(world.speed).toBe("FAST");
     expect(world.revision).toBeGreaterThan(1);
+    const beforeSleep = world.revision;
+    jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    jest.advanceTimersByTime(1000);
+    expect(world.revision).toBe(beforeSleep);
+    expect(
+      post.mock.calls.filter(
+        ([event]) => event.kind === "local-clock-interrupted",
+      ),
+    ).toHaveLength(1);
+    await send({ kind: "local-clock-ready" });
+    jest.advanceTimersToNextTimer();
+    expect(world.revision).toBe(beforeSleep + 1);
     expect(roomView).toHaveBeenCalledTimes(2);
     expect(
       post.mock.calls.filter(([event]) => event.kind === "views"),
     ).toHaveLength(1);
-    expect(post).toHaveBeenCalledWith(
+    expect(post).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "keepalive" }),
     );
-    await send({ kind: "heartbeat" });
     for (const sender of ["host", "guest"])
       await send({
         kind: "command",

@@ -164,6 +164,7 @@ function state() {
     ? screen.getDisplayMatching(window.getBounds())
     : screen.getPrimaryDisplay();
   return {
+    gameFocused: gameHasFocus(),
     power: { ...power },
     display: {
       ...preferences,
@@ -193,58 +194,46 @@ function publishState() {
     window.webContents.send("desktop:state-changed", state());
 }
 
-/**
- * Apply the same focus, power and native-dialog gates to Steam Input and every renderer.
- * Company views must stop accepting input whenever the shared shell loses game focus.
- */
-function publishGameFocus() {
-  steam.setInputEnabled(
+/** The shared window owns focus even when a company document has keyboard focus. */
+function gameHasFocus() {
+  return (
     !!window &&
-      !window.isDestroyed() &&
-      window.isFocused() &&
-      !steam.overlayActive &&
-      !steam.textInput?.active &&
-      !steam.dialogs?.active &&
-      !quitRequested &&
-      rendererReady &&
-      power.phase === "awake",
-  );
-  if (window && !window.isDestroyed())
-    window.webContents.send(
-      "desktop:focus-changed",
-      window.isFocused() &&
-        !steam.overlayActive &&
-        !steam.textInput?.active &&
-        !steam.dialogs?.active &&
-        !quitRequested &&
-        power.phase === "awake",
-    );
-  couch?.foreground(
-    !!window &&
-      !window.isDestroyed() &&
-      window.isFocused() &&
-      !steam.overlayActive &&
-      !steam.textInput?.active &&
-      !steam.dialogs?.active &&
-      !quitRequested &&
-      power.phase === "awake",
+    !window.isDestroyed() &&
+    window.isVisible() &&
+    !window.isMinimized() &&
+    window.isFocused() &&
+    !steam.overlayActive &&
+    !steam.textInput?.active &&
+    !steam.dialogs?.active &&
+    !quitRequested &&
+    power.phase === "awake"
   );
 }
-const publishOriginalGameFocus = publishGameFocus;
-steam.onOverlayChanged = publishOriginalGameFocus;
 
-/**
- * Advance the power generation and gate native input before notifying shell and seats.
- * Focus is recalculated afterward so waking cannot bypass an active modal or quit.
- */
-function publishPower(phase) {
-  power = { phase, generation: power.generation + 1 };
-  // Gate native input before notifying the renderer, even if the OS keeps our window focused.
-  steam.setInputEnabled(false);
+function publishGameFocus() {
+  const focused = gameHasFocus();
+  steam.setInputEnabled(focused && rendererReady);
+  if (window && !window.isDestroyed())
+    window.webContents.send("desktop:focus-changed", focused);
+  couch?.foreground(focused);
+}
+steam.onOverlayChanged = publishGameFocus;
+
+function publishPowerState() {
   if (window && !window.isDestroyed())
     window.webContents.send("desktop:power-changed", { ...power });
-  for (const seat of couch?.seats.values() ?? [])
-    seat.view.webContents.send("desktop:power-changed", { ...power });
+  for (const { view } of couch?.seats.values() ?? []) {
+    const { webContents } = view;
+    if (!webContents.isDestroyed() && !webContents.isCrashed())
+      webContents.send("desktop:power-changed", { ...power });
+  }
+}
+
+/** Advance the power generation and gate native input before notifying shell and seats. */
+function publishPower(phase) {
+  power = { phase, generation: power.generation + 1 };
+  steam.setInputEnabled(false);
+  publishPowerState();
   publishGameFocus();
 }
 
@@ -441,7 +430,7 @@ handle("desktop:resume-ready", (generation) => {
   // An old checkpoint completing after another sleep must never re-enable held input.
   if (power.phase !== "resuming" || generation !== power.generation) return;
   power = { ...power, phase: "awake" };
-  window.webContents.send("desktop:power-changed", { ...power });
+  publishPowerState();
   publishGameFocus();
   publishState();
   void steam.flushScores();
@@ -911,8 +900,8 @@ async function createWindow() {
     steam.setInputEnabled(false);
     if (quitRequested && !finalizingQuit) void quitFailure();
   });
-  window.on("blur", publishGameFocus);
-  window.on("focus", publishGameFocus);
+  for (const event of ["blur", "focus", "hide", "show", "minimize", "restore"])
+    window.on(event, publishGameFocus);
   window.webContents.on(
     "did-frame-navigate",
     (_event, _url, _code, _text, mainFrame) => {
@@ -943,6 +932,7 @@ async function createWindow() {
     },
     input: () => steam.input,
   });
+  couch.foreground(gameHasFocus());
   localSaves ??= new LocalCoopSaveClient(
     (entry, args, options) => utilityProcess.fork(entry, args, options),
     saves.directory,

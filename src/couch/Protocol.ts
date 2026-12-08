@@ -38,7 +38,6 @@ export interface CouchSummary {
 
 /** Main authenticates the seat/generation outside this payload. No sender/control-worker API. */
 export type SeatMessage =
-  | { kind: "heartbeat" }
   | {
       kind: "ack";
       delivery: number;
@@ -86,15 +85,13 @@ export type SeatEvent =
       generation: number;
       requestId: string;
       error?: string;
-    }
-  | { kind: "pulse"; generation: number };
+    };
 
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 /** Narrow the wire shape before it can reach the worker. Domain payloads are validated there. */
 export function isSeatMessage(input: unknown): input is SeatMessage {
   if (!object(input)) return false;
-  if (input.kind === "heartbeat") return Object.keys(input).length === 1;
   if (input.kind === "ack")
     return (
       Object.keys(input).length === (input.history === undefined ? 2 : 3) &&

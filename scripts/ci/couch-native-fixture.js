@@ -13,6 +13,7 @@ function createCouchNativeFixture(configuration = {}) {
       this.webContents = Object.assign(new EventEmitter(), {
         mainFrame: { url: "electrify://app/index.html" },
         isDestroyed: () => false,
+        isCrashed: () => false,
         setWindowOpenHandler: (callback) => {
           this.open = callback;
         },

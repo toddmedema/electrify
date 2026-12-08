@@ -318,7 +318,7 @@ test("rejected relayout options preserve valid state and later band-only resizin
   }
 });
 
-test("preload handshake publishes its current generation and retains a baseline through liveness pulses", async () => {
+test("preload handshake publishes its current generation and retains a baseline while presentation changes", async () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const vm = require("node:vm");
@@ -368,11 +368,14 @@ test("preload handshake publishes its current generation and retains a baseline 
   };
   port.onmessage({ data: baseline });
   for (let i = 0; i < 20; i++)
-    port.onmessage({ data: { kind: "pulse", generation: 3 } });
+    port.onmessage({
+      data: { kind: "presentation", generation: 3, settings: i },
+    });
   const received = [];
   exposed.electrifyCouch.onMessage((message) => received.push(message));
-  assert.equal(received.length, 1);
+  assert.equal(received.length, 2);
   assert.equal(received[0], baseline);
+  assert.equal(received[1].settings, 19);
 });
 
 test("background loads and same-document navigation preserve the live seat port", async () => {
@@ -410,6 +413,52 @@ test("background loads and same-document navigation preserve the live seat port"
   manager.close();
 });
 
+test("backgrounding gates native input and preserves both seat generations and ports", async () => {
+  const { manager, views, events } = fixture();
+  const devices = [
+    { id: "1", connected: true, actions: ["confirm"], glyphs: {} },
+    { id: "2", connected: true, actions: ["confirm"], glyphs: {} },
+  ];
+  manager.inputFrame(devices);
+  manager.bind("local-p1", "1");
+  manager.bind("local-p2", "2");
+  await manager.open({ seats });
+  try {
+    const routes = [...manager.seats.values()].map(({ generation, port }) => ({
+      generation,
+      port,
+    }));
+    const messages = [];
+    views[1].webContents.send = (...message) => messages.push(message);
+    const mouse = { preventDefault: () => messages.push(["prevented"]) };
+    manager.foreground(false);
+    views[1].webContents.emit("before-mouse-event", mouse);
+    manager.inputFrame(devices);
+    assert.deepEqual(messages, [
+      ["desktop:focus-changed", false],
+      ["prevented"],
+    ]);
+
+    manager.foreground(true);
+    views[1].webContents.emit("before-mouse-event", mouse);
+    manager.inputFrame(devices);
+    assert.deepEqual(messages.slice(2), [
+      ["desktop:focus-changed", true],
+      ["desktop:input-event", devices[1]],
+    ]);
+    assert.deepEqual(
+      [...manager.seats.values()].map(({ generation, port }) => ({
+        generation,
+        port,
+      })),
+      routes,
+    );
+    assert.equal(events.filter(({ kind }) => kind === "seat-lost").length, 0);
+  } finally {
+    manager.close();
+  }
+});
+
 test("explicit controller replacement revokes the old port generation without swapping companies", async () => {
   const { manager, views, ports, events } = fixture();
   manager.inputFrame([
@@ -426,9 +475,9 @@ test("explicit controller replacement revokes the old port generation without sw
   assert.equal(manager.bindings.get("local-p1"), "1");
   assert.equal(manager.bindings.get("local-p2"), "2");
   const before = events.length;
-  ports[0].emit("message", { data: { kind: "heartbeat" } });
+  ports[0].emit("message", { data: { kind: "ack", delivery: 1 } });
   assert.equal(events.length, before);
-  ports.at(-1).emit("message", { data: { kind: "heartbeat" } });
+  ports.at(-1).emit("message", { data: { kind: "ack", delivery: 1 } });
   assert.equal(events.at(-1).seatId, "local-p1");
   assert.equal(events.at(-1).generation, views[0].identity.generation);
   manager.close();

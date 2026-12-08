@@ -1,5 +1,9 @@
 import { expect, test, Page } from "@playwright/test";
-import type { DesktopInputAction, DesktopInputFrame } from "../src/Desktop";
+import type {
+  DesktopInputAction,
+  DesktopInputContext,
+  DesktopInputFrame,
+} from "../src/Desktop";
 import { createWorld, roomViewBuilder } from "../src/multiplayer/World";
 import { COOP_TEST_SPEC } from "../src/testing/MultiplayerFixtures";
 import { loadSimData } from "../src/testing/SimData";
@@ -75,7 +79,10 @@ test.afterEach(async ({}, info) => {
 
 type NativeController = DesktopInputFrame & { id: string };
 type InputDriver = typeof globalThis & {
-  couchInputDriver?: { inputFrame(frames: NativeController[]): void };
+  couchInputDriver?: {
+    inputFrame(frames: NativeController[]): void;
+    seats: Map<string, { context?: DesktopInputContext }>;
+  };
 };
 type SpeedReceipt = { seatId: string; speed: string };
 
@@ -108,22 +115,32 @@ async function bindNativeTestControllers(seatIds: string[]) {
     return window.electrifyDesktop!.couchRequest!({ kind: "status" });
   });
   const ids = seatIds.map((_, i) => String(i + 1));
-  const send = (player?: number, actions: DesktopInputAction[] = []) =>
+  const input = (
+    player?: number,
+    actions: DesktopInputAction[] = [],
+    context: DesktopInputContext = "Gameplay",
+  ) =>
     desktop.app.evaluate(
-      (_, { ids, player, actions }) => {
+      (_, { ids, player, actions, context }) => {
         (globalThis as InputDriver).couchInputDriver!.inputFrame(
           ids.map((id, index) => ({
             id,
             connected: true,
-            context: "Gameplay",
+            context: index === player ? context : "Gameplay",
             glyphs: {},
             actions: index === player ? actions : [],
           })),
         );
       },
-      { ids, player, actions },
+      { ids, player, actions, context },
     );
-  await send();
+  const inputContext = (seatId: string) =>
+    desktop.app.evaluate(
+      (_, id) =>
+        (globalThis as InputDriver).couchInputDriver!.seats.get(id)?.context,
+      seatId,
+    );
+  await input();
   await desktop.page.evaluate(
     async (bindings) => {
       for (const { seatId, controllerId } of bindings)
@@ -135,7 +152,7 @@ async function bindNativeTestControllers(seatIds: string[]) {
     },
     seatIds.map((seatId, i) => ({ seatId, controllerId: ids[i] })),
   );
-  return send;
+  return { input, inputContext };
 }
 
 test("both native couch views render an active local match offline", async () => {
@@ -152,7 +169,9 @@ test("both native couch views render an active local match offline", async () =>
       "opening",
     ),
   );
-  const input = await bindNativeTestControllers(seats.map(({ id }) => id));
+  const { input, inputContext } = await bindNativeTestControllers(
+    seats.map(({ id }) => id),
+  );
   await desktop.page.evaluate(
     (seats) => window.electrifyDesktop!.couchRequest!({ kind: "open", seats }),
     seats,
@@ -213,6 +232,18 @@ test("both native couch views render an active local match offline", async () =>
     expect((await poses())[1]).toBe(p2);
     await input(1, ["panDown"]);
     await expect.poll(async () => (await poses())[1]).not.toBe(p2);
+    // Seat one's stick pan now hovers the centered tile, and A clicks it.
+    const hovered = pages[0].locator(
+      '[data-map-target][data-controller-hovered="true"]',
+    );
+    await expect(hovered).toHaveCount(1);
+    await input(0, ["confirm"]);
+    const inspector = pages[0].locator(".tileWorkspaceSurface");
+    await expect(inspector).toBeVisible();
+    await expect.poll(() => inputContext(seats[0].id)).toBe("Menu");
+    await input(0, ["back"], "Menu");
+    await expect(inspector).toBeHidden();
+    await expect.poll(() => inputContext(seats[0].id)).toBe("Gameplay");
 
     await input(0, ["speedUp"]);
     await input(1, ["speedUp"]);
@@ -549,7 +580,9 @@ test("native couch views isolate roles, storage, ports and zoom and dispose on e
     expect(probe.overlayVisible).toEqual({ keyboard: 0, mouse: 0 });
     expect(probe.overlayHidden).toEqual({ keyboard: 0, mouse: 0 });
   }
-  await p1.evaluate(() => window.electrifyCouch!.post({ kind: "heartbeat" }));
+  await p1.evaluate(() =>
+    window.electrifyCouch!.post({ kind: "ack", delivery: 100000 }),
+  );
   await expect
     .poll(() =>
       desktop.page.evaluate(() => {
@@ -683,7 +716,7 @@ test("native couch views isolate roles, storage, ports and zoom and dispose on e
           kind: "send",
           seatId: "local-p1",
           generation,
-          message: { kind: "pulse", generation },
+          message: { kind: "closing", generation, closing: true },
         }),
       oldGeneration,
     ),

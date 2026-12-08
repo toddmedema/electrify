@@ -16,6 +16,7 @@ export interface DesktopPowerState {
   generation: number;
 }
 export interface DesktopState {
+  gameFocused?: boolean;
   power?: DesktopPowerState;
   display: DesktopDisplay;
   steam: {

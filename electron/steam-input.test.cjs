@@ -153,6 +153,7 @@ test("manifest supplies unique, localized actions and every default layout binds
       const context = value(preset, "name");
       const bound = new Set();
       const byInput = new Map();
+      const bySourceInput = new Map();
       for (const [id] of value(preset, "group_source_bindings")) {
         const group = groups.find((candidate) => value(candidate, "id") === id);
         assert.ok(group, `${file} preset references a missing group`);
@@ -171,6 +172,7 @@ test("manifest supplies unique, localized actions and every default layout binds
           assert.ok(names.has(match[2]), `${file} unknown action ${match[2]}`);
           bound.add(match[2]);
           byInput.set(inputName, match[2]);
+          bySourceInput.set(`${source} ${inputName}`, match[2]);
           if (match[2].startsWith("Gameplay_pan"))
             assert.equal(source, "right_joystick active", file);
         }
@@ -182,6 +184,28 @@ test("manifest supplies unique, localized actions and every default layout binds
       if (context === "Gameplay") {
         assert.equal(byInput.get("left_bumper"), "Gameplay_speedDown", file);
         assert.equal(byInput.get("right_bumper"), "Gameplay_speedUp", file);
+        // The shoulder triggers open bottom-nav panes in order; the stick clicks
+        // keep chart switching reachable.
+        assert.equal(
+          bySourceInput.get("left_trigger active click"),
+          "Gameplay_previousPane",
+          file,
+        );
+        assert.equal(
+          bySourceInput.get("right_trigger active click"),
+          "Gameplay_nextPane",
+          file,
+        );
+        assert.equal(
+          bySourceInput.get("joystick active click"),
+          "Gameplay_previousChart",
+          file,
+        );
+        assert.equal(
+          bySourceInput.get("right_joystick active click"),
+          "Gameplay_nextChart",
+          file,
+        );
       }
       assert.equal(
         byInput.get("button_escape"),

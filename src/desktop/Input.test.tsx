@@ -747,6 +747,54 @@ it.each([
   },
 );
 
+function hoverConfirmScenario(focusInMap: boolean) {
+  store.dispatch(delta({ inGame: true }));
+  store.dispatch(navigate("FACILITIES"));
+  const tile = jest.fn();
+  const other = jest.fn();
+  render(
+    <main className="base_main">
+      <div className="gameWorkspace">
+        <div className="territoryMap">
+          <button
+            data-map-target="tile-1"
+            data-controller-hovered="true"
+            onClick={tile}
+          >
+            Hovered tile
+          </button>
+          {focusInMap ? <button onClick={other}>Map control</button> : null}
+        </div>
+        {!focusInMap && <button onClick={other}>Dock control</button>}
+      </div>
+    </main>,
+  );
+  screen.getByRole("button", { name: /control/ }).focus();
+  const f = bridge();
+  stop = startDesktopInput(store, f.desktop);
+  return {
+    f,
+    tile,
+    other,
+  };
+}
+
+it.each([
+  // The player aimed the stick at the hovered tile, so A clicks it.
+  ["a map control", true, 0, 1],
+  // Focus on a workspace control keeps its own confirm behavior.
+  ["a workspace control", false, 1, 0],
+] as const)(
+  "confirm clicks the controller-hovered map tile when focus is on %s",
+  async (description, focusInMap, expectedTarget, expectedOther) => {
+    const { f, tile, other } = hoverConfirmScenario(focusInMap);
+    await act(async () => Promise.resolve());
+    f.emit({ actions: ["confirm"] });
+    expect([tile, other][expectedTarget]).toHaveBeenCalledTimes(1);
+    expect([tile, other][expectedOther]).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["seat", "online"])(
   "routes %s speed and readiness through the shared clock",
   async (role) => {

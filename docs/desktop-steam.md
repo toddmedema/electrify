@@ -343,8 +343,9 @@ Steamworks configuration. See Valve's [action manifest setup](https://partner.st
 
 The default Xbox layout uses the D-pad or left stick to navigate, A to select, B to go back,
 X to open Build, Y or Start to pause or resume, and the left and right bumpers to slow down or
-speed up time. Move the right stick to pan the map. Click either stick to change panes, and use
-the triggers to switch charts. Steam's displayed origins describe the equivalent inputs
+speed up time. Move the right stick to aim the map's hover at a tile; the view follows the
+hovered tile, and A clicks it. Use the triggers to open bottom-nav panes in order, and click
+either stick to switch charts. Steam's displayed origins describe the equivalent inputs
 on other controllers and follow player customization.
 
 In couch co-op, Start/Menu and Select/View toggle a centered shared menu and pause

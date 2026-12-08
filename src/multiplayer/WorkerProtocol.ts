@@ -34,6 +34,7 @@ export type WorkerRequest =
   | { kind: "replication-open"; connected: string[] }
   /** The shell consumed the previous view bundle; allow the newest projection to follow. */
   | { kind: "views-applied" }
+  | { kind: "local-clock-ready" }
   | (WorkerMode & {
       kind: "create";
       spec: MatchSpec;
@@ -92,6 +93,7 @@ export type WorkerResponse =
       sequence: number;
       error: string;
     }
+  | { kind: "local-clock-interrupted" }
   | { kind: "summary"; summary: import("../couch/Protocol").CouchSummary }
   | { kind: "views"; views: Record<string, RoomView>; stopped?: string }
   | { kind: "keepalive"; matchId: string; epoch: string; revision: number }

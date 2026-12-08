@@ -1050,6 +1050,64 @@ async function checkCouchPurchases(
   ).toEqual(complete.grids.map((grid) => grid.facilities.length));
 }
 
+test("TV couch pauses across focus and sleep and resumes the same seats", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-light", "Shared lifecycle journey");
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
+  await startCouch(page, couch, { seed: 1 });
+  const seatPages = [...couch.seats.values()].map((seat) => seat.page);
+  const topology = couch.nativeEvidence().topology;
+  for (const seat of seatPages)
+    await speedControls(seat)
+      .getByRole("button", { name: "slow speed", exact: true })
+      .click();
+  const views = () => Promise.all(seatPages.map(readCouchRoomView));
+  const clock = async () => (await views()).map((view) => view?.speed);
+  await expect.poll(clock).toEqual(["SLOW", "SLOW"]);
+  const epoch = (await views())[0]?.epoch;
+  const focus = (focused: boolean) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("couchGameFocus", { detail }));
+    }, focused);
+  const power = (
+    phase: "suspended" | "resuming" | "awake",
+    generation: number,
+  ) =>
+    page.evaluate(
+      (detail) => {
+        window.dispatchEvent(new CustomEvent("couchPowerState", { detail }));
+      },
+      { phase, generation },
+    );
+
+  await focus(false);
+  await expect.poll(clock).toEqual(["PAUSED", "PAUSED"]);
+  const minutes = (await views()).map((view) => view?.game?.date.minute);
+  await power("suspended", 1);
+  await focus(true);
+  await power("resuming", 2);
+  await expect
+    .poll(async () => (await views()).map((view) => view?.reason))
+    .toEqual(["System sleeping or resuming", "System sleeping or resuming"]);
+  expect((await views()).map((view) => view?.game?.date.minute)).toEqual(
+    minutes,
+  );
+
+  await power("awake", 2);
+  await expect.poll(clock).toEqual(["SLOW", "SLOW"]);
+  expect((await views()).map((view) => view?.epoch)).toEqual([epoch, epoch]);
+  expect(couch.nativeEvidence().topology).toEqual(topology);
+  for (const seat of seatPages)
+    await speedControls(seat)
+      .getByRole("button", { name: "normal speed", exact: true })
+      .click();
+  await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
+});
+
 test("TV couch intertie construction requires approval from both company owners", async ({
   context,
   page,

@@ -178,13 +178,15 @@ function seatMessage(message) {
       keys.includes("cue") &&
       (message.cue === "confirm" || message.cue === "milestone")
     );
-  if (message.kind === "heartbeat" || message.kind === "ack")
-    return keys.every(
-      (key) =>
-        ["kind", "revision", "sequence", "delivery"].includes(key) ||
-        (message.kind === "ack" &&
-          key === "history" &&
-          (message.history === "stale" || message.history === "missing")),
+  if (message.kind === "ack")
+    return (
+      keys.length === (message.history === undefined ? 2 : 3) &&
+      Number.isSafeInteger(message.delivery) &&
+      message.delivery > 0 &&
+      (message.history === undefined ||
+        message.history === "stale" ||
+        message.history === "missing") &&
+      keys.every((key) => ["kind", "delivery", "history"].includes(key))
     );
   if (message.kind === "global-settings" || message.kind === "global-menu")
     return (
@@ -244,6 +246,7 @@ class CouchViews {
     this.generation = 0;
     this.lifecycle = 0;
     this.setup = false;
+    this.focused = true;
     this.devices = [];
   }
   active() {
@@ -305,7 +308,7 @@ class CouchViews {
     if (!this.active()) return;
     this.publish({ kind: "devices", devices });
     for (const seat of this.seats.values()) {
-      if (this.overlayOwner || !this.layout.fits) continue;
+      if (!this.focused || this.overlayOwner || !this.layout.fits) continue;
       const controller = this.bindings.get(seat.id);
       const frame = devices.find((device) => device.id === controller);
       if (frame) seat.view.webContents.send("desktop:input-event", frame);
@@ -493,7 +496,8 @@ class CouchViews {
         // before that asynchronous work, including explicitly focused seat pages.
         for (const name of ["before-input-event", "before-mouse-event"])
           wc.on(name, (event) => {
-            if (this.overlayOwner || !this.layout.fits) event.preventDefault();
+            if (!this.focused || this.overlayOwner || !this.layout.fits)
+              event.preventDefault();
           });
         wc.on("focus", () => {
           if (this.overlayOwner) this.window.webContents.focus();
@@ -551,6 +555,7 @@ class CouchViews {
             seatId: seat.id,
             generation: seat.generation,
           });
+          if (!this.focused) wc.send("desktop:focus-changed", false);
           if (this.overlayOwner) this.refreshOverlay();
         });
         this.window.contentView.addChildView(view);
@@ -593,6 +598,7 @@ class CouchViews {
   }
   vibrateSeat(seat, cue) {
     if (
+      !this.focused ||
       !seat.vibrationEnabled ||
       this.opening ||
       this.overlayOwner ||
@@ -788,8 +794,12 @@ class CouchViews {
     seat.view.webContents.reload();
   }
   foreground(value) {
-    for (const { view } of this.seats.values())
-      view.webContents.send("desktop:focus-changed", value);
+    this.focused = value;
+    for (const { view } of this.seats.values()) {
+      const { webContents } = view;
+      if (!webContents.isDestroyed() && !webContents.isCrashed())
+        webContents.send("desktop:focus-changed", value);
+    }
   }
   /**
    * Revoke asynchronous work and dispose ports and company web contents even after
