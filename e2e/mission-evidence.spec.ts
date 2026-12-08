@@ -35,6 +35,42 @@ async function waitForSave(page: Page) {
   await expect.poll(async () => Boolean(await readSavedGame(page))).toBe(true);
 }
 
+test("the upcoming status opens its event, then the same event opens in Insights @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await waitForSave(page);
+  await editSavedGame(page, (save) => {
+    save.game.speed = "PAUSED";
+    // Keep the mission solvent so its status shows the announced event.
+    for (const tick of save.game.timeline) tick.cash = 1e12;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const status = page
+    .locator(".missionRiskEvent:visible")
+    .getByText(/^(Upcoming|Next):/);
+  await expect(status).toBeVisible();
+  const title = (await status.innerText()).replace(/^(Upcoming|Next):\s*/, "");
+  await status.click();
+
+  const card = page
+    .locator(".eventLog:visible")
+    .getByRole("button")
+    .filter({
+      has: page.getByText(title, { exact: true }),
+    });
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  await page.keyboard.press("Enter");
+  const selected = page.locator(".insights:visible .insightEventChip").filter({
+    has: page.getByText(title, { exact: true }),
+  });
+  await expect(selected).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".insightEventDetails")).toBeVisible();
+});
+
 async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const toolbar = page.locator("#topbar");
   const term = toolbar.getByRole("button", { name: /months? left$/ });

@@ -4,7 +4,6 @@ import {
   act,
   cleanup,
   fireEvent,
-  isInaccessible,
   render,
   screen,
   waitFor,
@@ -281,17 +280,6 @@ function rows(): HTMLElement[] {
   return Array.from(
     document.querySelectorAll<HTMLElement>(".facilityRow .facilityDisclosure"),
   );
-}
-
-// Dense fleet panes make a global role/name search expensive; inspect the labelled target.
-function selectionCheckbox(name: string) {
-  const checkbox = screen.getByLabelText(name, {
-    selector: 'input[type="checkbox"]',
-  });
-  expect(checkbox).toHaveRole("checkbox");
-  expect(checkbox).toHaveAccessibleName(name);
-  expect(isInaccessible(checkbox)).toBe(false);
-  return checkbox;
 }
 
 describe("the fleet list", () => {
@@ -803,18 +791,19 @@ describe("weather hazards in the fleet", () => {
     expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
   });
 
-  it("leads a hail-damaged row with the outage instead of a generic limit chip", () => {
+  it("leads a hail-damaged row with the outage instead of a generic limit chip", async () => {
     const state = gameWithSolar();
     hailOn(state, 0.72, 9);
     renderFacilities(state, null);
 
-    const lead = screen.getByTitle(
+    const lead = screen.getByText("Hail · 72% · 9d");
+    expect(
+      screen.getByText("Hail damage · 72% available · 9 days to repair"),
+    ).toBeInTheDocument();
+    fireEvent.pointerOver(lead);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Hail damage · 72% available · 9 days to repair",
     );
-    expect(lead).toHaveTextContent(
-      "Hail damage · 72% available · 9 days to repair",
-    );
-    expect(screen.getByText("Hail · 72% · 9d")).toBeInTheDocument();
     expect(screen.queryByText("72% limit")).toBeNull();
     const solarRow = rows().find((row) =>
       row.getAttribute("aria-label")?.startsWith("Inspect Solar"),
@@ -840,9 +829,9 @@ describe("weather hazards in the fleet", () => {
     });
     renderFacilities(state, null);
 
-    expect(screen.getByTitle("Extreme cold · 55% available")).toHaveTextContent(
-      "Extreme cold · 55% available",
-    );
+    expect(
+      screen.getByText("Extreme cold · 55% available"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Cold · 55%")).toBeInTheDocument();
     expect(screen.queryByText("55% limit")).toBeNull();
     const gasRow = rows().find((row) =>
@@ -1320,16 +1309,11 @@ describe("mouse facility selection", () => {
     ["Shift", "shiftKey"],
     ["Meta", "metaKey"],
     ["Control", "ctrlKey"],
-  ])("previews selection checkboxes only while %s is held", (key, flag) => {
+  ])("never shows a row checkbox while %s is held", (key, flag) => {
     renderFacilities(fleet(), null);
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.keyDown(document.body, { key, [flag]: true });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
-    expect(
-      screen
-        .getAllByRole("checkbox")
-        .every((box) => !(box as HTMLInputElement).checked),
-    ).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.keyUp(document.body, { key });
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
@@ -1355,21 +1339,23 @@ describe("mouse facility selection", () => {
     await waitFor(() => expect(rows()[0]).toHaveFocus());
   });
 
-  it("keeps checkboxes after a deliberate selection and separates toggling from inspection", async () => {
+  it("marks selected rows with a check and separates toggling from inspection", async () => {
     renderFacilities(fleet(), null);
     fireEvent.click(rows()[0]);
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(rows()[2], { metaKey: true });
     fireEvent.keyUp(document.body, { key: "Meta" });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
-    expect(selectionCheckbox("Select Plant 1")).toBeChecked();
-    await user.click(selectionCheckbox("Select Plant 2"));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(rows()[0]).toHaveAttribute("aria-pressed", "true");
+    expect(rows()[2]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(rows()[1], { metaKey: true });
+    fireEvent.keyUp(document.body, { key: "Meta" });
     expect(
       screen.getByRole("status", { name: "Facility selection" }),
     ).toHaveTextContent("3 facilities selected");
     fireEvent.click(rows()[4]);
     expect(rows()[4]).toHaveAttribute("aria-expanded", "true");
-    expect(selectionCheckbox("Select Plant 5")).not.toBeChecked();
+    expect(rows()[4]).toHaveAttribute("aria-pressed", "false");
     expect(
       screen.getByRole("status", { name: "Facility selection" }),
     ).toHaveTextContent("3 facilities selected");
@@ -1403,12 +1389,14 @@ describe("mouse facility selection", () => {
     fireEvent.click(rows()[0], { metaKey: true });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(rows()[0]).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(rows()[0], { metaKey: true });
-    await user.click(selectionCheckbox("Select Plant 1"));
-    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+    fireEvent.click(rows()[0], { metaKey: true });
+    expect(rows()[0]).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Actions" })).toBeDisabled();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
   });
 
   it("clears a deliberate single selection when Escape cancels a keyboard drag", () => {
@@ -1439,54 +1427,20 @@ describe("mouse facility selection", () => {
     expect(rows()[0]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("resets modifier previews on blur and ignores modifiers while editing or behind a dialog", () => {
+  it("keeps focus on the reorder grip when releasing a modifier", () => {
     renderFacilities(fleet(), null);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    fireEvent.blur(window);
+    const grip = screen.getByRole("button", { name: "Reorder Plant 2" });
+    fireEvent.keyDown(rows()[1], { key: "Shift", shiftKey: true });
+    act(() => grip.focus());
+    fireEvent.keyUp(grip, { key: "Shift" });
     expect(screen.queryByRole("checkbox")).toBeNull();
-    const input = document.createElement("input");
-    document.body.append(input);
-    fireEvent.keyDown(input, { key: "Control", ctrlKey: true });
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    input.remove();
-    fireEvent.contextMenu(rows()[0]);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    expect(screen.queryByRole("checkbox", { hidden: true })).toBeNull();
+    expect(grip).toHaveFocus();
   });
 
-  it("returns focus to inspection when releasing a modifier hides a focused preview checkbox", () => {
+  it("supports ranges from a row click as well as the inspection target", async () => {
     renderFacilities(fleet(), null);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    const checkbox = selectionCheckbox("Select Plant 2");
-    act(() => checkbox.focus());
-    fireEvent.keyUp(checkbox, { key: "Shift" });
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(rows()[1]).toHaveFocus();
-  });
-
-  it("restores preview focus when returning to the window without stealing a later focus choice", () => {
-    renderFacilities(fleet(), null);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    const checkbox = selectionCheckbox("Select Plant 2");
-    act(() => checkbox.focus());
-    fireEvent.blur(window);
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    fireEvent.focus(window);
-    expect(rows()[1]).toHaveFocus();
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    act(() => selectionCheckbox("Select Plant 2").focus());
-    fireEvent.blur(window);
-    act(() => rows()[3].focus());
-    fireEvent.focus(window);
-    expect(rows()[3]).toHaveFocus();
-  });
-
-  it("supports ranges from the checkbox as well as the inspection target", async () => {
-    renderFacilities(fleet(), null);
-    fireEvent.click(rows()[1], { metaKey: true });
-    await user.keyboard("{Shift>}");
-    await user.click(selectionCheckbox("Select Plant 4"));
-    await user.keyboard("{/Shift}");
+    fireEvent.click(rows()[1]);
+    fireEvent.click(rows()[3], { shiftKey: true });
     expect(rows().map((row) => row.getAttribute("aria-pressed"))).toEqual([
       "false",
       "true",
@@ -1587,7 +1541,7 @@ describe("mouse facility selection", () => {
     expect(view.onSelect).toHaveBeenCalledTimes(calls);
   });
 
-  it("preserves keyboard inspection when a canceled drag only has stale mouse IDs", () => {
+  it("collapses an expanded row when a drag starts, even if the drag is then canceled", () => {
     const game = fleet();
     const ref = React.createRef<Facilities>();
     const view = renderFacilities(game, null, ref);
@@ -1597,27 +1551,15 @@ describe("mouse facility selection", () => {
     act(() => ref.current!.props.onSelect(game.facilities[0].id));
     expect(rows()[0]).toHaveAttribute("aria-expanded", "true");
     const calls = view.onSelect.mock.calls.length;
-    act(() =>
-      ref.current!.onBeforeDragStart({
-        draggableId: "f4",
-        type: "DEFAULT",
-        source: { droppableId: "droppable", index: 0 },
-        mode: "SNAP",
-      }),
-    );
-    act(() =>
-      ref.current!.onDragEnd({
-        draggableId: "f4",
-        type: "DEFAULT",
-        source: { droppableId: "droppable", index: 0 },
-        destination: null,
-        reason: "CANCEL",
-        mode: "SNAP",
-        combine: null,
-      }),
-    );
-    expect(rows()[0]).toHaveAttribute("aria-expanded", "true");
-    expect(view.onSelect).toHaveBeenCalledTimes(calls);
+    const grip = screen.getByRole("button", { name: "Reorder Plant 4" });
+    act(() => grip.focus());
+    fireEvent.keyDown(grip, { key: " ", keyCode: 32 });
+    expect(rows()[0]).toHaveAttribute("aria-expanded", "false");
+    expect(view.onSelect).toHaveBeenCalledTimes(calls + 1);
+    expect(view.onSelect).toHaveBeenLastCalledWith(null);
+    fireEvent.keyDown(grip, { key: "Escape", keyCode: 27 });
+    expect(rows()[0]).toHaveAttribute("aria-expanded", "false");
+    expect(view.onSelect).toHaveBeenCalledTimes(calls + 1);
   });
 
   it("clears multi-select when Escape closes its context menu", async () => {

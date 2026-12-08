@@ -783,11 +783,18 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
       const action = dock.getByRole("button", { name: label, exact: true });
       await expect(action).not.toContainText(label);
     }
+    // Switching to touch also dismisses a tooltip opened by the mouse elsewhere.
+    await page.locator(".missionSummaryHeadline:visible").hover();
+    const missionTooltip = page.getByRole("tooltip", {
+      name: /^Retain the community:/,
+    });
+    await expect(missionTooltip).toBeVisible();
     const build = (await page.locator("#buildNav").boundingBox())!;
     await session.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [{ x: build.x + build.width / 2, y }],
     });
+    await expect(missionTooltip).toHaveCount(0);
     await page.waitForTimeout(600);
     await expect(
       page.getByRole("tooltip", { name: "Build", exact: true }),

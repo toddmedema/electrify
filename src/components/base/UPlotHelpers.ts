@@ -1090,7 +1090,9 @@ export function eventMarkersPlugin(
         tooltip.className = "chartEventTooltip";
         tooltip.setAttribute("aria-hidden", "true");
         wrap.appendChild(tooltip);
+        let activeHit: EventBadgeHit | undefined;
         const hide = () => {
+          activeHit = undefined;
           tooltip.style.display = "none";
         };
         const inspect = (event: MouseEvent) => {
@@ -1108,11 +1110,15 @@ export function eventMarkersPlugin(
             hide();
             return;
           }
+          if (hit === activeHit) return;
+          activeHit = hit;
           tooltip.textContent = hit.text;
           tooltip.style.display = "block";
-          tooltip.style.maxWidth = `${wrap.clientWidth}px`;
+          const availableWidth = wrap.clientWidth;
+          tooltip.style.maxWidth = `${availableWidth}px`;
           const center = (hit.left + hit.right) / 2;
-          tooltip.style.left = `${Math.max(0, Math.min(wrap.clientWidth - tooltip.offsetWidth, center - tooltip.offsetWidth / 2))}px`;
+          const width = tooltip.offsetWidth;
+          tooltip.style.left = `${Math.max(0, Math.min(availableWidth - width, center - width / 2))}px`;
           tooltip.style.top = `${hit.bottom + EVENT_TOOLTIP_GAP}px`;
         };
         wrap.addEventListener("mousemove", inspect);

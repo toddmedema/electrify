@@ -948,6 +948,13 @@ function buildRoomView(
       : undefined,
     tileOwners,
     ...(territorial && {
+      tileReservoirs: [
+        ...new Set(
+          world.grids.flatMap(
+            ({ commissionedHydroSiteIds }) => commissionedHydroSiteIds,
+          ),
+        ),
+      ],
       tileFacilities: Object.fromEntries(
         world.grids.flatMap((grid, owner) =>
           grid.facilities.flatMap((facility) => {

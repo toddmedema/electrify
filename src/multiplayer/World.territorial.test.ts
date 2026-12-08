@@ -440,6 +440,22 @@ test.each([2, 3, 4])(
   },
 );
 
+test("publishes a commissioned reservoir to peers after its plant has gone", () => {
+  const world = create(2);
+  const [owner] = world.grids;
+  const tile = multiplayerTerritoryTiles(owner).find(
+    ({ hydroSiteId }) => hydroSiteId,
+  )!;
+  owner.commissionedHydroSiteIds.push(tile.hydroSiteId!);
+  const peer = roomView(world, world.seats[1].id).game!;
+  const reservoir = multiplayerTerritoryViews(peer).find(
+    (view) => view.tile.id === tile.id,
+  )!;
+  expect(reservoir.reservoirSite).toBe(true);
+  expect(reservoir.facility).toBeUndefined();
+  expect(peer.commissionedHydroSiteIds).not.toContain(tile.hydroSiteId);
+});
+
 test("opening forecasts reflect each company's wind site before anyone acts", () => {
   const world = createWorld(
     {

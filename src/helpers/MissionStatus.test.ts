@@ -307,7 +307,7 @@ test("risk precedence distinguishes actual shortage, cash, required failure and 
         actionTarget: { card: "FACILITIES", view: "BUILD_GENERATORS" },
       },
     ])?.target,
-  ).toEqual({ card: "INSIGHTS", eventKey: "b" });
+  ).toEqual({ card: "EVENTS", eventKey: "b" });
   expect(selectMissionRisk(fixture())).toBeUndefined(); // zero reserve is not shortage
 });
 

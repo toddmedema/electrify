@@ -4,9 +4,9 @@ import {
   DialogContentText,
   LinearProgress,
   Slider,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import type {
   ExpandFacilityAction,
   FacilityExpansionInProgressType,

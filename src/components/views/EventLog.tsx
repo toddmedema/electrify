@@ -7,9 +7,9 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
@@ -190,11 +190,24 @@ export default function EventLog(props: Props): React.JSX.Element {
       !facilityDragActive
     ) {
       if (requestsBlackouts) setShowBlackoutsForVisit(true);
+      // A jump from the top bar lands on the event's own card. A list item is not
+      // focusable, so hand evidence to the button inside it when there is one.
+      let element: HTMLElement | null = null;
+      if (request.target.eventKey) {
+        const key = request.target.eventKey;
+        const card = Array.from(
+          evidenceAnchor.current?.querySelectorAll<HTMLElement>(
+            "[data-event-key]",
+          ) ?? [],
+        ).find((item) => item.dataset.eventKey === key);
+        element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
+      }
       onEvidenceReady?.(
         request,
-        operations || requestsBlackouts
-          ? historyAnchor.current
-          : evidenceAnchor.current,
+        element ??
+          (operations || requestsBlackouts
+            ? historyAnchor.current
+            : evidenceAnchor.current),
       );
     }
   }, [
@@ -205,7 +218,25 @@ export default function EventLog(props: Props): React.JSX.Element {
     requestsBlackouts,
   ]);
   const { events, onOpen, onSelect, upcoming = [], ongoing = [] } = props;
-  const laterUpcoming = operations ? upcoming.slice(1) : upcoming;
+  const operationsKey = `${props.game?.scenarioId}:${props.game?.seed}:${props.game?.startingYear}`;
+  const [heldAnnouncement, setHeldAnnouncement] = React.useState<{
+    run: string;
+    event: UpcomingStoryEventType;
+  }>();
+  const next = operations && props.onEvidence ? upcoming[0] : undefined;
+  const held =
+    operations && heldAnnouncement?.run === operationsKey
+      ? heldAnnouncement.event
+      : undefined;
+  // Keep the old card under the pointer or focus through a rollover. Its replacement
+  // uses the same list so it stays mounted when focus moves to it and releases the old card.
+  const priorityUpcoming: UpcomingStoryEventType[] = [];
+  if (held) priorityUpcoming.push(held);
+  if (next && next.key !== held?.key) priorityUpcoming.push(next);
+  const laterUpcoming =
+    next || held
+      ? upcoming.filter(({ key }) => key !== next?.key && key !== held?.key)
+      : upcoming;
   const [historyFilters, setHistoryFilters] = React.useState<
     EventHistoryFilterType[]
   >(() => {
@@ -309,6 +340,8 @@ export default function EventLog(props: Props): React.JSX.Element {
                   className="ongoing"
                   event={event}
                   key={event.key}
+                  data-event-key={event.key}
+                  tabIndex={event.actionTarget ? undefined : -1}
                   onActivate={
                     event.actionTarget
                       ? () => onSelect(event.actionTarget)
@@ -321,9 +354,14 @@ export default function EventLog(props: Props): React.JSX.Element {
         )}
         {operations && props.game && props.onEvidence && (
           <OperationsPriorities
-            key={`${props.game.scenarioId}:${props.game.seed}:${props.game.startingYear}`}
+            key={operationsKey}
             game={props.game}
-            upcoming={upcoming}
+            upcoming={priorityUpcoming}
+            onHoldUpcoming={(event) =>
+              setHeldAnnouncement(
+                event ? { run: operationsKey, event } : undefined,
+              )
+            }
             onEvidence={props.onEvidence}
           />
         )}
@@ -361,10 +399,9 @@ export default function EventLog(props: Props): React.JSX.Element {
                     className="upcoming"
                     event={event}
                     key={event.key}
-                    onActivate={
-                      event.actionTarget
-                        ? () => onSelect(event.actionTarget)
-                        : undefined
+                    data-event-key={event.key}
+                    onActivate={() =>
+                      onSelect({ card: "INSIGHTS", eventKey: event.key })
                     }
                   />
                 ))}

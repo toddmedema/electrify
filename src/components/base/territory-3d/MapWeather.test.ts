@@ -1,4 +1,6 @@
-import { mapWeather } from "./MapWeather";
+import { mapWeather, readMapWeather } from "./MapWeather";
+import * as Hydro from "../../../helpers/Hydro";
+import { createGame } from "../../../testing/Simulator";
 
 const dry = { TEMP_C: 12, WIND_KPH: 10, PRECIP_MM: 0, CLOUD_PCT: 12 };
 const basin = {
@@ -65,3 +67,54 @@ it("uses the tick temperature and keeps extreme weather within the presentation 
     Object.values(weather).every((value) => value >= 0 && value <= 1),
   ).toBe(true);
 });
+
+it("draws down scenic freshwater during a drought and lets runoff and rain refill it", () => {
+  const wet = { ...basin, hydroRunoffMm: 40 };
+  const clearWater = mapWeather(dry, wet);
+  const drought = mapWeather(dry, wet, 0.9);
+  const dryMonth = mapWeather(dry, basin, 0.9);
+  expect(drought.waterLevel).toBeLessThan(clearWater.waterLevel);
+  expect(dryMonth.waterLevel).toBeLessThan(drought.waterLevel);
+  expect(
+    mapWeather({ ...dry, PRECIP_MM: 2 }, wet, 0.9).waterLevel,
+  ).toBeGreaterThan(drought.waterLevel);
+});
+
+it.each([
+  [44, 0.2],
+  [120, 0.8],
+])(
+  "shows a drought on scenic rivers with %i mm runoff and a multiplier of %p",
+  (runoffMm, hydroRunoffMultiplier) => {
+    const game = createGame({ scenarioId: 110, seed: 1 });
+    const monthly = jest.spyOn(Hydro, "getHydroConditions").mockReturnValue({
+      precipitationMm: 110,
+      snowpackMm: 0,
+      runoffMm,
+      rainMm: 110,
+      meltMm: 0,
+    });
+    try {
+      const normal = readMapWeather(game);
+      const duringDrought = readMapWeather({
+        ...game,
+        worldEvents: {
+          ...game.worldEvents,
+          active: [
+            {
+              key: "drought",
+              definitionId: "drought",
+              startsMinute: game.date.minute,
+              endsMinute: game.date.minute + 60,
+              attributes: {},
+              effects: { hydroRunoffMultiplier },
+            },
+          ],
+        },
+      });
+      expect(duringDrought.waterLevel).toBeLessThan(normal.waterLevel);
+    } finally {
+      monthly.mockRestore();
+    }
+  },
+);

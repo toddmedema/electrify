@@ -98,6 +98,43 @@ it("keeps every current catalogue technology discoverable with its canonical ico
   ).not.toBeInTheDocument();
 });
 
+it("quotes generation and a loss when the current rate covers none of the cost", () => {
+  show(undefined, (game) => {
+    game.dollarsPerkWh = 0;
+  });
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Natural Gas Peaker" }),
+  );
+  const preview = within(
+    screen.getByRole("region", {
+      name: "Natural Gas Peaker technology preview",
+    }),
+  );
+  const profit = preview.getByRole("row", { name: /^Lifetime profit/ });
+  expect(profit).toHaveTextContent(/-\$[\d.]+[KMB]/i);
+  expect(within(profit).getByText("Better")).toHaveAttribute(
+    "data-tone",
+    "good",
+  );
+  expect(preview.queryByText("Lifetime output")).not.toBeInTheDocument();
+  fireEvent.click(preview.getByRole("button", { name: "Advanced" }));
+  expect(
+    preview.getByRole("row", { name: /^Lifetime output/ }),
+  ).toHaveTextContent(/\d[\d.]*[GMT]Wh/);
+
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Nuclear" }),
+  );
+  const nuclear = within(
+    screen.getByRole("region", { name: "Nuclear technology preview" }),
+  );
+  const nuclearProfit = nuclear.getByRole("row", { name: /^Lifetime profit/ });
+  expect(within(nuclearProfit).getByText("Lower")).toHaveAttribute(
+    "data-tone",
+    "bad",
+  );
+});
+
 it("offers the steam plant beside the peaker in the historical left bar", () => {
   const { onProject } = show(undefined, (game) => {
     game.startingYear = 1980;
@@ -319,6 +356,7 @@ it("opens just one compact card on hover without spending or stealing focus", ()
   ).toEqual([
     "Build cost",
     "Build time",
+    "Lifetime profit",
     "Lifetime cost",
     "Expected capacity factor",
     "Direct emissions",
@@ -331,6 +369,9 @@ it("opens just one compact card on hover without spending or stealing focus", ()
   fireEvent.click(advanced);
   expect(advanced).toHaveAttribute("aria-expanded", "true");
   expect(within(preview).getByText("Accounting lifetime")).toBeVisible();
+  expect(
+    within(preview).getByRole("row", { name: /^Lifetime output/ }),
+  ).toHaveTextContent("Calculating…");
   expect(
     within(preview).queryByRole("button", {
       name: /Review purchase|Show.*details|Choose sites|Close technology preview/,

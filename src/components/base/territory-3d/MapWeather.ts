@@ -1,8 +1,14 @@
 import { isLegacyEraGame } from "../../../data/LegacyEra";
 import { isFirstTutorialGame } from "../../../data/Scenarios";
-import { getWeather } from "../../../data/Weather";
+import { getViableLocationCount } from "../../../data/FacilitySites";
+import { basinWeatherId, getWeather } from "../../../data/Weather";
+import { combineStoryEffects } from "../../../data/WorldEvents";
 import { currentTick } from "../../../helpers/GameSelectors";
-import { RUNOFF_COEFFICIENT, snowFraction } from "../../../helpers/Hydro";
+import {
+  getHydroConditions,
+  RUNOFF_COEFFICIENT,
+  snowFraction,
+} from "../../../helpers/Hydro";
 import type {
   GameType,
   RawWeatherType,
@@ -39,6 +45,7 @@ export function mapWeather(
     "TEMP_C" | "WIND_KPH" | "PRECIP_MM" | "CLOUD_PCT"
   >,
   basin?: BasinWeather | null,
+  dryness = 0,
 ): MapWeather {
   const snow = snowFraction(basin?.temperatureC ?? reading.TEMP_C);
   // A square-root scale keeps light showers and flurries visible.
@@ -49,7 +56,10 @@ export function mapWeather(
     (basin?.precipitationMm ?? 0) * (1 - snow) * RUNOFF_COEFFICIENT;
   // Lakes and rivers keep a base pool. The basin's rain and snowmelt swell it,
   // with a smaller response to the rain currently falling over the map.
-  const waterLevel = 0.2 + 0.64 * unit(runoff / 110) + 0.16 * rain;
+  const drought = unit((dryness - 0.35) / 0.5);
+  const waterLevel = unit(
+    0.25 + 0.65 * unit(runoff / 110) + 0.1 * rain - 0.28 * drought,
+  );
   return {
     rain,
     snowfall,
@@ -57,6 +67,7 @@ export function mapWeather(
     wind: unit((basin?.windKph ?? reading.WIND_KPH) / 60),
     waterLevel,
     snowpack: unit((basin?.snowpackMm ?? 0) / 160),
+    dryness,
   };
 }
 
@@ -67,18 +78,63 @@ function missionOnePresentation(weather: MapWeather): MapWeather {
   return { ...weather, rain: 0, snowfall: 0, wind: 0 };
 }
 
-export function readMapWeather(game: GameType): MapWeather {
-  const reading = getWeather(
-    game.date,
-    game.seed,
-    0,
-    game.location.id,
-    isLegacyEraGame(game),
+const scenicBasins = new WeakMap<
+  GameType["location"],
+  { key: string; runoffMm: number; snowpackMm: number; precipitationMm: number }
+>();
+
+function mapBasinWeather(
+  game: GameType,
+  legacy: boolean,
+  reading: RawWeatherType,
+): BasinWeather {
+  const tick = currentTick(game);
+  // Simulated watersheds already carry runoff, including authored drought
+  // events, even before a plant is built.
+  if (
+    tick &&
+    ((getViableLocationCount(game.location, "Hydro") ?? 0) > 0 ||
+      game.facilities.some(({ fuel }) => fuel === "Hydro"))
+  )
+    return tick;
+  // Scenic water on maps without a hydro resource still follows local rainfall
+  // and snowmelt. Derive it once per basin month and seed.
+  const { date, location, seed } = game;
+  const basin = basinWeatherId(location);
+  const key = `${date.year}:${date.monthNumber}:${seed}:${legacy}:${basin}`;
+  let monthly = scenicBasins.get(location);
+  if (!monthly || monthly.key !== key) {
+    monthly = {
+      key,
+      ...getHydroConditions(date, seed, 0, basin, (at) =>
+        getWeather(at, seed, 0, basin, legacy),
+      ),
+    };
+    scenicBasins.set(location, monthly);
+  }
+  const { hydroRunoffMultiplier = 1 } = combineStoryEffects(
+    game.worldEvents.active.filter(
+      ({ startsMinute, endsMinute }) =>
+        date.minute >= startsMinute && date.minute < endsMinute,
+    ),
   );
-  const weather = {
-    ...mapWeather(reading, currentTick(game)),
-    dryness: unit(game.territoryWeather?.dryness ?? 0),
+  return {
+    temperatureC: tick?.temperatureC ?? reading.TEMP_C,
+    windKph: tick?.windKph ?? reading.WIND_KPH,
+    hydroRunoffMm: monthly.runoffMm * hydroRunoffMultiplier,
+    snowpackMm: monthly.snowpackMm,
+    precipitationMm: monthly.precipitationMm,
   };
+}
+
+export function readMapWeather(game: GameType): MapWeather {
+  const legacy = isLegacyEraGame(game);
+  const reading = getWeather(game.date, game.seed, 0, game.location.id, legacy);
+  const weather = mapWeather(
+    reading,
+    mapBasinWeather(game, legacy, reading),
+    unit(game.territoryWeather?.dryness ?? 0),
+  );
   if (isFirstTutorialGame(game)) return missionOnePresentation(weather);
   return weather;
 }

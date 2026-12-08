@@ -478,6 +478,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(generator.getByRole("rowheader")).toHaveText([
         "Build cost",
         "Build time",
+        "Lifetime profit",
         "Lifetime cost",
         "Expected capacity factor",
         "Direct emissions",
@@ -504,6 +505,13 @@ for (const theme of ["light", "dark"] as const) {
         }),
       );
       expect(readouts).toEqual(Array(4).fill(readouts[0]));
+      const profit = generator.getByRole("row", { name: /^Lifetime profit/ });
+      await expect(profit.locator(".buildComparisonMarker")).toContainText(
+        /Better|Lower|Typical/,
+      );
+      await expect(profit).not.toContainText(
+        "If all output sells at your rate",
+      );
       await expect(preview.locator(".buildOptionDescription")).not.toBeEmpty();
       await expect(page.getByRole("dialog", { name: /^Build / })).toHaveCount(
         0,
@@ -518,6 +526,9 @@ for (const theme of ["light", "dark"] as const) {
       await advanced.focus();
       await page.keyboard.press("Enter");
       await expect(advanced).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        advancedGenerator.getByRole("row", { name: /^Lifetime output/ }),
+      ).toContainText(/\d(?:[.,]\d+)?[KMGT]Wh/);
       await expect(
         advancedGenerator.getByRole("rowheader", {
           name: "Typical monthly output",
