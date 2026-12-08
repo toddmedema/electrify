@@ -10,18 +10,13 @@ import type {
   WorkerResponse,
 } from "../multiplayer/WorkerProtocol";
 import { newMatchSpec } from "../multiplayer/WorkerProtocol";
-import {
-  CONTROL_HEARTBEAT_TIMEOUT_MS,
-  SAVE_TIMEOUT_MS,
-  SESSION_PUMP_MS,
-} from "../multiplayer/Timing";
+import { SAVE_TIMEOUT_MS } from "../multiplayer/Timing";
 import { isLocalRoster, isSeatMessage } from "./Protocol";
 import type { CouchSummary, SeatEvent, SeatMessage } from "./Protocol";
 
 interface Route {
   generation: number;
   send: (event: SeatEvent) => void;
-  seen: number;
   delivery: number;
   outstanding?: number;
   outstandingDelta?: boolean;
@@ -56,13 +51,13 @@ export interface CouchCoordinatorOptions {
   ) => void;
   onSettings?: (seatId: string, generation: number, requestId: string) => void;
   onMenu?: (seatId: string, generation: number, requestId: string) => void;
-  onSeatLost?: (seatId: string, generation: number, reason: string) => void;
   onSummary?: (summary: CouchSummary) => void;
   /** Account publication must not wait for a stalled seat renderer to acknowledge a view. */
   onAccountView?: (view: RoomView) => void;
   /** Common event/calendar presentation follows a company still playing, independently of P1. */
   onSharedView?: (view: RoomView) => void;
   onError?: (message: string) => void;
+  refreshLifecycle: () => Promise<void>;
   now?: () => number;
   afterSeatPaint?: (callback: () => void) => () => void;
 }
@@ -97,22 +92,22 @@ export class CouchCoordinator {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  private timer: ReturnType<typeof setInterval>;
-  private lastWorker = 0;
   private now: () => number;
   constructor(
     private worker: Worker,
     private options: CouchCoordinatorOptions,
   ) {
     this.now = options.now || Date.now;
-    this.lastWorker = this.now();
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) =>
       this.response(data);
-    worker.onerror = () =>
+    const workerStopped = () => {
+      worker.terminate();
       this.fault(
         "The simulation stopped. Resume the last complete local save; recent progress may be lost.",
       );
-    this.timer = setInterval(() => this.pump(), SESSION_PUMP_MS);
+    };
+    worker.onerror = workerStopped;
+    worker.onmessageerror = workerStopped;
   }
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -150,7 +145,6 @@ export class CouchCoordinator {
     for (const id of this.routes.keys())
       if (!this.roster.some((seat) => seat.id === id)) this.routes.delete(id);
     this.update({ phase: "starting", error: undefined });
-    this.lastWorker = this.now();
   }
   start(
     spec: MatchSpec,
@@ -192,22 +186,20 @@ export class CouchCoordinator {
     this.routes.set(seatId, {
       generation,
       send,
-      seen: this.now(),
       delivery: 0,
     });
     if (previous && this.state.phase === "playing")
-      this.requireReady(`${seatId} reconnected`);
+      this.requireReady(`${this.name(seatId)}: Game view restored`);
     this.setBlocker(`seat:${seatId}`, null);
     const view = this.views.get(seatId);
     if (view) this.publish(seatId, view);
     return true;
   }
-  /** Revoke only the matching renderer generation and pause an active company for recovery.
-   * Retired companies no longer impose connection or readiness requirements on the match. */
+  /** Only a native route loss revokes the matching generation. A slow seat keeps its route. */
   detachSeat(
     seatId: string,
     generation: number,
-    reason = "Controller or renderer disconnected",
+    reason = "Game view unavailable",
   ) {
     const route = this.routes.get(seatId);
     if (!route || route.generation !== generation || route.failed) return;
@@ -220,8 +212,6 @@ export class CouchCoordinator {
         `${this.name(seatId)}: ${reason}`,
         true,
       );
-      this.post({ kind: "disconnect", sender: seatId });
-      this.options.onSeatLost?.(seatId, generation, reason);
     }
   }
   private name(id: string) {
@@ -303,8 +293,6 @@ export class CouchCoordinator {
       !isSeatMessage(input)
     )
       return false;
-    route.seen = this.now();
-    if (input.kind === "heartbeat") return true;
     if (input.kind === "ack") {
       if (input.delivery !== route.outstanding) return false;
       const restoreHistory =
@@ -489,9 +477,15 @@ export class CouchCoordinator {
    * Whole-world checkpoints persist in order, and lifecycle checks reject late save results. */
   private response(data: WorkerResponse) {
     if (this.state.phase === "closed") return;
-    this.lastWorker = this.now();
     if (data.kind === "error") return this.fault(data.message);
-    if (data.kind === "keepalive") return;
+    if (data.kind === "local-clock-interrupted") {
+      const lifecycle = this.lifecycle;
+      void this.options.refreshLifecycle().then(() => {
+        if (lifecycle === this.lifecycle && this.state.phase === "playing")
+          this.post({ kind: "local-clock-ready" });
+      });
+      return;
+    }
     if (data.kind === "summary") {
       this.update({ summary: data.summary });
       this.options.onSummary?.(data.summary);
@@ -670,39 +664,11 @@ export class CouchCoordinator {
       this.post({ kind: "checkpoint", requestId, pause });
     });
   }
-  /** Keep worker and renderer liveness independent from the simulation's paused clock.
-   * A stalled worker faults the session; a stalled active seat enters recoverable pause. */
-  private pump() {
-    if (this.state.phase !== "playing" && this.state.phase !== "starting")
-      return;
-    this.post({ kind: "heartbeat" });
-    const timeout =
-      this.state.phase === "starting" ? 60000 : CONTROL_HEARTBEAT_TIMEOUT_MS;
-    if (this.now() - this.lastWorker > timeout) {
-      this.fault(
-        "The shared simulation stopped responding. Resume the last complete local save.",
-      );
-      return;
-    }
-    for (const [id, route] of this.routes) {
-      if (
-        !route.failed &&
-        this.now() - route.seen > CONTROL_HEARTBEAT_TIMEOUT_MS
-      )
-        this.detachSeat(
-          id,
-          route.generation,
-          "Controller or renderer stopped responding",
-        );
-      else if (!route.failed)
-        route.send({ kind: "pulse", generation: route.generation });
-    }
-  }
   dispose() {
     this.lifecycle++;
-    clearInterval(this.timer);
     this.worker.onmessage = null;
     this.worker.onerror = null;
+    this.worker.onmessageerror = null;
     this.worker.terminate();
     this.requests.forEach((request) => {
       clearTimeout(request.timer);

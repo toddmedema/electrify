@@ -34,7 +34,6 @@ const seats = [
 
 function fixture(
   persist = jest.fn().mockResolvedValue(undefined),
-  onSeatLost = jest.fn(),
   onAccountView = jest.fn(),
   onMenu = jest.fn(),
   onSharedView = jest.fn(),
@@ -88,17 +87,15 @@ function fixture(
           world: cloneDeep(checkpointWorld(world)),
           requestId: request.requestId,
         });
-      } else if (request.kind === "disconnect") {
-        pauseWorld(world, "Disconnected");
-        publish();
       }
     },
   };
   const onError = jest.fn();
+  const refreshLifecycle = jest.fn().mockResolvedValue(undefined);
   const coordinator = new CouchCoordinator(worker as unknown as Worker, {
     persist,
     onError,
-    onSeatLost,
+    refreshLifecycle,
     onAccountView,
     onMenu,
     onSharedView,
@@ -132,7 +129,7 @@ function fixture(
     messages,
     persist,
     onError,
-    onSeatLost,
+    refreshLifecycle,
     onAccountView,
     onMenu,
     onSharedView,
@@ -318,7 +315,8 @@ it("keeps only an in-flight view and the newest replacement for a slow seat", as
       f.world().revision++;
       f.publish();
     }
-    expect(slow.filter((event) => event.kind === "view")).toHaveLength(1);
+    jest.advanceTimersByTime(15_000);
+    expect(slow.map((event) => event.kind)).toEqual(["view"]);
     f.coordinator.receive("local-p2", 2, {
       kind: "ack",
       delivery: first.delivery,
@@ -329,9 +327,12 @@ it("keeps only an in-flight view and the newest replacement for a slow seat", as
     );
     expect(views).toHaveLength(2);
     expect(views[1].view.revision).toBe(f.world().revision);
-    expect(f.coordinator.receive("local-p2", 1, { kind: "heartbeat" })).toBe(
-      false,
-    );
+    expect(
+      f.coordinator.receive("local-p2", 1, {
+        kind: "global-menu",
+        requestId: "menu",
+      }),
+    ).toBe(false);
   } finally {
     f.dispose();
   }
@@ -436,7 +437,6 @@ it("paces routine four-seat views across paints and delivers a pause immediately
   ];
   const frames = new Set<() => void>();
   const f = fixture(
-    undefined,
     undefined,
     undefined,
     undefined,
@@ -769,64 +769,98 @@ it("rejects attachment of companies outside the frozen roster", () => {
     expect(() => f.coordinator.attachSeat("local-p3", 1, () => {})).toThrow(
       "Invalid local seat route",
     );
-    expect(f.coordinator.receive("local-p3", 1, { kind: "heartbeat" })).toBe(
-      false,
-    );
+    expect(
+      f.coordinator.receive("local-p3", 1, {
+        kind: "global-menu",
+        requestId: "menu",
+      }),
+    ).toBe(false);
   } finally {
     f.dispose();
   }
 });
 
-it("allows initial simulation data loading beyond the active-seat five-second heartbeat threshold", () => {
-  jest.useFakeTimers();
-  const worker = {
-    postMessage: jest.fn(),
-    terminate: jest.fn(),
-  } as unknown as Worker;
-  const coordinator = new CouchCoordinator(worker, {
-    persist: jest.fn().mockResolvedValue(undefined),
-  });
+it("retains the live world and seat routes through an arbitrarily long pause", async () => {
+  const f = fixture();
   try {
-    coordinator.start(COOP_TEST_SPEC, seats, "match", "epoch");
-    jest.advanceTimersByTime(5500);
-    expect(coordinator.getSnapshot().phase).toBe("starting");
-    jest.advanceTimersByTime(56000);
-    expect(coordinator.getSnapshot().phase).toBe("faulted");
+    const [first, second] = f.clients;
+    await first.submit({ kind: "speed", speed: "FAST" });
+    await second.submit({ kind: "speed", speed: "NORMAL" });
+    expect(f.world().speed).toBe("NORMAL");
+    f.coordinator.setBlocker("foreground", "Game in background");
+    f.coordinator.setBlocker("power", "System sleeping or resuming");
+    const minute = f.world().grids[0].date.minute;
+    const world = f.world();
+
+    // Model sleep while every local endpoint is unable to run its event loop.
+    jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    jest.advanceTimersByTime(500);
+    stepWorld(world);
+    expect(world.grids[0].date.minute).toBe(minute);
+    expect(f.coordinator.getSnapshot().phase).toBe("playing");
+    expect(first.getSnapshot().view?.disconnected).toEqual([]);
+    expect(second.getSnapshot().view?.disconnected).toEqual([]);
+    expect(first.getSnapshot().error).toBeUndefined();
+    expect(second.getSnapshot().error).toBeUndefined();
+
+    f.coordinator.setBlocker("foreground", null);
+    expect(world.speed).toBe("PAUSED");
+    f.coordinator.setBlocker("power", null);
+    expect(world.speed).toBe("NORMAL");
+    expect(world.readyRequired).toBe(false);
+    expect(f.world()).toBe(world);
+    await second.submit({ kind: "speed", speed: "FAST" });
+    expect(world.speed).toBe("FAST");
   } finally {
-    coordinator.dispose();
+    f.dispose();
   }
 });
 
-it("surfaces a renderer heartbeat timeout to the shell recovery owner exactly once", () => {
+it("refreshes native pause state before allowing the worker to advance after a long stall", async () => {
   const f = fixture();
   try {
-    // The renderer is hung while its controller and native view remain present.
-    f.clients[1].dispose();
-    jest.advanceTimersByTime(5000);
-    f.emit({
-      kind: "keepalive",
-      matchId: "match",
-      epoch: "epoch",
-      revision: f.world().revision,
-    });
-    jest.advanceTimersByTime(500);
-    expect(f.onSeatLost).toHaveBeenCalledTimes(1);
-    expect(f.onSeatLost).toHaveBeenCalledWith(
-      "local-p2",
-      1,
-      "Controller or renderer stopped responding",
-    );
-    expect(f.world().speed).toBe("PAUSED");
-    expect(f.coordinator.receive("local-p2", 1, { kind: "heartbeat" })).toBe(
-      false,
-    );
-    jest.advanceTimersByTime(500);
-    expect(f.onSeatLost).toHaveBeenCalledTimes(1);
-    expect(f.coordinator.attachSeat("local-p2", 2, () => {})).toBe(true);
-    expect(f.coordinator.receive("local-p2", 2, { kind: "heartbeat" })).toBe(
-      true,
-    );
-    expect(f.world().readyRequired).toBe(true);
+    const refresh = Promise.withResolvers<void>();
+    f.refreshLifecycle.mockReturnValueOnce(refresh.promise);
+    f.posts.length = 0;
+    f.emit({ kind: "local-clock-interrupted" });
+    expect(f.refreshLifecycle).toHaveBeenCalledTimes(1);
+    expect(f.posts).toEqual([]);
+
+    f.coordinator.setBlocker("power", "System sleeping or resuming");
+    refresh.resolve();
+    await refresh.promise;
+    expect(f.posts.map(({ kind }) => kind)).toEqual([
+      "blockers",
+      "views-applied",
+      "local-clock-ready",
+    ]);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("sends each queued action once while the worker is stalled", async () => {
+  const f = fixture();
+  const dispatch = f.worker.postMessage;
+  const buffered: WorkerRequest[] = [];
+  f.worker.postMessage = (request) => {
+    if (request.kind === "command") buffered.push(request);
+    else dispatch(request);
+  };
+  try {
+    const client = f.clients[0];
+    const first = client.submit({ kind: "rate", value: 0.12 });
+    const second = client.submit({ kind: "rate", value: 0.13 });
+    jest.advanceTimersByTime(15_000);
+    expect(buffered).toHaveLength(1);
+
+    dispatch(buffered[0]);
+    await first;
+    expect(buffered).toHaveLength(2);
+    dispatch(buffered[1]);
+    await second;
+    expect(f.world().grids[0].dollarsPerkWh).toBe(0.13);
+    expect(client.getSnapshot().view?.lastSequence).toBe(2);
   } finally {
     f.dispose();
   }
@@ -1036,6 +1070,7 @@ it("rejects settings before play starts", () => {
   const worker = { postMessage: jest.fn(), terminate: jest.fn() };
   const coordinator = new CouchCoordinator(worker as unknown as Worker, {
     persist: jest.fn(),
+    refreshLifecycle: async () => {},
     onSettings,
   });
   try {
@@ -1059,7 +1094,6 @@ it("accepts settings during play and rejects them while closing or faulted", asy
     undefined,
     undefined,
     undefined,
-    undefined,
     onSettings,
   );
   try {
@@ -1073,6 +1107,7 @@ it("accepts settings during play and rejects them while closing or faulted", asy
     pending.resolve();
     await saving;
     f.worker.onerror?.();
+    expect(f.worker.terminate).toHaveBeenCalledTimes(1);
     expect(f.coordinator.getSnapshot().phase).toBe("faulted");
     expect(f.coordinator.receive("local-p2", 1, request)).toBe(false);
     expect(onSettings).toHaveBeenCalledTimes(1);

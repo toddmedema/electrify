@@ -21,7 +21,7 @@ import {
 } from "@mui/material";
 import { getDesktop } from "../Desktop";
 import { afterPaint } from "../components/base/AfterPaint";
-import type { DesktopInputFrame } from "../Desktop";
+import type { DesktopInputFrame, DesktopPowerState } from "../Desktop";
 import { shallowEqual } from "react-redux";
 import type { MatchSpec, Seat, World } from "../multiplayer/Types";
 import { registerLocalCoopControls } from "../multiplayer/Registry";
@@ -225,6 +225,9 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     [],
   );
   const coordinator = useRef<import("./Coordinator").CouchCoordinator>();
+  const applyLifecycle =
+    useRef<(owner: import("./Coordinator").CouchCoordinator) => void>();
+  const refreshLifecycle = useRef<() => Promise<void>>();
   const overlayOwner = useRef<string>();
   const acknowledgeBackdrop = useCallback(
     (version: number, captureId: number) => {
@@ -1172,12 +1175,66 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   }, [freshSetup, setupReady, seats, bindings, library.length, busy]);
 
   useEffect(() => {
+    let live = true;
+    let focusRevision = 0;
+    let powerRevision = 0;
+    let nativeFocused: boolean | undefined;
+    let power: DesktopPowerState | undefined;
+    applyLifecycle.current = (owner) => {
+      const foreground =
+        nativeFocused !== false && document.visibilityState !== "hidden";
+      const awake = !power || power.phase === "awake";
+      owner.setInputGate("foreground", !foreground);
+      owner.setInputGate("power", !awake);
+      owner.setBlocker(
+        "foreground",
+        foreground ? null : "Game in background or Steam overlay open",
+      );
+      owner.setBlocker("power", awake ? null : "System sleeping or resuming");
+    };
+    const update = () => {
+      if (coordinator.current) applyLifecycle.current?.(coordinator.current);
+    };
+    const stopFocus = desktop.onGameFocusChanged((focused) => {
+      focusRevision++;
+      nativeFocused = focused;
+      update();
+    });
+    const stopPower = desktop.onPowerStateChanged?.((next) => {
+      powerRevision++;
+      power = next;
+      update();
+    });
+    document.addEventListener("visibilitychange", update);
+    refreshLifecycle.current = async () => {
+      const focusAtRequest = focusRevision;
+      const powerAtRequest = powerRevision;
+      const state = await desktop.getState().catch(() => undefined);
+      if (!live) return;
+      // A newer event takes precedence over the snapshot while its reply was in flight.
+      if (focusAtRequest === focusRevision && state?.gameFocused !== undefined)
+        nativeFocused = state.gameFocused;
+      if (powerAtRequest === powerRevision && state?.power) power = state.power;
+      update();
+    };
+    void refreshLifecycle.current();
+    return () => {
+      live = false;
+      applyLifecycle.current = undefined;
+      refreshLifecycle.current = undefined;
+      stopFocus();
+      stopPower?.();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [desktop]);
+
+  useEffect(() => {
     if (stage !== "play") return;
     const stopCheckpoint = registerShutdownCheckpoint(async (reason) => {
       coordinator.current?.setBlocker(
         "shutdown",
         "Saving before leaving or sleeping",
-        true,
+        reason === "quit",
       );
       try {
         await coordinator.current?.save(reason === "quit");
@@ -1186,27 +1243,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           coordinator.current?.setBlocker("shutdown", null);
       }
     });
-    const stopFocus = desktop.onGameFocusChanged((focused) => {
-      coordinator.current?.setInputGate("foreground", !focused);
-      coordinator.current?.setBlocker(
-        "foreground",
-        focused ? null : "Game in background or Steam overlay open",
-        !focused,
-      );
-    });
-    const stopPower = desktop.onPowerStateChanged?.((power) => {
-      coordinator.current?.setInputGate("power", power.phase !== "awake");
-      coordinator.current?.setBlocker(
-        "power",
-        power.phase === "awake" ? null : "System sleeping or resuming",
-        power.phase !== "awake",
-      );
-    });
-    return () => {
-      stopCheckpoint();
-      stopFocus();
-      stopPower?.();
-    };
+    return stopCheckpoint;
   }, [desktop, stage]);
 
   /** Create one authoritative worker, then open native seats after shared state is ready.
@@ -1232,6 +1269,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
       const accountPlatform = platform.current;
       const owner = new CouchCoordinator(worker, {
         afterSeatPaint,
+        refreshLifecycle: async () => refreshLifecycle.current?.(),
         onAccountView: (view) => accountPlatform?.publish(view),
         /** Keep common calendar/event presentation separate from private company command replies. */
         onSharedView: (view) => {
@@ -1279,17 +1317,6 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           if (coordinator.current?.getSnapshot().phase === "faulted")
             setSessionFaultMessage(message);
         },
-        /** Recover active companies once each; retired companies no longer hold up their partners. */
-        onSeatLost: (seatId) => {
-          if (
-            !current.current.summary?.players.find(
-              (player) => player.id === seatId,
-            )?.retired
-          )
-            setRecovery((value) =>
-              value.includes(seatId) ? value : [...value, seatId],
-            );
-        },
         /** Release retired companies' controller blockers while retaining all other session blockers. */
         onSummary: (value) => {
           setSummary(value);
@@ -1302,24 +1329,19 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
         },
       });
       coordinator.current = owner;
+      applyLifecycle.current?.(owner);
       if (saved) owner.restore(saved, crypto.randomUUID());
       else if (choice)
         owner.start(choice, seats, crypto.randomUUID(), crypto.randomUUID());
       await new Promise<void>((resolve, reject) => {
         let stop = () => {};
-        const timer = setTimeout(() => {
-          stop();
-          reject(new Error("The shared game did not finish preparing"));
-        }, 60000);
         /** Settle native startup only after the worker publishes a playing baseline, or a terminal fault. */
         const sync = () => {
           const state = owner.getSnapshot();
           if (state.phase === "playing" && state.summary) {
-            clearTimeout(timer);
             stop();
             resolve();
           } else if (state.phase === "faulted" || state.phase === "closed") {
-            clearTimeout(timer);
             stop();
             reject(new Error(state.error ?? "The local session closed"));
           }

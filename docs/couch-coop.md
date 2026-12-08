@@ -63,11 +63,18 @@ capture generations cannot hide a newer session. Layout and presentation changes
 refresh the backdrop while the real company views stay hidden. Controller
 replacement or renderer reload revokes the old route and requires fresh readiness.
 
-Application foreground, power and global dialogs are session blockers. Seat focus
-changes do not background the match. A retired company retains its labelled pane
-but does not hold the clock or require a controller. Sleep never accrues missed
-ticks. Renderer recovery uses the surviving worker; a worker failure requires the
-last complete saved checkpoint in a fresh epoch.
+Switching away from Electrify or putting the computer to sleep pauses both
+companies. The same match resumes at the players' selected speeds when Electrify
+is awake and back in focus, as long as no other pause is active. Switching
+between company panes keeps the clock running. A retired company retains its
+labelled pane and no longer holds the clock or needs a controller.
+
+The local worker and seat routes stay alive across focus changes, sleep, and
+renderer scheduling delays. Seat views acknowledge deliveries so a slow seat
+receives the latest state when it catches up. Electron reports actual port
+closure, renderer reloads and crashes. A reloaded view uses the surviving
+worker. A simulation error requires the last complete saved checkpoint in a
+fresh epoch.
 
 Account services observe only the shell's authoritative P1 projection, including
 an inactive restore baseline before live telemetry. Guest companies never submit account achievements or timeline events. Music and

@@ -820,9 +820,9 @@ export async function createCouchFixture(
       setInputContext: async () => frame,
       onInput: (callback) => subscribe("couchControllerInput", callback),
       showTextInput: async () => ({ status: "cancelled" }),
-      onGameFocusChanged: noop,
+      onGameFocusChanged: (callback) => subscribe("couchGameFocus", callback),
       onBeforeQuit: noop,
-      onPowerStateChanged: noop,
+      onPowerStateChanged: (callback) => subscribe("couchPowerState", callback),
     } satisfies Pick<
       DesktopBridge,
       | "apiVersion"

@@ -48,6 +48,8 @@ async function startup(
       super();
       game = this;
       this.visible = options.show !== false;
+      this.focused = this.visible;
+      this.minimized = false;
       this.fullscreen = false;
       this.destroyed = false;
       // Native initial content can differ from requested constructor bounds.
@@ -79,7 +81,13 @@ async function startup(
       return this.fullscreen;
     }
     isFocused() {
+      return this.focused;
+    }
+    isVisible() {
       return this.visible;
+    }
+    isMinimized() {
+      return this.minimized;
     }
     getBounds() {
       return { x: 0, y: 0, width: this.size[0], height: this.size[1] };
@@ -95,6 +103,8 @@ async function startup(
     center() {}
     show() {
       this.visible = true;
+      this.focused = true;
+      this.emit("show");
       calls.push({ kind: "show", size: this.getContentSize() });
       shown.resolve();
     }
@@ -426,6 +436,31 @@ test("main rolls a rejected first fullscreen entry back to actual windowed state
   assert.equal(fixture.game.visible, true);
 });
 
+test("the native window publishes the same foreground gate as the desktop state snapshot", async (t) => {
+  const f = await startup(t);
+  f.game.emit("ready-to-show");
+  await f.shown;
+  assert.equal(f.request("desktop:state").gameFocused, true);
+
+  for (const [event, property, value, expected] of [
+    ["blur", "focused", false, false],
+    ["focus", "focused", true, true],
+    ["minimize", "minimized", true, false],
+    ["restore", "minimized", false, true],
+    ["hide", "visible", false, false],
+    ["show", "visible", true, true],
+  ]) {
+    f.game[property] = value;
+    const firstMessage = f.messages.length;
+    f.game.emit(event);
+    assert.deepEqual(f.messages.slice(firstMessage), [
+      ["desktop:focus-changed", expected],
+    ]);
+    assert.equal(f.inputEnabled.at(-1), expected);
+    assert.equal(f.request("desktop:state").gameFocused, expected);
+  }
+});
+
 test("system sleep gates focused input until the matching wake checkpoint completes", async (t) => {
   const f = await startup(t);
   f.game.emit("ready-to-show");
@@ -453,8 +488,14 @@ test("system sleep gates focused input until the matching wake checkpoint comple
   );
   await f.request("desktop:resume-ready", firstWake.generation);
   assert.equal(f.inputEnabled.at(-1), false);
+  f.game.focused = false;
   await f.request("desktop:resume-ready", secondWake.generation);
-  assert.equal((await f.request("desktop:state")).power.phase, "awake");
+  const awake = f.request("desktop:state");
+  assert.equal(awake.power.phase, "awake");
+  assert.equal(awake.gameFocused, false);
+  assert.equal(f.inputEnabled.at(-1), false);
+  f.game.focused = true;
+  f.game.emit("focus");
   assert.equal(f.inputEnabled.at(-1), true);
   assert.equal(
     f.messages.some(

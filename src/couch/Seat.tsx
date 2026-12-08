@@ -51,9 +51,9 @@ export default function CouchSeat() {
     registerMultiplayerRuntime(client);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const canVibrate = () => {
-      const { connected, closing } = client.getSnapshot();
+      const { view, closing } = client.getSnapshot();
       return (
-        connected &&
+        !!view &&
         !closing &&
         !reducedMotion.matches &&
         store.getState().settings.controllerVibrationEnabled
