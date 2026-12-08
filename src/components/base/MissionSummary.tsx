@@ -236,6 +236,11 @@ export default function MissionSummary({
                 : `${mission.monthsRemaining} ${mission.monthsRemaining === 1 ? "month" : "months"} left`
             }
             aria-describedby={goal ? goalId : undefined}
+            data-themed-tooltip={
+              goal
+                ? `${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`
+                : undefined
+            }
             aria-expanded={scenarioOpen}
             aria-controls={scenarioOpen ? "tool-SCENARIO" : undefined}
             onClick={
@@ -258,11 +263,7 @@ export default function MissionSummary({
               )}
             </span>
             {goal && (
-              <span
-                className="missionSummaryHeadline"
-                id={goalId}
-                data-themed-tooltip={`${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`}
-              >
+              <span className="missionSummaryHeadline" id={goalId}>
                 {goal.compact}
               </span>
             )}

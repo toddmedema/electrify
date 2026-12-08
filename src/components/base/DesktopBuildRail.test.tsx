@@ -569,6 +569,94 @@ it("enters a technology preview with Right Arrow and Escape returns to the icon"
   window.removeEventListener("keydown", mapCapture, true);
 });
 
+it("discarded hover timers cannot open a tooltip on keyboard preview entry", () => {
+  jest.useFakeTimers();
+  const { unmount } = show();
+  try {
+    const technology = wind();
+    act(() => technology.focus());
+    fireEvent.mouseOver(technology);
+    expect(screen.getByLabelText("Wind technology preview")).toBeVisible();
+
+    fireEvent.keyDown(technology, { key: "Escape" });
+    expect(
+      screen.queryByLabelText("Wind technology preview"),
+    ).not.toBeInTheDocument();
+    expect(technology).toHaveFocus();
+    act(() => jest.advanceTimersByTime(500));
+    fireEvent.mouseOut(technology, { relatedTarget: document.body });
+    act(() => jest.advanceTimersByTime(1000));
+
+    fireEvent.keyDown(technology, { key: "ArrowRight" });
+    expect(screen.getByLabelText("Wind technology preview")).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    fireEvent.mouseOver(technology);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind.*Shift/);
+  } finally {
+    unmount();
+    act(() => jest.runOnlyPendingTimers());
+    jest.useRealTimers();
+  }
+});
+
+it.each([0, 500])(
+  "retiring a preview discards its %i ms old hover across a keyboard round trip",
+  (delay) => {
+    jest.useFakeTimers();
+    const { unmount } = show();
+    try {
+      const first = wind();
+      const next = screen.getByRole("button", {
+        name: "Choose sites for Battery",
+      });
+      act(() => first.focus());
+      fireEvent.mouseOver(first);
+      act(() => jest.advanceTimersByTime(delay));
+      if (delay) expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind/);
+
+      act(() => next.focus());
+      expect(screen.getByLabelText("Battery technology preview")).toBeVisible();
+      act(() => first.focus());
+      expect(screen.getByLabelText("Wind technology preview")).toBeVisible();
+      act(() => jest.advanceTimersByTime(600));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+      fireEvent.mouseOut(first, { relatedTarget: next });
+      fireEvent.mouseOver(next, { relatedTarget: first });
+      act(() => jest.advanceTimersByTime(500));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(/Battery.*Shift/);
+    } finally {
+      unmount();
+      act(() => jest.runOnlyPendingTimers());
+      jest.useRealTimers();
+    }
+  },
+);
+
+it("opens a held touch on the active technology and dismisses on release", () => {
+  jest.useFakeTimers();
+  const { unmount } = show();
+  try {
+    const button = wind();
+    act(() => button.focus());
+    fireEvent.touchStart(button);
+    act(() => jest.advanceTimersByTime(1200));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Wind.*Shift/);
+    fireEvent.touchEnd(button);
+    act(() => jest.advanceTimersByTime(1500));
+    // React commits the close before MUI starts the exit transition.
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  } finally {
+    unmount();
+    act(() => jest.runOnlyPendingTimers());
+    jest.useRealTimers();
+  }
+});
+
 it("returns keyboard focus after dismissing sizing and technology previews with Escape", async () => {
   document.documentElement.dataset.keyboardNavigation = "true";
   const { onProject } = show();
