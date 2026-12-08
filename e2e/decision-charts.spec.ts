@@ -50,7 +50,7 @@ test("operating overview keeps editing quiet and full-campaign peaks readable", 
       ),
     });
   }
-  await insights.getByRole("button", { name: /Layers \(/ }).click();
+  await insights.getByRole("button", { name: /Charts \(/ }).click();
   await expect(
     insights.getByRole("button", { name: "Move Cash up" }),
   ).toBeVisible();
@@ -59,7 +59,7 @@ test("operating overview keeps editing quiet and full-campaign peaks readable", 
     "data-layer",
     "cash",
   );
-  await insights.getByRole("button", { name: "Done choosing layers" }).click();
+  await insights.getByRole("button", { name: "Done choosing charts" }).click();
   await expect(
     insights.getByRole("button", { name: "Move Cash up" }),
   ).toHaveCount(0);
@@ -69,9 +69,9 @@ test("operating overview keeps editing quiet and full-campaign peaks readable", 
     ),
   ).toBe("cash");
   // Keep screenshot comparisons in the authored Overview order after proving the edit persists.
-  await insights.getByRole("button", { name: /Layers \(/ }).click();
+  await insights.getByRole("button", { name: /Charts \(/ }).click();
   await insights.getByRole("button", { name: "Move Cash down" }).click();
-  await insights.getByRole("button", { name: "Done choosing layers" }).click();
+  await insights.getByRole("button", { name: "Done choosing charts" }).click();
   await insights.getByRole("button", { name: "Fit full timeline" }).click();
   await expect(
     insights.getByRole("img", {

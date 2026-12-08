@@ -56,7 +56,7 @@ for (const theme of ["dark"] as const) {
         (element) => element.scrollWidth - element.clientWidth,
       ),
     ).toBeLessThanOrEqual(1);
-    await insights.getByRole("button", { name: /^Layers \(/ }).click();
+    await insights.getByRole("button", { name: /^Charts \(/ }).click();
     await expect(
       insights.getByRole("checkbox", {
         name: "Lowest reserve",
@@ -64,7 +64,7 @@ for (const theme of ["dark"] as const) {
       }),
     ).toBeChecked();
     await insights
-      .getByRole("button", { name: "Done choosing layers" })
+      .getByRole("button", { name: "Done choosing charts" })
       .click();
     const reviewDir = process.env.REVIEW_SCREENSHOT_DIR;
     if (reviewDir && testInfo.project.name === "desktop-chromium") {

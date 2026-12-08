@@ -91,3 +91,8 @@
   display: block;
   padding: $space-4;
 }
+
+#operationsHistory,
+.operationsPane .eventHistory {
+  scroll-margin-block-start: 12px;
+}

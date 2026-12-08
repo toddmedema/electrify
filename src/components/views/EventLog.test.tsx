@@ -94,7 +94,6 @@ describe("EventLog", () => {
       ],
       onOpen: jest.fn(),
       onSelect: jest.fn(),
-      onEvidence: jest.fn(),
       onEvidenceReady,
     };
     const view = render(<EventLog {...passed} />);
@@ -103,7 +102,7 @@ describe("EventLog", () => {
     expect(within(history).queryByText(/Future announcement/)).toBeNull();
     expect(screen.getAllByText(/Future announcement/)).toHaveLength(4);
     expect(
-      screen.getByRole("region", { name: "More upcoming events" }),
+      screen.getByRole("region", { name: "Upcoming events" }),
     ).toBeVisible();
     // The top bar owns the live grid state; the rail keeps only what it adds.
     expect(screen.queryByRole("heading", { name: "Right now" })).toBeNull();
@@ -113,7 +112,7 @@ describe("EventLog", () => {
       screen
         .getByText("Ongoing events")
         .compareDocumentPosition(
-          screen.getByRole("heading", { name: "Upcoming" }),
+          screen.getByRole("heading", { name: "Upcoming events" }),
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const request = { id: 1, runId: 0, target: { card: "EVENTS" as const } };
