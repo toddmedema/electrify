@@ -48,6 +48,7 @@ const layout = [
   "difficulty-unlocks.spec.ts",
   "toggle-borders.spec.ts",
   "chart-touch.spec.ts",
+  "insights-viewport-motion.spec.ts",
   "insights-expanded-chart.spec.ts",
   "insights-shortfall.spec.ts",
   "build-generator-loading.spec.ts",

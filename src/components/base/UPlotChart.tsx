@@ -21,10 +21,28 @@ import {
   ChartViewportContext,
   ChartViewportRange,
   clampChartViewport,
+  mixChartViewport,
   panChartViewport,
   rangesEqual,
   zoomChartViewport,
 } from "./ChartViewportContext";
+
+/** The operating system's reduce-motion setting, kept live as eased moves switch to jumps. */
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = React.useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  React.useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
 
 /**
  * The React shell every chart in the game sits in.
@@ -575,6 +593,34 @@ export default function UPlotChart<S>(
   const viewportRef = React.useRef(viewport);
   viewportRef.current = viewport;
   const viewportEnabled = !!viewport;
+  // An easing viewport move would keep swinging on a reduced-motion screen, so it jumps.
+  const reducedMotion = useReducedMotion();
+  // The range the canvas last painted, and any in-flight move toward a newer one. The
+  // player's next move starts from whatever is on screen, so an interrupted move hands
+  // off smoothly instead of snapping back to where the first move began.
+  const viewportDrawRef = React.useRef<{
+    plot: uPlot | null;
+    range: ChartViewportRange;
+    frame: number | undefined;
+    target: ChartViewportRange | undefined;
+  }>({ plot: null, range: [0, 0], frame: undefined, target: undefined });
+  // The page is told once per viewport move: when it starts animating (or jumping) one and
+  // when the move resolves. Insights widens its charts' data window for exactly that span.
+  const easeNotifiedRef = React.useRef(false);
+  const easeChangeRef = React.useRef(viewport?.onEaseChange);
+  easeChangeRef.current = viewport?.onEaseChange;
+  const setEaseNotified = (active: boolean) => {
+    if (easeNotifiedRef.current === active) return;
+    easeNotifiedRef.current = active;
+    easeChangeRef.current?.(active ? 1 : -1);
+  };
+  // A button-driven move that has not yet settled is in flight from the moment it is
+  // requested, before its first easing frame; a data update landing in that gap must not
+  // re-range the scale ahead of the easing.
+  const viewportInFlight =
+    !!viewport &&
+    (viewport.animateMs ?? 0) > 0 &&
+    !rangesEqual(viewportDrawRef.current.range, viewport.range);
 
   // A plot's options are built once and then only fed data, so the colours in them are the
   // ones that were in force when it was built. Switching palette therefore has to rebuild --
@@ -721,6 +767,24 @@ export default function UPlotChart<S>(
       presentation?.fontScale ?? 1,
       !!presentation,
     );
+    // A viewport chart derives its x scale from chart state, and uPlot re-ranges from that
+    // function on every commit. State already holds the destination while a button-driven
+    // move is still easing, so the range the canvas is actually drawing wins over it until
+    // the move settles; at rest the state's domain regains control unchanged.
+    const xScale = built.scales?.x;
+    if (typeof xScale?.range === "function") {
+      const restingXRange = xScale.range;
+      built.scales = {
+        ...built.scales,
+        x: {
+          ...xScale,
+          range: (plot, min, max, key) =>
+            viewportDrawRef.current.target !== undefined
+              ? viewportDrawRef.current.range
+              : restingXRange(plot, min, max, key),
+        },
+      };
+    }
     const alignedAxis = axisAlignment?.register(() =>
       plotRef.current?.redraw(true, true),
     );
@@ -802,22 +866,111 @@ export default function UPlotChart<S>(
   }, [plotLayout]);
 
   React.useLayoutEffect(() => {
-    if (plotRef.current && drawnRef.current !== data) {
-      if (dataUpdateRef.current) dataUpdateRef.current(plotRef.current, data);
-      else plotRef.current.setData(data);
+    const plot = plotRef.current;
+    if (plot && drawnRef.current !== data) {
+      if (dataUpdateRef.current) dataUpdateRef.current(plot, data);
+      else if (viewportInFlight)
+        // uPlot's reset re-ranges the x scale from the chart's state, which already
+        // holds the move's destination; while the move is still easing, keep the
+        // range on screen.
+        plot.setData(data, false);
+      else plot.setData(data);
       drawnRef.current = data;
     }
   });
 
   React.useLayoutEffect(() => {
-    if (plotRef.current && viewport) {
-      plotRef.current.setScale("x", {
-        min: viewport.range[0],
-        max: viewport.range[1],
-      });
-      anchorGestureScroll();
+    const plot = plotRef.current;
+    const draw = viewportDrawRef.current;
+    if (!plot || !viewport) {
+      if (draw.frame !== undefined) {
+        cancelAnimationFrame(draw.frame);
+        draw.frame = undefined;
+        draw.target = undefined;
+      }
+      setEaseNotified(false);
+      return;
     }
-  }, [viewport, plotLayout, anchorGestureScroll]);
+    const target = viewport.range;
+    if (
+      draw.plot === plot &&
+      draw.target !== undefined &&
+      rangesEqual(draw.target, target)
+    ) {
+      // A re-render of the move already easing into this range: keep it running.
+    } else {
+      if (draw.frame !== undefined) {
+        cancelAnimationFrame(draw.frame);
+        draw.frame = undefined;
+      }
+      draw.target = undefined;
+      if (draw.plot !== plot) {
+        // A freshly built or rebuilt plot already resolved its options to this range, so
+        // show it at once; animating would move charts the player never asked to move.
+        setEaseNotified(false);
+        draw.plot = plot;
+        draw.range = target;
+        plot.setScale("x", { min: target[0], max: target[1] });
+      } else if (
+        !reducedMotion &&
+        !!viewport.animateMs &&
+        viewport.animateMs > 0 &&
+        !rangesEqual(draw.range, target)
+      ) {
+        // Buttons and deep links ask for a visible move; ease it out so the range arrives
+        // where the player aimed instead of drifting past and back.
+        setEaseNotified(true);
+        const from = draw.range;
+        const duration = viewport.animateMs;
+        const started = performance.now();
+        draw.target = target;
+        const step = () => {
+          draw.frame = undefined;
+          if (draw.plot !== plot || draw.target !== target) return;
+          const fraction = (performance.now() - started) / duration;
+          const eased = fraction >= 1 ? 1 : 1 - Math.pow(1 - fraction, 3);
+          const range = mixChartViewport(from, target, eased);
+          plot.setScale("x", { min: range[0], max: range[1] });
+          draw.range = range;
+          if (fraction < 1) {
+            draw.frame = requestAnimationFrame(step);
+          } else {
+            draw.target = undefined;
+            setEaseNotified(false);
+          }
+        };
+        draw.frame = requestAnimationFrame(step);
+      } else {
+        // A move that will not ease -- reduced motion, or a gesture interrupting one --
+        // ends any in-flight report so the page can close the data window the previous
+        // move opened. Only the end is reported: re-announcing a move that opens nothing
+        // would re-render the page with no change and replay this branch forever.
+        setEaseNotified(false);
+        plot.setScale("x", { min: target[0], max: target[1] });
+        draw.range = target;
+      }
+    }
+    anchorGestureScroll();
+    return () => {
+      // The plot's own effect destroys its instance first, so an animation left on a plot
+      // that is going away stops here; one on the live plot re-arms with each viewport.
+      if (draw.frame !== undefined && draw.plot !== plotRef.current) {
+        cancelAnimationFrame(draw.frame);
+        draw.frame = undefined;
+        draw.target = undefined;
+      }
+    };
+  }, [viewport, plotLayout, anchorGestureScroll, reducedMotion]);
+
+  // Re-arming the viewport on each render must not flap the page's data window, so the
+  // in-flight report is torn down only when the chart itself goes away.
+  React.useEffect(
+    () => () => {
+      setEaseNotified(false);
+    },
+    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  );
 
   React.useLayoutEffect(() => {
     const plot = plotRef.current;

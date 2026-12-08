@@ -1,6 +1,7 @@
 import {
   clampChartViewport,
   eventChartViewport,
+  mixChartViewport,
   panChartViewport,
   zoomChartViewport,
 } from "./ChartViewportContext";
@@ -30,5 +31,12 @@ describe("chart viewport math", () => {
     expect(eventChartViewport(bounds, 40, 60, 10)).toEqual([38, 62]);
     expect(eventChartViewport(bounds, 2, undefined, 10)).toEqual([0, 20]);
     expect(eventChartViewport([0, 1000], 400, 900, 10)).toEqual([394, 454]);
+  });
+
+  it("mixes two ranges at a clamped fraction for eased moves", () => {
+    expect(mixChartViewport([0, 100], [20, 80], 0.5)).toEqual([10, 90]);
+    expect(mixChartViewport([0, 100], [20, 80], 0)).toEqual([0, 100]);
+    expect(mixChartViewport([0, 100], [20, 80], 1)).toEqual([20, 80]);
+    expect(mixChartViewport([0, 100], [20, 80], 4)).toEqual([20, 80]);
   });
 });

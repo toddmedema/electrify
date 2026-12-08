@@ -8,6 +8,20 @@ export interface ChartViewportValue {
   minSpan: number;
   onRangeChange: (range: ChartViewportRange, announce?: boolean) => void;
   onReset: (announce?: boolean) => void;
+  /**
+   * When set, the chart eases toward `range` over this many milliseconds instead of
+   * jumping. Buttons and deep links set it so a move is visible; gesture-driven changes
+   * omit it so they follow the input directly.
+   */
+  animateMs?: number;
+  /**
+   * The chart reports viewport moves here: +1 when it starts animating one and −1 when the
+   * move resolves, or when a move that does not animate interrupts one that is running.
+   * A move that does not animate while nothing is running reports nothing at all. The
+   * page widens its charts' data window for exactly the time a move is animating, so a
+   * sliding range keeps its series drawn end to end.
+   */
+  onEaseChange?: (active: 1 | -1) => void;
 }
 
 export const ChartViewportContext =
@@ -61,6 +75,19 @@ export function clampChartViewport(
     min = max - span;
   }
   return [min, max];
+}
+
+/** A point between two ranges at fraction `t`, clamped to [0, 1]. */
+export function mixChartViewport(
+  from: ChartViewportRange,
+  to: ChartViewportRange,
+  t: number,
+): ChartViewportRange {
+  const fraction = Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0;
+  return [
+    from[0] + (to[0] - from[0]) * fraction,
+    from[1] + (to[1] - from[1]) * fraction,
+  ];
 }
 
 /** factor below one zooms in; factor above one zooms out around the supplied anchor. */
