@@ -171,7 +171,7 @@ export default function Lobby({
   const canJoin = canConnect && invite;
   const joinFailed = entryAttempt === "join" && !!failure;
   const openInSteam = steamInvite && (
-    <Button onClick={() => window.location.assign(steamInvite)}>
+    <Button disabled={busy} onClick={() => window.location.assign(steamInvite)}>
       Open in Steam
     </Button>
   );
