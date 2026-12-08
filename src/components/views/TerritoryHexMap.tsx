@@ -10,6 +10,11 @@ import { utilityBranding } from "../../helpers/UtilityBranding";
 import RapidConnectionIcon from "../base/RapidConnectionIcon";
 import type { GameType, TerrainType, TerritoryId } from "../../Types";
 import { isLandTerritoryId } from "../../data/Territories";
+import {
+  isValleyBoardTile,
+  isValleyWaterScenery,
+  type TerritoryTileDefinition,
+} from "../../data/TerritoryTiles";
 import { TERRAIN_LABELS } from "../../data/TerrainLabels";
 import {
   territoryMapTileKey,
@@ -23,9 +28,12 @@ import {
 } from "../../helpers/TerritoryConnections";
 import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
-import { projectSiteCapitalCost } from "../../helpers/ProjectBuild";
+import {
+  projectSiteCapitalCost,
+  type ProjectSelection,
+  type ReadyProjectSite,
+} from "../../helpers/ProjectBuild";
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
-import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
@@ -39,6 +47,10 @@ import {
   formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
+import {
+  hasTerritoryNetwork,
+  tileFitsFacility,
+} from "../../helpers/TerritoryTiles";
 import {
   facilityMapStatus,
   needsSubmergedCable,
@@ -121,6 +133,31 @@ function useStableArray<T>(next: T[], equal: (a: T, b: T) => boolean): T[] {
     retained.current = next;
   return retained.current;
 }
+/** Unclaimed board land the player can connect to once their territory reaches it. */
+function isConnectableBuildLand(tile: TerritoryTileDefinition): boolean {
+  return (
+    isLandTerritoryId(tile.territoryId) &&
+    isValleyBoardTile(tile.id) &&
+    !isValleyWaterScenery(tile)
+  );
+}
+/** Distant unclaimed build land earns a connect-first hint instead of a dead end. */
+export function projectSiteHoverReason(
+  game: GameType,
+  view: TerritoryTileView,
+  project?: ProjectSelection,
+): string {
+  return project &&
+    hasTerritoryNetwork(game) &&
+    !view.owned &&
+    !view.ownerKey &&
+    !view.reserved &&
+    view.visibilityDistance > 1 &&
+    isConnectableBuildLand(view.tile) &&
+    tileFitsFacility(view.tile, project)
+    ? "Connect to this tile to build here"
+    : "Unavailable for this project";
+}
 function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
   return (
     a === b ||
@@ -167,6 +204,7 @@ interface Props {
   projectPending?: boolean;
   previewConnections?: boolean;
   canBuyConnection?: boolean;
+  project?: ProjectSelection;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
   guidedSite?: TerritoryMapTileKey;
   guidedSitePrompt?: HTMLParagraphElement | null;
@@ -191,6 +229,7 @@ export default function TerritoryHexMap({
   projectPending = false,
   previewConnections = false,
   canBuyConnection = true,
+  project,
   projectSites,
   guidedSite,
   guidedSitePrompt,
@@ -916,8 +955,11 @@ export default function TerritoryHexMap({
       return available("Compatible site");
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
-    if (showingProjectSites && !view.facility && !tile.city)
-      return unavailable("Unavailable for this project");
+    if (showingProjectSites && !view.facility && !tile.city) {
+      const siteProject =
+        guidedSite && tile.id !== guidedSite ? undefined : project;
+      return unavailable(projectSiteHoverReason(game, view, siteProject));
+    }
     if (territorial || regional) return available("");
     if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");
@@ -1763,7 +1805,7 @@ export default function TerritoryHexMap({
                       ? `Inspect ${territoryTileLabel(tile)} · ${projectLabel}`
                       : facility || tile.city
                         ? label
-                        : `Inspect ${territoryTileLabel(tile)} · unavailable for this project`
+                        : `Inspect ${territoryTileLabel(tile)} · ${hover.reason || "unavailable for this project"}`
                     : quote && pricePreview
                       ? `Connection price for ${territoryTileLabel(tile)} · ${money(quote.price)}`
                       : quote

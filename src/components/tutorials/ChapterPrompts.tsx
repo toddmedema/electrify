@@ -310,8 +310,9 @@ export const chapterPrompts: Record<
   "forecasting.setPower": {
     target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
     desktop: {
+      action: "Set Generators to 70 MW",
       target:
-        '.desktopBuildSize[aria-label^="Power:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
+        '.desktopBuildSize[aria-label^="Generators:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
     },
     action: "Set Power to 70 MW",
     content: (

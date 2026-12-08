@@ -754,6 +754,30 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await expect(readout).toBeFocused();
   await expect(status).toHaveCSS("border-right-width", "0px");
 
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  const mission = page.locator(".missionSummaryMonths:visible");
+  const goal = mission.locator(".missionSummaryHeadline");
+  const compactGoal = await goal.innerText();
+  const goalId = await goal.getAttribute("id");
+  await mission.focus();
+  await expect(mission).toBeFocused();
+  const missionTooltip = page.getByRole("tooltip", {
+    name: /^Retain the community:/,
+  });
+  await expect(missionTooltip).toBeVisible();
+  const fullGoal = await mission.getAttribute("data-themed-tooltip");
+  expect(fullGoal).toMatch(/^Retain the community:/);
+  await expect(missionTooltip).toHaveText(fullGoal!);
+  await expect(mission).toHaveAccessibleDescription(
+    `${compactGoal} ${fullGoal}`,
+  );
+  await expect(mission).not.toHaveAttribute("title");
+  await page.keyboard.press("Escape");
+  await expect(missionTooltip).toHaveCount(0);
+  await expect(mission).toHaveAttribute("aria-describedby", goalId!);
+  await expect(mission).toHaveAccessibleDescription(compactGoal);
+
   if (!testInfo.project.use.hasTouch) {
     // Pointer and keyboard users see each tool's shortcut key.
     await page.locator("#buildNav").hover();
@@ -785,9 +809,6 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     }
     // Switching to touch also dismisses a tooltip opened by the mouse elsewhere.
     await page.locator(".missionSummaryHeadline:visible").hover();
-    const missionTooltip = page.getByRole("tooltip", {
-      name: /^Retain the community:/,
-    });
     await expect(missionTooltip).toBeVisible();
     const build = (await page.locator("#buildNav").boundingBox())!;
     await session.send("Input.dispatchTouchEvent", {

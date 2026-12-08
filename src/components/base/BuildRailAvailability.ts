@@ -1,7 +1,7 @@
 /** Short, actionable reasons for the hover card; keep full reasons in the build flow. */
 export function buildRailSiteReason(
   reason: string,
-  size: "Energy" | "Power",
+  sizeControl: "Generators" | "Storage",
 ): string {
   if (reason.startsWith("Waiting for upstream connection"))
     return "Waiting for upstream connection.";
@@ -43,13 +43,14 @@ export function buildRailSiteReason(
     case "This facility exceeds the available site capacity.":
     case "This project exceeds the territory’s per-site power limit.":
     case "Too large for any remaining site.":
-      return `Reduce ${size} to fit a site.`;
+      return `Choose a smaller size in ${sizeControl}.`;
     case "Choose a discovered site.":
     case "Choose a valid tile in this territory.":
     case "Choose a valid territory.":
       return "Choose an available site.";
     default:
-      if (reason.startsWith("Reduce ")) return `Reduce ${size} to fit a site.`;
+      if (reason.startsWith("Reduce "))
+        return `Choose a smaller size in ${sizeControl}.`;
       if (reason.startsWith("You've used all "))
         return "All suitable sites are taken.";
       if (/^No .+ sites near /.test(reason)) return "No suitable sites.";

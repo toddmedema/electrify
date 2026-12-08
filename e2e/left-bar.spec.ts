@@ -89,7 +89,7 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
 
   await page.keyboard.press("Tab");
   const firstControl = desktop
-    ? rail.getByRole("button", { name: /^Power:/ })
+    ? rail.getByRole("button", { name: /^Generators:/ })
     : map.getByRole("button", { name: "Close Build", exact: true });
   await expect(firstControl).toBeFocused();
   await expect(firstControl).toHaveCSS("outline-style", "solid");
@@ -121,7 +121,7 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
   await expect(anchor).toHaveCSS("outline-style", "none");
 });
 
-test("wheeling over Power or Energy steps its size in both axes", async ({
+test("wheeling over Generators or Storage steps its size in both axes", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium", "Uses the desktop rail");
@@ -132,8 +132,8 @@ test("wheeling over Power or Energy steps its size in both axes", async ({
   });
 
   for (const [label, initial] of [
-    ["Power", 10],
-    ["Energy", 18],
+    ["Generators", 10],
+    ["Storage", 18],
   ] as const) {
     const control = rail.getByRole("button", {
       name: new RegExp(`^${label}:`),
@@ -161,7 +161,7 @@ test("wheeling over Power or Energy steps its size in both axes", async ({
   }
   await page.mouse.wheel(0, -100);
   await expect(
-    rail.getByRole("button", { name: "Energy: 200MWh" }),
+    rail.getByRole("button", { name: "Storage: 200MWh" }),
   ).toBeVisible();
   await reviewScreenshot(page, {
     path: info.outputPath("map-build-sizing.png"),
@@ -182,22 +182,22 @@ test("plain wheel scrolls a short build rail and Shift-wheel sizes its icons", a
     name: "Construction technology list",
   });
   const scrollTop = () => technologies.evaluate((list) => list.scrollTop);
-  const power = rail.getByRole("button", { name: /^Power:/ });
-  const energy = rail.getByRole("button", { name: /^Energy:/ });
+  const power = rail.getByRole("button", { name: /^Generators:/ });
+  const energy = rail.getByRole("button", { name: /^Storage:/ });
 
   for (const { name, control, initial, increased, scroll } of [
     {
       name: "Wind",
       control: power,
-      initial: "Power: 20MW",
-      increased: "Power: 30MW",
+      initial: "Generators: 20MW",
+      increased: "Generators: 30MW",
       scroll: 100,
     },
     {
       name: "Battery",
       control: energy,
-      initial: "Energy: 100MWh",
-      increased: "Energy: 200MWh",
+      initial: "Storage: 100MWh",
+      increased: "Storage: 200MWh",
       scroll: -100,
     },
   ]) {
@@ -233,14 +233,14 @@ test("plain wheel scrolls a short build rail and Shift-wheel sizes its icons", a
   }
 });
 
-test("Escape restores visible focus after pointer-opening Power or Energy sizing", async ({
+test("Escape restores visible focus after pointer-opening Generators or Storage sizing", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium", "Uses the desktop rail");
   const network = await startMap(page, "dark");
   const rail = network.getByRole("complementary", { name: "Build facilities" });
 
-  for (const label of ["Power", "Energy"]) {
+  for (const label of ["Generators", "Storage"]) {
     const trigger = rail.getByRole("button", {
       name: new RegExp(`^${label}:`),
     });
@@ -417,24 +417,21 @@ for (const theme of ["light", "dark"] as const) {
       expect(artwork.length).toBeGreaterThan(5);
       for (const { name, source } of artwork)
         expect(source).toBe(`/images/${name.toLowerCase()}.svg`);
-      for (const [category, label] of [
-        ["Generators", "Power"],
-        ["Storage", "Energy"],
-      ]) {
-        const heading = rail.getByRole("heading", {
-          name: category,
-          exact: true,
-        });
-        const sizing = rail.getByRole("button", {
-          name: new RegExp(`^${label}:`),
-        });
-        expect((await heading.boundingBox())!.y).toBeLessThan(
-          (await sizing.boundingBox())!.y,
-        );
-      }
-      const energy = rail.getByRole("button", { name: /^Energy:/ });
+      const generatorSizing = rail.getByRole("button", {
+        name: /^Generators:/,
+      });
+      const storageSizing = rail.getByRole("button", {
+        name: /^Storage:/,
+      });
+      expect((await generatorSizing.boundingBox())!.y).toBeLessThan(
+        (await storageSizing.boundingBox())!.y,
+      );
+      expect((await generatorSizing.boundingBox())!.y).toBeLessThan(
+        (await firstIcon.boundingBox())!.y,
+      );
+      const energy = rail.getByRole("button", { name: /^Storage:/ });
       await energy.hover();
-      const energySizing = rail.getByRole("region", { name: "Energy sizing" });
+      const energySizing = rail.getByRole("region", { name: "Storage sizing" });
       await expect(energySizing).toBeVisible();
       const anchor = (await energy.boundingBox())!;
       const sliderBounds = (await energySizing.boundingBox())!;
@@ -586,13 +583,13 @@ for (const theme of ["light", "dark"] as const) {
     if (desktop) {
       await expect(
         rail.getByRole("button", {
-          name: "Power: 30MW",
+          name: "Generators: 30MW",
           exact: true,
         }),
       ).toBeVisible();
       await expect(
         rail.getByRole("button", {
-          name: "Energy: 60MWh",
+          name: "Storage: 60MWh",
           exact: true,
         }),
       ).toBeVisible();
@@ -658,13 +655,13 @@ for (const theme of ["light", "dark"] as const) {
       await expect(tileSurfaces).toHaveCount(0);
       await expect(
         rail.getByRole("button", {
-          name: "Power: 30MW",
+          name: "Generators: 30MW",
           exact: true,
         }),
       ).toBeVisible();
       await expect(
         rail.getByRole("button", {
-          name: "Energy: 60MWh",
+          name: "Storage: 60MWh",
           exact: true,
         }),
       ).toBeVisible();
