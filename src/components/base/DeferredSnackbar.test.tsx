@@ -59,16 +59,27 @@ function TileFeedback({
 
 it("holds feedback for a nested tile dialog opened after the snackbar mounts", async () => {
   const view = render(<TileFeedback tileOpen={false} />);
-  view.rerender(<TileFeedback tileOpen message="Paused Natural Gas CC" />);
-  await waitFor(() => {
-    expect(screen.queryByText("Paused Natural Gas CC")).not.toBeInTheDocument();
-  });
-  expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Sell" })).toBeEnabled();
-  view.rerender(
-    <TileFeedback tileOpen={false} message="Paused Natural Gas CC" />,
-  );
-  expect(await screen.findByText("Paused Natural Gas CC")).toBeInTheDocument();
+  // Measure the Grow exit on waitFor's clock even when the test worker is busy.
+  jest.useFakeTimers();
+  try {
+    view.rerender(<TileFeedback tileOpen message="Paused Natural Gas CC" />);
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Paused Natural Gas CC"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sell" })).toBeEnabled();
+    view.rerender(
+      <TileFeedback tileOpen={false} message="Paused Natural Gas CC" />,
+    );
+    expect(
+      await screen.findByText("Paused Natural Gas CC"),
+    ).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
 });
 
 it("keeps the latest tile feedback pending with a full timer after the dialog closes", async () => {

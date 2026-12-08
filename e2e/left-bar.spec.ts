@@ -753,7 +753,7 @@ for (const theme of ["light", "dark"] as const) {
     const width = page.viewportSize()!.width;
     test.skip(width < 1024, "The short left bar is a desktop layout");
     await page.setViewportSize({ width, height: 560 });
-    const network = await startMap(page, theme);
+    const network = await startMapWithStorage(page, theme);
     const rail = network.getByRole("complementary", {
       name: "Build facilities",
       exact: true,
