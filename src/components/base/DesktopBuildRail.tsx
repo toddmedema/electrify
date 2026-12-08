@@ -573,6 +573,7 @@ export default function DesktopBuildRail({
           ? "Not enough cash."
           : undefined
         : disabledReason(option);
+  const { dollarsPerkWh } = game;
   const previewComparison = React.useMemo(() => {
     if (!facility || (!catalogueMode && siteId && !quote?.facility))
       return undefined;
@@ -599,6 +600,7 @@ export default function DesktopBuildRail({
       facility,
       peers,
       !forecast,
+      dollarsPerkWh,
       (generator) =>
         typicalCapacityFactor(
           generator,
@@ -627,6 +629,7 @@ export default function DesktopBuildRail({
     cash,
     sites,
     forecast,
+    dollarsPerkWh,
     quote,
     catalogueMode,
   ]);

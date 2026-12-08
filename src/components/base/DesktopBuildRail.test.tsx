@@ -110,14 +110,29 @@ it("quotes generation and a loss when the current rate covers none of the cost",
       name: "Natural Gas Peaker technology preview",
     }),
   );
-  expect(
-    preview.getByRole("row", { name: /^Lifetime profit/ }),
-  ).toHaveTextContent(/-\$[\d.]+[KMB]/i);
+  const profit = preview.getByRole("row", { name: /^Lifetime profit/ });
+  expect(profit).toHaveTextContent(/-\$[\d.]+[KMB]/i);
+  expect(within(profit).getByText("Better")).toHaveAttribute(
+    "data-tone",
+    "good",
+  );
   expect(preview.queryByText("Lifetime output")).not.toBeInTheDocument();
   fireEvent.click(preview.getByRole("button", { name: "Advanced" }));
   expect(
     preview.getByRole("row", { name: /^Lifetime output/ }),
   ).toHaveTextContent(/\d[\d.]*[GMT]Wh/);
+
+  fireEvent.mouseEnter(
+    screen.getByRole("button", { name: "Choose sites for Nuclear" }),
+  );
+  const nuclear = within(
+    screen.getByRole("region", { name: "Nuclear technology preview" }),
+  );
+  const nuclearProfit = nuclear.getByRole("row", { name: /^Lifetime profit/ });
+  expect(within(nuclearProfit).getByText("Lower")).toHaveAttribute(
+    "data-tone",
+    "bad",
+  );
 });
 
 it("offers the steam plant beside the peaker in the historical left bar", () => {

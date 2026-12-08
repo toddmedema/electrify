@@ -483,21 +483,25 @@ for (const theme of ["light", "dark"] as const) {
       });
       await expect(advancedGenerator).toHaveCount(0);
       const readouts = await generator.getByRole("row").evaluateAll((rows) =>
-        rows
-          .slice(0, 5)
-          .filter((row) => row.children[0].textContent !== "Lifetime profit")
-          .map((row) => {
-            const label = row.children[0];
-            const value = row.children[1];
-            return {
-              labelLeft: label.getBoundingClientRect().left,
-              valueRight: value.getBoundingClientRect().right,
-              divider: getComputedStyle(value).borderBottom,
-              height: row.getBoundingClientRect().height,
-            };
-          }),
+        rows.slice(0, 4).map((row) => {
+          const label = row.children[0];
+          const value = row.children[1];
+          return {
+            labelLeft: label.getBoundingClientRect().left,
+            valueRight: value.getBoundingClientRect().right,
+            divider: getComputedStyle(value).borderBottom,
+            height: row.getBoundingClientRect().height,
+          };
+        }),
       );
       expect(readouts).toEqual(Array(4).fill(readouts[0]));
+      const profit = generator.getByRole("row", { name: /^Lifetime profit/ });
+      await expect(profit.locator(".buildComparisonMarker")).toContainText(
+        /Better|Lower|Typical/,
+      );
+      await expect(profit).not.toContainText(
+        "If all output sells at your rate",
+      );
       await expect(preview.locator(".buildOptionDescription")).not.toBeEmpty();
       await expect(page.getByRole("dialog", { name: /^Build / })).toHaveCount(
         0,

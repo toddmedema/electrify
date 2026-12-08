@@ -46,7 +46,6 @@ import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
-  degradedLifetimeYears,
   estimatedAnnualOperatingCost,
   facilityLoanMonths,
   generatorFuelCostPerMWh,
@@ -62,7 +61,6 @@ import {
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import {
   FUELS,
-  HOURS_PER_YEAR_REAL,
   MONTH_NAMES,
   MONTHS,
   WEATHER_DEPENDENT_FUELS,
@@ -118,6 +116,7 @@ import {
 import BuildDetails, { BuildDetailRow } from "../base/BuildDetails";
 import {
   directEmissionsPerMWh,
+  estimateGeneratorLifetime,
   generatorOutputPending,
   typicalCapacityFactor,
   type BuildPreviewComparison,
@@ -664,21 +663,10 @@ export function GeneratorBuildItem(
     </>
   );
 
-  // Use the same output assumptions as the levelized cost quote.
-  const lifetimeWh =
+  const lifetime =
     props.preview && !outputPending
-      ? generator.peakW *
-        degradedLifetimeYears(
-          generator.lifespanYears,
-          generator.annualOutputDegradation || 0,
-        ) *
-        HOURS_PER_YEAR_REAL *
-        generator.capacityFactor
+      ? estimateGeneratorLifetime(generator, props.game?.dollarsPerkWh)
       : undefined;
-  const lifetimeProfit =
-    lifetimeWh && props.game
-      ? lifetimeWh * (props.game.dollarsPerkWh / 1000 - generator.lcWh)
-      : NaN;
   const lifetimeCost = props.secondaryMetric !== "lcWh" && (
     <BuildDetailRow
       label="Lifetime cost"
@@ -734,13 +722,9 @@ export function GeneratorBuildItem(
               value={
                 outputPending
                   ? "Calculating…"
-                  : formatForecastMoney(lifetimeProfit)
+                  : formatForecastMoney(lifetime?.profit ?? NaN)
               }
-              note={
-                Number.isFinite(lifetimeProfit)
-                  ? "If all output sells at your rate"
-                  : undefined
-              }
+              comparison={comparison?.lifetimeProfit}
             />
             {lifetimeCost}
             {expectedCapacity}
@@ -845,9 +829,7 @@ export function GeneratorBuildItem(
                 label="Lifetime output"
                 entry={MANUAL_ENTRY.CAPACITY_FACTOR}
                 value={
-                  lifetimeWh === undefined
-                    ? "Calculating…"
-                    : formatWattHours(lifetimeWh)
+                  lifetime ? formatWattHours(lifetime.outputWh) : "Calculating…"
                 }
               />
             )}
