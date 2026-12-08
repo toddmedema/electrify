@@ -44,7 +44,12 @@ import {
   useTerritoryTilePurchases,
 } from "../base/TerritoryTilePurchases";
 import TerritoryHexMap from "./TerritoryHexMap";
-import { hexCenter } from "../base/TerritoryHexGeometry";
+import {
+  hexCenter,
+  hexNearestTo,
+  hexStepToward,
+} from "../base/TerritoryHexGeometry";
+import { controllerMapPanEvent } from "../../desktop/MapPan";
 import * as HexGeometry from "../base/TerritoryHexGeometry";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import {
@@ -382,6 +387,63 @@ it("pans with the middle button without connecting or selecting a tile", () => {
     screen.queryByRole("button", { name: "Build" }),
   ).not.toBeInTheDocument();
   expect(map.store.getState().game.territoryNetwork!.tilePurchases).toEqual([]);
+});
+
+it("steps the controller hover one tile per stick input, with the view following", async () => {
+  const map = show();
+  const { viewport, stage, onSelect } = map;
+  const tiles = territoryTileViews(map.store.getState().game).map(
+    ({ tile }) => tile,
+  );
+  const board = new Set(tiles.map((tile) => `${tile.q},${tile.r}`));
+  const cameraPoint = () => {
+    const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(
+      stage.style.transform,
+    )!;
+    const scale = Number(viewport.dataset.cameraScale);
+    return { x: -Number(match[1]) / scale, y: -Number(match[2]) / scale };
+  };
+  const hovered = () =>
+    screen
+      .getAllByRole<HTMLButtonElement>("button")
+      .filter((button) => button.dataset.controllerHovered === "true");
+  const dispatchPan = (x: number, y: number) =>
+    act(() =>
+      viewport.dispatchEvent(
+        new CustomEvent(controllerMapPanEvent, { detail: { x, y } }),
+      ),
+    );
+  const keyAt = (point: { q: number; r: number }) =>
+    tiles.find((tile) => tile.q === point.q && tile.r === point.r)!.id;
+
+  const origin = hexNearestTo(cameraPoint(), tiles)!;
+  const direction = [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ].find((candidate) => hexStepToward(origin, board, candidate))!;
+  const first = hexStepToward(origin, board, direction)!;
+  const transform = stage.style.transform;
+
+  dispatchPan(direction.x, direction.y);
+  expect(hovered().map((button) => button.dataset.mapTarget)).toEqual([
+    keyAt(first),
+  ]);
+  // The hovered tile is the view's center, so the view moves with it.
+  await waitFor(() => expect(stage.style.transform).not.toBe(transform));
+
+  const reverse = { x: -direction.x, y: -direction.y };
+  const back = hexStepToward(first, board, reverse)!;
+  expect([back.q, back.r]).toEqual([origin.q, origin.r]);
+  dispatchPan(reverse.x, reverse.y);
+  expect(hovered().map((button) => button.dataset.mapTarget)).toEqual([
+    keyAt(origin),
+  ]);
+
+  // A pointer-free click activates the hovered tile.
+  fireEvent.click(hovered()[0]);
+  expect(onSelect).toHaveBeenLastCalledWith(keyAt(origin), true);
 });
 
 it("explains and colors physical building eligibility without guessing from terrain", () => {

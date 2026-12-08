@@ -41,6 +41,55 @@ export const hexFacePath = [
 ].join(" ");
 const key = ({ q, r }: Pick<HexPosition, "q" | "r">) => `${q},${r}`;
 
+/** The board hex whose center sits closest to a map point, for a center-anchored hover. */
+export function hexNearestTo(
+  point: MapPoint,
+  tiles: readonly Pick<HexPosition, "q" | "r">[],
+): Pick<HexPosition, "q" | "r"> | undefined {
+  let best: Pick<HexPosition, "q" | "r"> | undefined;
+  let bestDistance = Infinity;
+  for (const tile of tiles) {
+    const center = hexCenter(tile);
+    const dx = center.x - point.x;
+    const dy = center.y - point.y;
+    const distance = dx * dx + dy * dy;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = tile;
+    }
+  }
+  return best;
+}
+
+/**
+ * One board hex stepped toward a screen-space direction. The step only lands on
+ * coordinates the board actually has, and refuses to point across a gap wider than
+ * the hex's own bearing, so the hover stops at board edges and holes.
+ */
+export function hexStepToward(
+  from: Pick<HexPosition, "q" | "r">,
+  board: ReadonlySet<string>,
+  direction: MapPoint,
+): Pick<HexPosition, "q" | "r"> | undefined {
+  let best: Pick<HexPosition, "q" | "r"> | undefined;
+  // cos(60°): a direction pointing across a board gap, not along a hex bearing, stays put.
+  let bestAlignment = 0.5;
+  for (const [dq, dr] of HEX_NEIGHBORS) {
+    const q = from.q + dq;
+    const r = from.r + dr;
+    if (!board.has(key({ q, r }))) continue;
+    const vector = hexCenter({ q: dq, r: dr });
+    const alignment =
+      (vector.x * direction.x + vector.y * direction.y) /
+      Math.hypot(vector.x, vector.y);
+    if (alignment > bestAlignment) {
+      bestAlignment = alignment;
+      best = { q, r };
+    }
+  }
+  return best;
+}
+
 export interface HexWire<Id extends string = string> {
   id: string;
   from: Id;

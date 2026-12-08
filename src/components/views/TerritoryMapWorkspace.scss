@@ -38,6 +38,9 @@
     &[data-model-hovered="true"]
     .territoryTileHitArea::before,
   .territoryMap:not([data-renderer="ready"])
+    &[data-controller-hovered="true"]
+    .territoryTileHitArea::before,
+  .territoryMap:not([data-renderer="ready"])
     &[aria-pressed="true"]
     .territoryTileHitArea::before {
     background: color-mix(
@@ -47,6 +50,7 @@
     );
   }
   &[data-model-hovered="true"] .territoryTileHitArea,
+  &[data-controller-hovered="true"] .territoryTileHitArea,
   &#{focus.$visible} .territoryTileHitArea {
     background: radial-gradient(
       ellipse closest-side,

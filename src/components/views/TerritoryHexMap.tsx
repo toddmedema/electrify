@@ -56,8 +56,11 @@ import {
   HEX_HEIGHT,
   hexCenter,
   hexFacePath,
+  hexNearestTo,
+  hexStepToward,
   hexWires,
   foregroundOrigin,
+  type HexPosition,
   type HexWire,
 } from "../base/TerritoryHexGeometry";
 import {
@@ -275,6 +278,18 @@ export default function TerritoryHexMap({
     () => topology.map((view) => view.tile),
     [topology],
   );
+  /** Board coordinates in hex space, so the controller hover only steps onto real tiles. */
+  const board = React.useMemo(() => {
+    const coordinates = new Set<string>();
+    const keys = new Map<string, TerritoryMapTileKey>();
+    for (const view of topology) {
+      const { q, r } = view.tile;
+      const coordinate = `${q},${r}`;
+      coordinates.add(coordinate);
+      keys.set(coordinate, territoryMapTileKey(view.tile));
+    }
+    return { coordinates, keys };
+  }, [topology]);
   const {
     seed,
     startingYear,
@@ -455,6 +470,15 @@ export default function TerritoryHexMap({
     clientX: number;
     clientY: number;
   }>();
+  /** The tile the controller's map hover currently aims at, tracked in hex space. */
+  const controllerHover = React.useRef<HTMLElement>();
+  const controllerHoverHex = React.useRef<Pick<HexPosition, "q" | "r">>();
+  const clearControllerHover = React.useCallback(() => {
+    if (controllerHover.current)
+      delete controllerHover.current.dataset.controllerHovered;
+    controllerHover.current = undefined;
+    controllerHoverHex.current = undefined;
+  }, []);
   const clearHover = React.useCallback(() => {
     if (hoverFrame.current !== undefined)
       cancelAnimationFrame(hoverFrame.current);
@@ -462,25 +486,44 @@ export default function TerritoryHexMap({
     hoverPoint.current = undefined;
     if (pointerHover.current) delete pointerHover.current.dataset.modelHovered;
     pointerHover.current = undefined;
+    clearControllerHover();
     tooltipAnchor.current = undefined;
     if (tooltip.current) tooltip.current.hidden = true;
-  }, []);
+  }, [clearControllerHover]);
   React.useEffect(() => clearHover, [clearHover]);
   React.useEffect(() => {
     const element = viewport.current;
     if (!element || covered) return;
     const move = (event: Event) => {
       const { x, y } = (event as CustomEvent<MapPan>).detail;
-      const pixelsPerSample = 12;
+      const length = Math.hypot(x, y);
+      if (!length) return;
+      const tracked = controllerHoverHex.current;
+      // Stick input takes over from pointer hover, but the hover keeps stepping from its tile.
       clearHover();
-      setCamera((current) => ({
-        x: current.x + (x * pixelsPerSample) / scale,
-        y: current.y + (y * pixelsPerSample) / scale,
-      }));
+      const origin = tracked ?? hexNearestTo(camera.getSnapshot(), tiles);
+      if (!origin) return;
+      const next = hexStepToward(origin, board.coordinates, {
+        x: x / length,
+        y: y / length,
+      });
+      if (!next) return;
+      const key = board.keys.get(`${next.q},${next.r}`);
+      if (!key) return;
+      controllerHoverHex.current = next;
+      const target = stage.current?.querySelector<HTMLButtonElement>(
+        `[data-map-target="${key}"]`,
+      );
+      if (target) {
+        target.dataset.controllerHovered = "true";
+        controllerHover.current = target;
+      }
+      // The hovered tile is the view's center, so the view moves with it.
+      setCamera(hexCenter(next), motion.allowed);
     };
     element.addEventListener(controllerMapPanEvent, move);
     return () => element.removeEventListener(controllerMapPanEvent, move);
-  }, [clearHover, covered, scale, setCamera]);
+  }, [board, camera, clearHover, covered, motion, setCamera, stage, tiles]);
   const cancelPointer = (id: number) => {
     clearHover();
     pointers.current.delete(id);
@@ -1175,6 +1218,8 @@ export default function TerritoryHexMap({
       .sort((a, b) => a.distance - b.distance)[0];
     if (!next) return;
     event.preventDefault();
+    // Directional input re-aims the map, so the stick's hover no longer matches the view.
+    clearControllerHover();
     // The arrows are the map's pan keys: move the camera with the key, about a hex per
     // press. revealTile still runs afterwards and pulls a selection back into view only
     // when the fixed step is not enough.
@@ -1307,6 +1352,7 @@ export default function TerritoryHexMap({
                     : undefined;
           if (!direction) return;
           event.preventDefault();
+          clearControllerHover();
           panBy(-direction[0] * ARROW_PAN_PX, -direction[1] * ARROW_PAN_PX);
         }}
         onDragOver={(event) => {

@@ -213,6 +213,13 @@ test("both native couch views render an active local match offline", async () =>
     expect((await poses())[1]).toBe(p2);
     await input(1, ["panDown"]);
     await expect.poll(async () => (await poses())[1]).not.toBe(p2);
+    // Seat one's stick pan now hovers the centered tile, and A clicks it.
+    const hovered = pages[0].locator(
+      '[data-map-target][data-controller-hovered="true"]',
+    );
+    await expect(hovered).toHaveCount(1);
+    await input(0, ["confirm"]);
+    await expect(pages[0].locator(".tileWorkspaceSurface")).toBeVisible();
 
     await input(0, ["speedUp"]);
     await input(1, ["speedUp"]);

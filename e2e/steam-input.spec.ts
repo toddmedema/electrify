@@ -27,11 +27,11 @@ const glyphs: InputFrame["glyphs"] = {
   pause: { label: "Y" },
   speedUp: { label: "Right stick up" },
   speedDown: { label: "Right stick down" },
-  previousPane: { label: "LB" },
-  nextPane: { label: "RB" },
+  previousPane: { label: "LT" },
+  nextPane: { label: "RT" },
   build: { label: "X" },
-  previousChart: { label: "LT" },
-  nextChart: { label: "RT" },
+  previousChart: { label: "Left stick click" },
+  nextChart: { label: "Right stick click" },
 };
 
 async function input(
@@ -1501,6 +1501,20 @@ test("controller cycles six tools around the persistent map", async ({
   await expect(
     page.getByRole("button", { name: "Rapid connection mode", exact: true }),
   ).toBeFocused();
+  // The right stick aims the map's hover at the centered tile, and the view follows it.
+  const stage = map.locator(".territoryMapStage");
+  const transform = await stage.evaluate((element) => element.style.transform);
+  await input(page, "panRight");
+  await expect(
+    page.locator('[data-map-target][data-controller-hovered="true"]'),
+  ).toHaveCount(1);
+  await expect
+    .poll(async () => stage.evaluate((element) => element.style.transform))
+    .not.toBe(transform);
+  await input(page, "confirm");
+  await expect(page.locator(".tileWorkspaceSurface")).toBeVisible();
+  await input(page, "back");
+  await expect(page.locator(".tileWorkspaceSurface")).toHaveCount(0);
   await reopenReorderedFleetChart(page, rows, firstId);
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   await expect(fleet).toBeVisible();

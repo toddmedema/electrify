@@ -313,25 +313,30 @@ export function confirmInput(): void {
     key(target, " ");
     return;
   }
+  confirmElement(target);
+}
+
+/** Run a control's own Enter handling, then activate it when the widget did not. */
+export function confirmElement(element: HTMLElement): void {
   let clicked = false;
   const markClick = () => {
     clicked = true;
   };
-  target.addEventListener("click", markClick, true);
-  const event = key(target, "Enter");
-  target.removeEventListener("click", markClick, true);
+  element.addEventListener("click", markClick, true);
+  const event = key(element, "Enter");
+  element.removeEventListener("click", markClick, true);
   if (
     !event.defaultPrevented &&
     !clicked &&
-    target.isConnected &&
-    target.matches(
+    element.isConnected &&
+    element.matches(
       "button,a[href],summary,[role=button],input[type=checkbox],input[type=radio],input[type=button],input[type=submit],input[type=reset]",
     )
   )
-    target.click();
+    element.click();
   requestAnimationFrame(() => {
-    if (document.activeElement === target && visible(target))
-      revealControl(target);
+    if (document.activeElement === element && visible(element))
+      revealControl(element);
   });
 }
 
