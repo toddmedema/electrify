@@ -55,6 +55,7 @@ import {
   floorToTwoSignificantDigits,
   formatBuildMonths,
   formatForecastPercent,
+  formatWattHours,
   formatWatts,
 } from "../../helpers/Format";
 import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
@@ -106,7 +107,7 @@ import {
   expectedMonthlyOutputShape,
   ExpectedOutputShape,
 } from "../../helpers/ExpectedOutput";
-import { MANUAL_ENTRY } from "../base/ManualEntries";
+import { MANUAL_ENTRY, MANUAL_SECTION } from "../base/ManualEntries";
 import {
   formatLargeMassValueConcise,
   formatMass,
@@ -115,6 +116,7 @@ import {
 import BuildDetails, { BuildDetailRow } from "../base/BuildDetails";
 import {
   directEmissionsPerMWh,
+  estimateGeneratorLifetime,
   generatorOutputPending,
   typicalCapacityFactor,
   type BuildPreviewComparison,
@@ -661,6 +663,10 @@ export function GeneratorBuildItem(
     </>
   );
 
+  const lifetime =
+    props.preview && !outputPending
+      ? estimateGeneratorLifetime(generator, props.game?.dollarsPerkWh)
+      : undefined;
   const lifetimeCost = props.secondaryMetric !== "lcWh" && (
     <BuildDetailRow
       label="Lifetime cost"
@@ -709,6 +715,17 @@ export function GeneratorBuildItem(
         props.preview && (
           <BuildDetails label="generator properties">
             {metrics}
+            <BuildMetric
+              asDetailRow
+              label="Lifetime profit"
+              entry={MANUAL_SECTION.PROFIT}
+              value={
+                outputPending
+                  ? "Calculating…"
+                  : formatForecastMoney(lifetime?.profit ?? NaN)
+              }
+              comparison={comparison?.lifetimeProfit}
+            />
             {lifetimeCost}
             {expectedCapacity}
             {directEmissions}
@@ -807,6 +824,15 @@ export function GeneratorBuildItem(
           >
             {!props.preview && lifetimeCost}
             {!props.preview && expectedCapacity}
+            {props.preview && (
+              <BuildDetailRow
+                label="Lifetime output"
+                entry={MANUAL_ENTRY.CAPACITY_FACTOR}
+                value={
+                  lifetime ? formatWattHours(lifetime.outputWh) : "Calculating…"
+                }
+              />
+            )}
             {props.preview && (
               <BuildDetailRow
                 label={

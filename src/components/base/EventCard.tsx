@@ -1,6 +1,7 @@
 import "./EventCard.scss";
 import * as React from "react";
 import { Typography } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 
 interface Props extends Omit<
   React.HTMLAttributes<HTMLElement>,
@@ -15,7 +16,7 @@ interface Props extends Omit<
   meta?: React.ReactNode;
   /** Makes the whole card one button. */
   onActivate?: () => void;
-  /** A native tooltip, kept separate from the visible heading. */
+  /** Extra context kept separate from the visible heading. */
   tooltip?: string;
   children?: React.ReactNode;
 }
@@ -63,24 +64,36 @@ export default function EventCard({
       )}
     </>
   );
-  if (!onActivate)
-    return (
-      <Component {...rest} className={itemClassName} title={tooltip}>
+  if (!onActivate) {
+    const item = (
+      <Component {...rest} className={itemClassName}>
         {content}
       </Component>
     );
+    return tooltip ? (
+      <Tooltip title={tooltip} describeChild>
+        {item}
+      </Tooltip>
+    ) : (
+      item
+    );
+  }
   // A list item keeps its list semantics and holds a real button, rather than becoming a button
   // itself; the button carries the card's styles.
+  const button = (
+    <button type="button" className={itemClassName} onClick={onActivate}>
+      {content}
+    </button>
+  );
   return (
     <Component {...rest} className="eventLogEntry">
-      <button
-        type="button"
-        className={itemClassName}
-        title={tooltip}
-        onClick={onActivate}
-      >
-        {content}
-      </button>
+      {tooltip ? (
+        <Tooltip title={tooltip} describeChild>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
     </Component>
   );
 }

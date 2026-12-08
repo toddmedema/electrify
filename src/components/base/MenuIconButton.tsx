@@ -1,4 +1,5 @@
-import { IconButton, IconButtonProps, Tooltip } from "@mui/material";
+import { IconButton, IconButtonProps } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import { AnchorHTMLAttributes, useRef, useState } from "react";
 import { useControllerInput } from "../../desktop/InputPresentation";
 

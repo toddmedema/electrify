@@ -585,7 +585,12 @@ export default function TransmissionPanel({
       aria-labelledby={projectsOnly ? availableHeadingId : undefined}
     >
       {projectsOnly && (
-        <Typography component="h3" variant="subtitle1" id={availableHeadingId}>
+        <Typography
+          component="h3"
+          variant="overline"
+          className="sectionLabel"
+          id={availableHeadingId}
+        >
           Available Interties
         </Typography>
       )}
@@ -1032,8 +1037,11 @@ export default function TransmissionPanel({
         </Typography>
       )}
       {projectsOnly && !!unbuiltCorridors.length && (
-        <section aria-label="Connection projects">
-          <List dense className="cardList transmissionProjects">
+        <section
+          className="transmissionProjects"
+          aria-label="Connection projects"
+        >
+          <List dense className="cardList">
             {unbuiltCorridors.map((corridor) => {
               const capacities = intertieDirectionalCapacities(
                 corridor.id,

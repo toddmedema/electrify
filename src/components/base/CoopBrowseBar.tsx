@@ -2,7 +2,8 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import * as React from "react";
 import { TransitionGroup } from "react-transition-group";
 import RemovalCollapse from "./RemovalCollapse";
-import { Button, Tooltip, Typography, useMediaQuery } from "@mui/material";
+import { Button, Typography, useMediaQuery } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
@@ -49,12 +50,16 @@ function PlayerState({
         : "";
   return (
     <>
-      <AppIcon
-        glyph={glyph}
-        weight={state === "Ready" ? "fill" : "regular"}
-        className={"coopBrowseState" + colorClass}
-        titleAccess={state}
-      />
+      <Tooltip title={state}>
+        <AppIcon
+          glyph={glyph}
+          weight={state === "Ready" ? "fill" : "regular"}
+          className={"coopBrowseState" + colorClass}
+          role="img"
+          aria-hidden={false}
+          aria-label={state}
+        />
+      </Tooltip>
       <span className="coopBrowseStateLabel" aria-hidden="true">
         {state}
       </span>

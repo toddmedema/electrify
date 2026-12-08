@@ -1,6 +1,7 @@
 import type { CurrencyType } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import { Button, Typography } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import type { PowerAgreementAccount } from "../../Types";
 import { agreementDate } from "../../helpers/PowerAgreements";
 import { formatNumber, formatPercent } from "../../helpers/Format";
@@ -76,18 +77,17 @@ export default function AgreementForecastDetails({
         label="Forecasted grid impact"
         value={
           demandServed ? (
-            <span
-              className="powerAgreementGridImpact"
-              title="Demand served without → with trade"
-            >
-              <span aria-hidden="true">
-                {demandServed.without.slice(0, -1)} → {demandServed.with}
+            <Tooltip title="Demand served without → with trade" describeChild>
+              <span className="powerAgreementGridImpact">
+                <span aria-hidden="true">
+                  {demandServed.without.slice(0, -1)} → {demandServed.with}
+                </span>
+                <span className="srOnly">
+                  Demand served: {demandServed.without} without trade,{" "}
+                  {demandServed.with} with trade
+                </span>
               </span>
-              <span className="srOnly">
-                Demand served: {demandServed.without} without trade,{" "}
-                {demandServed.with} with trade
-              </span>
-            </span>
+            </Tooltip>
           ) : (
             <Typography component="span" variant="body2" color="textSecondary">
               —

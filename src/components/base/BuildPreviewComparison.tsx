@@ -1,4 +1,9 @@
-import { FUELS, WEATHER_DEPENDENT_FUELS } from "../../Constants";
+import {
+  FUELS,
+  HOURS_PER_YEAR_REAL,
+  WEATHER_DEPENDENT_FUELS,
+} from "../../Constants";
+import { degradedLifetimeYears } from "../../helpers/Financials";
 import {
   isStorage,
   type FacilityShoppingType,
@@ -31,9 +36,30 @@ export function generatorOutputPending(
   );
 }
 
+export function estimateGeneratorLifetime(
+  generator: GeneratorShoppingType,
+  dollarsPerkWh: number | undefined,
+) {
+  // Use the same output assumptions as the levelized cost quote.
+  const outputWh =
+    generator.peakW *
+    degradedLifetimeYears(
+      generator.lifespanYears,
+      generator.annualOutputDegradation || 0,
+    ) *
+    HOURS_PER_YEAR_REAL *
+    generator.capacityFactor;
+  const profit =
+    outputWh > 0 && dollarsPerkWh !== undefined
+      ? outputWh * (dollarsPerkWh / 1000 - generator.lcWh)
+      : undefined;
+  return { outputWh, profit };
+}
+
 const preferences = {
   buildCost: "lower",
   buildTime: "lower",
+  lifetimeProfit: "higher",
   lifetimeCost: "lower",
   capacityFactor: "neutral",
   directEmissions: "lower",
@@ -57,6 +83,7 @@ export type BuildPreviewComparison = {
 function readouts(
   facility: FacilityShoppingType,
   forecastPending: boolean,
+  dollarsPerkWh: number,
   capacityFactor: (generator: GeneratorShoppingType) => number,
 ): Partial<Record<Metric, number>> {
   const construction = {
@@ -74,6 +101,9 @@ function readouts(
   const outputPending = generatorOutputPending(facility, forecastPending);
   return {
     ...construction,
+    lifetimeProfit: outputPending
+      ? undefined
+      : estimateGeneratorLifetime(facility, dollarsPerkWh).profit,
     lifetimeCost: outputPending ? undefined : facility.lcWh,
     capacityFactor: outputPending ? undefined : capacityFactor(facility),
     directEmissions: directEmissionsPerMWh(facility),
@@ -84,13 +114,19 @@ export function compareBuildPreview(
   facility: FacilityShoppingType,
   peers: FacilityShoppingType[],
   forecastPending: boolean,
+  dollarsPerkWh: number,
   capacityFactor: (generator: GeneratorShoppingType) => number,
 ): Markers {
   const comparison: Markers = {};
   const peerReadouts = peers.map((peer) =>
-    readouts(peer, forecastPending, capacityFactor),
+    readouts(peer, forecastPending, dollarsPerkWh, capacityFactor),
   );
-  const current = readouts(facility, forecastPending, capacityFactor);
+  const current = readouts(
+    facility,
+    forecastPending,
+    dollarsPerkWh,
+    capacityFactor,
+  );
 
   for (const metric of Object.keys(preferences) as Metric[]) {
     const value = current[metric];
@@ -105,9 +141,13 @@ export function compareBuildPreview(
     const middle = Math.floor(values.length / 2);
     const median =
       (values[Math.floor((values.length - 1) / 2)] + values[middle]) / 2;
-    // Compact formatting rounds costs. Keep near ties quiet at that precision.
+    // Compact formatting rounds money. Keep near ties quiet at that precision.
     const tolerance =
-      metric === "buildCost" || metric === "lifetimeCost" ? median * 0.02 : 0;
+      metric === "buildCost" ||
+      metric === "lifetimeCost" ||
+      metric === "lifetimeProfit"
+        ? Math.abs(median) * 0.02
+        : 0;
     if (Math.abs(value - median) <= tolerance) {
       comparison[metric] = { tone: "neutral", text: "Typical" };
       continue;
@@ -118,7 +158,10 @@ export function compareBuildPreview(
       comparison[metric] =
         preference === direction
           ? { tone: "good", text: "Better" }
-          : { tone: "bad", text: "Worse" };
+          : {
+              tone: "bad",
+              text: metric === "lifetimeProfit" ? "Lower" : "Worse",
+            };
       continue;
     }
     const [lower, higher] =

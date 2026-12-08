@@ -21,14 +21,8 @@ import RemovalCollapse from "../base/RemovalCollapse";
 import RemovableDraggable, {
   RemovableDragList,
 } from "../base/RemovableDraggable";
-import {
-  Button,
-  Chip,
-  List,
-  ListItem,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Button, Chip, List, ListItem, Typography } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { DragHandleGlyph } from "../base/Glyphs";
@@ -165,11 +159,14 @@ function HazardStatusLead(props: {
   status: FacilityHazardStatusType;
 }): React.JSX.Element {
   const { long, short } = hazardStatusText(props.status);
-  // The row's disclosure carries the spoken form in its label, so these are visual only; the
-  // title spells out the abbreviated form for a pointer
+  // The row's disclosure carries the spoken form. The tooltip spells out the visual abbreviation.
   return (
     <>
-      <span className="facilityHazardStatus" aria-hidden="true" title={long}>
+      <span
+        className="facilityHazardStatus"
+        aria-hidden="true"
+        data-themed-tooltip={long}
+      >
         <span className="facilityHazardLong">{long}</span>
         <span className="facilityHazardShort">{short}</span>
       </span>
@@ -480,7 +477,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 {...provided.dragHandleProps}
                 className="facilityDragHandle"
                 aria-label={"Reorder " + facility.name}
-                title="Drag to reorder"
+                data-themed-tooltip="Drag to reorder"
                 onClick={(event) => {
                   if (event.shiftKey || event.ctrlKey || event.metaKey)
                     props.onRowClick(facility.id, event);

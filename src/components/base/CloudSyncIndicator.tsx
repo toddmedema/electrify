@@ -254,7 +254,7 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
         {({ TransitionProps }) => (
           <Fade {...TransitionProps} timeout={150}>
             <Paper
-              className="cloudSyncCard"
+              className="themedTooltipSurface"
               elevation={8}
               // A preview of the text only: the retry waits for the pinned card, so nothing
               // interactive sits in a surface that vanishes when the mouse wanders

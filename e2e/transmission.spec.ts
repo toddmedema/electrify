@@ -42,6 +42,17 @@ test("California players can build and understand an intertie @phone @minimum-ph
   const northernProject = projects.getByTestId(
     "transmission-project-california-north",
   );
+  const [headingBox, northBox, southBox] = await Promise.all([
+    projects
+      .getByRole("heading", { name: "Available Interties" })
+      .boundingBox(),
+    northernProject.boundingBox(),
+    projects.getByTestId("transmission-project-california-south").boundingBox(),
+  ]);
+  const headingGap = northBox!.y - headingBox!.y - headingBox!.height;
+  const cardGap = southBox!.y - northBox!.y - northBox!.height;
+  expect(headingGap).toBeGreaterThanOrEqual(0);
+  expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
   await northernProject
     .getByRole("button", { name: "Show Pacific Northwest details" })
     .click();

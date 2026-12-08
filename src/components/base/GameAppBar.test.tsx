@@ -315,7 +315,7 @@ describe("GameAppBar", () => {
       ).not.toBeInTheDocument();
     },
   );
-  it("keeps save failure visible and opens recovery from the status", () => {
+  it("shows save failure details in a themed tooltip and opens recovery", async () => {
     const onSavedGames = jest.fn();
     renderAppBar({
       saveState: "failed",
@@ -324,10 +324,16 @@ describe("GameAppBar", () => {
     });
     const status = screen.getByRole("alert");
     expect(status).toHaveAttribute("data-save-state", "failed");
-    expect(status).toHaveAttribute("title", "Browser storage is full.");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save failed · Manage saves" }),
+    const manage = screen.getByRole("button", {
+      name: "Save failed · Manage saves",
+    });
+    expect(status).not.toHaveAttribute("title");
+    expect(manage).not.toHaveAttribute("title");
+    fireEvent.mouseOver(manage);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Browser storage is full.",
     );
+    fireEvent.click(manage);
     expect(onSavedGames).toHaveBeenCalledTimes(1);
   });
   it("labels a modded run as unranked in words for the whole run", () => {
@@ -353,17 +359,25 @@ describe("GameAppBar", () => {
     mockDesktop = false;
   });
 
-  it("labels the frame-aligned speeds and offers ULTRA only on desktop-sized screens", () => {
+  it("labels the frame-aligned speeds and offers ULTRA only on desktop-sized screens", async () => {
     const { unmount } = renderAppBar();
     const fast = screen.getByRole("button", { name: "fast speed" });
-    expect(fast).toHaveAttribute("title", "fast speed (12×)");
+    expect(fast).not.toHaveAttribute("title");
+    fireEvent.pointerOver(fast);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "fast speed (12×)",
+    );
     expect(screen.queryByRole("button", { name: "ultra speed" })).toBeNull();
     unmount();
 
     mockDesktop = true;
     renderAppBar();
     const ultra = screen.getByRole("button", { name: "ultra speed" });
-    expect(ultra).toHaveAttribute("title", "ultra speed (24×)");
+    expect(ultra).not.toHaveAttribute("title");
+    fireEvent.pointerOver(ultra);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "ultra speed (24×)",
+    );
   });
 
   it("drops ULTRA to FAST once the screen is no longer desktop-sized", () => {
