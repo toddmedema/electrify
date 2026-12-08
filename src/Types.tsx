@@ -323,7 +323,11 @@ export type StoryActionTargetType =
       eventKey?: string;
       layer?: "FINANCES" | "SUPPLY_DEMAND" | "FUEL_PRICES";
     }
-  | { card: "EVENTS"; history?: "BLACKOUTS" };
+  | {
+      card: "EVENTS";
+      history?: "BLACKOUTS";
+      eventKey?: string;
+    };
 
 export type EvidenceTargetType =
   | "supply-demand"

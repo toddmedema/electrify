@@ -548,19 +548,6 @@
   height: 20px;
   color: var(--interactive-blue);
 }
-.facilityRowHeader > .facilitySelectionCheckbox.MuiCheckbox-root {
-  position: absolute;
-  right: 44px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 40px;
-  height: 40px;
-  padding: 10px;
-  color: var(--font-color-faded);
-  &.Mui-checked {
-    color: var(--interactive-blue);
-  }
-}
 .facilityContextMenu .MuiMenuItem-root {
   min-height: 40px;
   max-width: min(360px, calc(100vw - 32px));
@@ -568,11 +555,6 @@
 }
 
 @media (pointer: coarse) {
-  .facilityRowHeader > .facilitySelectionCheckbox.MuiCheckbox-root {
-    width: 44px;
-    height: 44px;
-    right: 42px;
-  }
   .facilities .facilityDispatchHeader {
     min-height: 52px;
   }
