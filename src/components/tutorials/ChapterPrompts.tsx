@@ -154,7 +154,7 @@ export const chapterPrompts: Record<
     action: "Resume Solar",
     content: <TutorialSolarDispatchPrompt result />,
     reviewText:
-      "With Solar paused, Coal picked up the load and the grid had less reserve. Restart Solar to bring that reserve back.",
+      "With Solar paused, Coal ramped up, but the grid stayed short of demand. Resuming Solar meets demand again.",
   },
   "electricity.readYear": {
     target: "#yearProgressBar",

@@ -13,6 +13,7 @@ const {
   steps,
   workerCount,
 } = require("../check");
+const { assertHarnessIntact } = require("../dev/harness");
 
 // Use check:ci’s separate renderer directories even when the repair runs on CI.
 function buildDirectories() {
@@ -232,13 +233,55 @@ function print(message) {
   process.stdout.write(`${message}\n`);
 }
 
+function commandWords(body) {
+  if (typeof body !== "string" || !body.trim())
+    throw new Error("Repair script is missing from the trusted package.");
+  const words = [];
+  let current = "";
+  let quote = "";
+  for (const char of body) {
+    if (quote) {
+      if (char === quote) quote = "";
+      else current += char;
+    } else if (char === "'" || char === '"') quote = char;
+    else if (/\s/.test(char)) {
+      if (current) words.push(current);
+      current = "";
+    } else current += char;
+  }
+  if (quote) throw new Error("Repair script has an unfinished quote.");
+  if (current) words.push(current);
+  return words;
+}
+
+function trustedNode(script, args) {
+  const harness = process.env.ELECTRIFY_REPAIR_HARNESS;
+  if (!harness) return null;
+  const root = path.resolve(harness);
+  assertHarnessIntact(root, process.env.ELECTRIFY_REPAIR_HARNESS_SHA);
+  const scripts = JSON.parse(
+    readFileSync(path.join(root, "package.json"), "utf8"),
+  ).scripts;
+  const words = commandWords(scripts?.[script]);
+  const [command, file, ...rest] = words;
+  if (
+    command !== "node" ||
+    !file ||
+    path.isAbsolute(file) ||
+    file.split(/[\\/]/).includes("..")
+  )
+    throw new Error(`Repair cannot run ${script} from the candidate checkout.`);
+  return [path.join(root, file), ...rest, ...args];
+}
+
 function npm(script, args = [], env = {}) {
+  const trusted = trustedNode(script, args);
   print(
     `\n> npm run ${script}${args.length ? " -- " : ""}${args.map((arg) => JSON.stringify(arg)).join(" ")}`,
   );
   const result = spawnSync(
     process.execPath,
-    [
+    trusted || [
       process.env.npm_execpath,
       "run",
       script,

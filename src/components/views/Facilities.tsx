@@ -21,13 +21,7 @@ import RemovalCollapse from "../base/RemovalCollapse";
 import RemovableDraggable, {
   RemovableDragList,
 } from "../base/RemovableDraggable";
-import {
-  Button,
-  Chip,
-  List,
-  ListItem,
-  Typography,
-} from "@mui/material";
+import { Button, Chip, List, ListItem, Typography } from "@mui/material";
 import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
