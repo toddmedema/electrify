@@ -65,7 +65,18 @@ it("shares one tooltip across a group and preserves anchor descriptions", () => 
   expect(tip).toHaveTextContent("Second detail");
   expect(first).toHaveAccessibleDescription("Existing detail");
 
+  fireEvent(
+    second,
+    new MouseEvent("pointerout", {
+      bubbles: true,
+      relatedTarget: document.body,
+    }),
+  );
+  expect(screen.getByRole("tooltip")).toBe(tip);
+  expect(tip).toHaveTextContent("First detail");
+  expect(second).not.toHaveAttribute("aria-describedby");
+
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  expect(second).not.toHaveAttribute("aria-describedby");
+  expect(first).toHaveAccessibleDescription("Existing detail");
 });

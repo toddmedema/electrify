@@ -225,6 +225,7 @@ export default function DesktopBuildRail({
   const dismissTimer = React.useRef<ReturnType<typeof setTimeout>>();
   const suppressFocus = React.useRef(false);
   const [previewName, setPreviewName] = React.useState<string>();
+  const [tooltipName, setTooltipName] = React.useState<string>();
   const [previewEntry, setPreviewEntry] = React.useState(0);
   const generatorSizeButton = React.useRef<HTMLButtonElement>(null);
   const storageSizeButton = React.useRef<HTMLButtonElement>(null);
@@ -330,6 +331,7 @@ export default function DesktopBuildRail({
   const dismiss = React.useCallback(() => {
     clearTimer();
     setPreviewName(undefined);
+    setTooltipName(undefined);
     setSizing(undefined);
   }, [clearTimer]);
   const dismissAndReturn = React.useCallback(
@@ -748,6 +750,15 @@ export default function DesktopBuildRail({
                     describeChild
                     disableFocusListener
                     enterDelay={500}
+                    open={
+                      previewName === item.name && tooltipName === item.name
+                    }
+                    onOpen={() => setTooltipName(item.name)}
+                    onClose={() =>
+                      setTooltipName((name) =>
+                        name === item.name ? undefined : name,
+                      )
+                    }
                     title={[
                       item.name,
                       disabledReason(item),

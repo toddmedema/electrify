@@ -108,9 +108,10 @@ test("ordinary starting hills offer general technologies and retain special-site
     await expect(nuclear).toBeDisabled();
     await expect(nuclear).not.toHaveAttribute("title");
     await nuclear.hover();
-    await expect(
-      page.getByRole("tooltip").filter({ hasText: "Nuclear" }),
-    ).toContainText("Not enough cash.");
+    const nuclearTooltip = page
+      .getByRole("tooltip")
+      .filter({ hasText: "Nuclear" });
+    await expect(nuclearTooltip).toContainText("Not enough cash.");
     await nuclear.focus();
     const nuclearPreview = rail.getByRole("region", {
       name: "Nuclear technology preview",
@@ -120,6 +121,9 @@ test("ordinary starting hills offer general technologies and retain special-site
     await expect(nuclearPreview.locator(".buildOptionWarning")).toHaveText(
       "Not enough cash.",
     );
+    await page.keyboard.press("Escape");
+    await expect(nuclearPreview).toHaveCount(0);
+    await expect(nuclearTooltip).toHaveCount(0);
     await expect(
       rail.getByRole("button", {
         name: "Choose sites for Offshore Wind",

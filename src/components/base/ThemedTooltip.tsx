@@ -109,7 +109,11 @@ export function TooltipGroup({
       const next = tooltipTarget(event.currentTarget, event.relatedTarget);
       // Keep the popper mounted when the pointer crosses directly to another anchor.
       if (target && target === anchor && target !== next) {
-        show(event.buttons ? undefined : next);
+        const focused = document.activeElement;
+        const keyboardTarget = focused?.matches(":focus-visible")
+          ? tooltipTarget(event.currentTarget, focused)
+          : undefined;
+        show(event.buttons ? undefined : (next ?? keyboardTarget));
       }
     },
     onFocus: (event) => {

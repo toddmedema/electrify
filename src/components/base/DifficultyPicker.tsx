@@ -180,6 +180,11 @@ export default function DifficultyPicker({
               value={d}
               key={d}
               disabled={readOnly}
+              sx={
+                readOnly
+                  ? { "&.Mui-disabled": { pointerEvents: "auto" } }
+                  : undefined
+              }
               data-dialog-primary={
                 focusSelectedOnEntry && d === value ? true : undefined
               }
