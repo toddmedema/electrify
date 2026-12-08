@@ -577,7 +577,9 @@ export class SceneBuilder {
               (status?.kind === "construction"
                 ? offlineRetrofitModel(model)
                 : model)),
-        producing = status?.kind === "producing",
+        // Storage discharging reads as production: it is feeding the grid
+        producing =
+          status?.kind === "producing" || status?.kind === "discharging",
         active = producing || status?.kind === "charging",
         motionKey = view.operatingFacility
           ? `${runKey}:facility:${view.operatingFacility.id}`

@@ -240,7 +240,7 @@ export async function openTutorialCampaign(
       const { revision } = saved;
       dispatch(
         dialogOpen({
-          title: "Could not open Tutorials",
+          title: "Could not open the tutorial",
           message:
             "This tutorial checkpoint couldn’t be opened. Start over to discard the saved grid and start a new lesson.",
           open: true,
@@ -271,7 +271,7 @@ export async function openTutorialCampaign(
   } catch (error) {
     dispatch(
       dialogOpen({
-        title: "Could not open Tutorials",
+        title: "Could not open the tutorial",
         message:
           error instanceof SaveRepositoryError && error.code === "conflict"
             ? error.message

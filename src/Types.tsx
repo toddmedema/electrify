@@ -871,8 +871,8 @@ export interface TutorialStepRules {
   resultReview?: NavigateActionType;
   /** Hold a completed live demonstration at its result for the next step. */
   pauseOnAdvance?: boolean;
-  /** Advance and hold the clock at an authored game minute, even during a catch-up batch. */
-  pauseAtMinute?: number;
+  /** Hold at this minute of the game year, then let the player continue with Next. */
+  pauseAtMinute?: (game: GameType) => number;
   // Reopen the map inspection for this starting asset when reviewing the step.
   reviewFacilityAssetId?: string;
   /** Isolate this starting facility's pause control while general Fleet actions are hidden. */
@@ -960,6 +960,8 @@ export type TutorialStepId =
   | "electricity.readOutput"
   | "electricity.openFleet"
   | "electricity.readSupply"
+  | "electricity.panMap"
+  | "electricity.zoomMap"
   | "electricity.exploreLayers"
   | "electricity.startClock"
   | "electricity.watchNoon"
@@ -1019,12 +1021,7 @@ export type TutorialUiIdType =
   | "sidePanes"; // Insights and Events beside Facilities on tablets and desktops
 
 export function isGatedStep(step: TutorialStepRules): boolean {
-  return !!(
-    step.advanceOn ||
-    step.advanceOnAction ||
-    step.capstone ||
-    step.pauseAtMinute !== undefined
-  );
+  return !!(step.advanceOn || step.advanceOnAction || step.capstone);
 }
 
 // A walkthrough moving between two steps. Both ends are named because Back and Next need

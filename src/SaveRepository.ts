@@ -25,6 +25,8 @@ export const SAVE_DATABASE_NAME = "electrify-saves";
 export const SAVE_DATABASE_VERSION = 2;
 export const SAVE_LEASE_MS = 30_000;
 const TUTORIAL_CAMPAIGN_KEY = "tutorial-campaign";
+const TUTORIAL_CAMPAIGN_CONFLICT =
+  "Tutorial progress changed in another window. From the main menu, select Tutorial or Resume tutorial.";
 
 export interface StoredTutorialCampaign {
   revision: number;
@@ -548,7 +550,7 @@ export class SaveRepository {
           )
             throw new SaveRepositoryError(
               "conflict",
-              "Tutorial progress changed in another window. Reopen Tutorials to load it.",
+              TUTORIAL_CAMPAIGN_CONFLICT,
             );
           // Retain the revision fence so a stale writer cannot reuse a discarded revision.
           const next =
@@ -583,7 +585,7 @@ export class SaveRepository {
             if ((entry?.value?.revision ?? 0) !== revision)
               throw new SaveRepositoryError(
                 "conflict",
-                "Tutorial progress changed in another window. Reopen Tutorials to load it.",
+                TUTORIAL_CAMPAIGN_CONFLICT,
               );
             const value = { ...checkpoint, revision: revision + 1 };
             sync.put({ key: TUTORIAL_CAMPAIGN_KEY, value });

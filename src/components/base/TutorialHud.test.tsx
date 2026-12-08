@@ -608,6 +608,43 @@ describe("TutorialHud", () => {
     cancelFrame.mockRestore();
   });
 
+  it("docks a targetless prompt beside an open tool window", () => {
+    jest.useFakeTimers();
+    render(
+      <div className="app_container" data-testid="game-frame">
+        <main className="base_main">
+          <div id="appbar" data-testid="game-bar">
+            <div id="speedChangeButtons" data-testid="speed-controls" />
+          </div>
+          <section className="gameToolPanel" aria-label="Fleet" />
+        </main>
+        <TutorialHud
+          {...props({ desktop: true, step: objective({ target: undefined }) })}
+        />
+      </div>,
+    );
+    const app = screen.getByTestId("game-frame");
+    const bar = screen.getByTestId("game-bar");
+    const speed = screen.getByTestId("speed-controls");
+    const fleet = screen.getByRole("region", { name: "Fleet" });
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(app, 0, 0, 1024, 768);
+    stubRect(bar, 0, 0, 1024, 60);
+    stubRect(speed, 800, 0, 1000, 60);
+    stubRect(fleet, 680, 68, 1000, 530);
+    stubRect(prompt, 0, 0, 360, 160);
+
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
+    expect(
+      parseFloat(prompt.style.getPropertyValue("--tutorial-left")) + 360,
+    ).toBeLessThanOrEqual(fleet.getBoundingClientRect().left);
+
+    stubRect(fleet, 12, 68, 1012, 530);
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-placement");
+  });
+
   it("moves one floating prompt with its target and restores the header when the target is gone", () => {
     jest.useFakeTimers();
     const target = document.createElement("button");

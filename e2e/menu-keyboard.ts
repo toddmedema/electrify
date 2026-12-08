@@ -42,7 +42,7 @@ export async function openSettingsWithKeyboard(page: Page): Promise<void> {
   await expect(start).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(
-    page.getByRole("button", { name: "Tutorials", exact: true }),
+    page.getByRole("button", { name: "Tutorial", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("ArrowDown");
   const friends = page.getByRole("button", {
@@ -152,7 +152,7 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await expect(start).toBeVisible();
   await expect(start).toBeFocused();
   const tutorials = page.getByRole("button", {
-    name: "Tutorials",
+    name: "Tutorial",
     exact: true,
   });
   await page.keyboard.press("ArrowDown");

@@ -1,5 +1,6 @@
 import {
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   readTutorialSupplyChart,
   selectTutorialLesson,
 } from "./tutorial-fixture";
@@ -37,6 +38,7 @@ test("a real tutorial completion journals First Spark offline and survives relau
     await page
       .getByRole("button", { name: "normal speed", exact: true })
       .click();
+    await continueAfterTutorialNoon(page);
     await completeTutorialSolarDemonstration(page);
     await page
       .getByRole("button", { name: "normal speed", exact: true })

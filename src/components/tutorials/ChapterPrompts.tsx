@@ -6,7 +6,11 @@ import type {
 } from "../../Types";
 import type { StorageTutorialStepId } from "../../data/StorageTutorial";
 import CustomerGrowthChallenge from "./CustomerGrowthChallenge";
-import TutorialPrompt, { TutorialMapOrientationPrompt } from "./TutorialPrompt";
+import TutorialPrompt, {
+  TutorialMapLayersPrompt,
+  TutorialMapPanPrompt,
+  TutorialMapZoomPrompt,
+} from "./TutorialPrompt";
 import TutorialSolarDispatchPrompt from "./TutorialSolarDispatchPrompt";
 import TutorialResultPrompt from "./TutorialResultPrompt";
 import { BUILD_DOCK, PROJECT_PAYMENT, SLOW_CLOCK } from "./Targets";
@@ -88,7 +92,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_OPENING,
     action: "Open Fleet",
     content: (
-      <TutorialPrompt text="Fleet compares what your plants supply with what customers need." />
+      <TutorialPrompt text="The map shows where your power plants are. Fleet shows their output and the grid’s demand in one list." />
     ),
   },
   "electricity.readSupply": {
@@ -96,16 +100,29 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_OPENING,
     action: "Find the supply and demand chart",
     content: (
-      <TutorialPrompt text="Blue brackets show unused generation. Spare capacity is power your plants could still produce. Red shading shows demand they couldn’t meet." />
+      <TutorialPrompt text="The supply and demand chart shows how well your power plants are meeting demand. Supply above demand is unused surplus." />
     ),
+  },
+  "electricity.panMap": {
+    hideUi: MISSION_ONE_CLOCK_HIDDEN,
+    action: "Pan the map",
+    content: <TutorialMapPanPrompt />,
+    reviewText:
+      "You can pan the map to find your plants, with a mouse, a touch, or the arrow keys.",
+  },
+  "electricity.zoomMap": {
+    hideUi: MISSION_ONE_CLOCK_HIDDEN,
+    action: "Zoom the map",
+    content: <TutorialMapZoomPrompt />,
+    reviewText:
+      "Zoom in to inspect plants up close, or out to see the whole grid.",
   },
   "electricity.exploreLayers": {
     target: MAP_LAYERS,
     hideUi: MISSION_ONE_CLOCK_HIDDEN,
     action: "Explore Map layers",
-    content: <TutorialMapOrientationPrompt />,
-    reviewText:
-      "Drag the map to pan and zoom in to inspect plants. On touchscreens, pinch to zoom.",
+    content: <TutorialMapLayersPrompt />,
+    reviewText: "Map layers show Facility status or Names on the map.",
   },
   "electricity.startClock": {
     target: SLOW_CLOCK,
@@ -120,7 +137,7 @@ export const chapterPrompts: Record<
     hideUi: MISSION_ONE_WATCH,
     action: "Watch the grid until noon",
     content: (
-      <TutorialPrompt text="Solar output rises after sunrise. The clock pauses at noon. To pause sooner, select Pause or press Space." />
+      <TutorialPrompt text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready." />
     ),
   },
   "electricity.pauseSolar": {

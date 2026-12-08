@@ -223,6 +223,8 @@ export default function ExpandedFacilityDetails({
   mapInspector,
   connectionMinute,
   expandRequest,
+  detailsOpen,
+  onDetailsToggle,
   ...actions
 }: {
   facility: FacilityOperatingType;
@@ -230,6 +232,9 @@ export default function ExpandedFacilityDetails({
   mapInspector?: boolean;
   connectionMinute?: number;
   expandRequest?: number;
+  /** The details layer the player last left open, so the next facility opens the same way */
+  detailsOpen?: boolean;
+  onDetailsToggle?: (open: boolean) => void;
 } & FacilityDetailActions) {
   const { formatMoneyConcise } = useMoney();
   const [saleReview, setSaleReview] = React.useState<
@@ -237,7 +242,7 @@ export default function ExpandedFacilityDetails({
   >();
   const [detailState, setDetailState] = React.useState<
     "unopened" | "open" | "closed"
-  >(expandRequest === undefined ? "unopened" : "open");
+  >(expandRequest === undefined && !detailsOpen ? "unopened" : "open");
   const [lastExpandRequest, setLastExpandRequest] =
     React.useState(expandRequest);
   if (lastExpandRequest !== expandRequest) {
@@ -333,7 +338,11 @@ export default function ExpandedFacilityDetails({
               aria-expanded={showDetails}
               aria-controls={detailId}
               endIcon={<AppIcon glyph={CaretDownIcon} />}
-              onClick={() => setDetailState(showDetails ? "closed" : "open")}
+              onClick={() => {
+                const next = showDetails ? "closed" : "open";
+                setDetailState(next);
+                onDetailsToggle?.(next === "open");
+              }}
             >
               Details
             </Button>
