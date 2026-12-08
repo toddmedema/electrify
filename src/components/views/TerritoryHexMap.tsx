@@ -69,8 +69,11 @@ import {
   HEX_HEIGHT,
   hexCenter,
   hexFacePath,
+  hexNearestTo,
+  hexStepToward,
   hexWires,
   foregroundOrigin,
+  type HexPosition,
   type HexWire,
 } from "../base/TerritoryHexGeometry";
 import {
@@ -317,6 +320,18 @@ export default function TerritoryHexMap({
     () => topology.map((view) => view.tile),
     [topology],
   );
+  /** Board coordinates in hex space, so the controller hover only steps onto real tiles. */
+  const board = React.useMemo(() => {
+    const coordinates = new Set<string>();
+    const keys = new Map<string, TerritoryMapTileKey>();
+    for (const view of topology) {
+      const { q, r } = view.tile;
+      const coordinate = `${q},${r}`;
+      coordinates.add(coordinate);
+      keys.set(coordinate, territoryMapTileKey(view.tile));
+    }
+    return { coordinates, keys };
+  }, [topology]);
   const {
     seed,
     startingYear,
@@ -497,7 +512,29 @@ export default function TerritoryHexMap({
     clientX: number;
     clientY: number;
   }>();
-  const clearHover = React.useCallback(() => {
+  /** Keep the logical target while the camera catches up and its button mounts. */
+  const controllerHoverHex = React.useRef<
+    Pick<HexPosition, "q" | "r"> & { key: TerritoryMapTileKey }
+  >();
+  const controllerHover = React.useRef<HTMLButtonElement>();
+  const syncControllerHover = React.useCallback(() => {
+    const key = controllerHoverHex.current?.key;
+    const target = key
+      ? (stage.current?.querySelector<HTMLButtonElement>(
+          `[data-map-target="${key}"]`,
+        ) ?? undefined)
+      : undefined;
+    if (target === controllerHover.current) return;
+    if (controllerHover.current)
+      delete controllerHover.current.dataset.controllerHovered;
+    if (target) target.dataset.controllerHovered = "true";
+    controllerHover.current = target;
+  }, []);
+  const clearControllerHover = React.useCallback(() => {
+    controllerHoverHex.current = undefined;
+    syncControllerHover();
+  }, [syncControllerHover]);
+  const clearPointerHover = React.useCallback(() => {
     if (hoverFrame.current !== undefined)
       cancelAnimationFrame(hoverFrame.current);
     hoverFrame.current = undefined;
@@ -507,22 +544,46 @@ export default function TerritoryHexMap({
     tooltipAnchor.current = undefined;
     if (tooltip.current) tooltip.current.hidden = true;
   }, []);
+  const clearHover = React.useCallback(() => {
+    clearPointerHover();
+    clearControllerHover();
+  }, [clearPointerHover, clearControllerHover]);
   React.useEffect(() => clearHover, [clearHover]);
   React.useEffect(() => {
     const element = viewport.current;
     if (!element || covered) return;
     const move = (event: Event) => {
       const { x, y } = (event as CustomEvent<MapPan>).detail;
-      const pixelsPerSample = 12;
-      clearHover();
-      setCamera((current) => ({
-        x: current.x + (x * pixelsPerSample) / scale,
-        y: current.y + (y * pixelsPerSample) / scale,
-      }));
+      const length = Math.hypot(x, y);
+      if (!length) return;
+      clearPointerHover();
+      const origin =
+        controllerHoverHex.current ?? hexNearestTo(camera.getSnapshot(), tiles);
+      if (!origin) return;
+      const next = hexStepToward(origin, board.coordinates, {
+        x: x / length,
+        y: y / length,
+      });
+      if (!next) return;
+      const key = board.keys.get(`${next.q},${next.r}`);
+      if (!key) return;
+      controllerHoverHex.current = { ...next, key };
+      syncControllerHover();
+      // The hovered tile is the view's center, so the view moves with it.
+      setCamera(hexCenter(next), motion.allowed);
     };
     element.addEventListener(controllerMapPanEvent, move);
     return () => element.removeEventListener(controllerMapPanEvent, move);
-  }, [clearHover, covered, scale, setCamera]);
+  }, [
+    board,
+    camera,
+    clearPointerHover,
+    covered,
+    motion,
+    setCamera,
+    syncControllerHover,
+    tiles,
+  ]);
   const cancelPointer = (id: number) => {
     clearHover();
     pointers.current.delete(id);
@@ -877,6 +938,10 @@ export default function TerritoryHexMap({
     }),
     (a, b) => a === b,
   );
+  React.useLayoutEffect(syncControllerHover, [
+    renderedTiles,
+    syncControllerHover,
+  ]);
   const renderedViews = React.useMemo(
     () =>
       renderedTiles.map((tile) => ({
@@ -1219,6 +1284,8 @@ export default function TerritoryHexMap({
       .sort((a, b) => a.distance - b.distance)[0];
     if (!next) return;
     event.preventDefault();
+    // Directional input re-aims the map, so the stick's hover no longer matches the view.
+    clearControllerHover();
     // The arrows are the map's pan keys: move the camera with the key, about a hex per
     // press. revealTile still runs afterwards and pulls a selection back into view only
     // when the fixed step is not enough.
@@ -1351,6 +1418,7 @@ export default function TerritoryHexMap({
                     : undefined;
           if (!direction) return;
           event.preventDefault();
+          clearControllerHover();
           panBy(-direction[0] * ARROW_PAN_PX, -direction[1] * ARROW_PAN_PX);
         }}
         onDragOver={(event) => {
@@ -1442,6 +1510,7 @@ export default function TerritoryHexMap({
             pointers.current.size !== 1
           ) {
             if (event.pointerType !== "touch" && !pointers.current.size) {
+              clearControllerHover();
               const { target, clientX, clientY } = event;
               hoverPoint.current = { target, clientX, clientY };
               hoverFrame.current ??= requestAnimationFrame(() => {

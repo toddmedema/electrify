@@ -29,11 +29,11 @@ const defaultDevices: Device[] = ["101", "202"].map((id) => ({
     pause: { label: id === "101" ? "Y" : "Triangle" },
     speedUp: { label: "Right stick up" },
     speedDown: { label: "Right stick down" },
-    previousPane: { label: id === "101" ? "LB" : "L1" },
-    nextPane: { label: id === "101" ? "RB" : "R1" },
+    previousPane: { label: id === "101" ? "LT" : "L2" },
+    nextPane: { label: id === "101" ? "RT" : "R2" },
     build: { label: id === "101" ? "X" : "Square" },
-    previousChart: { label: id === "101" ? "LT" : "L2" },
-    nextChart: { label: id === "101" ? "RT" : "R2" },
+    previousChart: { label: id === "101" ? "Left stick click" : "L3" },
+    nextChart: { label: id === "101" ? "Right stick click" : "R3" },
   },
 }));
 

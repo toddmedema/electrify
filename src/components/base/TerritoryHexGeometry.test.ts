@@ -1,4 +1,9 @@
-import { hexWires, waterPorts } from "./TerritoryHexGeometry";
+import {
+  hexNearestTo,
+  hexStepToward,
+  hexWires,
+  waterPorts,
+} from "./TerritoryHexGeometry";
 const center = { id: "center", q: 0, r: 0, developed: true, owner: "you" };
 const around = [
   [1, -1],
@@ -79,6 +84,49 @@ it("opens reciprocal ports where a river reaches a lake", () => {
   ]);
   expect(waterPorts(river, terrain)).toEqual([0, 1]);
   expect(waterPorts(lake, terrain)).toEqual([4, 5]);
+});
+const ring = new Set(["0,0", ...around.map(({ q, r }) => `${q},${r}`)]);
+it.each([
+  [
+    { x: 1, y: 0 },
+    { q: 1, r: 0 },
+  ],
+  [
+    { x: 0, y: 1 },
+    { q: 0, r: 1 },
+  ],
+  [
+    { x: -1, y: 0 },
+    { q: -1, r: 0 },
+  ],
+  [
+    { x: 0.707, y: -0.707 },
+    { q: 1, r: -1 },
+  ],
+  // Straight up sits on the bearing tie; the hex neighbor order breaks it deterministically.
+  [
+    { x: 0, y: -1 },
+    { q: 1, r: -1 },
+  ],
+])("steps one hex along the best bearing for %p", (direction, expected) => {
+  expect(hexStepToward({ q: 0, r: 0 }, ring, direction)).toEqual(expected);
+});
+it("refuses to step across a board gap or against a dead end", () => {
+  const open = new Set(["0,0", "1,0", "-1,0"]);
+  // Both remaining neighbors point away from the requested direction.
+  expect(hexStepToward({ q: 0, r: 0 }, open, { x: 0, y: 1 })).toBeUndefined();
+  const dead = new Set(["0,0", "-1,0"]);
+  expect(hexStepToward({ q: 0, r: 0 }, dead, { x: 1, y: 0 })).toBeUndefined();
+});
+it("finds the board hex nearest a map point", () => {
+  const tiles = [
+    { q: 0, r: 0 },
+    { q: 1, r: 0 },
+    { q: 0, r: 3 },
+  ];
+  expect(hexNearestTo({ x: 100, y: 0 }, tiles)).toEqual({ q: 1, r: 0 });
+  expect(hexNearestTo({ x: 0, y: 200 }, tiles)).toEqual({ q: 0, r: 3 });
+  expect(hexNearestTo({ x: 0, y: 0 }, [])).toBeUndefined();
 });
 
 it("opens a river across the exposed board edge and keeps inland headwaters contained", () => {
