@@ -344,16 +344,13 @@ describe("UPlotChart resizing", () => {
       -1,
     )[0] as uPlot.Options;
     const tooltip = built.plugins!.at(-1)!;
-    screen
-      .getByRole("img", { name: /Fleet supply and demand/ })
-      .appendChild(plot.over);
-    Object.defineProperty(plot.over, "clientHeight", {
-      configurable: true,
-      value: 120,
-    });
-    Object.defineProperty(plot.over, "clientWidth", {
-      configurable: true,
-      value: 200,
+    const chart = screen.getByRole("img", { name: /Fleet supply and demand/ });
+    chart.appendChild(plot.over);
+    Object.defineProperty(plot, "root", { value: chart });
+    Object.defineProperty(chart, "clientWidth", { value: 240 });
+    Object.defineProperties(plot.over, {
+      clientHeight: { value: 120 },
+      offsetLeft: { value: 24 },
     });
     const init = tooltip.hooks!.init;
     if (typeof init === "function")
@@ -361,7 +358,6 @@ describe("UPlotChart resizing", () => {
         [0, 1],
         [10, 10],
       ]);
-    const chart = screen.getByRole("img", { name: /Fleet supply and demand/ });
     const details = within(chart).getByText(
       (_content, element) =>
         element?.classList.contains("chartTooltip") ?? false,
@@ -378,13 +374,20 @@ describe("UPlotChart resizing", () => {
       configurable: true,
       value: { idx: 0, left: 100, top: 50 },
     });
-    (tooltip.hooks!.setCursor as (plot: uPlot) => void)(plot);
-    // Below the plot, never over the data; tall enough to cover the data without scrolling.
+    const positionDetails = tooltip.hooks!.setCursor as (plot: uPlot) => void;
+    positionDetails(plot);
     expect(details.style.top).toBe("128px");
+    expect(details.style.maxWidth).toBe("240px");
     expect(details.style.maxHeight).toBe("");
     expect(details.style.overflowY).toBe("");
     expect(details.style.pointerEvents).toBe("none");
     expect(details.style.left).toBe("52px");
+    plot.cursor.left = 0;
+    positionDetails(plot);
+    expect(details.style.left).toBe("-24px");
+    plot.cursor.left = 199;
+    positionDetails(plot);
+    expect(details.style.left).toBe("120px");
   });
 
   const renderMouseTooltipChart = (syncKey?: string) => {

@@ -424,6 +424,7 @@ for (const theme of ["light"] as const) {
     // Inspect both edges without obscuring the plot or clipping the breakdown.
     await chart.scrollIntoViewIfNeeded();
     const hoverBounds = (await plot.boundingBox())!;
+    const chartBounds = (await image.boundingBox())!;
     let previousHoverTime: string | null = null;
     for (const [x, y] of [
       [1, 1],
@@ -438,10 +439,10 @@ for (const theme of ["light"] as const) {
         await expect(hoverTime).not.toHaveText(previousHoverTime);
       previousHoverTime = await hoverTime.textContent();
       const tip = (await tooltip.boundingBox())!;
-      expect(tip.x).toBeGreaterThanOrEqual(hoverBounds.x - 1);
+      expect(tip.x).toBeGreaterThanOrEqual(chartBounds.x - 1);
       expect(tip.y).toBeGreaterThanOrEqual(hoverBounds.y + hoverBounds.height);
       expect(tip.x + tip.width).toBeLessThanOrEqual(
-        hoverBounds.x + hoverBounds.width + 1,
+        chartBounds.x + chartBounds.width + 1,
       );
       await expect(tooltip).toBeInViewport({ ratio: 1 });
       await expect(tooltip).toHaveCSS("pointer-events", "none");
@@ -458,9 +459,9 @@ for (const theme of ["light"] as const) {
       path: info.outputPath(`chart-hover-${theme}.png`),
       animations: "disabled",
       clip: {
-        x: hoverBounds.x,
+        x: chartBounds.x,
         y: hoverBounds.y,
-        width: hoverBounds.width,
+        width: chartBounds.width,
         height: lastTip.y + lastTip.height - hoverBounds.y,
       },
     });

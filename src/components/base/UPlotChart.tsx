@@ -318,16 +318,17 @@ function tooltipPlugin<S>(
           // to do so.
           if (el.parentElement !== u.over) u.over.appendChild(el);
           el.removeAttribute("data-keyboard-details");
-          el.style.maxWidth = `${Math.max(1, u.over.clientWidth)}px`;
+          // Below the plot the breakdown can use the axis gutter, reducing wrapping on phones.
+          const chartWidth = Math.max(1, u.root.clientWidth);
+          const plotLeft = u.over.offsetLeft;
+          el.style.maxWidth = `${chartWidth}px`;
           el.style.maxHeight = "";
           el.style.overflowY = "";
+          const width = el.offsetWidth;
           const cursorLeft = u.cursor.left ?? 0;
           const centered = Math.max(
-            0,
-            Math.min(
-              u.over.clientWidth - el.offsetWidth,
-              cursorLeft - el.offsetWidth / 2,
-            ),
+            -plotLeft,
+            Math.min(chartWidth - plotLeft - width, cursorLeft - width / 2),
           );
           el.style.left = `${centered}px`;
           el.style.top = `${u.over.clientHeight + TOOLTIP_OFFSET}px`;
