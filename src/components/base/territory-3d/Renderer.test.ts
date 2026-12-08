@@ -1,3 +1,5 @@
+import { facingDam, hydroTerrain } from "./HydroWater";
+import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
 import { MeshBuilder } from "./MeshBuilder";
@@ -1273,10 +1275,10 @@ it("raises river and lake water in the same draw passes when the watershed gets 
       ({ id, waterSurfaceY }) => [id, waterSurfaceY?.[0]] as const,
     );
   const dryLevels = Object.fromEntries(surfaces(dry));
-  expect(dryLevels.lake).toBeCloseTo(-0.045);
+  expect(dryLevels.lake).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[0]);
   expect(dryLevels.river).toBeCloseTo(dryLevels.lake!);
   expect(dryLevels.ocean).toBe(0);
-  expect(dryLevels.headwaters).toBeGreaterThan(-0.01);
+  expect(dryLevels.headwaters).toBeGreaterThan(dryLevels.lake! + 0.03);
   expect(dryLevels.headwaters).toBeLessThan(0);
   expect(gl.uniform4f).toHaveBeenCalledWith(
     { name: "uWeather" },
@@ -1302,6 +1304,55 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   expect(wet.drawCalls).toBe(dry.drawCalls);
   expect(gl.bufferSubData).not.toHaveBeenCalled();
   expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
+
+it("keeps empty hydro level with its river and fills only the upstream side", () => {
+  const { renderer, gl } = setup();
+  const riverModel = getTerrainModel("river", { ports: [1, 4] });
+  const hydroModel = hydroTerrain(riverModel, 3);
+  const base: MapInstance = {
+    id: "river",
+    model: riverModel,
+    position: [0, 0, 0],
+    active: false,
+    fog: 0,
+  };
+  const basin = {
+    ...base,
+    id: "hydro",
+    model: hydroModel,
+    position: [1, 0, 0] as const,
+  };
+  const surfaces = (weatherLevel: number, stored: number) => {
+    renderer.update([base, { ...basin, waterLevel: stored }], {
+      ...frame,
+      weather: {
+        rain: 0,
+        snowfall: 0,
+        cloud: 0,
+        wind: 0,
+        waterLevel: weatherLevel,
+        snowpack: 0,
+      },
+    });
+    flush(0);
+    return Object.fromEntries(
+      renderer
+        .diagnostics(true)
+        .scene!.map(({ id, waterSurfaceY }) => [id, waterSurfaceY!]),
+    );
+  };
+  for (const weather of [0, 0.8]) {
+    const empty = surfaces(weather, 0);
+    expect(empty.hydro).toEqual([empty.river[0], empty.river[0]]);
+    gl.bufferSubData.mockClear();
+    const full = surfaces(weather, 1);
+    const [upstream, downstream] = full.hydro;
+    expect(upstream).toBeGreaterThan(0);
+    expect(downstream).toBe(empty.river[0]);
+    expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
+  }
   renderer.dispose();
 });
 
@@ -1346,6 +1397,55 @@ it("raises real Hydro and upper Pumped Hydro water while lowering the lower basi
   expect(gl.bufferSubData).not.toHaveBeenCalled();
   renderer.dispose();
 });
+
+it.each([
+  ["small", 0],
+  ["medium", 3],
+  ["large", -3],
+] as const)(
+  "keeps %s hydro flow strips on the chute at bearing %i throughout the animation",
+  (size, bearing) => {
+    const { renderer, gl } = setup();
+    const dam = facingDam(getStructureModel("hydro", [], size), bearing);
+    const [sheet, strips] = dam.parts.filter(
+      (part) => part.material === "spillway-water",
+    );
+    const { positions, normals } = sheet.mesh;
+    const bottom = positions[1];
+    const top = positions[7];
+    renderer.update(
+      [{ ...scene()[0], model: { ...dam, parts: [strips] } }],
+      frame,
+    );
+
+    function sample(timestamp: number): number {
+      gl.bufferSubData.mockClear();
+      flush(timestamp);
+      expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
+      const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
+      const vertices = strips.mesh.positions;
+      for (let i = 0; i < vertices.length; i += 3) {
+        const x = vertices[i] + pose[12];
+        const y = vertices[i + 1] + pose[13];
+        const z = vertices[i + 2] + pose[14];
+        const clearance =
+          (x - positions[0]) * normals[0] +
+          (y - positions[1]) * normals[1] +
+          (z - positions[2]) * normals[2];
+        expect(clearance).toBeGreaterThan(0);
+        expect(y).toBeGreaterThan(bottom);
+        expect(y).toBeLessThan(top);
+      }
+      return pose[13];
+    }
+
+    sample(0);
+    const highest = sample(2000);
+    const lowest = sample(6000);
+    expect(highest - lowest).toBeGreaterThan(0.025);
+    renderer.dispose();
+  },
+);
 
 it("uploads the frost material when cold starts and ends while keeping surface water clear", () => {
   const { renderer, gl } = setup();

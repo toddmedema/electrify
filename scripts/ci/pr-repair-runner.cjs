@@ -1,6 +1,8 @@
 // Installed outside the checkout by the default-branch dispatcher.
 const { spawn, spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: wait } = require("node:timers/promises");
 
@@ -8,6 +10,21 @@ const runPattern = /^repair-validation-[A-Za-z0-9]{6}$/;
 const shaPattern = /^[a-f0-9]{40}$/;
 const deadlineMs = 75 * 60_000;
 const validationOwner = "ELECTRIFY_REPAIR_VALIDATION_OWNER";
+
+function runsRoot() {
+  return path.join(os.tmpdir(), "electrify-repair-runs");
+}
+
+function validationToken(directory) {
+  try {
+    const token = fs
+      .readFileSync(path.join(directory, "marker"), "utf8")
+      .trim();
+    if (/^[a-f0-9]{32}$/.test(token)) return token;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
 
 function processIdentity(pid) {
   if (!Number.isSafeInteger(pid) || pid < 2) return;
@@ -65,6 +82,16 @@ async function start(root, self, args) {
 
   const directory = fs.mkdtempSync(path.join(root, "repair-validation-"));
   const run = path.basename(directory);
+  fs.writeFileSync(
+    path.join(directory, "marker"),
+    crypto.randomBytes(16).toString("hex"),
+    { mode: 0o600 },
+  );
+  fs.writeFileSync(
+    path.join(directory, "nonce"),
+    crypto.randomBytes(16).toString("hex"),
+    { mode: 0o600 },
+  );
   const log = fs.openSync(path.join(directory, "validation.log"), "wx");
   try {
     const tini = spawnSync("which", ["tini"], {
@@ -89,6 +116,7 @@ async function start(root, self, args) {
         pid: worker.pid,
         identity: processIdentity(worker.pid),
         deadline: Date.now() + deadlineMs + 15_000,
+        nonce: fs.readFileSync(path.join(directory, "nonce"), "utf8"),
       }),
     );
     worker.unref();
@@ -99,7 +127,9 @@ async function start(root, self, args) {
 }
 
 function linuxDescendants(directory) {
-  const marker = `${validationOwner}=${directory}`;
+  const token = validationToken(directory);
+  if (!token) return new Map();
+  const marker = `${validationOwner}=${token}`;
   const live = new Map();
   // The repository supervisor and some browser tools create separate groups.
   // Their exec environments carry the run's unique marker across reparenting.
@@ -176,44 +206,67 @@ async function stopOrphan(directory) {
   }
 }
 
+function readResult(directory, run, nonce) {
+  try {
+    const saved = JSON.parse(
+      fs.readFileSync(path.join(directory, "result.json"), "utf8"),
+    );
+    if (saved?.nonce !== nonce || saved.run !== run) return null;
+    return saved;
+  } catch (error) {
+    if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+}
+
+function workerAlive(pid, identity) {
+  return Boolean(identity) && processIdentity(pid) === identity;
+}
+
+function resultWait(waitMs) {
+  const override = Number(process.env.ELECTRIFY_REPAIR_RESULT_WAIT_MS);
+  if (Number.isFinite(override) && override >= 0 && override <= waitMs)
+    return override;
+  return waitMs;
+}
+
+async function settle(directory, run, nonce, timedOut) {
+  const saved = readResult(directory, run, nonce);
+  if (saved) {
+    if (saved.cleanupPending && (await stopOrphan(directory))) {
+      delete saved.cleanupPending;
+      publish(directory, saved);
+    }
+    return saved;
+  }
+  const stopped = await stopOrphan(directory);
+  return {
+    ...(!stopped ? { cleanupPending: true } : {}),
+    run,
+    status: timedOut ? "timed_out" : "failed",
+    detail: timedOut
+      ? "Repair validation reached its deadline."
+      : "Validation worker stopped before publishing a result.",
+    log: path.join(directory, "validation.log"),
+  };
+}
+
 async function result(directory, run, waitMs) {
   if (!fs.existsSync(path.join(directory, "validation.log")))
     throw new Error("Unknown repair validation run.");
-  const { pid, identity, deadline } = JSON.parse(
+  const record = JSON.parse(
     fs.readFileSync(path.join(directory, "worker.json"), "utf8"),
   );
-  if (!Number.isSafeInteger(deadline))
+  const { pid, identity, deadline, nonce } = record;
+  if (!Number.isSafeInteger(deadline) || !/^[a-f0-9]{32}$/.test(nonce || ""))
     throw new Error("Invalid repair validation deadline.");
-  const until = Date.now() + waitMs;
-  const resultPath = path.join(directory, "result.json");
+  const until = Date.now() + resultWait(waitMs);
   for (;;) {
-    try {
-      const saved = JSON.parse(fs.readFileSync(resultPath, "utf8"));
-      if (saved.cleanupPending && (await stopOrphan(directory))) {
-        delete saved.cleanupPending;
-        publish(directory, saved);
-      }
-      return saved;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (
-      Date.now() >= deadline ||
-      !identity ||
-      processIdentity(pid) !== identity
-    ) {
-      if (fs.existsSync(resultPath)) continue;
-      const timedOut = Date.now() >= deadline;
-      const stopped = await stopOrphan(directory);
-      return {
-        ...(!stopped ? { cleanupPending: true } : {}),
-        run,
-        status: timedOut ? "timed_out" : "failed",
-        detail: timedOut
-          ? "Repair validation reached its deadline."
-          : "Validation worker stopped before publishing a result.",
-        log: path.join(directory, "validation.log"),
-      };
+    const alive = workerAlive(pid, identity);
+    if (!alive) return settle(directory, run, nonce, Date.now() >= deadline);
+    if (Date.now() >= deadline) {
+      await stopOrphan(directory);
+      return settle(directory, run, nonce, true);
     }
     const remaining = until - Date.now();
     if (remaining <= 0) return { run, status: "running" };
@@ -221,46 +274,100 @@ async function result(directory, run, waitMs) {
   }
 }
 
+function gitText(args) {
+  const result = spawnSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.status !== 0)
+    throw new Error(
+      `Cannot read the trusted repair harness (${args[0]} exited ${result.status ?? "unavailable"}).`,
+    );
+  return result.stdout;
+}
+
+function removeHarness(directory) {
+  if (directory) fs.rmSync(directory, { recursive: true, force: true });
+}
+
+function materializeHarness(base) {
+  if (!shaPattern.test(base))
+    throw new Error("Repair validation requires the full PR base commit.");
+  if (gitText(["replace", "-l"]).trim())
+    throw new Error(
+      "Refusing repair validation while git replace refs are present.",
+    );
+  const resolved = gitText([
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    `${base}^{commit}`,
+  ]).trim();
+  if (resolved !== base)
+    throw new Error("Repair validation requires the full PR base commit.");
+  const destination = fs.mkdtempSync(
+    path.join(os.tmpdir(), "electrify-repair-harness-"),
+  );
+  const archive = spawnSync(
+    "git",
+    ["archive", "--format=tar", base, "scripts", "package.json"],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  const extracted =
+    archive.status === 0 &&
+    spawnSync("tar", ["-x", "-C", destination], { input: archive.stdout })
+      .status === 0;
+  const entry = path.join(destination, "scripts", "dev", "run.js");
+  const library = path.join(destination, "scripts", "dev", "harness.js");
+  if (!extracted || !fs.existsSync(entry) || !fs.existsSync(library)) {
+    removeHarness(destination);
+    throw new Error(
+      "The PR base has no trusted repair harness. Integrate a current base before validating.",
+    );
+  }
+  const trusted = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      "if (require(process.argv[1]).trustedRepairHarness !== true) process.exit(2)",
+      entry,
+    ],
+    { encoding: "utf8" },
+  );
+  if (trusted.status !== 0) {
+    removeHarness(destination);
+    throw new Error(
+      "The PR base harness cannot supervise repair validation. Integrate a current base before validating.",
+    );
+  }
+  const manifest = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      "const { writeHarnessManifest } = require(process.argv[1]); process.stdout.write(writeHarnessManifest(process.argv[2]));",
+      library,
+      destination,
+    ],
+    { encoding: "utf8" },
+  );
+  if (manifest.status !== 0 || !/^[a-f0-9]{64}$/.test(manifest.stdout || "")) {
+    removeHarness(destination);
+    throw new Error("Cannot seal the trusted repair harness.");
+  }
+  return { directory: destination, entry, manifestSha: manifest.stdout };
+}
+
 function validate(directory, run, head, args) {
   const log = path.join(directory, "validation.log");
   const base = args[1];
   const started = Date.now();
   let timedOut = false;
-  const npm = spawnSync("which", ["npm"], { encoding: "utf8" }).stdout?.trim();
-  if (!npm) throw new Error("Cannot locate npm in the hosted toolchain.");
-  // Signal the repository supervisor directly so it can stop its entire test group.
-  const child = spawn(
-    process.execPath,
-    [
-      "scripts/dev/run.js",
-      "repair",
-      ...args,
-      ...(args.includes("--resume") ? [] : ["--resume"]),
-    ],
-    {
-      detached: process.platform !== "win32",
-      env: {
-        ...process.env,
-        [validationOwner]: directory,
-        npm_execpath: npm,
-        ELECTRIFY_TASK_ID:
-          process.env.ELECTRIFY_TASK_ID ||
-          process.env.CODEX_THREAD_ID ||
-          "hosted-pr-repair",
-        ELECTRIFY_CHECK_WORKERS: process.env.ELECTRIFY_CHECK_WORKERS || "2",
-      },
-      stdio: "inherit",
-    },
-  );
-  if (child.pid)
-    fs.writeFileSync(
-      path.join(directory, "supervisor.json"),
-      JSON.stringify({
-        pid: child.pid,
-        identity: processIdentity(child.pid),
-        group: process.platform !== "win32",
-      }),
-    );
+  let child;
+  let harnessDir;
+  const nonce = fs.readFileSync(path.join(directory, "nonce"), "utf8").trim();
+  const token = validationToken(directory);
+  if (!/^[a-f0-9]{32}$/.test(nonce) || !token)
+    throw new Error("Invalid repair validation record.");
   let cleanup;
   const clean = () => (cleanup ??= stopOrphan(directory));
   const timeout = setTimeout(() => {
@@ -277,6 +384,7 @@ function validate(directory, run, head, args) {
     publish(directory, {
       ...(!stopped ? { cleanupPending: true } : {}),
       run,
+      nonce,
       status,
       head,
       base,
@@ -284,23 +392,71 @@ function validate(directory, run, head, args) {
       log,
       ...(status === "passed" ? {} : { detail, excerpt: logTail(log) }),
     });
+    removeHarness(harnessDir);
   }
-  child.once("error", (error) => finish("failed", error.message));
-  child.once("exit", (code, signal) => {
-    const actual = spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
+  try {
+    const npm = spawnSync("which", ["npm"], {
       encoding: "utf8",
     }).stdout?.trim();
-    if (timedOut) finish("timed_out", "Repair validation reached 75 minutes.");
-    else if (code !== 0)
-      finish("failed", `Validation exited with ${signal || code}.`);
-    else if (actual !== head)
-      finish("failed", "Candidate changed after validation started.");
-    else finish("passed");
-  });
+    if (!npm) throw new Error("Cannot locate npm in the hosted toolchain.");
+    const harness = materializeHarness(base);
+    harnessDir = harness.directory;
+    // The candidate checkout supplies the game under test. Pass and fail follow
+    // the base commit's harness, and that process never learns this result path.
+    child = spawn(
+      process.execPath,
+      [
+        harness.entry,
+        "repair",
+        ...args,
+        ...(args.includes("--resume") ? [] : ["--resume"]),
+      ],
+      {
+        detached: process.platform !== "win32",
+        env: {
+          ...process.env,
+          [validationOwner]: token,
+          ELECTRIFY_REPAIR_HARNESS: harness.directory,
+          ELECTRIFY_REPAIR_HARNESS_SHA: harness.manifestSha,
+          npm_execpath: npm,
+          ELECTRIFY_TASK_ID:
+            process.env.ELECTRIFY_TASK_ID ||
+            process.env.CODEX_THREAD_ID ||
+            "hosted-pr-repair",
+          ELECTRIFY_CHECK_WORKERS: process.env.ELECTRIFY_CHECK_WORKERS || "2",
+        },
+        stdio: "inherit",
+      },
+    );
+    if (child.pid)
+      fs.writeFileSync(
+        path.join(directory, "supervisor.json"),
+        JSON.stringify({
+          pid: child.pid,
+          identity: processIdentity(child.pid),
+          group: process.platform !== "win32",
+        }),
+      );
+    child.once("error", (error) => finish("failed", error.message));
+    child.once("exit", (code, signal) => {
+      const actual = spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
+        encoding: "utf8",
+      }).stdout?.trim();
+      if (timedOut)
+        finish("timed_out", "Repair validation reached 75 minutes.");
+      else if (code !== 0)
+        finish("failed", `Validation exited with ${signal || code}.`);
+      else if (actual !== head)
+        finish("failed", "Candidate changed after validation started.");
+      else finish("passed");
+    });
+  } catch (error) {
+    void finish("failed", error.message);
+  }
 }
 
 async function main([command, run, ...args]) {
-  const root = path.resolve(".tmp");
+  const root = runsRoot();
   if (command === "start") {
     fs.mkdirSync(root, { recursive: true });
     const status = await start(root, __filename, [run, ...args]);
