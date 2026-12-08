@@ -1522,9 +1522,11 @@ $pane_header_height: 48px;
 .transmissionPanel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-  background: var(--bg-sunken);
+  gap: $space-2;
+
+  > .sectionLabel {
+    margin-block-end: 0;
+  }
 }
 
 .powerExchangeHero {
@@ -1544,11 +1546,6 @@ $pane_header_height: 48px;
 .transmissionLine,
 .powerExchangeSummary {
   background: var(--bg-primary);
-}
-
-.transmissionProjects {
-  display: grid;
-  gap: 12px;
 }
 
 // Corridor cards are build cards; everything about their chrome comes from
@@ -5767,17 +5764,8 @@ option {
 .territoryAgreements {
   padding: 16px;
 
-  .availableInterties {
-    margin-top: 16px;
-
-    .transmissionProjects {
-      display: block;
-      padding-bottom: 16px;
-
-      @media (max-width: 599px) {
-        padding-bottom: 12px;
-      }
-    }
+  > section:not(:empty) + .availableInterties {
+    margin-top: $space-2;
   }
 }
 .territoryDetail {
@@ -5794,9 +5782,6 @@ option {
   .transmissionFleet,
   .transmissionPanel {
     border-top: 1px solid var(--border-subtle);
-  }
-  .transmissionPanel .cardList {
-    overflow: visible;
   }
   .constructionBuildHeader {
     padding: 12px;
