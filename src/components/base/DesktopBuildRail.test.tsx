@@ -420,9 +420,7 @@ it("compares available storage and leaves the power and duration tradeoff neutra
   const preview = within(
     screen.getByRole("region", { name: "Battery technology preview" }),
   );
-  expect(
-    preview.queryByText(/Compared with typical/),
-  ).not.toBeInTheDocument();
+  expect(preview.queryByText(/Compared with typical/)).not.toBeInTheDocument();
   expect(
     within(
       preview.getByRole("row", { name: /^Round-trip efficiency/ }),
