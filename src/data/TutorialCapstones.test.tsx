@@ -5,6 +5,7 @@ import {
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
+import { captureLiveTick } from "../LiveTick";
 import { AppStateType, GameType, isStorage, ScenarioType } from "../Types";
 import gameReducer, {
   buildFacility,
@@ -71,7 +72,7 @@ describe("authored tutorial capstones", () => {
     jest.useRealTimers();
   });
 
-  it("blacks out visibly when Solar pauses at noon, and recovers when it resumes", () => {
+  it("shows the noon shortfall without advancing the clock or logging a blackout", () => {
     const steps = tutorial(0).tutorialSteps!;
     const noon = steps.find(
       (step) =>
@@ -108,9 +109,16 @@ describe("authored tutorial capstones", () => {
       ),
     ).toBe(false);
 
-    // The tuned fleet covers the day only while Solar runs: pausing it at noon drops
-    // supply below demand, so the demonstration is a real, visible blackout.
-    const paused = gameReducer(game, togglePauseFacility(solar.id));
+    // The demonstration replans dispatch at a frozen clock. It doesn't run the simulated outage.
+    const demonstration = gameReducer(
+      game,
+      delta({
+        inGame: true,
+        speed: "PAUSED",
+        tutorialStep: steps.indexOf(pause),
+      }),
+    );
+    const paused = gameReducer(demonstration, togglePauseFacility(solar.id));
     const during = read(paused);
     expect(pause.advanceOn!(appState(paused))).toBe(true);
     expect(resume.advanceOn!(appState(paused))).toBe(false);
@@ -118,29 +126,52 @@ describe("authored tutorial capstones", () => {
     expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
     expect(during.supplyW).toBeLessThan(during.demandW);
     expect(paused.date.minute).toBe(game.date.minute);
-    // The reforecast shows the shortfall; the next tick makes it a live blackout.
-    const blacked = cloneDeep(paused);
-    tickState(blacked);
-    expect(blacked.blackout).toBeDefined();
-    expect(blacked.eventLog.some((event) => event.kind === "BLACKOUT")).toBe(
-      true,
-    );
+    expect(gameReducer(paused, tick())).toBe(paused);
+    expect(paused.blackout).toBeUndefined();
+    expect(paused.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(false);
 
-    const resumed = gameReducer(blacked, togglePauseFacility(solar.id));
+    const resumed = gameReducer(paused, togglePauseFacility(solar.id));
     const after = read(resumed);
     expect(resume.advanceOn!(appState(resumed))).toBe(true);
     expect(after.supplyW).toBeGreaterThanOrEqual(after.demandW);
-    const recovered = cloneDeep(resumed);
-    tickState(recovered);
-    expect(recovered.blackout).toBeUndefined();
-    // The one blackout is the demonstration itself; the capstone grades what follows.
+    expect(resumed.date.minute).toBe(9360);
+    expect(resumed.eventLog.some(({ kind }) => kind === "BLACKOUT")).toBe(
+      false,
+    );
+    expect(tickUntil(cloneDeep(resumed), capstone(0).success, 96)).toBe(true);
+  });
+
+  it("fails Mission 1 for a real capstone blackout even when the grid has recovered", () => {
+    const game = createGame({ scenarioId: 0 });
+    expect(tickUntil(game, ({ game }) => game.date.minute >= 9360)).toBe(true);
+    const steps = tutorial(0).tutorialSteps!;
+    const solar = game.facilities.find(({ fuel }) => fuel === "Sun")!;
+    const challenge = gameReducer(
+      game,
+      delta({
+        inGame: true,
+        speed: "PAUSED",
+        tutorialStep: steps.findIndex(({ capstone }) => capstone !== undefined),
+      }),
+    );
+    const withoutSolar = gameReducer(challenge, togglePauseFacility(solar.id));
+    const running = gameReducer(withoutSolar, setSpeed("FAST"));
+
+    // A slow frame can advance several simulated hours before the objective sees the state.
+    const midnight = gameReducer(
+      running,
+      captureLiveTick(tick(), { steps: (12 * 60) / TICK_MINUTES }),
+    );
+    expect(midnight.date.minute).toBe(10080);
+    expect(midnight.blackout).toBeUndefined();
     expect(
-      recovered.eventLog.filter((event) => event.kind === "BLACKOUT").length,
-    ).toBe(1);
-    expect(
-      recovered.eventLog.some((event) => event.kind === "BLACKOUT_OVER"),
-    ).toBe(true);
-    expect(tickUntil(cloneDeep(recovered), capstone(0).success, 96)).toBe(true);
+      midnight.eventLog.filter(({ kind }) => kind === "BLACKOUT"),
+    ).toHaveLength(1);
+    expect(midnight.eventLog.some(({ kind }) => kind === "BLACKOUT_OVER")).toBe(
+      true,
+    );
+    expect(capstone(0).failure?.(appState(midnight))).toBe(true);
+    expect(capstone(0).success(appState(midnight))).toBe(false);
   });
 
   it("holds Mission 1 at noon when a running clock owes several ticks", () => {

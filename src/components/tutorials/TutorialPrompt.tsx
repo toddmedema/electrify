@@ -88,8 +88,6 @@ export function TutorialMapZoomPrompt(): React.JSX.Element {
 
 export function TutorialMapLayersPrompt(): React.JSX.Element {
   return (
-    <TutorialPrompt
-      text="Open Map layers to show Facility status or Names on the map."
-    />
+    <TutorialPrompt text="Open Map layers to show Facility status or Names on the map." />
   );
 }

@@ -62,13 +62,6 @@ const FORECASTING_PROJECT_POWER_W = 70_000_000;
 const hasBlackout = (state: AppStateType) =>
   state.game.eventLog.some((event) => event.kind === "BLACKOUT");
 
-// The noon demonstration causes exactly one blackout, and the event log keeps it for the rest
-// of the run. The capstone grades what happens after, so it fails only on a new blackout: one
-// in progress, or a second one already logged.
-const missionOneCapstoneBlackout = (state: AppStateType) =>
-  state.game.blackout !== undefined ||
-  state.game.eventLog.filter((event) => event.kind === "BLACKOUT").length > 1;
-
 function isChapterPurchase(
   game: GameType,
   facility: GameType["facilities"][number],
@@ -161,10 +154,8 @@ export const SCENARIOS: ScenarioType[] = [
     dollarsPerkWh: 0.07,
     durationMonths: 1,
     facilities: [
-      // Coal is the bottleneck the lesson hangs on: pausing Solar at noon drops supply below
-      // demand, so the demonstration causes a real, visible blackout. A larger fleet would ride
-      // through the pause; a smaller one dips on its own. Solar is large enough that the
-      // shortfall reads clearly on the chart, and both plants still cover the rest of the day.
+      // Pausing Solar at noon shows a shortfall on the chart while the clock is stopped.
+      // With both plants running, the fleet covers the full day.
       {
         assetId: "scenario-0-coal",
         fuel: "Coal",
@@ -251,8 +242,8 @@ export const SCENARIOS: ScenarioType[] = [
           success: (s) =>
             s.game.date.minute >=
               (s.game.startingMonth ?? 1) * MINUTES_PER_MONTH &&
-            !missionOneCapstoneBlackout(s),
-          failure: missionOneCapstoneBlackout,
+            !hasBlackout(s),
+          failure: hasBlackout,
           successMessage: { promptId: "electricity.succeeded" },
           failureMessage: { promptId: "electricity.failed" },
         },
