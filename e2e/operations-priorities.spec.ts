@@ -162,4 +162,19 @@ test("all upcoming events stay accessible above history in a short pane", async 
   await reviewScreenshot(page, {
     path: testInfo.outputPath("history-short-pane.png"),
   });
+
+  const event = upcoming.getByRole("button").last();
+  const header = upcoming.getByRole("heading", { name: "Upcoming" });
+  // Evidence navigation reveals the requested event with nearest-edge alignment.
+  await event.evaluate((element) => {
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.focus({ preventScroll: true });
+  });
+  await expect(event).toBeFocused();
+  const headerBottom = await header.evaluate(
+    (element) => element.parentElement!.getBoundingClientRect().bottom,
+  );
+  expect((await event.boundingBox())!.y).toBeGreaterThanOrEqual(
+    headerBottom - 1,
+  );
 });

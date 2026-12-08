@@ -149,7 +149,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(Math.abs(cashHead.y - loanHead.y)).toBeLessThanOrEqual(1);
     expect(cashHead.x + cashHead.width).toBeLessThanOrEqual(loanHead.x + 1);
     await expect(
-      comparison.getByRole("rowheader", { name: "Quoted total" }),
+      comparison.getByRole("rowheader", { name: "Total", exact: true }),
     ).toBeInViewport({ ratio: 0.95 });
     await reviewScreenshot(surface, {
       path: testInfo.outputPath(`project-payments-${theme}.png`),

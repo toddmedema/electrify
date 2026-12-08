@@ -26,7 +26,6 @@ import type {
 } from "../../helpers/RequestFacilityExpansion";
 import FacilityCapacityUpgrade from "./FacilityCapacityUpgrade";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
-import { formatWattHours, formatWatts } from "../../helpers/Format";
 
 function ready(storage = false) {
   let game = createGame({ scenarioId: storage ? 100 : 104, seed: 818 });
@@ -152,9 +151,12 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it.each([false, true])(
+it.each([
+  [false, "220 MW → 500 MW"],
+  [true, "10 MWh → 40 MWh"],
+] as const)(
   "reviews exact added capacity and sends only canonical identities (storage=%s)",
-  async (storage) => {
+  async (storage, capacityChange) => {
     const view = show(storage);
     const dialog = open();
     const size = view.facility.peakWh ?? view.facility.peakW;
@@ -178,10 +180,7 @@ it.each([false, true])(
     expect(
       within(dialog).getByRole("table", { name: "Cash and loan comparison" }),
     ).toBeInTheDocument();
-    const capacity = storage ? formatWattHours : formatWatts;
-    expect(dialog).toHaveTextContent(
-      `${capacity(size)} → ${capacity(targetSize)}`,
-    );
+    expect(dialog).toHaveTextContent(capacityChange);
     expect(dialog).toHaveTextContent("Added maintenance");
     expect(dialog).toHaveTextContent("Added capacity online in");
     expect(dialog).not.toHaveTextContent("Cancel before completion");
@@ -223,6 +222,24 @@ it("opens directly from its facility action and offers only larger build-slider 
   expect(loan).toBeEnabled();
   expect(dialog).not.toHaveTextContent("Choose a larger capacity");
   expect(view.onExpand).not.toHaveBeenCalled();
+});
+
+it("distinguishes a plant just below its limit from the proposed capacity", () => {
+  const view = show();
+  const nearLimit = cloneDeep(view.game);
+  const maximum = facilityMaximum(view.game, view.facility.id);
+  nearLimit.facilities[0].peakW = maximum - 400_000;
+  view.rerender(nearLimit);
+
+  const dialog = open();
+  expect(dialog).toHaveTextContent("5,999.6 MW → 6,000 MW");
+  expect(within(dialog).getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    "6,000 MW",
+  );
+  expect(
+    within(dialog).getByRole("button", { name: "Pay cash" }),
+  ).toBeEnabled();
 });
 
 it("can take a loan when cash falls below the capital cost but covers the down payment", async () => {

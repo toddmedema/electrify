@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { openFleet } from "./layout";
+import { reviewScreenshot } from "./review-screenshot";
 
 for (const theme of ["dark"] as const) {
   test(`facility upgrade details stay readable in ${theme}`, async ({
@@ -52,9 +53,13 @@ for (const theme of ["dark"] as const) {
       };
     });
     expect(layout).toEqual({ stacked: true, contained: true });
-    await resilience.scrollIntoViewIfNeeded();
-    await expect(fleet.getByText("Oil", { exact: true })).toBeInViewport();
-    // Let the scroll repaint before capturing the adjacent row and sticky header.
+    const rating = resilience.getByText(/Rated to/);
+    await rating.scrollIntoViewIfNeeded();
+    await expect(rating).toBeInViewport({ ratio: 1 });
+    const oil = fleet.getByText("Oil", { exact: true });
+    await oil.scrollIntoViewIfNeeded();
+    await expect(oil).toBeInViewport({ ratio: 1 });
+    // Let the scroll repaint before capturing the fleet and sticky header.
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {
@@ -70,7 +75,13 @@ for (const theme of ["dark"] as const) {
 
 test("capacity upgrades use the build slider and cash or loan choices", async ({
   page,
-}) => {
+}, testInfo) => {
+  await page.addInitScript(
+    (theme) => {
+      localStorage.setItem("theme", theme);
+    },
+    testInfo.project.name === "desktop-chromium" ? "light" : "dark",
+  );
   await page.goto("/?scenario=106");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const fleet = page.locator(".facilities:visible");
@@ -95,9 +106,17 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
     (await slider.getAttribute("aria-valuemin"))!,
   );
   // The leftmost stop is already one step bigger than the plant, so it has terms.
+  const comparison = review.getByRole("table", {
+    name: "Cash and loan comparison",
+  });
   await expect(
-    review.getByRole("table", { name: "Cash and loan comparison" }),
+    comparison.getByRole("rowheader", { name: "Total", exact: true }),
   ).toBeVisible();
+  await expect(review.getByText("How loan interest works")).toHaveCount(0);
+  await reviewScreenshot(review, {
+    path: testInfo.outputPath("capacity-payment-review.png"),
+    animations: "disabled",
+  });
   await slider.press("End");
   await expect(slider).toHaveAttribute(
     "aria-valuenow",
@@ -109,9 +128,7 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
       .locator(".MuiDialogContent-root")
       .evaluate((content) => content.scrollWidth - content.clientWidth),
   ).toBeLessThanOrEqual(0);
-  await expect(
-    review.getByRole("table", { name: "Cash and loan comparison" }),
-  ).toBeVisible();
+  await expect(comparison).toBeVisible();
   await review.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(review).toBeHidden();
 });

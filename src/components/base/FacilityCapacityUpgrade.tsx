@@ -65,6 +65,10 @@ export interface FacilityCapacityUpgradeActions {
   ) => Promise<FacilityExpansionCancellationResult>;
 }
 
+const upgradeCapacityNumber = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 3,
+});
+
 /** The quote and host acceptance belong to the domain; this component only reviews their terms. */
 export default function FacilityCapacityUpgrade({
   facility,
@@ -86,6 +90,8 @@ export default function FacilityCapacityUpgrade({
   const storage = isStorage(facility);
   const size = facility.peakWh ?? facility.peakW;
   const capacity = storage ? formatWattHours : formatWatts;
+  const upgradeCapacity = (value: number) =>
+    upgradeCapacityNumber.format(value / 1e6) + (storage ? " MWh" : " MW");
   // Closed inspectors need physical eligibility, not three complete economic catalogues per tick.
   const tile = facility.tileId ? getTerritoryTile(facility.tileId) : undefined;
   const technologyMaximum = storage
@@ -418,7 +424,7 @@ export default function FacilityCapacityUpgrade({
               {
                 concept: "build",
                 label: "Capacity",
-                value: `${capacity(size)} → ${capacity(selectedSize)}`,
+                value: `${upgradeCapacity(size)} → ${upgradeCapacity(selectedSize)}`,
               },
             ]}
             upkeepLabel="Added maintenance"
@@ -445,7 +451,7 @@ export default function FacilityCapacityUpgrade({
               <div className="facilityCapacityControls constructionControls">
                 <Typography className="constructionCapacity" variant="body2">
                   <Typography component="strong">
-                    {capacity(selectedSize)}
+                    {upgradeCapacity(selectedSize)}
                   </Typography>
                 </Typography>
                 <Slider
@@ -453,7 +459,7 @@ export default function FacilityCapacityUpgrade({
                   className="constructionCapacitySlider"
                   disabled={pending || fixedSize}
                   scale={(step) => capacityAtStep(step) / 1e6}
-                  getAriaValueText={(value) => capacity(value * 1e6)}
+                  getAriaValueText={(value) => upgradeCapacity(value * 1e6)}
                   min={0}
                   max={Math.max(1, sizes.length - 1)}
                   step={1}

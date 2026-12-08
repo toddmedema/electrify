@@ -10,6 +10,19 @@
   list-style: none;
 }
 
+.eventLogSection {
+  --event-log-header-size: var(--control-size);
+
+  @media (pointer: coarse) {
+    --event-log-header-size: max(44px, var(--control-size));
+  }
+
+  // An evidence jump must leave the target below its sticky section heading.
+  .eventLogItem {
+    scroll-margin-block-start: var(--event-log-header-size);
+  }
+}
+
 // Goals, ongoing, upcoming and history are one kind of section with one rule between them.
 .eventLogSection:not(.eventHistory) {
   padding-bottom: $space-2;
@@ -24,7 +37,7 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-2;
-  min-height: var(--control-size);
+  min-height: var(--event-log-header-size);
   padding: 0 $space-4;
   background: var(--bg-primary);
 
@@ -37,20 +50,10 @@
 
 // Text buttons in a section header line their label up with the rows' right edge.
 .eventLogSectionAction {
-  min-height: var(--control-size);
+  min-height: var(--event-log-header-size);
   padding-inline: $space-2;
   margin-right: -$space-2;
   color: var(--interactive-blue);
-}
-
-@media (pointer: coarse) {
-  .eventLogSectionHeader {
-    min-height: max(44px, var(--control-size));
-  }
-
-  .eventLogSectionAction {
-    min-height: max(44px, var(--control-size));
-  }
 }
 
 .eventHistoryFilterCheck {
