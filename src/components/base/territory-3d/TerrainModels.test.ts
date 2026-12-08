@@ -2,7 +2,7 @@ import { hydroTerrain } from "./HydroWater";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
-import { PALETTE } from "./Palette";
+import { GROUND_PALETTES, PALETTE } from "./Palette";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
@@ -160,7 +160,7 @@ it.each(TERRAINS)(
   },
 );
 
-it.each(TERRAINS)(
+it.each(TERRAINS.filter((terrain) => terrain !== "forest"))(
   "uses one base color across level %s land and water",
   (terrain) => {
     const model = getTerrainModel(terrain);
@@ -174,6 +174,45 @@ it.each(TERRAINS)(
     }
   },
 );
+
+function groundColorsAtX(model: MapModel, x: number) {
+  const { positions, normals, colors } = model.parts[0].mesh;
+  const result = new Map<number, string>();
+  for (let i = 0; i < positions.length; i += 3)
+    if (positions[i] === x && positions[i + 1] === 0 && normals[i + 1] > 0.99)
+      result.set(positions[i + 2], colors.slice(i, i + 3).join(","));
+  return result;
+}
+
+it.each(["arid", "dry", "temperate", "lush"] as const)(
+  "feathers the %s forest floor to neighboring land's turf",
+  (groundClimate) => {
+    const forest = getTerrainModel("forest", { groundClimate });
+    const land = getTerrainModel("plains", { groundClimate });
+    const turf = new Set(groundColorsAtX(land, -0.5).values());
+    const shade = Float32Array.from(
+      GROUND_PALETTES[groundClimate].forestFloor,
+    ).join(",");
+    expect(turf.size).toBe(1);
+    expect(new Set(groundColorsAtX(forest, 0.5).values())).toEqual(turf);
+    expect(groundColorsAtX(forest, 0).get(0)).toBe(shade);
+  },
+);
+
+it("keeps adjoining forest floors continuous even where the shared edge meets open land", () => {
+  const west = getTerrainModel("forest", { adjacentEdges: 0b000011 });
+  const east = getTerrainModel("forest", {
+    adjacentEdges: 0b110000,
+    variant: 3,
+  });
+  const shared = groundColorsAtX(west, 0.5);
+  expect(shared).toEqual(groundColorsAtX(east, -0.5));
+  expect(shared.get(0)).toBe(Float32Array.from(PALETTE.grassShade).join(","));
+  expect(shared.get(Math.fround(-GROUND_RADIUS / 2))).toBe(shared.get(0));
+  expect(shared.get(Math.fround(GROUND_RADIUS / 2))).toBe(
+    Float32Array.from(PALETTE.grass).join(","),
+  );
+});
 
 it.each(["plains", "hills", "forest", "river", "lake"] as const)(
   "uses dry soil or lush vegetation on exposed %s ground",
