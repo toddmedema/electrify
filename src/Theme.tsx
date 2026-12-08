@@ -685,10 +685,11 @@ export function createAppTheme(mode: ThemeModeType): Theme {
         defaultProps: { disableInteractive: true },
         styleOverrides: {
           tooltip: {
-            boxSizing: "border-box",
-            // Include touch padding and the tooltip's two 2px margins in the cap.
-            maxWidth:
-              "min(18.75rem, calc(100vw - 2 * var(--screen-edge-margin) - 4px))",
+            // Leave room for the popper's two 2px margins.
+            "&.MuiTooltip-tooltip": {
+              maxWidth:
+                "min(16rem, calc(100vw - 2 * var(--screen-edge-margin) - 4px))",
+            },
           },
         },
       },
