@@ -1,5 +1,6 @@
 import type { CitySizeType } from "../../../Types";
 import { MeshBuilder } from "./MeshBuilder";
+import { DEFAULT_FLOW_AMPLITUDE } from "./MotionClock";
 import { PALETTE as P } from "./Palette";
 import type { MapModel, ModelPart, RGB, StructureKind, Vec3 } from "./Types";
 
@@ -120,6 +121,10 @@ export function model(
     height = 0;
   for (const part of parts) {
     const [px, py, pz] = part.position ?? [0, 0, 0];
+    const [flowX, flowY, flowZ] =
+      part.motion === "flow"
+        ? (part.flowAmplitude ?? DEFAULT_FLOW_AMPLITUDE)
+        : [0, 0, 0];
     const positions = part.mesh.positions;
     for (let i = 0; i < positions.length; i += 3) {
       const x = positions[i],
@@ -140,12 +145,18 @@ export function model(
         );
         height = Math.max(height, py + Math.max(y * 0.65, y * 1.3) + 0.28);
       } else {
-        radius = Math.max(radius, Math.hypot(px + x, pz + z));
+        radius = Math.max(
+          radius,
+          Math.hypot(
+            Math.abs(px + x) + Math.abs(flowX),
+            Math.abs(pz + z) + Math.abs(flowZ),
+          ),
+        );
         height = Math.max(
           height,
           py +
             y +
-            (part.motion === "flow" ? 0.018 : 0) +
+            Math.abs(flowY) +
             (part.waterLevelRange ? Math.max(...part.waterLevelRange) : 0),
         );
       }

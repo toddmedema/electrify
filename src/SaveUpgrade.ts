@@ -162,6 +162,8 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 2 } };
   },
+  // 37 -> 38: retain chosen reservoir tiles when their dams are sold. Older saves have no receipts.
+  (save) => save,
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

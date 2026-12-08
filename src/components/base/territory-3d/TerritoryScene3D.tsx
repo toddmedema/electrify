@@ -1,6 +1,6 @@
 import * as React from "react";
 import { TICK_MS } from "../../../Constants";
-import type { SpeedType, TerritoryId } from "../../../Types";
+import type { LocationType, SpeedType, TerritoryId } from "../../../Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import type { TerritoryTileDefinition } from "../../../data/TerritoryTiles";
@@ -12,6 +12,7 @@ import { getStructureModel } from "./StructureModels";
 import TerritoryCanvas3D from "./TerritoryCanvas3D";
 import type { RendererLoader, RendererState } from "./TerritoryCanvas3D";
 import { mapLighting } from "./Lighting";
+import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { MapFrame } from "./Types";
 
@@ -36,6 +37,7 @@ export default function TerritoryScene3D({
   views,
   tiles,
   authoredInland,
+  location,
   cityGrowth,
   ownership,
   ownerPalette,
@@ -56,8 +58,12 @@ export default function TerritoryScene3D({
   views: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
   authoredInland?: true;
+  location: LocationType;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
-  ownership: readonly Pick<TerritoryTileView, "tile" | "ownerKey">[];
+  ownership: readonly Pick<
+    TerritoryTileView,
+    "tile" | "ownerKey" | "offMapRiverEdge"
+  >[];
   ownerPalette: Readonly<Record<string, string>>;
   peerColors: Readonly<Record<string, string>>;
   selectedTile?: TerritoryTileDefinition;
@@ -95,9 +101,30 @@ export default function TerritoryScene3D({
       tiles.every((tile) => tile.terrain !== "ocean"),
     [authoredInland, tiles],
   );
+  const downstream = regionalDrainage(location);
   const scene = React.useMemo(
-    () => builder.build(views, tiles, wires, minute, runKey, cityGrowth),
-    [builder, views, tiles, wires, minute, runKey, cityGrowth],
+    () =>
+      builder.build(
+        views,
+        tiles,
+        wires,
+        minute,
+        runKey,
+        cityGrowth,
+        ownership,
+        downstream,
+      ),
+    [
+      builder,
+      views,
+      tiles,
+      wires,
+      minute,
+      runKey,
+      cityGrowth,
+      ownership,
+      downstream,
+    ],
   );
   const ownershipBorder = React.useMemo(
     () => buildOwnershipBorder(ownership, ownerPalette, peerColors),

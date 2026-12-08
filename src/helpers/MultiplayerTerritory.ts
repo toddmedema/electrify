@@ -554,6 +554,9 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   const state = game.multiplayer?.territorial;
   if (!state) return [];
   const own = new Set(multiplayerOwnedTileIds(game));
+  const reservoirSites = new Set(
+    game.multiplayer?.tileReservoirs ?? game.commissionedHydroSiteIds,
+  );
   const facilities = new Map(
     game.facilities.map((facility) => [facility.tileId, facility]),
   );
@@ -587,6 +590,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       operatingFacility,
       facility,
       reserved: !!facility,
+      reservoirSite: !!tile.hydroSiteId && reservoirSites.has(tile.hydroSiteId),
       visibilityDistance: fade(tile),
     };
   });
