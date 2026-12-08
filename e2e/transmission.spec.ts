@@ -261,7 +261,7 @@ test("island grids do not offer interties or power exchange", async ({
     insights,
     page.getByRole("button", { name: "Insights", exact: true }),
   );
-  await insights.getByRole("button", { name: /Layers \(/ }).click();
+  await insights.getByRole("button", { name: /Charts \(/ }).click();
   await expect(insights.getByRole("checkbox", { name: "Trade" })).toHaveCount(
     0,
   );

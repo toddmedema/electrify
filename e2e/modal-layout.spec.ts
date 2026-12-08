@@ -119,12 +119,12 @@ for (const theme of ["light", "dark"]) {
       await dialog
         .getByRole("button", { name: "Save preset", exact: true })
         .click();
-      await insights.getByRole("button", { name: /^Layers/ }).click();
+      await insights.getByRole("button", { name: /^Charts/ }).click();
       await insights
         .getByRole("checkbox", { name: "Profit", exact: true })
         .click();
       await insights
-        .getByRole("button", { name: "Done choosing layers", exact: true })
+        .getByRole("button", { name: "Done choosing charts", exact: true })
         .click();
       await expect(preset).toContainText("Grid watch");
       await expect(

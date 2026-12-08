@@ -83,7 +83,8 @@ test("Valley Events warns about the final inherited supply cutoff @phone", async
     page.getByRole("button", { name: "Events", exact: true }),
   );
   const upcoming = page.getByRole("region", {
-    name: /^upcoming( events)?$/i,
+    name: "Upcoming events",
+    exact: true,
   });
   await expect(upcoming.getByText("Expected Jan 2025")).toBeVisible();
   await expect(upcoming.getByText(/Québec hydro will end/)).toBeVisible();

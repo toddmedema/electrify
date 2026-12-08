@@ -23,7 +23,7 @@
   }
 }
 
-// Goals, ongoing, upcoming and history are one kind of section with one rule between them.
+// Ongoing, upcoming and history use the same section divider.
 .eventLogSection:not(.eventHistory) {
   padding-bottom: $space-2;
   border-bottom: 1px solid var(--border-subtle);
@@ -64,4 +64,9 @@
   display: block;
   margin: 0;
   padding: $space-2 $space-4;
+}
+
+#operationsHistory,
+.operationsPane .eventHistory {
+  scroll-margin-block-start: 12px;
 }
