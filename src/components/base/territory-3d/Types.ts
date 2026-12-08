@@ -36,6 +36,8 @@ export interface ModelPart {
   reservoirBearing?: number;
   position?: Vec3;
   motion?: MapMotion;
+  /** Peak flow displacement along each model axis. */
+  flowAmplitude?: Vec3;
   phaseOffset?: number;
   hideWhenInactive?: boolean;
   castsShadow?: boolean;

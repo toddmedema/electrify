@@ -253,7 +253,13 @@ function posed(part: ModelPart, point: Vec3, cycle: number): Vec3 {
     y = y * scale + age * 0.28;
     z *= scale;
   }
-  if (part.motion === "flow") y += Math.sin(phase) * 0.018;
+  if (part.motion === "flow") {
+    const [dx, dy, dz] = part.flowAmplitude ?? [0, 0.018, 0];
+    const wave = Math.sin(phase);
+    x += dx * wave;
+    y += dy * wave;
+    z += dz * wave;
+  }
   const offset = part.position ?? [0, 0, 0];
   return [x + offset[0], y + offset[1], z + offset[2]];
 }

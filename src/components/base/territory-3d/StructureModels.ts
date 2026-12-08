@@ -3103,6 +3103,10 @@ function hydro(
   const chuteZ = (x: number, y: number) => downstreamZ(x, y) + 0.005;
   const gateTopZ = chuteZ(lip, spillTop);
   const gateBottomZ = chuteZ(notch, spillBottom);
+  const spillTopZ = gateTopZ + 0.003;
+  const plungeZ = chuteZ(notch, toe) + 0.007;
+  const chuteRise = spillTop - toe;
+  const chuteRun = plungeZ - spillTopZ;
   if (poured) {
     body.quad(
       [-notch, spillBottom, gateBottomZ],
@@ -3118,18 +3122,21 @@ function hydro(
         P.timber,
       );
     if (stage === undefined) {
-      const plungeZ = chuteZ(notch, toe) + 0.007;
       spill.quad(
         [-notch, toe, plungeZ],
         [notch, toe, plungeZ],
-        [lip, spillTop, gateTopZ + 0.003],
-        [-lip, spillTop, gateTopZ + 0.003],
+        [lip, spillTop, spillTopZ],
+        [-lip, spillTop, spillTopZ],
         P.riverWater,
       );
+      const tilt = Math.atan2(-chuteRun, chuteRise);
       for (const t of [0.28, 0.57, 0.85]) {
-        const y = spillTop + (toe - spillTop) * t;
-        const z = gateTopZ + (plungeZ - gateTopZ) * t + 0.009;
-        flow.box([0, y, z], [notch * 0.86, 0.005, 0.006], P.riverWater);
+        flow.box(
+          [0, spillTop - chuteRise * t, spillTopZ + chuteRun * t + 0.007],
+          [notch * 0.86, 0.005, 0.006],
+          P.riverWater,
+          [tilt, 0, 0],
+        );
       }
     }
     // Short dry toe. It stays on the face and does not become a second pond.
@@ -3196,7 +3203,12 @@ function hydro(
       castsShadow: false,
       receivesShadow: true,
     },
-    { ...effect(flow.build(), "flow"), material: "spillway-water" },
+    {
+      ...effect(flow.build(), "flow"),
+      material: "spillway-water",
+      // Move along the sheet so the strips retain their clearance through the cycle.
+      flowAmplitude: [0, chuteRise * 0.08, -chuteRun * 0.08],
+    },
   ]);
 }
 

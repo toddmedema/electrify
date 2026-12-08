@@ -58,7 +58,7 @@ export function mapWeather(
   // with a smaller response to the rain currently falling over the map.
   const drought = unit((dryness - 0.35) / 0.5);
   const waterLevel = unit(
-    0.25 + 0.65 * unit(runoff / 80) + 0.1 * rain - 0.28 * drought,
+    0.25 + 0.65 * unit(runoff / 110) + 0.1 * rain - 0.28 * drought,
   );
   return {
     rain,

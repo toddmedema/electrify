@@ -33,6 +33,9 @@ export function facingDam(model: MapModel, bearing: number): MapModel {
         .merge(part.mesh, [0, 0, 0], [0, angle, 0])
         .build(),
       ...(part.position && { position: rotateY(part.position, c, s) }),
+      ...(part.flowAmplitude && {
+        flowAmplitude: rotateY(part.flowAmplitude, c, s),
+      }),
     })),
     terminals: model.terminals.map((point) => rotateY(point, c, s)),
   };

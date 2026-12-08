@@ -1,4 +1,4 @@
-import { hydroTerrain } from "./HydroWater";
+import { facingDam, hydroTerrain } from "./HydroWater";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
@@ -1397,6 +1397,55 @@ it("raises real Hydro and upper Pumped Hydro water while lowering the lower basi
   expect(gl.bufferSubData).not.toHaveBeenCalled();
   renderer.dispose();
 });
+
+it.each([
+  ["small", 0],
+  ["medium", 3],
+  ["large", -3],
+] as const)(
+  "keeps %s hydro flow strips on the chute at bearing %i throughout the animation",
+  (size, bearing) => {
+    const { renderer, gl } = setup();
+    const dam = facingDam(getStructureModel("hydro", [], size), bearing);
+    const [sheet, strips] = dam.parts.filter(
+      (part) => part.material === "spillway-water",
+    );
+    const { positions, normals } = sheet.mesh;
+    const bottom = positions[1];
+    const top = positions[7];
+    renderer.update(
+      [{ ...scene()[0], model: { ...dam, parts: [strips] } }],
+      frame,
+    );
+
+    function sample(timestamp: number): number {
+      gl.bufferSubData.mockClear();
+      flush(timestamp);
+      expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
+      const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
+      const vertices = strips.mesh.positions;
+      for (let i = 0; i < vertices.length; i += 3) {
+        const x = vertices[i] + pose[12];
+        const y = vertices[i + 1] + pose[13];
+        const z = vertices[i + 2] + pose[14];
+        const clearance =
+          (x - positions[0]) * normals[0] +
+          (y - positions[1]) * normals[1] +
+          (z - positions[2]) * normals[2];
+        expect(clearance).toBeGreaterThan(0);
+        expect(y).toBeGreaterThan(bottom);
+        expect(y).toBeLessThan(top);
+      }
+      return pose[13];
+    }
+
+    sample(0);
+    const highest = sample(2000);
+    const lowest = sample(6000);
+    expect(highest - lowest).toBeGreaterThan(0.025);
+    renderer.dispose();
+  },
+);
 
 it("uploads the frost material when cold starts and ends while keeping surface water clear", () => {
   const { renderer, gl } = setup();

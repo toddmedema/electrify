@@ -14,7 +14,11 @@ import {
   OCEAN_FRAGMENT,
   OCEAN_WATER_MATERIAL,
 } from "./OceanShader";
-import { FacilityMotionClock, MOTION_CYCLE } from "./MotionClock";
+import {
+  DEFAULT_FLOW_AMPLITUDE,
+  FacilityMotionClock,
+  MOTION_CYCLE,
+} from "./MotionClock";
 import {
   CAMERA_COS,
   CAMERA_SIN,
@@ -1201,7 +1205,9 @@ export class MapRenderer {
       (part.phaseOffset ?? 0) * MOTION_CYCLE;
     let angle = 0,
       scale = 1,
+      shiftX = 0,
       rise = 0,
+      shiftZ = 0,
       alpha = 1,
       glow = 0;
     switch (part.motion) {
@@ -1218,9 +1224,14 @@ export class MapRenderer {
         alpha = (1 - cycle) * 0.65;
         break;
       }
-      case "flow":
-        rise = Math.sin(phase) * 0.018;
+      case "flow": {
+        const [x, y, z] = part.flowAmplitude ?? DEFAULT_FLOW_AMPLITUDE;
+        const wave = Math.sin(phase);
+        shiftX = x * wave;
+        rise = y * wave;
+        shiftZ = z * wave;
         break;
+      }
       case "pulse":
         glow = (1 + Math.sin(phase)) * 0.07;
         break;
@@ -1243,13 +1254,13 @@ export class MapRenderer {
     pose[5] = c;
     pose[10] = scale;
     pose[15] = 1;
-    pose[12] = instance.position[0] + (part.position?.[0] ?? 0);
+    pose[12] = instance.position[0] + (part.position?.[0] ?? 0) + shiftX;
     const waterOffset = part.waterLevelRange
       ? waterLevelOffset(part.waterLevelRange, instance.waterLevel)
       : 0;
     pose[13] =
       instance.position[1] + (part.position?.[1] ?? 0) + rise + waterOffset;
-    pose[14] = instance.position[2] + (part.position?.[2] ?? 0);
+    pose[14] = instance.position[2] + (part.position?.[2] ?? 0) + shiftZ;
     pose[16] = FOG_MIX[instance.fog];
     pose[17] = alpha;
     pose[18] = glow;

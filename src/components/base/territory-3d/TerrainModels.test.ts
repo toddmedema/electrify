@@ -679,26 +679,35 @@ it.each(["river", "lake"] as const)(
   },
 );
 
-it("preserves neighboring lake color where a hydro tile joins the shared basin", () => {
-  const model = getTerrainModel("lake", { adjacentEdges: 1 << 1 });
-  const hydro = hydroTerrain(model, 3);
-  const seamColors = (terrain: MapModel) => {
-    const points = new Map<string, number[]>();
-    for (const { mesh } of terrain.parts.filter(isWater)) {
-      for (let i = 0; i < mesh.positions.length; i += 3) {
-        if (Math.abs(mesh.positions[i] - 0.5) < EPSILON) {
-          const z = mesh.positions[i + 2].toFixed(5);
-          points.set(z, Array.from(mesh.colors.slice(i, i + 3)));
+it.each([
+  [3, "river-water"],
+  [-3, "reservoir-water"],
+] as const)(
+  "preserves neighboring lake color at bearing %i on the %s seam",
+  (bearing, material) => {
+    const model = getTerrainModel("lake", { adjacentEdges: 1 << 1 });
+    const hydro = hydroTerrain(model, bearing);
+    const seamColors = (terrain: MapModel) => {
+      const points = new Map<string, number[]>();
+      for (const { mesh } of terrain.parts.filter(isWater)) {
+        for (let i = 0; i < mesh.positions.length; i += 3) {
+          if (Math.abs(mesh.positions[i] - 0.5) < EPSILON) {
+            const z = mesh.positions[i + 2].toFixed(5);
+            points.set(z, Array.from(mesh.colors.slice(i, i + 3)));
+          }
         }
       }
-    }
-    return points;
-  };
-  const shore = seamColors(model);
-  const dam = seamColors(hydro);
-  expect(shore.size).toBeGreaterThan(1);
-  for (const [z, color] of shore) expect(dam.get(z)).toEqual(color);
-});
+      return points;
+    };
+    const shore = seamColors(model);
+    const dam = seamColors({
+      ...hydro,
+      parts: hydro.parts.filter((part) => part.material === material),
+    });
+    expect(shore.size).toBeGreaterThan(1);
+    for (const [z, color] of shore) expect(dam.get(z)).toEqual(color);
+  },
+);
 
 it.each(["river", "lake"] as const)(
   "opens precisely the requested %s edges for every bounded port mask",
