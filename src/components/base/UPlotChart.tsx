@@ -78,8 +78,7 @@ export interface UPlotChartProps<S> {
   /** Format a two-column breakdown, also available through the keyboard. */
   interactiveTooltip?: boolean;
   /**
-   * Show the hover breakdown below the plot instead of over it, so a short chart keeps its
-   * data visible. The breakdown takes its full content height without a scrollbar.
+   * Show the full hover breakdown below the plot. Keyboard selection uses scrollable details.
    */
   tooltipBelow?: boolean;
   /**
@@ -287,10 +286,11 @@ function tooltipPlugin<S>(
           }
           return;
         }
+        const keyboard = keyboardSelected();
         const text = label(
           idx,
           getState(),
-          keyboardSelected() ? u.data[0][idx] : u.posToVal(u.cursor.left!, "x"),
+          keyboard ? u.data[0][idx] : u.posToVal(u.cursor.left!, "x"),
         );
         if (text !== renderedText) {
           renderedText = text;
@@ -310,7 +310,9 @@ function tooltipPlugin<S>(
           }
         }
         el.style.display = "block";
-        if (tooltipBelow) {
+        const hoverBelow = tooltipBelow && !keyboard;
+        el.style.pointerEvents = hoverBelow ? "none" : "";
+        if (hoverBelow) {
           // Pinned below the plot so the breakdown never covers the data it describes. It
           // keeps its full content height instead of scrolling, and needs no pointer events
           // to do so.
@@ -319,7 +321,6 @@ function tooltipPlugin<S>(
           el.style.maxWidth = `${Math.max(1, u.over.clientWidth)}px`;
           el.style.maxHeight = "";
           el.style.overflowY = "";
-          el.style.pointerEvents = "none";
           const cursorLeft = u.cursor.left ?? 0;
           const centered = Math.max(
             0,
@@ -335,7 +336,7 @@ function tooltipPlugin<S>(
         // Axis and event rows can leave a shallow data plot at any interface scale.
         // Use the full chart only when the keyboard details need that extra room.
         const expanded =
-          keyboardSelected() &&
+          keyboard &&
           (el.scrollHeight > u.over.clientHeight ||
             el.scrollWidth > u.over.clientWidth);
         const host = expanded ? u.root : u.over;
@@ -1273,7 +1274,8 @@ export default function UPlotChart<S>(
           maxWidth: "100%",
           // Expanded keyboard details live outside uPlot's positioned plot surface.
           position: "relative",
-          overflow: "hidden",
+          // Fleet's hover details extend below the chart while staying within its width.
+          overflow: props.tooltipBelow ? "clip visible" : "hidden",
         }}
       />
       {interactiveTooltip && (

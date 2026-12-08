@@ -407,6 +407,7 @@ for (const theme of ["light"] as const) {
     await expect(time).not.toHaveText(selectedTime!);
     await image.press("Home");
     await expect(details).toBeVisible();
+    await expect(details).toHaveCSS("pointer-events", "auto");
     await image.press("Escape");
     await expect(details).toBeHidden();
     await expect(chart.getByRole("status")).toBeEmpty();
@@ -420,7 +421,7 @@ for (const theme of ["light"] as const) {
       .focus();
     await expect(details).toBeHidden();
     await expect(chart.getByRole("status")).toBeEmpty();
-    // Hover details stay within the plot, including at opposite corners on narrow screens.
+    // Inspect both edges without obscuring the plot or clipping the breakdown.
     await chart.scrollIntoViewIfNeeded();
     const hoverBounds = (await plot.boundingBox())!;
     let previousHoverTime: string | null = null;
@@ -438,42 +439,36 @@ for (const theme of ["light"] as const) {
       previousHoverTime = await hoverTime.textContent();
       const tip = (await tooltip.boundingBox())!;
       expect(tip.x).toBeGreaterThanOrEqual(hoverBounds.x - 1);
-      expect(tip.y).toBeGreaterThanOrEqual(hoverBounds.y - 1);
+      expect(tip.y).toBeGreaterThanOrEqual(hoverBounds.y + hoverBounds.height);
       expect(tip.x + tip.width).toBeLessThanOrEqual(
         hoverBounds.x + hoverBounds.width + 1,
       );
-      expect(tip.y + tip.height).toBeLessThanOrEqual(
-        hoverBounds.y + hoverBounds.height + 1,
-      );
-    }
-    // A pointer that outruns the tooltip and lands on it still moves the cursor, so the tooltip
-    // follows instead of freezing under it.
-    {
-      await page.mouse.move(
-        hoverBounds.x + hoverBounds.width * 0.25,
-        hoverBounds.y + 4,
-      );
-      const tooltip = chart.locator(".chartTooltip");
-      const time = tooltip.locator(":scope > div").first();
-      const before = await time.textContent();
-      const tip = (await tooltip.boundingBox())!;
-      // One jump, so the only move event lands on the tooltip rather than the plot.
-      await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2);
-      await expect(time).not.toHaveText(before!);
-    }
-    if (
-      process.env.REVIEW_SCREENSHOT_DIR &&
-      info.project.name === "desktop-chromium"
-    ) {
-      await page.screenshot({
-        path: path.join(
-          process.env.REVIEW_SCREENSHOT_DIR,
-          "chart-hover-desktop.png",
+      await expect(tooltip).toBeInViewport({ ratio: 1 });
+      await expect(tooltip).toHaveCSS("pointer-events", "none");
+      const overflow = await tooltip.evaluate((el) =>
+        Math.max(
+          el.scrollHeight - el.clientHeight,
+          el.scrollWidth - el.clientWidth,
         ),
-        animations: "disabled",
-      });
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
     }
-    await page.mouse.move(0, 0);
+    const lastTip = (await details.boundingBox())!;
+    await reviewScreenshot(page, {
+      path: info.outputPath(`chart-hover-${theme}.png`),
+      animations: "disabled",
+      clip: {
+        x: hoverBounds.x,
+        y: hoverBounds.y,
+        width: hoverBounds.width,
+        height: lastTip.y + lastTip.height - hoverBounds.y,
+      },
+    });
+    // Moving onto the former breakdown area leaves the plot and dismisses the hover.
+    await page.mouse.move(
+      lastTip.x + lastTip.width / 2,
+      lastTip.y + lastTip.height / 2,
+    );
     await expect(details).toBeHidden();
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator(".MuiSnackbar-root")).toHaveCount(0);
