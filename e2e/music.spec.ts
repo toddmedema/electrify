@@ -288,7 +288,7 @@ test("first tutorial keeps its sources through the real native song boundary", a
   await page.evaluate(() => {
     window.electrifyMusicSeekTail = true;
   });
-  await page.getByRole("button", { name: "Tutorials", exact: true }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
   await expect(page.locator(".tutorialHud")).toBeVisible();
   const action = page.locator(".tutorialHudAction");
   await expect(action).toHaveText("Inspect the coal plant on the map");

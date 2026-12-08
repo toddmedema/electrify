@@ -574,8 +574,8 @@ test("menu movement under a stationary pointer preserves keyboard navigation @do
     );
   });
   const play = page.getByRole("button", { name: "Play", exact: true });
-  // Tutorials sits directly below Play, ahead of the friends and settings group.
-  const tutorials = page.getByRole("button", { name: /Tutorials/ });
+  // Tutorial sits directly below Play, ahead of the friends and settings group.
+  const tutorials = page.getByRole("button", { name: /Tutorial/ });
   const friends = page.getByRole("button", {
     name: "Play online",
     exact: true,
@@ -1260,7 +1260,7 @@ test("controller advances the first tutorial through inspection, chart and clock
   );
   await select(
     page,
-    page.getByRole("button", { name: "Tutorials", exact: true }),
+    page.getByRole("button", { name: "Tutorial", exact: true }),
   );
   await input(page, "confirm");
   const hud = page.locator(".tutorialHud");
@@ -1304,11 +1304,16 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(hud.locator(".tutorialHudAction")).toHaveText(chartObjective);
   await select(page, hud.getByRole("button", { name: "Next", exact: true }));
   await input(page, "confirm");
-  await expect(hud).toContainText("Explore Map layers");
+  await expect(hud).toContainText("Pan the map");
   await expect(hud).toContainText("Use the direction controls");
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
+  await input(page, "confirm");
+  await expect(hud).toContainText("Zoom the map");
+  await expect(hud).toContainText("nothing to zoom");
+  await input(page, "confirm");
+  await expect(hud).toContainText("Explore Map layers");
   await input(page, "confirm");
   await expect(hud).toContainText("Start the clock");
   await select(page, page.getByRole("button", { name: "pause", exact: true }));
@@ -1881,8 +1886,8 @@ test("TV maximum tutorial keeps instruction and explanation on separate readable
     true,
     info.project.use.colorScheme === "dark" ? "dark" : "light",
   );
-  // The home Tutorials button starts the single campaign; the game chooser no longer lists lessons.
-  await page.getByRole("button", { name: /Tutorials/ }).press("Enter");
+  // The home Tutorial button starts the single campaign; the game chooser no longer lists lessons.
+  await page.getByRole("button", { name: /Tutorial/ }).press("Enter");
   const hud = page.locator(".tutorialHud");
   await expect(hud).toBeVisible();
   await input(page, "down");

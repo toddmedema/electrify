@@ -1,5 +1,6 @@
 import {
   completeTutorialSolarDemonstration,
+  continueAfterTutorialNoon,
   readTutorialSupplyChart,
   selectTutorialLesson,
   tutorialCoal,
@@ -110,12 +111,22 @@ async function completeMission(
   ).toBeVisible();
 
   await activate(page.getByRole("button", { name: "normal speed" }));
+  await continueAfterTutorialNoon(page, activate);
   await completeTutorialSolarDemonstration(page, activate);
   await expect(
     page.getByText("Solar fades in the evening, so coal picks up the load."),
   ).toBeVisible();
   await expect(page.locator(".tutorialHudHint")).toHaveCount(0);
-  await expectObjectiveInHeader();
+  if (testInfo.project.use.hasTouch) {
+    await expectObjectiveInHeader();
+  } else {
+    // The capstone has no target, so on desktop its card docks below the speed controls.
+    await expect(objective).toHaveAttribute("data-placement", "bottom");
+    await expect(objective).toBeInViewport();
+    await page.getByRole("button", { name: "Close Fleet", exact: true }).click({
+      trial: true,
+    });
+  }
   await expectObjectiveFits();
   await reviewScreenshot(page, { path: testInfo.outputPath("capstone.png") });
 

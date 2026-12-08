@@ -139,6 +139,29 @@ const migrations: readonly Migration[] = [
       },
     };
   },
+  // 36 -> 37: January Mission 1 checkpoints have two fewer map instructions. Keep the old
+  // Map layers objective and later objectives, including the chapter-complete position.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.tutorialCampaign !== true ||
+      game.scenarioId !== 0 ||
+      (game.startingMonth !== undefined && game.startingMonth !== 1)
+    )
+      return save;
+    const step = game.tutorialStep;
+    if (
+      typeof step !== "number" ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 11
+    )
+      return null;
+    return step < 4
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step + 2 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

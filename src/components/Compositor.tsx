@@ -76,7 +76,7 @@ import {
 } from "./base/SwipeDismiss";
 import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
-import { store } from "../Store";
+import { store, useAppSelector } from "../Store";
 import { openEvidence } from "../helpers/Evidence";
 import LazyViewBoundary, { lazyView } from "./base/LazyViewBoundary";
 import { loadSavedGames } from "./views/SavedGamesLoader";
@@ -382,7 +382,7 @@ function WorkspaceTutorialHud({
   settings,
   step,
   ...props
-}: Omit<TutorialHudProps, "desktop" | "step"> & {
+}: Omit<TutorialHudProps, "desktop" | "nextDisabled" | "step"> & {
   step: TutorialStepType;
   workspace: React.RefObject<HTMLElement>;
   settings: SettingsType;
@@ -391,6 +391,14 @@ function WorkspaceTutorialHud({
     workspace,
     settings.interfaceScale,
   );
+  const nextDisabled = useAppSelector(({ game }) => {
+    const pauseMinute = step.pauseAtMinute?.(game);
+    return (
+      props.reviewNextLabel === undefined &&
+      pauseMinute !== undefined &&
+      game.date.minute < pauseMinute
+    );
+  });
   const presented = React.useMemo(
     () => ({ ...step, ...tutorialPresentation(step) }),
     [step],
@@ -399,6 +407,7 @@ function WorkspaceTutorialHud({
     <TutorialHud
       {...props}
       step={presented}
+      nextDisabled={nextDisabled}
       desktop={effectiveWidth >= SIDE_TOOL_MIN_WIDTH}
     />
   );

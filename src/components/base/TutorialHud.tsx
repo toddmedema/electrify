@@ -23,6 +23,7 @@ export interface TutorialHudProps {
   onBack: () => void;
   onExitTour?: () => void;
   onNext: () => void;
+  nextDisabled?: boolean;
   onPractice?: () => void;
   onInspectResult?: () => void;
   // A clicked control performs its own navigation; Next may need to open that destination.
@@ -289,6 +290,18 @@ function isActiveTarget(element: Element) {
   );
 }
 
+function toolWindowBounds(
+  workspace: Element | null | undefined,
+  target?: Element,
+) {
+  return Array.from(workspace?.querySelectorAll(TOOL_WINDOW) ?? [])
+    .filter(
+      (panel) => (!target || !panel.contains(target)) && isActiveTarget(panel),
+    )
+    .map((panel) => panel.getBoundingClientRect())
+    .filter((rect) => rect.width > 0 && rect.height > 0);
+}
+
 function isCoveredByToolWindow(element: Element, ring: RingBox) {
   const hit = document
     .elementsFromPoint?.(ring.left + ring.width / 2, ring.top + ring.height / 2)
@@ -370,12 +383,7 @@ function placePrompt(
 
   // Leave the tool’s neighboring controls reachable when the target is a readout or chart.
   const targetWindow = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
-  const coveredWindows = workspace
-    ? Array.from(workspace.querySelectorAll(TOOL_WINDOW))
-        .filter((panel) => !panel.contains(element) && isActiveTarget(panel))
-        .map((panel) => panel.getBoundingClientRect())
-        .filter((rect) => rect.width > 0 && rect.height > 0)
-    : [];
+  const coveredWindows = toolWindowBounds(workspace, element);
   const targetLeft = targetWindow?.left ?? target.left;
   const targetRight = targetWindow?.right ?? target.left + target.width;
   const targetTop = targetWindow?.top ?? target.top;
@@ -462,6 +470,73 @@ function applyPromptPlacement(
   prompt.style.setProperty("--tutorial-arrow", `${placement.arrow}px`);
 }
 
+function isAnchorable(element: HTMLElement | null): element is HTMLElement {
+  return (
+    !!element &&
+    isActiveTarget(element) &&
+    element.getBoundingClientRect().width > 0 &&
+    element.getBoundingClientRect().height > 0
+  );
+}
+
+/** Dock under the game bar where the card can leave open tools reachable. */
+function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
+  const container = prompt.closest(".app_container");
+  const workspace = container?.querySelector(".base_main:not([inert])");
+  if (!workspace || !container) return;
+  const speed = workspace.querySelector<HTMLElement>("#speedChangeButtons");
+  const anchor = isAnchorable(speed)
+    ? speed
+    : workspace.querySelector<HTMLElement>("#appbar");
+  if (!isAnchorable(anchor)) return;
+  const bar = anchor.getBoundingClientRect();
+  const card = prompt.getBoundingClientRect();
+  const frame = container.getBoundingClientRect();
+  const minLeft = Math.max(0, frame.left) + PROMPT_EDGE;
+  const maxLeft =
+    Math.min(window.innerWidth, frame.right) - PROMPT_EDGE - card.width;
+  const top = bar.bottom + PROMPT_GAP;
+  if (
+    !card.width ||
+    !card.height ||
+    maxLeft < minLeft ||
+    top + card.height > Math.min(window.innerHeight, frame.bottom) - PROMPT_EDGE
+  )
+    return;
+
+  const panels = toolWindowBounds(workspace).filter(
+    (panel) => panel.top < top + card.height && panel.bottom > top,
+  );
+  const preferred = Math.max(
+    minLeft,
+    Math.min(bar.right - card.width, maxLeft),
+  );
+  const candidates = [
+    preferred,
+    ...panels.flatMap((panel) => [
+      panel.left - card.width - PROMPT_GAP,
+      panel.right + PROMPT_GAP,
+    ]),
+  ];
+  candidates.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
+  const left = candidates.find(
+    (x) =>
+      x >= minLeft &&
+      x <= maxLeft &&
+      panels.every((panel) => x + card.width <= panel.left || x >= panel.right),
+  );
+  if (left === undefined) return;
+  return {
+    side: "bottom",
+    left,
+    top,
+    arrow: Math.max(
+      16,
+      Math.min(bar.left + bar.width / 2 - left, card.width - 16),
+    ),
+  };
+}
+
 /** Reveal a newly mounted objective once, without taking scrolling away from the player. */
 function revealTarget(element: Element) {
   const buildOption = element.closest("[data-build-option]");
@@ -520,6 +595,7 @@ export default function TutorialHud({
   onBack,
   onExitTour,
   onNext,
+  nextDisabled = false,
   onPractice,
   onInspectResult,
   onAutoAdvance,
@@ -555,10 +631,10 @@ export default function TutorialHud({
   const [attentionReady, setAttentionReady] = React.useState(false);
   React.useLayoutEffect(() => {
     setAttentionReady(false);
-    if (!emphasizeNext || reviewing) return;
+    if (!emphasizeNext || reviewing || nextDisabled) return;
     const timer = window.setTimeout(() => setAttentionReady(true), 6000);
     return () => window.clearTimeout(timer);
-  }, [step, stepIndex, emphasizeNext, reviewing]);
+  }, [step, stepIndex, emphasizeNext, reviewing, nextDisabled]);
   const showBarSweep = emphasizeNext && desktop && attentionReady;
   const nextLabel =
     reviewNextLabel ?? (onPractice ? "Continue" : (step.nextLabel ?? "Next"));
@@ -569,7 +645,7 @@ export default function TutorialHud({
   const prompt = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    if (!controllerInput || !requiresNext || reviewing) return;
+    if (!controllerInput || !requiresNext || reviewing || nextDisabled) return;
     const focusNext = () => {
       const button = nextControl.current;
       if (!button || !inputScope().contains(button)) return false;
@@ -591,7 +667,14 @@ export default function TutorialHud({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [controllerInput, requiresNext, reviewing, stepIndex, inspectFirst]);
+  }, [
+    controllerInput,
+    requiresNext,
+    reviewing,
+    stepIndex,
+    inspectFirst,
+    nextDisabled,
+  ]);
 
   React.useEffect(() => {
     if (!step.continueOnClick || gated || reviewing) {
@@ -624,8 +707,38 @@ export default function TutorialHud({
   }, [step.continueOnClick, gated, reviewing, advanceOnClick]);
 
   React.useLayoutEffect(() => {
+    const promptElement = desktop ? prompt.current : null;
+    let placement: PromptPlacement | undefined;
+    const applyIfChanged = (next: PromptPlacement | undefined) => {
+      if (
+        !promptElement ||
+        (next?.side === placement?.side &&
+          next?.left === placement?.left &&
+          next?.top === placement?.top &&
+          next?.arrow === placement?.arrow)
+      )
+        return;
+      applyPromptPlacement(promptElement, next);
+      placement = next;
+    };
     if (!target) {
-      return;
+      // A step with no target takes no row of its own on desktop: the card docks to the
+      // game's chrome, which the in-flow row would push out of the way.
+      if (!promptElement) return;
+      let frame = 0;
+      const sync = () => applyIfChanged(anchorCardPlacement(promptElement));
+      sync();
+      if (typeof window.requestAnimationFrame === "function") {
+        const tick = () => {
+          sync();
+          frame = window.requestAnimationFrame(tick);
+        };
+        frame = window.requestAnimationFrame(tick);
+      }
+      return () => {
+        if (frame) window.cancelAnimationFrame(frame);
+        applyPromptPlacement(promptElement);
+      };
     }
     try {
       document.querySelector(target);
@@ -651,8 +764,6 @@ export default function TutorialHud({
     // Targets are looked up again on every pass, not just when the step starts: a control can
     // mount after the step begins (a list that is still loading) or be replaced by a new node
     // (the layout switching between phone and panes), and the cue must follow it there.
-    const promptElement = desktop ? prompt.current : null;
-    let placement: PromptPlacement | undefined;
     const sync = () => {
       const current = new Set(
         Array.from(document.querySelectorAll(target)).filter(isActiveTarget),
@@ -723,19 +834,18 @@ export default function TutorialHud({
       );
       if (promptElement) {
         const anchor = singlePromptAnchor(groups, line);
-        const next = anchor
-          ? placePrompt(promptElement, anchor.ring, anchor.element)
-          : undefined;
-
-        if (
-          next?.side !== placement?.side ||
-          next?.left !== placement?.left ||
-          next?.top !== placement?.top ||
-          next?.arrow !== placement?.arrow
-        ) {
-          applyPromptPlacement(promptElement, next);
-          placement = next;
-        }
+        // A modal step keeps its prompt in the header row; a step whose targets can't be
+        // framed falls back to docking with the game's own chrome.
+        const modal = groups.some(({ elements }) =>
+          elements.some((element) => element.closest('[aria-modal="true"]')),
+        );
+        applyIfChanged(
+          anchor
+            ? placePrompt(promptElement, anchor.ring, anchor.element)
+            : modal
+              ? undefined
+              : anchorCardPlacement(promptElement),
+        );
       }
       groups.forEach(({ elements, visibleBox }) =>
         elements.forEach((element, index) =>
@@ -883,6 +993,7 @@ export default function TutorialHud({
                 <AppIcon glyph={ArrowRightIcon} weight="bold" />
               ) : undefined
             }
+            disabled={nextDisabled}
             onClick={onNext}
           >
             {/* Restart the cue each step while the button keeps keyboard focus. */}

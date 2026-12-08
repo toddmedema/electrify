@@ -676,12 +676,6 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
     <div id="chartSupplyDemand" className="dailyProductionChart">
       {legend && (
         <ChartLegend
-          note={
-            props.highlightSurplus &&
-            supply.some((power, i) => power > totalDemand[i] + 0.5)
-              ? "Supply above total load is unused surplus"
-              : undefined
-          }
           items={[
             { name: "Demand", color: chartPalette().demand, dash: "8,4" },
             ...sources.map((source) => ({

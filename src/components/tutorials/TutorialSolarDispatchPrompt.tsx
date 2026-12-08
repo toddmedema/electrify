@@ -19,9 +19,12 @@ export default connect(
 
     const coal = formatWatts(tick.supplyByFuel.Coal ?? 0);
     const reserve = formatWatts(reserveCapacityW(game, tick));
+    const shortfall = Math.max(0, tick.demandW - tick.supplyW);
     return {
       text: result
-        ? `Coal picked up the load and now supplies ${coal}. The grid still has ${reserve} in reserve.`
+        ? shortfall > 0
+          ? `Coal ramps up to ${coal}, but the grid is still ${formatWatts(shortfall)} short of demand. Resume Solar to end the blackout.`
+          : `Coal picked up the load and now supplies ${coal}. The grid still has ${reserve} in reserve.`
         : `At noon, Coal supplies ${coal}. The grid has ${reserve} of spare capacity in Grid status. What will Coal do if Solar stops?`,
     };
   },

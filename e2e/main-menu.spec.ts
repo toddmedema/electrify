@@ -7,8 +7,8 @@ import { reviewScreenshot } from "./review-screenshot";
 import { tutorialJournal } from "./tutorial-fixture";
 
 function actionAfterPlay(page: Page) {
-  // Tutorials always sits directly after Play, so it is the first control ArrowDown reaches.
-  return page.getByRole("button", { name: /^(Resume )?tutorials$/i });
+  // Tutorial always sits directly after Play, so it is the first control ArrowDown reaches.
+  return page.getByRole("button", { name: /^(Resume )?tutorial$/i });
 }
 
 async function expectFooterTooltip(page: Page, action: Locator) {
@@ -138,7 +138,7 @@ test("a finished player keeps the tutorial on the home screen, and it replays fr
   const play = page.getByRole("button", { name: "Play", exact: true });
   await expect(play).toBeVisible();
   const tutorials = page.getByRole("button", {
-    name: "Tutorials",
+    name: "Tutorial",
     exact: true,
   });
   await expect(tutorials).toBeVisible();
@@ -263,9 +263,9 @@ test("hovering a home control makes it the active button, and keyboard continues
     await expect(previous).toBeFocused();
     await page.keyboard.press("ArrowUp");
   }
-  // Tutorials always sits between Play and the friends/settings group.
+  // Tutorial always sits between Play and the friends/settings group.
   await expect(
-    page.getByRole("button", { name: /^(Resume )?tutorials$/i }),
+    page.getByRole("button", { name: /^(Resume )?tutorial$/i }),
   ).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(play).toBeFocused();
@@ -422,8 +422,8 @@ test("waits for saved games before revealing the returning menu in order", async
   await expect(page.locator("html")).toHaveAttribute(
     "data-opening-actions",
     (await friends.isVisible())
-      ? "Continue,Play,Tutorials,Saves,Play online"
-      : "Continue,Play,Tutorials,Saves",
+      ? "Continue,Play,Tutorial,Saves,Play online"
+      : "Continue,Play,Tutorial,Saves",
   );
 });
 
@@ -890,7 +890,7 @@ for (const theme of ["light", "dark"]) {
       // A physical keyboard on a touch device immediately restores selection feedback.
       await page.keyboard.press("ArrowDown");
       await expect(
-        page.getByRole("button", { name: /^(Resume )?tutorials$/i }),
+        page.getByRole("button", { name: /^(Resume )?tutorial$/i }),
       ).toBeFocused();
       await page.keyboard.press("ArrowDown");
       const friends = page.getByRole("button", {

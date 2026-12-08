@@ -155,7 +155,7 @@ describe("MainMenu", () => {
     expect(onStart).toHaveBeenCalled();
     expect(screen.queryByText("Continue")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Tutorials" }),
+      screen.getByRole("button", { name: "Tutorial" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Saves" }),
@@ -189,10 +189,10 @@ describe("MainMenu", () => {
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Continue",
       "Play",
-      "Tutorials",
+      "Tutorial",
       "Saves",
     ]);
-    await userEvent.click(screen.getByRole("button", { name: "Tutorials" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tutorial" }));
     expect(onTutorials).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Saves" }));
     expect(onSavedGames).toHaveBeenCalledTimes(1);
@@ -201,11 +201,11 @@ describe("MainMenu", () => {
   it("names the button after a stored campaign checkpoint", () => {
     const { rerender } = renderMainMenu(<MainMenu {...props()} />);
     expect(
-      screen.getByRole("button", { name: "Tutorials" }),
+      screen.getByRole("button", { name: "Tutorial" }),
     ).toBeInTheDocument();
     rerender(<MainMenu {...props({ resumeTutorials: true })} />);
     expect(
-      screen.getByRole("button", { name: "Resume tutorials" }),
+      screen.getByRole("button", { name: "Resume tutorial" }),
     ).toBeInTheDocument();
   });
 
@@ -242,7 +242,7 @@ describe("MainMenu", () => {
     const user = userEvent.setup();
     renderMainMenu(<MainMenu {...props()} />);
     const play = screen.getByRole("button", { name: "Play" });
-    const tutorials = screen.getByRole("button", { name: "Tutorials" });
+    const tutorials = screen.getByRole("button", { name: "Tutorial" });
     await user.keyboard("{ArrowDown}");
     expect(tutorials).toHaveFocus();
 

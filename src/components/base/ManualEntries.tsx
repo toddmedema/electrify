@@ -316,8 +316,9 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           reliable, affordable, clean grid.
         </p>
         <p>
-          Drag the 3D map to pan. Scroll or pinch to zoom. Select a tile to
-          inspect terrain, a facility, or a city's demand.
+          Drag the 3D map to pan, or use the arrow keys. Scroll or pinch to
+          zoom. Select a tile to inspect terrain, a facility, or a city's
+          demand.
         </p>
         <p>
           Use{" "}

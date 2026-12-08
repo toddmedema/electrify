@@ -65,6 +65,8 @@
     flex: none;
     width: 1.25rem;
     height: 1.25rem;
+    // Align the icon with the center of the text on the first line.
+    margin-top: 0.125em;
     color: $font_color_faded;
   }
 }
@@ -76,10 +78,6 @@
   font-size: var(--font-size-body1);
   font-weight: 400;
   line-height: 1.4;
-}
-
-.tutorialHudStep:has(.tutorialHudAction svg) .tutorialPrompt {
-  padding-inline-start: 28px;
 }
 
 // A separate clipped layer keeps the sweep behind the HUD without changing its scrolling.
