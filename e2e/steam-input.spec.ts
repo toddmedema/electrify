@@ -870,7 +870,7 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await input(page, "build");
   await expect(build).toBeVisible();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
-  for (const destination of ["Fleet", "Trade", "Events", "Programs"]) {
+  for (const destination of ["Fleet", "Trade", "Programs"]) {
     await input(page, "nextPane");
     await expect(
       page.getByRole("region", { name: destination, exact: true }),
@@ -907,8 +907,13 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
       animations: "disabled",
     });
   }
-  // Programs → Insights → Scenario → Map closes the active panel.
-  for (let index = 0; index < 3; index++) await input(page, "nextPane");
+  for (const destination of ["Insights", "Events", "Scenario"]) {
+    await input(page, "nextPane");
+    await expect(
+      page.getByRole("region", { name: destination, exact: true }),
+    ).toBeVisible();
+  }
+  await input(page, "nextPane");
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
   await expect(programs).toHaveCount(0);
   const chart = await reopenReorderedFleetChart(page, rows, firstId);
@@ -1472,9 +1477,9 @@ test("controller cycles six tools around the persistent map", async ({
   for (const name of [
     "Fleet",
     "Trade",
-    "Events",
     "Programs",
     "Insights",
+    "Events",
     "Scenario",
   ]) {
     await input(page, "nextPane");
@@ -2152,10 +2157,15 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     const fleet = page.getByRole("button", { name: "Fleet", exact: true });
     await fleet.focus();
     await expect(fleet).toBeFocused();
+    const buildNav = page.getByRole("button", { name: "Build", exact: true });
+    await input(page, "right");
+    await expect(buildNav).toBeFocused();
     await input(page, "right");
     await expect(
       page.getByRole("button", { name: "Trade", exact: true }),
     ).toBeFocused();
+    await input(page, "left");
+    await expect(buildNav).toBeFocused();
     await input(page, "left");
     await expect(fleet).toBeFocused();
     await input(page, "confirm");
