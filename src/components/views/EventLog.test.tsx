@@ -103,8 +103,7 @@ describe("EventLog", () => {
     expect(screen.getAllByText(/Future announcement/)).toHaveLength(4);
     // Every announcement shares the one Upcoming section.
     const upcoming = screen.getByRole("region", {
-      name: "Upcoming events",
-      exact: true,
+      name: /^Upcoming events$/,
     });
     expect(upcoming).toBeVisible();
     expect(within(upcoming).getAllByText(/Future announcement/)).toHaveLength(
@@ -112,8 +111,7 @@ describe("EventLog", () => {
     );
     expect(
       screen.queryByRole("region", {
-        name: "More upcoming events",
-        exact: true,
+        name: /^More upcoming events$/,
       }),
     ).toBeNull();
     // The top bar owns the live grid state; the rail keeps only what it adds.
