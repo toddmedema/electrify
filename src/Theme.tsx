@@ -6,6 +6,7 @@
 import { blue, green, grey, red, amber } from "@mui/material/colors";
 import { createTheme, Theme } from "@mui/material/styles";
 import { focusInitialDialogAction } from "./components/base/dialogFocus";
+import DialogFade from "./components/base/DialogFade";
 import {
   DemandTypeNameType,
   FuelNameType,
@@ -626,6 +627,7 @@ export function createAppTheme(mode: ThemeModeType): Theme {
       },
       MuiDialog: {
         defaultProps: {
+          slots: { transition: DialogFade },
           // Dialogs that pass their own transition.onEntered replace this and must
           // call focusInitialDialogAction themselves.
           slotProps: {

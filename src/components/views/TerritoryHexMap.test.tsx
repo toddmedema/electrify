@@ -3,6 +3,7 @@ import {
   act,
   createEvent,
   fireEvent,
+  getRoles,
   render,
   screen,
   waitFor,
@@ -285,14 +286,19 @@ function show(
   // jsdom cannot compute layout. Read the camera transform to recover tile positions.
   // eslint-disable-next-line testing-library/no-node-access
   const stage = viewport.querySelector<HTMLElement>(".territoryMapStage")!;
+  const isExposedButton = (element: HTMLElement) =>
+    getRoles(element).button?.includes(element) ?? false;
+  // Narrow the lookup before checking accessibility on a map with hundreds of buttons.
+  const tiles = (filter: string) =>
+    Array.from(
+      // eslint-disable-next-line testing-library/no-node-access
+      stage.querySelectorAll<HTMLButtonElement>(
+        `button[data-map-target]${filter}`,
+      ),
+    ).filter(isExposedButton);
   const target = (id: TerritoryTileId) =>
-    screen
-      .getAllByRole<HTMLButtonElement>("button")
-      .find((button) => button.dataset.mapTarget === id)!;
-  const candidates = () =>
-    screen
-      .getAllByRole<HTMLButtonElement>("button")
-      .filter((button) => button.dataset.purchasable === "true");
+    tiles(`[data-map-target="${id}"]`)[0]!;
+  const candidates = () => tiles('[data-purchasable="true"]');
   const buyMode = () =>
     fireEvent.click(
       screen.getByRole("button", { name: "Rapid connection mode" }),

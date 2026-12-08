@@ -110,6 +110,12 @@ function adjust(
   return { x, y, width: endX - x, height: endY - y };
 }
 
+/** Shared by a loading panel and the panel that replaces it, set once focus has been taken.
+ * To the player the two are one opening, so the replacement must not take focus again. */
+export const ProjectFocusHandoff = React.createContext<
+  React.MutableRefObject<boolean> | undefined
+>(undefined);
+
 const ARROW_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const WINDOW_SHORTCUTS = [
   ...ARROW_KEYS,
@@ -151,7 +157,19 @@ export default function MapPanelWindow({
   const closeButton = React.useRef<HTMLButtonElement>(null);
   const titleId = React.useId();
   const projectFocus = project?.focusKey;
+  const handoff = React.useContext(ProjectFocusHandoff);
+  // The key this panel opened with, until the first time it changes.
+  const openingFocus = React.useRef(projectFocus);
   React.useLayoutEffect(() => {
+    if (openingFocus.current !== projectFocus) openingFocus.current = undefined;
+    // Removing the loading panel drops focus to the body. Focus anywhere else was
+    // moved there by the player while the planner loaded, so leave it with them.
+    if (
+      openingFocus.current !== undefined &&
+      handoff?.current &&
+      document.activeElement !== document.body
+    )
+      return;
     // The panel can remount or change project while the player has a menu or dialog open
     // above it. Taking focus then strands the player outside that overlay, which restores
     // it to its own container instead of the control they chose. Only a modal surface
@@ -159,9 +177,11 @@ export default function MapPanelWindow({
     if (
       projectFocus !== undefined &&
       !hasVisibleEscapeOverlay(title.current?.closest(".gameToolPanel"), true)
-    )
+    ) {
       title.current?.focus({ preventScroll: true });
-  }, [projectFocus]);
+      if (handoff) handoff.current = true;
+    }
+  }, [projectFocus, handoff]);
   const body = useToolScroll<HTMLDivElement>(`workspace.${tool}.scroll`);
   const area = floating?.area;
   const scale = floating?.scale ?? 1;

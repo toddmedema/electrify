@@ -237,15 +237,24 @@ const noHorizontalScroll = (page: Page) =>
 
 // Advance the actual animation-frame clock in bounded catch-up steps. All simulation
 // state still comes from the live reducer; this is functional QA, not a speed benchmark.
-async function advanceExampleTo(page: Page, reached: Locator) {
+// The clock is frozen between steps: left running, a slow runner can play straight past
+// a month before the next look at it. `arrived` acts on the boundary before time resumes.
+async function advanceExampleTo(
+  page: Page,
+  reached: Locator,
+  arrived?: () => Promise<void>,
+) {
+  await pauseBrowserClock(page);
   for (let step = 0; step < 220; step++) {
-    if (await reached.isVisible()) return;
+    if (await reached.isVisible()) break;
     await page.clock.fastForward(1000);
   }
   await expect(
     reached,
     "the real example reaches its next boundary",
   ).toBeVisible();
+  await arrived?.();
+  await page.clock.resume();
 }
 
 async function observeExampleForecasts(page: Page) {
@@ -498,6 +507,8 @@ for (const [theme, winning] of [
     await expect(chart).toBeVisible({ timeout: 60000 });
     await expect(chart).toHaveAttribute("aria-label", /demand|supply/i);
     await page.keyboard.press("Escape");
+    // The next boundary is one month away, so freeze before the game starts again.
+    await pauseBrowserClock(page);
     await appbar
       .getByRole("button", { name: "fast speed", exact: true })
       .click();
@@ -505,8 +516,9 @@ for (const [theme, winning] of [
       await advanceExampleTo(
         page,
         appbar.locator(".gameStatus").filter({ hasText: "Feb 2026" }),
+        () =>
+          appbar.getByRole("button", { name: "pause", exact: true }).click(),
       );
-      await appbar.getByRole("button", { name: "pause", exact: true }).click();
       const scenario = page.getByRole("region", {
         name: "Scenario",
         exact: true,
