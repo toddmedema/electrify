@@ -61,6 +61,7 @@ import {
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
 import { useToolState } from "./GameToolMemory";
+import { Tooltip } from "./ThemedTooltip";
 import "./DesktopBuildRail.scss";
 
 const technologyOrder = [
@@ -743,30 +744,10 @@ export default function DesktopBuildRail({
                   }}
                   onMouseLeave={leave}
                 >
-                  <button
-                    type="button"
-                    className="desktopBuildTechnology"
-                    data-build-size={storage ? "storage" : "generator"}
-                    aria-disabled={!canChoose(item)}
-                    draggable={
-                      !!onProjectDrag &&
-                      !busy &&
-                      (sites.get(item.name)?.minimumDue ?? Infinity) <= cash
-                    }
-                    onDragStart={(event) => {
-                      if (!event.currentTarget.draggable || !onProjectDrag) {
-                        event.preventDefault();
-                        return;
-                      }
-                      event.dataTransfer.effectAllowed = "copy";
-                      event.dataTransfer.setData(
-                        "application/x-electrify-project",
-                        "",
-                      );
-                      dismiss();
-                      onProjectDrag(selectProject(item));
-                    }}
-                    onDragEnd={() => onProjectDrag?.(undefined)}
+                  <Tooltip
+                    describeChild
+                    disableFocusListener
+                    enterDelay={500}
                     title={[
                       item.name,
                       disabledReason(item),
@@ -775,33 +756,59 @@ export default function DesktopBuildRail({
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                    aria-label={`Choose sites for ${item.name}`}
-                    aria-pressed={project?.name === item.name}
-                    aria-keyshortcuts="ArrowRight"
-                    aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
-                    onFocus={(event) => show(item, event.currentTarget)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "ArrowRight" || busy) return;
-                      event.preventDefault();
-                      show(item, event.currentTarget);
-                      setPreviewEntry((value) => value + 1);
-                    }}
-                    onClick={() => {
-                      if (busy) return;
-                      if (project?.name === item.name) {
-                        dismiss();
-                        onProject?.(undefined);
-                      } else {
-                        choose(item);
-                      }
-                    }}
                   >
-                    <img
-                      src={`/images/${item.name.toLowerCase()}.svg`}
-                      draggable={false}
-                      alt=""
-                    />
-                  </button>
+                    <button
+                      type="button"
+                      className="desktopBuildTechnology"
+                      data-build-size={storage ? "storage" : "generator"}
+                      aria-disabled={!canChoose(item)}
+                      draggable={
+                        !!onProjectDrag &&
+                        !busy &&
+                        (sites.get(item.name)?.minimumDue ?? Infinity) <= cash
+                      }
+                      onDragStart={(event) => {
+                        if (!event.currentTarget.draggable || !onProjectDrag) {
+                          event.preventDefault();
+                          return;
+                        }
+                        event.dataTransfer.effectAllowed = "copy";
+                        event.dataTransfer.setData(
+                          "application/x-electrify-project",
+                          "",
+                        );
+                        dismiss();
+                        onProjectDrag(selectProject(item));
+                      }}
+                      onDragEnd={() => onProjectDrag?.(undefined)}
+                      aria-label={`Choose sites for ${item.name}`}
+                      aria-pressed={project?.name === item.name}
+                      aria-keyshortcuts="ArrowRight"
+                      aria-describedby={`${previewHintId}${previewName === item.name ? ` ${previewId}` : ""}`}
+                      onFocus={(event) => show(item, event.currentTarget)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowRight" || busy) return;
+                        event.preventDefault();
+                        show(item, event.currentTarget);
+                        setPreviewEntry((value) => value + 1);
+                      }}
+                      onClick={() => {
+                        if (busy) return;
+                        if (project?.name === item.name) {
+                          dismiss();
+                          onProject?.(undefined);
+                        } else {
+                          choose(item);
+                        }
+                      }}
+                    >
+                      <img
+                        src={`/images/${item.name.toLowerCase()}.svg`}
+                        draggable={false}
+                        alt=""
+                      />
+                    </button>
+                  </Tooltip>
                 </div>
               ))}
           </section>

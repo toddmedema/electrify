@@ -106,7 +106,11 @@ test("ordinary starting hills offer general technologies and retain special-site
     });
     // Nuclear fits the hill, but the starting budget cannot cover its down payment.
     await expect(nuclear).toBeDisabled();
-    await expect(nuclear).toHaveAttribute("title", /Not enough cash\./);
+    await expect(nuclear).not.toHaveAttribute("title");
+    await nuclear.hover();
+    await expect(
+      page.getByRole("tooltip").filter({ hasText: "Nuclear" }),
+    ).toContainText("Not enough cash.");
     await nuclear.focus();
     const nuclearPreview = rail.getByRole("region", {
       name: "Nuclear technology preview",
