@@ -316,14 +316,21 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   html[data-interface-scale]:not([data-interface-scale="1"])
     .insightsNavigation {
     display: grid;
+    position: sticky;
+    top: 0;
+    z-index: 4;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
     border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-primary);
     .insightsHeader {
       grid-area: 1 / 2;
     }
-    .insightsViewportToolbar {
+    .insightsViewportSticky {
+      position: static;
       grid-area: 1 / 1;
+    }
+    .insightsViewportToolbar {
       height: 100%;
       border-bottom: 0;
     }

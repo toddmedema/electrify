@@ -2697,11 +2697,13 @@ export default class Insights extends React.Component<Props, State> {
                   )}
               </Menu>
             </Toolbar>
-            {this.renderViewportControls(
-              viewportBounds,
-              viewportRange,
-              minViewportSpan,
-            )}
+            <div className="insightsViewportSticky">
+              {this.renderViewportControls(
+                viewportBounds,
+                viewportRange,
+                minViewportSpan,
+              )}
+            </div>
           </div>
           {this.renderLayerPanel(projection)}
           {!!upcomingEvents.length &&

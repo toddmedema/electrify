@@ -2,7 +2,7 @@ import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import CoalRepower from "./CoalRepower";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
-import { currentCash } from "../../helpers/GameSelectors";
+import { currentCash, currentTick } from "../../helpers/GameSelectors";
 import { combineStoryEffects } from "../../data/WorldEvents";
 import * as React from "react";
 import { DialogContentText, Typography } from "@mui/material";
@@ -33,9 +33,15 @@ import {
   facilityResilienceSummary,
   FacilityResilienceSummaryType,
   retrofittedResilience,
+  trackerOutputMultiplier,
   upgradeInProgress,
   upgradeProgress,
 } from "../../helpers/Hazards";
+import {
+  getAirborneWindOutputFactor,
+  getSolarOutputFactor,
+} from "../../helpers/Energy";
+import { getTerrainWindOutputFactor } from "../../helpers/TerrainModifiers";
 import { STANDARD_GAS_DESIGN_MIN_TEMP_C } from "../../data/Hazards";
 import { useUnits } from "./UnitsContext";
 import {
@@ -74,6 +80,44 @@ import { MONTHS } from "../../Constants";
 // How far back the fuel price trend looks. A year is long enough to show a direction and short
 // enough that the last few months are still legible in 72 pixels
 const TREND_MONTHS = 12;
+
+/** Weather-driven output as a fraction of nameplate, the factor the simulation applies. */
+function activeResourceGeneration(
+  game: GameType,
+  facility: FacilityOperatingType,
+  minuteOfDay: number,
+): { label: string; fraction: number } | undefined {
+  const now = currentTick(game);
+  if (!now) return undefined;
+  if (facility.fuel === "Sun") {
+    return {
+      label: "Current (irradiance)",
+      fraction: Math.min(
+        1,
+        getSolarOutputFactor(now.solarIrradianceWM2, now.temperatureC) *
+          trackerOutputMultiplier(facility, minuteOfDay),
+      ),
+    };
+  }
+  if (facility.fuel === "Airborne Wind") {
+    return {
+      label: "Current (wind speed)",
+      fraction: getAirborneWindOutputFactor(now.windAirborneKph || 0),
+    };
+  }
+  if (facility.fuel === "Wind" || facility.fuel === "Offshore Wind") {
+    return {
+      label: "Current (wind speed)",
+      fraction: getTerrainWindOutputFactor(
+        game,
+        facility,
+        now.windKph,
+        now.windOffshoreKph,
+      ),
+    };
+  }
+  return undefined;
+}
 
 export interface Props {
   facility: FacilityOperatingType;
@@ -284,6 +328,10 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
   const storage = isStorage(facility) ? facility : undefined;
   const accentColor = facilityColor(fuel);
   const underConstruction = facility.yearsToBuildLeft > 0;
+  const resource =
+    props.game && !underConstruction
+      ? activeResourceGeneration(props.game, facility, date.minuteOfDay)
+      : undefined;
   const permanentlyShutdown = facilityPermanentlyShutdown(
     facility,
     date.minute,
@@ -414,6 +462,13 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                   : formatPercent(lifetime.capacityFactor)
               }
             />
+            {resource && (
+              <Stat
+                label={resource.label}
+                entry={MANUAL_ENTRY.CAPACITY_FACTOR}
+                value={formatPercent(resource.fraction)}
+              />
+            )}
             <Stat
               label="Delivered"
               entry={MANUAL_ENTRY.POWER_AND_ENERGY}

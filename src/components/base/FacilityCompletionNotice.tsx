@@ -1,5 +1,12 @@
 import * as React from "react";
-import { Box, Button, Paper, Snackbar, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Paper,
+  Portal,
+  Snackbar,
+  Typography,
+} from "@mui/material";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
 import { formatFacilitySize } from "../../helpers/Format";
@@ -12,21 +19,16 @@ import { territoryTileLabel } from "./TerritoryMapLayout";
 export function facilityCompletionVisible({
   game,
   ui,
-  user,
-}: Pick<AppStateType, "game" | "ui" | "user">): boolean {
+}: Pick<AppStateType, "game" | "ui">): boolean {
   const notice = ui.facilityCompletionPause;
+  // The clock is already stopped. This notice has to show immediately, over a
+  // selected tile, a dialog, or anything else that happens to be open.
   return Boolean(
     notice &&
     game.inGame &&
     !game.multiplayer &&
     game.speed === "PAUSED" &&
     game.date.minute === notice.minute &&
-    !ui.dialog.open &&
-    !ui.victory &&
-    !ui.feedback &&
-    !ui.manualHelpEntry &&
-    !user.needsDisplayName &&
-    !(ui.snackbar.open && (ui.snackbar.action || ui.snackbar.overModal)) &&
     game.facilities.some(({ id }) => notice.facilityIds.includes(id)),
   );
 }
@@ -39,7 +41,22 @@ export default function FacilityCompletionNotice() {
     state.ui.facilityCompletionPause ? state.game : undefined,
   );
   const visible = useAppSelector(facilityCompletionVisible);
+  const layerRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
+  React.useLayoutEffect(() => {
+    const node = layerRef.current;
+    if (!visible || !node) return;
+    // A dialog that opens over the page marks every other body child hidden.
+    // This notice has to stay announced on top of that dialog.
+    const reveal = () => node.removeAttribute("aria-hidden");
+    reveal();
+    const observer = new MutationObserver(reveal);
+    observer.observe(node, {
+      attributes: true,
+      attributeFilter: ["aria-hidden"],
+    });
+    return () => observer.disconnect();
+  }, [visible]);
   const active =
     notice &&
     game?.inGame &&
@@ -62,116 +79,120 @@ export default function FacilityCompletionNotice() {
   if (!active || !game || !hasFacilities || !visible) return null;
 
   return (
-    <Snackbar
-      open
-      anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      className="snackbar-above-nav snackbar-above-map-controls"
-      sx={{ zIndex: (theme) => theme.zIndex.modal - 40 }}
-    >
-      <Paper
-        component="section"
-        aria-labelledby={titleId}
-        variant="outlined"
-        sx={{
-          width: { xs: "100%", sm: 360 },
-          p: 2,
-          borderColor: "var(--border-strong)",
-          boxShadow: 4,
-        }}
+    <Portal container={document.body}>
+      <Snackbar
+        ref={layerRef}
+        open
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        className="snackbar-above-nav snackbar-above-map-controls"
+        sx={{ zIndex: (theme) => theme.zIndex.tooltip + 1 }}
       >
-        <Box role="status">
-          <Typography component="h2" variant="subtitle1" id={titleId}>
-            Construction complete
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {facilities.length > 1 ? (
-              `${facilities.length} facilities · `
-            ) : (
-              <span className="srOnly">{facilities[0].name} · </span>
-            )}
-            Clock paused
-          </Typography>
-        </Box>
-        <Box
-          component="ul"
+        <Paper
+          component="section"
+          aria-labelledby={titleId}
+          variant="outlined"
           sx={{
-            listStyle: "none",
-            p: 0,
-            my: 1,
-            maxHeight: "min(36dvh, 224px)",
-            overflowY: "auto",
-            "& > li + li": { borderTop: "1px solid var(--border-subtle)" },
+            width: { xs: "100%", sm: 360 },
+            p: 2,
+            borderColor: "var(--border-strong)",
+            boxShadow: 4,
           }}
         >
-          {facilities.map((facility) => {
-            const site = getFacilityTile(facility);
-            return (
-              <Box component="li" key={facility.id}>
-                <Button
-                  aria-label={`Show ${facility.name} on map`}
-                  fullWidth
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 1,
-                    minHeight: 44,
-                    px: 0.5,
-                    py: 0.5,
-                    textAlign: "start",
-                    textTransform: "none",
-                  }}
-                  onClick={() => {
-                    if (card !== "FACILITIES") dispatch(navigate("FACILITIES"));
-                    dispatch(setMapFocus({ flashFacilityId: facility.id }));
-                  }}
-                >
-                  <Box
-                    component="span"
-                    sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+          <Box role="status">
+            <Typography component="h2" variant="subtitle1" id={titleId}>
+              Construction complete
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {facilities.length > 1 ? (
+                `${facilities.length} facilities · `
+              ) : (
+                <span className="srOnly">{facilities[0].name} · </span>
+              )}
+              Clock paused
+            </Typography>
+          </Box>
+          <Box
+            component="ul"
+            sx={{
+              listStyle: "none",
+              p: 0,
+              my: 1,
+              maxHeight: "min(36dvh, 224px)",
+              overflowY: "auto",
+              "& > li + li": { borderTop: "1px solid var(--border-subtle)" },
+            }}
+          >
+            {facilities.map((facility) => {
+              const site = getFacilityTile(facility);
+              return (
+                <Box component="li" key={facility.id}>
+                  <Button
+                    aria-label={`Show ${facility.name} on map`}
+                    fullWidth
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 1,
+                      minHeight: 44,
+                      px: 0.5,
+                      py: 0.5,
+                      textAlign: "start",
+                      textTransform: "none",
+                    }}
+                    onClick={() => {
+                      if (card !== "FACILITIES")
+                        dispatch(navigate("FACILITIES"));
+                      dispatch(setMapFocus({ flashFacilityId: facility.id }));
+                    }}
                   >
-                    <Typography
+                    <Box
                       component="span"
-                      variant="body2"
-                      color="text.primary"
-                      sx={{ display: "block", fontWeight: 600 }}
+                      sx={{ minWidth: 0, overflowWrap: "anywhere" }}
                     >
-                      {facility.name}
-                    </Typography>
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ display: "block" }}
-                    >
-                      {formatFacilitySize(facility)}
-                      {` · ${site ? territoryTileLabel(site) : game.location.name}`}
-                    </Typography>
-                  </Box>
-                  <Box component="span" sx={{ flexShrink: 0 }}>
-                    Show on map
-                  </Box>
-                </Button>
-              </Box>
-            );
-          })}
-        </Box>
-        <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
-          <Button
-            onClick={() => dispatch(dismissFacilityCompletionPause())}
-            sx={{ minHeight: 44 }}
-          >
-            Stay paused
-          </Button>
-          <Button
-            variant="contained"
-            onClick={() => dispatch(setSpeed(notice.resumeSpeed))}
-            sx={{ minHeight: 44 }}
-          >
-            Resume
-          </Button>
-        </Box>
-      </Paper>
-    </Snackbar>
+                      <Typography
+                        component="span"
+                        variant="body2"
+                        color="text.primary"
+                        sx={{ display: "block", fontWeight: 600 }}
+                      >
+                        {facility.name}
+                      </Typography>
+                      <Typography
+                        component="span"
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ display: "block" }}
+                      >
+                        {formatFacilitySize(facility)}
+                        {` · ${site ? territoryTileLabel(site) : game.location.name}`}
+                      </Typography>
+                    </Box>
+                    <Box component="span" sx={{ flexShrink: 0 }}>
+                      Show on map
+                    </Box>
+                  </Button>
+                </Box>
+              );
+            })}
+          </Box>
+          <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
+            <Button
+              onClick={() => dispatch(dismissFacilityCompletionPause())}
+              sx={{ minHeight: 44 }}
+            >
+              Stay paused
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => dispatch(setSpeed(notice.resumeSpeed))}
+              sx={{ minHeight: 44 }}
+            >
+              Resume
+            </Button>
+          </Box>
+        </Paper>
+      </Snackbar>
+    </Portal>
   );
 }
