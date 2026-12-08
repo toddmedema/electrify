@@ -6,6 +6,7 @@ import {
   Popper,
   Typography,
 } from "@mui/material";
+import { TooltipGroup } from "./ThemedTooltip";
 import { UpcomingStoryEventType } from "../views/StoryEventSelectors";
 
 interface Props {
@@ -75,47 +76,49 @@ export default function InsightEventRail(props: Props): React.JSX.Element {
         {events.length} {events.length === 1 ? "event" : "events"} in this
         range. Select an event to show details.
       </span>
-      <ol className="insightEventList">
-        {events.map((event, index) => {
-          const open = event.key === activeKey;
-          const title = event.title || "Scenario event";
-          const detailsId = `insight-event-details-${index + 1}`;
-          const conciseDate = event.label.replace(/^Expected\s+/i, "");
-          return (
-            <li key={event.key}>
-              <button
-                ref={(element) => {
-                  if (element) chips.current.set(event.key, element);
-                  else chips.current.delete(event.key);
-                }}
-                type="button"
-                className={`insightEventChip${open ? " active" : ""}`}
-                aria-label={`${event.label}: ${title}`}
-                aria-expanded={open && showDetails}
-                aria-controls={open && showDetails ? detailsId : undefined}
-                aria-haspopup="dialog"
-                title={`${event.label}: ${title}`}
-                onClick={(clickEvent) => {
-                  if (open) {
-                    closeDetails();
-                    return;
-                  }
-                  setAnchor(clickEvent.currentTarget);
-                  onActiveChange(event.key);
-                }}
-              >
-                <span className="insightEventNumber" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <span className="insightEventCopy" aria-hidden="true">
-                  <span className="insightEventTitle">{title}</span>
-                  <span className="insightEventDate">{conciseDate}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <TooltipGroup>
+        <ol className="insightEventList">
+          {events.map((event, index) => {
+            const open = event.key === activeKey;
+            const title = event.title || "Scenario event";
+            const detailsId = `insight-event-details-${index + 1}`;
+            const conciseDate = event.label.replace(/^Expected\s+/i, "");
+            return (
+              <li key={event.key}>
+                <button
+                  ref={(element) => {
+                    if (element) chips.current.set(event.key, element);
+                    else chips.current.delete(event.key);
+                  }}
+                  type="button"
+                  className={`insightEventChip${open ? " active" : ""}`}
+                  aria-label={`${event.label}: ${title}`}
+                  aria-expanded={open && showDetails}
+                  aria-controls={open && showDetails ? detailsId : undefined}
+                  aria-haspopup="dialog"
+                  data-themed-tooltip={`${event.label}: ${title}`}
+                  onClick={(clickEvent) => {
+                    if (open) {
+                      closeDetails();
+                      return;
+                    }
+                    setAnchor(clickEvent.currentTarget);
+                    onActiveChange(event.key);
+                  }}
+                >
+                  <span className="insightEventNumber" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className="insightEventCopy" aria-hidden="true">
+                    <span className="insightEventTitle">{title}</span>
+                    <span className="insightEventDate">{conciseDate}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </TooltipGroup>
       <Popper
         open={showDetails && !!selected && !!anchor}
         anchorEl={anchor}

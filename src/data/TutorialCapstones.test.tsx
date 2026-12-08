@@ -2,6 +2,7 @@ import {
   tutorialMessage,
   tutorialPresentation,
 } from "../components/tutorials/Presentation";
+import { solarDispatchPromptText } from "../components/tutorials/TutorialSolarDispatchPrompt";
 import cloneDeep from "lodash.clonedeep";
 import { store } from "../Store";
 import { TICK_MINUTES } from "../Constants";
@@ -125,6 +126,24 @@ describe("authored tutorial capstones", () => {
     expect(during.supplyByFuel.Sun ?? 0).toBe(0);
     expect(during.supplyByFuel.Coal).toBeGreaterThan(before.supplyByFuel.Coal!);
     expect(during.supplyW).toBeLessThan(during.demandW);
+    expect(solarDispatchPromptText(paused, false, true)).toContain(
+      "short of demand",
+    );
+    expect(solarDispatchPromptText(paused, false, true)).not.toMatch(
+      /blackout/i,
+    );
+    expect(solarDispatchPromptText(paused, true, true)).toContain(
+      "short of demand",
+    );
+    expect(solarDispatchPromptText(paused, true, true)).not.toMatch(
+      /picks up the load|blackout/i,
+    );
+    expect(tutorialPresentation(resume).reviewText).toContain(
+      "short of demand",
+    );
+    expect(tutorialPresentation(resume).reviewText).not.toMatch(
+      /picked up the load|less reserve/,
+    );
     expect(paused.date.minute).toBe(game.date.minute);
     expect(gameReducer(paused, tick())).toBe(paused);
     expect(paused.blackout).toBeUndefined();

@@ -154,7 +154,7 @@ export const chapterPrompts: Record<
     action: "Resume Solar",
     content: <TutorialSolarDispatchPrompt result />,
     reviewText:
-      "With Solar paused, Coal picked up the load and the grid had less reserve. Restart Solar to bring that reserve back.",
+      "With Solar paused, Coal ramped up, but the grid stayed short of demand. Resuming Solar meets demand again.",
   },
   "electricity.readYear": {
     target: "#yearProgressBar",
@@ -303,8 +303,9 @@ export const chapterPrompts: Record<
   "forecasting.setPower": {
     target: `${BUILD_DOCK}, .constructionCapacitySlider:has(input[aria-label="Generator capacity"])`,
     desktop: {
+      action: "Set Generators to 70 MW",
       target:
-        '.desktopBuildSize[aria-label^="Power:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
+        '.desktopBuildSize[aria-label^="Generators:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Generator capacity"]',
     },
     action: "Set Power to 70 MW",
     content: (

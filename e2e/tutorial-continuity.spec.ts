@@ -127,8 +127,11 @@ test("Forecasting Back shows the closed Build lesson and Resume restores sizing"
   const rail = page.locator(".desktopBuildRail");
   const catalogue = page.getByRole("region", { name: "Build", exact: true });
   const sizing = info.project.use.hasTouch ? catalogue : rail;
+  const sizingAction = info.project.use.hasTouch
+    ? "Set Power to 70 MW"
+    : "Set Generators to 70 MW";
   await build.click();
-  await expect(hud).toContainText("Set Power to 70 MW");
+  await expect(hud).toContainText(sizingAction);
   await expect(sizing).toBeVisible();
   await hud.getByRole("button", { name: "Back", exact: true }).click();
   await expect(hud).toContainText("Open Build");
@@ -136,6 +139,6 @@ test("Forecasting Back shows the closed Build lesson and Resume restores sizing"
   await expect(build).toHaveAttribute("aria-expanded", "false");
   await expect(build).toHaveClass(/tutorialTarget/);
   await hud.getByRole("button", { name: "Resume", exact: true }).click();
-  await expect(hud).toContainText("Set Power to 70 MW");
+  await expect(hud).toContainText(sizingAction);
   await expect(sizing).toBeVisible();
 });

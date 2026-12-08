@@ -65,7 +65,7 @@ test("ordinary starting hills offer general technologies and retain special-site
   const rail = page.getByRole("complementary", { name: "Build facilities" });
   if (await rail.isVisible()) {
     await expect(rail).toBeFocused();
-    const power = rail.getByRole("button", { name: /^Power:/ });
+    const power = rail.getByRole("button", { name: /^Generators:/ });
     await power.click();
     await expect(power).toHaveAttribute("aria-expanded", "true");
     await setMapProjectCapacity(rail, false, "0");
@@ -106,7 +106,12 @@ test("ordinary starting hills offer general technologies and retain special-site
     });
     // Nuclear fits the hill, but the starting budget cannot cover its down payment.
     await expect(nuclear).toBeDisabled();
-    await expect(nuclear).toHaveAttribute("title", /Not enough cash\./);
+    await expect(nuclear).not.toHaveAttribute("title");
+    await nuclear.hover();
+    const nuclearTooltip = page
+      .getByRole("tooltip")
+      .filter({ hasText: "Nuclear" });
+    await expect(nuclearTooltip).toContainText("Not enough cash.");
     await nuclear.focus();
     const nuclearPreview = rail.getByRole("region", {
       name: "Nuclear technology preview",
@@ -116,6 +121,9 @@ test("ordinary starting hills offer general technologies and retain special-site
     await expect(nuclearPreview.locator(".buildOptionWarning")).toHaveText(
       "Not enough cash.",
     );
+    await page.keyboard.press("Escape");
+    await expect(nuclearPreview).toHaveCount(0);
+    await expect(nuclearTooltip).toHaveCount(0);
     await expect(
       rail.getByRole("button", {
         name: "Choose sites for Offshore Wind",

@@ -392,6 +392,7 @@ export interface TransmissionPanelProps {
   onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
+  lineSelection?: { id: number | null; onChange: (id: number | null) => void };
 }
 
 function hasTradingConnection(game: GameType): boolean {
@@ -479,13 +480,16 @@ export default function TransmissionPanel({
   onCancel,
   onPause,
   projectsOnly = false,
+  lineSelection,
 }: TransmissionPanelProps) {
   const { formatMoneyConcise } = useMoney();
   const units = useUnits();
   const theme = useTheme();
   const availableHeadingId = React.useId();
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
-  const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
+  const [localLineId, setLocalLineId] = React.useState<number | null>(null);
+  const selectedLine = lineSelection ? lineSelection.id : localLineId;
+  const setSelectedLine = lineSelection?.onChange ?? setLocalLineId;
   const [reviewId, setReviewId] = React.useState<string | null>(null);
   const state = game.transmission ?? {
     buyingRule: "SHORTAGES",
@@ -581,7 +585,12 @@ export default function TransmissionPanel({
       aria-labelledby={projectsOnly ? availableHeadingId : undefined}
     >
       {projectsOnly && (
-        <Typography component="h3" variant="subtitle1" id={availableHeadingId}>
+        <Typography
+          component="h3"
+          variant="overline"
+          className="sectionLabel"
+          id={availableHeadingId}
+        >
           Available Interties
         </Typography>
       )}
@@ -1028,8 +1037,11 @@ export default function TransmissionPanel({
         </Typography>
       )}
       {projectsOnly && !!unbuiltCorridors.length && (
-        <section aria-label="Connection projects">
-          <List dense className="cardList transmissionProjects">
+        <section
+          className="transmissionProjects"
+          aria-label="Connection projects"
+        >
+          <List dense className="cardList">
             {unbuiltCorridors.map((corridor) => {
               const capacities = intertieDirectionalCapacities(
                 corridor.id,

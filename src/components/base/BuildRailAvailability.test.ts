@@ -22,12 +22,12 @@ test.each([
   ],
   [
     "This facility exceeds the available site capacity.",
-    "Reduce Energy to fit a site.",
+    "Choose a smaller size in Storage.",
   ],
   [
     "Waiting for upstream connection · Connects October 2043",
     "Waiting for upstream connection.",
   ],
 ])("rail shortens %s", (original, compact) => {
-  expect(buildRailSiteReason(original, "Energy")).toBe(compact);
+  expect(buildRailSiteReason(original, "Storage")).toBe(compact);
 });

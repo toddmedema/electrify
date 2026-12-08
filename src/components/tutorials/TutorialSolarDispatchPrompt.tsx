@@ -1,31 +1,35 @@
 import { connect } from "react-redux";
-import type { AppStateType } from "../../Types";
+import type { AppStateType, GameType } from "../../Types";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import { reserveCapacityW } from "../../helpers/GridStatus";
 import { formatWatts } from "../../helpers/Format";
 import TutorialPrompt from "./TutorialPrompt";
 
-export default connect(
-  ({ game, ui }: AppStateType, { result = false }: { result?: boolean }) => {
-    const tick = ui.tutorialReview
-      ? undefined
-      : getTimeFromTimeline(game.date.minute, game.timeline);
-    if (!tick)
-      return {
-        text: result
-          ? "Coal picks up the load when Solar pauses. Resume Solar to share the load again."
-          : "What will Coal do if Solar stops? Compare Coal’s output and the grid’s reserve before and after you pause Solar.",
-      };
+export function solarDispatchPromptText(
+  game: GameType,
+  review: boolean,
+  result: boolean,
+): string {
+  const tick = review
+    ? undefined
+    : getTimeFromTimeline(game.date.minute, game.timeline);
+  if (!tick)
+    return result
+      ? "Coal ramps up when Solar pauses, but the grid stays short of demand. Resume Solar to meet demand."
+      : "What will Coal do if Solar stops? Compare Coal’s output and the grid’s reserve before and after you pause Solar.";
 
-    const coal = formatWatts(tick.supplyByFuel.Coal ?? 0);
-    const reserve = formatWatts(reserveCapacityW(game, tick));
-    const shortfall = Math.max(0, tick.demandW - tick.supplyW);
-    return {
-      text: result
-        ? shortfall > 0
-          ? `Coal ramps up to ${coal}, but the grid is still ${formatWatts(shortfall)} short of demand. Resume Solar to end the blackout.`
-          : `Coal picked up the load and now supplies ${coal}. The grid still has ${reserve} in reserve.`
-        : `At noon, Coal supplies ${coal}. The grid has ${reserve} of spare capacity in Grid status. What will Coal do if Solar stops?`,
-    };
-  },
+  const coal = formatWatts(tick.supplyByFuel.Coal ?? 0);
+  const reserve = formatWatts(reserveCapacityW(game, tick));
+  const shortfall = Math.max(0, tick.demandW - tick.supplyW);
+  if (!result)
+    return `At noon, Coal supplies ${coal}. The grid has ${reserve} of spare capacity in Grid status. What will Coal do if Solar stops?`;
+  if (shortfall > 0)
+    return `Coal ramps up to ${coal}, but the grid is still ${formatWatts(shortfall)} short of demand. Resume Solar to meet demand.`;
+  return `Coal picked up the load and now supplies ${coal}. The grid still has ${reserve} in reserve.`;
+}
+
+export default connect(
+  ({ game, ui }: AppStateType, { result = false }: { result?: boolean }) => ({
+    text: solarDispatchPromptText(game, !!ui.tutorialReview, result),
+  }),
 )(TutorialPrompt);

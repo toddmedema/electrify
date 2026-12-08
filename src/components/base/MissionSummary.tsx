@@ -2,6 +2,7 @@ import { currentTick } from "../../helpers/GameSelectors";
 import { topBarForecastEndMinute } from "../../helpers/Projection";
 import * as React from "react";
 import { Button, useMediaQuery } from "@mui/material";
+import { TooltipGroup } from "./ThemedTooltip";
 import { EvidenceTargetType, GameType } from "../../Types";
 import {
   getMissionStatus,
@@ -167,7 +168,7 @@ export default function MissionSummary({
           id: `event:${nextEvent.key}`,
           label: `Announced event: ${nextEvent.title || nextEvent.label}`,
           shortLabel: `Upcoming: ${nextEvent.title || nextEvent.label}`,
-          target: { card: "INSIGHTS" as const, eventKey: nextEvent.key },
+          target: { card: "EVENTS" as const, eventKey: nextEvent.key },
         }
       : undefined
     : companyRisk;
@@ -207,65 +208,68 @@ export default function MissionSummary({
       className={`missionSummary${warning ? " statusWarning" : ""}`}
       aria-label="Mission progress"
     >
-      <div className="missionSummaryCopy">
-        {shownRisk && (
-          <StatusReadout
-            className={`missionRiskButton${warning ? "" : " missionRiskEvent"}`}
-            textClassName="missionRiskText"
-            concept={warning ? "danger" : "forecast"}
-            color={warning ? "inherit" : "primary"}
-            aria-label={`${shownRisk.shortLabel}. ${shownRisk.label}`}
-            title={shownRisk.label}
-            onClick={() =>
-              shownRisk.id.startsWith("active:")
-                ? onActiveEvents?.()
-                : onEvidence?.(shownRisk.target)
+      <TooltipGroup>
+        <div className="missionSummaryCopy">
+          {shownRisk && (
+            <StatusReadout
+              className={`missionRiskButton${warning ? "" : " missionRiskEvent"}`}
+              textClassName="missionRiskText"
+              concept={warning ? "danger" : "forecast"}
+              color={warning ? "inherit" : "primary"}
+              aria-label={`${shownRisk.shortLabel}. ${shownRisk.label}`}
+              data-themed-tooltip={shownRisk.label}
+              onClick={() =>
+                shownRisk.id.startsWith("active:")
+                  ? onActiveEvents?.()
+                  : onEvidence?.(shownRisk.target)
+              }
+            >
+              {shortLabel}
+            </StatusReadout>
+          )}
+          <Button
+            className="missionSummaryMonths"
+            color="primary"
+            aria-label={
+              mission.monthsRemaining === 0
+                ? "Term complete"
+                : `${mission.monthsRemaining} ${mission.monthsRemaining === 1 ? "month" : "months"} left`
+            }
+            aria-describedby={goal ? goalId : undefined}
+            data-themed-tooltip={
+              goal
+                ? `${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`
+                : undefined
+            }
+            aria-expanded={scenarioOpen}
+            aria-controls={scenarioOpen ? "tool-SCENARIO" : undefined}
+            onClick={
+              scenarioOpen
+                ? onCloseScenario
+                : () => onEvidence?.("mission-details")
             }
           >
-            {shortLabel}
-          </StatusReadout>
-        )}
-        <Button
-          className="missionSummaryMonths"
-          color="primary"
-          aria-label={
-            mission.monthsRemaining === 0
-              ? "Term complete"
-              : `${mission.monthsRemaining} ${mission.monthsRemaining === 1 ? "month" : "months"} left`
-          }
-          aria-describedby={goal ? goalId : undefined}
-          aria-expanded={scenarioOpen}
-          aria-controls={scenarioOpen ? "tool-SCENARIO" : undefined}
-          onClick={
-            scenarioOpen
-              ? onCloseScenario
-              : () => onEvidence?.("mission-details")
-          }
-        >
-          <span>
-            {mission.monthsRemaining === 0 ? (
-              "Term complete"
-            ) : (
-              <>
-                {mission.monthsRemaining} mo
-                <span className="missionSummaryMonthsTail">
-                  {mission.monthsRemaining === 1 ? "nth" : "nths"}
-                </span>{" "}
-                left
-              </>
-            )}
-          </span>
-          {goal && (
-            <span
-              className="missionSummaryHeadline"
-              id={goalId}
-              title={`${goal.label}: ${goal.current}. ${goal.target}${goal.target.endsWith(".") ? "" : "."} ${goal.timing}`}
-            >
-              {goal.compact}
+            <span>
+              {mission.monthsRemaining === 0 ? (
+                "Term complete"
+              ) : (
+                <>
+                  {mission.monthsRemaining} mo
+                  <span className="missionSummaryMonthsTail">
+                    {mission.monthsRemaining === 1 ? "nth" : "nths"}
+                  </span>{" "}
+                  left
+                </>
+              )}
             </span>
-          )}
-        </Button>
-      </div>
+            {goal && (
+              <span className="missionSummaryHeadline" id={goalId}>
+                {goal.compact}
+              </span>
+            )}
+          </Button>
+        </div>
+      </TooltipGroup>
       <span className="srOnly" aria-live="polite">
         {announcement}
       </span>

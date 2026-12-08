@@ -1,11 +1,6 @@
 import * as React from "react";
-import {
-  Checkbox,
-  FormControlLabel,
-  FormGroup,
-  Popover,
-  Tooltip,
-} from "@mui/material";
+import { Checkbox, FormControlLabel, FormGroup, Popover } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
 

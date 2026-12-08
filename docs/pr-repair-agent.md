@@ -95,7 +95,9 @@ these checks when changing the template or Playwright revision.
 ## Validation handoff
 
 The agent submits a candidate plan with the exact base and checks to
-`/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair`, which includes prepush
+`/workspace/pr-repair-runner.cjs`. A sandbox worker runs `check:repair` from the PR base's
+scripts, unpacked outside the checkout. The candidate's copy of those scripts cannot decide the
+result, and the worker publishes it only after that process exits. The run includes prepush
 and can reuse valid gate/build evidence via verified resume. Focused browser cases that share a
 runner, project and file run together, with every requested case proven on its first attempt.
 The agent's programmatic tool loop waits for the worker's terminal JSON without model calls
