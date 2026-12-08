@@ -1,3 +1,4 @@
+import { Tooltip } from "./ThemedTooltip";
 import type { ClockType, DateType, LocationType } from "../../Types";
 import { formatClockTime, getSunriseSunset } from "../../helpers/DateTime";
 import { isDaylightAt } from "./DayNightRibbon";
@@ -23,17 +24,19 @@ export function GameDate({
 }) {
   const calendar = `${date.month} ${date.year}`;
   const clockTime = formatClockTime(date);
+  const tooltip = `${calendar}, ${clockTime}`;
   if (clockType === "digital") {
     return (
-      <span
-        className="gameDigitalClock gameStatusValue weak"
-        role="group"
-        aria-label="Game clock"
-        data-game-minute={date.minute}
-        title={`${calendar}, ${clockTime}`}
-      >
-        {calendar}, <span className="gameDigitalTime">{clockTime}</span>
-      </span>
+      <Tooltip title={tooltip} describeChild>
+        <span
+          className="gameDigitalClock gameStatusValue weak"
+          role="group"
+          aria-label="Game clock"
+          data-game-minute={date.minute}
+        >
+          {calendar}, <span className="gameDigitalTime">{clockTime}</span>
+        </span>
+      </Tooltip>
     );
   }
 
@@ -42,30 +45,31 @@ export function GameDate({
   const clockMinutes = Math.floor(date.minute / 1440) * 1440 + date.minuteOfDay;
   const day = isDaylightAt(date.minuteOfDay, getSunriseSunset(date, location));
   return (
-    <span
-      className="gameAnalogClock gameStatusValue weak"
-      role="group"
-      aria-label="Game clock"
-      data-game-minute={date.minute}
-      data-clock-light={day ? "day" : "night"}
-      title={`${calendar}, ${clockTime}`}
-    >
-      <span className="gameClockFace" aria-hidden="true">
-        {dialMarks}
-        <span
-          className="gameClockHourHand"
-          style={{ transform: `rotate(${clockMinutes / 2}deg)` }}
-        />
-        <span
-          className="gameClockMinuteHand"
-          style={{ transform: `rotate(${clockMinutes * 6}deg)` }}
-        />
+    <Tooltip title={tooltip} describeChild>
+      <span
+        className="gameAnalogClock gameStatusValue weak"
+        role="group"
+        aria-label="Game clock"
+        data-game-minute={date.minute}
+        data-clock-light={day ? "day" : "night"}
+      >
+        <span className="gameClockFace" aria-hidden="true">
+          {dialMarks}
+          <span
+            className="gameClockHourHand"
+            style={{ transform: `rotate(${clockMinutes / 2}deg)` }}
+          />
+          <span
+            className="gameClockMinuteHand"
+            style={{ transform: `rotate(${clockMinutes * 6}deg)` }}
+          />
+        </span>
+        <span className="gameClockReadout">
+          <span className="gameClockDate">{calendar}</span>
+          <span className="srOnly">{clockTime}</span>
+        </span>
       </span>
-      <span className="gameClockReadout">
-        <span className="gameClockDate">{calendar}</span>
-        <span className="srOnly">{clockTime}</span>
-      </span>
-    </span>
+    </Tooltip>
   );
 }
 

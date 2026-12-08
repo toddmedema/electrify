@@ -1,3 +1,4 @@
+import { TooltipGroup } from "./ThemedTooltip";
 import * as React from "react";
 import {
   Draggable,
@@ -69,15 +70,17 @@ function DroppableList({
   provided: DroppableProvided;
 }) {
   return (
-    <div
-      {...provided.droppableProps}
-      ref={provided.innerRef}
-      role="list"
-      aria-label={label}
-    >
-      {children}
-      {provided.placeholder}
-    </div>
+    <TooltipGroup>
+      <div
+        {...provided.droppableProps}
+        ref={provided.innerRef}
+        role="list"
+        aria-label={label}
+      >
+        {children}
+        {provided.placeholder}
+      </div>
+    </TooltipGroup>
   );
 }
 

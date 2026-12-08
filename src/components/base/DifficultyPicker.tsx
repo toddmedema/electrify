@@ -5,9 +5,9 @@ import {
   SelectChangeEvent,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip, TooltipGroup } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { LockIcon } from "@phosphor-icons/react/dist/csr/Lock";
 import { difficultyLockReason } from "../../achievements/DifficultyUnlocks";
@@ -160,58 +160,65 @@ export default function DifficultyPicker({
   }
   return (
     <>
-      <ToggleButtonGroup
-        id={id}
-        exclusive
-        value={value}
-        size="small"
-        color="primary"
-        aria-label="Difficulty"
-        onChange={(_event, difficulty: unknown) => {
-          if (isDifficulty(difficulty) && !lockReason(difficulty)) {
-            setInspected(undefined);
-            onChange(difficulty);
-          }
-        }}
-      >
-        {DIFFICULTY_IDS.map((d) => (
-          <ToggleButton
-            value={d}
-            key={d}
-            disabled={readOnly}
-            data-dialog-primary={
-              focusSelectedOnEntry && d === value ? true : undefined
+      <TooltipGroup>
+        <ToggleButtonGroup
+          id={id}
+          exclusive
+          value={value}
+          size="small"
+          color="primary"
+          aria-label="Difficulty"
+          onChange={(_event, difficulty: unknown) => {
+            if (isDifficulty(difficulty) && !lockReason(difficulty)) {
+              setInspected(undefined);
+              onChange(difficulty);
             }
-            className={lockReason(d) ? "difficultyLocked" : undefined}
-            title={
-              lockReason(d) ||
-              `${DIFFICULTY_DESCRIPTIONS[d]} ${reliabilityRuleText(d, scenario)}`
-            }
-            aria-label={
-              lockReason(d)
-                ? `${DIFFICULTY_LABELS[d]}, locked`
-                : DIFFICULTY_LABELS[d]
-            }
-            aria-disabled={!!readOnly || !!lockReason(d)}
-            aria-describedby={lockReason(d) ? descriptionId : undefined}
-            onClick={() => {
-              if (lockReason(d)) setInspected(d);
-            }}
-            onFocus={() => {
-              if (lockReason(d)) setInspected(d);
-            }}
-          >
-            {lockReason(d) && (
-              <AppIcon
-                glyph={LockIcon}
-                aria-hidden="true"
-                sx={{ fontSize: 14 }}
-              />
-            )}
-            {DIFFICULTY_LABELS[d]}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+          }}
+        >
+          {DIFFICULTY_IDS.map((d) => (
+            <ToggleButton
+              value={d}
+              key={d}
+              disabled={readOnly}
+              sx={
+                readOnly
+                  ? { "&.Mui-disabled": { pointerEvents: "auto" } }
+                  : undefined
+              }
+              data-dialog-primary={
+                focusSelectedOnEntry && d === value ? true : undefined
+              }
+              className={lockReason(d) ? "difficultyLocked" : undefined}
+              data-themed-tooltip={
+                lockReason(d) ||
+                `${DIFFICULTY_DESCRIPTIONS[d]} ${reliabilityRuleText(d, scenario)}`
+              }
+              aria-label={
+                lockReason(d)
+                  ? `${DIFFICULTY_LABELS[d]}, locked`
+                  : DIFFICULTY_LABELS[d]
+              }
+              aria-disabled={!!readOnly || !!lockReason(d)}
+              aria-describedby={lockReason(d) ? descriptionId : undefined}
+              onClick={() => {
+                if (lockReason(d)) setInspected(d);
+              }}
+              onFocus={() => {
+                if (lockReason(d)) setInspected(d);
+              }}
+            >
+              {lockReason(d) && (
+                <AppIcon
+                  glyph={LockIcon}
+                  aria-hidden="true"
+                  sx={{ fontSize: 14 }}
+                />
+              )}
+              {DIFFICULTY_LABELS[d]}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </TooltipGroup>
       {lockHint}
       {showDescription && (
         <Typography

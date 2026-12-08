@@ -51,44 +51,70 @@ test(
     const git = (...args) =>
       execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
     git("init", "--quiet", "--template=");
-    git(
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--quiet",
-      "--allow-empty",
-      "-m",
-      "base",
-    );
-    const head = git("rev-parse", "HEAD");
     mkdirSync(path.join(root, "scripts/dev"), { recursive: true });
+    writeFileSync(
+      path.join(root, "scripts/dev/harness.js"),
+      readFileSync(path.join(__dirname, "../dev/harness.js")),
+    );
+    writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "fixture", scripts: {} }),
+    );
     writeFileSync(
       path.join(root, "scripts/dev/run.js"),
       `
     const assert = require("node:assert/strict");
-    const args = process.argv.slice(2);
-    assert.deepEqual(args, ["repair", "--base", "${head}", "--gate", args[4], "--resume"]);
-    console.log("discard ordinary output " + "x".repeat(6000));
-    if (args[4] === "orphan") {
-      const { spawn } = require("node:child_process");
+    function main() {
+      const args = process.argv.slice(2);
       const { writeFileSync } = require("node:fs");
-      const descendant = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-        detached: process.platform === "linux",
-        stdio: "ignore",
-      });
-      writeFileSync("descendant-pid", String(descendant.pid));
-      process.kill(process.pid, "SIGKILL");
+      writeFileSync("trusted-args.json", JSON.stringify(args));
+      assert.deepEqual(args.slice(0, 2), ["repair", "--base"]);
+      assert.match(args[2], /^[a-f0-9]{40}$/);
+      assert.equal(args[3], "--gate");
+      assert.equal(args.at(-1), "--resume");
+      console.log("discard ordinary output " + "x".repeat(6000));
+      if (args[4] === "orphan") {
+        const { spawn } = require("node:child_process");
+        const descendant = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+          detached: process.platform === "linux",
+          stdio: "ignore",
+        });
+        writeFileSync("descendant-pid", String(descendant.pid));
+        process.kill(process.pid, "SIGKILL");
+      }
+      if (args[4] === "lint") {
+        console.error("lint assertion failed");
+        process.exitCode = 7;
+      }
     }
-    if (args[4] === "lint") {
-      console.error("lint assertion failed");
-      process.exitCode = 7;
-    }
+    if (require.main === module) main();
+    module.exports = { trustedRepairHarness: true };
   `,
     );
+    const commit = (message) =>
+      git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-am",
+        message,
+      );
+    git("add", "scripts", "package.json");
+    commit("base harness");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(
+      path.join(root, "scripts/dev/run.js"),
+      "require('node:fs').writeFileSync('candidate-ran','1'); process.exit(0);\n",
+    );
+    git("add", "scripts/dev/run.js");
+    commit("candidate harness");
+    const head = git("rev-parse", "HEAD");
     const call = (...args) =>
       JSON.parse(
         execFileSync(process.execPath, [runner, ...args], {
@@ -102,22 +128,33 @@ test(
           timeout: 24_000,
         }),
       );
-    for (const repeated of [["--base", head], [`--base=${head}`]])
+    for (const repeated of [["--base", base], [`--base=${base}`]])
       assert.throws(
-        () => call("start", "--base", head, "--gate", "types", ...repeated),
+        () => call("start", "--base", base, "--gate", "types", ...repeated),
         /first --base argument/,
       );
-    const start = call("start", "--base", head, "--gate", "types");
+    const start = call("start", "--base", base, "--gate", "types");
+    t.after(() =>
+      rmSync(path.join(tmpdir(), "electrify-repair-runs", start.run), {
+        recursive: true,
+        force: true,
+      }),
+    );
     assert.equal(start.status, "running");
     const passed = call("result", start.run);
     assert.equal(passed.status, "passed");
     assert.equal(passed.head, head);
-    assert.equal(passed.base, head);
+    assert.equal(passed.base, base);
+    assert.equal(existsSync(path.join(root, "candidate-ran")), false);
+    assert.deepEqual(
+      JSON.parse(readFileSync(path.join(root, "trusted-args.json"), "utf8")),
+      ["repair", "--base", base, "--gate", "types", "--resume"],
+    );
     assert.equal(passed.excerpt, undefined);
     assert.ok(readFileSync(passed.log, "utf8").length > 6000);
     const failure = call(
       "result",
-      call("start", "--base", head, "--gate", "lint").run,
+      call("start", "--base", base, "--gate", "lint").run,
     );
     assert.equal(failure.status, "failed");
     assert.match(failure.detail, /exited with 7/);
@@ -126,7 +163,7 @@ test(
     assert.ok(readFileSync(failure.log, "utf8").length > 6000);
     const interrupted = call(
       "result",
-      call("start", "--base", head, "--gate", "orphan").run,
+      call("start", "--base", base, "--gate", "orphan").run,
     );
     assert.equal(interrupted.status, "failed");
     assert.match(interrupted.detail, /exited with SIGKILL/);
@@ -146,14 +183,16 @@ test(
   (t) => {
     const root = mkdtempSync(path.join(tmpdir(), "electrify-lost-validation-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const run = "repair-validation-ABCDEF";
-    const directory = path.join(root, ".tmp", run);
+    const run = "repair-validation-DEAD01";
+    const directory = path.join(tmpdir(), "electrify-repair-runs", run);
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(directory, { recursive: true });
     writeFileSync(path.join(directory, "validation.log"), "");
+    const nonce = "ab".repeat(16);
     const result = (worker) => {
       writeFileSync(
         path.join(directory, "worker.json"),
-        JSON.stringify(worker),
+        JSON.stringify({ nonce, ...worker }),
       );
       return JSON.parse(
         execFileSync(process.execPath, [runner, "result", run], {
@@ -196,9 +235,12 @@ test(
       path.join(tmpdir(), "electrify-orphan-validation-"),
     );
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const run = "repair-validation-ABCDEF";
-    const directory = path.join(root, ".tmp", run);
+    const run = "repair-validation-ORPH01";
+    const directory = path.join(tmpdir(), "electrify-repair-runs", run);
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const token = "cd".repeat(16);
     mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, "marker"), token);
     writeFileSync(path.join(directory, "validation.log"), "");
     const supervisor = spawn(
       process.execPath,
@@ -217,7 +259,7 @@ test(
       {
         stdio: ["ignore", "ignore", "ignore", "ipc"],
         detached: true,
-        env: { ...process.env, ELECTRIFY_REPAIR_VALIDATION_OWNER: directory },
+        env: { ...process.env, ELECTRIFY_REPAIR_VALIDATION_OWNER: token },
       },
     );
     t.after(() => supervisor.kill("SIGKILL"));
@@ -240,6 +282,7 @@ test(
         pid: 1,
         identity: "lost",
         deadline: Date.now() + 10000,
+        nonce: "ef".repeat(16),
       }),
     );
     writeFileSync(
@@ -267,5 +310,89 @@ test(
     assert.equal(result.cleanupPending, undefined);
     assert.equal(await exited, "SIGTERM");
     assert.equal(alive(descendant), false);
+  },
+);
+
+test(
+  "a result written while the worker is alive is not a pass",
+  {
+    skip: process.platform === "win32",
+  },
+  (t) => {
+    const run = "repair-validation-ALIVE1";
+    const directory = path.join(tmpdir(), "electrify-repair-runs", run);
+    mkdirSync(directory, { recursive: true });
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const nonce = "12".repeat(16);
+    const sleeper = spawn(process.execPath, [
+      "-e",
+      "setInterval(() => {}, 1000)",
+    ]);
+    t.after(() => killFixture(sleeper.pid));
+    const identity =
+      process.platform === "linux"
+        ? (() => {
+            const stat = readFileSync(`/proc/${sleeper.pid}/stat`, "utf8");
+            return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+          })()
+        : "alive";
+    writeFileSync(path.join(directory, "validation.log"), "");
+    writeFileSync(
+      path.join(directory, "worker.json"),
+      JSON.stringify({
+        pid: sleeper.pid,
+        identity,
+        deadline: Date.now() + 60_000,
+        nonce,
+      }),
+    );
+    writeFileSync(
+      path.join(directory, "result.json"),
+      JSON.stringify({ run, status: "passed", nonce }),
+    );
+    const status = JSON.parse(
+      execFileSync(process.execPath, [runner, "result", run], {
+        encoding: "utf8",
+        env: { ...process.env, ELECTRIFY_REPAIR_RESULT_WAIT_MS: "200" },
+        timeout: 5000,
+      }),
+    );
+    assert.equal(status.status, "running");
+  },
+);
+
+test(
+  "a result with the wrong nonce is not a pass",
+  { skip: process.platform === "win32" },
+  (t) => {
+    const run = "repair-validation-NONCE1";
+    const directory = path.join(tmpdir(), "electrify-repair-runs", run);
+    mkdirSync(directory, { recursive: true });
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(path.join(directory, "validation.log"), "");
+    writeFileSync(
+      path.join(directory, "worker.json"),
+      JSON.stringify({
+        pid: 1,
+        identity: "gone",
+        deadline: Date.now() + 60_000,
+        nonce: "34".repeat(16),
+      }),
+    );
+    writeFileSync(
+      path.join(directory, "result.json"),
+      JSON.stringify({
+        run,
+        status: "passed",
+        nonce: "56".repeat(16),
+      }),
+    );
+    const status = JSON.parse(
+      execFileSync(process.execPath, [runner, "result", run], {
+        encoding: "utf8",
+        timeout: 5000,
+      }),
+    );
+    assert.equal(status.status, "failed");
   },
 );

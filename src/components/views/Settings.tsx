@@ -15,6 +15,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import {
   ClockType,
@@ -581,14 +582,15 @@ export default function Settings(props: Props): React.JSX.Element {
                 {APP_VERSION}
               </Typography>
             ) : (
-              <Button
-                variant="text"
-                size="small"
-                title="Clear cache and reload"
-                onClick={() => setClearCacheOpen(true)}
-              >
-                {APP_VERSION}
-              </Button>
+              <Tooltip title="Clear cache and reload" describeChild>
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => setClearCacheOpen(true)}
+                >
+                  {APP_VERSION}
+                </Button>
+              </Tooltip>
             )}
             <Button
               variant="text"

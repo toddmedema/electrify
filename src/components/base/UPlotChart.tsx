@@ -145,6 +145,7 @@ function tooltipPlugin<S>(
   dismissDetails: () => void,
 ): uPlot.Plugin {
   let el: HTMLDivElement | null = null;
+  let renderedText: string | undefined;
   let header: HTMLDivElement;
   let context: HTMLDivElement;
   let columns: Array<{ total: HTMLElement; rows: HTMLDivElement }>;
@@ -303,18 +304,22 @@ function tooltipPlugin<S>(
           getState(),
           keyboardSelected() ? u.data[0][idx] : u.posToVal(u.cursor.left!, "x"),
         );
-        if (interactiveTooltip) {
-          const groups = text.split("\n\n");
-          const [time, ...supply] = groups[0].split("\n");
-          header.textContent = time;
-          [supply, (groups[1] || "").split("\n")].forEach((rows, i) => {
-            columns[i].total.textContent = rows[0];
-            columns[i].rows.textContent = rows.slice(1).join("\n");
-          });
-          context.textContent = groups.slice(2).join("\n\n");
-          context.hidden = !context.textContent;
-        } else {
-          el.textContent = text;
+        if (text !== renderedText) {
+          renderedText = text;
+          if (interactiveTooltip) {
+            const groups = text.split("\n\n");
+            const [time, ...supply] = groups[0].split("\n");
+            header.textContent = time;
+            [supply, (groups[1] || "").split("\n")].forEach((rows, i) => {
+              columns[i].total.textContent = rows[0];
+              columns[i].rows.textContent = rows.slice(1).join("\n");
+            });
+            const notes = groups.slice(2).join("\n\n");
+            context.textContent = notes;
+            context.hidden = !notes;
+          } else {
+            el.textContent = text;
+          }
         }
         el.style.display = "block";
         // Axis and event rows can leave a shallow data plot at any interface scale.
@@ -332,21 +337,28 @@ function tooltipPlugin<S>(
         el.style.maxHeight = `${host.clientHeight}px`;
         el.style.overflowY = "auto";
         // Kept inside the plot, the way Victory's constrainToVisibleArea tooltip was
-        const plotBounds = u.over.getBoundingClientRect();
-        const hostBounds = host.getBoundingClientRect();
-        const left = u.cursor.left! + plotBounds.left - hostBounds.left;
-        const top = u.cursor.top! + plotBounds.top - hostBounds.top;
-        const flipX = left + TOOLTIP_OFFSET + el.offsetWidth > host.clientWidth;
-        const flipY =
-          top + TOOLTIP_OFFSET + el.offsetHeight > host.clientHeight;
-        const minLeft = expanded
-          ? plotBounds.left - hostBounds.left + inset
-          : 0;
+        let hostOffsetX = 0;
+        let hostOffsetY = 0;
+        if (expanded) {
+          const plotBounds = u.over.getBoundingClientRect();
+          const hostBounds = host.getBoundingClientRect();
+          hostOffsetX = plotBounds.left - hostBounds.left;
+          hostOffsetY = plotBounds.top - hostBounds.top;
+        }
+        const width = el.offsetWidth;
+        const height = el.offsetHeight;
+        const hostWidth = host.clientWidth;
+        const hostHeight = host.clientHeight;
+        const left = u.cursor.left! + hostOffsetX;
+        const top = u.cursor.top! + hostOffsetY;
+        const flipX = left + TOOLTIP_OFFSET + width > hostWidth;
+        const flipY = top + TOOLTIP_OFFSET + height > hostHeight;
+        const minLeft = expanded ? hostOffsetX + inset : 0;
         const maxLeft = expanded
-          ? minLeft + u.over.clientWidth - inset * 2 - el.offsetWidth
-          : host.clientWidth - el.offsetWidth;
-        el.style.left = `${Math.max(minLeft, Math.min(maxLeft, flipX ? left - TOOLTIP_OFFSET - el.offsetWidth : left + TOOLTIP_OFFSET))}px`;
-        el.style.top = `${Math.max(0, Math.min(host.clientHeight - el.offsetHeight, flipY ? top - TOOLTIP_OFFSET - el.offsetHeight : top + TOOLTIP_OFFSET))}px`;
+          ? minLeft + u.over.clientWidth - inset * 2 - width
+          : hostWidth - width;
+        el.style.left = `${Math.max(minLeft, Math.min(maxLeft, flipX ? left - TOOLTIP_OFFSET - width : left + TOOLTIP_OFFSET))}px`;
+        el.style.top = `${Math.max(0, Math.min(hostHeight - height, flipY ? top - TOOLTIP_OFFSET - height : top + TOOLTIP_OFFSET))}px`;
       },
       setSize: (u: uPlot) => {
         // A resized plot can keep its keyboard cursor without firing a cursor hook.

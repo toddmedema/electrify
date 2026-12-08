@@ -403,7 +403,7 @@ export function selectMissionRisk(
       id: `event:${event.key}`,
       label: `Announced event: ${event.title || event.label}`,
       shortLabel: `Upcoming: ${event.title || event.label}`,
-      target: { card: "INSIGHTS", eventKey: event.key },
+      target: { card: "EVENTS", eventKey: event.key },
     };
   return undefined;
 }

@@ -1,6 +1,7 @@
-import type { MapInstance } from "./Types";
+import type { MapInstance, Vec3 } from "./Types";
 
 export const MOTION_CYCLE = Math.PI * 2;
+export const DEFAULT_FLOW_AMPLITUDE: Vec3 = [0, 0.018, 0];
 const RETAINED_PHASES = 256;
 interface Phase {
   value: number;

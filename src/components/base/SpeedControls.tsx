@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { TooltipGroup } from "./ThemedTooltip";
 import { useTheme } from "@mui/material/styles";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import AppIcon from "./AppIcon";
@@ -165,108 +166,118 @@ function speedOptions(
   const thumbIndex = options.indexOf(thumbSpeed);
   return (
     <>
-      <ToggleButtonGroup
-        className={
-          multiplayer ? "speedToggles multiplayerSpeedToggles" : "speedToggles"
-        }
-        exclusive
-        disabled={disabled}
-        size="small"
-        value={speed}
-        onChange={(_event, next: SpeedType | null) => {
-          if (next) onSpeedChange(next);
-          // A host snapshot can still show an earlier selection while a different choice
-          // is in flight. Send reselections too, so a quick reversal is never dropped.
-          else if (multiplayer) onSpeedChange(speed);
-        }}
-        aria-label={multiplayer ? "your game speed" : "game speed"}
-        aria-describedby={descriptionId}
-        title={description}
-        data-couch-player={playerColor ? multiplayer?.selfId : undefined}
-        data-active-speed={multiplayer?.activeSpeed}
-        // Still on your earlier pick, but the clock is waiting for you to confirm it.
-        data-resume={resume ? "true" : undefined}
-        data-disabled={disabled ? "true" : undefined}
-        data-no-thumb={thumbIndex < 0 ? "true" : undefined}
-        style={
-          {
-            "--speed-index": Math.max(thumbIndex, 0),
-            "--speed-count": options.length,
-            "--couch-player-color": playerColor,
-          } as React.CSSProperties
-        }
-      >
-        {options.map((option) => {
-          const peers = playerColor
-            ? []
-            : multiplayer?.players.filter(
-                (player) =>
-                  player.id !== multiplayer.selfId &&
-                  (player.pauseReason ? "PAUSED" : player.selectedSpeed) ===
-                    option,
-              ) || [];
-          return (
-            <ToggleButton
-              key={option}
-              value={option}
-              // The thumb's slide is the feedback; a Material ripple would fight it.
-              disableRipple
-              aria-label={SPEED_ARIA_LABELS[option]}
-              aria-describedby={descriptionId}
-              title={
-                multiplayer
-                  ? playersAtSpeed(multiplayer, option)
-                  : option === "PAUSED"
-                    ? "Pause"
-                    : `${SPEED_ARIA_LABELS[option]} (${speedSelectionLabel(option)})`
-              }
-              // The button the thumb sits under, so its label can take the thumb's ink.
-              data-thumb={option === thumbSpeed ? "true" : undefined}
-              data-active-speed={
-                multiplayer?.activeSpeed === option ? "true" : undefined
-              }
-              aria-current={
-                multiplayer?.activeSpeed === option ? "true" : undefined
-              }
-            >
-              {peers.length > 0 && (
-                <span className="multiplayerSpeedPeers" aria-hidden="true">
-                  {/* One neutral pip per other player, centred along the bottom of the
-                      segment. Who chose what is in the title and description, not in colour. */}
-                  {peers.map((player, slot) => (
-                    <svg
-                      key={player.id}
-                      className="multiplayerSpeedPip"
-                      viewBox="0 0 6 6"
-                      focusable="false"
-                      data-player-id={player.id}
-                      data-slot={slot}
-                      data-testid={`speed-peer-${option}-${player.id}`}
-                      style={
-                        {
-                          "--slot": slot,
-                          "--peers": peers.length,
-                        } as React.CSSProperties
-                      }
-                    >
-                      <path d="M0 3a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" />
-                    </svg>
-                  ))}
-                </span>
-              )}
-              <span
-                className={multiplayer ? "multiplayerSpeedLabel" : "speedLabel"}
+      <TooltipGroup>
+        <ToggleButtonGroup
+          className={
+            multiplayer
+              ? "speedToggles multiplayerSpeedToggles"
+              : "speedToggles"
+          }
+          exclusive
+          disabled={disabled}
+          size="small"
+          value={speed}
+          onChange={(_event, next: SpeedType | null) => {
+            if (next) onSpeedChange(next);
+            // A host snapshot can still show an earlier selection while a different choice
+            // is in flight. Send reselections too, so a quick reversal is never dropped.
+            else if (multiplayer) onSpeedChange(speed);
+          }}
+          aria-label={multiplayer ? "your game speed" : "game speed"}
+          aria-describedby={descriptionId}
+          data-themed-tooltip={description}
+          data-couch-player={playerColor ? multiplayer?.selfId : undefined}
+          data-active-speed={multiplayer?.activeSpeed}
+          // Still on your earlier pick, but the clock is waiting for you to confirm it.
+          data-resume={resume ? "true" : undefined}
+          data-disabled={disabled ? "true" : undefined}
+          data-no-thumb={thumbIndex < 0 ? "true" : undefined}
+          style={
+            {
+              "--speed-index": Math.max(thumbIndex, 0),
+              "--speed-count": options.length,
+              "--couch-player-color": playerColor,
+            } as React.CSSProperties
+          }
+        >
+          {options.map((option) => {
+            const peers = playerColor
+              ? []
+              : multiplayer?.players.filter(
+                  (player) =>
+                    player.id !== multiplayer.selfId &&
+                    (player.pauseReason ? "PAUSED" : player.selectedSpeed) ===
+                      option,
+                ) || [];
+            return (
+              <ToggleButton
+                key={option}
+                value={option}
+                // The thumb's slide is the feedback; a Material ripple would fight it.
+                disableRipple
+                aria-label={SPEED_ARIA_LABELS[option]}
+                aria-describedby={descriptionId}
+                data-themed-tooltip={
+                  multiplayer
+                    ? playersAtSpeed(multiplayer, option)
+                    : option === "PAUSED"
+                      ? "Pause"
+                      : `${SPEED_ARIA_LABELS[option]} (${speedSelectionLabel(option)})`
+                }
+                // The button the thumb sits under, so its label can take the thumb's ink.
+                data-thumb={option === thumbSpeed ? "true" : undefined}
+                data-active-speed={
+                  multiplayer?.activeSpeed === option ? "true" : undefined
+                }
+                aria-current={
+                  multiplayer?.activeSpeed === option ? "true" : undefined
+                }
               >
-                {option === "PAUSED" ? (
-                  <AppIcon glyph={PauseIcon} weight="light" fontSize="small" />
-                ) : (
-                  <SpeedChevrons speed={option} />
+                {peers.length > 0 && (
+                  <span className="multiplayerSpeedPeers" aria-hidden="true">
+                    {/* One neutral pip per other player, centred along the bottom of the
+                      segment. Who chose what is in the tooltip and description. */}
+                    {peers.map((player, slot) => (
+                      <svg
+                        key={player.id}
+                        className="multiplayerSpeedPip"
+                        viewBox="0 0 6 6"
+                        focusable="false"
+                        data-player-id={player.id}
+                        data-slot={slot}
+                        data-testid={`speed-peer-${option}-${player.id}`}
+                        style={
+                          {
+                            "--slot": slot,
+                            "--peers": peers.length,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <path d="M0 3a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" />
+                      </svg>
+                    ))}
+                  </span>
                 )}
-              </span>
-            </ToggleButton>
-          );
-        })}
-      </ToggleButtonGroup>
+                <span
+                  className={
+                    multiplayer ? "multiplayerSpeedLabel" : "speedLabel"
+                  }
+                >
+                  {option === "PAUSED" ? (
+                    <AppIcon
+                      glyph={PauseIcon}
+                      weight="light"
+                      fontSize="small"
+                    />
+                  ) : (
+                    <SpeedChevrons speed={option} />
+                  )}
+                </span>
+              </ToggleButton>
+            );
+          })}
+        </ToggleButtonGroup>
+      </TooltipGroup>
       {description && (
         <span className="srOnly" id={descriptionId}>
           {description}

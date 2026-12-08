@@ -613,6 +613,49 @@ it("targets event evidence inside the expanded chart, then returns to the page r
   );
 });
 
+it.each(["elapsed", "outside the forecast"])(
+  "opens Supply & Demand when the requested event is %s",
+  async (when) => {
+    localStorage.clear();
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "INSIGHTS" as const, eventKey: "growth" },
+    };
+    const onEvidenceReady = jest.fn();
+    render(
+      <Insights
+        game={createGame({ scenarioId: 101 })}
+        selectedFacilityId={null}
+        facilityDragActive={false}
+        evidenceRequest={request}
+        onEvidenceReady={onEvidenceReady}
+        upcomingEvents={
+          when === "elapsed"
+            ? []
+            : [
+                {
+                  key: "growth",
+                  startsMinute: 100 * 12 * MINUTES_PER_MONTH,
+                  label: "In 100 years",
+                  message: "Demand grows.",
+                },
+              ]
+        }
+      />,
+    );
+    await waitFor(() =>
+      expect(onEvidenceReady).toHaveBeenCalledWith(
+        request,
+        screen.getByRole("region", { name: "Supply & Demand evidence" }),
+      ),
+    );
+    expect(
+      screen.queryByRole("region", { name: "Upcoming scenario events" }),
+    ).not.toBeInTheDocument();
+  },
+);
+
 function render(element: React.ReactElement) {
   const store = configureStore({ reducer: { ui: uiReducer } });
   return renderUI(element, {

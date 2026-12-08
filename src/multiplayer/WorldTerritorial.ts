@@ -128,6 +128,7 @@ export function validTerritorialOwnership(world: World, initial: World) {
       ) ||
       multiplayer.tileOwners !== undefined ||
       multiplayer.tileFacilities !== undefined ||
+      multiplayer.tileReservoirs !== undefined ||
       multiplayer.clock !== undefined ||
       multiplayer.results !== undefined
     )

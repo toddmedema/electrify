@@ -12,6 +12,7 @@ import {
   DialogTitle,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import {
   LEGACY_GENERATIONS,
   legacyGenerationTitle,
@@ -87,19 +88,23 @@ export default function CampaignHandover({
                 key={result.id}
                 sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}
               >
-                <AppIcon
-                  glyph={statusGlyph}
-                  weight={result.status === "completed" ? "fill" : "regular"}
-                  titleAccess={finishedObjectiveStatusText[result.status]}
-                  color={
-                    result.status === "completed"
-                      ? "success"
-                      : result.status === "failed"
-                        ? "error"
-                        : "disabled"
-                  }
-                  sx={{ fontSize: 20, flexShrink: 0, mt: "1px" }}
-                />
+                <Tooltip title={finishedObjectiveStatusText[result.status]}>
+                  <AppIcon
+                    glyph={statusGlyph}
+                    weight={result.status === "completed" ? "fill" : "regular"}
+                    role="img"
+                    aria-hidden={false}
+                    aria-label={finishedObjectiveStatusText[result.status]}
+                    color={
+                      result.status === "completed"
+                        ? "success"
+                        : result.status === "failed"
+                          ? "error"
+                          : "disabled"
+                    }
+                    sx={{ fontSize: 20, flexShrink: 0, mt: "1px" }}
+                  />
+                </Tooltip>
                 <Typography>
                   {goalText(
                     result.objective,

@@ -22,9 +22,9 @@ import {
   SelectChangeEvent,
   TextField,
   Toolbar,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
@@ -964,34 +964,44 @@ export default class Insights extends React.Component<Props, State> {
       const event = this.props.upcomingEvents?.find(
         (item) => item.key === target.eventKey,
       );
-      if (!event) return;
-      if (this.selectedEventRequest !== request) {
-        const now = currentTick(this.props.game);
-        if (!now) return;
-        const projection = this.getProjection(now);
-        if (!projection) return;
-        const bounds = projection.domain.x;
-        const minSpan = Math.min(bounds[1] - bounds[0], MINUTES_PER_MONTH);
-        this.selectedEventRequest = request;
-        this.setState({
-          activeEventKey: event.key,
-          viewport: eventChartViewport(
-            bounds,
-            event.startsMinute!,
-            event.endsMinute,
-            minSpan,
-          ),
-          viewportAnimationMs: VIEWPORT_ZOOM_ANIMATION_MS,
-        });
+      const start = event?.startsMinute;
+      const [min, max] = forecastViewportBounds(this.props.game);
+      // A held announcement can expire before activation, and some events fall
+      // beyond the charts' forecast horizon. In either case open the layer below.
+      if (event && start !== undefined && start >= min && start <= max) {
+        if (this.selectedEventRequest !== request) {
+          const now = currentTick(this.props.game);
+          const bounds = now && this.getProjection(now)?.domain.x;
+          if (!bounds || start < bounds[0] || start > bounds[1]) return;
+          const minSpan = Math.min(bounds[1] - bounds[0], MINUTES_PER_MONTH);
+          this.selectedEventRequest = request;
+          this.setState({
+            activeEventKey: event.key,
+            viewport: eventChartViewport(
+              bounds,
+              start,
+              event.endsMinute,
+              minSpan,
+            ),
+            // The move eases, so the data window covers the whole travel from
+            // where the range is now to the event.
+            viewportFrom: this.state.viewport,
+            viewportAnimationMs: VIEWPORT_ZOOM_ANIMATION_MS,
+          });
+          return;
+        }
+        this.props.onEvidenceReady?.(
+          request,
+          document.querySelector<HTMLElement>(
+            ".insightsChartDialog .insightEventChip.active",
+          ) ??
+            this.paneRef.current?.querySelector<HTMLElement>(
+              ".insightEventChip.active",
+            ) ??
+            null,
+        );
         return;
       }
-      this.props.onEvidenceReady?.(
-        request,
-        document.querySelector<HTMLElement>(
-          ".insightsChartDialog .insightEventChip.active",
-        ) ?? document.querySelector<HTMLElement>(".insightEventChip.active"),
-      );
-      return;
     }
     let layer: InsightLayerId | undefined;
     if (target === "finances") layer = "financeDetails";
