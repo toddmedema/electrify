@@ -790,9 +790,7 @@ it.each([
     const { f, tile, other } = hoverConfirmScenario(focusInMap);
     await act(async () => Promise.resolve());
     f.emit({ actions: ["confirm"] });
-    expect(
-      [tile, other][expectedTarget],
-    ).toHaveBeenCalledTimes(1);
+    expect([tile, other][expectedTarget]).toHaveBeenCalledTimes(1);
     expect([tile, other][expectedOther]).not.toHaveBeenCalled();
   },
 );
