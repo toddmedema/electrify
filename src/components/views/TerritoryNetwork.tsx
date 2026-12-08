@@ -335,6 +335,9 @@ function TileNetwork(props: Props) {
     message: string;
   }>();
   const [expandRequest, setExpandRequest] = React.useState<number>();
+  // The details layer the player last left on the tile card, so the next facility opens the
+  // same way instead of always starting collapsed
+  const [detailsOpen, setDetailsOpen] = React.useState(false);
   const { purchase, pendingIds, availableCash } = useTerritoryTilePurchases();
   const dispatch = useAppDispatch();
   const commitTutorialPower = React.useCallback(
@@ -1081,6 +1084,8 @@ function TileNetwork(props: Props) {
                   facility={operatingFacility}
                   game={game}
                   expandRequest={expandRequest}
+                  detailsOpen={detailsOpen}
+                  onDetailsToggle={setDetailsOpen}
                   {...props.facilityActions}
                   onSell={sellMapFacility}
                 />

@@ -346,7 +346,7 @@ describe("Navigation", () => {
     store.dispatch(delta({ scenarioId: 103 }));
     renderNavigation(onToggle);
     const scenario = screen.getByRole("button", { name: "Scenario" });
-    expect(scenario).toHaveAttribute("aria-keyshortcuts", "Y S");
+    expect(scenario).toHaveAttribute("aria-keyshortcuts", "S");
     fireEvent.click(scenario);
     expect(onToggle).toHaveBeenCalledWith("SCENARIO");
   });
@@ -390,14 +390,12 @@ describe("Navigation", () => {
     const programs = screen.getByRole("button", { name: "Programs" });
     await act(async () => programs.focus());
     expect(
-      screen.queryByRole("tooltip", { name: "Programs (R, P)" }),
+      screen.queryByRole("tooltip", { name: "Programs (P)" }),
     ).not.toBeInTheDocument();
     await act(async () => programs.blur());
     document.documentElement.dataset.keyboardNavigation = "true";
     await act(async () => programs.focus());
-    expect(
-      screen.getByRole("tooltip", { name: "Programs (R, P)" }),
-    ).toBeVisible();
+    expect(screen.getByRole("tooltip", { name: "Programs (P)" })).toBeVisible();
     expect(onToggle).not.toHaveBeenCalled();
   });
 
