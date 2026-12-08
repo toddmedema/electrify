@@ -10,6 +10,100 @@ const plotHeight = (plot: Locator) =>
     plots.length === 1 ? plots[0].getBoundingClientRect().height : 0,
   );
 
+test("forecast refresh leaves chart dates and navigation readable", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("insightsLayers", JSON.stringify(["supplyDemand"]));
+    const NativeWorker = window.Worker;
+    let initialPlanningRequest = true;
+    let queuedRefreshes: Array<() => void> | undefined = [];
+    window.addEventListener("release-forecast-refreshes", () => {
+      const refreshes = queuedRefreshes;
+      queuedRefreshes = undefined;
+      refreshes?.forEach((send) => send());
+    });
+    window.Worker = class extends NativeWorker {
+      postMessage(
+        message: { scope?: string },
+        options?: Transferable[] | StructuredSerializeOptions,
+      ) {
+        const send = () =>
+          super.postMessage(
+            message,
+            Array.isArray(options) ? { transfer: options } : options,
+          );
+        if (message?.scope === "planning") {
+          if (!initialPlanningRequest && queuedRefreshes) {
+            queuedRefreshes.push(send);
+            return;
+          }
+          initialPlanningRequest = false;
+        }
+        send();
+      }
+    };
+  });
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+
+  const insights = page.locator(".insights:visible");
+  await openPane(
+    insights,
+    page.getByRole("button", { name: "Insights", exact: true }),
+  );
+  const toolbar = insights.getByRole("region", {
+    name: "Chart time navigation",
+  });
+  const zoom = toolbar.getByRole("button", { name: "Zoom in" });
+  await expect(zoom).toBeEnabled();
+  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await expect(toolbar.getByText("Updating…", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+
+  for (let step = 0; step < 5; step++) await zoom.click();
+  await toolbar.getByRole("button", { name: "Pan earlier" }).click();
+  await toolbar.getByRole("button", { name: "Pan earlier" }).click();
+  await expect(toolbar.getByLabel(/Displayed date range/)).toHaveText(
+    /^[A-Z][a-z]{2}–[A-Z][a-z]{2} \d{4}$/,
+  );
+
+  const expectRefreshFits = async (navigation: Locator) => {
+    await expect(
+      navigation.getByText("Updating…", { exact: true }),
+    ).toBeVisible();
+    await expect(navigation.getByRole("button")).toHaveCount(5);
+    const overflow = await navigation
+      .getByLabel(/Displayed date range/)
+      .evaluate((date) => date.scrollWidth - date.clientWidth);
+    expect(
+      overflow,
+      "the date range fits while the forecast refreshes",
+    ).toBeLessThanOrEqual(1);
+    await expect(
+      navigation.getByRole("button", { name: "Pan later" }),
+    ).toBeInViewport({ ratio: 1 });
+  };
+
+  await expectRefreshFits(toolbar);
+  await insights
+    .getByRole("button", { name: "Expand Supply & Demand chart" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Supply & Demand" });
+  const expandedToolbar = dialog.getByRole("region", {
+    name: "Chart time navigation",
+  });
+  await expectRefreshFits(expandedToolbar);
+
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("release-forecast-refreshes")),
+  );
+  await expect(
+    expandedToolbar.getByText("Updating…", { exact: true }),
+  ).toBeHidden();
+});
+
 async function expectChartAxesInView(dialog: Locator) {
   await expect
     .poll(() =>

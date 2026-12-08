@@ -144,13 +144,27 @@
   background: var(--bg-primary);
 }
 
-.insightsViewportDate {
+.insightsViewportReadout {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.insightsViewportDate {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+// Stack the status with the date so it does not take width from the date or buttons.
+.insightsForecastStatus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--font-color-faded);
+  font-size: var(--font-size-caption);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .insightsViewportButtons {

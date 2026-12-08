@@ -1274,6 +1274,83 @@ describe("Insights layers", () => {
     }
   });
 
+  it("shows a spinner while the forecast loads and an updating status while it refreshes", () => {
+    const originalWorker = global.Worker;
+    let publish: (() => void) | undefined;
+    const subscription = jest
+      .spyOn(DeferredProjection, "subscribeProjection")
+      .mockImplementation((listener) => {
+        publish = listener;
+        return jest.fn();
+      });
+    const ready = jest
+      .spyOn(DeferredProjection, "projectionReady")
+      .mockReturnValue(true);
+    const request = jest
+      .spyOn(DeferredProjection, "requestProjection")
+      .mockImplementation(() => {});
+    const projection = jest
+      .spyOn(DeferredProjection, "readProjection")
+      .mockReturnValue(tutorialProjection);
+    // A month ahead of the cached forecast, so the rollover keeps the old chart on screen.
+    const rollover = {
+      ...tutorialGame,
+      date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
+    };
+    // The pane's chart help links dispatch into the UI slice; the charts themselves are mocked.
+    const store = configureStore({ reducer: { ui: uiReducer } });
+    const pane = (game: GameType) => (
+      <Provider store={store}>
+        <Insights
+          game={game}
+          selectedFacilityId={null}
+          facilityDragActive={false}
+        />
+      </Provider>
+    );
+    let view;
+    try {
+      loadSimData(tutorialGame.location);
+      global.Worker = jest.fn() as unknown as typeof Worker;
+
+      ready.mockReturnValue(false);
+      view = renderUI(pane(tutorialGame));
+      const loading = screen.getByRole("status");
+      expect(loading).toHaveTextContent("Calculating forecast");
+      expect(
+        within(loading).getByRole("progressbar", { hidden: true }),
+      ).toHaveAttribute("aria-hidden", "true");
+      view.unmount();
+
+      ready.mockReturnValue(true);
+      view = renderUI(pane(tutorialGame));
+      const toolbar = within(
+        screen.getByRole("region", { name: "Chart time navigation" }),
+      );
+      const status = toolbar.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+
+      ready.mockReturnValue(false);
+      view.rerender(pane(rollover));
+      expect(toolbar.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent("Updating forecast");
+      expect(within(status).getByText("Updating…")).toBeVisible();
+      expect(screen.queryByText(/Calculating forecast/)).toBeNull();
+
+      ready.mockReturnValue(true);
+      act(() => publish?.());
+      expect(toolbar.getByRole("status")).toBe(status);
+      expect(status).toBeEmptyDOMElement();
+    } finally {
+      if (view) view.unmount();
+      global.Worker = originalWorker;
+      projection.mockRestore();
+      ready.mockRestore();
+      request.mockRestore();
+      subscription.mockRestore();
+    }
+  });
+
   it("checks required tutorial layers when the selected preset omits them", async () => {
     loadSimData(tutorialGame.location);
     cacheProjection(tutorialGame, tutorialProjection);

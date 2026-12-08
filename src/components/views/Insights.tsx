@@ -8,6 +8,7 @@ import * as React from "react";
 import {
   Button,
   Checkbox,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -1502,7 +1503,8 @@ export default class Insights extends React.Component<Props, State> {
     bounds: ChartViewportRange,
     range: ChartViewportRange,
     minSpan: number,
-    hintId = "insightsViewportHint",
+    hintId: string,
+    updating: boolean,
   ) {
     const full = rangesEqual(bounds, range);
     const scenarioRange = clampChartViewport(
@@ -1554,13 +1556,29 @@ export default class Insights extends React.Component<Props, State> {
         aria-label="Chart time navigation"
         aria-describedby={hintId}
       >
-        <Typography
-          className="insightsViewportDate"
-          variant="body2"
-          aria-label={`Displayed date range: ${rangeLabel}`}
-        >
-          {rangeLabel}
-        </Typography>
+        <div className="insightsViewportReadout">
+          <Typography
+            className="insightsViewportDate"
+            variant="body2"
+            aria-label={`Displayed date range: ${rangeLabel}`}
+          >
+            {rangeLabel}
+          </Typography>
+          {/* Keep the live region mounted so a refresh changes its contents. */}
+          <div className="insightsForecastStatus" role="status">
+            {updating && (
+              <>
+                <span className="srOnly">Updating forecast</span>
+                <span aria-hidden="true">Updating…</span>
+                <CircularProgress
+                  size="0.75rem"
+                  color="inherit"
+                  aria-hidden="true"
+                />
+              </>
+            )}
+          </div>
+        </div>
         <div className="insightsViewportButtons">
           {iconButton(
             "Pan earlier",
@@ -2338,14 +2356,16 @@ export default class Insights extends React.Component<Props, State> {
                 <Typography variant="h6">Insights</Typography>
               </Toolbar>
             </div>
-            <Typography role="status" sx={{ padding: 2 }}>
-              Calculating forecast…
-            </Typography>
+            <div className="insightsForecastLoading" role="status">
+              <CircularProgress size={20} aria-hidden="true" />
+              <Typography>Calculating forecast…</Typography>
+            </div>
           </div>
           <ToolScrollMemory scrollRef={this.paneRef} id="insights.scroll" />
         </GameCard>
       );
     }
+    const updating = !projectionReady(game);
     const viewportBounds = projection.domain.x;
     const minViewportSpan = Math.min(
       viewportBounds[1] - viewportBounds[0],
@@ -2699,6 +2719,8 @@ export default class Insights extends React.Component<Props, State> {
                 viewportBounds,
                 viewportRange,
                 minViewportSpan,
+                "insightsViewportHint",
+                updating,
               )}
             </div>
           </div>
@@ -2797,6 +2819,7 @@ export default class Insights extends React.Component<Props, State> {
                     viewportRange,
                     minViewportSpan,
                     "expandedViewportHint",
+                    updating,
                   )}
                   {!!upcomingEvents.length && renderEventRail(true, true)}
                   <DialogContent className="expandedChartContent">
