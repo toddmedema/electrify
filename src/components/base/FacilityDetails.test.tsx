@@ -25,6 +25,7 @@ import userEvent from "@testing-library/user-event";
 import FacilityDetails from "./FacilityDetails";
 import ExpandedFacilityDetails from "./ExpandedFacilityDetails";
 import { UnitsContext } from "./UnitsContext";
+import { MANUAL_ENTRY } from "./ManualEntries";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import gameReducer from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
@@ -37,10 +38,27 @@ import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import { currentTick } from "../../helpers/GameSelectors";
 import { requestCancelFacilityExpansion } from "../../helpers/RequestFacilityExpansion";
 
-// A dam's water section links to the manual, which reads the store; these tests have none
-jest.mock("./ManualLink", () => (props: { children?: React.ReactNode }) => (
-  <>{props.children}</>
-));
+// A dam's water section links to the manual, which reads the store; these tests have none.
+// The mock keeps the real link's accessible name and adds the entry as an attribute, so a
+// test can check where a label's help points.
+jest.mock(
+  "./ManualLink",
+  () =>
+    (props: {
+      entry: string;
+      label?: string;
+      text?: string;
+      children?: React.ReactNode;
+    }) => (
+      <button
+        type="button"
+        data-manual-entry={props.entry}
+        aria-label={props.text || `What is ${props.label || props.entry}?`}
+      >
+        {props.children}
+      </button>
+    ),
+);
 
 // Carbon Fee: a non-tutorial game in San Francisco, starting with a gas plant
 function carbonFee(): GameType {
@@ -428,6 +446,11 @@ describe("weather resilience details", () => {
     expect(operation).toHaveTextContent("4 days to repair");
     expect(operation).toHaveTextContent("Current max output");
     expect(operation).toHaveTextContent("(60%)");
+    expect(
+      within(operation).getByRole("button", {
+        name: "What is current max output?",
+      }),
+    ).toHaveAttribute("data-manual-entry", MANUAL_ENTRY.WEATHER_DAMAGE);
   });
 
   it("includes an active event in the maximum output shown for an aging plant", () => {
@@ -454,6 +477,12 @@ describe("weather resilience details", () => {
     expect(within(operation).getAllByRole("definition")[1]).toHaveTextContent(
       "161MW (54%)",
     );
+    // Non-hazard events use the help that covers both aging and event limits.
+    expect(
+      within(stats[1]).getByRole("button", {
+        name: "What is current max output?",
+      }),
+    ).toHaveAttribute("data-manual-entry", MANUAL_ENTRY.OUTPUT_DEGRADATION);
   });
 
   it("reports an extreme-cold outage until month end", () => {
