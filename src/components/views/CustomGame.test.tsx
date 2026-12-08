@@ -136,6 +136,44 @@ it("opens after economic data is loaded and names every setup control", () => {
   ).not.toBeInTheDocument();
 });
 
+it("hides the fiddly numbers (seed, customers, cash) for co-op, keeping the core choices", () => {
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={{ ...SIZED }}
+      coop={{
+        role: "host",
+        hostName: "Ada",
+        players: [],
+        ready: false,
+        starting: false,
+      }}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+      onScenarioChange={jest.fn()}
+    />,
+  );
+  [
+    "Starting year",
+    "Duration",
+    "Ownership",
+    "Carbon fee",
+    "Difficulty",
+  ].forEach((name) => {
+    expect(setupCombobox(name)).toBeInTheDocument();
+  });
+  expect(
+    screen.queryByRole("combobox", { name: "Starting cash" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "Seed" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("slider", { name: "Starting customers" }),
+  ).not.toBeInTheDocument();
+});
+
 it("shows an accessible Year 1 outlook and starts with its preview seed", () => {
   jest.useFakeTimers();
   const onStart = jest.fn();
@@ -654,9 +692,9 @@ it("only shares a custom setup once the starting grid has settled", () => {
     expect.objectContaining({ facilities: SIZED.facilities, seed: 4242 }),
   );
 
-  fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
-    target: { value: 2000000 },
-  });
+  // The customers slider is hidden in co-op, so change the era to re-settle the grid.
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
+  fireEvent.click(screen.getByRole("option", { name: "2030" }));
   expect(onScenarioChange).toHaveBeenLastCalledWith(undefined);
   const facilities = [
     { name: "Coal", fuel: "Coal", peakW: 900_000_000 },
@@ -665,7 +703,7 @@ it("only shares a custom setup once the starting grid has settled", () => {
   expect(onScenarioChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
       facilities,
-      startingCustomers: 2000000,
+      startingYear: 2030,
       seed: 4242,
     }),
   );

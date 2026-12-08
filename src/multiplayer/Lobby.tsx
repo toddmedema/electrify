@@ -269,7 +269,7 @@ export default function Lobby({
           {pendingCampaign ? "Pick your company" : "Play online"}
         </Typography>
       </DialogTitle>
-      <DialogContent>
+      <DialogContent sx={{ position: "relative" }}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {notice && (
             <Alert
@@ -444,25 +444,34 @@ export default function Lobby({
               onFailure={setFailure}
             />
           )}
-          {busy && mode === "entry" && (
-            <Stack
-              direction="row"
-              spacing={1}
-              role="status"
-              sx={{ alignItems: "center", justifyContent: "center" }}
-            >
-              <CircularProgress size={20} aria-hidden="true" />
-              <Typography variant="body2">
-                {entryOperation === "join"
-                  ? "Finding game…"
-                  : "Creating lobby…"}
-              </Typography>
-            </Stack>
-          )}
           {busy && mode === "campaign" && (
             <CircularProgress size={20} aria-label="Loading multiplayer" />
           )}
         </Stack>
+        {busy && mode === "entry" && (
+          <Stack
+            direction="row"
+            spacing={1}
+            role="status"
+            sx={{
+              // Cover the whole content so the modal keeps the size the form had before the
+              // operation, instead of the spinner being appended beneath it.
+              position: "absolute",
+              inset: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 1,
+              pointerEvents: "none",
+              background:
+                "color-mix(in srgb, var(--dialog-paper) 85%, transparent)",
+            }}
+          >
+            <CircularProgress size={20} aria-hidden="true" />
+            <Typography variant="body2">
+              {entryOperation === "join" ? "Finding game…" : "Creating lobby…"}
+            </Typography>
+          </Stack>
+        )}
       </DialogContent>
       {mode !== "entry" && (
         <DialogActions>

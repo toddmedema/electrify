@@ -1874,6 +1874,19 @@ for (const width of [1280, 360]) {
           (node) => node.getBoundingClientRect().right - window.innerWidth,
         ),
       ).toBeLessThanOrEqual(1);
+      // Co-op hides the fiddly numbers; the rows must carry the attribute and
+      // actually drop out of the layout, not just keep it. Match on DOM text, since
+      // a hidden row's role name no longer computes from its contents.
+      for (const label of [/^Customers/, /^Cash/, /^Seed/]) {
+        const row = page
+          .locator("#gameSetupTable tr")
+          .filter({ hasText: label });
+        await expect(row).toHaveAttribute("hidden");
+        await expect(row).toBeHidden();
+      }
+      await expect(
+        page.locator("#gameSetupTable tr").filter({ hasText: /^Difficulty/ }),
+      ).toBeVisible();
     }
     const status = guest
       .getByRole("region", { name: "Playing together" })

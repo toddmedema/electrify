@@ -374,15 +374,19 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
 }
 
+.base_main .customSetupColumns {
+  // MUI's table rows force display: table-row, which outranks the browser's tr[hidden]
+  // rule, so co-op's hidden rows (customers, cash, seed) need an explicit none.
+  [hidden] {
+    display: none;
+  }
+}
 .base_main .customSetupColumns.couchCustomSetup {
   display: block;
   width: min(100%, 40rem);
   margin-inline: auto;
   #gameSetupTable td {
     border-bottom: 0;
-  }
-  [hidden] {
-    display: none;
   }
 }
 .customSetupActions.couchSetupActions {
