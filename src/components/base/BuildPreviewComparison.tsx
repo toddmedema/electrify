@@ -69,14 +69,26 @@ const preferences = {
 } as const;
 
 type Metric = keyof typeof preferences;
+// Money markers share one two-percent band: that close to the median stays
+// Typical, and that close to either extreme shares Best or Worst.
+const MONEY_TIE = 0.02;
+const moneyMetrics = new Set<Metric>([
+  "buildCost",
+  "lifetimeCost",
+  "lifetimeProfit",
+]);
+
+function moneyTie(metric: Metric, basis: number) {
+  return moneyMetrics.has(metric) ? Math.abs(basis) * MONEY_TIE : 0;
+}
+
 export type BuildPreviewMarker = {
-  tone: "good" | "bad" | "neutral";
+  tone: "best" | "good" | "neutral" | "bad" | "worst";
   text: string;
 };
 type Markers = Partial<Record<Metric, BuildPreviewMarker>>;
 
 export type BuildPreviewComparison = {
-  caption?: string;
   markers: Markers;
 };
 
@@ -141,27 +153,38 @@ export function compareBuildPreview(
     const middle = Math.floor(values.length / 2);
     const median =
       (values[Math.floor((values.length - 1) / 2)] + values[middle]) / 2;
-    // Compact formatting rounds money. Keep near ties quiet at that precision.
-    const tolerance =
-      metric === "buildCost" ||
-      metric === "lifetimeCost" ||
-      metric === "lifetimeProfit"
-        ? Math.abs(median) * 0.02
-        : 0;
-    if (Math.abs(value - median) <= tolerance) {
+    if (Math.abs(value - median) <= moneyTie(metric, median)) {
       comparison[metric] = { tone: "neutral", text: "Typical" };
       continue;
     }
     const direction = value < median ? "lower" : "higher";
     const preference = preferences[metric];
     if (preference !== "neutral") {
-      comparison[metric] =
-        preference === direction
-          ? { tone: "good", text: "Better" }
-          : {
-              tone: "bad",
-              text: metric === "lifetimeProfit" ? "Lower" : "Worse",
-            };
+      // Best and worst are the extremes. A money amount within two percent of
+      // either extreme shares it, so a one-percent gap is not Best versus Better.
+      const ranked = values.includes(value)
+        ? values
+        : [...values, value].sort((a, b) => a - b);
+      const low = ranked[0];
+      const high = ranked[ranked.length - 1];
+      const bestValue = preference === "lower" ? low : high;
+      const worstValue = preference === "lower" ? high : low;
+      const isBetter = preference === direction;
+      const isBest =
+        isBetter && Math.abs(value - bestValue) <= moneyTie(metric, bestValue);
+      const isWorst =
+        !isBetter &&
+        Math.abs(value - worstValue) <= moneyTie(metric, worstValue);
+      comparison[metric] = isBest
+        ? { tone: "best", text: "Best" }
+        : isWorst
+          ? { tone: "worst", text: "Worst" }
+          : isBetter
+            ? { tone: "good", text: "Better" }
+            : {
+                tone: "bad",
+                text: metric === "lifetimeProfit" ? "Lower" : "Worse",
+              };
       continue;
     }
     const [lower, higher] =
@@ -179,7 +202,9 @@ export function BuildComparisonMarker({
 }: {
   marker: BuildPreviewMarker;
 }) {
-  const sign = { good: "+", bad: "−", neutral: "" }[marker.tone];
+  const sign = { best: "++", good: "+", bad: "−", worst: "−−", neutral: "" }[
+    marker.tone
+  ];
   return (
     <span className="buildComparisonMarker" data-tone={marker.tone}>
       {sign && <span aria-hidden="true">{sign} </span>}

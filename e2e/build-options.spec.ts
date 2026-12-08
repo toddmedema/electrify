@@ -945,7 +945,7 @@ for (const theme of ["light", "dark"] as const) {
         project.getByRole("button", { name: "Loan", exact: true }),
       ).toHaveAccessibleDescription(/^\d+\.\d+%\/yr · \d+ yr/);
       await expect(
-        project.getByRole("button", { name: "What is interest rate?" }),
+        comparison.getByRole("rowheader", { name: "Total", exact: true }),
       ).toBeVisible();
       for (const name of ["Cash", "Loan", "Cancel"]) {
         const button = project.getByRole("button", { name, exact: true });

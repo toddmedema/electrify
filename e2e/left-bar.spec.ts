@@ -494,7 +494,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(readouts).toEqual(Array(4).fill(readouts[0]));
       const profit = generator.getByRole("row", { name: /^Lifetime profit/ });
       await expect(profit.locator(".buildComparisonMarker")).toContainText(
-        /Better|Lower|Typical/,
+        /Better|Best|Worst|Lower|Typical/,
       );
       await expect(profit).not.toContainText(
         "If all output sells at your rate",
@@ -703,17 +703,15 @@ for (const theme of ["light", "dark"] as const) {
       "Duration at full power",
       "Round-trip efficiency",
     ]);
-    await expect(
-      battery.getByText("Compared with typical buildable storage"),
-    ).toBeVisible();
+    await expect(battery.getByText(/Compared with typical/)).toHaveCount(0);
     await expect(
       storage
         .getByRole("row", { name: /^Round-trip efficiency/ })
-        .getByText("Better"),
-    ).toHaveAttribute("data-tone", "good");
+        .getByText("Best"),
+    ).toHaveAttribute("data-tone", "best");
     await expect(
-      storage.getByRole("row", { name: /^Build cost/ }).getByText("Worse"),
-    ).toHaveAttribute("data-tone", "bad");
+      storage.getByRole("row", { name: /^Build cost/ }).getByText("Worst"),
+    ).toHaveAttribute("data-tone", "worst");
     const advanced = battery.getByRole("button", { name: "Advanced" });
     await expect(advanced).toHaveAttribute("aria-expanded", "false");
     await reviewScreenshot(battery, {

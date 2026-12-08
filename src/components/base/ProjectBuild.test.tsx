@@ -167,10 +167,10 @@ it("explores two sites with the selected size and spends with one cash action af
       name: "Cash and loan comparison",
     });
     const rows = within(table).getAllByRole("row", {
-      name: /^(Due now|Cash left|Monthly payment|Quoted total)\b/,
+      name: /^(Due now|Cash left|Monthly payment|Total)\b/,
     });
     expect(rows).toHaveLength(4);
-    const [dueNow, cashLeft, monthlyPayment, quotedTotal] = rows;
+    const [dueNow, cashLeft, monthlyPayment, total] = rows;
     const cells = (row: HTMLElement, name: RegExp) => {
       expect(row).toHaveAccessibleName(name);
       return within(row).getAllByRole("cell");
@@ -184,7 +184,7 @@ it("explores two sites with the selected size and spends with one cash action af
     expect(cells(monthlyPayment, /^Monthly payment\b/)[1]).toHaveTextContent(
       formatMoneyConcise(loanReview.terms.monthlyPayment),
     );
-    expect(cells(quotedTotal, /^Quoted total\b/)[1]).toHaveTextContent(
+    expect(cells(total, /^Total\b/)[1]).toHaveTextContent(
       formatPurchasePrice(
         loanReview.required +
           loanReview.loanMonths * loanReview.terms.monthlyPayment,

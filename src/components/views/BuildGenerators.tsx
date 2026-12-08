@@ -710,7 +710,6 @@ export function GeneratorBuildItem(
       iconSrc={iconSrc}
       compared={props.compared}
       preview={props.preview}
-      comparisonCaption={props.previewComparison?.caption}
       previewSummary={
         props.preview && (
           <BuildDetails label="generator properties">

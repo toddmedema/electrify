@@ -277,7 +277,6 @@ export function StorageBuildItem(
       name={displayName}
       iconSrc={`/images/${storage.name.toLowerCase()}.svg`}
       preview={props.preview}
-      comparisonCaption={props.previewComparison?.caption}
       previewSummary={
         props.preview && (
           <BuildDetails label="storage properties">{metrics}</BuildDetails>

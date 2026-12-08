@@ -41,6 +41,31 @@ export function buildSizeOptions(
   return sizes;
 }
 
+/**
+ * The sizes a capacity upgrade offers: each build-slider step above the current size, then the
+ * exact technology or site limit. Empty when there is no room to grow.
+ */
+export function expansionSizeOptions(
+  currentSize: number,
+  maximum: number,
+): number[] {
+  // Float noise must not offer a step the plant already fills.
+  const tolerance = currentSize * 1e-9;
+  if (!(maximum - currentSize > tolerance)) return [];
+  const sizes: number[] = [];
+  // A decade early, in case log10 rounds a size just under a power of ten up to it.
+  for (
+    let tick = wToSliderTick(currentSize) - 9;
+    sliderTickToW(tick) < maximum - tolerance;
+    tick++
+  ) {
+    const size = sliderTickToW(tick);
+    if (size > currentSize + tolerance) sizes.push(size);
+  }
+  sizes.push(maximum);
+  return sizes;
+}
+
 /** Find the largest offered size whose loan downpayment fits the player's cash. Quotes own costs. */
 export function largestAffordableBuildSize(
   sizes: readonly number[],
