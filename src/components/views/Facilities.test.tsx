@@ -803,18 +803,19 @@ describe("weather hazards in the fleet", () => {
     expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
   });
 
-  it("leads a hail-damaged row with the outage instead of a generic limit chip", () => {
+  it("leads a hail-damaged row with the outage instead of a generic limit chip", async () => {
     const state = gameWithSolar();
     hailOn(state, 0.72, 9);
     renderFacilities(state, null);
 
-    const lead = screen.getByTitle(
+    const lead = screen.getByText("Hail · 72% · 9d");
+    expect(
+      screen.getByText("Hail damage · 72% available · 9 days to repair"),
+    ).toBeInTheDocument();
+    fireEvent.pointerOver(lead);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Hail damage · 72% available · 9 days to repair",
     );
-    expect(lead).toHaveTextContent(
-      "Hail damage · 72% available · 9 days to repair",
-    );
-    expect(screen.getByText("Hail · 72% · 9d")).toBeInTheDocument();
     expect(screen.queryByText("72% limit")).toBeNull();
     const solarRow = rows().find((row) =>
       row.getAttribute("aria-label")?.startsWith("Inspect Solar"),
@@ -840,9 +841,9 @@ describe("weather hazards in the fleet", () => {
     });
     renderFacilities(state, null);
 
-    expect(screen.getByTitle("Extreme cold · 55% available")).toHaveTextContent(
-      "Extreme cold · 55% available",
-    );
+    expect(
+      screen.getByText("Extreme cold · 55% available"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Cold · 55%")).toBeInTheDocument();
     expect(screen.queryByText("55% limit")).toBeNull();
     const gasRow = rows().find((row) =>

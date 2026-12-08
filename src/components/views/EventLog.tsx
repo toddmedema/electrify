@@ -7,9 +7,9 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Button, Paper, Portal, Snackbar, Typography } from "@mui/material";
+import { Tooltip } from "../components/base/ThemedTooltip";
 import LinearProgress from "@mui/material/LinearProgress";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
@@ -162,18 +163,19 @@ export function AchievementGallery(): React.JSX.Element {
                   >
                     <div className="achievementArt">
                       <img src={`images/${entry.icon}.svg`} alt="" />
-                      <span
-                        className="achievementState"
-                        role="img"
-                        aria-label={unlocked ? "Unlocked" : "Locked"}
-                        title={unlocked ? "Unlocked" : "Locked"}
-                      >
-                        {unlocked ? (
-                          <AppIcon glyph={CheckCircleIcon} />
-                        ) : (
-                          <AppIcon glyph={LockIcon} />
-                        )}
-                      </span>
+                      <Tooltip title={unlocked ? "Unlocked" : "Locked"}>
+                        <span
+                          className="achievementState"
+                          role="img"
+                          aria-label={unlocked ? "Unlocked" : "Locked"}
+                        >
+                          {unlocked ? (
+                            <AppIcon glyph={CheckCircleIcon} />
+                          ) : (
+                            <AppIcon glyph={LockIcon} />
+                          )}
+                        </span>
+                      </Tooltip>
                     </div>
                     <div className="achievementDescription">
                       <Typography

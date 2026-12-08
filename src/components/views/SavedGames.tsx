@@ -16,6 +16,7 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import { TransitionGroup } from "react-transition-group";
 import { OverflowMenuGlyph } from "../base/Glyphs";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -515,33 +516,35 @@ export default function SavedGames(): React.JSX.Element {
                           {resumable ? "Load" : "View result"}
                         </Button>
                       </Stack>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        title={subtitle}
-                        sx={{ mt: 0.5 }}
-                      >
-                        {subtitle}
-                      </Typography>
+                      <Tooltip title={subtitle} describeChild>
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ mt: 0.5 }}
+                        >
+                          {subtitle}
+                        </Typography>
+                      </Tooltip>
                       <Typography
                         component="div"
                         variant="caption"
                         color="text.secondary"
                         sx={{ mt: 0.5 }}
                       >
-                        <time
-                          dateTime={save.savedAt}
-                          title={timestamp}
-                          aria-label={
-                            current && saves.saveState === "saving"
-                              ? undefined
-                              : `Saved ${timestamp}`
-                          }
-                        >
-                          {current && saves.saveState === "saving"
-                            ? "Saving…"
-                            : `Saved ${timestamp}`}
-                        </time>
+                        <Tooltip title={timestamp} describeChild>
+                          <time
+                            dateTime={save.savedAt}
+                            aria-label={
+                              current && saves.saveState === "saving"
+                                ? undefined
+                                : `Saved ${timestamp}`
+                            }
+                          >
+                            {current && saves.saveState === "saving"
+                              ? "Saving…"
+                              : `Saved ${timestamp}`}
+                          </time>
+                        </Tooltip>
                       </Typography>
                       {save.status !== "inProgress" && (
                         <Typography

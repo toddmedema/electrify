@@ -1,5 +1,6 @@
 import * as React from "react";
 import { IconButton } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
@@ -353,22 +354,26 @@ export default function MapPanelWindow({
             <ChevronLeftGlyph />
           </IconButton>
         )}
-        <h2
-          id={titleId}
-          className="gameToolTitle"
-          tabIndex={floating ? 0 : -1}
-          aria-keyshortcuts={floating ? WINDOW_SHORTCUTS : undefined}
+        <Tooltip
           title={
             floating
               ? "Move with the arrow keys. Resize with Shift and the arrow keys."
               : undefined
           }
-          onKeyDown={keyAdjust}
-          ref={title}
+          describeChild
         >
-          {icon && <span className="gameToolTitleIcon">{icon}</span>}
-          {label}
-        </h2>
+          <h2
+            id={titleId}
+            className="gameToolTitle"
+            tabIndex={floating ? 0 : -1}
+            aria-keyshortcuts={floating ? WINDOW_SHORTCUTS : undefined}
+            onKeyDown={keyAdjust}
+            ref={title}
+          >
+            {icon && <span className="gameToolTitleIcon">{icon}</span>}
+            {label}
+          </h2>
+        </Tooltip>
         <IconButton
           aria-label={
             project && !project.catalogue ? "Close project" : `Close ${label}`
