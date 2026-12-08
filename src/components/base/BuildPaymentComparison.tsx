@@ -1,6 +1,4 @@
 import { useMoney } from "./CurrencyContext";
-import ManualLink from "./ManualLink";
-import { MANUAL_ENTRY } from "./ManualEntries";
 import "./BuildPaymentComparison.scss";
 
 export default function BuildPaymentComparison({
@@ -74,21 +72,12 @@ export default function BuildPaymentComparison({
             </td>
           </tr>
           <tr className="buildPaymentTotal">
-            <th scope="row">Quoted total</th>
+            <th scope="row">Total</th>
             <td>{price(cashDue)}</td>
             <td>{price(loanDue + monthlyPayment * loanMonths)}</td>
           </tr>
         </tbody>
       </table>
-      <p className="manual-help-region buildPaymentHelp">
-        <ManualLink
-          entry={MANUAL_ENTRY.INTEREST_RATES}
-          label="interest rate"
-          region
-        >
-          How loan interest works
-        </ManualLink>
-      </p>
     </div>
   );
 }

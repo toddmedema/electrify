@@ -189,11 +189,6 @@
       }
     }
 
-    .buildComparisonCaption {
-      margin: 0 16px 4px;
-      color: var(--font-color-faded);
-    }
-
     .buildComparisonMarker {
       display: inline-block;
       min-width: 58px;
@@ -203,11 +198,13 @@
       font-size: 0.75rem;
       color: var(--font-color-faded);
 
+      &[data-tone="best"],
       &[data-tone="good"] {
         color: var(--delta-good);
       }
 
-      &[data-tone="bad"] {
+      &[data-tone="bad"],
+      &[data-tone="worst"] {
         color: var(--delta-bad);
       }
     }

@@ -89,8 +89,14 @@ test("all upcoming events stay accessible above history in a short pane", async 
       flex: "0 0 210px",
     });
   });
-  const upcoming = page.getByRole("region", { name: "Upcoming events" });
+  const upcoming = page.getByRole("region", {
+    name: "Upcoming events",
+    exact: true,
+  });
   await expect(upcoming).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "More upcoming events", exact: true }),
+  ).toHaveCount(0);
   expect(await upcoming.locator(".eventLogItem").count()).toBeGreaterThan(1);
   await page.locator(".eventHistory").scrollIntoViewIfNeeded();
   await expect(
@@ -99,4 +105,22 @@ test("all upcoming events stay accessible above history in a short pane", async 
   await reviewScreenshot(page, {
     path: testInfo.outputPath("history-short-pane.png"),
   });
+
+  const event = upcoming.getByRole("button").last();
+  const header = upcoming.getByRole("heading", {
+    name: "Upcoming events",
+    exact: true,
+  });
+  // Evidence navigation reveals the requested event with nearest-edge alignment.
+  await event.evaluate((element) => {
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.focus({ preventScroll: true });
+  });
+  await expect(event).toBeFocused();
+  const headerBottom = await header.evaluate(
+    (element) => element.parentElement!.getBoundingClientRect().bottom,
+  );
+  expect((await event.boundingBox())!.y).toBeGreaterThanOrEqual(
+    headerBottom - 1,
+  );
 });

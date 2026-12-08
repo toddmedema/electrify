@@ -25,6 +25,7 @@ import type {
   FacilityExpansionCancellationResult,
 } from "../../helpers/RequestFacilityExpansion";
 import FacilityCapacityUpgrade from "./FacilityCapacityUpgrade";
+import { expansionSizeOptions } from "../../helpers/BuildSizing";
 
 function ready(storage = false) {
   let game = createGame({ scenarioId: storage ? 100 : 104, seed: 818 });
@@ -79,6 +80,16 @@ function show(storage = false, openOnMount = false) {
     onCancelExpansion,
     rerender: (game: GameType) => view.rerender(content(game)),
   };
+}
+function facilityMaximum(game: GameType, id: number) {
+  const size = game.facilities.find((facility) => facility.id === id)!;
+  const quote = facilityExpansionQuote(
+    game,
+    id,
+    (size.peakWh ?? size.peakW) + 1,
+  );
+  if (quote.status !== "ready") throw new Error(quote.reason);
+  return quote.maxSize;
 }
 function open() {
   fireEvent.click(screen.getByRole("button", { name: "Upgrade capacity" }));
@@ -140,18 +151,24 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it.each([false, true])(
+it.each([
+  [false, "220 MW → 500 MW"],
+  [true, "10 MWh → 40 MWh"],
+] as const)(
   "reviews exact added capacity and sends only canonical identities (storage=%s)",
-  async (storage) => {
+  async (storage, capacityChange) => {
     const view = show(storage);
     const dialog = open();
     const size = view.facility.peakWh ?? view.facility.peakW;
-    const targetSize = size + 5e6;
-    fireEvent.change(
-      within(dialog).getByRole("slider", {
-        name: `New capacity (${storage ? "MWh" : "MW"})`,
-      }),
-      { target: { value: "5" } },
+    const slider = within(dialog).getByRole("slider", { name: "New capacity" });
+    fireEvent.change(slider, { target: { value: "2" } });
+    // Index 2 is the third build-slider step above the current size.
+    const targetSize = Number(slider.getAttribute("aria-valuenow")) * 1e6;
+    expect(targetSize).toBe(
+      expansionSizeOptions(
+        size,
+        facilityMaximum(view.game, view.facility.id),
+      )[2],
     );
     const quote = facilityExpansionQuote(
       view.game,
@@ -159,8 +176,11 @@ it.each([false, true])(
       targetSize,
     );
     expect(quote.status).toBe("ready");
-    expect(dialog).toHaveTextContent("Cash option");
-    expect(dialog).toHaveTextContent("Loan option");
+    // Cash and loan compare side by side, like a new build.
+    expect(
+      within(dialog).getByRole("table", { name: "Cash and loan comparison" }),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(capacityChange);
     expect(dialog).toHaveTextContent("Added maintenance");
     expect(dialog).toHaveTextContent("Added capacity online in");
     expect(dialog).not.toHaveTextContent("Cancel before completion");
@@ -180,33 +200,46 @@ it.each([false, true])(
   },
 );
 
-it("opens directly from its facility action and sizes only between current capacity and the site maximum", () => {
+it("opens directly from its facility action and offers only larger build-slider steps", () => {
   const view = show(false, true);
   const dialog = screen.getByRole("dialog");
   const slider = within(dialog).getByRole("slider");
-  const quote = facilityExpansionQuote(
-    view.game,
-    view.facility.id,
-    view.facility.peakW + 1,
-  );
-  if (quote.status !== "ready") throw new Error(quote.reason);
+  const size = view.facility.peakW;
+  const maximum = facilityMaximum(view.game, view.facility.id);
+  const sizes = expansionSizeOptions(size, maximum);
   const cash = within(dialog).getByRole("button", { name: "Pay cash" });
   const loan = within(dialog).getByRole("button", { name: "Take loan" });
-  expect(slider).toHaveAttribute(
-    "aria-valuemin",
-    String(view.facility.peakW / 1e6),
-  );
-  expect(slider).toHaveAttribute("aria-valuemax", String(quote.maxSize / 1e6));
+  expect(sizes[0]).toBeGreaterThan(size);
+  expect(slider).toHaveAttribute("aria-valuemin", String(sizes[0] / 1e6));
+  expect(slider).toHaveAttribute("aria-valuemax", String(maximum / 1e6));
   fireEvent.change(slider, { target: { value: slider.getAttribute("max") } });
-  expect(slider).toHaveAttribute("aria-valuenow", String(quote.maxSize / 1e6));
+  expect(slider).toHaveAttribute("aria-valuenow", String(maximum / 1e6));
   expect(cash).toBeEnabled();
   expect(loan).toBeEnabled();
-  fireEvent.change(slider, {
-    target: { value: "0" },
-  });
-  expect(cash).toBeDisabled();
-  expect(loan).toBeDisabled();
+  // The leftmost stop is already an upgrade, so it is quoted like any other.
+  fireEvent.change(slider, { target: { value: "0" } });
+  expect(cash).toBeEnabled();
+  expect(loan).toBeEnabled();
+  expect(dialog).not.toHaveTextContent("Choose a larger capacity");
   expect(view.onExpand).not.toHaveBeenCalled();
+});
+
+it("distinguishes a plant just below its limit from the proposed capacity", () => {
+  const view = show();
+  const nearLimit = cloneDeep(view.game);
+  const maximum = facilityMaximum(view.game, view.facility.id);
+  nearLimit.facilities[0].peakW = maximum - 400_000;
+  view.rerender(nearLimit);
+
+  const dialog = open();
+  expect(dialog).toHaveTextContent("5,999.6 MW → 6,000 MW");
+  expect(within(dialog).getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    "6,000 MW",
+  );
+  expect(
+    within(dialog).getByRole("button", { name: "Pay cash" }),
+  ).toBeEnabled();
 });
 
 it("can take a loan when cash falls below the capital cost but covers the down payment", async () => {

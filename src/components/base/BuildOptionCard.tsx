@@ -55,7 +55,6 @@ interface BuildOptionCardContent {
   /** Read-only technology preview; purchase dialogs are not mounted. */
   preview?: boolean;
   previewSummary?: React.ReactNode;
-  comparisonCaption?: string;
   /** Beside the details toggle, such as Compare on a narrow layout */
   footerActions?: React.ReactNode;
   /** The review dialog */
@@ -241,18 +240,7 @@ export default function BuildOptionCard(
             </Typography>
           )}
           {props.preview ? (
-            <>
-              {props.comparisonCaption && (
-                <Typography
-                  className="buildComparisonCaption"
-                  variant="caption"
-                  component="p"
-                >
-                  {props.comparisonCaption}
-                </Typography>
-              )}
-              {props.previewSummary}
-            </>
+            <>{props.previewSummary}</>
           ) : (
             <Box className="buildOptionMetrics">{metrics}</Box>
           )}

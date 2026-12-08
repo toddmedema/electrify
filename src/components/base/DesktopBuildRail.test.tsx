@@ -112,10 +112,8 @@ it("quotes generation and a loss when the current rate covers none of the cost",
   );
   const profit = preview.getByRole("row", { name: /^Lifetime profit/ });
   expect(profit).toHaveTextContent(/-\$[\d.]+[KMB]/i);
-  expect(within(profit).getByText("Better")).toHaveAttribute(
-    "data-tone",
-    "good",
-  );
+  // Cheapest option at a zero rate is the smallest loss, so it is the best available.
+  expect(within(profit).getByText("Best")).toHaveAttribute("data-tone", "best");
   expect(preview.queryByText("Lifetime output")).not.toBeInTheDocument();
   fireEvent.click(preview.getByRole("button", { name: "Advanced" }));
   expect(
@@ -129,9 +127,9 @@ it("quotes generation and a loss when the current rate covers none of the cost",
     screen.getByRole("region", { name: "Nuclear technology preview" }),
   );
   const nuclearProfit = nuclear.getByRole("row", { name: /^Lifetime profit/ });
-  expect(within(nuclearProfit).getByText("Lower")).toHaveAttribute(
+  expect(within(nuclearProfit).getByText("Worst")).toHaveAttribute(
     "data-tone",
-    "bad",
+    "worst",
   );
 });
 
@@ -422,14 +420,12 @@ it("compares available storage and leaves the power and duration tradeoff neutra
   const preview = within(
     screen.getByRole("region", { name: "Battery technology preview" }),
   );
-  expect(
-    preview.getByText("Compared with typical buildable storage"),
-  ).toBeVisible();
+  expect(preview.queryByText(/Compared with typical/)).not.toBeInTheDocument();
   expect(
     within(
       preview.getByRole("row", { name: /^Round-trip efficiency/ }),
-    ).getByText("Better"),
-  ).toHaveAttribute("data-tone", "good");
+    ).getByText("Best"),
+  ).toHaveAttribute("data-tone", "best");
   expect(
     within(
       preview.getByRole("row", { name: /^Duration at full power/ }),
