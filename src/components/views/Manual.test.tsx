@@ -128,6 +128,20 @@ describe("Manual", () => {
     ).toBeVisible();
   });
 
+  it("links output degradation from accounting lifetime and finds it by age", () => {
+    renderManual(MANUAL_ENTRY.ACCOUNTING_LIFETIME);
+    expect(
+      screen.getByRole("link", { name: "lose a little output each year" }),
+    ).toHaveAttribute("href", "#manual-output-degradation");
+    search("degrade");
+    expect(
+      screen.getByRole("button", {
+        name: MANUAL_ENTRY.OUTPUT_DEGRADATION,
+        expanded: true,
+      }),
+    ).toBeVisible();
+  });
+
   it.each([
     [MANUAL_ENTRY.CAPACITY_FACTOR, /Build uses\b/],
     [MANUAL_ENTRY.RAMP_RATE, /Build estimates\b/],
