@@ -386,7 +386,7 @@ for (const theme of ["dark"] as const) {
       await aligned();
       await expectRightInsets(insights);
       const wide = Math.max(...(await insets()));
-      await insights.getByRole("button", { name: /^Layers \(/ }).click();
+      await insights.getByRole("button", { name: /^Charts \(/ }).click();
       for (const name of ["Revenue", "Expenses", "Renewable output"]) {
         await expect(
           insights.getByRole("checkbox", { name, exact: true }),
@@ -447,7 +447,7 @@ for (const theme of ["dark"] as const) {
         .poll(async () => Math.max(...(await insets())) / chartScale(width))
         .toBeLessThan(60);
       await insights
-        .getByRole("button", { name: "Done choosing layers" })
+        .getByRole("button", { name: "Done choosing charts" })
         .click();
       if (
         process.env.REVIEW_SCREENSHOT_DIR &&

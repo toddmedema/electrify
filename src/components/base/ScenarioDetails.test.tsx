@@ -154,8 +154,9 @@ it("lists each projected failure separately and removes redundant goal forecasts
   expect(conditions).toHaveTextContent(
     "Don't leave more than 5% of demand unserved in each of 3 consecutive months.",
   );
+  // Goals lead the tool, above the outlook whose forecast the failure list explains
   expect(
-    outlook.compareDocumentPosition(conditions) &
+    conditions.compareDocumentPosition(outlook) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
