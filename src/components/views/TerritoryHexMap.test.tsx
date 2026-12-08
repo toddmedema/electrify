@@ -449,16 +449,23 @@ it("steps the controller hover one tile per stick input, with the view following
 });
 
 it("keeps the controller's confirm target when an outward step hits the board edge", () => {
+  const matchMedia = window.matchMedia;
+  jest.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query === "(prefers-reduced-motion: reduce)",
+  }));
   const { viewport, target, onSelect } = show();
-  // The east end of this row is six steps from the opening camera's tile.
-  for (let step = 0; step < 6; step++) controllerPan(viewport, 1);
-  const edge = target("valley-electric:site-8");
+  // Continue east past Valley Electric and along the rim to the corner.
+  for (let step = 0; step < 14; step++) controllerPan(viewport, 1);
+  const corner = "frontier:8:1";
+  const edge = target(corner);
+  expect(edge).toBeInTheDocument();
   expect(controllerHoverTargets()).toEqual([edge]);
 
   controllerPan(viewport, 1);
   expect(controllerHoverTargets()).toEqual([edge]);
   fireEvent.click(edge);
-  expect(onSelect).toHaveBeenLastCalledWith("valley-electric:site-8", true);
+  expect(onSelect).toHaveBeenLastCalledWith(corner, true);
 });
 
 it("marks the controller target when a quick series of steps outruns the camera", () => {
