@@ -28,9 +28,12 @@ import {
 } from "../../helpers/TerritoryConnections";
 import { mapConnectionQuotes } from "../../helpers/MapConnections";
 import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
-import { projectSiteCapitalCost } from "../../helpers/ProjectBuild";
+import {
+  projectSiteCapitalCost,
+  type ProjectSelection,
+  type ReadyProjectSite,
+} from "../../helpers/ProjectBuild";
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
-import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
@@ -44,7 +47,10 @@ import {
   formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
-import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
+import {
+  hasTerritoryNetwork,
+  tileFitsFacility,
+} from "../../helpers/TerritoryTiles";
 import {
   facilityMapStatus,
   needsSubmergedCable,
@@ -139,13 +145,16 @@ function isConnectableBuildLand(tile: TerritoryTileDefinition): boolean {
 export function projectSiteHoverReason(
   game: GameType,
   view: TerritoryTileView,
-  tile: TerritoryTileDefinition,
+  project?: ProjectSelection,
 ): string {
-  return hasTerritoryNetwork(game) &&
+  return project &&
+    hasTerritoryNetwork(game) &&
     !view.owned &&
     !view.ownerKey &&
+    !view.reserved &&
     view.visibilityDistance > 1 &&
-    isConnectableBuildLand(tile)
+    isConnectableBuildLand(view.tile) &&
+    tileFitsFacility(view.tile, project)
     ? "Connect to this tile to build here"
     : "Unavailable for this project";
 }
@@ -195,6 +204,7 @@ interface Props {
   projectPending?: boolean;
   previewConnections?: boolean;
   canBuyConnection?: boolean;
+  project?: ProjectSelection;
   projectSites?: ReadonlyMap<TerritoryMapTileKey, ReadyProjectSite>;
   guidedSite?: TerritoryMapTileKey;
   guidedSitePrompt?: HTMLParagraphElement | null;
@@ -219,6 +229,7 @@ export default function TerritoryHexMap({
   projectPending = false,
   previewConnections = false,
   canBuyConnection = true,
+  project,
   projectSites,
   guidedSite,
   guidedSitePrompt,
@@ -944,8 +955,11 @@ export default function TerritoryHexMap({
       return available("Compatible site");
     if (view.ownerKey && !view.owned)
       return { color: color(view.ownerKey), reason: "" };
-    if (showingProjectSites && !view.facility && !tile.city)
-      return unavailable(projectSiteHoverReason(game, view, tile));
+    if (showingProjectSites && !view.facility && !tile.city) {
+      const siteProject =
+        guidedSite && tile.id !== guidedSite ? undefined : project;
+      return unavailable(projectSiteHoverReason(game, view, siteProject));
+    }
     if (territorial || regional) return available("");
     if (buyMode && view.connectable) return available("");
     if (view.connection) return unavailable("");

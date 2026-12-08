@@ -54,7 +54,10 @@ import {
   projectSiteCapitalCost,
   selectProject,
 } from "../../helpers/ProjectBuild";
-import type { ReadyProjectSite } from "../../helpers/ProjectBuild";
+import type {
+  ProjectSelection,
+  ReadyProjectSite,
+} from "../../helpers/ProjectBuild";
 import { formatPurchasePrice } from "../../helpers/Format";
 
 let mockSceneError = false;
@@ -199,6 +202,7 @@ function show(
   initialSelected: TerritoryTileId = "champlain:city",
   projectSites?: ReadonlyMap<TerritoryTileId, ReadyProjectSite>,
   projectPending = false,
+  project?: ProjectSelection,
 ) {
   const game = createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = cash;
@@ -241,6 +245,7 @@ function show(
         <TerritoryHexMap
           game={activeGame}
           views={territoryTileViews(activeGame)}
+          project={project}
           projectPlanning={!!projectSites}
           projectPending={projectPending}
           projectSites={projectSites}
@@ -483,6 +488,12 @@ it("uses project candidates for construction and connection quotes for Rapid eli
   ).toHaveLength(0);
 });
 
+const solarProject: ProjectSelection = {
+  name: "Solar",
+  fuel: "Sun",
+  peakW: 6e6,
+};
+
 it("swaps the project dead end for a connect-first hint on distant unclaimed build land", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const views = territoryTileViews(game);
@@ -512,36 +523,56 @@ it("swaps the project dead end for a connect-first hint on distant unclaimed bui
   for (const view of [distantLand, sceneryWater, adjacentLand, ownedVacant])
     expect(view).toBeDefined();
   // Only unclaimed land beyond the player's border earns the connect hint.
-  expect(projectSiteHoverReason(game, distantLand, distantLand.tile)).toBe(
+  expect(projectSiteHoverReason(game, distantLand, solarProject)).toBe(
     "Connect to this tile to build here",
   );
-  for (const view of [sceneryWater, adjacentLand, ownedVacant])
-    expect(projectSiteHoverReason(game, view, view.tile)).toBe(
+  for (const view of [
+    sceneryWater,
+    adjacentLand,
+    ownedVacant,
+    { ...distantLand, reserved: true },
+  ])
+    expect(projectSiteHoverReason(game, view, solarProject)).toBe(
       "Unavailable for this project",
     );
   // Outside a territory-network game the connect mechanic does not exist.
   const noNetwork = { ...game, territoryNetwork: undefined };
-  expect(projectSiteHoverReason(noNetwork, distantLand, distantLand.tile)).toBe(
+  expect(projectSiteHoverReason(noNetwork, distantLand, solarProject)).toBe(
     "Unavailable for this project",
   );
 });
 
-it("renders the connect-first hint in the tooltip of a distant unclaimed site", () => {
-  const game = createGame({ scenarioId: 116, seed: 188 });
-  const land = territoryTileViews(game).find(
-    (view) =>
-      !view.owned &&
-      !view.ownerKey &&
-      view.visibilityDistance > 1 &&
-      view.tile.terrain === "plains",
-  )!;
-  expect(land).toBeDefined();
-  // Center the camera on the site so the culled map renders it.
-  const map = show(1e9, false, land.tile.id, new Map());
-  expect(map.target(land.tile.id)).toHaveAccessibleDescription(
-    /Connect to this tile to build here/,
-  );
-});
+it.each([
+  {
+    project: solarProject,
+    message: "Connect to this tile to build here",
+  },
+  {
+    project: { name: "Hydro", fuel: "Hydro", peakW: 6e6 },
+    message: "Unavailable for this project",
+  },
+] satisfies { project: ProjectSelection; message: string }[])(
+  "describes a distant plains site while choosing a site for $project.name",
+  async ({ project, message }) => {
+    const game = createGame({ scenarioId: 116, seed: 188 });
+    const land = territoryTileViews(game).find(
+      (view) =>
+        !view.owned &&
+        !view.ownerKey &&
+        view.visibilityDistance > 1 &&
+        view.tile.terrain === "plains",
+    )!;
+    expect(land).toBeDefined();
+    // Center the camera on the site so the culled map renders it.
+    const map = show(1e9, false, land.tile.id, new Map(), false, project);
+    const target = map.target(land.tile.id);
+    expect(target).toHaveAccessibleDescription(
+      expect.stringContaining(message),
+    );
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(message);
+  },
+);
 
 it("keeps foreign company hover colors ahead of project eligibility", () => {
   const map = show(1e9, false, "champlain:city", new Map());
