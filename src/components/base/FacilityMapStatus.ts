@@ -12,7 +12,13 @@ import { constructionFraction } from "./ConstructionProgress";
 import type { FacilityConstructionStage } from "./territory-3d/Types";
 
 export type FacilityMapStatusKind =
-  "construction" | "paused" | "producing" | "idle" | "charging" | "unknown";
+  | "construction"
+  | "paused"
+  | "producing"
+  | "discharging"
+  | "idle"
+  | "charging"
+  | "unknown";
 
 export interface FacilityMapStatus {
   kind: FacilityMapStatusKind;
@@ -35,6 +41,16 @@ export function facilityConstructionStage(
       Math.floor(completed * constructionStages.length),
     )
   ];
+}
+
+/** A charge level above which the display reads 100%; beyond it, charging is not reported. */
+export const STORAGE_FULL_CHARGE_FRACTION = 0.99;
+
+export function storageIsFull(facility: FacilityOperatingType): boolean {
+  return (
+    isStorage(facility) &&
+    facility.currentWh / facility.peakWh > STORAGE_FULL_CHARGE_FRACTION
+  );
 }
 
 /** Keep the existing buried route until a water site's switchgear is fitted. */
@@ -72,10 +88,13 @@ export function facilityOperatingStatus(
     return { kind: "paused", label: `Operation paused${retrofit}` };
   if (facility.currentW > 0)
     return {
-      kind: "producing",
+      // Storage delivers power to the grid; generators produce it.
+      kind: isStorage(facility) ? "discharging" : "producing",
       label: `${isStorage(facility) ? "Discharging" : "Generating"}${retrofit}`,
     };
-  if (isStorage(facility) && facility.currentW < 0)
+  // Past the full charge level a residual trickle of charging would display as
+  // "100% charging", so the reading falls through to idle instead
+  if (isStorage(facility) && facility.currentW < 0 && !storageIsFull(facility))
     return { kind: "charging", label: `Charging${retrofit}` };
   return { kind: "idle", label: `Idle${retrofit}` };
 }

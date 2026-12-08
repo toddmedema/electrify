@@ -152,6 +152,70 @@ it("keeps economics and sale in the secondary facility layer", () => {
   expect(inspector.getByRole("button", { name: /^Sell / })).toBeVisible();
 });
 
+function twoOperatingFacilities() {
+  const { game } = ready();
+  const [first, second] = game.facilities.filter(
+    (facility) => facility.tileId !== undefined,
+  );
+  expect(first).toBeDefined();
+  expect(second).toBeDefined();
+  for (const facility of [first, second]) {
+    facility!.yearsToBuildLeft = 0;
+    facility!.currentW = 20e6;
+    facility!.paused = false;
+  }
+  return { game, first: first!, second: second! };
+}
+
+it("opens the next facility with the details layer open once the player has opened it", () => {
+  const { game, first, second } = twoOperatingFacilities();
+  const { target } = show(game, first.tileId!);
+  fireEvent.click(target);
+  const firstInspector = screen.getByRole("dialog", { name: first.name });
+  fireEvent.click(
+    within(firstInspector).getByRole("button", { name: "Details" }),
+  );
+  expect(
+    within(firstInspector).getByRole("region", { name: "Economics" }),
+  ).toBeVisible();
+
+  const secondTarget = screen
+    .getAllByRole<HTMLButtonElement>("button")
+    .find((button) => button.dataset.mapTarget === second.tileId)!;
+  fireEvent.click(secondTarget);
+  const secondInspector = screen.getByRole("dialog", { name: second.name });
+  expect(
+    within(secondInspector).getByRole("region", { name: "Economics" }),
+  ).toBeVisible();
+  expect(
+    within(secondInspector).getByRole("button", { name: "Details" }),
+  ).toHaveAttribute("aria-expanded", "true");
+});
+
+it("opens the next facility with the details layer closed once the player has closed it", () => {
+  const { game, first, second } = twoOperatingFacilities();
+  const { target } = show(game, first.tileId!);
+  fireEvent.click(target);
+  const firstInspector = screen.getByRole("dialog", { name: first.name });
+  const details = within(firstInspector).getByRole("button", {
+    name: "Details",
+  });
+  fireEvent.click(details);
+  fireEvent.click(details);
+
+  const secondTarget = screen
+    .getAllByRole<HTMLButtonElement>("button")
+    .find((button) => button.dataset.mapTarget === second.tileId)!;
+  fireEvent.click(secondTarget);
+  const secondInspector = screen.getByRole("dialog", { name: second.name });
+  expect(
+    within(secondInspector).queryByRole("region", { name: "Economics" }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(secondInspector).getByRole("button", { name: "Details" }),
+  ).toHaveAttribute("aria-expanded", "false");
+});
+
 it("closes a cancellation review when the project finishes and restores inspector focus", () => {
   const { game, facility } = ready();
   facility.yearsToBuildLeft = 0.25;

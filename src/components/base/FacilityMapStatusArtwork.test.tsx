@@ -8,6 +8,7 @@ const knownKinds: Exclude<FacilityMapStatusKind, "unknown">[] = [
   "construction",
   "paused",
   "producing",
+  "discharging",
   "idle",
   "charging",
 ];
@@ -49,6 +50,7 @@ it("gives each known state a distinct shape and removes the marker for unknown o
 
 it.each([
   ["producing", "#2E7D32"],
+  ["discharging", "#2E7D32"],
   ["idle", "#C62828"],
 ] as const)("uses the semantic color for %s", (kind, color) => {
   const { container } = render(
@@ -57,6 +59,28 @@ it.each([
     </svg>,
   );
   expect(container.querySelector("g > path")).toHaveAttribute("fill", color);
+});
+
+it("points the storage arrows with the energy flow: up into storage, down into the grid", () => {
+  const { container, rerender } = render(<svg />);
+  rerender(
+    <svg>
+      <FacilityMapStatusArtwork kind="charging" />
+    </svg>,
+  );
+  expect(container.querySelector("g > path")).not.toHaveAttribute(
+    "transform",
+    "rotate(180)",
+  );
+  rerender(
+    <svg>
+      <FacilityMapStatusArtwork kind="discharging" />
+    </svg>,
+  );
+  expect(container.querySelector("g > path")).toHaveAttribute(
+    "transform",
+    "rotate(180)",
+  );
 });
 
 it("shows whole months in a white badge with a black progress rim", () => {

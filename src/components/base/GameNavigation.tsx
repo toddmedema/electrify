@@ -9,6 +9,8 @@ import ConceptIcon from "./ConceptIcon";
 
 export type GameTool = GameToolType;
 export type MapPanelView = Exclude<MapWorkspaceView, "FACILITIES">;
+// One letter per tool, taken from the nav label, so a new player can guess a shortcut from the
+// name instead of learning a second code
 export const GAME_TOOLS: {
   id: GameTool;
   label: string;
@@ -21,14 +23,14 @@ export const GAME_TOOLS: {
     label: "Fleet",
     triggerId: "fleetNav",
     icon: <AppIcon glyph={FactoryIcon} />,
-    keys: ["Q", "F"],
+    keys: ["F"],
   },
   {
     id: "AGREEMENTS",
     label: "Trade",
     triggerId: "agreementsNav",
     icon: <AppIcon glyph={HandshakeIcon} />,
-    keys: ["W", "A"],
+    keys: ["T"],
   },
   {
     id: "EVENTS",
@@ -42,21 +44,21 @@ export const GAME_TOOLS: {
     label: "Programs",
     triggerId: "programsNav",
     icon: <ConceptIcon concept="customers" />,
-    keys: ["R", "P"],
+    keys: ["P"],
   },
   {
     id: "INSIGHTS",
     label: "Insights",
     triggerId: "insightsNav",
     icon: <AppIcon glyph={ChartBarIcon} />,
-    keys: ["T", "I"],
+    keys: ["I"],
   },
   {
     id: "SCENARIO",
     label: "Scenario",
     triggerId: "scenarioNav",
     icon: <ConceptIcon concept="goal" />,
-    keys: ["Y", "S"],
+    keys: ["S"],
   },
   {
     id: "BUILD_GENERATORS",
