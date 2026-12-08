@@ -18,7 +18,9 @@ import { Provider } from "react-redux";
 import {
   EMPTY_HISTORY,
   MINUTES_PER_MONTH,
+  deriveExpandedSummary,
   getDateFromMinute,
+  reduceHistories,
 } from "../../helpers/DateTime";
 import { CUSTOM_SCENARIO_ID, getScenario } from "../../data/Scenarios";
 import { FORECASTING_HEAT_WAVE_KEY } from "../../data/OfficialScenarioRules";
@@ -47,7 +49,6 @@ import Insights, {
 import { MANUAL_ENTRIES, MANUAL_ENTRY } from "../base/ManualEntries";
 import { manualEntryByTitle } from "../base/ManualHelpPopover";
 import { UpcomingStoryEventType } from "./StoryEventSelectors";
-import InsightsFinances from "./InsightsFinances";
 
 jest.mock("../base/GameCard", () => ({
   __esModule: true,
@@ -496,7 +497,7 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
   rerender(<Insights {...props} evidenceRequest={{ ...request, id: 2 }} />);
   expect(screen.getByText(/Temporary evidence/)).toBeInTheDocument();
   rerender(<Insights {...props} />);
-  await user.click(screen.getByRole("button", { name: /Layers/ }));
+  await user.click(screen.getByRole("button", { name: /Charts/ }));
   await user.click(
     screen.getByRole("button", { name: "Keep Finance details" }),
   );
@@ -618,7 +619,7 @@ it("reorders configured charts while ending temporary reveal without saving it",
       evidenceRequest={{ id: 1, runId: 0, target: "finances" }}
     />,
   );
-  await user.click(screen.getByRole("button", { name: /Layers/ }));
+  await user.click(screen.getByRole("button", { name: /Charts/ }));
   expect(
     screen.getByRole("button", { name: "Move Finance details up" }),
   ).toBeDisabled();
@@ -791,7 +792,7 @@ describe("Insights layers", () => {
       }),
     );
     renderInsights();
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     for (const name of ["Revenue", "Expenses", "Renewable output"]) {
       expect(
         screen.queryByLabelText(name, { selector: 'input[type="checkbox"]' }),
@@ -861,7 +862,7 @@ describe("Insights layers", () => {
   it("keeps the help button beside the expand control while layers are being edited", async () => {
     localStorage.setItem("insightsLayers", JSON.stringify(["cash", "profit"]));
     renderInsights();
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     const track = screen.getByRole("region", { name: "Cash evidence" });
     expect(
       within(track)
@@ -1033,7 +1034,7 @@ describe("Insights layers", () => {
     );
   });
 
-  it("keeps monthly expenses and run totals available alongside both rate graphs", async () => {
+  it("keeps expenses available alongside both rate graphs", async () => {
     localStorage.setItem(
       "insightsLayers",
       JSON.stringify(["financeDetails", "inflationInterest"]),
@@ -1041,7 +1042,7 @@ describe("Insights layers", () => {
     const game = overviewGame;
     renderInsights(100, game);
     const comparison = screen.getByRole("table", {
-      name: "Monthly profit comparison",
+      name: "Yearly profit comparison",
     });
     expect(
       within(comparison).queryByRole("row", { name: /^Fuel/ }),
@@ -1062,105 +1063,12 @@ describe("Insights layers", () => {
       expect(
         within(comparison).getByRole("rowheader", { name: label }),
       ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Run totals" }));
-    const totals = screen.getByRole("table", {
-      name: "Recorded and forecast run totals",
-    });
-    expect(
-      within(totals).getByRole("rowheader", { name: "Profit per kWh" }),
-    ).toBeVisible();
-    expect(
-      within(totals).getByRole("rowheader", { name: "Net worth" }),
-    ).toBeVisible();
-    const interestRow = within(totals).getByRole("row", {
-      name: /Current interest rate/,
-    });
-    expect(interestRow).toHaveTextContent(
-      (game.timeline[0].interestRate * 100).toFixed(2) + "%",
-    );
     expect(
       screen.getByTestId("chartInsightsInflationInterestPlotinflationRate"),
     ).toHaveAttribute("data-visible-title", "Inflation");
     expect(
       screen.getByTestId("chartInsightsInflationInterestPlotinterestRate"),
     ).toHaveAttribute("data-visible-title", "Interest rate");
-  });
-
-  it("can inspect the same recorded and projected amounts from the ledger and trend", async () => {
-    const closed = {
-      ...EMPTY_HISTORY,
-      year: 2019,
-      month: 1,
-      revenue: 50e6,
-      expensesOM: 15e6,
-      expensesImports: 3e6,
-    };
-    const forecast = {
-      ...closed,
-      month: 2,
-      revenue: 56e6,
-      expensesImports: 4e6,
-    };
-    const game = {
-      ...tutorialGame,
-      date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
-      monthlyHistory: [closed],
-    };
-    renderUI(
-      <InsightsFinances
-        game={game}
-        projected={[forecast]}
-        selectedFacilityId={null}
-      />,
-    );
-    const comparison = screen.getByRole("table", {
-      name: "Monthly profit comparison",
-    });
-    const amounts = within(comparison).getByRole("row", {
-      name: /^Net profit/,
-    });
-    expect(
-      within(amounts)
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent),
-    ).toEqual([formatMoneyConcise(32e6), formatForecastMoney(37e6)]);
-
-    await user.click(screen.getByRole("button", { name: "Trend" }));
-    const month = screen.getByRole("combobox", { name: "Inspect month" });
-    await user.selectOptions(
-      month,
-      within(month).getByRole("option", { name: "Jan 2019" }),
-    );
-    const details = screen.getByRole("table", {
-      name: "Monthly finance details",
-    });
-    expect(
-      within(details).getByRole("columnheader", { name: /^Closed month/ }),
-    ).toHaveTextContent("Jan 2019");
-    expect(
-      within(
-        within(details).getByRole("row", { name: /^Net profit/ }),
-      ).getByRole("cell"),
-    ).toHaveTextContent(formatMoneyConcise(32e6));
-    await user.click(within(details).getByRole("button", { name: "Expenses" }));
-    expect(
-      within(
-        within(details).getByRole("row", { name: /^Power purchases/ }),
-      ).getByRole("cell"),
-    ).toHaveTextContent(formatMoneyConcise(3e6));
-
-    await user.selectOptions(
-      month,
-      within(month).getByRole("option", { name: "Feb 2019 forecast" }),
-    );
-    expect(
-      within(details).getByRole("columnheader", { name: /^Forecast/ }),
-    ).toHaveTextContent("Feb 2019");
-    expect(
-      within(
-        within(details).getByRole("row", { name: /^Net profit/ }),
-      ).getByRole("cell"),
-    ).toHaveTextContent(formatForecastMoney(37e6));
   });
 
   it("starts new players on reliability, cash and climate impact without editing controls", async () => {
@@ -1179,10 +1087,10 @@ describe("Insights layers", () => {
       screen.queryByRole("button", { name: "Remove Cash" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Chart time key")).not.toBeInTheDocument();
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     expect(labelledButton("Remove Cash")).toBeEnabled();
     expect(labelledButton("Move Cash up")).toBeEnabled();
-    await user.click(labelledButton("Done choosing layers"));
+    await user.click(labelledButton("Done choosing charts"));
     expect(
       screen.queryByRole("button", { name: "Remove Cash" }),
     ).not.toBeInTheDocument();
@@ -1193,14 +1101,14 @@ describe("Insights layers", () => {
     const outer = jest.fn();
     document.addEventListener("keydown", outer);
     try {
-      await user.click(labelledButton(/Layers/));
+      await user.click(labelledButton(/Charts/));
       const panel = screen.getByRole("region", { name: "Data layers" });
       within(panel).getAllByRole("checkbox")[0].focus();
       await user.keyboard("{Escape}");
       expect(
         screen.queryByRole("region", { name: "Data layers" }),
       ).not.toBeInTheDocument();
-      expect(labelledButton(/Layers/)).toHaveFocus();
+      expect(labelledButton(/Charts/)).toHaveFocus();
       // The workspace's pane-closing handler sees the Escape as already handled.
       expect(outer).toHaveBeenCalledWith(
         expect.objectContaining({ key: "Escape", defaultPrevented: true }),
@@ -1210,13 +1118,29 @@ describe("Insights layers", () => {
     }
   });
 
-  it("leaves the current month blank until a fresh projection arrives after rollover", () => {
-    const [closed, fresh] = tutorialProjection.financeProjected;
+  it("sums the current year from recorded months, not the projection held across rollover", () => {
+    const [staleJanuary, fresh] = tutorialProjection.financeProjected;
+    // The ledger's January is the record; the rollover's retained forecast says something else.
+    const closed = { ...staleJanuary, revenue: staleJanuary.revenue * 2 };
     const game = {
       ...tutorialGame,
       date: getDateFromMinute(MINUTES_PER_MONTH, tutorialGame.startingYear),
       monthlyHistory: [closed],
     };
+    const yearTotal = (months: typeof game.monthlyHistory) =>
+      deriveExpandedSummary(
+        months.reduce((summary, month) => reduceHistories(summary, month), {
+          ...EMPTY_HISTORY,
+        }),
+      );
+    // The table's year is the recorded January plus every remaining month of it.
+    const remainingYear = (projection: ProjectionView) =>
+      projection.financeProjected.filter(
+        (month) =>
+          month.year === game.date.year &&
+          month.year * 12 + month.month >=
+            game.date.year * 12 + game.date.monthNumber,
+      );
     let publish: (() => void) | undefined;
     const subscription = jest
       .spyOn(DeferredProjection, "subscribeProjection")
@@ -1245,24 +1169,40 @@ describe("Insights layers", () => {
         />,
       );
       const table = screen.getByRole("table", {
-        name: "Monthly profit comparison",
+        name: "Yearly profit comparison",
       });
-      const net = within(table).getByRole("row", { name: /^Net profit/ });
       expect(
-        within(table).getByRole("columnheader", { name: /^Current forecast/ }),
-      ).toHaveTextContent("Feb 2019");
-      expect(within(net).getAllByRole("cell")[0]).not.toHaveTextContent("—");
-      expect(within(net).getAllByRole("cell")[1]).toHaveTextContent("—");
+        within(table).getByRole("columnheader", { name: /2018/ }),
+      ).toHaveTextContent("T-1");
+      expect(
+        within(table).getByRole("columnheader", { name: /2019/ }),
+      ).toHaveTextContent("T");
+      const net = within(table).getByRole("row", { name: /^Net profit/ });
+      const [lastYear, thisYear] = within(net).getAllByRole("cell");
+      expect(lastYear).toHaveTextContent("—");
+      expect(thisYear).toHaveTextContent(
+        formatForecastMoney(
+          yearTotal([closed, ...remainingYear(tutorialProjection)]).profit,
+        ),
+      );
 
-      projection.mockReturnValue({
+      const currentMonth = {
+        ...fresh,
+        year: game.date.year,
+        month: game.date.monthNumber,
+      };
+      const updated = {
         ...tutorialProjection,
-        financeProjected: [
-          { ...fresh, year: game.date.year, month: game.date.monthNumber },
-        ],
-      });
+        financeProjected: [currentMonth],
+      };
+      projection.mockReturnValue(updated);
       ready.mockReturnValue(true);
       act(() => publish?.());
-      expect(within(net).getAllByRole("cell")[1]).not.toHaveTextContent("—");
+      expect(thisYear).toHaveTextContent(
+        formatForecastMoney(
+          yearTotal([closed, ...remainingYear(updated)]).profit,
+        ),
+      );
     } finally {
       projection.mockRestore();
       ready.mockRestore();
@@ -1271,37 +1211,11 @@ describe("Insights layers", () => {
     }
   });
 
-  it("returns to the latest closed month after leaving the tutorial result", () => {
-    const [first, second] = tutorialProjection.financeProjected;
-    const game = { ...tutorialGame, monthlyHistory: [second, first] };
-    cacheProjection(game, tutorialProjection);
-    const props = {
-      game,
-      selectedFacilityId: null,
-      facilityDragActive: false,
-      focusLayer: "financeDetails" as const,
-    };
-    const view = render(
-      <Insights {...props} tutorialResultLayer="financeDetails" />,
-    );
-    const table = within(
-      screen.getByRole("table", { name: "Monthly profit comparison" }),
-    );
-    expect(
-      table.getByRole("columnheader", { name: /^Closed month/ }),
-    ).toHaveTextContent("Jan 2019");
-
-    view.rerender(<Insights {...props} />);
-    expect(
-      table.getByRole("columnheader", { name: /^Last closed/ }),
-    ).toHaveTextContent("Feb 2019");
-  });
-
   it("checks required tutorial layers when the selected preset omits them", async () => {
     loadSimData(tutorialGame.location);
     cacheProjection(tutorialGame, tutorialProjection);
     renderInsights(4, tutorialGame);
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
 
     const expectRequiredLayers = () => {
       // Scope label lookup to the editor, avoiding repeated scans of the finance table.
@@ -1347,7 +1261,7 @@ describe("Insights layers", () => {
     const headings = screen.getAllByRole("heading", { level: 3 });
     expect(headings[0]).toHaveTextContent("Supply & Demand");
     expect(headings[1]).toHaveTextContent("Lowest reserve");
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     await user.click(labelledCheckbox("Lowest reserve"));
     expect(
       screen.queryByRole("region", { name: "Lowest reserve evidence" }),
@@ -2099,7 +2013,7 @@ describe("Insights layers", () => {
 
   it("persists edited layer order, saves the preset, and restores its original layers", async () => {
     let view = renderInsights();
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     await user.click(labelledCheckbox("Profit"));
     await user.click(labelledButton("Move Profit up"));
 
@@ -2156,7 +2070,7 @@ describe("Insights layers", () => {
 
   it("resets unsaved changes to a standard preset", async () => {
     renderInsights();
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     await user.click(labelledCheckbox("Profit"));
     await user.click(labelledButton("Preset actions"));
     await user.click(
@@ -2203,7 +2117,7 @@ describe("Insights layers", () => {
     const preset = presetControl();
     expect(preset).toHaveTextContent("Peak watch");
 
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     await user.click(labelledCheckbox("Profit"));
     expect(preset).toHaveTextContent("Peak watchEdited");
     await user.click(preset);
@@ -2311,7 +2225,7 @@ describe("Insights layers", () => {
       ),
     ).toBeGreaterThan(3);
 
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
     expect(labelledCheckbox("Fuel Prices")).toBeEnabled();
     expect(labelledCheckbox("Profit")).toBeEnabled();
   });
@@ -2402,7 +2316,7 @@ describe("Insights layers", () => {
     game.location = { ...game.location, id: "HNL", name: "Honolulu, HI" };
 
     renderInsights(100, game);
-    await user.click(labelledButton(/Layers/));
+    await user.click(labelledButton(/Charts/));
 
     expect(screen.queryByRole("checkbox", { name: "Trade" })).toBeNull();
     expect(
@@ -2496,11 +2410,11 @@ it("binds finance table and chart metadata to the game's local currency", async 
     "data-projected-value",
     formatForecastMoney(123456, currency),
   );
-  await user.click(screen.getByRole("button", { name: "Run totals" }));
-  const totals = screen.getByRole("table", {
-    name: "Recorded and forecast run totals",
+  const comparison = screen.getByRole("table", {
+    name: "Yearly profit comparison",
   });
-  const cash = within(totals).getByRole("row", { name: /^Cash / });
-  expect(cash).toHaveTextContent("€");
-  expect(cash).not.toHaveTextContent("$");
+  const revenue = within(comparison).getByRole("row", { name: /^Revenue/ });
+  const thisYear = within(revenue).getAllByRole("cell")[1];
+  expect(thisYear).toHaveTextContent("€");
+  expect(thisYear).not.toHaveTextContent("$");
 });

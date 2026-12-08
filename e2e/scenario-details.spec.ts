@@ -42,9 +42,26 @@ for (const theme of ["light"] as const) {
       ),
     ).toBeAttached();
     const outlook = panel.getByRole("region", { name: "Score outlook" });
+    // Goals lead the tool, above the score outlook the player is reviewing
+    const name = panel.getByRole("heading", { name: "Wildfire Emergency" });
+    const [nameHandle, requirementsHandle, outlookHandle] = await Promise.all(
+      [name, requirements, outlook].map((locator) => locator.elementHandle()),
+    );
+    const goalsFirst = await page.evaluate(
+      ([a, b, c]) =>
+        Boolean(a) &&
+        Boolean(c) &&
+        a!.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        b!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      [nameHandle, requirementsHandle, outlookHandle],
+    );
+    expect(goalsFirst).toBeTruthy();
     await expect(
       outlook.getByRole("img", { name: /Chart of score/ }),
     ).toBeVisible();
+    await outlook
+      .getByRole("status", { name: "Scenario forecast" })
+      .scrollIntoViewIfNeeded();
     await expect(
       outlook.getByRole("status", { name: "Scenario forecast" }),
     ).toBeInViewport({ ratio: 1 });

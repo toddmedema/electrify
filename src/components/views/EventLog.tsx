@@ -24,8 +24,7 @@ import ConceptIcon from "../base/ConceptIcon";
 import { UpcomingStoryEventType } from "./StoryEventSelectors";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isPaneLayout } from "../../Globals";
-import { EvidenceTargetType, GameType } from "../../Types";
-import OperationsPriorities from "./OperationsPriorities";
+import { GameType } from "../../Types";
 import EventCard from "../base/EventCard";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
@@ -104,7 +103,6 @@ export interface StateProps {
 }
 
 export interface DispatchProps {
-  onEvidence?: (target: EvidenceTargetType) => void;
   onEvidenceReady?: (
     request: import("../../Types").EvidenceRequestType,
     element: HTMLElement | null,
@@ -205,7 +203,6 @@ export default function EventLog(props: Props): React.JSX.Element {
     requestsBlackouts,
   ]);
   const { events, onOpen, onSelect, upcoming = [], ongoing = [] } = props;
-  const laterUpcoming = operations ? upcoming.slice(1) : upcoming;
   const [historyFilters, setHistoryFilters] = React.useState<
     EventHistoryFilterType[]
   >(() => {
@@ -319,16 +316,8 @@ export default function EventLog(props: Props): React.JSX.Element {
             </ul>
           </section>
         )}
-        {operations && props.game && props.onEvidence && (
-          <OperationsPriorities
-            key={`${props.game.scenarioId}:${props.game.seed}:${props.game.startingYear}`}
-            game={props.game}
-            upcoming={upcoming}
-            onEvidence={props.onEvidence}
-          />
-        )}
         <div>
-          {laterUpcoming.length > 0 && (
+          {upcoming.length > 0 && (
             <section
               className="eventLogSection upcomingEvents"
               aria-labelledby="upcomingEventsTitle"
@@ -339,7 +328,7 @@ export default function EventLog(props: Props): React.JSX.Element {
                   component="h3"
                   variant="subtitle2"
                 >
-                  {operations ? "More upcoming events" : "Upcoming events"}
+                  Upcoming events
                 </Typography>
               </header>
               {props.game?.multiplayer && (
@@ -356,10 +345,15 @@ export default function EventLog(props: Props): React.JSX.Element {
                 </Typography>
               )}
               <ul className="eventLogList">
-                {laterUpcoming.map((event) => (
+                {upcoming.map((event, index) => (
                   <StoryEventCard
                     className="upcoming"
-                    event={event}
+                    // The nearest event is the pane's headline, so an unnamed one still reads.
+                    event={
+                      index === 0 && !event.title
+                        ? { ...event, title: "Next announced event" }
+                        : event
+                    }
                     key={event.key}
                     onActivate={
                       event.actionTarget

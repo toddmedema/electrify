@@ -498,13 +498,17 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await action(page, "Insights");
   await goal(page, "Compare revenue and costs");
   const comparison = page.getByRole("table", {
-    name: "Monthly profit comparison",
+    name: "Yearly profit comparison",
   });
   await expect(
-    comparison.getByRole("columnheader", { name: /^Last closed/ }),
-  ).toHaveText(/Last closed[\s—]*$/);
+    comparison.getByRole("columnheader", { name: /^T-1/ }),
+  ).toContainText("2018");
+  await expect(
+    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
+  ).toContainText("2019");
   const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
+  await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
   await next(page);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
@@ -529,9 +533,9 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(hud(page)).toContainText("The opening forecast for January");
   await expect(hud(page)).toContainText("closed with");
   await expect(
-    comparison.getByRole("columnheader", { name: /^Current forecast/ }),
-  ).toContainText(/Feb \d{4}/);
-  await expect(netProfit.getByRole("cell").last()).toHaveText(/^\$[0-9]/);
+    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
+  ).toContainText("2019");
+  await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
   await expect(
     page.getByRole("dialog", { name: /Chapter complete!/ }),
   ).toHaveCount(0);
@@ -539,9 +543,9 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await expect(pause).toBeDisabled();
   await expect(
-    comparison.getByRole("columnheader", { name: /^Closed month/ }),
-  ).toContainText(/Jan \d{4}/);
-  await expect(netProfit.getByRole("cell").first()).toHaveText(/^\$[0-9]/);
+    comparison.getByRole("columnheader", { name: /^T-1/ }),
+  ).toContainText("2018");
+  await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page, "Back");
   await goal(page, "Finish the month with a profit");
   await next(page, "Resume");

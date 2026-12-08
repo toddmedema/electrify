@@ -1820,15 +1820,17 @@ test("TV saved display preferences style direct scenario links before play", asy
   if ((await builder.count()) > 0) await input(page, "back");
   await expect(builder).toHaveCount(0);
   await page.getByRole("button", { name: "Events", exact: true }).click();
-  const goalWidth = await page
-    .locator(".operationsPriorities")
+  const historyWidth = await page
+    .locator(".operationsPane .eventHistory")
+    .first()
     .evaluate((element) => ({
-      goals: element.getBoundingClientRect().width,
+      history: element.getBoundingClientRect().width,
       pane: element.closest(".eventLog")!.getBoundingClientRect().width,
     }));
-  expect(goalWidth.goals, "goals use the TV reading column").toBeGreaterThan(
-    goalWidth.pane * 0.9,
-  );
+  expect(
+    historyWidth.history,
+    "history uses the TV reading column",
+  ).toBeGreaterThan(historyWidth.pane * 0.9);
   await page.getByRole("button", { name: "Insights", exact: true }).click();
   await page.locator(".insightsTrackHeader .manual-link").first().click();
   const help = page.getByRole("dialog", { name: "Manual help", exact: true });

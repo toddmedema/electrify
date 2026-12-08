@@ -221,10 +221,10 @@ export const chapterPrompts: Record<
     ),
   },
   "finances.compareCosts": {
-    target: '[aria-label="Monthly profit comparison"]',
+    target: '[aria-label="Yearly profit comparison"]',
     action: "Compare revenue and costs",
     content: (
-      <TutorialPrompt text="The forecast shows a loss because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
+      <TutorialPrompt text="T is this year: it is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
     ),
   },
   "finances.openPrograms": {
@@ -248,11 +248,11 @@ export const chapterPrompts: Record<
     ),
   },
   "finances.reviewMonth": {
-    target: '[aria-label="Monthly profit comparison"]',
+    target: '[aria-label="Yearly profit comparison"]',
     action: "Review the closed month",
     content: <TutorialResultPrompt lesson="finances" />,
     reviewText:
-      "Compare the opening forecast with the closed month's result to see what changing the electricity rate did to profit.",
+      "T is this year. January closed, and the rest of the year now runs at your higher rate.",
   },
   "pricing.openPrograms": {
     skipBeacon: true,

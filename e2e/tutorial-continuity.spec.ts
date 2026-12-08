@@ -49,7 +49,7 @@ test("resizing keeps the Finances lesson waiting for its dock action", async ({
   }
   await insights.click();
   await expect(hud).toContainText("Compare revenue and costs");
-  await page.getByRole("button", { name: /^Layers \(/ }).click();
+  await page.getByRole("button", { name: /^Charts \(/ }).click();
   for (const name of ["Profit", "Finance details"]) {
     const layer = page.getByRole("checkbox", { name, exact: true });
     await expect(layer).toBeChecked();

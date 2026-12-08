@@ -85,11 +85,10 @@ export default function FacilityCompletionNotice() {
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {facilities.length > 1 ? (
-              `${facilities.length} facilities · `
+              `${facilities.length} facilities`
             ) : (
-              <span className="srOnly">{facilities[0].name} · </span>
+              <span className="srOnly">{facilities[0].name}</span>
             )}
-            Clock paused
           </Typography>
         </Box>
         <Box

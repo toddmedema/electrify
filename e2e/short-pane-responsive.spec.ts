@@ -15,7 +15,7 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
   const eventsButton = page
     .getByRole("navigation", { name: "Game actions" })
     .getByRole("button", { name: "Events", exact: true });
-  const goals = events.getByRole("heading", { name: "Goals", exact: true });
+  const operationsTitle = events.getByText("Operations", { exact: true });
   const ultra = page.getByRole("button", { name: "ultra speed", exact: true });
 
   for (const [width, height, operations, wide] of [
@@ -32,8 +32,8 @@ test("a live resize switches tablet, foldable and desktop game controls", async 
 
     await openPane(events, eventsButton);
     await expect(events).toBeVisible();
-    if (operations) await expect(goals).toBeVisible();
-    else await expect(goals).toHaveCount(0);
+    if (operations) await expect(operationsTitle).toBeVisible();
+    else await expect(operationsTitle).toHaveCount(0);
     const history = events.getByRole("button", {
       name: "Filter event history, All events",
     });

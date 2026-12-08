@@ -118,9 +118,6 @@ export const makeMapStateToProps = () => {
 };
 
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => ({
-  onEvidence: (target) => {
-    dispatch(openEvidence(target));
-  },
   onEvidenceReady: (request, element) => {
     dispatch(focusEvidence(request, element));
   },
