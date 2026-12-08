@@ -5,7 +5,7 @@
   "description" "Navigate with the D-pad or left stick. Confirm, back, pause, speed, map panning, panes, build, and charts are independently rebindable."
   "controller_type" "controller_ps4"
   "major_revision" "1"
-  "minor_revision" "2"
+  "minor_revision" "3"
   "actions"
   {
     "Menu"
@@ -159,7 +159,7 @@
       "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_down" } } } }
       "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_left" } } } }
       "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_right" } } } }
-      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousPane" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousChart" } } } }
     }
   }
   "group"
@@ -180,7 +180,7 @@
     "mode" "trigger"
     "inputs"
     {
-      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousChart" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_previousPane" } } } }
     }
   }
   "group"
@@ -189,7 +189,7 @@
     "mode" "trigger"
     "inputs"
     {
-      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextChart" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextPane" } } } }
     }
   }
   "group"
@@ -202,7 +202,7 @@
       "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panDown" } } } }
       "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panLeft" } } } }
       "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_panRight" } } } }
-      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextPane" } } } }
+      "click" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Gameplay Gameplay_nextChart" } } } }
     }
   }
   "preset"

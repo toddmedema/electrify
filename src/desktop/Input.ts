@@ -14,6 +14,7 @@ import { setSpeed } from "../reducers/Game";
 import { navigate } from "../reducers/Card";
 import {
   backInput,
+  confirmElement,
   confirmInput,
   inputScope,
   moveInputFocus,
@@ -327,7 +328,19 @@ export function startDesktopInput(
       const target = document.activeElement as HTMLElement | null;
       choosingTextOption = null;
       if (target && speedButtons().includes(target)) releasePause();
-      confirmInput();
+      // The tile under the controller's map hover is what the player aims at: A clicks it
+      // even when DOM focus rests on another part of the workspace.
+      const hoveredTile =
+        gameplay() && !overlay(scope)
+          ? scope.querySelector<HTMLElement>(
+              "button[data-map-target][data-controller-hovered='true']",
+            )
+          : null;
+      const aimingAtMap =
+        target === document.body ||
+        (target instanceof HTMLElement && !!target.closest(".territoryMap"));
+      if (hoveredTile && aimingAtMap) confirmElement(hoveredTile);
+      else confirmInput();
       feedback("confirm");
     } else if (action === "back") {
       choosingTextOption = null;
