@@ -12,6 +12,7 @@ for (const theme of ["dark"] as const) {
       localStorage.clear();
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
+      localStorage.setItem("insightsLayers", JSON.stringify(["cash"]));
       Math.random = () => 0.25;
     }, theme);
     await page.goto("/?scenario=116");
@@ -87,7 +88,16 @@ for (const theme of ["dark"] as const) {
     ];
     for (const [index, [action, region]] of destinations.entries()) {
       await status.click();
-      await dialog.getByRole("button", { name: action, exact: true }).click();
+      const destination = dialog.getByRole("button", {
+        name: action,
+        exact: true,
+      });
+      if (action === "View reserve forecast") {
+        await expect(destination).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        await destination.click();
+      }
       await expect(dialog).toHaveCount(0);
       const panel = page.getByRole("region", { name: region, exact: true });
       await expect(panel).toBeVisible();
@@ -109,6 +119,11 @@ for (const theme of ["dark"] as const) {
       }),
     ).toBeVisible({ timeout: 60_000 });
     await expect(forecast.locator("#chartMonthlySpareCapacity")).toBeVisible();
+    await expect(forecast).toBeFocused();
+    await expect(forecast.getByText(/Temporary evidence/)).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("insightsLayers")),
+    ).toBe(JSON.stringify(["cash"]));
   });
 
   test(`legacy grid status opens existing trading controls in ${theme}`, async ({

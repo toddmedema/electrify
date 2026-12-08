@@ -50,6 +50,7 @@ import {
   GameType,
   MonthlyHistoryType,
   PricedFuelNameType,
+  StoryActionTargetType,
   TickPresentFutureType,
   UnitSystemType,
 } from "../../Types";
@@ -174,6 +175,22 @@ export type InsightLayerId =
   | "emissions"
   | "financeDetails"
   | "inflationInterest";
+
+const STORY_INSIGHT_LAYERS: Record<
+  NonNullable<Extract<StoryActionTargetType, { card: "INSIGHTS" }>["layer"]>,
+  InsightLayerId
+> = {
+  FINANCES: "financeDetails",
+  SUPPLY_DEMAND: "supplyDemand",
+  SPARE_CAPACITY: "spareCapacity",
+  FUEL_PRICES: "fuelPrices",
+};
+
+export function storyInsightLayer(layer?: string): InsightLayerId | undefined {
+  return layer !== undefined && Object.hasOwn(STORY_INSIGHT_LAYERS, layer)
+    ? STORY_INSIGHT_LAYERS[layer as keyof typeof STORY_INSIGHT_LAYERS]
+    : undefined;
+}
 
 type LayerGroup = "Grid" | "Customers" | "Economics" | "Environment";
 
@@ -625,7 +642,7 @@ function storedLayers(): InsightLayerId[] {
 function requiredTutorialLayers(scenarioId: number): InsightLayerId[] {
   switch (scenarioId) {
     case 4:
-      return ["profit", "financeDetails"];
+      return ["profit", "financeDetails", "cash"];
     case 3:
       return ["customers"];
     case 5:
@@ -1009,12 +1026,7 @@ export default class Insights extends React.Component<Props, State> {
     let layer: InsightLayerId | undefined;
     if (target === "finances") layer = "financeDetails";
     else if (typeof target === "object" && target.card === "INSIGHTS") {
-      layer =
-        target.layer === "FINANCES"
-          ? "financeDetails"
-          : target.layer === "FUEL_PRICES"
-            ? "fuelPrices"
-            : "supplyDemand";
+      layer = storyInsightLayer(target.layer) ?? "supplyDemand";
     }
     if (!layer) return;
     if (

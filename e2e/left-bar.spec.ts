@@ -841,5 +841,54 @@ for (const theme of ["light", "dark"] as const) {
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(560);
     expect(geometry.overflow).toBeLessThanOrEqual(1);
+
+    const icon = last.locator("img");
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    await last.focus();
+    await expect(last).toBeFocused();
+    const compact = await technologies.evaluate((list) => ({
+      naturalHeight: list.scrollHeight,
+      outsideHeight: innerHeight - list.clientHeight,
+    }));
+    const resizeErrors: string[] = [];
+    page.on("pageerror", (error) => {
+      if (error.message.includes("ResizeObserver loop"))
+        resizeErrors.push(error.message);
+    });
+    const compactWidth = await icon.evaluate(
+      (image) => getComputedStyle(image).width,
+    );
+    const mountedIcon = await icon.elementHandle();
+    await page.setViewportSize({ width, height: 1600 });
+    await expect(icon).toHaveCSS("width", "38px");
+    expect(await mountedIcon!.evaluate((element) => element.isConnected)).toBe(
+      true,
+    );
+    await expect(last).toBeFocused();
+    expect(await technologies.evaluate((list) => list.scrollTop)).toBe(0);
+    const fullHeight = await technologies.evaluate((list) => list.scrollHeight);
+    const between =
+      compact.outsideHeight +
+      Math.round((compact.naturalHeight + fullHeight) / 2);
+    await page.setViewportSize({ width, height: between });
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    expect(
+      await technologies.evaluate(
+        (list) => list.scrollHeight - list.clientHeight,
+      ),
+    ).toBe(0);
+    const widths = await icon.evaluate(async (image) => {
+      const frames: string[] = [];
+      for (let i = 0; i < 8; i++) {
+        await new Promise(requestAnimationFrame);
+        frames.push(getComputedStyle(image).width);
+      }
+      return frames;
+    });
+    expect(widths).toEqual(Array(8).fill(compactWidth));
+    await page.setViewportSize({ width, height: 560 });
+    await expect(technologies).toHaveAttribute("data-condensed", "true");
+    await expect(last).toBeFocused();
+    expect(resizeErrors.length).toBeLessThanOrEqual(1);
   });
 }

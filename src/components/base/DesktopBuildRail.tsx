@@ -86,8 +86,6 @@ const technologyOrder = [
 
 const storageBounds = { min: 4, max: 37 };
 const WHEEL_COMMIT_DELAY_MS = 200;
-// Button scale for a rail too short for the catalogue (see .desktopBuildTechnologies).
-const RAIL_CONDENSED_SCALE = 0.7;
 const sizeControlLabel = (storage: boolean) =>
   storage ? "Storage" : "Generators";
 
@@ -322,23 +320,28 @@ export default function DesktopBuildRail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pricingKey, options, catalogueMode, siteId],
   );
-  // A short rail shrinks its buttons so the catalogue fits; if it still overflows, the list
-  // scrolls. Measure the unscaled content against the available height so the two states never
-  // flip-flop at the boundary.
   React.useLayoutEffect(() => {
+    const railElement = rail.current;
     const list = technologyList.current;
-    if (!list) return;
+    if (!railElement || !list) return;
     const measure = () => {
       if (list.clientHeight <= 0) return;
-      const naturalHeight =
-        list.scrollHeight / (condensed ? RAIL_CONDENSED_SCALE : 1);
-      const shouldCondense = naturalHeight > list.clientHeight;
+      if (condensed) {
+        // A list that overflows when compact cannot fit full-size buttons.
+        if (list.scrollHeight > list.clientHeight) return;
+        list.style.setProperty("--build-rail-scale", "1");
+      }
+      // Read both heights at full size so fixed padding is measured as-is.
+      const shouldCondense = list.scrollHeight > list.clientHeight;
+      if (condensed) list.style.removeProperty("--build-rail-scale");
       if (shouldCondense !== condensed) setCondensed(shouldCondense);
     };
     measure();
-    // The container's own box only changes with the layout; its sections change when the
-    // catalogue or the condensed scale does. Both must re-measure.
     const observer = new ResizeObserver(measure);
+    // The compact list may stop growing before the rail does.
+    observer.observe(railElement);
+    if (generatorSizeButton.current)
+      observer.observe(generatorSizeButton.current);
     observer.observe(list);
     for (const section of Array.from(list.children)) observer.observe(section);
     return () => observer.disconnect();

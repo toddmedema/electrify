@@ -494,6 +494,22 @@ for (const theme of ["dark"] as const) {
 test("Mission 4 · use Insights and Programs to earn profit", async ({
   page,
 }) => {
+  const savedReliability = {
+    preset: "reliability",
+    layers: JSON.stringify([
+      "supplyDemand",
+      "spareCapacity",
+      "powerExchange",
+      "supplyByFuel",
+      "storage",
+      "weather",
+      "water",
+    ]),
+  };
+  await page.addInitScript(({ preset, layers }) => {
+    localStorage.setItem("insightsActivePreset", preset);
+    localStorage.setItem("insightsLayers", layers);
+  }, savedReliability);
   await startMission(page, 4);
   await action(page, "Insights");
   await goal(page, "Compare revenue and costs");
@@ -514,6 +530,12 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(expanded).toBeVisible();
   await expanded.getByRole("button", { name: "Close Cash chart" }).click();
   await expect(expanded).toBeHidden();
+  expect(
+    await page.evaluate(() => ({
+      preset: localStorage.getItem("insightsActivePreset"),
+      layers: localStorage.getItem("insightsLayers"),
+    })),
+  ).toEqual(savedReliability);
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
   await goal(page, "Raise the electricity rate");
