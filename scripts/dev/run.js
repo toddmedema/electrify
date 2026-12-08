@@ -10,6 +10,7 @@ const {
 } = require("./coordination");
 const { setTimeout: delay } = require("node:timers/promises");
 const { claimTask, taskId } = require("./task");
+const { commandRoot } = require("./harness");
 const { checkAssets } = require("../check-assets");
 
 const generators = [
@@ -43,6 +44,7 @@ const commands = {
 async function runCommand(command, args = [], options = {}) {
   const root = options.root || process.cwd();
   const env = { ...process.env, ...options.env };
+  const entryRoot = commandRoot(env, root);
   const descriptor = commands[command];
   if (!descriptor) throw new Error(`Unknown development command: ${command}`);
   if (
@@ -173,7 +175,7 @@ async function runCommand(command, args = [], options = {}) {
     const prepare =
       !diagnostic && env.npm_config_ignore_scripts !== "true"
         ? (descriptor.generators || []).map((generator) =>
-            path.join(root, generator),
+            path.join(entryRoot, generator),
           )
         : [];
     const result = await new Promise((resolve, reject) => {
@@ -192,7 +194,7 @@ async function runCommand(command, args = [], options = {}) {
         resolve(code ?? (signal === "SIGINT" ? 130 : 1)),
       );
       const invocation = {
-        entry: path.join(root, descriptor.entry),
+        entry: path.join(entryRoot, descriptor.entry),
         args,
         prepare,
       };
@@ -256,4 +258,4 @@ if (require.main === module)
       console.error(error.message);
       process.exitCode = 1;
     });
-module.exports = { runCommand, commands };
+module.exports = { runCommand, commands, trustedRepairHarness: true };
