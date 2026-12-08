@@ -2,7 +2,8 @@ import { controllerMapPanEvent, type MapPan } from "../../desktop/MapPan";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import { couchPlayerColor } from "../../couch/PlayerColor";
 import * as React from "react";
-import { Button, Tooltip, useTheme } from "@mui/material";
+import { Button, useTheme } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import ConceptIcon from "../base/ConceptIcon";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { utilityBranding } from "../../helpers/UtilityBranding";
@@ -1071,34 +1072,36 @@ export default function TerritoryHexMap({
   };
   // Hover and selection follow the hex grid's own hit areas, so terrain relief
   // and facility models never steal a tile from the hex under the pointer.
-  const pointerTile = (event: { target: EventTarget }) => {
+  const pointerTarget = (event: { target: EventTarget }) => {
     const element = event.target instanceof Element ? event.target : undefined;
-    return element?.closest<HTMLButtonElement>("[data-map-target]")?.dataset
-      .mapTarget as TerritoryMapTileKey | undefined;
+    return element?.closest<HTMLButtonElement>("[data-map-target]");
   };
+  const pointerTile = (event: { target: EventTarget }) =>
+    pointerTarget(event)?.dataset.mapTarget as TerritoryMapTileKey | undefined;
   const showTooltip = React.useCallback(
     (anchor?: NonNullable<typeof tooltipAnchor.current>) => {
       tooltipAnchor.current = anchor;
       const node = tooltip.current;
-      const rect = viewport.current?.getBoundingClientRect();
-      if (!node || !rect) return;
+      if (!node) return;
       const text = anchor?.source.isConnected
         ? anchor.source.dataset.tooltip
         : undefined;
-      node.hidden = !text;
+      if (node.hidden === Boolean(text)) node.hidden = !text;
       if (!text || !anchor) return;
+      const rect = viewport.current?.getBoundingClientRect();
+      if (!rect) return;
       if (node.textContent !== text) node.textContent = text;
+      const width = node.offsetWidth;
+      const height = node.offsetHeight;
       const x = anchor.clientX - rect.left;
       const y = anchor.clientY - rect.top;
-      const left = Math.max(
-        8,
-        Math.min(x + 12, rect.width - node.offsetWidth - 8),
-      );
+      const left = Math.max(8, Math.min(x + 12, rect.width - width - 8));
       const top =
-        y + 16 + node.offsetHeight <= rect.height - 8
+        y + 16 + height <= rect.height - 8
           ? y + 16
-          : Math.max(8, y - node.offsetHeight - 8);
-      node.style.transform = `translate(${left}px, ${top}px)`;
+          : Math.max(8, y - height - 8);
+      const transform = `translate(${left}px, ${top}px)`;
+      if (node.style.transform !== transform) node.style.transform = transform;
     },
     [],
   );
@@ -1107,12 +1110,9 @@ export default function TerritoryHexMap({
     if (tooltipAnchor.current) showTooltip(tooltipAnchor.current);
   });
   const hoverTile = (event: NonNullable<typeof hoverPoint.current>) => {
-    const key = pointerTile(event);
-    const target = key
-      ? stage.current?.querySelector<HTMLButtonElement>(
-          `[data-map-target="${key}"]`,
-        )
-      : undefined;
+    const source = pointerTarget(event);
+    const target =
+      source && stage.current?.contains(source) ? source : undefined;
     const model = threeDReady ? target : undefined;
     if (model !== pointerHover.current) {
       if (pointerHover.current)
@@ -1885,7 +1885,7 @@ export default function TerritoryHexMap({
         </div>
         <div
           ref={tooltip}
-          className="territoryMapTooltip"
+          className="themedTooltipSurface territoryMapTooltip"
           role="tooltip"
           hidden
         />

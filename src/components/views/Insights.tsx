@@ -22,9 +22,9 @@ import {
   SelectChangeEvent,
   TextField,
   Toolbar,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";

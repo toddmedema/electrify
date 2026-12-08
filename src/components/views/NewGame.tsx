@@ -12,6 +12,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { Tooltip } from "../base/ThemedTooltip";
 import { ChevronDownGlyph } from "../base/Glyphs";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import AppIcon from "../base/AppIcon";
@@ -162,23 +163,27 @@ function MissionListItem(props: MissionListItemProps): React.JSX.Element {
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           badgeContent={
             completed ? (
-              <AppIcon
-                glyph={CheckCircleIcon}
-                weight="fill"
-                data-testid={`mission-complete-${s.id}`}
-                className="tutorialComplete"
-                color="primary"
-                fontSize="small"
-                titleAccess={`${s.name} completed`}
-              >
-                {/* Give the cutout checkmark a solid contrast color over the avatar. */}
-                <circle
-                  cx="128"
-                  cy="128"
-                  r="88"
-                  fill="var(--interactive-contrast)"
-                />
-              </AppIcon>
+              <Tooltip title={`${s.name} completed`}>
+                <AppIcon
+                  glyph={CheckCircleIcon}
+                  weight="fill"
+                  data-testid={`mission-complete-${s.id}`}
+                  className="tutorialComplete"
+                  color="primary"
+                  fontSize="small"
+                  role="img"
+                  aria-hidden={false}
+                  aria-label={`${s.name} completed`}
+                >
+                  {/* Give the cutout checkmark a solid contrast color over the avatar. */}
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="88"
+                    fill="var(--interactive-contrast)"
+                  />
+                </AppIcon>
+              </Tooltip>
             ) : undefined
           }
         >

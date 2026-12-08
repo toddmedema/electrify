@@ -12,10 +12,10 @@ import {
   Menu,
   MenuItem,
   TextField,
-  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
+import { Tooltip, TooltipGroup } from "./ThemedTooltip";
 import { CityType } from "../../data/Cities";
 import {
   getInterfaceScale,
@@ -723,61 +723,65 @@ export default function LocationPicker({
           </g>
         </svg>
 
-        <div className="worldMapMarkers">
-          {controls.map((control) => {
-            const selected =
-              control.kind === "marker" &&
-              control.locations[0].id === value?.id;
-            const disabled =
-              control.kind === "marker" &&
-              isLocationUnavailable?.(control.locations[0]);
-            const label =
-              control.kind === "marker"
-                ? `Select ${accessibleLocationName(control.locations[0])}`
-                : `Zoom to ${control.locations.length} locations near ${clusterArea(
-                    control.locations,
-                  )}, including ${control.locations[0].name}`;
-            return (
-              <button
-                key={control.id}
-                ref={(element) => {
-                  controlRefs.current[control.id] = element;
-                }}
-                type="button"
-                className={`worldMapMarker ${control.kind}${selected ? " selected" : ""}`}
-                style={{
-                  left: `${control.x * 100}%`,
-                  top: `${control.y * 100}%`,
-                }}
-                aria-label={label}
-                aria-disabled={disabled || undefined}
-                aria-describedby={disabled ? offlineReasonId : undefined}
-                aria-pressed={control.kind === "marker" ? selected : undefined}
-                tabIndex={control.id === rovingId ? 0 : -1}
-                title={
-                  disabled
-                    ? INTERNET_REQUIRED
-                    : control.kind === "marker"
-                      ? `${control.locations[0].name} — ${locationDetail(control.locations[0])}`
-                      : label
-                }
-                onFocus={() => setRovingId(control.id)}
-                onKeyDown={(event) => handleMapKey(event, control)}
-                onClick={(event) => {
-                  if (!suppressClickRef.current) {
-                    activate(control, event.currentTarget);
+        <TooltipGroup>
+          <div className="worldMapMarkers">
+            {controls.map((control) => {
+              const selected =
+                control.kind === "marker" &&
+                control.locations[0].id === value?.id;
+              const disabled =
+                control.kind === "marker" &&
+                isLocationUnavailable?.(control.locations[0]);
+              const label =
+                control.kind === "marker"
+                  ? `Select ${accessibleLocationName(control.locations[0])}`
+                  : `Zoom to ${control.locations.length} locations near ${clusterArea(
+                      control.locations,
+                    )}, including ${control.locations[0].name}`;
+              return (
+                <button
+                  key={control.id}
+                  ref={(element) => {
+                    controlRefs.current[control.id] = element;
+                  }}
+                  type="button"
+                  className={`worldMapMarker ${control.kind}${selected ? " selected" : ""}`}
+                  style={{
+                    left: `${control.x * 100}%`,
+                    top: `${control.y * 100}%`,
+                  }}
+                  aria-label={label}
+                  aria-disabled={disabled || undefined}
+                  aria-describedby={disabled ? offlineReasonId : undefined}
+                  aria-pressed={
+                    control.kind === "marker" ? selected : undefined
                   }
-                }}
-              >
-                {control.kind === "cluster"
-                  ? control.locations.length
-                  : selected
-                    ? "✓"
-                    : ""}
-              </button>
-            );
-          })}
-        </div>
+                  tabIndex={control.id === rovingId ? 0 : -1}
+                  data-themed-tooltip={
+                    disabled
+                      ? INTERNET_REQUIRED
+                      : control.kind === "marker"
+                        ? `${control.locations[0].name} — ${locationDetail(control.locations[0])}`
+                        : label
+                  }
+                  onFocus={() => setRovingId(control.id)}
+                  onKeyDown={(event) => handleMapKey(event, control)}
+                  onClick={(event) => {
+                    if (!suppressClickRef.current) {
+                      activate(control, event.currentTarget);
+                    }
+                  }}
+                >
+                  {control.kind === "cluster"
+                    ? control.locations.length
+                    : selected
+                      ? "✓"
+                      : ""}
+                </button>
+              );
+            })}
+          </div>
+        </TooltipGroup>
 
         <div
           className="worldMapControls"

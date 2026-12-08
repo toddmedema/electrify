@@ -4,13 +4,8 @@ import { useMoney } from "./CurrencyContext";
 import { useGameWorkspaceLayout } from "./GameWorkspaceContext";
 import type { AppDispatch } from "../../Store";
 import * as React from "react";
-import {
-  MenuItem,
-  Toolbar,
-  Tooltip,
-  Typography,
-  useMediaQuery,
-} from "@mui/material";
+import { MenuItem, Toolbar, Typography, useMediaQuery } from "@mui/material";
+import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
@@ -542,11 +537,12 @@ export function GameAppBar(props: Props) {
           variant="caption"
           color="warning.main"
           sx={{ px: 2, pb: 0.5 }}
-          title={props.saveError}
         >
-          <button className="saveStatusAction" onClick={props.onSavedGames}>
-            Save failed · Manage saves
-          </button>
+          <Tooltip title={props.saveError} describeChild>
+            <button className="saveStatusAction" onClick={props.onSavedGames}>
+              Save failed · Manage saves
+            </button>
+          </Tooltip>
         </Typography>
       )}
       {!isTutorial && props.saveState !== "failed" && (
