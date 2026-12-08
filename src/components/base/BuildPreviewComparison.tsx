@@ -70,13 +70,12 @@ const preferences = {
 
 type Metric = keyof typeof preferences;
 export type BuildPreviewMarker = {
-  tone: "best" | "good" | "bad" | "neutral";
+  tone: "best" | "good" | "neutral" | "bad" | "worst";
   text: string;
 };
 type Markers = Partial<Record<Metric, BuildPreviewMarker>>;
 
 export type BuildPreviewComparison = {
-  caption?: string;
   markers: Markers;
 };
 
@@ -155,7 +154,7 @@ export function compareBuildPreview(
     const direction = value < median ? "lower" : "higher";
     const preference = preferences[metric];
     if (preference !== "neutral") {
-      // The best available option is the extreme across every peer, not merely ahead of the median.
+      // Best and worst are the extremes across every peer, not merely ahead of or behind the median.
       const extremes = [...values, value].sort((a, b) => a - b);
       const isBetter = preference === direction;
       const isBest =
@@ -163,14 +162,21 @@ export function compareBuildPreview(
         (preference === "lower"
           ? value === extremes[0]
           : value === extremes[extremes.length - 1]);
+      const isWorst =
+        !isBetter &&
+        (preference === "lower"
+          ? value === extremes[extremes.length - 1]
+          : value === extremes[0]);
       comparison[metric] = isBest
         ? { tone: "best", text: "Best" }
-        : isBetter
-          ? { tone: "good", text: "Better" }
-          : {
-              tone: "bad",
-              text: metric === "lifetimeProfit" ? "Lower" : "Worse",
-            };
+        : isWorst
+          ? { tone: "worst", text: "Worst" }
+          : isBetter
+            ? { tone: "good", text: "Better" }
+            : {
+                tone: "bad",
+                text: metric === "lifetimeProfit" ? "Lower" : "Worse",
+              };
       continue;
     }
     const [lower, higher] =
@@ -188,7 +194,9 @@ export function BuildComparisonMarker({
 }: {
   marker: BuildPreviewMarker;
 }) {
-  const sign = { best: "++", good: "+", bad: "−", neutral: "" }[marker.tone];
+  const sign = { best: "++", good: "+", bad: "−", worst: "−−", neutral: "" }[
+    marker.tone
+  ];
   return (
     <span className="buildComparisonMarker" data-tone={marker.tone}>
       {sign && <span aria-hidden="true">{sign} </span>}

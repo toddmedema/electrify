@@ -127,9 +127,9 @@ it("quotes generation and a loss when the current rate covers none of the cost",
     screen.getByRole("region", { name: "Nuclear technology preview" }),
   );
   const nuclearProfit = nuclear.getByRole("row", { name: /^Lifetime profit/ });
-  expect(within(nuclearProfit).getByText("Lower")).toHaveAttribute(
+  expect(within(nuclearProfit).getByText("Worst")).toHaveAttribute(
     "data-tone",
-    "bad",
+    "worst",
   );
 });
 
@@ -421,8 +421,8 @@ it("compares available storage and leaves the power and duration tradeoff neutra
     screen.getByRole("region", { name: "Battery technology preview" }),
   );
   expect(
-    preview.getByText("Compared with typical buildable storage"),
-  ).toBeVisible();
+    preview.queryByText(/Compared with typical/),
+  ).not.toBeInTheDocument();
   expect(
     within(
       preview.getByRole("row", { name: /^Round-trip efficiency/ }),
