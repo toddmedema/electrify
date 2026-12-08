@@ -489,7 +489,7 @@ export function formatProductionTooltip(
     state.hideWind,
   );
   const loads: Array<[string, number | undefined]> = [
-    ["Storage charging", storageChargingW(d)],
+    ["Storage", storageChargingW(d)],
     [SOURCE_LEGEND.Interties, d.exportedW],
   ];
   const shortfall = shortfallTooltip(

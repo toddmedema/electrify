@@ -1,6 +1,6 @@
 import { reviewScreenshot } from "./review-screenshot";
 import path from "path";
-import { expect, Page, test } from "./fixtures";
+import { expect, Locator, Page, test } from "./fixtures";
 import { TICK_MS } from "../src/Constants";
 import { openAvailableInterties, openBuild, openFleet } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
@@ -253,6 +253,18 @@ async function fundPortugalIntertie(page: Page) {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
+async function expectTooltipFontWeights(tooltip: Locator) {
+  await expect(tooltip.getByText(/^Demand:/)).toHaveCSS("font-weight", "400");
+  await expect(tooltip.getByText(/^Total supply:/)).toHaveCSS(
+    "font-weight",
+    "600",
+  );
+  await expect(tooltip.getByText(/^Total load:/)).toHaveCSS(
+    "font-weight",
+    "600",
+  );
+}
+
 for (const theme of ["light"] as const) {
   test(`storage and complete demand remain compact and inspectable in ${theme} @phone`, async ({
     page,
@@ -340,8 +352,9 @@ for (const theme of ["light"] as const) {
     };
     await selectPoint(charging);
     const details = chart.locator(".chartTooltip");
-    await expect(details).toContainText("Storage charging:");
-    await expect(details).toContainText("Demand:");
+    const columns = details.locator(".chartTooltipValues > div");
+    await expect(columns.last()).toContainText("Storage:");
+    await expect(columns.last()).toContainText("Demand:");
     const time = details.locator(":scope > div").first();
     const firstTime = await time.textContent();
     await image.press("ArrowRight");
@@ -349,7 +362,7 @@ for (const theme of ["light"] as const) {
     await selectPoint(exporting);
     await expect(details).toContainText("Trade:");
     await selectPoint(discharging);
-    await expect(details).toContainText("Storage:");
+    await expect(columns.first()).toContainText("Storage:");
     await image.press("End");
     await image.press("Escape");
     await expect(details).toBeHidden();
@@ -459,6 +472,7 @@ for (const theme of ["light"] as const) {
       );
       expect(overflow).toBeLessThanOrEqual(1);
     }
+    await expectTooltipFontWeights(details);
     const lastTip = (await details.boundingBox())!;
     await reviewScreenshot(page, {
       path: info.outputPath(`chart-hover-${theme}.png`),
@@ -756,14 +770,11 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   await chart.getByRole("img").focus();
   await chart.getByRole("img").press("Home");
   const details = chart.locator(".chartTooltip");
-  for (const direction of [
-    "Storage:",
-    "Storage charging:",
-    "Trade:",
-    "Trade:",
-  ]) {
-    await expect(details).toContainText(direction);
-  }
+  const columns = details.locator(".chartTooltipValues > div");
+  await expect(columns.first()).toContainText("Storage: 100MW");
+  await expect(columns.last()).toContainText("Storage: 180MW");
+  await expect(columns.first()).toContainText("Trade: 100MW");
+  await expect(columns.last()).toContainText("Trade: 20MW");
   await expect(details).toContainText("150MW unmet");
   await expect(details).not.toContainText("Blackout:");
   await chart.getByRole("img").press("Escape");
@@ -774,7 +785,8 @@ test("a full fuel mix and concurrent flows retain readable source keys on narrow
   // The first recorded tick has every flow present, including the two opposing trades.
   await page.mouse.move(plotBox.x + 1, plotBox.y + plotBox.height / 2);
   await expect(details).toContainText("150MW unmet");
-  await expect(details).toContainText("Storage charging:");
+  await expect(columns.last()).toContainText("Storage: 180MW");
+  await expectTooltipFontWeights(details);
   await expect(details).toBeInViewport({ ratio: 1 });
   const card = (await details.boundingBox())!;
   expect(card.y).toBeGreaterThanOrEqual(plotBox.y + plotBox.height);
