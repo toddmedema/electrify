@@ -1,10 +1,5 @@
 import type { Command, RoomView } from "../multiplayer/Types";
-import {
-  COMMAND_RESEND_MS,
-  CONTROL_HEARTBEAT_TIMEOUT_MS,
-  MAX_QUEUED_COMMANDS,
-  SESSION_PUMP_MS,
-} from "../multiplayer/Timing";
+import { MAX_QUEUED_COMMANDS } from "../multiplayer/Timing";
 import type { SeatEvent, SeatMessage } from "./Protocol";
 
 interface Queued {
@@ -19,7 +14,6 @@ export interface CouchClientState {
   view?: RoomView;
   error?: string;
   pending: boolean;
-  connected: boolean;
   closing: boolean;
 }
 
@@ -27,7 +21,6 @@ export interface CouchClientState {
 export class CouchClient {
   private state: CouchClientState = {
     pending: false,
-    connected: false,
     closing: false,
   };
   private listeners = new Set<() => void>();
@@ -36,9 +29,6 @@ export class CouchClient {
   private activityReason: string | null = null;
   private sequence = 0;
   private appliedDelivery?: number;
-  private lastMessage = Date.now();
-  private lastSend = 0;
-  private timer: ReturnType<typeof setInterval>;
   private disposed = false;
   private leaves = new Map<
     string,
@@ -48,10 +38,7 @@ export class CouchClient {
     readonly seatId: string,
     readonly generation: number,
     private send: (message: SeatMessage) => void,
-  ) {
-    this.timer = setInterval(() => this.pump(), SESSION_PUMP_MS);
-    this.send({ kind: "heartbeat" });
-  }
+  ) {}
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -69,11 +56,6 @@ export class CouchClient {
     if (this.disposed || !input || typeof input !== "object") return;
     const event = input as SeatEvent;
     if (event.generation !== this.generation) return;
-    this.lastMessage = Date.now();
-    if (event.kind === "pulse") {
-      if (!this.state.connected) this.update({ connected: true });
-      return;
-    }
     if (event.kind === "error") {
       this.update({ error: event.message });
       return;
@@ -194,7 +176,6 @@ export class CouchClient {
     }
     this.update({
       view,
-      connected: true,
       pending: !!this.pending,
       error: completed ? view.receipt?.error : this.state.error,
     });
@@ -246,14 +227,13 @@ export class CouchClient {
       this.command({ kind: "activity", reason: this.activityReason });
   }
   /** Assign a sequence only when one queued action can enter the current match.
-   * Keeping a single pending envelope makes retries identical and preserves command order. */
+   * The local port queues messages in order. Wait for the receipt before sending the next action. */
   private flush() {
     const view = this.state.view;
     if (
       !view ||
       this.pending ||
       this.state.closing ||
-      !this.state.connected ||
       !this.queue.length ||
       this.disposed
     )
@@ -270,11 +250,6 @@ export class CouchClient {
       },
     };
     this.update({ pending: true });
-    this.transmit();
-  }
-  private transmit() {
-    if (!this.pending) return;
-    this.lastSend = Date.now();
     this.send(this.pending.message);
   }
   settings = () => {
@@ -292,27 +267,6 @@ export class CouchClient {
       this.send({ kind: "leave", requestId, skipSave: options?.skipSave });
     });
   };
-  /** Continue heartbeats while paused and resend the same pending envelope after packet loss.
-   * A missing coordinator stops queue progress without pretending the action was applied. */
-  private pump() {
-    if (this.disposed) return;
-    this.send({ kind: "heartbeat" });
-    if (Date.now() - this.lastMessage > CONTROL_HEARTBEAT_TIMEOUT_MS) {
-      this.update({
-        connected: false,
-        error:
-          "The shared session stopped responding. Recover through the TV session screen.",
-      });
-      return;
-    }
-    if (
-      this.pending &&
-      !this.state.closing &&
-      Date.now() - this.lastSend >= COMMAND_RESEND_MS
-    )
-      this.transmit();
-    this.flush();
-  }
   private rejectPending(message: string) {
     this.pending?.reject(new Error(message));
     this.pending = undefined;
@@ -325,7 +279,6 @@ export class CouchClient {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    clearInterval(this.timer);
     this.rejectPending("The local seat closed");
     this.leaves.forEach((leave) =>
       leave.reject(new Error("The local seat closed")),

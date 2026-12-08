@@ -174,7 +174,7 @@ test("the host worker schedules every tick at the shared speed and reschedules s
   }
 });
 
-test("idle paused couch workers send small pulses, suppress unchanged views, and force checkpoint projections", async () => {
+test("idle paused couch workers publish only changed views and checkpoints", async () => {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
@@ -219,15 +219,12 @@ test("idle paused couch workers send small pulses, suppress unchanged views, and
     expect(
       post.mock.calls.filter(([event]) => event.kind === "views"),
     ).toHaveLength(1);
-    expect(
-      post.mock.calls.filter(([event]) => event.kind === "keepalive"),
-    ).toHaveLength(11);
-    expect(post).toHaveBeenCalledWith({
-      kind: "keepalive",
-      matchId: "match",
-      epoch: "epoch",
-      revision: 0,
-    });
+    expect(post.mock.calls.map(([event]) => event.kind)).toEqual([
+      "views",
+      "summary",
+      "checkpoint",
+      "checkpoint",
+    ]);
     // Full saves retain their cadence; an explicit checkpoint forces a complete local projection.
     expect(
       post.mock.calls.filter(([event]) => event.kind === "checkpoint"),
@@ -874,17 +871,29 @@ test("a slow couch shell bounds cloned views while ticks, receipts, checkpoints 
       matchId: "match",
       epoch: "epoch",
     });
-    // Leave the first bundle outstanding while the real worker scheduler keeps ticking.
-    jest.advanceTimersByTime(1000);
+    // Leave the first bundle outstanding past the network watchdog deadline.
+    jest.advanceTimersByTime(6000);
+    expect(world.speed).toBe("FAST");
     expect(world.revision).toBeGreaterThan(1);
+    const beforeSleep = world.revision;
+    jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    jest.advanceTimersByTime(1000);
+    expect(world.revision).toBe(beforeSleep);
+    expect(
+      post.mock.calls.filter(
+        ([event]) => event.kind === "local-clock-interrupted",
+      ),
+    ).toHaveLength(1);
+    await send({ kind: "local-clock-ready" });
+    jest.advanceTimersToNextTimer();
+    expect(world.revision).toBe(beforeSleep + 1);
     expect(roomView).toHaveBeenCalledTimes(2);
     expect(
       post.mock.calls.filter(([event]) => event.kind === "views"),
     ).toHaveLength(1);
-    expect(post).toHaveBeenCalledWith(
+    expect(post).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "keepalive" }),
     );
-    await send({ kind: "heartbeat" });
     for (const sender of ["host", "guest"])
       await send({
         kind: "command",

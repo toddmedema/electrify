@@ -549,7 +549,9 @@ test("native couch views isolate roles, storage, ports and zoom and dispose on e
     expect(probe.overlayVisible).toEqual({ keyboard: 0, mouse: 0 });
     expect(probe.overlayHidden).toEqual({ keyboard: 0, mouse: 0 });
   }
-  await p1.evaluate(() => window.electrifyCouch!.post({ kind: "heartbeat" }));
+  await p1.evaluate(() =>
+    window.electrifyCouch!.post({ kind: "ack", delivery: 100000 }),
+  );
   await expect
     .poll(() =>
       desktop.page.evaluate(() => {
@@ -683,7 +685,7 @@ test("native couch views isolate roles, storage, ports and zoom and dispose on e
           kind: "send",
           seatId: "local-p1",
           generation,
-          message: { kind: "pulse", generation },
+          message: { kind: "closing", generation, closing: true },
         }),
       oldGeneration,
     ),

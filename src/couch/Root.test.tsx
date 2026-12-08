@@ -87,6 +87,7 @@ beforeEach(() => {
   });
   (getDesktop as jest.Mock).mockReturnValue({
     couchRequest: request,
+    getState: async () => ({}),
     onGameFocusChanged: () => () => {},
     onCouchEvent: (listener: typeof emit) => {
       emit = listener;

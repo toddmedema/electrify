@@ -82,6 +82,8 @@ let flushedIndex = 0;
 let busy = false;
 let faulted: string | undefined;
 let lastControlHeartbeat = performance.now();
+let awaitingLocalClockCheck = false;
+const LOCAL_TICK_STALL_MS = 1000;
 let lastSave = 0;
 let timer: ReturnType<typeof setTimeout>;
 let viewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -271,11 +273,19 @@ function fault(error: unknown) {
     // A failed final projection must leave the worker stopped.
   }
 }
-function loop() {
+function scheduleLoop(delay: number) {
+  const due = local ? Date.now() + delay : 0;
+  timer = setTimeout(
+    () => loop(local && Date.now() - due >= LOCAL_TICK_STALL_MS),
+    delay,
+  );
+}
+function loop(interrupted = false) {
   if (!world) return;
   const started = performance.now();
   try {
     if (
+      !local &&
       !world.paused &&
       started - lastControlHeartbeat > CONTROL_HEARTBEAT_TIMEOUT_MS
     ) {
@@ -284,7 +294,13 @@ function loop() {
       );
       requestRecords(true);
     }
-    if (enforceAuthority(world)) replicated!.step();
+    // A worker can wake before the shell receives the OS power event. Hold the clock
+    // until the shell refreshes native focus and power and forwards their current blockers.
+    if (interrupted && !world.paused && !awaitingLocalClockCheck) {
+      awaitingLocalClockCheck = true;
+      post({ kind: "local-clock-interrupted" });
+    }
+    if (!awaitingLocalClockCheck && enforceAuthority(world)) replicated!.step();
     requestRecords();
     requestViews();
     if (started - lastSave >= CHECKPOINT_INTERVAL_MS) {
@@ -295,11 +311,9 @@ function loop() {
     fault(error);
     return;
   }
-  // Never skip a tick, accumulate a sleep backlog, or block the renderer/native callback pump.
-  timer = setTimeout(
-    loop,
-    Math.max(0, TICK_MS[world.speed] - (performance.now() - started)),
-  );
+  // Schedule from this callback so elapsed wall time never queues simulation steps.
+  const interval = TICK_MS[awaitingLocalClockCheck ? "PAUSED" : world.speed];
+  scheduleLoop(Math.max(0, interval - (performance.now() - started)));
 }
 /** Load simulation data before creating or restoring the worker-owned world.
  * Publish its baseline and checkpoint before scheduling ticks; local account hooks stay worker-owned. */
@@ -354,24 +368,30 @@ async function startMatch(
   if (!local) for (const seat of world.seats) sendBaseline(seat.id);
   post({ kind: "checkpoint", world: checkpointWorld(world) });
   lastSave = performance.now();
-  keepaliveTimer = setInterval(
-    guardTask(() => {
-      if (world && !faulted)
-        post({
-          kind: "keepalive",
-          matchId: world.matchId,
-          epoch: world.epoch,
-          revision: world.revision,
-        });
-    }),
-    HOST_KEEPALIVE_MS,
-  );
+  if (!local)
+    keepaliveTimer = setInterval(
+      guardTask(() => {
+        if (world && !faulted)
+          post({
+            kind: "keepalive",
+            matchId: world.matchId,
+            epoch: world.epoch,
+            revision: world.revision,
+          });
+      }),
+      HOST_KEEPALIVE_MS,
+    );
   loop();
 }
 /** Apply host requests in worker message order and publish the resulting command receipts.
  * Checkpoints follow previously accepted actions, with any requested pause applied before persistence. */
 function handle(request: WorkerRequest, running: World) {
-  if (request.kind === "blockers") {
+  if (request.kind === "local-clock-ready" && awaitingLocalClockCheck) {
+    awaitingLocalClockCheck = false;
+    clearTimeout(timer);
+    scheduleLoop(TICK_MS[running.speed]);
+  } else if (request.kind === "blockers") {
+    const previousSpeed = running.speed;
     if (request.requireReady)
       replicated!.pause(
         request.readyReason ||
@@ -380,6 +400,10 @@ function handle(request: WorkerRequest, running: World) {
       );
     if (recovery) recovery.setShellBlockers(request.reasons);
     else replicated!.setBlockers(request.reasons);
+    if (local && !awaitingLocalClockCheck && previousSpeed !== running.speed) {
+      clearTimeout(timer);
+      scheduleLoop(TICK_MS[running.speed]);
+    }
     requestRecords(true);
     requestViews({ force: true });
   } else if (request.kind === "replication-open") {
@@ -403,9 +427,9 @@ function handle(request: WorkerRequest, running: World) {
         sequence: request.envelope.sequence,
         error,
       });
-    if (previousSpeed !== running.speed) {
+    if (!awaitingLocalClockCheck && previousSpeed !== running.speed) {
       clearTimeout(timer);
-      timer = setTimeout(loop, TICK_MS[running.speed]);
+      scheduleLoop(TICK_MS[running.speed]);
     }
     requestViews({
       urgent: true,
