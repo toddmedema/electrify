@@ -700,8 +700,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           </GameNavigationLabel>{" "}
           estimates what happens if you change nothing. Pause or reorder plants
           and the forecasts update, so you can test an idea before running the
-          clock. Choose a preset, or select Layers to compare charts over the
-          same dates.
+          clock. Choose a preset, or select Charts to compare them over the same
+          dates.
         </p>
       </div>
     ),

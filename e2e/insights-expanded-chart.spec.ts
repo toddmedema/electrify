@@ -460,9 +460,9 @@ test("every chart header keeps its help button beside the expand control, even w
     }
   };
   await expectHeaders(false);
-  await insights.getByRole("button", { name: /^Layers \(/ }).click();
+  await insights.getByRole("button", { name: /^Charts \(/ }).click();
   await expectHeaders(true);
-  await insights.getByRole("button", { name: "Done choosing layers" }).click();
+  await insights.getByRole("button", { name: "Done choosing charts" }).click();
 
   // The expanded view carries the same button, and the entry opens over it
   await insights

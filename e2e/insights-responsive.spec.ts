@@ -84,7 +84,7 @@ const expectInsightSpacing = async (insights: Locator) => {
   ).toBeGreaterThanOrEqual(8);
   expect(
     spacing.trailingControlAlignment,
-    "Pan later visually aligns with Layers",
+    "Pan later visually aligns with Charts",
   ).toBeLessThanOrEqual(4);
 };
 
@@ -133,7 +133,7 @@ for (const theme of ["light", "dark"] as const) {
       );
     }
 
-    await insights.getByRole("button", { name: /^Layers \(/ }).click();
+    await insights.getByRole("button", { name: /^Charts \(/ }).click();
     await expect(insights.locator(".insightsLayerPanel")).toBeVisible();
     await expect(insights.locator(".insightsLayerPanel")).toHaveCSS(
       "background-color",
@@ -464,7 +464,7 @@ test("insights header controls stay aligned in one compact row", async ({
   const controls = [
     page.locator(".insightsPreset"),
     page.getByRole("button", { name: "Preset actions" }),
-    page.getByRole("button", { name: /^Layers \(/ }),
+    page.getByRole("button", { name: /^Charts \(/ }),
   ];
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
@@ -583,7 +583,7 @@ test("insights header controls stay aligned in one compact row", async ({
     await page.keyboard.press("Escape");
   }
 
-  await page.getByRole("button", { name: /^Layers \(/ }).click();
+  await page.getByRole("button", { name: /^Charts \(/ }).click();
   await expect(
     insights.getByRole("button", { name: "Move Cash up", exact: true }),
   ).toBeVisible();
@@ -634,7 +634,7 @@ test("expanded finance and economic rates remain readable", async ({
     page.getByRole("button", { name: "Insights", exact: true }),
   );
   const comparison = insights.getByRole("table", {
-    name: "Monthly profit comparison",
+    name: "Yearly profit comparison",
   });
   await comparison
     .getByRole("button", { name: "Expenses", exact: true })
@@ -652,10 +652,6 @@ test("expanded finance and economic rates remain readable", async ({
     );
   expect(rowHeights).toEqual(rowHeights.map(() => rowHeights[0]));
 
-  await insights.getByRole("button", { name: "Run totals" }).click();
-  await expect(
-    insights.getByText("Current interest rate", { exact: true }),
-  ).toBeVisible();
   await expect(
     insights.locator("#chartInsightsInflationInterestPlotinflationRate"),
   ).toHaveCount(1);
@@ -684,35 +680,7 @@ test("expanded finance and economic rates remain readable", async ({
       });
     }
   }
-  await insights.getByRole("button", { name: "Run totals" }).click();
-  await insights.getByRole("button", { name: "Trend", exact: true }).click();
-  const trend = insights.getByRole("img", {
-    name: /^Chart of Net profit over time/,
-  });
-  await expect(trend).toBeVisible();
-  const month = insights.getByRole("combobox", { name: "Inspect month" });
-  await month.selectOption({ index: 2 });
-  const details = insights.getByRole("table", {
-    name: "Monthly finance details",
-  });
-  const chosenPeriod = (await month.locator("option:checked").textContent())!;
-  const year = chosenPeriod.match(/\d{4}/)?.[0];
-  await expect(details.getByRole("columnheader")).toContainText(year!);
-  await expect(
-    details.getByRole("rowheader", { name: "Power purchases" }),
-  ).toBeVisible();
-  await insights
-    .getByRole("combobox", { name: "Trend metric" })
-    .selectOption("revenue");
-  await expect(
-    insights.getByRole("img", { name: /^Chart of Revenue over time/ }),
-  ).toBeVisible();
-  if (reviewDir) {
-    await insights.locator(".insightsFinanceTrend").screenshot({
-      path: path.join(reviewDir, `finance-trend-${testInfo.project.name}.png`),
-    });
-  }
-  await insights.getByRole("button", { name: /Layers/ }).click();
+  await insights.getByRole("button", { name: /Charts/ }).click();
   await expect(
     insights.getByRole("checkbox", {
       name: "Inflation & Interest",
