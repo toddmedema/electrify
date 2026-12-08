@@ -374,7 +374,7 @@ export async function setMapProjectCapacity(
   tick: string,
 ): Promise<void> {
   const sizing = catalogue.getByRole("button", {
-    name: storage ? /^Energy:/ : /^Power:/,
+    name: storage ? /^Storage:/ : /^Generators:/,
   });
   const opened =
     (await sizing.isVisible()) &&

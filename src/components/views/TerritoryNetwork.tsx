@@ -846,6 +846,7 @@ function TileNetwork(props: Props) {
           projectPending={projectPending}
           previewConnections={previewConnections}
           canBuyConnection={canBuyConnection}
+          project={mapProject}
           projectSites={projectSites}
           onProjectDrop={
             dragProject && !projectPending && pendingIds.size === 0

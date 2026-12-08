@@ -86,6 +86,8 @@ const technologyOrder = [
 
 const storageBounds = { min: 4, max: 37 };
 const WHEEL_COMMIT_DELAY_MS = 200;
+const sizeControlLabel = (storage: boolean) =>
+  storage ? "Storage" : "Generators";
 
 function catalogueSites(
   game: GameType,
@@ -135,7 +137,7 @@ function catalogueSites(
             : !facility.available
               ? "Not available here yet."
               : !sizeBuildable || hydroAvailability?.status === "too-large"
-                ? `Reduce ${storage ? "Energy" : "Power"} to find a size that fits.`
+                ? "Too large for any remaining site."
                 : (availability?.reason ??
                   (typeof availabilityDetails.secondaryText === "string"
                     ? availabilityDetails.secondaryText
@@ -189,7 +191,7 @@ function railSites(game: GameType, options: FacilityShoppingType[]) {
             : !facility.available
               ? "Not available here yet."
               : hasSuitableTerrain && !fitsTerrain
-                ? `Reduce ${isStorage(facility) ? "Energy" : "Power"} to fit an available site.`
+                ? "Too large for any remaining site."
                 : "No suitable connected or adjacent sites are available.";
         return [facility.name, { minimumDue, reason }] as const;
       }),
@@ -322,7 +324,7 @@ export default function DesktopBuildRail({
     if (canChoose(facility) || busy) return undefined;
     const reason = sites.get(facility.name)?.reason;
     return reason
-      ? buildRailSiteReason(reason, isStorage(facility) ? "Energy" : "Power")
+      ? buildRailSiteReason(reason, sizeControlLabel(isStorage(facility)))
       : "Not enough cash.";
   };
   const clearTimer = React.useCallback(() => {
@@ -564,7 +566,7 @@ export default function DesktopBuildRail({
     : quotedSiteIssue
       ? buildRailSiteReason(
           quotedSiteIssue,
-          isStorage(option) ? "Energy" : "Power",
+          sizeControlLabel(isStorage(option)),
         )
       : quote?.facility
         ? quote.connectionCost +
@@ -636,7 +638,7 @@ export default function DesktopBuildRail({
   const technologyGroups = buildGuide ? [!!buildGuide.storage] : [false, true];
   const sizeControl = (storage: boolean) => {
     const category = storage ? "storage" : "generator";
-    const label = storage ? "Energy" : "Power";
+    const label = sizeControlLabel(storage);
     const value = sliderTickToW(storage ? storageSize : generatorSize);
     const expanded = sizing?.category === category;
     const open = (button: HTMLButtonElement, pinned: boolean) => {
@@ -685,11 +687,8 @@ export default function DesktopBuildRail({
           dismiss();
       }}
     >
-      {!buildGuide?.storage && (
-        <div className="desktopBuildSizing">
-          <h3>Generators</h3>
-          {showSizeControls && sizeControl(false)}
-        </div>
+      {!buildGuide?.storage && showSizeControls && (
+        <div className="desktopBuildSizing">{sizeControl(false)}</div>
       )}
       <span className="srOnly" id={previewHintId}>
         Press Right Arrow to enter the technology preview, then Tab to move
@@ -728,13 +727,8 @@ export default function DesktopBuildRail({
               storage ? "Storage technologies" : "Generator technologies"
             }
           >
-            {storage && (
-              <>
-                <h3>Storage</h3>
-                {showSizeControls && (
-                  <div className="desktopBuildSizing">{sizeControl(true)}</div>
-                )}
-              </>
+            {storage && showSizeControls && (
+              <div className="desktopBuildSizing">{sizeControl(true)}</div>
             )}
             {options
               .filter(
@@ -766,7 +760,7 @@ export default function DesktopBuildRail({
                       item.name,
                       disabledReason(item),
                       !busy &&
-                        `Shift + scroll to adjust ${storage ? "Energy" : "Power"}`,
+                        `Shift + scroll to adjust ${storage ? "energy" : "power"}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -835,7 +829,7 @@ export default function DesktopBuildRail({
           data-escape-overlay="true"
           id={sizingId}
           ref={sizingPanel}
-          aria-label={`${sizing.category === "storage" ? "Energy" : "Power"} sizing`}
+          aria-label={`${sizeControlLabel(sizing.category === "storage")} sizing`}
           style={{
             top: `clamp(8px, ${sizingTop - 24}px, calc(100% - var(--game-dock-clearance, 80px) - ${sizing.category === "storage" ? 112 : 56}px))`,
           }}
