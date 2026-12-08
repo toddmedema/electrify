@@ -477,7 +477,7 @@ describe("weather resilience details", () => {
     expect(within(operation).getAllByRole("definition")[1]).toHaveTextContent(
       "161MW (54%)",
     );
-    // The event is a story limit, not a hazard, so the help explains age wear
+    // Non-hazard events use the help that covers both aging and event limits.
     expect(
       within(stats[1]).getByRole("button", {
         name: "What is current max output?",

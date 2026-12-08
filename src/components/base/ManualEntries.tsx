@@ -1486,16 +1486,18 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           Some plants produce less as their equipment ages. A solar farm loses
           0.5% of its maximum output each year it operates, a wind plant built
           before 2008 loses 0.5% a year, and a newer one 0.2%. The losses
-          compound, so a 100MW wind farm that opened in 1985 makes about 81% of
-          what it made in its first year.
+          compound, so after 41 years a wind farm that opened in 1985 can
+          produce about 81% of its original maximum.
         </p>
         <p>
-          The decline is permanent, and no upgrade restores the lost output.
+          The decline is permanent, and no upgrade restores the lost output.{" "}
           <strong>Current max output</strong> in facility details shows what the
-          plant can still produce after it, reduced further by any{" "}
-          <EntryLink to={MANUAL_ENTRY.WEATHER_DAMAGE}>weather outage</EntryLink>{" "}
-          this month. It appears once the maximum falls below the plant's rated
-          capacity. A plant's{" "}
+          plant can produce after aging. Active events and{" "}
+          <EntryLink to={MANUAL_ENTRY.WEATHER_DAMAGE}>
+            weather outages
+          </EntryLink>{" "}
+          can lower it further while they last. It appears once the maximum
+          falls below the plant's rated capacity. A plant's{" "}
           <EntryLink to={MANUAL_ENTRY.ACCOUNTING_LIFETIME}>
             accounting lifetime
           </EntryLink>{" "}
