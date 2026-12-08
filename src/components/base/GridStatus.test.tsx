@@ -91,10 +91,12 @@ it("closes before navigating from the diagnosis", () => {
     expect(props.onNavigate).toHaveBeenLastCalledWith(target);
   }
   fireEvent.click(status);
-  fireEvent.click(screen.getByRole("button", { name: "View supply forecast" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "View reserve forecast" }),
+  );
   expect(props.onEvidence).toHaveBeenCalledWith({
     card: "INSIGHTS",
-    layer: "SUPPLY_DEMAND",
+    layer: "SPARE_CAPACITY",
   });
 });
 
@@ -201,7 +203,7 @@ it.each([
     expect(dialog).toHaveTextContent(metric);
     const controls = within(dialog);
     const forecast = controls.getByRole("button", {
-      name: "View supply forecast",
+      name: "View reserve forecast",
     });
     expect(controls.getAllByRole("button")).toEqual([
       controls.getByRole("button", { name: "Close grid status" }),
@@ -302,7 +304,7 @@ it("retains tutorial facts while allowing only revealed navigation", () => {
   expect(screen.getByRole("heading", { name: /^Now ·/ })).toBeVisible();
   expect(
     screen.queryByRole("button", {
-      name: /Manage fleet|Open Trade|Manage interties|View supply forecast/,
+      name: /Manage fleet|Open Trade|Manage interties|View reserve forecast/,
     }),
   ).not.toBeInTheDocument();
   rerender(
@@ -311,6 +313,6 @@ it("retains tutorial facts while allowing only revealed navigation", () => {
     </ThemeProvider>,
   );
   expect(
-    screen.getByRole("button", { name: "View supply forecast" }),
+    screen.getByRole("button", { name: "View reserve forecast" }),
   ).toBeVisible();
 });

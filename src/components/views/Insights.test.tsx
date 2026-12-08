@@ -1170,7 +1170,12 @@ describe("Insights layers", () => {
       screen.getByRole("combobox", { name: "Insight preset" }),
     ).toHaveTextContent("Overview");
     const headings = screen.getAllByRole("heading", { level: 3 });
-    const expected = ["Supply & Demand", "Cash", "Emissions (tonnes CO₂e)"];
+    const expected = [
+      "Supply & Demand",
+      "Lowest reserve",
+      "Cash",
+      "Emissions (tonnes CO₂e)",
+    ];
     expect(headings).toHaveLength(expected.length);
     expected.forEach((label, index) =>
       expect(headings[index]).toHaveTextContent(label),
@@ -2103,7 +2108,13 @@ describe("Insights layers", () => {
     await user.click(labelledCheckbox("Profit"));
     await user.click(labelledButton("Move Profit up"));
 
-    const layers = ["supplyDemand", "cash", "profit", "emissions"];
+    const layers = [
+      "supplyDemand",
+      "spareCapacity",
+      "cash",
+      "profit",
+      "emissions",
+    ];
     expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toEqual(layers);
     view.unmount();
     view = renderInsights();

@@ -322,6 +322,71 @@ describe("UPlotChart resizing", () => {
     expect(screen.getByText(/Sunrise: 6:05 AM/)).toBeVisible();
   });
 
+  it("pins a breakdown tooltip below the plot, at its full height, when tooltipBelow is set", () => {
+    render(
+      <UPlotChart
+        ariaLabel="Fleet supply and demand"
+        state={{}}
+        data={[
+          [0, 1],
+          [10, 10],
+        ]}
+        buildOptions={() => ({ width: 0, height: 0, series: [{}, {}] })}
+        interactiveTooltip
+        tooltipBelow
+        tooltip={() =>
+          "12 AM\nTotal supply: 10W\nWind: 10W\n\nTotal load: 9W\nDemand: 9W"
+        }
+      />,
+    );
+    const plot = currentPlot() as uPlot & { over: HTMLDivElement };
+    const built = (uPlot as unknown as jest.Mock).mock.calls.at(
+      -1,
+    )[0] as uPlot.Options;
+    const tooltip = built.plugins!.at(-1)!;
+    screen
+      .getByRole("img", { name: /Fleet supply and demand/ })
+      .appendChild(plot.over);
+    Object.defineProperty(plot.over, "clientHeight", {
+      configurable: true,
+      value: 120,
+    });
+    Object.defineProperty(plot.over, "clientWidth", {
+      configurable: true,
+      value: 200,
+    });
+    const init = tooltip.hooks!.init;
+    if (typeof init === "function")
+      init(plot, built, [
+        [0, 1],
+        [10, 10],
+      ]);
+    const chart = screen.getByRole("img", { name: /Fleet supply and demand/ });
+    const details = within(chart).getByText(
+      (_content, element) =>
+        element?.classList.contains("chartTooltip") ?? false,
+    ) as HTMLElement;
+    Object.defineProperty(details, "offsetWidth", {
+      configurable: true,
+      value: 96,
+    });
+    Object.defineProperty(details, "offsetHeight", {
+      configurable: true,
+      value: 140,
+    });
+    Object.defineProperty(plot, "cursor", {
+      configurable: true,
+      value: { idx: 0, left: 100, top: 50 },
+    });
+    (tooltip.hooks!.setCursor as (plot: uPlot) => void)(plot);
+    // Below the plot, never over the data; tall enough to cover the data without scrolling.
+    expect(details.style.top).toBe("128px");
+    expect(details.style.maxHeight).toBe("");
+    expect(details.style.overflowY).toBe("");
+    expect(details.style.pointerEvents).toBe("none");
+    expect(details.style.left).toBe("52px");
+  });
+
   const renderMouseTooltipChart = (syncKey?: string) => {
     render(
       <UPlotChart

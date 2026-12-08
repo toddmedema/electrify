@@ -59,12 +59,12 @@ describe("the keyboard shortcuts", () => {
   it("gives each dock tool a single letter taken from its label, in dock order", () => {
     expect(GAME_TOOLS.map(({ id, keys }) => [id, keys])).toEqual([
       ["FLEET", ["F"]],
+      ["BUILD_GENERATORS", ["B"]],
       ["AGREEMENTS", ["T"]],
-      ["EVENTS", ["E"]],
       ["PROGRAMS", ["P"]],
       ["INSIGHTS", ["I"]],
+      ["EVENTS", ["E"]],
       ["SCENARIO", ["S"]],
-      ["BUILD_GENERATORS", ["B"]],
     ]);
     GAME_TOOLS.forEach(({ id, keys }) => {
       expect(keyMap[`TOOL_${id}` as keyof typeof keyMap]).toEqual(

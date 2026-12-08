@@ -282,7 +282,7 @@ export const INSIGHT_PRESETS: Record<
   // diagnostic presets explain the causes without filling the opening view with every metric.
   overview: {
     label: "Overview",
-    layers: ["supplyDemand", "cash", "emissions"],
+    layers: ["supplyDemand", "spareCapacity", "cash", "emissions"],
   },
   reliability: {
     label: "Reliability",
@@ -346,6 +346,8 @@ export interface DispatchProps {
     request: import("../../Types").EvidenceRequestType,
     element: HTMLElement | null,
   ) => void;
+  /** Announces a chart entering or leaving full screen, for the tutorial's expand step. */
+  onChartExpandedChange?: (layer: string | undefined) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -847,6 +849,7 @@ export default class Insights extends React.Component<Props, State> {
     this.paneObserver?.disconnect();
     this.unsubscribeProjection?.();
     this.cancelPendingLayerEvidence();
+    if (this.state.expandedLayer) this.props.onChartExpandedChange?.(undefined);
   }
 
   public componentDidMount() {
@@ -2028,6 +2031,11 @@ export default class Insights extends React.Component<Props, State> {
     return body;
   }
 
+  private closeExpandedChart() {
+    this.setState({ expandedLayer: undefined });
+    this.props.onChartExpandedChange?.(undefined);
+  }
+
   private renderTrack(
     id: InsightLayerId,
     index: number,
@@ -2074,7 +2082,7 @@ export default class Insights extends React.Component<Props, State> {
                   className="insightsExpandChart"
                   size="small"
                   aria-label={`Expand ${definition.label} chart`}
-                  onClick={(event) =>
+                  onClick={(event) => {
                     this.setState({
                       expandedLayer: id,
                       expandedPlaceholderHeight:
@@ -2082,8 +2090,9 @@ export default class Insights extends React.Component<Props, State> {
                           .closest(".insightsTrack")
                           ?.querySelector(".insightsTrackBody")
                           ?.getBoundingClientRect().height || 0,
-                    })
-                  }
+                    });
+                    this.props.onChartExpandedChange?.(id);
+                  }}
                 >
                   <AppIcon glyph={CornersOutIcon} fontSize="small" />
                 </IconButton>
@@ -2666,7 +2675,7 @@ export default class Insights extends React.Component<Props, State> {
                   open
                   className="insightsChartDialog"
                   aria-labelledby="expanded-chart-title"
-                  onClose={() => this.setState({ expandedLayer: undefined })}
+                  onClose={() => this.closeExpandedChart()}
                 >
                   <SuspendCoveredMap />
                   <DialogTitle
@@ -2705,9 +2714,7 @@ export default class Insights extends React.Component<Props, State> {
                     <IconButton
                       autoFocus
                       aria-label={`Close ${INSIGHT_LAYERS.find((layer) => layer.id === this.state.expandedLayer)!.label} chart`}
-                      onClick={() =>
-                        this.setState({ expandedLayer: undefined })
-                      }
+                      onClick={() => this.closeExpandedChart()}
                     >
                       <AppIcon glyph={XIcon} weight="bold" />
                     </IconButton>

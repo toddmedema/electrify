@@ -56,12 +56,25 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  // The list scrolls on short screens without wearing a scrollbar of its own.
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
   padding: 4px 4px calc(var(--game-dock-clearance, 80px) + 8px);
   pointer-events: auto;
   section + section {
     margin-top: 8px;
   }
+  // How much the technology buttons scale when the rail is too short for the catalogue.
+  --build-rail-scale: 1;
+  &[data-condensed="true"] {
+    --build-rail-scale: 0.7;
+  }
 }
+// When the rail is too short for every technology, the list scales its buttons to 70%
+// (data-condensed, measured in DesktopBuildRail) so most of the catalogue fits; if it still
+// overflows, it scrolls without a scrollbar.
 .desktopBuildTechnology {
   position: relative;
   isolation: isolate;
@@ -69,11 +82,11 @@
   align-items: center;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
+  gap: calc(4px * var(--build-rail-scale, 1));
   width: 100%;
-  min-height: 64px;
-  margin: 4px 0;
-  padding: 5px;
+  min-height: calc(64px * var(--build-rail-scale, 1));
+  margin: calc(4px * var(--build-rail-scale, 1)) 0;
+  padding: calc(5px * var(--build-rail-scale, 1));
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -94,8 +107,8 @@
     pointer-events: none;
   }
   img {
-    width: 38px;
-    height: 38px;
+    width: calc(38px * var(--build-rail-scale, 1));
+    height: calc(38px * var(--build-rail-scale, 1));
   }
   &:hover:not([aria-disabled="true"])::before,
   &#{focus.$visible}::before,

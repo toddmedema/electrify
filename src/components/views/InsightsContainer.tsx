@@ -1,4 +1,4 @@
-import { delta as uiDelta } from "../../reducers/UI";
+import { delta as uiDelta, insightsChartExpanded } from "../../reducers/UI";
 import { selectPresentedTutorialStep } from "../../reducers/Tutorial";
 import { connectToStore } from "../base/ConnectToStore";
 import type { AppDispatch } from "../../Store";
@@ -14,6 +14,7 @@ import { focusEvidence } from "../../helpers/Evidence";
 const STORY_INSIGHT_LAYERS: Record<string, InsightLayerId> = {
   FINANCES: "financeDetails",
   SUPPLY_DEMAND: "supplyDemand",
+  SPARE_CAPACITY: "spareCapacity",
   FUEL_PRICES: "fuelPrices",
 };
 
@@ -43,6 +44,7 @@ const mapStateToProps = (state: AppStateType): StateProps => {
 
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => ({
   onViewportChange: (saved) => dispatch(uiDelta({ insightsViewport: saved })),
+  onChartExpandedChange: (layer) => dispatch(insightsChartExpanded(layer)),
   onEvidenceReady: (request, element) => {
     dispatch(focusEvidence(request, element));
   },

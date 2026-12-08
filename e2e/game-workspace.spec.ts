@@ -260,7 +260,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await expect(dialog).toContainText(/\d.*MW short/);
     await expect(
-      dialog.getByRole("button", { name: "View supply forecast" }),
+      dialog.getByRole("button", { name: "View reserve forecast" }),
     ).toHaveClass(/MuiButton-contained/);
     await reviewScreenshot(dialog, {
       path: testInfo.outputPath(`grid-blackout-${theme}.png`),

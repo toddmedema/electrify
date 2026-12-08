@@ -297,11 +297,11 @@ export default function GridStatus({
                 variant="contained"
                 onClick={() =>
                   navigate(() =>
-                    openForecast({ card: "INSIGHTS", layer: "SUPPLY_DEMAND" }),
+                    openForecast({ card: "INSIGHTS", layer: "SPARE_CAPACITY" }),
                   )
                 }
               >
-                View supply forecast
+                View reserve forecast
               </Button>
             )}
             {(openFleet || externalPowerAction) && (

@@ -387,6 +387,14 @@ export const SCENARIOS: ScenarioType[] = [
         card: "INSIGHTS",
       },
       {
+        id: "finances.expandChart",
+        card: "INSIGHTS",
+        // The uiSlice action, named as a string: a scenario file must not import the UI
+        // reducer, which simulation workers keep out of. Expanding or closing a chart full
+        // screen both complete the step.
+        advanceOnAction: "ui/insightsChartExpanded",
+      },
+      {
         id: "finances.openPrograms",
         revealActions: ["PROGRAMS"],
         advanceOn: (s) => s.card.name === "PROGRAMS",

@@ -701,6 +701,7 @@ function FacilitySupplyChart({
         hideWind={isFirstTutorialGame(game)}
         highlightSurplus={game.scenarioId === 0 && game.tutorialStep >= 0}
         startingYear={game.startingYear}
+        tooltipBelow
       />
     </div>
   );

@@ -506,6 +506,14 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page);
+  await goal(page, "Expand the chart full screen");
+  await page
+    .getByRole("button", { name: "Expand Cash chart", exact: true })
+    .click();
+  const expanded = page.getByRole("dialog", { name: "Cash" });
+  await expect(expanded).toBeVisible();
+  await expanded.getByRole("button", { name: "Close Cash chart" }).click();
+  await expect(expanded).toBeHidden();
   await action(page, "Programs");
   await setTutorialRate(page, "0.049");
   await goal(page, "Raise the electricity rate");

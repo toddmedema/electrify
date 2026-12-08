@@ -85,6 +85,8 @@ const technologyOrder = [
 
 const storageBounds = { min: 4, max: 37 };
 const WHEEL_COMMIT_DELAY_MS = 200;
+// Button scale for a rail too short for the catalogue (see .desktopBuildTechnologies).
+const RAIL_CONDENSED_SCALE = 0.7;
 
 function catalogueSites(
   game: GameType,
@@ -219,6 +221,7 @@ export default function DesktopBuildRail({
 }) {
   const rail = React.useRef<HTMLElement>(null);
   const technologyList = React.useRef<HTMLDivElement>(null);
+  const [condensed, setCondensed] = React.useState(false);
   const origin = React.useRef<HTMLButtonElement>();
   const previewPanel = React.useRef<HTMLElement>(null);
   const dismissTimer = React.useRef<ReturnType<typeof setTimeout>>();
@@ -311,6 +314,27 @@ export default function DesktopBuildRail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pricingKey, options, catalogueMode, siteId],
   );
+  // A short rail shrinks its buttons so the catalogue fits; if it still overflows, the list
+  // scrolls. Measure the unscaled content against the available height so the two states never
+  // flip-flop at the boundary.
+  React.useLayoutEffect(() => {
+    const list = technologyList.current;
+    if (!list) return;
+    const measure = () => {
+      if (list.clientHeight <= 0) return;
+      const naturalHeight =
+        list.scrollHeight / (condensed ? RAIL_CONDENSED_SCALE : 1);
+      const shouldCondense = naturalHeight > list.clientHeight;
+      if (shouldCondense !== condensed) setCondensed(shouldCondense);
+    };
+    measure();
+    // The container's own box only changes with the layout; its sections change when the
+    // catalogue or the condensed scale does. Both must re-measure.
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const section of Array.from(list.children)) observer.observe(section);
+    return () => observer.disconnect();
+  }, [condensed, options]);
   const cash = currentTick(game)?.cash ?? 0;
   const canChoose = (facility: FacilityShoppingType) =>
     !busy &&
@@ -691,6 +715,7 @@ export default function DesktopBuildRail({
       </span>
       <div
         className="desktopBuildTechnologies"
+        data-condensed={condensed ? "true" : undefined}
         ref={technologyList}
         role="group"
         aria-label="Construction technology list"

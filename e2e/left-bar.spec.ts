@@ -394,8 +394,18 @@ for (const theme of ["light", "dark"] as const) {
       expect(buttonSurface.color).not.toBe("rgba(0, 0, 0, 0)");
       expect(buttonSurface.widthShare).toBeCloseTo(0.9);
       expect(buttonSurface.heightShare).toBeCloseTo(0.9);
-      expect(buttonSurface.iconWidth).toBe(38);
-      expect(buttonSurface.iconHeight).toBe(38);
+      // A rail shorter than its catalogue shrinks its icons to 70% to fit more of it.
+      const condensed =
+        (await rail
+          .getByRole("group", {
+            name: "Construction technology list",
+            exact: true,
+          })
+          .getAttribute("data-condensed")) === "true";
+      const iconSize = condensed ? 26.6 : 38;
+      // Chromium quantizes fractional CSS pixels to 1/64, so allow that rounding.
+      expect(buttonSurface.iconWidth).toBeCloseTo(iconSize, 1);
+      expect(buttonSurface.iconHeight).toBeCloseTo(iconSize, 1);
       const artwork = await icons.evaluateAll((buttons) =>
         buttons.map((button) => ({
           name: button
@@ -755,7 +765,15 @@ for (const theme of ["light", "dark"] as const) {
     await technologies.evaluate((element) => {
       element.scrollTop = 0;
     });
-    await expect(last).not.toBeInViewport();
+    // Condensing fits more of the catalogue than the unscaled rail did, so the last entry
+    // may be partly visible; it must still need scrolling to become fully visible.
+    const visibleRatio = await last.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const visible =
+        Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+      return visible / box.height;
+    });
+    expect(visibleRatio).toBeLessThan(1);
     await rail.focus();
     const stepsToLast = await last.evaluate((button) => {
       const buttons = Array.from(
@@ -766,7 +784,8 @@ for (const theme of ["light", "dark"] as const) {
     for (let index = 0; index < stepsToLast; index++)
       await page.keyboard.press("Tab");
     await expect(last).toBeFocused();
-    await expect(last).toBeInViewport({ ratio: 1 });
+    // Scrolling rounds to whole pixels, so a condensed entry can land a fraction short.
+    await expect(last).toBeInViewport({ ratio: 0.99 });
     const lastName = (await last.getAttribute("aria-label"))!.replace(
       "Choose sites for ",
       "",

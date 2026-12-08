@@ -36,7 +36,7 @@ for (const theme of ["dark"] as const) {
     });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole("button", { name: "View supply forecast" }),
+      dialog.getByRole("button", { name: "View reserve forecast" }),
     ).toBeFocused();
     await expect(
       dialog.getByRole("heading", { name: "Now · Stable" }),
@@ -49,7 +49,7 @@ for (const theme of ["dark"] as const) {
     await expect(dialog).toContainText(/About [\d.,]+[kMGT]?Wh unmet/);
     await expect(dialog).toContainText(/[\d.,]+[kMGT]?W peak shortfall at/);
     await expect(
-      dialog.getByRole("button", { name: "View supply forecast" }),
+      dialog.getByRole("button", { name: "View reserve forecast" }),
     ).toHaveClass(/MuiButton-contained/);
     expect(
       await dialog.evaluate(
@@ -83,7 +83,7 @@ for (const theme of ["dark"] as const) {
     const destinations = [
       ["Manage fleet", "Fleet"],
       ["Open Trade", "Trade"],
-      ["View supply forecast", "Insights"],
+      ["View reserve forecast", "Insights"],
     ];
     for (const [index, [action, region]] of destinations.entries()) {
       await status.click();
@@ -98,14 +98,17 @@ for (const theme of ["dark"] as const) {
     }
     const forecast = page
       .getByRole("region", { name: "Insights", exact: true })
-      .getByRole("region", { name: "Supply & Demand evidence", exact: true });
+      .getByRole("region", {
+        name: "Lowest reserve evidence",
+        exact: true,
+      });
     // Insights opens before the long-range forecast worker has finished.
     await expect(
       forecast.getByRole("img", {
-        name: /^Monthly ranges of estimated electricity supply and demand/,
+        name: /Monthly lowest reserve/,
       }),
     ).toBeVisible({ timeout: 60_000 });
-    await expect(forecast.locator("#chartForecastSupplyDemand")).toBeVisible();
+    await expect(forecast.locator("#chartMonthlySpareCapacity")).toBeVisible();
   });
 
   test(`legacy grid status opens existing trading controls in ${theme}`, async ({

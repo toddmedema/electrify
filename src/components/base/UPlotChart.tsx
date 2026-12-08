@@ -78,6 +78,11 @@ export interface UPlotChartProps<S> {
   /** Format a two-column breakdown, also available through the keyboard. */
   interactiveTooltip?: boolean;
   /**
+   * Show the hover breakdown below the plot instead of over it, so a short chart keeps its
+   * data visible. The breakdown takes its full content height without a scrollbar.
+   */
+  tooltipBelow?: boolean;
+  /**
    * Charts sharing this key share a cursor: hovering one puts a crosshair at the same x on all
    * of them. Only for charts drawn against the same x scale, one above another. Numbers stay
    * with the pointer -- five tooltips at once would cover the data they are about.
@@ -125,6 +130,7 @@ function tooltipPlugin<S>(
   interactiveTooltip: boolean,
   keyboardSelected: () => boolean,
   dismissDetails: () => void,
+  tooltipBelow: boolean,
 ): uPlot.Plugin {
   let el: HTMLDivElement | null = null;
   let header: HTMLDivElement;
@@ -299,6 +305,28 @@ function tooltipPlugin<S>(
           el.textContent = text;
         }
         el.style.display = "block";
+        if (tooltipBelow) {
+          // Pinned below the plot so the breakdown never covers the data it describes. It
+          // keeps its full content height instead of scrolling, and needs no pointer events
+          // to do so.
+          if (el.parentElement !== u.over) u.over.appendChild(el);
+          el.removeAttribute("data-keyboard-details");
+          el.style.maxWidth = `${Math.max(1, u.over.clientWidth)}px`;
+          el.style.maxHeight = "";
+          el.style.overflowY = "";
+          el.style.pointerEvents = "none";
+          const cursorLeft = u.cursor.left ?? 0;
+          const centered = Math.max(
+            0,
+            Math.min(
+              u.over.clientWidth - el.offsetWidth,
+              cursorLeft - el.offsetWidth / 2,
+            ),
+          );
+          el.style.left = `${centered}px`;
+          el.style.top = `${u.over.clientHeight + TOOLTIP_OFFSET}px`;
+          return;
+        }
         // Axis and event rows can leave a shallow data plot at any interface scale.
         // Use the full chart only when the keyboard details need that extra room.
         const expanded =
@@ -770,6 +798,7 @@ export default function UPlotChart<S>(
             !!props.interactiveTooltip,
             () => selectedPointRef.current !== null,
             closeDetails,
+            !!props.tooltipBelow,
           ),
         ],
       },
