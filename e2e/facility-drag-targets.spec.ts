@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, type Page } from "./fixtures";
 import { openFleet } from "./layout";
 
 for (const theme of ["dark"] as const) {
@@ -143,3 +143,133 @@ for (const theme of ["dark"] as const) {
     }
   });
 }
+
+async function openPausedValleyFleet(page: Page) {
+  await page.goto("/?scenario=116");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const fleet = await openFleet(page);
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  // Exercise drag geometry without the browser compensating for shifted rows.
+  await page.addStyleTag({
+    content: ".facilitiesBody { overflow-anchor: none; }",
+  });
+  return fleet;
+}
+
+for (const section of ["facility", "Trade"] as const) {
+  test(`a ${section} row below expanded details stays aligned with its grab point`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const fleet = await openPausedValleyFleet(page);
+
+    const facilities = fleet.locator(".facilityRow");
+    const isTrade = section === "Trade";
+    const expanded = isTrade ? facilities.last() : facilities.first();
+    await expanded.locator(".facilityDisclosure").click();
+    await expect(expanded.locator(".facilityDetails")).toBeVisible();
+    const row = isTrade
+      ? fleet.locator(".fleetAgreementRow").first()
+      : facilities.nth(1);
+    const handle = row.locator(
+      isTrade ? ".fleetAgreementDragHandle" : ".facilityDragHandle",
+    );
+    await handle.evaluate((element) =>
+      element.scrollIntoView({ block: "nearest", behavior: "instant" }),
+    );
+    const before = (await handle.boundingBox())!;
+    const x = before.x + before.width / 2;
+    const y = before.y + before.height / 2;
+    const movement = -24;
+    const expectAligned = async (offset: number) => {
+      await expect
+        .poll(async () =>
+          Math.abs((await handle.boundingBox())!.y - before.y - offset),
+        )
+        .toBeLessThan(2);
+    };
+    if (testInfo.project.use.hasTouch) {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      await expect(row).toHaveClass(/dragging/);
+      await expectAligned(0);
+      for (const fraction of [0.5, 1]) {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x, y: y + movement * fraction }],
+        });
+      }
+      await expectAligned(movement);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchCancel",
+        touchPoints: [],
+      });
+      await session.detach();
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 8);
+      await expect(row).toHaveClass(/dragging/);
+      await expectAligned(0);
+      await page.mouse.move(x, y - 8 + movement);
+      await expectAligned(movement);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+    }
+    await expect(row).not.toHaveClass(/dragging/);
+    await expect(expanded.locator(".facilityDetails")).toBeVisible();
+  });
+}
+
+test("a second Fleet drag stays aligned while the previous row settles", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const fleet = await openPausedValleyFleet(page);
+  const rows = fleet.locator(".facilityRow");
+  const details = rows.first().locator(".facilityDetails");
+  await rows.first().locator(".facilityDisclosure").click();
+  await expect(details).toBeVisible();
+
+  const first = rows.nth(1);
+  const second = rows.nth(2);
+  const firstHandle = first.locator(".facilityDragHandle");
+  const secondHandle = second.locator(".facilityDragHandle");
+  await secondHandle.evaluate((element) =>
+    element.scrollIntoView({ block: "nearest", behavior: "instant" }),
+  );
+  await expect(firstHandle).toBeInViewport({ ratio: 0.95 });
+  await expect(secondHandle).toBeInViewport({ ratio: 0.95 });
+  const beforeFirst = (await firstHandle.boundingBox())!;
+  const x = beforeFirst.x + beforeFirst.width / 2;
+  const y = beforeFirst.y + beforeFirst.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 8);
+  await expect(first).toHaveClass(/dragging/);
+  // The sideward motion leaves the dispatch order unchanged but produces a visible drop.
+  await page.mouse.move(x + 60, y - 8);
+  await expect
+    .poll(async () => (await firstHandle.boundingBox())!.x - beforeFirst.x)
+    .toBeGreaterThan(40);
+  const beforeSecond = (await secondHandle.boundingBox())!;
+  const nextX = beforeSecond.x + beforeSecond.width / 2;
+  const nextY = beforeSecond.y + beforeSecond.height / 2;
+  await page.mouse.up();
+  await page.mouse.move(nextX, nextY);
+  await page.mouse.down();
+  await page.mouse.move(nextX, nextY - 8);
+  await expect(second).toHaveClass(/dragging/);
+  await expect
+    .poll(async () =>
+      Math.abs((await secondHandle.boundingBox())!.y - beforeSecond.y),
+    )
+    .toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(second).not.toHaveClass(/dragging/);
+  await expect(details).toBeVisible();
+});

@@ -39,6 +39,7 @@ import {
   Droppable,
   DropResult,
   DragStart,
+  BeforeCapture,
   NotDraggingStyle,
 } from "@hello-pangea/dnd";
 import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
@@ -923,6 +924,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   };
 
   private clearSelection = () => {
+    this.clearBulkSelection();
+    this.props.onSelect(null);
+  };
+
+  private clearBulkSelection = () => {
     const active = document.activeElement;
     const focus =
       active
@@ -949,7 +955,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         if (!menuOpen) focus?.focus();
       },
     );
-    this.props.onSelect(null);
   };
 
   private restoreSelectionFocus = () => {
@@ -1128,10 +1133,22 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     this.startDispatchDrag();
   }
 
-  private collapseBeforeDragCapture = () => {
-    // onBeforeCapture commits these updates before drag-and-drop measures the list.
+  private collapseExpandedDetails = () => {
     if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
     if (this.state.selectedIntertieId !== null) this.selectIntertie(null);
+  };
+
+  private collapseBeforeFacilityDragCapture = ({
+    draggableId,
+    mode,
+  }: BeforeCapture) => {
+    if (mode === "SNAP") {
+      this.collapseExpandedDetails();
+    } else if (draggableId === `f${this.props.selectedFacilityId}`) {
+      // Measure a compact source. Keep other details open so collapsing them
+      // cannot shift a different row during this lift or the next one.
+      this.props.onSelect(null);
+    }
   };
 
   private selectIntertie = (selectedIntertieId: number | null) =>
@@ -1150,7 +1167,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       result.reason === "CANCEL" &&
       (this.liveSelectionCount() > 1 || this.selectionModeActive())
     )
-      this.clearSelection();
+      this.clearBulkSelection();
     const bulk = this.draggedIds.length > 1;
     if (bulk && result.destination) {
       for (const move of facilityGroupMoves(
@@ -1345,7 +1362,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   )}
                 </Typography>
                 <DragDropContext
-                  onBeforeCapture={this.collapseBeforeDragCapture}
+                  onBeforeCapture={this.collapseBeforeFacilityDragCapture}
                   onBeforeDragStart={this.onBeforeDragStart}
                   onDragEnd={this.onDragEnd}
                 >
@@ -1429,7 +1446,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 {territoryNetwork && game.transmission && (
                   <FleetAgreements
                     game={game}
-                    onBeforeCapture={this.collapseBeforeDragCapture}
+                    onBeforeKeyboardDrag={this.collapseExpandedDetails}
                     onDragStart={this.startDispatchDrag}
                     onDragEnd={this.finishAgreementDrag}
                   />

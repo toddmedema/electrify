@@ -15,12 +15,12 @@ import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 
 export default function FleetAgreements({
   game,
-  onBeforeCapture,
+  onBeforeKeyboardDrag,
   onDragStart,
   onDragEnd,
 }: {
   game: GameType;
-  onBeforeCapture: () => void;
+  onBeforeKeyboardDrag: () => void;
   onDragStart: () => void;
   onDragEnd: (move: ReprioritizePowerAgreementAction | null) => void;
 }) {
@@ -52,7 +52,9 @@ export default function FleetAgreements({
         </span>
       </div>
       <DragDropContext
-        onBeforeCapture={onBeforeCapture}
+        onBeforeCapture={({ mode }) => {
+          if (mode === "SNAP") onBeforeKeyboardDrag();
+        }}
         onBeforeDragStart={onDragStart}
         // Keep the top and bottom visible rows reachable before a short Fleet pane scrolls.
         autoScrollerOptions={{ startFromPercentage: 0.12 }}
