@@ -1676,6 +1676,16 @@ describe("Insights layers", () => {
     expect(labelledButton("Zoom out")).toBeDisabled();
   });
 
+  it("keeps the chart time controls in the bar that stays at the top while scrolling", () => {
+    renderInsights();
+    const navigation = screen.getByRole("region", {
+      name: "Chart time navigation",
+    });
+    // The sticky bar is the scroll parent of these controls.
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(navigation.closest(".insightsViewportSticky")).not.toBeNull();
+  });
+
   it("zooms out by the same increment as zoom in instead of fitting the scenario", async () => {
     renderInsights();
     const supply = screen.getByTestId("supply-demand-chart");

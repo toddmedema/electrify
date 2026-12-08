@@ -13,6 +13,7 @@ import {
   snackbarOpen,
 } from "../reducers/UI";
 import { forecastingOpeningEvent } from "../data/TutorialConstruction";
+import { revealControl } from "../components/base/RevealControl";
 
 export function evidenceCard(
   target: EvidenceTargetType,
@@ -84,6 +85,8 @@ export const focusEvidence =
       return false;
     dispatch(acknowledgeEvidence(request));
     element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // "Nearest" shows the foot of a chart taller than its pane; its title matters more
+    revealControl(element);
     element.focus({ preventScroll: true });
     return true;
   };

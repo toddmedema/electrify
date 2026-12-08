@@ -13,7 +13,9 @@ import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
 import { SCENARIOS } from "../../data/Scenarios";
 import { STANDARD_GAS_DESIGN_MIN_TEMP_C } from "../../data/Hazards";
-import { formatMoneyConcise } from "../../helpers/Format";
+import { formatMoneyConcise, formatPercent } from "../../helpers/Format";
+import { getSolarOutputFactor } from "../../helpers/Energy";
+import { getTerrainWindOutputFactor } from "../../helpers/TerrainModifiers";
 import {
   COLD_DEFINITION_ID,
   HAIL_DEFINITION_ID,
@@ -573,6 +575,64 @@ describe("weather resilience details", () => {
     const operation = screen.getByRole("region", { name: "Operation" });
     expect(operation).toHaveTextContent("299MW");
     expect(operation).toHaveTextContent("(<100%)");
+  });
+});
+
+describe("current sun and wind", () => {
+  it("shows irradiance after average output for a solar plant", () => {
+    const game = carbonFee();
+    const solar = withSolar(game);
+    const now = currentTick(game)!;
+    now.solarIrradianceWM2 = 640;
+    now.temperatureC = 18;
+    showDetails(game, solar);
+    const operation = screen.getByRole("region", { name: "Operation" });
+    const terms = within(operation)
+      .getAllByRole("term")
+      .map((term) => term.textContent);
+    const average = terms.findIndex((term) => term?.includes("Avg output"));
+    expect(terms[average + 1]).toContain("Current (irradiance)");
+    expect(
+      within(operation).getAllByRole("definition")[average + 1],
+    ).toHaveTextContent(formatPercent(getSolarOutputFactor(640, 18)));
+    expect(operation).not.toHaveTextContent("Current (wind speed)");
+  });
+
+  it("shows wind speed after average output for a wind plant", () => {
+    const game = carbonFee();
+    const wind = withSolar(game);
+    wind.fuel = "Wind";
+    wind.name = "Wind";
+    const now = currentTick(game)!;
+    now.windKph = 22;
+    showDetails(game, wind);
+    const operation = screen.getByRole("region", { name: "Operation" });
+    const terms = within(operation)
+      .getAllByRole("term")
+      .map((term) => term.textContent);
+    const average = terms.findIndex((term) => term?.includes("Avg output"));
+    expect(terms[average + 1]).toContain("Current (wind speed)");
+    expect(
+      within(operation).getAllByRole("definition")[average + 1],
+    ).toHaveTextContent(
+      formatPercent(
+        getTerrainWindOutputFactor(
+          game,
+          wind,
+          now.windKph,
+          now.windOffshoreKph,
+        ),
+      ),
+    );
+  });
+
+  it("leaves the resource percent off plants that are not solar or wind", () => {
+    const game = carbonFee();
+    showDetails(game, game.facilities[0]);
+    const operation = screen.getByRole("region", { name: "Operation" });
+    expect(operation).toHaveTextContent("Avg output");
+    expect(operation).not.toHaveTextContent("Current (irradiance)");
+    expect(operation).not.toHaveTextContent("Current (wind speed)");
   });
 });
 

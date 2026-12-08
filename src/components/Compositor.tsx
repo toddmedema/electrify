@@ -993,7 +993,11 @@ export default class Compositor extends React.Component<Props, {}> {
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
           open={
             ui.snackbar.open &&
-            (menuLayout || !this.props.showFacilityCompletion)
+            (menuLayout ||
+              !this.props.showFacilityCompletion ||
+              // An action such as Undo, or a dialog's own feedback, can't wait for the notice
+              !!ui.snackbar.action ||
+              !!ui.snackbar.overModal)
           }
           autoHideDuration={ui.snackbar.timeout}
           onClose={(_event, reason) => {

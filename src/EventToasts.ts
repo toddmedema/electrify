@@ -168,7 +168,7 @@ export function startEventToasts(store: AppStore): () => void {
     const current = state.game;
     if (current === previous) return;
     // The live clock owns solo commissioning pauses and shows each completed
-    // plant. A generic Events toast here would temporarily hide that notice.
+    // plant. A generic Events toast here would only repeat that notice.
     const dedicatedCompletionNotice =
       !current.multiplayer &&
       state.settings.autoPauseOnFacilityCompletion !== false;
