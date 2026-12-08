@@ -370,6 +370,62 @@ export function ScenarioDetailsContent({
       >
         {scenario.name}
       </Typography>
+      <Box component="section" aria-labelledby="scenario-goals-title">
+        <Typography
+          id="scenario-goals-title"
+          variant="subtitle1"
+          component="h3"
+          sx={{ fontWeight: 600 }}
+        >
+          Goals
+        </Typography>
+        {scenario.id === 3 && <CustomerGrowthChallenge />}
+        <Box component="dl" className="missionRequirements">
+          {goals
+            .sort(
+              (a, b) =>
+                Number(a.required === false) - Number(b.required === false),
+            )
+            .map((requirement) => (
+              <React.Fragment key={requirement.id}>
+                <Typography
+                  component="dt"
+                  variant="body2"
+                  sx={{ mt: 2, fontWeight: 600, overflowWrap: "anywhere" }}
+                >
+                  <span>{requirement.label}</span>
+                  {requirement.required === false && (
+                    <Typography
+                      component="span"
+                      variant="body2"
+                      sx={{ ml: 1, color: "text.secondary" }}
+                    >
+                      Optional
+                    </Typography>
+                  )}
+                </Typography>
+                <Typography
+                  component="dd"
+                  variant="body2"
+                  sx={{ overflowWrap: "anywhere" }}
+                >
+                  {requirement.goals.length === 1 ? (
+                    requirement.goals[0]
+                  ) : (
+                    <Box
+                      component="ul"
+                      sx={{ m: 0, pl: 2.5, "& li + li": { mt: 0.5 } }}
+                    >
+                      {requirement.goals.map((goal) => (
+                        <li key={goal}>{goal}</li>
+                      ))}
+                    </Box>
+                  )}
+                </Typography>
+              </React.Fragment>
+            ))}
+        </Box>
+      </Box>
       <ScoreOutlook
         key={`${game.seed}:${scenario.id}:${game.startingYear}:${offset}`}
         updating={
@@ -465,62 +521,6 @@ export function ScenarioDetailsContent({
             Breakdown appears after your first month.
           </Typography>
         )}
-      </Box>
-      <Box component="section" aria-labelledby="scenario-rules-title">
-        <Typography
-          id="scenario-rules-title"
-          variant="subtitle1"
-          component="h3"
-          sx={{ fontWeight: 600 }}
-        >
-          Goals
-        </Typography>
-        {scenario.id === 3 && <CustomerGrowthChallenge />}
-        <Box component="dl" className="missionRequirements">
-          {goals
-            .sort(
-              (a, b) =>
-                Number(a.required === false) - Number(b.required === false),
-            )
-            .map((requirement) => (
-              <React.Fragment key={requirement.id}>
-                <Typography
-                  component="dt"
-                  variant="body2"
-                  sx={{ mt: 2, fontWeight: 600, overflowWrap: "anywhere" }}
-                >
-                  <span>{requirement.label}</span>
-                  {requirement.required === false && (
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      sx={{ ml: 1, color: "text.secondary" }}
-                    >
-                      Optional
-                    </Typography>
-                  )}
-                </Typography>
-                <Typography
-                  component="dd"
-                  variant="body2"
-                  sx={{ overflowWrap: "anywhere" }}
-                >
-                  {requirement.goals.length === 1 ? (
-                    requirement.goals[0]
-                  ) : (
-                    <Box
-                      component="ul"
-                      sx={{ m: 0, pl: 2.5, "& li + li": { mt: 0.5 } }}
-                    >
-                      {requirement.goals.map((goal) => (
-                        <li key={goal}>{goal}</li>
-                      ))}
-                    </Box>
-                  )}
-                </Typography>
-              </React.Fragment>
-            ))}
-        </Box>
       </Box>
     </div>
   );

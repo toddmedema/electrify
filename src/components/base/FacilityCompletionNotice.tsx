@@ -117,14 +117,13 @@ export default function FacilityCompletionNotice() {
             <Typography component="h2" variant="subtitle1" id={titleId}>
               Construction complete
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {facilities.length > 1 ? (
-                `${facilities.length} facilities · `
-              ) : (
-                <span className="srOnly">{facilities[0].name} · </span>
-              )}
-              Clock paused
-            </Typography>
+            {facilities.length > 1 ? (
+              <Typography variant="body2" color="text.secondary">
+                {`${facilities.length} facilities`}
+              </Typography>
+            ) : (
+              <span className="srOnly">{facilities[0].name}</span>
+            )}
           </Box>
           <Box
             component="ul"

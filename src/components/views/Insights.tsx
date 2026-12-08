@@ -1365,7 +1365,7 @@ export default class Insights extends React.Component<Props, State> {
       <section
         id="insightsLayerPanel"
         className="insightsLayerPanel"
-        aria-label="Data layers"
+        aria-label="Charts"
         onKeyDown={this.closeLayersOnEscape}
       >
         {GROUPS.map((group) => {
@@ -2067,9 +2067,6 @@ export default class Insights extends React.Component<Props, State> {
               game={game}
               projected={projection.financeProjected}
               selectedFacilityId={this.props.selectedFacilityId}
-              reviewOpeningMonth={
-                this.props.tutorialResultLayer === "financeDetails"
-              }
             />
           );
           break;
@@ -2608,7 +2605,7 @@ export default class Insights extends React.Component<Props, State> {
                   </Tooltip>
                 </div>
                 <Tooltip
-                  title={`Customize charts: choose layers and reorder (${visible.length} shown)`}
+                  title={`Choose and reorder charts (${visible.length} shown)`}
                 >
                   <Button
                     id="insightsLayersButton"
@@ -2619,14 +2616,14 @@ export default class Insights extends React.Component<Props, State> {
                     }
                     aria-label={
                       this.state.layersOpen
-                        ? "Done choosing layers"
-                        : `Layers (${visible.length} shown)`
+                        ? "Done choosing charts"
+                        : `Charts (${visible.length} shown)`
                     }
                     aria-expanded={this.state.layersOpen}
                     aria-controls="insightsLayerPanel"
                     onKeyDown={this.closeLayersOnEscape}
                   >
-                    {this.state.layersOpen ? "Done" : "Layers"}
+                    {this.state.layersOpen ? "Done" : "Charts"}
                   </Button>
                 </Tooltip>
               </div>
@@ -2738,7 +2735,7 @@ export default class Insights extends React.Component<Props, State> {
                   </TransitionGroup>
                   {!visible.length && (
                     <Typography className="insightsEmpty" color="textSecondary">
-                      Choose Layers to add charts.
+                      Choose Charts to add them.
                     </Typography>
                   )}
                 </div>

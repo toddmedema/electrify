@@ -36,5 +36,7 @@ it("reviews the opening and closed January results after practicing into later m
 
   expect(
     screen.getByText(/The opening forecast for January was -\$490k/),
-  ).toHaveTextContent("January closed with $7M in profit.");
+  ).toHaveTextContent(
+    "January closed with $7M in profit. T is this year: it adds January to the later months at your new rate.",
+  );
 });
