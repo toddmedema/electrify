@@ -224,12 +224,17 @@ for (const theme of ["dark"] as const) {
     // Starting a drag settles the list first: an expanded row is taller than its
     // neighbours, and the drag would shove them around. A canceled drag exercises the
     // same start without any drop geometry to reason about.
+    const compactHeight = (await rows.first().boundingBox())!.height;
     await disclosure(0).click();
     await expect(disclosure(0)).toHaveAttribute("aria-expanded", "true");
     await rows.first().locator(".facilityDragHandle").focus();
     await page.keyboard.press("Space");
     await expect(rows.first()).toHaveClass(/dragging/);
     await expect(disclosure(0)).toHaveAttribute("aria-expanded", "false");
+    expect((await rows.first().boundingBox())!.height).toBeCloseTo(
+      compactHeight,
+      0,
+    );
     await page.keyboard.press("Escape");
     await expect(rows.first()).not.toHaveClass(/dragging/);
     await expect(pane.locator(".facilitySelectionBar")).toHaveCount(0);

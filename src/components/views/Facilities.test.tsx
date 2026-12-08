@@ -1426,43 +1426,14 @@ describe("mouse facility selection", () => {
     expect(rows()[0]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("resets modifier previews on blur and ignores modifiers while editing or behind a dialog", () => {
+  it("keeps focus on the reorder grip when releasing a modifier", () => {
     renderFacilities(fleet(), null);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    fireEvent.blur(window);
+    const grip = screen.getByRole("button", { name: "Reorder Plant 2" });
+    fireEvent.keyDown(rows()[1], { key: "Shift", shiftKey: true });
+    act(() => grip.focus());
+    fireEvent.keyUp(grip, { key: "Shift" });
     expect(screen.queryByRole("checkbox")).toBeNull();
-    const input = document.createElement("input");
-    document.body.append(input);
-    fireEvent.keyDown(input, { key: "Control", ctrlKey: true });
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    input.remove();
-    fireEvent.contextMenu(rows()[0]);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    expect(screen.queryByRole("checkbox", { hidden: true })).toBeNull();
-  });
-
-  it("keeps focus on the row's inspection button when releasing a modifier over it", () => {
-    renderFacilities(fleet(), null);
-    act(() => rows()[1].focus());
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    fireEvent.keyUp(rows()[1], { key: "Shift" });
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(rows()[1]).toHaveFocus();
-  });
-
-  it("restores preview focus when returning to the window without stealing a later focus choice", () => {
-    renderFacilities(fleet(), null);
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    act(() => rows()[1].focus());
-    fireEvent.blur(window);
-    fireEvent.focus(window);
-    expect(rows()[1]).toHaveFocus();
-    fireEvent.keyDown(document.body, { key: "Shift", shiftKey: true });
-    act(() => rows()[1].focus());
-    fireEvent.blur(window);
-    act(() => rows()[3].focus());
-    fireEvent.focus(window);
-    expect(rows()[3]).toHaveFocus();
+    expect(grip).toHaveFocus();
   });
 
   it("supports ranges from a row click as well as the inspection target", async () => {
@@ -1579,29 +1550,15 @@ describe("mouse facility selection", () => {
     act(() => ref.current!.props.onSelect(game.facilities[0].id));
     expect(rows()[0]).toHaveAttribute("aria-expanded", "true");
     const calls = view.onSelect.mock.calls.length;
-    act(() =>
-      ref.current!.onBeforeDragStart({
-        draggableId: "f4",
-        type: "DEFAULT",
-        source: { droppableId: "droppable", index: 0 },
-        mode: "SNAP",
-      }),
-    );
+    const grip = screen.getByRole("button", { name: "Reorder Plant 4" });
+    act(() => grip.focus());
+    fireEvent.keyDown(grip, { key: " ", keyCode: 32 });
     expect(rows()[0]).toHaveAttribute("aria-expanded", "false");
     expect(view.onSelect).toHaveBeenCalledTimes(calls + 1);
     expect(view.onSelect).toHaveBeenLastCalledWith(null);
-    act(() =>
-      ref.current!.onDragEnd({
-        draggableId: "f4",
-        type: "DEFAULT",
-        source: { droppableId: "droppable", index: 0 },
-        destination: null,
-        reason: "CANCEL",
-        mode: "SNAP",
-        combine: null,
-      }),
-    );
+    fireEvent.keyDown(grip, { key: "Escape", keyCode: 27 });
     expect(rows()[0]).toHaveAttribute("aria-expanded", "false");
+    expect(view.onSelect).toHaveBeenCalledTimes(calls + 1);
   });
 
   it("clears multi-select when Escape closes its context menu", async () => {

@@ -1,11 +1,10 @@
 import * as React from "react";
 import { createNextState as produce } from "@reduxjs/toolkit";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createGame } from "../../testing/Simulator";
 import { GameType } from "../../Types";
 import OperationsPriorities from "./OperationsPriorities";
-import { UpcomingStoryEventType } from "./StoryEventSelectors";
 
 function fixture(change?: (game: GameType) => void) {
   return produce(createGame({ scenarioId: 111 }), (draft) => {
@@ -17,6 +16,7 @@ function props(game = fixture()) {
   return {
     game,
     upcoming: [],
+    onHoldUpcoming: jest.fn(),
     onEvidence: jest.fn(),
   };
 }
@@ -62,34 +62,4 @@ test("players can choose concurrent goals and their choices survive remount", as
   ).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /Stay solvent/ }));
   expect(passed.onEvidence).toHaveBeenCalledWith("finances");
-});
-
-test("the next-event destination stays stable while keyboard focus is on it", async () => {
-  const first: UpcomingStoryEventType = {
-    key: "first",
-    title: "Fuel supply change",
-    message: "Fuel prices will rise.",
-    label: "Feb 2025",
-    actionTarget: { card: "INSIGHTS", layer: "FUEL_PRICES" },
-  };
-  const second: UpcomingStoryEventType = {
-    key: "second",
-    title: "A new load",
-    message: "Demand will rise.",
-    label: "Mar 2025",
-    actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
-  };
-  const passed = props();
-  const view = render(<OperationsPriorities {...passed} upcoming={[first]} />);
-  const button = screen.getByRole("button", { name: /Fuel supply change/ });
-  await act(async () => button.focus());
-  view.rerender(<OperationsPriorities {...passed} upcoming={[second]} />);
-  expect(button).toHaveFocus();
-  fireEvent.click(button);
-  expect(passed.onEvidence).toHaveBeenCalledWith({
-    card: "INSIGHTS",
-    eventKey: "first",
-  });
-  await act(async () => button.blur());
-  expect(screen.getByRole("button", { name: /A new load/ })).toBeVisible();
 });

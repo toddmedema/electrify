@@ -746,7 +746,7 @@ interface SelectionState {
   menu: FacilityMenuTarget | null;
   groupDragging: boolean;
   selectionMode: boolean;
-  modifierHeld: boolean;
+  selectedIntertieId: number | null;
 }
 
 export default class Facilities extends React.Component<Props, SelectionState> {
@@ -756,7 +756,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     menu: null,
     groupDragging: false,
     selectionMode: false,
-    modifierHeld: false,
+    selectedIntertieId: null,
   };
   private draggedIds: number[] = [];
   private removedFacilityIds = new Set<number>();
@@ -781,7 +781,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   };
 
   private selectionFocus: HTMLButtonElement | null = null;
-  private previewFocus: HTMLButtonElement | null = null;
   private menuFocus: HTMLButtonElement | null = null;
 
   // One query list tracks whether this device supports mouse selection.
@@ -796,11 +795,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       )
     );
 
-  private onRowClick = (
-    id: number,
-    event: React.MouseEvent,
-    toggle = false,
-  ) => {
+  private onRowClick = (id: number, event: React.MouseEvent) => {
     if (!this.mouseEnabled()) {
       this.props.onSelect(this.props.selectedFacilityId === id ? null : id);
       return;
@@ -823,7 +818,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         selectionMode: true,
       });
       this.props.onSelect(null);
-    } else if (toggle || event.ctrlKey || event.metaKey) {
+    } else if (event.ctrlKey || event.metaKey) {
       this.setState({
         ids: current.includes(id)
           ? current.filter((selected) => selected !== id)
@@ -831,7 +826,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         anchor: id,
         selectionMode: true,
       });
-      if (!toggle) this.props.onSelect(null);
+      this.props.onSelect(null);
     } else {
       if (!this.selectionModeActive()) this.setState({ ids: [id], anchor: id });
       this.props.onSelect(this.props.selectedFacilityId === id ? null : id);
@@ -856,7 +851,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const ids = this.state.ids.includes(id) ? this.state.ids : [id];
     this.setState({
       ids,
-      modifierHeld: false,
       anchor: this.state.ids.includes(id) ? this.state.anchor : id,
       menu: {
         ids,
@@ -875,7 +869,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         ".bulkSelected .facilityDisclosure",
       ) ?? null;
     this.setState({
-      modifierHeld: false,
       menu: {
         ids: this.props.game.facilities
           .filter((facility) => this.state.ids.includes(facility.id))
@@ -891,7 +884,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       this.state.ids.includes(facility.id),
     ).length;
 
-  // Empty checkbox selections remain editable until explicitly cleared. Stale IDs from
+  // Empty selections remain editable until explicitly cleared. Stale IDs from
   // departed facilities must still leave Escape to the active screen.
   private selectionModeActive = () =>
     this.state.selectionMode &&
@@ -902,58 +895,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       '.MuiModal-root:not(.MuiModal-hidden), [data-manual-help="true"], [data-scenario-choice="true"], [data-data-center-guide="true"]',
     );
 
-  private updateModifierPreview = (event: KeyboardEvent) => {
-    const target = event.target;
-    const editing =
-      target instanceof HTMLElement &&
-      (target.isContentEditable ||
-        !!target.closest(
-          'input:not([type="checkbox"]), textarea, select, [contenteditable="true"]',
-        ));
-    const modifierHeld =
-      (event.shiftKey || event.ctrlKey || event.metaKey) &&
-      event.key !== "Escape" &&
-      this.mouseEnabled() &&
-      !!this.scrollBody &&
-      !this.scrollBody.closest('[inert], [hidden], [aria-hidden="true"]') &&
-      !editing &&
-      !this.modalOpen();
-    if (modifierHeld !== this.state.modifierHeld) {
-      const focus = !modifierHeld ? this.focusedPreviewDisclosure() : null;
-      this.setState({ modifierHeld }, () => {
-        if (!this.selectionModeActive() && !this.modalOpen()) focus?.focus();
-      });
-    }
-  };
-
-  private focusedPreviewDisclosure = () =>
-    document.activeElement
-      ?.closest(".facilityRow")
-      ?.querySelector<HTMLButtonElement>(".facilityDisclosure") ?? null;
-
-  private resetModifierPreview = () => {
-    if (this.state.modifierHeld) {
-      if (!this.selectionModeActive())
-        this.previewFocus = this.focusedPreviewDisclosure();
-      this.setState({ modifierHeld: false });
-    }
-  };
-
-  private restorePreviewFocus = () => {
-    if (
-      document.activeElement === document.body &&
-      this.previewFocus?.isConnected &&
-      !this.previewFocus.closest('[inert], [hidden], [aria-hidden="true"]') &&
-      !this.modalOpen()
-    )
-      this.previewFocus.focus();
-    this.previewFocus = null;
-  };
-
-  private onGlobalSelectionKeyDown = (event: KeyboardEvent) => {
-    this.updateModifierPreview(event);
+  private onGlobalSelectionKeyDown = (event: KeyboardEvent) =>
     this.onSelectionKeyDown(event, true);
-  };
 
   private onSelectionKeyDown = (
     event: KeyboardEvent | React.KeyboardEvent,
@@ -998,7 +941,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         anchor: null,
         menu: null,
         selectionMode: false,
-        modifierHeld: false,
       },
       () => {
         if (!menuOpen) focus?.focus();
@@ -1132,9 +1074,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
   public componentDidMount() {
     this.resolveEvidence();
     document.addEventListener("keydown", this.onGlobalSelectionKeyDown, true);
-    document.addEventListener("keyup", this.updateModifierPreview, true);
-    window.addEventListener("blur", this.resetModifierPreview);
-    window.addEventListener("focus", this.restorePreviewFocus);
   }
 
   public componentWillUnmount() {
@@ -1143,9 +1082,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       this.onGlobalSelectionKeyDown,
       true,
     );
-    document.removeEventListener("keyup", this.updateModifierPreview, true);
-    window.removeEventListener("blur", this.resetModifierPreview);
-    window.removeEventListener("focus", this.restorePreviewFocus);
   }
 
   private evidenceAnchor = React.createRef<HTMLDivElement>();
@@ -1189,12 +1125,18 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     this.startDispatchDrag();
   }
 
+  private collapseBeforeDragCapture = () => {
+    // onBeforeCapture commits these updates before drag-and-drop measures the list.
+    if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
+    if (this.state.selectedIntertieId !== null) this.selectIntertie(null);
+  };
+
+  private selectIntertie = (selectedIntertieId: number | null) =>
+    this.setState({ selectedIntertieId });
+
   private startDispatchDrag = () => {
     this.dragging = true;
     this.speedBeforeDrag = this.props.game.speed;
-    // An expanded row is taller than its neighbours, so the drag would shove them around.
-    // Settle the list before the drag moves anything.
-    if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
     this.props.onFacilityDragStart(this.speedBeforeDrag);
   };
 
@@ -1400,6 +1342,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   )}
                 </Typography>
                 <DragDropContext
+                  onBeforeCapture={this.collapseBeforeDragCapture}
                   onBeforeDragStart={this.onBeforeDragStart}
                   onDragEnd={this.onDragEnd}
                 >
@@ -1483,6 +1426,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                 {territoryNetwork && game.transmission && (
                   <FleetAgreements
                     game={game}
+                    onBeforeCapture={this.collapseBeforeDragCapture}
                     onDragStart={this.startDispatchDrag}
                     onDragEnd={this.finishAgreementDrag}
                   />
@@ -1515,7 +1459,10 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                         >
                           <TransmissionPanel
                             game={game}
-                            facilityDragActive={this.props.facilityDragActive}
+                            lineSelection={{
+                              id: this.state.selectedIntertieId,
+                              onChange: this.selectIntertie,
+                            }}
                             onBuild={onTransmissionBuild}
                             onCancel={
                               this.props.onTransmissionCancel &&

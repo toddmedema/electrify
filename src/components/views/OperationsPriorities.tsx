@@ -15,6 +15,7 @@ import "./OperationsPriorities.scss";
 interface Props {
   game: GameType;
   upcoming: UpcomingStoryEventType[];
+  onHoldUpcoming: (event?: UpcomingStoryEventType) => void;
   onEvidence: (target: EvidenceTargetType) => void;
 }
 
@@ -41,6 +42,7 @@ export function goalEvidence(id: string): EvidenceTargetType {
 export default function OperationsPriorities({
   game,
   upcoming,
+  onHoldUpcoming,
   onEvidence,
 }: Props) {
   const mission = getMissionStatus(game);
@@ -59,10 +61,6 @@ export default function OperationsPriorities({
     setStorageKeyValue(preferenceKey, pinned);
   }, [preferenceKey, pinned]);
   const [goalAnchor, setGoalAnchor] = React.useState<HTMLElement | null>(null);
-  const [heldNext, setHeldNext] = React.useState<UpcomingStoryEventType>();
-  // A month rollover must not change the destination under a pointer or keyboard focus.
-  const next = heldNext || upcoming[0];
-
   return (
     <div className="operationsPriorities" data-operations-priorities>
       <section
@@ -169,28 +167,43 @@ export default function OperationsPriorities({
         <header className="operationsSectionHeader">
           <h3 id="operationsNextTitle">Upcoming</h3>
         </header>
-        {next ? (
+        {upcoming.length ? (
           <ul className="eventLogList">
-            <StoryEventCard
-              event={{
-                ...next,
-                title: next.title || "Next announced event",
-              }}
-              data-event-key={next.key}
-              onPointerEnter={() => setHeldNext(next)}
-              onPointerLeave={(event) => {
-                if (!event.currentTarget.contains(document.activeElement))
-                  setHeldNext(undefined);
-              }}
-              onFocus={() => setHeldNext(next)}
-              onBlur={(event) => {
-                if (!event.currentTarget.matches(":hover"))
-                  setHeldNext(undefined);
-              }}
-              onActivate={() =>
-                onEvidence({ card: "INSIGHTS", eventKey: next.key })
-              }
-            />
+            {upcoming.map((event) => (
+              <StoryEventCard
+                key={event.key}
+                event={{
+                  ...event,
+                  title: event.title || "Next announced event",
+                }}
+                data-event-key={event.key}
+                onPointerEnter={({ currentTarget }) => {
+                  const active = document.activeElement;
+                  // Moving the pointer over the replacement must preserve keyboard focus
+                  // on the held announcement until the player moves it themselves.
+                  if (
+                    currentTarget.contains(active) ||
+                    !currentTarget.parentElement?.contains(active)
+                  )
+                    onHoldUpcoming(event);
+                }}
+                onPointerLeave={(pointer) => {
+                  if (
+                    !pointer.currentTarget.parentElement?.contains(
+                      document.activeElement,
+                    )
+                  )
+                    onHoldUpcoming();
+                }}
+                onFocus={() => onHoldUpcoming(event)}
+                onBlur={(focus) => {
+                  if (!focus.currentTarget.matches(":hover")) onHoldUpcoming();
+                }}
+                onActivate={() =>
+                  onEvidence({ card: "INSIGHTS", eventKey: event.key })
+                }
+              />
+            ))}
           </ul>
         ) : (
           <p className="operationsEmpty">No announced events ahead.</p>

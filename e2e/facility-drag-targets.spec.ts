@@ -5,6 +5,10 @@ for (const theme of ["dark"] as const) {
   test(`compact facility grips and icons share a drag target in ${theme}`, async ({
     page,
   }, testInfo) => {
+    // Keep the target in the middle of the desktop scroller's usable area.
+    if (!testInfo.project.use.hasTouch) {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+    }
     await page.addInitScript((mode) => {
       localStorage.clear();
       localStorage.setItem("theme", mode);
@@ -55,23 +59,29 @@ for (const theme of ["dark"] as const) {
     );
     await row.locator(".facilityName").click();
     await expect(row.locator(".facilityDetails")).toBeVisible();
-    await row.locator(".facilityName").click();
 
     const start = (await icon.boundingBox())!;
-    const destination = (await rows
-      .nth(1)
-      .locator(".facilityDragHandle")
-      .boundingBox())!;
     const x = start.x + start.width / 2;
     const fromY = start.y + start.height / 2;
-    const toY = destination.y + destination.height / 2;
+    // Drag-and-drop fixes the source height when it measures the list. Hiding the
+    // details after that measurement would leave a full-height row under the pointer.
+    const dropY = async () => {
+      await expect(row).toHaveClass(/dragging/);
+      await expect(row.locator(".facilityDisclosure")).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      const compact = (await rows.nth(1).boundingBox())!;
+      expect((await row.boundingBox())!.height).toBeCloseTo(compact.height, 0);
+      return compact.y + compact.height / 2 + 6;
+    };
     if (testInfo.project.use.hasTouch) {
       const session = await page.context().newCDPSession(page);
       await session.send("Input.dispatchTouchEvent", {
         type: "touchStart",
         touchPoints: [{ x, y: fromY }],
       });
-      await expect(row).toHaveClass(/dragging/);
+      const toY = await dropY();
       for (let step = 1; step <= 10; step++) {
         await session.send("Input.dispatchTouchEvent", {
           type: "touchMove",
@@ -87,7 +97,7 @@ for (const theme of ["dark"] as const) {
       await page.mouse.move(x, fromY);
       await page.mouse.down();
       await page.mouse.move(x, fromY + 8, { steps: 2 });
-      await expect(row).toHaveClass(/dragging/);
+      const toY = await dropY();
       await page.mouse.move(x, toY, { steps: 10 });
       await page.mouse.up();
     }
