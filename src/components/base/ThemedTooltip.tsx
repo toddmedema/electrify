@@ -76,9 +76,14 @@ export function TooltipGroup({
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setAnchor(undefined);
     };
+    const dismissOnTouch = (event: PointerEvent) => {
+      if (event.pointerType === "touch") setAnchor(undefined);
+    };
     document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", dismissOnTouch, true);
     return () => {
       document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", dismissOnTouch, true);
       const descriptions = (anchor.getAttribute("aria-describedby") ?? "")
         .split(/\s+/)
         .filter((description) => description && description !== id);
