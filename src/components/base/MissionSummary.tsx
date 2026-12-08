@@ -168,7 +168,7 @@ export default function MissionSummary({
           id: `event:${nextEvent.key}`,
           label: `Announced event: ${nextEvent.title || nextEvent.label}`,
           shortLabel: `Upcoming: ${nextEvent.title || nextEvent.label}`,
-          target: { card: "INSIGHTS" as const, eventKey: nextEvent.key },
+          target: { card: "EVENTS" as const, eventKey: nextEvent.key },
         }
       : undefined
     : companyRisk;

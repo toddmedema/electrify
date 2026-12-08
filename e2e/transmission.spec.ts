@@ -113,6 +113,17 @@ test("California players can build and understand an intertie @phone @minimum-ph
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
   await expect(line.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
+  const inspectLine = line.getByRole("button", { name: /^Inspect/ });
+  await inspectLine.click();
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "true");
+  const grip = facilities.getByRole("button", { name: /^Reorder/ }).first();
+  await grip.focus();
+  await page.keyboard.press("Space");
+  await expect(facilities.locator(".facilityRow.dragging")).toHaveCount(1);
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(facilities.locator(".facilityRow.dragging")).toHaveCount(0);
+  await expect(inspectLine).toHaveAttribute("aria-expanded", "false");
   expect(
     await line.evaluate((element) => {
       const row = element

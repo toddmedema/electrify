@@ -392,6 +392,7 @@ export interface TransmissionPanelProps {
   onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
+  lineSelection?: { id: number | null; onChange: (id: number | null) => void };
 }
 
 function hasTradingConnection(game: GameType): boolean {
@@ -479,13 +480,16 @@ export default function TransmissionPanel({
   onCancel,
   onPause,
   projectsOnly = false,
+  lineSelection,
 }: TransmissionPanelProps) {
   const { formatMoneyConcise } = useMoney();
   const units = useUnits();
   const theme = useTheme();
   const availableHeadingId = React.useId();
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
-  const [selectedLine, setSelectedLine] = React.useState<number | null>(null);
+  const [localLineId, setLocalLineId] = React.useState<number | null>(null);
+  const selectedLine = lineSelection ? lineSelection.id : localLineId;
+  const setSelectedLine = lineSelection?.onChange ?? setLocalLineId;
   const [reviewId, setReviewId] = React.useState<string | null>(null);
   const state = game.transmission ?? {
     buyingRule: "SHORTAGES",
