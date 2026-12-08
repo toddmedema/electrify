@@ -123,6 +123,18 @@ for (const colorScheme of ["light"] as const) {
           });
           const outlook = water.locator(".facilityWaterOutlook");
           await expect(outlook).toBeVisible();
+          const labelHeights = await water.evaluate((element) => {
+            const height = (selector: string) =>
+              element.querySelector(selector)?.getBoundingClientRect().height ??
+              0;
+            return {
+              reservoir: height(".facilityStat dt"),
+              forecast: height(".facilityWaterOutlook dt"),
+            };
+          });
+          expect(
+            Math.abs(labelHeights.forecast - labelHeights.reservoir),
+          ).toBeLessThan(2);
           const stats = water.locator(".facilityStats");
           // The water worker can change status copy and scroll anchoring while it settles.
           // Read related rectangles in one frame so they describe the same layout.

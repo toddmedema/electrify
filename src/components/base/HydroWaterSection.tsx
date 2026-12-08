@@ -118,7 +118,11 @@ export default function HydroWaterSection(props: {
           }
         />
         {values.length > 2 && lowPoint && (
-          <div className="facilityStat facilityWaterOutlook">
+          <div
+            className={`facilityStat facilityWaterOutlook${
+              emptyAllYear ? " facilityWaterOutlookEmpty" : ""
+            }`}
+          >
             <Typography variant="caption" color="textSecondary" component="dt">
               <ManualLink
                 entry={MANUAL_ENTRY.HYDROPOWER}

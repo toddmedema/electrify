@@ -3400,10 +3400,19 @@ $pane_header_height: 48px;
     grid-column: span 2;
     min-width: 0;
     margin: 0;
-    // No longer a manual region: only its label links to the manual, so the chart below keeps
-    // its own inspection affordance. These carry the layout the region once provided.
-    position: relative;
-    min-height: var(--control-size);
+
+    // The chart is not a help region, so this label is an ordinary manual link. That link's
+    // default control height would push the chart below the neighboring stats. Keep the caption
+    // on the same line, and only grow it when there is no chart to cover.
+    .manual-link {
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+    }
+
+    &.facilityWaterOutlookEmpty .manual-link {
+      min-height: var(--control-size);
+    }
 
     // Same neutral marks as the build cards' typical-year lines
     .sparklineLine,
