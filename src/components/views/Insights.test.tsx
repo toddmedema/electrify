@@ -314,23 +314,33 @@ jest.mock("../base/ChartForecastSupplyByFuel", () => ({
     />
   ),
 }));
-jest.mock("../base/ChartForecastSupplyDemand", () => ({
-  __esModule: true,
-  default: ({ syncKey, timeline, domain, currentMinute }: ChartMockProps) => {
-    mockSupplyDemandPaints++;
-    return (
-      <div
-        role="img"
-        data-chart="supply-demand"
-        data-testid="supply-demand-chart"
-        data-forecast-start={currentMinute}
-        data-sync-key={syncKey}
-        data-points={timeline?.length}
-        data-domain={domainValue(domain)}
-      />
-    );
-  },
-}));
+jest.mock("../base/ChartForecastSupplyDemand", () => {
+  const { ChartViewportContext } = jest.requireActual(
+    "../base/ChartViewportContext",
+  ) as typeof import("../base/ChartViewportContext");
+  return {
+    __esModule: true,
+    default: ({ syncKey, timeline, domain, currentMinute }: ChartMockProps) => {
+      mockSupplyDemandPaints++;
+      return (
+        <ChartViewportContext.Consumer>
+          {(value) => (
+            <div
+              role="img"
+              data-chart="supply-demand"
+              data-testid="supply-demand-chart"
+              data-forecast-start={currentMinute}
+              data-sync-key={syncKey}
+              data-points={timeline?.length}
+              data-domain={domainValue(domain)}
+              data-animate={value?.animateMs ?? ""}
+            />
+          )}
+        </ChartViewportContext.Consumer>
+      );
+    },
+  };
+});
 jest.mock("../base/ChartSupplyDemandRanges", () => ({
   // Insights reads the real marker helpers to key its legend to what the chart would draw.
   ...jest.requireActual("../base/ChartSupplyDemandRanges"),
@@ -343,16 +353,26 @@ jest.mock("../base/ChartSupplyDemandRanges", () => ({
     typeof import("../base/ChartSupplyDemandRanges").default
   >) => {
     mockSupplyDemandPaints++;
+    const { ChartViewportContext } = jest.requireActual(
+      "../base/ChartViewportContext",
+    ) as typeof import("../base/ChartViewportContext");
     return (
-      <div
-        role="img"
-        data-testid="supply-demand-chart"
-        data-forecast-start={ranges.find((range) => range.projected)?.minute}
-        data-sync-key={syncKey}
-        data-points={ranges.length}
-        data-ranges={JSON.stringify(ranges)}
-        data-domain={domainValue(domain)}
-      />
+      <ChartViewportContext.Consumer>
+        {(value) => (
+          <div
+            role="img"
+            data-testid="supply-demand-chart"
+            data-forecast-start={
+              ranges.find((range) => range.projected)?.minute
+            }
+            data-sync-key={syncKey}
+            data-points={ranges.length}
+            data-ranges={JSON.stringify(ranges)}
+            data-domain={domainValue(domain)}
+            data-animate={value?.animateMs ?? ""}
+          />
+        )}
+      </ChartViewportContext.Consumer>
     );
   },
 }));
@@ -1528,23 +1548,88 @@ describe("Insights layers", () => {
     await user.click(labelledButton("Pan later"));
     expect(supply.getAttribute("data-domain")).not.toBe(JSON.stringify(zoomed));
     await user.click(labelledButton("Zoom out"));
+    const out = JSON.parse(supply.getAttribute("data-domain") || "[]");
+    // A step wider around the window's own center: one zoom-out inverts one zoom-in.
+    expect(out[1] - out[0]).toBeCloseTo(initial[1] - initial[0]);
+    expect(out).not.toEqual(initial);
+    expect(
+      screen.getByLabelText("Displayed date range: 2021–33"),
+    ).toBeVisible();
+    expect(labelledButton("Zoom out")).toBeEnabled();
+    await user.click(labelledButton("Zoom out"));
     expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
       "data-domain",
-      JSON.stringify([0, getScenario(100)!.durationMonths * MINUTES_PER_MONTH]),
+      JSON.stringify(forecastViewportBounds(overviewGame)),
     );
-    expect(
-      screen.getByLabelText("Displayed date range: 2020–31"),
-    ).toBeVisible();
     expect(labelledButton("Zoom out")).toBeDisabled();
-    expect(
-      screen.queryByText(/Monthly forecast ranges show/),
-    ).not.toBeInTheDocument();
-    expect(labelledButton("Fit full timeline")).toBeDisabled();
-    await user.click(labelledButton("Zoom in"));
     await user.click(labelledButton("Fit full timeline"));
     expect(supply).toHaveAttribute("data-domain", JSON.stringify(initial));
     expect(labelledButton("Fit full timeline")).toBeDisabled();
     expect(labelledButton("Zoom out")).toBeDisabled();
+  });
+
+  it("zooms out by the same increment as zoom in instead of fitting the scenario", async () => {
+    renderInsights();
+    const supply = screen.getByTestId("supply-demand-chart");
+    await user.click(labelledButton("Zoom in"));
+    await user.click(labelledButton("Pan later"));
+    const panned = JSON.parse(supply.getAttribute("data-domain") || "[]");
+    await user.click(labelledButton("Zoom out"));
+    const out = JSON.parse(supply.getAttribute("data-domain") || "[]");
+    // One step wider around its own center...
+    expect(out[1] - out[0]).toBeCloseTo((panned[1] - panned[0]) * 2);
+    // ...not a leap back to the scenario horizon, which "Fit full timeline" owns.
+    expect(out).not.toEqual([
+      0,
+      getScenario(100)!.durationMonths * MINUTES_PER_MONTH,
+    ]);
+  });
+
+  it("eases button-driven viewport moves and keeps gestures instant", async () => {
+    localStorage.setItem("insightsRange", "next1");
+    renderInsights(100, undefined, [
+      {
+        key: "fee-onset",
+        startsMinute: 6 * MINUTES_PER_MONTH,
+        endsMinute: 7 * MINUTES_PER_MONTH,
+        label: "Expected Jul 2023",
+        title: "Higher carbon fee begins",
+        message: "Polluting plants become more expensive to run.",
+      },
+    ]);
+    // The shared context tells the charts how long a move should take.
+    expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
+      "data-animate",
+      "",
+    );
+
+    const event = screen.getByRole("button", {
+      name: "Expected Jul 2023: Higher carbon fee begins",
+    });
+    await user.click(event);
+    await user.click(screen.getByRole("button", { name: "Zoom to event" }));
+    // The window shrank below the monthly threshold, so the chart is the hourly
+    // forecast plot now: re-query rather than holding the old node.
+    expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
+      "data-animate",
+      "500",
+    );
+
+    await user.click(labelledButton("Zoom in"));
+    expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
+      "data-animate",
+      "500",
+    );
+    await user.click(labelledButton("Fit full timeline"));
+    expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
+      "data-animate",
+      "500",
+    );
+    await user.click(labelledButton("Pan later"));
+    expect(screen.getByTestId("supply-demand-chart")).toHaveAttribute(
+      "data-animate",
+      "300",
+    );
   });
 
   it.each([1, 60, 240, 300, 0])(

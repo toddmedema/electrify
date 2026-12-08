@@ -374,10 +374,22 @@ interface State {
   viewportMonth: number;
   viewportTermStartMonth: number;
   viewportAnnouncement: string;
+  // When set, the charts ease toward `viewport` over this duration instead of jumping.
+  // Button and deep-link moves set it; gesture-driven moves clear it so they track the input.
+  viewportAnimationMs?: number;
+  // Charts that have started animating a button-driven move and not yet resolved it. While
+  // any is in flight, the charts' data window covers the whole travel of the move, so the
+  // series stay drawn end to end while the frame slides.
+  easeActiveCount: number;
+  // Where the button-driven move above started, the other end of that travel.
+  viewportFrom?: ChartViewportRange;
 }
 
 const VIEWPORT_ZOOM_FACTOR = 0.5;
 const VIEWPORT_PAN_FRACTION = 0.25;
+// Button-driven moves ease so the range visibly settles; drag, pinch and wheel stay instant.
+const VIEWPORT_ZOOM_ANIMATION_MS = 500;
+const VIEWPORT_PAN_ANIMATION_MS = 300;
 
 function scenarioEndMinute(game: GameType): number | undefined {
   const months = activeScenario(game)?.durationMonths;
@@ -759,6 +771,7 @@ export default class Insights extends React.Component<Props, State> {
       viewportMonth: props.game.date.monthsElapsed,
       viewportTermStartMonth: props.game.campaign?.termStartMonth ?? 0,
       viewportAnnouncement: "",
+      easeActiveCount: 0,
     };
   }
 
@@ -968,6 +981,7 @@ export default class Insights extends React.Component<Props, State> {
             event.endsMinute,
             minSpan,
           ),
+          viewportAnimationMs: VIEWPORT_ZOOM_ANIMATION_MS,
         });
         return;
       }
@@ -1439,18 +1453,40 @@ export default class Insights extends React.Component<Props, State> {
     minSpan: number,
     next: ChartViewportRange,
     announce = true,
+    animateMs = 0,
   ) {
     const clamped = clampChartViewport(bounds, next, minSpan);
     this.setState({
       viewport: clamped,
+      // The move's origin: while the charts ease between the two, their data window covers
+      // both, so a sliding frame never shows series that stop short of its edge.
+      viewportFrom: this.state.viewport,
       // Anchors the range to this month, so a render that derives from an older base state
       // (see getDerivedStateFromProps) does not slide the player's own choice again
       viewportMonth: this.props.game.date.monthsElapsed,
       viewportAnnouncement: announce
         ? viewportAnnouncement(clamped, this.props.game.startingYear)
         : this.state.viewportAnnouncement,
+      viewportAnimationMs: animateMs > 0 ? animateMs : undefined,
     });
   }
+
+  // A chart reports that it started, or finished, animating a viewport move.
+  private handleEaseChange = (active: 1 | -1) => {
+    this.setState((prev) => {
+      const count = Math.max(0, prev.easeActiveCount + active);
+      if (count === prev.easeActiveCount) return prev;
+      return {
+        ...prev,
+        easeActiveCount: count,
+        // The last move to settle consumes the animation request and its origin, so a
+        // later render -- a game tick, a month the clock advanced on its own -- cannot
+        // ease a move the charts already made, or keep the data window wide past it.
+        viewportAnimationMs: count > 0 ? prev.viewportAnimationMs : undefined,
+        viewportFrom: count > 0 ? prev.viewportFrom : undefined,
+      };
+    });
+  };
 
   private renderViewportControls(
     bounds: ChartViewportRange,
@@ -1481,8 +1517,8 @@ export default class Insights extends React.Component<Props, State> {
     );
     const span = range[1] - range[0];
     const rangeLabel = viewportLabel(range, this.props.game.startingYear);
-    const setRange = (next: ChartViewportRange) =>
-      this.setViewport(bounds, minSpan, next);
+    const setRange = (next: ChartViewportRange, animateMs = 0) =>
+      this.setViewport(bounds, minSpan, next, true, animateMs);
     const iconButton = (
       label: string,
       icon: React.ReactNode,
@@ -1528,19 +1564,32 @@ export default class Insights extends React.Component<Props, State> {
                   minSpan,
                   -span * VIEWPORT_PAN_FRACTION,
                 ),
+                VIEWPORT_PAN_ANIMATION_MS,
               ),
           )}
+          {/* Widens the current range around its center by the zoom button's own
+              increment, so a press steps out one level instead of leaping back
+              to the scenario horizon. */}
           {iconButton(
             "Zoom out",
             <AppIcon glyph={MagnifyingGlassMinusIcon} />,
             full || rangesEqual(scenarioRange, range),
-            () => setRange(scenarioRange),
+            () =>
+              setRange(
+                zoomChartViewport(
+                  bounds,
+                  range,
+                  minSpan,
+                  1 / VIEWPORT_ZOOM_FACTOR,
+                ),
+                VIEWPORT_ZOOM_ANIMATION_MS,
+              ),
           )}
           {iconButton(
             "Fit full timeline",
             <AppIcon glyph={CornersInIcon} />,
             rangesEqual(fullTimelineRange, range),
-            () => setRange(fullTimelineRange),
+            () => setRange(fullTimelineRange, VIEWPORT_ZOOM_ANIMATION_MS),
           )}
           {iconButton(
             "Zoom in",
@@ -1549,6 +1598,7 @@ export default class Insights extends React.Component<Props, State> {
             () =>
               setRange(
                 zoomChartViewport(bounds, range, minSpan, VIEWPORT_ZOOM_FACTOR),
+                VIEWPORT_ZOOM_ANIMATION_MS,
               ),
           )}
           {iconButton(
@@ -1563,6 +1613,7 @@ export default class Insights extends React.Component<Props, State> {
                   minSpan,
                   span * VIEWPORT_PAN_FRACTION,
                 ),
+                VIEWPORT_PAN_ANIMATION_MS,
               ),
           )}
         </div>
@@ -2298,12 +2349,23 @@ export default class Insights extends React.Component<Props, State> {
       this.state.viewport,
       minViewportSpan,
     );
-    const viewportTimeline = timelineWithin(projection.timeline, viewportRange);
+    // While a move is animating, the on-screen range travels between where it started and
+    // where it is going, so the data window covers that whole travel: a sliding frame keeps
+    // its series drawn edge to end instead of growing them in. At rest it windows only the
+    // viewport. The scale target stays the viewport; the chart eases between the two.
+    const dataWindow: ChartViewportRange =
+      this.state.easeActiveCount > 0 && this.state.viewportFrom
+        ? [
+            Math.min(this.state.viewportFrom[0], viewportRange[0]),
+            Math.max(this.state.viewportFrom[1], viewportRange[1]),
+          ]
+        : viewportRange;
+    const viewportTimeline = timelineWithin(projection.timeline, dataWindow);
     const monthlySupplyDemand =
       viewportRange[1] - viewportRange[0] > 24 * MINUTES_PER_MONTH;
     const viewportSupplyDemand = timelineWithin(
       projection.supplyDemandTimeline,
-      viewportRange,
+      dataWindow,
       monthlySupplyDemand,
     );
     const viewportSampleInterval = Math.max(
@@ -2339,7 +2401,10 @@ export default class Insights extends React.Component<Props, State> {
     const viewportProjection: ProjectionView = {
       ...projection,
       domain: {
-        x: viewportRange,
+        x:
+          this.state.easeActiveCount > 0 && this.state.viewportFrom
+            ? dataWindow
+            : viewportRange,
         y:
           Number.isFinite(viewportDomainMin) &&
           Number.isFinite(viewportDomainMax)
@@ -2357,13 +2422,17 @@ export default class Insights extends React.Component<Props, State> {
       minSpan: minViewportSpan,
       onRangeChange: (range: ChartViewportRange, announce = false) =>
         this.setViewport(viewportBounds, minViewportSpan, range, announce),
+      // Double-click resets to the whole horizon: the same move the fit button makes.
       onReset: (announce = false) =>
         this.setViewport(
           viewportBounds,
           minViewportSpan,
           viewportBounds,
           announce,
+          VIEWPORT_ZOOM_ANIMATION_MS,
         ),
+      animateMs: this.state.viewportAnimationMs,
+      onEaseChange: this.handleEaseChange,
     };
     const visible = withRequiredLayers(
       this.state.temporaryLayer &&
@@ -2413,6 +2482,8 @@ export default class Insights extends React.Component<Props, State> {
               event.endsMinute,
               minViewportSpan,
             ),
+            true,
+            VIEWPORT_ZOOM_ANIMATION_MS,
           )
         }
       />

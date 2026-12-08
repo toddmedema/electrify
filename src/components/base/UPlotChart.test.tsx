@@ -7,7 +7,10 @@ import uPlot from "uplot";
 import { Dialog } from "@mui/material";
 import UPlotChart, { BuildContext } from "./UPlotChart";
 import { ChartPresentationContext } from "./ChartPresentationContext";
-import { ChartViewportContext } from "./ChartViewportContext";
+import {
+  ChartViewportContext,
+  ChartViewportValue,
+} from "./ChartViewportContext";
 import { ChartAxisAlignment } from "./ChartAxisAlignment";
 import { setThemeMode } from "../../Theme";
 import { applyInterfaceScale } from "../../InterfaceScale";
@@ -1479,4 +1482,127 @@ describe("UPlotChart resizing", () => {
       expect(onReset).toHaveBeenCalledWith(true);
     },
   );
+
+  describe("viewport moves", () => {
+    const body = (
+      <UPlotChart
+        ariaLabel="Viewport chart"
+        state={{}}
+        data={[
+          [0, 100],
+          [1, 2],
+        ]}
+        buildOptions={() => ({ width: 0, height: 0, series: [{}, {}] })}
+      />
+    );
+    const viewportValue = (
+      range: [number, number],
+      animateMs?: number,
+    ): ChartViewportValue => ({
+      bounds: [0, 100],
+      range,
+      minSpan: 10,
+      onRangeChange: jest.fn(),
+      onReset: jest.fn(),
+      ...(animateMs !== undefined ? { animateMs } : {}),
+    });
+    const ui = (range: [number, number], animateMs?: number) => (
+      <ChartViewportContext.Provider value={viewportValue(range, animateMs)}>
+        {body}
+      </ChartViewportContext.Provider>
+    );
+    const renderViewportChart = (range: [number, number], animateMs?: number) =>
+      render(ui(range, animateMs));
+
+    it("shows the initial range at once, even when an animation is requested", () => {
+      renderViewportChart([20, 80], 500);
+      // Mounting and rebuilding never animate: the player asked for a place, not a trip.
+      expect(uPlotPrototype.setScale).toHaveBeenCalledTimes(1);
+      expect(uPlotPrototype.setScale).toHaveBeenCalledWith("x", {
+        min: 20,
+        max: 80,
+      });
+    });
+
+    it("eases a requested move to its target instead of jumping", () => {
+      const utils = render(ui([0, 100]));
+      uPlotPrototype.setScale.mockClear();
+      utils.rerender(ui([20, 80], 500));
+      // The move waits for its first frame, so the canvas still shows the old range.
+      expect(uPlotPrototype.setScale).not.toHaveBeenCalled();
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+      const mid = uPlotPrototype.setScale.mock.calls.at(-1)?.[1] as {
+        min: number;
+        max: number;
+      };
+      expect(mid.min).toBeGreaterThan(0);
+      expect(mid.min).toBeLessThan(20);
+      expect(mid.max).toBeLessThan(100);
+      expect(mid.max).toBeGreaterThan(80);
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(uPlotPrototype.setScale).toHaveBeenLastCalledWith("x", {
+        min: 20,
+        max: 80,
+      });
+    });
+
+    it("finishes a move when the same move re-renders mid-move", () => {
+      const utils = render(ui([0, 100]));
+      uPlotPrototype.setScale.mockClear();
+      utils.rerender(ui([20, 80], 500));
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+      // A pane re-render rebuilds the context value; the move must keep easing from
+      // where it is, not die or restart from its old starting point.
+      utils.rerender(ui([20, 80], 500));
+      // Past the duration, and past the next animation frame the grid schedules.
+      jest.advanceTimersByTime(300);
+      expect(uPlotPrototype.setScale).toHaveBeenLastCalledWith("x", {
+        min: 20,
+        max: 80,
+      });
+    });
+
+    it("lands immediately when the next move asks for no animation", () => {
+      const utils = render(ui([0, 100]));
+      uPlotPrototype.setScale.mockClear();
+      utils.rerender(ui([20, 80], 500));
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      expect(uPlotPrototype.setScale).toHaveBeenCalled();
+      uPlotPrototype.setScale.mockClear();
+      // Gesture commits carry no duration, so one interrupts the ease with a jump.
+      utils.rerender(ui([40, 60]));
+      expect(uPlotPrototype.setScale).toHaveBeenCalledTimes(1);
+      expect(uPlotPrototype.setScale).toHaveBeenCalledWith("x", {
+        min: 40,
+        max: 60,
+      });
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      // The interrupted move never resumes on its own.
+      expect(uPlotPrototype.setScale).toHaveBeenCalledTimes(1);
+    });
+
+    it("jumps instead of easing when the player prefers reduced motion", () => {
+      const media = new EventTarget() as MediaQueryList;
+      Object.defineProperty(media, "matches", { value: true });
+      jest.spyOn(window, "matchMedia").mockReturnValue(media);
+      const utils = renderViewportChart([0, 100]);
+      uPlotPrototype.setScale.mockClear();
+      utils.rerender(ui([20, 80], 500));
+      expect(uPlotPrototype.setScale).toHaveBeenCalledTimes(1);
+      expect(uPlotPrototype.setScale).toHaveBeenCalledWith("x", {
+        min: 20,
+        max: 80,
+      });
+    });
+  });
 });
