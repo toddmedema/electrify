@@ -1,23 +1,49 @@
 const names = require("./UtilityLogoNames.json");
 
 const UTILITY_LOGOS = Object.entries(names).map(([id, name]) => ({ id, name }));
+// Former picker choices. Saved company marks may still name them; new rosters may not.
+const RETIRED_UTILITY_LOGOS = new Set([
+  "reservoir-spillway",
+  "hookwater",
+  "dawnshore",
+  "beaconfell",
+  "cell-stack",
+  "stonestep",
+  "switch-contacts",
+  "transformer-coil",
+]);
 const isUtilityLogo = (value) =>
   typeof value === "string" && Object.hasOwn(names, value);
+const isRetiredUtilityLogo = (value) =>
+  typeof value === "string" && RETIRED_UTILITY_LOGOS.has(value);
 const utilityLogoName = (id) => names[id];
 
-function validUtilityLogoRoster(seats) {
+function rosterIsValid(seats, allowRetired) {
   const seen = new Set();
   for (const { utilityLogo } of seats) {
     if (utilityLogo === undefined) continue;
-    if (!isUtilityLogo(utilityLogo) || seen.has(utilityLogo)) return false;
+    const allowed =
+      isUtilityLogo(utilityLogo) ||
+      (allowRetired && isRetiredUtilityLogo(utilityLogo));
+    if (!allowed || seen.has(utilityLogo)) return false;
     seen.add(utilityLogo);
   }
   return true;
 }
 
+function validUtilityLogoRoster(seats) {
+  return rosterIsValid(seats, false);
+}
+
+function validStoredUtilityLogoRoster(seats) {
+  return rosterIsValid(seats, true);
+}
+
 module.exports = {
   UTILITY_LOGOS,
   isUtilityLogo,
+  isRetiredUtilityLogo,
   utilityLogoName,
   validUtilityLogoRoster,
+  validStoredUtilityLogoRoster,
 };

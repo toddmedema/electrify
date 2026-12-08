@@ -149,6 +149,23 @@
     "overrides": [
       {
         "files": [
+          "src/**/*.tsx"
+        ],
+        "excludedFiles": [
+          "*.test.tsx"
+        ],
+        "rules": {
+          "no-restricted-syntax": [
+            "error",
+            {
+              "selector": "JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name='title'], JSXAttribute[name.name='titleAccess']",
+              "message": "Use the themed Tooltip for hover text and aria-label for accessible names."
+            }
+          ]
+        }
+      },
+      {
+        "files": [
           "src/data/**",
           "src/helpers/**",
           "src/reducers/**",

@@ -162,6 +162,7 @@ function layoutFor(
     | "scenarioId"
     | "customScenario"
     | "commissionedHydroSiteIds"
+    | "retiredRegionalDams"
     | "utilityExpansion"
     | "territoryNetwork"
   >,
@@ -180,6 +181,7 @@ function layoutFor(
     ]),
   );
   const reserved = new Set([tileId(HOME)]);
+  const reshaped = new Set<FrontierTerritoryId>();
   const placements = new Map<FrontierTerritoryId, FacilityOperatingType>();
   if (isChernobyl(game)) {
     for (const cell of Object.values(CHERNOBYL_REACTOR_CELLS)) {
@@ -234,6 +236,22 @@ function layoutFor(
     while (!ordinary.some(isAvailable)) addRing();
     return ordinary;
   };
+  const retired = new Set<string>();
+  for (const receipt of game.retiredRegionalDams ?? []) {
+    const position = regionalTileCoordinates(receipt.tileId);
+    if (!position) continue;
+    while (radius < hexRadius(position)) addRing();
+    const id = tileId(position);
+    const cell = cells.get(id)!;
+    cells.set(id, {
+      ...cell,
+      terrain: freshwater(cell) ? cell.terrain : "lake",
+    });
+    reserved.add(id);
+    reshaped.add(id);
+    retired.add(receipt.siteId);
+  }
+
   // Reserve chosen plots before assigning illustrative positions to older plants.
   const projectedFacilities = new Set<number>();
   for (const facility of facilities) {
@@ -276,6 +294,7 @@ function layoutFor(
     ...game.commissionedHydroSiteIds,
     ...namedHydro.keys(),
   ])) {
+    if (retired.has(siteId)) continue;
     const namedFacility = namedHydro.get(siteId);
     if (namedFacility && projectedFacilities.has(namedFacility.id)) continue;
     const site = getHydroSite(siteId);
@@ -293,6 +312,7 @@ function layoutFor(
     // Reserve the geometry itself, even when there is no operating asset.
     cells.set(id, cell);
     reserved.add(id);
+    if (game.commissionedHydroSiteIds.includes(siteId)) reshaped.add(id);
     if (namedFacility) {
       placements.set(id, namedFacility);
       projectedFacilities.add(namedFacility.id);
@@ -444,6 +464,7 @@ function layoutFor(
     offMapRiverEdges,
     developed,
     reserved,
+    reshaped,
     buildSites,
     facilityIds: new Map(
       [...placements].map(([id, facility]) => [id, facility.id]),
@@ -477,6 +498,7 @@ export function regionalMapViews(
     game.regionalMapVersion,
     citySize,
     game.commissionedHydroSiteIds,
+    game.retiredRegionalDams,
     game.regionalConnections?.map(({ tileId }) => tileId),
     facilities.map(
       ({ id, fuel, name, startingAssetId, hydroSiteId, peakW, tileId }) => [
@@ -520,6 +542,7 @@ export function regionalMapViews(
       offMapRiverEdges,
       developed,
       reserved,
+      reshaped,
       buildSites,
       facilityIds,
     },
@@ -561,6 +584,7 @@ export function regionalMapViews(
         buildSites.has(tile.id) ||
         (bought && wired && !facility && !reserved.has(tile.id) && land(tile)),
       reserved: !!facility || reserved.has(tile.id),
+      reservoirSite: reshaped.has(tile.id),
       visibilityDistance: fade(tile),
       disaster: readDisaster(tile, facility),
     };

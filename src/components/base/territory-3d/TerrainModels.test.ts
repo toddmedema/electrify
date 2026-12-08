@@ -1,3 +1,4 @@
+import { hydroTerrain } from "./HydroWater";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
@@ -5,7 +6,13 @@ import { PALETTE } from "./Palette";
 import { surfaceHeight } from "./SurfaceHeight";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
-import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
+import {
+  RESERVOIR_DAM_CUT,
+  RESERVOIR_FULL_HEIGHT,
+  WATERSHED_LEVEL_OFFSETS,
+  reservoirLift,
+  waterLevelOffset,
+} from "./WaterSurface";
 
 const TERRAINS: readonly TerrainType[] = [
   "plains",
@@ -85,7 +92,8 @@ function isWater({ material }: ModelPart) {
     material === "water" ||
     material === "ocean-water" ||
     material === "watershed-water" ||
-    material === "river-water"
+    material === "river-water" ||
+    material === "reservoir-water"
   );
 }
 
@@ -632,104 +640,127 @@ it("keeps opaque water level, lake water enclosed and ocean water continuous at 
   expect(getTerrainModel("lake").height).toBeGreaterThan(0.02);
 });
 
-it("stops a hydro lake at the dam and leaves an ordinary lake whole", () => {
-  const shore = getTerrainModel("lake", { damShore: true });
-  const open = getTerrainModel("lake");
-  expect(shore).not.toBe(open);
-  expect(getTerrainModel("lake", { damShore: true })).toBe(shore);
-  expect(getTerrainModel("lake")).toBe(open);
-  const waterZ = waterTriangles(shore)
-    .flat()
-    .map((point) => point[2]);
-  expect(waterZ.every((z) => z <= 0.11)).toBe(true);
-  expect(waterZ.some((z) => z < -0.2)).toBe(true);
-  const floor = shore.parts[0].mesh;
-  const grassAhead = Array.from(floor.positions).some((_value, index) => {
-    if (index % 3 !== 2 || floor.positions[index] <= 0.15) return false;
-    const vertex = index - 2;
-    return PALETTE.grass.every(
-      (channel, axis) =>
-        Math.abs(channel - floor.colors[vertex + axis]) < 0.0001,
+it.each(["river", "lake"] as const)(
+  "fits both sides of a hydro dam into the %s terrain without closing its mouths",
+  (terrain) => {
+    const ports = [0, 4];
+    const open = getTerrainModel(terrain, { ports });
+    const dam = hydroTerrain(open, 3);
+    expect(hydroTerrain(open, 3)).toBe(dam);
+    const upstream = dam.parts.find(
+      (part) => part.material === "reservoir-water",
+    )!;
+    const downstream = dam.parts.find(
+      (part) => part.material === "river-water",
+    )!;
+    expect(
+      Array.from(upstream.mesh.positions)
+        .filter((_, i) => i % 3 === 0)
+        .every((x) => x <= RESERVOIR_DAM_CUT + EPSILON),
+    ).toBe(true);
+    expect(
+      Array.from(downstream.mesh.positions)
+        .filter((_, i) => i % 3 === 0)
+        .every((x) => x >= RESERVOIR_DAM_CUT - EPSILON),
+    ).toBe(true);
+    for (const edge of ports) {
+      const z = (model: MapModel) =>
+        edgeWater(model, edge).map((vertex) => vertex[2]);
+      expect(Math.min(...z(dam))).toBeCloseTo(Math.min(...z(open)));
+      expect(Math.max(...z(dam))).toBeCloseTo(Math.max(...z(open)));
+    }
+    for (const part of [upstream, downstream]) {
+      const color = part.mesh.colors;
+      const hasRiverColor = Array.from(color).some(
+        (_, index) =>
+          index % 3 === 0 &&
+          PALETTE.riverWater.every(
+            (value, channel) =>
+              Math.abs(value - color[index + channel]) < EPSILON,
+          ),
+      );
+      expect(hasRiverColor).toBe(true);
+    }
+  },
+);
+
+it("replaces the upstream river banks with a wider basin and leaves the tailwater alone", () => {
+  const open = getTerrainModel("river", { ports: [1, 4] });
+  const dam = hydroTerrain(open, 3);
+  const ground = (model: MapModel) =>
+    triangles(
+      model.parts.find(({ material }) => material === "freshwater-ground")!
+        .mesh,
     );
-  });
-  expect(grassAhead).toBe(true);
-  expect(
-    waterTriangles(open)
+  const basinArea = (model: MapModel) =>
+    ground(model)
+      .filter((face) =>
+        face.every(([x, y]) => x < 0.21 && y < -0.05 && y > -0.09),
+      )
+      .reduce((area, face) => area + projectedArea(face), 0);
+
+  expect(basinArea(dam) - basinArea(open)).toBeGreaterThan(0.25);
+
+  const downstream = (model: MapModel) =>
+    ground(model)
       .flat()
-      .some((point) => point[2] > 0.2),
-  ).toBe(true);
-  expect(
-    edgeWater(getTerrainModel("lake", { damShore: true, ports: [3] }), 3),
-  ).toHaveLength(0);
-  expect(
-    edgeWater(getTerrainModel("lake", { damShore: true, ports: [0] }), 0),
-  ).toHaveLength(2);
-  expect(
-    edgeWater(getTerrainModel("lake", { damShore: true, ports: [1] }), 1)
-      .length,
-  ).toBeGreaterThan(0);
-  const side = getTerrainModel("lake", { damShore: true, ports: [1] });
-  const offEdge = waterTriangles(side)
-    .flat()
-    .filter((point) =>
-      CORNERS.every((corner, edge) => {
-        const next = CORNERS[(edge + 1) % 6];
-        const distance =
-          (next[0] - corner[0]) * (point[2] - corner[2]) -
-          (next[2] - corner[2]) * (point[0] - corner[0]);
-        return Math.abs(distance) > 0.02;
-      }),
-    );
-  expect(offEdge.every((point) => point[2] <= 0.11)).toBe(true);
-  const cutBank = side.parts[0].mesh.positions;
-  expect(
-    Array.from(cutBank).some(
-      (value, index) =>
-        index % 3 === 1 && value < -0.01 && cutBank[index + 1] > 0,
-    ),
-  ).toBe(true);
+      .filter(([x, y, z]) => x > 0.35 && y === 0 && Math.abs(z) > 0.12);
+  expect(downstream(open).length).toBeGreaterThan(0);
+  expect(downstream(dam)).toEqual(expect.arrayContaining(downstream(open)));
 });
 
-it("keeps a hydro lake's bowed shore and holds river mouths at the dam except on the tile seam", () => {
-  for (const variant of [0, 1, 2, 3]) {
-    const open = getTerrainModel("lake", { variant });
-    const dam = getTerrainModel("lake", { variant, damShore: true });
-    const openPoints = waterTriangles(open).flat();
-    const damPoints = waterTriangles(dam).flat();
-    const behind = (points: readonly (readonly number[])[]) =>
-      new Set(
-        points
-          .filter((point) => point[2] < 0.1 - 1e-6)
-          .map((point) => `${point[0].toFixed(5)},${point[2].toFixed(5)}`),
-      );
-    // The dam clips the same bowed outline: every shore point behind the dam line
-    // is kept, and the water ends at that line.
-    expect(behind(damPoints)).toEqual(behind(openPoints));
-    expect(behind(damPoints).size).toBeGreaterThan(12);
-    expect(Math.max(...damPoints.map((point) => point[2]))).toBeLessThanOrEqual(
-      0.1 + 1e-6,
-    );
-    expect(Math.max(...openPoints.map((point) => point[2]))).toBeGreaterThan(
-      0.2,
-    );
-  }
-  // A river that crosses the dam line on a side edge keeps the width its neighbour
-  // shares at the seam. Everywhere else its water stays behind the dam.
-  for (const ports of [[1], [4], [1, 4]]) {
-    const model = getTerrainModel("lake", { damShore: true, ports });
-    const points = waterTriangles(model).flat();
-    const seam = (point: readonly number[]) =>
-      Math.abs(Math.abs(point[0]) - 0.5) < 1e-6;
-    expect(
-      points
-        .filter((point) => !seam(point))
-        .every((point) => point[2] <= 0.1 + 1e-6),
-    ).toBe(true);
-    const seamZ = points.filter(seam).map((point) => point[2]);
-    expect(Math.max(...seamZ)).toBeCloseTo(0.145, 3);
-    expect(Math.min(...seamZ)).toBeCloseTo(-0.145, 3);
-  }
+it("floods both banks at full storage and exposes them when the reservoir drains", () => {
+  const bearing = 3;
+  const river = getTerrainModel("river", { ports: [1, 4] });
+  const dam = hydroTerrain(river, bearing);
+  const pool = dam.parts.find(
+    ({ material }) => material === "reservoir-water",
+  )!;
+  const ambient = waterLevelOffset(WATERSHED_LEVEL_OFFSETS, 0.5);
+  const floodedArea = (fill: number) =>
+    triangles(pool.mesh)
+      .filter((face) =>
+        face.every(([x, , z]) => {
+          const lift = reservoirLift(x, z, fill, (bearing * Math.PI) / 6);
+          return ambient + (RESERVOIR_FULL_HEIGHT - ambient) * lift > 0;
+        }),
+      )
+      .reduce((area, face) => area + projectedArea(face), 0);
+
+  expect(floodedArea(0)).toBe(0);
+  expect(floodedArea(0.6)).toBeLessThan(floodedArea(1));
+  expect(floodedArea(1)).toBeGreaterThan(Math.sqrt(3) / 4);
 });
+
+it.each([
+  [3, "river-water"],
+  [-3, "reservoir-water"],
+] as const)(
+  "preserves neighboring lake color at bearing %i on the %s seam",
+  (bearing, material) => {
+    const model = getTerrainModel("lake", { adjacentEdges: 1 << 1 });
+    const hydro = hydroTerrain(model, bearing);
+    const seamColors = (terrain: MapModel) => {
+      const points = new Map<string, number[]>();
+      for (const { mesh } of terrain.parts.filter(isWater)) {
+        for (let i = 0; i < mesh.positions.length; i += 3) {
+          if (Math.abs(mesh.positions[i] - 0.5) < EPSILON) {
+            const z = mesh.positions[i + 2].toFixed(5);
+            points.set(z, Array.from(mesh.colors.slice(i, i + 3)));
+          }
+        }
+      }
+      return points;
+    };
+    const shore = seamColors(model);
+    const dam = seamColors({
+      ...hydro,
+      parts: hydro.parts.filter((part) => part.material === material),
+    });
+    expect(shore.size).toBeGreaterThan(1);
+    for (const [z, color] of shore) expect(dam.get(z)).toEqual(color);
+  },
+);
 
 it.each(["river", "lake"] as const)(
   "opens precisely the requested %s edges for every bounded port mask",

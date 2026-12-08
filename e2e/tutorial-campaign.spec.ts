@@ -95,6 +95,6 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
     review.getByText("Inspect the coal plant on the map"),
   ).toBeVisible();
   await expect(
-    review.getByText(/^With Solar paused, Coal picked up the load/),
+    review.getByText(/^With Solar paused, Coal ramped up/),
   ).toBeVisible();
 });

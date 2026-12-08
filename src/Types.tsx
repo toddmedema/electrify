@@ -323,7 +323,11 @@ export type StoryActionTargetType =
       eventKey?: string;
       layer?: "FINANCES" | "SUPPLY_DEMAND" | "FUEL_PRICES";
     }
-  | { card: "EVENTS"; history?: "BLACKOUTS" };
+  | {
+      card: "EVENTS";
+      history?: "BLACKOUTS";
+      eventKey?: string;
+    };
 
 export type EvidenceTargetType =
   | "supply-demand"
@@ -1666,6 +1670,8 @@ export interface GameType {
    * ownership and this list is absent until the first purchase.
    */
   regionalConnections?: RegionalConnectionReceipt[];
+  /** Chosen tiles of sold conventional dams. Their reservoirs stay on the regional map. */
+  retiredRegionalDams?: { siteId: string; tileId: TerritoryTileId }[];
   /** Absent on published solo boards, which keep the version 2 terrain. */
   regionalMapVersion?: 3;
   utilityExpansion?: UtilityExpansionState;
@@ -1678,6 +1684,7 @@ export interface GameType {
     tileOwners?: Partial<
       Record<TerritoryTileId, { seat: string; name: string }>
     >;
+    tileReservoirs?: string[];
     tileFacilities?: Partial<
       Record<
         TerritoryTileId,

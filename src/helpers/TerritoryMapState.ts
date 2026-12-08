@@ -58,6 +58,7 @@ export interface TerritoryTileView {
   connection?: TileConnection;
   facility?: TileFacilityView;
   operatingFacility?: FacilityOperatingType;
+  reservoirSite?: boolean;
   /** A vacant, connected plot represented by the regional map. */
   buildSite?: boolean;
   connectable?: boolean;
@@ -155,6 +156,8 @@ export function territoryTileViews(
             yearsToBuildLeft: 0,
           }
         : undefined);
+    const reservoirSite =
+      !!tile.hydroSiteId && usedHydroSites.has(tile.hydroSiteId);
     return {
       tile,
       visibilityDistance,
@@ -170,9 +173,8 @@ export function territoryTileViews(
       disaster: readDisaster(tile, operatingFacility),
       connectable: connectable(tile),
       acquisitionId,
-      reserved:
-        !!operatingFacility ||
-        (!!tile.hydroSiteId && usedHydroSites.has(tile.hydroSiteId)),
+      reservoirSite,
+      reserved: !!operatingFacility || reservoirSite,
     };
   });
 }
