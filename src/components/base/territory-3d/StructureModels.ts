@@ -18,6 +18,7 @@ import {
   type FacilityStructureKind,
 } from "./StructureMesh";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
+import { DAM_WATER_CUT, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import type {
   FacilityConstructionStage,
   FacilitySize,
@@ -2958,12 +2959,14 @@ function hydro(
   stage?: FacilityConstructionStage,
 ): MapModel {
   const body = new MeshBuilder(),
-    flow = new MeshBuilder();
+    flow = new MeshBuilder(),
+    spill = new MeshBuilder();
   const layout = {
     small: {
       span: 0.28,
       crest: 0.14,
       bow: 0.05,
+      crestWidth: 0.032,
       reach: 0.34,
       house: [0.09, 0.078, 0.072],
     },
@@ -2971,94 +2974,186 @@ function hydro(
       span: 0.34,
       crest: 0.18,
       bow: 0.065,
-      reach: 0.41,
+      crestWidth: 0.037,
+      reach: 0.385,
       house: [0.11, 0.092, 0.088],
     },
     large: {
       span: 0.36,
       crest: 0.21,
       bow: 0.075,
-      reach: 0.41,
+      crestWidth: 0.042,
+      reach: 0.385,
       house: [0.1, 0.09, 0.095],
     },
   }[size];
-  const { span, crest, bow, reach, house } = layout;
+  const { span, crest, bow, crestWidth, reach, house } = layout;
   const [houseW, houseD, houseH] = house;
   const poured = stage === undefined || stage >= 2;
   const abutmentHeight =
     stage === 0 ? crest * 0.28 : stage === 1 ? crest * 0.4 : crest * 0.5;
-  // The abutments run from the lakeshore to just past the wall's ends at z = 0.2,
+  // The abutments run behind the reservoir face to just past the wall ends,
   // so the wall is embedded in each bank rather than stopping short of it.
-  const abutmentBack = 0.1,
-    abutmentFront = 0.21;
-  const abutmentZ = (abutmentBack + abutmentFront) / 2,
-    abutmentDepth = abutmentFront - abutmentBack;
-  // Earth abutments carry the dam into both banks instead of leaving it in the channel.
+  const abutmentBack = DAM_WATER_CUT - 0.09;
+  const abutmentFront = DAM_WATER_CUT + 0.065;
+  // The rock shoes are deepest at the wall and taper into the banks.
+  const abutmentSection = (
+    x: number,
+    base: number,
+    top: number,
+    inset: number,
+  ): readonly [Vec3, Vec3, Vec3, Vec3] => [
+    [x, base, abutmentBack],
+    [x, top, abutmentBack + inset],
+    [x, top, abutmentFront - inset],
+    [x, base, abutmentFront],
+  ];
+  const bankColor = stage === 0 ? P.earth : P.rock;
   for (const sign of [-1, 1]) {
-    const width = reach - span + 0.02;
-    body.box(
-      [(sign * (span + reach)) / 2, abutmentHeight / 2, abutmentZ],
-      [width, abutmentHeight, abutmentDepth],
-      stage === 0 ? P.earth : P.rock,
+    const wall = abutmentSection(
+      sign * (span - 0.016),
+      WATERSHED_BANK_DEPTH,
+      abutmentHeight * 1.13,
+      0.012,
     );
+    const bank = abutmentSection(
+      sign * (reach + 0.01),
+      -0.018,
+      abutmentHeight * 0.38,
+      0.032,
+    );
+    const [left, right] = sign < 0 ? [bank, wall] : [wall, bank];
+    body
+      .quad(left[0], left[3], left[2], left[1], bankColor)
+      .quad(left[3], right[3], right[2], left[2], bankColor)
+      .quad(right[0], left[0], left[1], right[1], bankColor)
+      .quad(right[3], right[0], right[1], right[2], bankColor)
+      .quad(left[1], left[2], right[2], right[1], bankColor);
   }
   if (stage === 0) {
-    body.box([0, 0.028, 0.18], [span * 1.6, 0.056, 0.036], P.timber);
+    body.box([0, 0.028, DAM_WATER_CUT], [span * 1.6, 0.056, 0.036], P.timber);
     return facilityModel("hydro", body, []);
   }
 
-  const panelCount = size === "large" ? 8 : 6;
+  const panelCount = 16;
   const damHeight = stage === 1 ? crest * 0.52 : crest;
-  // Vertical face across the full arch. The top stays with the wall, not back over the shore.
-  const toeZ = (x: number) => 0.2 + bow * (1 - (x / span) ** 2);
-  const crestZ = toeZ;
-  const faceZ = toeZ;
-  for (let i = 0; i < panelCount; i++) {
-    const x0 = -span + (i * 2 * span) / panelCount;
-    const x1 = -span + ((i + 1) * 2 * span) / panelCount;
-    body.quad(
-      [x0, 0.012, toeZ(x0)],
-      [x1, 0.012, toeZ(x1)],
-      [x1, damHeight, crestZ(x1)],
-      [x0, damHeight, crestZ(x0)],
-      P.steel,
-    );
+  const toe = WATERSHED_BANK_DEPTH;
+  const radius = (span * span + bow * bow) / (2 * bow);
+  // Both edges follow the arch toward the reservoir. The lower wall widens
+  // toward the tailwater so it still encloses the reservoir split below the crest.
+  const archZ = (x: number) =>
+    DAM_WATER_CUT - 0.014 + radius - bow - Math.sqrt(radius * radius - x * x);
+  const depthBelowCrest = (y: number) => (damHeight - y) / (damHeight - toe);
+  const upstreamZ = (x: number, y: number) =>
+    archZ(x) - 0.014 * depthBelowCrest(y);
+  const downstreamZ = (x: number, y: number) =>
+    archZ(x) +
+    crestWidth +
+    (0.108 - 0.077 * (x / span) ** 2) * depthBelowCrest(y);
+  const crestConcrete = rgb("#DCE4E4");
+  const wallSection = (x: number): readonly [Vec3, Vec3, Vec3, Vec3] => [
+    [x, toe, upstreamZ(x, toe)],
+    [x, damHeight, upstreamZ(x, damHeight)],
+    [x, damHeight, downstreamZ(x, damHeight)],
+    [x, toe, downstreamZ(x, toe)],
+  ];
+  const deckEdge = ([x, y, z]: Vec3, fraction: number): Vec3 => [
+    x,
+    y,
+    z + crestWidth * fraction,
+  ];
+  let section = wallSection(-span);
+  body.quad(section[0], section[3], section[2], section[1], P.steelShade);
+  for (let i = 1; i <= panelCount; i++) {
+    const next = wallSection(-span + (i * 2 * span) / panelCount);
+    body.quad(section[3], next[3], next[2], section[2], P.steel);
+    body.quad(next[0], section[0], section[1], next[1], P.steelShade);
+    if (poured) {
+      const leftUpstream = deckEdge(section[1], 0.21);
+      const leftDownstream = deckEdge(section[1], 0.79);
+      const rightUpstream = deckEdge(next[1], 0.21);
+      const rightDownstream = deckEdge(next[1], 0.79);
+      body
+        .quad(section[1], leftUpstream, rightUpstream, next[1], crestConcrete)
+        .quad(
+          leftUpstream,
+          leftDownstream,
+          rightDownstream,
+          rightUpstream,
+          P.steel,
+        )
+        .quad(
+          leftDownstream,
+          section[2],
+          next[2],
+          rightDownstream,
+          crestConcrete,
+        );
+    } else {
+      body.quad(section[1], section[2], next[2], next[1], crestConcrete);
+    }
+    section = next;
   }
+  body.quad(section[3], section[0], section[1], section[2], P.steelShade);
 
   const notch = size === "large" ? 0.07 : 0.05;
   const spillTop = damHeight - 0.018;
   const spillBottom = 0.018;
-  const spillZ0 = faceZ(0) + 0.004;
-  const spillZ1 = spillZ0 + 0.03;
+  const lip = notch * 0.72;
+  const chuteZ = (x: number, y: number) => downstreamZ(x, y) + 0.005;
+  const gateTopZ = chuteZ(lip, spillTop);
+  const gateBottomZ = chuteZ(notch, spillBottom);
+  const spillTopZ = gateTopZ + 0.003;
+  const plungeZ = chuteZ(notch, toe) + 0.007;
+  const chuteRise = spillTop - toe;
+  const chuteRun = plungeZ - spillTopZ;
   if (poured) {
     body.quad(
-      [-notch, spillBottom, spillZ1],
-      [notch, spillBottom, spillZ1],
-      [notch * 0.72, spillTop, spillZ0],
-      [-notch * 0.72, spillTop, spillZ0],
-      stage === 3 ? P.steelShade : P.deepWater,
+      [-notch, spillBottom, gateBottomZ],
+      [notch, spillBottom, gateBottomZ],
+      [lip, spillTop, gateTopZ],
+      [-lip, spillTop, gateTopZ],
+      P.steelShade,
     );
     if (stage === 3)
       body.box(
-        [0, spillTop - 0.028, spillZ0 + 0.016],
+        [0, spillTop - 0.028, chuteZ(0, spillTop - 0.028)],
         [notch * 1.4, 0.026, 0.018],
         P.timber,
       );
-    if (stage === undefined)
-      for (const t of [0.25, 0.55, 0.82]) {
-        const y = spillBottom + (spillTop - spillBottom) * (1 - t);
-        const z = spillZ0 + (spillZ1 - spillZ0) * t;
-        flow.box([0, y, z], [notch * 0.85, 0.008, 0.012], P.water);
+    if (stage === undefined) {
+      spill.quad(
+        [-notch, toe, plungeZ],
+        [notch, toe, plungeZ],
+        [lip, spillTop, spillTopZ],
+        [-lip, spillTop, spillTopZ],
+        P.riverWater,
+      );
+      const tilt = Math.atan2(-chuteRun, chuteRise);
+      for (const t of [0.28, 0.57, 0.85]) {
+        flow.box(
+          [0, spillTop - chuteRise * t, spillTopZ + chuteRun * t + 0.007],
+          [notch * 0.86, 0.005, 0.006],
+          P.riverWater,
+          [tilt, 0, 0],
+        );
       }
+    }
     // Short dry toe. It stays on the face and does not become a second pond.
-    body.box([0, 0.01, faceZ(0) + 0.018], [notch * 2, 0.012, 0.016], P.steel);
+    body.box(
+      [0, 0.01, downstreamZ(0, 0.01) + 0.006],
+      [notch * 2, 0.012, 0.016],
+      P.steel,
+    );
   }
 
   // Leave room for the full roof downstream of the right abutment.
   const roofDepth = houseD + 0.014;
-  const houseX = span * 0.78;
+  const houseX = span * 0.76;
   // Sit the powerhouse downstream of the toe so the face does not cut the roof.
-  const houseZ = toeZ(houseX) + 0.02 + roofDepth / 2;
+  const houseZ =
+    Math.max(downstreamZ(houseX, 0) + 0.02, abutmentFront + 0.012) +
+    roofDepth / 2;
   if (stage === 1) {
     body.box([houseX, 0.02, houseZ], [houseW, 0.04, houseD], P.earth);
     return facilityModel("hydro", body, []);
@@ -3079,14 +3174,16 @@ function hydro(
     P.steel,
   );
   const penstockY = crest * 0.42;
-  for (const dx of [-0.028, 0.028])
+  for (const dx of [-0.028, 0.028]) {
+    const x = span * 0.42 + dx;
     body.beam(
-      [span * 0.42 + dx, penstockY, faceZ(span * 0.42) + 0.008],
+      [x, penstockY, downstreamZ(x, penstockY) - 0.002],
       [houseX - houseW / 2 + 0.004, houseH * 0.45, houseZ - houseD * 0.15],
       0.012,
       P.steel,
       6,
     );
+  }
   const glazing = windows(
     body,
     houseX,
@@ -3099,7 +3196,19 @@ function hydro(
 
   return facilityModel("hydro", body, terminals, [
     glazing,
-    effect(flow.build(), "flow"),
+    {
+      mesh: spill.build(),
+      material: "spillway-water",
+      hideWhenInactive: true,
+      castsShadow: false,
+      receivesShadow: true,
+    },
+    {
+      ...effect(flow.build(), "flow"),
+      material: "spillway-water",
+      // Move along the sheet so the strips retain their clearance through the cycle.
+      flowAmplitude: [0, chuteRise * 0.08, -chuteRun * 0.08],
+    },
   ]);
 }
 
