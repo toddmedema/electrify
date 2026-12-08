@@ -1034,7 +1034,7 @@ export default function TransmissionPanel({
       )}
       {projectsOnly && !!unbuiltCorridors.length && (
         <section aria-label="Connection projects">
-          <List dense disablePadding>
+          <List dense className="cardList">
             {unbuiltCorridors.map((corridor) => {
               const capacities = intertieDirectionalCapacities(
                 corridor.id,
