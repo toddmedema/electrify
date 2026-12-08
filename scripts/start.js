@@ -85,6 +85,9 @@ function start(compile) {
   process.env.NODE_ENV = "development";
   process.env.REACT_APP_VERSION = require("./build-version").buildVersion();
   require("react-scripts/config/env");
+  // The dev server prints its URL instead of opening a tab on every start; an explicit
+  // BROWSER in the environment still opens the browser it names.
+  process.env.BROWSER ??= "none";
 
   const devServerConfigPath =
     require.resolve("react-scripts/config/webpackDevServer.config");
