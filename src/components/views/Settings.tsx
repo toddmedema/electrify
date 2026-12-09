@@ -268,7 +268,6 @@ export default function Settings(props: Props): React.JSX.Element {
                 </Select>
               </SettingRow>
             </Stack>
-            <Divider />
             <Accordion
               disableGutters
               elevation={0}
