@@ -241,7 +241,7 @@ for (const journey of journeys) {
       exact: true,
     });
     await expect(speed).toHaveAttribute(
-      "title",
+      "data-themed-tooltip",
       desktop ? "Ultra (24×)" : "Fast (12×)",
     );
     await page.evaluate(() => {

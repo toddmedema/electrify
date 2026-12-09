@@ -194,7 +194,7 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "speed", "build"],
     action: "Check connection prices",
     content: (
-      <TutorialPrompt text="Turn on Rapid connection to compare site prices and one-click buy." />
+      <TutorialPrompt text="Turn on Rapid connection to compare site prices." />
     ),
   },
   "generators.watchConstruction": {
