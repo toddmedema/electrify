@@ -2721,7 +2721,8 @@ it("binds finance table and chart metadata to the game's local currency", async 
 
 it.each(["evidence", "tutorial"] as const)(
   "refreshes low-cash advice through the connected %s Finance layer",
-  async (route) => {
+  (route) => {
+    jest.useFakeTimers();
     localStorage.clear();
     localStorage.setItem("insightsLayers", JSON.stringify(["cash"]));
     const game = createGame({
@@ -2744,9 +2745,8 @@ it.each(["evidence", "tutorial"] as const)(
       </Provider>,
     );
     try {
-      expect(
-        await screen.findByRole("region", { name: "Cash buffer" }),
-      ).toBeVisible();
+      act(() => jest.runAllTimers());
+      expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
       expect(JSON.parse(localStorage.getItem("insightsLayers")!)).not.toContain(
         "financeDetails",
       );
@@ -2761,9 +2761,8 @@ it.each(["evidence", "tutorial"] as const)(
       expect(currentTick(after)!.cash).toBe(1);
       expect(projectionSignature(after)).toBe(projectionSignature(before));
       expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
-      await waitFor(() =>
-        expect(closing).toHaveBeenCalledWith("financeClosingCash", after),
-      );
+      act(() => jest.runAllTimers());
+      expect(closing).toHaveBeenCalledWith("financeClosingCash", after);
     } finally {
       view.unmount();
       closing.mockRestore();
