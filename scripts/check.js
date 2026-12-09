@@ -476,6 +476,10 @@ async function main(argv = process.argv.slice(2)) {
   const reusable =
     process.env.GITHUB_ACTIONS !== "true" && sourceBefore !== null;
   const resume = reusable && argv.includes("--resume");
+  // check:repair built focused browser renderers first. Reuse those exact
+  // artifacts without opting the caller into cached test or static gates.
+  const reuseRenderersOnly =
+    process.env.ELECTRIFY_CHECK_REUSE_RENDERERS_ONLY === "1";
   const started = Date.now();
   const full = isFullCheck(selected);
   const available = full ? selected.length : steps.length;
@@ -559,7 +563,10 @@ async function main(argv = process.argv.slice(2)) {
         const key = reusable ? inputKey(step, workers, directory) : undefined;
         const artifact = reusable ? artifactDigest(step) : undefined;
         const previous =
-          resume && (!artifactDirectory(step) || artifact)
+          resume &&
+          (!reuseRenderersOnly ||
+            ["build", "desktop-build"].includes(step.id)) &&
+          (!artifactDirectory(step) || artifact)
             ? cache.findReusable(parent, step, key, artifact)
             : null;
         if (previous) {

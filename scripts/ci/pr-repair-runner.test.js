@@ -133,6 +133,14 @@ test(
         () => call("start", "--base", base, "--gate", "types", ...repeated),
         /first --base argument/,
       );
+    for (const red of [
+      ["--reproduce", "layout stays visible"],
+      ["--reproduce=layout stays visible"],
+    ])
+      assert.throws(
+        () => call("start", "--base", base, ...red),
+        /red evidence only.*cannot produce a hosted validation pass/,
+      );
     const start = call("start", "--base", base, "--gate", "types");
     t.after(() =>
       rmSync(path.join(tmpdir(), "electrify-repair-runs", start.run), {

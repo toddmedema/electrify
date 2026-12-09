@@ -24,8 +24,14 @@ verification; formal models need a specific state-machine question to justify th
 
 ## Prove the check can fail
 
-For a regression, reproduce the failure before the fix when practical. For a new
-guard, deliberately supply a violating example through the actual typechecker,
+For each confirmed bug, add or strengthen a durable regression test unless an
+existing test already proves it. Commit the test on the still-broken revision
+first. Before broad checks, run the same assertion there and on the fixed
+revision, with the same inputs, seed, and device or runtime profile. A one-off
+probe can locate the defect; it does not replace lasting coverage. If the
+broken case cannot run locally, keep coverage where feasible and record why
+red proof is unavailable, the exact hosted or manual check, and its status.
+For a new guard, deliberately supply a violating example through the actual typechecker,
 lint configuration, parser, or public API, and a valid neighboring example. Ensure
 the check fails for the intended reason. Remove temporary mutations afterward.
 
