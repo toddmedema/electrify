@@ -130,8 +130,8 @@ Run the focused equivalence check with `npm run test:once -- Replication.sim.tes
 transcript through month 60. The Linux x64, Windows x64 and macOS arm64 packaging jobs run that
 same transcript. Only its fixture build-compatibility label is pinned; production state hashes
 retain the actual rules ID and all simulation values without rounding. Rewriting the transcript
-requires an intentional simulation change and explanation; `--write` is the explicit authoring
-command.
+requires explaining an intentional change to simulation or canonical world contents. Use
+`--write` to author the expected transcript.
 
 `node scripts/perf/replica-hash.js` initializes and advances a four-company custom world to month
 48, then measures synchronous canonical capture and asynchronous WebCrypto SHA-256 inside a Node

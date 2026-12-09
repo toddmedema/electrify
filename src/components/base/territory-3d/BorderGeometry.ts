@@ -211,6 +211,9 @@ const selectionBorder = (() => {
 })();
 
 /** Move the same dashed ring without rebuilding either border mesh. */
-export function buildSelectionBorder(tile: BorderTile["tile"]): MapInstance {
-  return { ...selectionBorder, position: tilePosition3D(tile) };
+export function buildSelectionBorder(
+  tile: BorderTile["tile"],
+  id = "border:selection",
+): MapInstance {
+  return { ...selectionBorder, id, position: tilePosition3D(tile) };
 }

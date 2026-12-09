@@ -123,7 +123,7 @@ export default function ProjectBuild({
         : undefined,
     // The shared planning signature tracks fleet, date, rules and economics without repricing on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pricingKey, project, candidate],
+    [pricingKey, project, candidate, game.tutorialStep],
   );
   const ready = quote?.facility ? (quote as ReadyProjectSite) : undefined;
   const connection = ready?.connection;

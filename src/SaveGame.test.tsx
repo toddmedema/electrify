@@ -35,12 +35,13 @@ describe("SaveGame", () => {
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
   });
 
-  it("restores the original storage lesson for each saved step index", () => {
+  it("round trips every current Storage lesson objective", () => {
     const campaign = {
       ...createGame({ scenarioId: 2 }),
       tutorialCampaign: true as const,
     };
     const steps = [
+      "setEnergy",
       "orderBattery",
       "openFleet",
       "inspectCharge",
@@ -58,7 +59,35 @@ describe("SaveGame", () => {
     }
   });
 
-  it("keeps a Mission 3 checkpoint on the drag objective after the read step is removed", () => {
+  it.each<[number, string[]]>([
+    [
+      38,
+      [
+        "setEnergy",
+        "openFleet",
+        "inspectCharge",
+        "reorderCoal",
+        "reorderCoal",
+        "watchCharge",
+        "prepareChallenge",
+        "coverPeak",
+      ],
+    ],
+    [
+      39,
+      [
+        "setEnergy",
+        "orderBattery",
+        "openFleet",
+        "inspectCharge",
+        "reorderCoal",
+        "reorderCoal",
+        "watchCharge",
+        "prepareChallenge",
+        "coverPeak",
+      ],
+    ],
+  ])("preserves Mission 3 progress from schema %i", (schemaVersion, steps) => {
     const campaign = {
       ...createGame({ scenarioId: 2 }),
       tutorialCampaign: true as const,
@@ -66,15 +95,19 @@ describe("SaveGame", () => {
     const packed = (tutorialStep: number) =>
       parseSave({
         ...serializeSave({ ...campaign, tutorialStep }),
-        schemaVersion: 38,
+        schemaVersion,
       });
-    expect(packed(3)?.game.tutorialStep).toBe(3);
-    expect(getTutorialStep(packed(3)!.game)?.id).toBe("storage.reorderCoal");
-    expect(packed(4)?.game.tutorialStep).toBe(3);
-    expect(packed(5)?.game.tutorialStep).toBe(4);
-    expect(packed(8)?.game.tutorialStep).toBe(7);
-    expect(getTutorialStep(packed(8)!.game)).toBeUndefined();
-    expect(packed(9)).toBeNull();
+    for (const [oldIndex, id] of steps.entries()) {
+      expect(getTutorialStep(packed(oldIndex)!.game)?.id).toBe(`storage.${id}`);
+    }
+    const completed = packed(steps.length);
+    expect(completed?.game.tutorialStep).toBe(8);
+    expect(getTutorialStep(completed!.game)).toBeUndefined();
+    expect(parseSave(serializeSave(completed!.game))?.game).toEqual(
+      completed!.game,
+    );
+    expect(packed(steps.length + 1)).toBeNull();
+    expect(packed(4.5)).toBeNull();
   });
 
   it("preserves an assigned company logo and validates its ID", () => {

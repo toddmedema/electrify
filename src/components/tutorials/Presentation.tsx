@@ -25,6 +25,21 @@ const PUMPED_HYDRO_CHARGE =
 
 const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
   {
+    "storage.setEnergy": {
+      hideUi: STORAGE_BEFORE_DEMO,
+      target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), .constructionCapacitySlider:has(input[aria-label="Storage capacity"])`,
+      desktop: {
+        target:
+          '.desktopBuildSize[aria-label^="Storage:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Storage capacity"]',
+        content: (
+          <TutorialPrompt text="Storage is how much energy a battery can hold. Set it to 200 MWh in the left bar." />
+        ),
+      },
+      action: "Set Storage to 200 MWh",
+      content: (
+        <TutorialPrompt text="Storage is how much energy a battery can hold. Open Build, choose Storage, and set it to 200 MWh." />
+      ),
+    },
     "storage.orderBattery": {
       skipBeacon: true,
       hideUi: STORAGE_BEFORE_DEMO,
@@ -32,12 +47,12 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       desktop: {
         target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
         content: (
-          <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery in the left bar, then pick the marked site." />
+          <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 200 MWh Battery in the left bar, then pick the marked site." />
         ),
       },
       action: "Build a battery",
       content: (
-        <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 100 MWh Lithium Battery, then pick the marked site." />
+        <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 200 MWh Lithium Battery, then pick the marked site." />
       ),
     },
     "storage.openFleet": {

@@ -4,6 +4,7 @@ import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
   buildTutorialProject,
+  setTutorialStorageEnergy,
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
@@ -360,10 +361,12 @@ for (const theme of ["dark"] as const) {
     const activate = (button: Locator) =>
       touch ? button.click() : button.press("Enter");
     const openMap = tutorialMap(page);
+    const catalogue = await setTutorialStorageEnergy(page);
     await goal(page, "Build a battery");
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
       openMap,
+      openCatalogue: touch ? catalogue : undefined,
       paymentCue: "visible",
     });
     await activate(gameAction(page, "Fleet"));
@@ -476,9 +479,11 @@ for (const theme of ["dark"] as const) {
     await page.setViewportSize({ width: 360, height: 500 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await startMission(page, 2, theme);
+    const openCatalogue = await setTutorialStorageEnergy(page);
     await goal(page, "Build a battery");
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
+      openCatalogue,
       paymentCue: "visible",
       guidedSite: "champlain:site-8",
     });

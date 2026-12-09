@@ -28,6 +28,7 @@ import {
 } from "../helpers/DateTime";
 import { parseSave, serializeSave } from "../SaveGame";
 import { nextFacilityId } from "../helpers/FacilityIds";
+import { projectSiteQuote, selectProject } from "../helpers/ProjectBuild";
 import {
   firstShortfallMinute,
   forecastShortfalls,
@@ -38,7 +39,13 @@ import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelecto
 import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
+import {
+  acceptPowerAgreement,
+  loaded,
+  resume,
+  tutorialStorageEnergyChanged,
+} from "../reducers/GameActions";
+import { TUTORIAL_BATTERY } from "./TutorialMap";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -330,6 +337,69 @@ describe("authored tutorial capstones", () => {
       buildFacility({ facility: solar, financed: true }),
     );
     expect(capstone(1).success(appState(game))).toBe(false);
+  });
+
+  it("advances the storage lesson only after Energy is set to 200 MWh", () => {
+    const step = tutorial(2).tutorialSteps!.find(
+      ({ id }) => id === "storage.setEnergy",
+    )!;
+    const state = appState(createGame({ scenarioId: 2 }));
+    const gate = step.advanceOnAction;
+    expect(typeof gate).toBe("function");
+    if (typeof gate !== "function") return;
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size / 2), state),
+    ).toBe(false);
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size), state),
+    ).toBe(true);
+    expect(tutorialPresentation(step).action).toBe("Set Storage to 200 MWh");
+    expect(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.setEnergy",
+      ),
+    ).toBeLessThan(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.orderBattery",
+      ),
+    );
+  });
+
+  it("reserves the guided Battery site during sizing and releases it for the Battery order", () => {
+    const site = TUTORIAL_BATTERY.site;
+    const sizing = {
+      ...createGame({ scenarioId: 2, seed: 123 }),
+      tutorialStep: 0,
+    };
+    const solar = { name: "Solar", fuel: "Sun", peakW: 20e6 } as const;
+    expect(projectSiteQuote(sizing, solar, site).facility).toBeUndefined();
+    expect(
+      gameReducer(
+        sizing,
+        buildFacility({ facility: solar, financed: true, tileId: site }),
+      ),
+    ).toBe(sizing);
+
+    const ordering = { ...sizing, tutorialStep: 1 };
+    const battery = STORAGE(ordering, TUTORIAL_BATTERY.size).find(
+      ({ name }) => name === TUTORIAL_BATTERY.name,
+    )!;
+    const quote = projectSiteQuote(ordering, selectProject(battery), site);
+    expect(quote.facility).toMatchObject({
+      name: TUTORIAL_BATTERY.name,
+      peakWh: TUTORIAL_BATTERY.size,
+    });
+    const built = gameReducer(
+      ordering,
+      buildFacility({
+        facility: selectProject(battery),
+        financed: true,
+        tileId: site,
+      }),
+    );
+    expect(built.facilities).toContainEqual(
+      expect.objectContaining({ tileId: site, name: TUTORIAL_BATTERY.name }),
+    );
   });
 
   it("protects the two facilities needed by the storage reorder lesson", () => {

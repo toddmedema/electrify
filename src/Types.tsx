@@ -878,11 +878,14 @@ export interface TutorialStepRules {
   facilityPauseAssetId?: string;
   /** A worked project for a step that teaches building rather than siting or sizing. */
   buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
+  // Keep the site free until a later objective opens its guided build.
+  reservedBuildSite?: TerritoryTileId;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"
     | "OPEN_BUILD"
     | "GENERATOR_POWER"
+    | "STORAGE_ENERGY"
     | "CONNECTION_PRICES"
     | "FORECASTING_BUILD"
     | "FORECASTING_OPENING"
