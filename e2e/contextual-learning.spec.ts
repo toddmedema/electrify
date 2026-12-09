@@ -353,7 +353,11 @@ test("reading help preserves the current tutorial objective", async ({
   const objective = page.locator(".tutorialHud");
   await expect(objective).toBeVisible();
   await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(
+    objective.getByText("Compare revenue and costs", { exact: true }),
+  ).toBeVisible();
   const before = await objective.innerText();
+  expect(before.trim()).not.toBe("");
   const help = page.getByRole("button", {
     name: "What is Profit?",
     exact: true,
