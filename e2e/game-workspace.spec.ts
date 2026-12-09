@@ -1259,7 +1259,7 @@ for (const theme of ["dark"] as const) {
     for (const width of [1119, 1120, 1299, 1300, 1440, 1119]) {
       await page.setViewportSize({ width, height: 800 });
       const desktop = width >= 1300;
-      const profit = appbar.getByLabel(/^Monthly profit forecast/);
+      const profit = appbar.getByLabel(/^Next month profit forecast /);
       await expect(profit).toBeVisible();
       await expect(profit).toHaveText(monthlyProfitText);
       expect(await profit.evaluate((el) => el.getClientRects().length)).toBe(1);
@@ -1309,7 +1309,7 @@ for (const theme of ["dark"] as const) {
     }
     for (const width of [700, 699, 390, 360]) {
       await page.setViewportSize({ width, height: 800 });
-      const profit = appbar.getByLabel(/^Monthly profit forecast/);
+      const profit = appbar.getByLabel(/^Next month profit forecast /);
       await expect(profit).toBeVisible();
       expect(
         await appbar.evaluate(
@@ -1422,7 +1422,7 @@ for (const theme of ["light"] as const) {
     await startGame(page, theme, 111);
     const appbar = page.locator("#appbar");
     const cash = appbar.locator(".gameStatusValue").first();
-    const profit = appbar.getByLabel(/^Monthly profit forecast/);
+    const profit = appbar.getByLabel(/^Next month profit forecast /);
     await expect(profit).toBeVisible();
     await expect(profit).toHaveText(monthlyProfitText);
     const [cashBox, profitBox, dateBox, speedsBox] = await Promise.all([
@@ -1483,7 +1483,7 @@ for (const theme of ["light"] as const) {
     await expect(fast).toHaveAttribute("aria-pressed", "true");
     await page
       .locator("#appbar")
-      .getByLabel(/^Monthly profit forecast/)
+      .getByLabel(/^Next month profit forecast /)
       .click();
     await expect(details).toBeFocused();
     await expect(details).toBeInViewport();
@@ -1515,7 +1515,9 @@ for (const theme of ["dark"] as const) {
     const appbar = page.locator("#appbar");
     for (const width of [1300, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(appbar.getByLabel(/^Monthly profit forecast/)).toBeVisible();
+      await expect(
+        appbar.getByLabel(/^Next month profit forecast /),
+      ).toBeVisible();
       await expect(
         appbar.getByRole("button", { name: "ultra speed", exact: true }),
       ).toBeInViewport();

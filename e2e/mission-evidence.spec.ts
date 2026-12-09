@@ -81,7 +81,7 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const term = toolbar.getByRole("button", { name: /months? left$/ });
   const row = [
     toolbar.locator(".gameStatusValue").first(),
-    toolbar.getByLabel(/^Monthly profit forecast/),
+    toolbar.getByLabel(/^Next month profit forecast /),
     toolbar.locator("[data-game-minute]"),
     toolbar.getByText(/^NOW /),
     toolbar.getByText(/^FUTURE /),
