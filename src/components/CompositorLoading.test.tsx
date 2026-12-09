@@ -190,8 +190,8 @@ it("remounts the same Facilities workspace when the evidence run changes with no
   ).toBeVisible();
   rerender(workspace(1));
   expect(
-    screen.getByRole("button", { name: "Retained workspace 0" }),
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: /^Retained workspace/ }),
+  ).toHaveTextContent("Retained workspace 0");
 });
 
 it("starts a fresh loader when retry occurs before the previous loader exits", () => {

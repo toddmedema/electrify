@@ -166,6 +166,10 @@ test("waits for the authoritative pause before dismissing a bankruptcy warning",
   expect(world.activities["0"]).toBe("Bankruptcy imminent");
   expect(world.selectedSpeeds["0"]).toBe("NORMAL");
 
+  local.dispatch(setSpeed("FAST"));
+  expect(runtime.command).not.toHaveBeenCalled();
+  expect(world.selectedSpeeds["0"]).toBe("NORMAL");
+
   confirm();
   await receipt;
   await Promise.resolve();
