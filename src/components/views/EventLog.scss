@@ -18,7 +18,8 @@
   }
 
   // An evidence jump must leave the target below its sticky section heading.
-  .eventLogItem {
+  .eventLogItem,
+  .eventBlackoutSummary {
     scroll-margin-block-start: var(--event-log-header-size);
   }
 }

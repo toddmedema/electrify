@@ -583,6 +583,8 @@ export default class Compositor extends React.Component<Props, {}> {
     if (
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
+      (this.props.ui.evidenceRunId ?? 0) !==
+        (nextProps.ui.evidenceRunId ?? 0) ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
       this.props.ui.snackbarQueue !== nextProps.ui.snackbarQueue ||
       this.props.showConstructionPause !== nextProps.showConstructionPause ||

@@ -89,33 +89,7 @@ function frontKey({ game, construction, snackbar }: Props) {
 export default class GameNotification extends React.Component<Props> {
   private front = React.createRef<HTMLDivElement>();
   private previousFocus: HTMLElement | null = null;
-  private time = new Map<number, { remaining: number; enteredAt?: number }>();
-
-  private remaining = ({ id, timeout }: PresentedSnackbar) =>
-    (id === undefined ? undefined : this.time.get(id)?.remaining) ??
-    timeout ??
-    0;
-
-  private startTiming = (notice: PresentedSnackbar) => {
-    const { id } = notice;
-    if (id === undefined || this.time.get(id)?.enteredAt !== undefined) return;
-    this.time.set(id, {
-      remaining: this.remaining(notice),
-      enteredAt: performance.now(),
-    });
-  };
-
-  private stopTiming = (id?: number) => {
-    if (id === undefined) return;
-    const timer = this.time.get(id);
-    if (timer?.enteredAt === undefined) return;
-    this.time.set(id, {
-      remaining: Math.max(
-        0,
-        timer.remaining - (performance.now() - timer.enteredAt),
-      ),
-    });
-  };
+  private remainingTime = new Map<number, number>();
 
   getSnapshotBeforeUpdate(previous: Props) {
     return (
@@ -124,14 +98,11 @@ export default class GameNotification extends React.Component<Props> {
     );
   }
 
-  componentDidUpdate(previousProps: Props, _state: unknown, focused: boolean) {
-    const previousKey = frontKey(previousProps);
-    if (typeof previousKey === "number" && previousKey !== frontKey(this.props))
-      this.stopTiming(previousKey);
+  componentDidUpdate(_previousProps: Props, _state: unknown, focused: boolean) {
     const { snackbar, pending } = this.props;
-    for (const id of this.time.keys()) {
+    for (const id of this.remainingTime.keys()) {
       if (id !== snackbar.id && !pending?.some((notice) => notice.id === id))
-        this.time.delete(id);
+        this.remainingTime.delete(id);
     }
     if (!focused || document.activeElement !== document.body) return;
     const next = this.front.current?.querySelector<HTMLElement>(
@@ -161,6 +132,7 @@ export default class GameNotification extends React.Component<Props> {
     const showConstruction = key === "construction";
     const pinned =
       showConstruction || !!snackbar.resumeSpeed || snackbar.timeout === null;
+    const { id, timeout } = snackbar;
     const pauseWaiting = game && construction && !showConstruction;
     const waiting =
       (pending?.length ?? 0) +
@@ -180,22 +152,20 @@ export default class GameNotification extends React.Component<Props> {
         className={inWorkspace ? "snackbar gameNotification" : "snackbar"}
         anchorOrigin={{ vertical: "top", horizontal: "center" }}
         open={key !== undefined}
-        remainingTimeout={pinned ? undefined : () => this.remaining(snackbar)}
-        slotProps={
-          pinned
+        displayTime={
+          pinned || !snackbar.open
             ? undefined
             : {
-                transition: {
-                  onEnter: () => this.startTiming(snackbar),
-                  onExit: () => this.stopTiming(snackbar.id),
+                remaining: () =>
+                  (id === undefined ? undefined : this.remainingTime.get(id)) ??
+                  timeout ??
+                  0,
+                save: (remaining) => {
+                  if (id !== undefined) this.remainingTime.set(id, remaining);
                 },
+                expire: () => closeSnackbar(id),
               }
         }
-        onClose={(_event, reason) => {
-          // Page actions and local Escape owners keep their input.
-          if (!showConstruction && reason === "timeout")
-            closeSnackbar(snackbar.id);
-        }}
       >
         <div
           className="notificationStack"

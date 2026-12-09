@@ -21,6 +21,59 @@ function useModalOpen(selector: string): boolean {
   return open;
 }
 
+interface DisplayTime {
+  remaining: () => number;
+  save: (remaining: number) => void;
+  expire: () => void;
+}
+
+function useDisplayTime(open: boolean, displayTime?: DisplayTime) {
+  const timing = React.useRef(displayTime);
+  const remaining = React.useRef<number>();
+  const [hovered, setHovered] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
+  const [windowBlurred, setWindowBlurred] = React.useState(false);
+  const timed = displayTime !== undefined;
+
+  React.useLayoutEffect(() => {
+    timing.current = displayTime;
+  });
+  React.useLayoutEffect(() => {
+    if (open) return;
+    setHovered(false);
+    setFocused(false);
+  }, [open]);
+  React.useEffect(() => {
+    if (!timed) return;
+    const blur = () => setWindowBlurred(true);
+    const focus = () => setWindowBlurred(false);
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
+    };
+  }, [timed]);
+
+  React.useLayoutEffect(() => {
+    const budget = timing.current;
+    if (!open || !budget || hovered || focused || windowBlurred) return;
+    const duration = remaining.current ?? budget.remaining();
+    const startedAt = performance.now();
+    const timer = window.setTimeout(() => timing.current?.expire(), duration);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(
+        0,
+        duration - (performance.now() - startedAt),
+      );
+      budget.save(remaining.current);
+    };
+  }, [open, timed, hovered, focused, windowBlurred]);
+
+  return { setHovered, setFocused };
+}
+
 /**
  * A toast waits for an open dialog to close instead of covering its actions. Hidden, it keeps
  * its message, and its timer starts only once it shows. A toast raised by the dialog itself is
@@ -31,26 +84,46 @@ export default function DeferredSnackbar({
   overModal,
   anchorOrigin,
   allowWorkspaceDialog,
-  remainingTimeout,
+  displayTime,
   ...props
 }: SnackbarProps & {
   overModal?: boolean;
   allowWorkspaceDialog?: boolean;
-  remainingTimeout?: () => number;
+  displayTime?: DisplayTime;
 }): React.JSX.Element {
   const modal = useModalOpen(
     allowWorkspaceDialog ? BLOCKING_DIALOG_SELECTOR : MODAL_SELECTOR,
   );
+  const open = !!props.open && (!modal || !!overModal);
+  const { setHovered, setFocused } = useDisplayTime(open, displayTime);
   return (
     <Snackbar
       {...props}
-      autoHideDuration={
-        remainingTimeout ? remainingTimeout() : props.autoHideDuration
+      autoHideDuration={displayTime ? null : props.autoHideDuration}
+      disableWindowBlurListener={
+        !!displayTime || props.disableWindowBlurListener
       }
+      onMouseEnter={(event) => {
+        props.onMouseEnter?.(event);
+        if (displayTime) setHovered(true);
+      }}
+      onMouseLeave={(event) => {
+        props.onMouseLeave?.(event);
+        if (displayTime) setHovered(false);
+      }}
+      onFocus={(event) => {
+        props.onFocus?.(event);
+        if (displayTime) setFocused(true);
+      }}
+      onBlur={(event) => {
+        props.onBlur?.(event);
+        if (displayTime && !event.currentTarget.contains(event.relatedTarget))
+          setFocused(false);
+      }}
       anchorOrigin={
         overModal ? { vertical: "top", horizontal: "center" } : anchorOrigin
       }
-      open={!!props.open && (!modal || !!overModal)}
+      open={open}
       // MUI stacks toasts above modals, so an open Select menu or popover (also at the modal
       // level) sat under the toast. Below that level, above the app bar, drawers and tutorial
       // HUD instead; a toast over a dialog still needs the higher layer.

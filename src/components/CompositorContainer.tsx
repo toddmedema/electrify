@@ -1,11 +1,14 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
+import { keepClockPaused } from "../LiveGameReducer";
+import { multiplayerRuntime } from "../multiplayer/Registry";
 import { connect } from "react-redux";
 import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
 import {
   BANKRUPTCY_NOTICE_GROUP,
   dialogClose,
+  selectBankruptcyNotice,
   snackbarClose,
   snackbarDismiss,
 } from "../reducers/UI";
@@ -57,7 +60,30 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch(dialogClose());
     },
     dismissSnackbar(id): void {
-      if (id !== undefined) dispatch(snackbarDismiss(id));
+      if (id === undefined) return;
+      void dispatch(async (send, getState) => {
+        const { game, ui } = getState();
+        if (selectBankruptcyNotice(ui)?.id === id) {
+          if (game.multiplayer) {
+            const runtime = multiplayerRuntime();
+            if (!runtime) return;
+            try {
+              await runtime.submit({ kind: "speed", speed: "PAUSED" });
+            } catch {
+              // Keep the activity hold so the player can retry.
+              return;
+            }
+            const current = getState().ui;
+            if (
+              multiplayerRuntime() !== runtime ||
+              current.evidenceRunId !== ui.evidenceRunId ||
+              selectBankruptcyNotice(current)?.id !== id
+            )
+              return;
+          } else send(keepClockPaused());
+        }
+        send(snackbarDismiss(id));
+      });
     },
     closeSnackbar(id, event): void {
       if (!event) {

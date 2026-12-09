@@ -3,6 +3,7 @@ import type { AppStateType } from "../Types";
 import type { Command } from "./Types";
 import { isGameCommand } from "./Commands";
 import { selectBankruptcyNotice } from "../reducers/UI";
+import { multiplayerSnapshot } from "../reducers/GameActions";
 
 interface Runtime {
   command: (command: Command) => void;
@@ -59,6 +60,18 @@ const BLOCKING = new Set([
 ]);
 export const multiplayerMiddleware: Middleware<object, AppStateType> =
   (api) => (next) => (action) => {
+    // The game and UI reducers see the same replacement. Only an unresolved local offer
+    // should lose its month marker when the replacement clears the notification stack.
+    if (
+      multiplayerSnapshot.match(action) &&
+      action.meta.replacesNoticeScope &&
+      selectBankruptcyNotice(api.getState().ui)
+    ) {
+      action = {
+        ...action,
+        meta: { ...action.meta, resetLowCashWarning: true },
+      };
+    }
     if (
       !runtime ||
       !api.getState().game.multiplayer ||

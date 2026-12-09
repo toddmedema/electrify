@@ -1,6 +1,11 @@
 import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
 import type { RunEffectDispatch } from "./RunEndEffects";
-import { facilityCompletionsSince, setSpeed, tick } from "./reducers/Game";
+import {
+  facilityCompletionsSince,
+  sellFacility,
+  setSpeed,
+  tick,
+} from "./reducers/Game";
 import {
   dismissFacilityCompletionPause,
   snackbarOpen,
@@ -106,6 +111,9 @@ export const liveClockMiddleware: Middleware<
         selectBankruptcyNotice(api.getState().ui)
       )
         return action;
+      const beforeSale = sellFacility.match(action)
+        ? api.getState().game.facilities
+        : undefined;
       const result = next(action);
       const { game, ui } = api.getState();
       if (
@@ -118,9 +126,18 @@ export const liveClockMiddleware: Middleware<
       }
       clock.sync();
       if (!isFastForward(game.speed)) groupingBlackouts = false;
+      const completion = ui.facilityCompletionPause;
+      if (
+        completion &&
+        (game.speed !== "PAUSED" ||
+          (beforeSale &&
+            beforeSale !== game.facilities &&
+            !game.facilities.some(({ id }) =>
+              completion.facilityIds.includes(id),
+            )))
+      )
+        api.dispatch(dismissFacilityCompletionPause());
       if (game.speed !== "PAUSED") {
-        if (ui.facilityCompletionPause)
-          api.dispatch(dismissFacilityCompletionPause());
         if (
           ui.snackbar.group === EVENT_PAUSE_GROUP ||
           ui.snackbarQueue?.some(({ group }) => group === EVENT_PAUSE_GROUP)
