@@ -1,7 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import cloneDeep from "lodash.clonedeep";
-import { selectProjection } from "../../helpers/Projection";
 import {
+  lowCashRateQuote,
+  LOW_CASH_THRESHOLD,
+} from "../../helpers/LowCashRate";
+import { selectProjection } from "../../helpers/Projection";
+import gameReducer, {
+  delta,
   forecastMonthClosingCashAtCustomerRate,
   tickState,
 } from "../../reducers/Game";
@@ -147,8 +152,14 @@ it("uses settled month-end cash for guidance while preserving the Finance ledger
   );
   const view = render(finances(forecast));
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
-  const solvent = cloneDeep(candidate);
-  currentTick(solvent)!.cash += 100 - actual;
+  const quote = lowCashRateQuote(candidate);
+  expect(quote.projectedCash).toBe(actual);
+  expect(quote.dollarsPerkWh).not.toBeNull();
+  const solvent = gameReducer(
+    candidate,
+    delta({ dollarsPerkWh: quote.dollarsPerkWh! }),
+  );
+  expect(currentTick(solvent)!.cash).toBeLessThan(LOW_CASH_THRESHOLD);
   const control = selectProjection(solvent, currentTick(solvent)!);
   const final = cloneDeep(solvent);
   tickState(final);
