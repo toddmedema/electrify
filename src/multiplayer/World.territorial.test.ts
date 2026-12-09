@@ -27,7 +27,7 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
 import { modPackage } from "../testing/ModFixtures";
@@ -77,6 +77,43 @@ function create(count = 2) {
 function save(world: World): World {
   return JSON.parse(JSON.stringify(checkpointWorld(world)));
 }
+
+test("an Austin co-op match opens separate Austin and Houston grids on one regional board", () => {
+  const location = getSimLocation("Austin")!;
+  loadSimData(location);
+  loadSimData("Houston");
+  const spec = newMatchSpec({
+    ...COOP_TEST_SPEC,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario!,
+      locationId: location.id,
+      location,
+      seed: 61,
+    },
+  });
+  const world = createWorld(spec, coopSeats(2), "texas", "opening");
+  const [austin, houston] = world.grids;
+  expect(world.grids.map((grid) => grid.location.id)).toEqual([
+    "Austin",
+    "Houston",
+  ]);
+  const board = multiplayerTerritoryTiles(austin);
+  expect(multiplayerTerritoryTiles(houston)).toEqual(board);
+  const home = (grid: typeof austin) =>
+    board.find(({ id }) => id === grid.multiplayer!.territorial!.homeTileId)!;
+  expect(world.grids.map((grid) => home(grid).city?.name)).toEqual([
+    "Austin",
+    "Houston",
+  ]);
+  expect(home(houston).q + home(houston).r / 2).toBeGreaterThan(
+    home(austin).q + home(austin).r / 2,
+  );
+  expect(currentTick(austin)?.demandW).not.toBe(currentTick(houston)?.demandW);
+  expect(austin.multiplayer!.peers![0].locationId).toBe("Houston");
+  expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(
+    world.grids.map((grid) => home(grid).id),
+  );
+});
 
 test("rejects retired Valley matches on creation and checkpoint restore", () => {
   const valley = { scenarioId: 116, difficulty: "Employee" as const };
