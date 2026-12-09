@@ -99,11 +99,16 @@ export const multiplayerMiddleware: Middleware<object, AppStateType> =
       });
       return action;
     }
-    if (name === "setSpeed" && !api.getState().ui.facilityDragActive)
-      runtime.command({
-        kind: "speed",
-        speed: data.payload as AppStateType["game"]["speed"],
-      });
+    if (name === "setSpeed") {
+      const { ui } = api.getState();
+      if (data.payload !== "PAUSED" && selectBankruptcyNotice(ui))
+        return action;
+      if (!ui.facilityDragActive)
+        runtime.command({
+          kind: "speed",
+          speed: data.payload as AppStateType["game"]["speed"],
+        });
+    }
     if (name === "systemSuspend")
       runtime.command({ kind: "speed", speed: "PAUSED" });
     const result = next(action);
