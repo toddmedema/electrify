@@ -25,6 +25,7 @@ import {
   dialogClose,
   dialogOpen,
   snackbarClose,
+  snackbarDiscardGroup,
   snackbarOpen,
 } from "../../reducers/UI";
 import { GameType } from "../../Types";
@@ -61,6 +62,7 @@ type WarningSession = {
   hintedMonth?: number;
   forecast?: SolventForecast;
 };
+const CASH_BUFFER_NOTICE = "cash-buffer";
 const sessions = new WeakMap<() => RootState, WarningSession>();
 
 function reusableForecast(previous: SolventForecast, game: GameType) {
@@ -131,6 +133,8 @@ export const offerLowCashWarning =
         snackbarOpen({
           open: true,
           message: "Cash is low. This month’s forecast covers costs.",
+          group: CASH_BUFFER_NOTICE,
+          routine: true,
           timeout: 6000,
           runId,
           actionLabel: "View finances",
@@ -140,6 +144,7 @@ export const offerLowCashWarning =
       return;
     }
     session.forecast = undefined;
+    dispatch(snackbarDiscardGroup(CASH_BUFFER_NOTICE));
 
     const quote = lowCashRateQuote(game, projectedCash);
     const rate = quote.dollarsPerkWh;

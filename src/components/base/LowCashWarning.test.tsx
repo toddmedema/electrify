@@ -166,6 +166,17 @@ it("offers one solvent cash-buffer notice without suppressing a same-month block
   expect(store.getState().game.lowCashWarningMonth).toBe(0);
 });
 
+it("withdraws solvent advice when the required warning takes over", () => {
+  store.dispatch(delta({ dollarsPerkWh: 10 }));
+  store.dispatch(offerLowCashWarning());
+  expect(store.getState().ui.snackbar.open).toBe(true);
+
+  store.dispatch(delta({ dollarsPerkWh: 0.001 }));
+  store.dispatch(offerLowCashWarning());
+  expect(store.getState().ui.dialog.notCancellable).toBe(true);
+  expect(store.getState().ui.snackbar.open).toBe(false);
+});
+
 it("waits for purchase review to close on a paused clock and quotes the latest game", async () => {
   store.dispatch(setSpeed("PAUSED"));
   store.dispatch(navigate({ name: "BUILD_GENERATORS", dontRemember: true }));
