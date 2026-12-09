@@ -21,8 +21,6 @@ jest.mock("./ProjectionWorkerClient", () => ({
   createProjectionWorker: () => mockCreateWorker(),
 }));
 jest.mock("../../helpers/Projection", () => ({
-  projectionCacheKey: (_game: GameType, _scope: string, shared: string) =>
-    shared,
   projectionSignature: (game: GameType) => `month ${game.date.monthsElapsed}`,
   selectProjection: (...args: unknown[]) => mockSelectProjection(...args),
   cacheProjection: (...args: unknown[]) => mockCacheProjection(...args),

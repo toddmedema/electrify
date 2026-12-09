@@ -3,7 +3,6 @@ import {
   ProjectionView,
   ProjectionScope,
   projectionSignature,
-  projectionCacheKey,
   selectProjection,
 } from "../../helpers/Projection";
 import {
@@ -48,7 +47,7 @@ function deferProjection(scope: ProjectionScope) {
 
   function publish(game: GameType, projection: ProjectionView): void {
     cacheProjection(game, projection, scope);
-    ready = { key: signature(game, scope), history: game.monthlyHistory };
+    ready = { key: signature(game), history: game.monthlyHistory };
     pending = undefined;
     listeners.forEach((listener) => listener());
   }
@@ -146,7 +145,7 @@ function deferProjection(scope: ProjectionScope) {
     return (
       ready !== undefined &&
       ready.history === game.monthlyHistory &&
-      ready.key === signature(game, scope)
+      ready.key === signature(game)
     );
   }
 
@@ -155,16 +154,11 @@ function deferProjection(scope: ProjectionScope) {
     game: GameType,
     now: TickPresentFutureType,
   ): ProjectionView {
-    const projection = selectProjection(
-      game,
-      now,
-      signature(game, scope),
-      scope,
-    );
+    const projection = selectProjection(game, now, signature(game), scope);
     // A synchronous initial/new-run render supersedes any older worker snapshot too.
     cancelPending();
     pending = undefined;
-    ready = { key: signature(game, scope), history: game.monthlyHistory };
+    ready = { key: signature(game), history: game.monthlyHistory };
     return projection;
   }
 
@@ -174,7 +168,7 @@ function deferProjection(scope: ProjectionScope) {
    */
   function requestProjection(game: GameType, now: TickPresentFutureType): void {
     if (projectionReady(game)) return;
-    const key = signature(game, scope);
+    const key = signature(game);
     const history = game.monthlyHistory;
     if (pending && pending.key === key && pending.history === history) return;
     cancelPending();
@@ -215,13 +209,13 @@ function deferProjection(scope: ProjectionScope) {
 // Every reader asks about the same game object in the same render pass, and the signature
 // stringifies the location, world events and policies, so it is worked out once per game
 const signatures = new WeakMap<GameType, string>();
-export function signature(game: GameType, scope?: ProjectionScope): string {
+export function signature(game: GameType): string {
   let key = signatures.get(game);
   if (key === undefined) {
     key = projectionSignature(game);
     signatures.set(game, key);
   }
-  return scope ? projectionCacheKey(game, scope, key) : key;
+  return key;
 }
 
 const deferred = {

@@ -872,8 +872,8 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.tutorialResultLayer !== this.props.tutorialResultLayer ||
       nextProps.upcomingEvents !== this.props.upcomingEvents ||
       nextProps.game.monthlyHistory !== this.props.game.monthlyHistory ||
-      projectionSignature(nextProps.game, "planning") !==
-        projectionSignature(this.props.game, "planning")
+      projectionSignature(nextProps.game) !==
+        projectionSignature(this.props.game)
     );
   }
 
@@ -2103,7 +2103,6 @@ export default class Insights extends React.Component<Props, State> {
               key={game.scenarioId === 4 ? game.tutorialStep : undefined}
               game={game}
               projected={projection.financeProjected}
-              settledClosingCash={projection.settledClosingCash}
               projectionCurrent={projectionReady(game)}
               selectedFacilityId={this.props.selectedFacilityId}
             />

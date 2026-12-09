@@ -70,7 +70,6 @@ function yearSpan(months: number[]): string | undefined {
 interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
-  settledClosingCash?: number;
   projectionCurrent?: boolean;
   selectedFacilityId: number | null;
 }
@@ -78,7 +77,6 @@ interface Props {
 export default function InsightsFinances({
   game,
   projected,
-  settledClosingCash,
   projectionCurrent = true,
   selectedFacilityId,
 }: Props) {
@@ -108,14 +106,16 @@ export default function InsightsFinances({
     [projected, currentMonth, recordedMonths],
   );
   const cash = currentTick(game)?.cash;
+  const closingCash = forecast.find(
+    (month) => monthKey(month) === currentMonth,
+  )?.cash;
   const showCashBuffer =
     projectionCurrent &&
     !game.campaign &&
     cash !== undefined &&
     cash < LOW_CASH_THRESHOLD &&
-    settledClosingCash !== undefined &&
-    settledClosingCash >= 0 &&
-    forecast.some((month) => monthKey(month) === currentMonth);
+    closingCash !== undefined &&
+    closingCash >= 0;
   // Recorded months arrive newest-first; chronological order keeps the level fields honest.
   const months = React.useMemo(
     () => [
