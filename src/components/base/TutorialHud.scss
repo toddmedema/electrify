@@ -1,7 +1,7 @@
 @use "../../layout-tokens" as *;
 
-// A tutorial step leaves the grid interactive. Phones and unanchored desktop steps
-// reserve a row above the game. A step with one desktop target can float beside it.
+// A tutorial step leaves the grid interactive. Phones reserve a row above the game.
+// Desktop cards float beside their target, or under the speed controls, and never take a row.
 .tutorialHud {
   position: relative;
   grid-row: 1;
@@ -326,23 +326,31 @@
   }
 }
 
-// The desktop card has the same shape in the header and when floating. The target cue
-// measures it before deciding whether it fits, and it remains one live region as it moves.
+// The desktop card floats. It stays fixed even before a target is measured, so it cannot
+// push the game down, and it stays hidden until that measurement has a place to show.
 .tutorialHud-desktop {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  left: auto;
+  z-index: 1250;
   grid-template: "step" auto "content" minmax(0, 1fr) "actions" auto / minmax(
       0,
       1fr
     );
-  justify-self: center;
   gap: 8px;
   width: min(24rem, calc(100% - 32px));
-  margin-block: 8px;
+  margin: 0;
   padding: 12px 16px;
   overflow: visible;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
   box-shadow: 0 4px 20px var(--shadow-ring);
+
+  &[data-tutorial-pending] {
+    visibility: hidden;
+  }
 
   .tutorialHudBody {
     display: block;
@@ -379,10 +387,9 @@
   }
 
   &[data-placement] {
-    position: fixed;
     top: var(--tutorial-top);
     left: var(--tutorial-left);
-    margin: 0;
+    right: auto;
 
     &::after {
       content: "";

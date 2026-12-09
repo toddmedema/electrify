@@ -642,7 +642,11 @@ describe("TutorialHud", () => {
 
     stubRect(fleet, 12, 68, 1012, 530);
     act(() => jest.advanceTimersByTime(17));
-    expect(prompt).not.toHaveAttribute("data-placement");
+    // The fleet window covers every clear spot. The card still docks under speed,
+    // fixed, instead of taking a row above the game.
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("72px");
+    expect(prompt.style.getPropertyValue("--tutorial-left")).toBe("640px");
   });
 
   it("moves one floating prompt with its target and restores the header when the target is gone", () => {
@@ -879,5 +883,117 @@ describe("TutorialHud", () => {
     expect(ring.style.height).toBe("100px");
 
     unmount();
+  });
+
+  it("waits for a desktop card's first target and keeps its controls visible when the target closes", () => {
+    jest.useFakeTimers();
+    render(
+      <div className="app_container" data-testid="game-frame">
+        <main className="base_main">
+          <div id="appbar" data-testid="game-bar">
+            <div id="speedChangeButtons" data-testid="speed-controls" />
+          </div>
+        </main>
+        <TutorialHud {...props({ desktop: true })} />
+      </div>,
+    );
+    const app = screen.getByTestId("game-frame");
+    const bar = screen.getByTestId("game-bar");
+    const speed = screen.getByTestId("speed-controls");
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(app, 0, 0, 1024, 768);
+    stubRect(bar, 0, 0, 1024, 60);
+    stubRect(speed, 800, 0, 1000, 60);
+    stubRect(prompt, 0, 0, 360, 160);
+
+    expect(prompt).toHaveAttribute("data-tutorial-pending");
+    expect(prompt).not.toHaveAttribute("data-placement");
+
+    act(() => jest.advanceTimersByTime(999));
+    expect(prompt).toHaveAttribute("data-tutorial-pending");
+    expect(prompt).not.toHaveAttribute("data-placement");
+
+    const target = document.createElement("button");
+    target.id = "tutorial-target";
+    stubRect(target, 450, 590, 510, 630);
+    attach(target);
+    act(() => jest.advanceTimersByTime(20));
+    expect(prompt).not.toHaveAttribute("data-tutorial-pending");
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("411px");
+
+    target.remove();
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-tutorial-pending");
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
+  });
+
+  it("docks under the speed controls when the target never appears", () => {
+    jest.useFakeTimers();
+    render(
+      <div className="app_container" data-testid="game-frame">
+        <main className="base_main">
+          <div id="appbar" data-testid="game-bar">
+            <div id="speedChangeButtons" data-testid="speed-controls" />
+          </div>
+        </main>
+        <TutorialHud {...props({ desktop: true })} />
+      </div>,
+    );
+    const app = screen.getByTestId("game-frame");
+    const bar = screen.getByTestId("game-bar");
+    const speed = screen.getByTestId("speed-controls");
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(app, 0, 0, 1024, 768);
+    stubRect(bar, 0, 0, 1024, 60);
+    stubRect(speed, 800, 0, 1000, 60);
+    stubRect(prompt, 0, 0, 360, 160);
+
+    act(() => jest.advanceTimersByTime(1100));
+    expect(prompt).not.toHaveAttribute("data-tutorial-pending");
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
+    expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("72px");
+    expect(prompt.style.getPropertyValue("--tutorial-left")).toBe("640px");
+  });
+
+  it("sits next to a highlight inside a tool window that has no room beside it", () => {
+    jest.useFakeTimers();
+    const panel = document.createElement("section");
+    panel.className = "gameToolPanel";
+    const target = document.createElement("table");
+    target.id = "tutorial-target";
+    panel.append(target);
+    attach(panel);
+    render(
+      <div className="app_container" data-testid="game-frame">
+        <main className="base_main">
+          <div id="appbar" data-testid="game-bar">
+            <div id="speedChangeButtons" data-testid="speed-controls" />
+          </div>
+        </main>
+        <TutorialHud {...props({ desktop: true })} />
+      </div>,
+    );
+    const app = screen.getByTestId("game-frame");
+    const bar = screen.getByTestId("game-bar");
+    const speed = screen.getByTestId("speed-controls");
+    const prompt = screen.getByRole("region", { name: /Step/ });
+    stubRect(app, 0, 0, 1024, 768);
+    stubRect(bar, 0, 0, 1024, 60);
+    stubRect(speed, 800, 0, 1000, 60);
+    stubRect(prompt, 0, 0, 360, 160);
+    // The window runs to the screen edge, so the card cannot sit beside the window.
+    stubRect(panel, 20, 80, 1000, 740);
+    stubRect(target, 500, 560, 980, 700);
+
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-tutorial-pending");
+    expect(prompt).toHaveAttribute("data-placement", "top");
+    const top = parseFloat(prompt.style.getPropertyValue("--tutorial-top"));
+    const left = parseFloat(prompt.style.getPropertyValue("--tutorial-left"));
+    expect(top + 160).toBeLessThanOrEqual(560);
+    expect(top).toBeGreaterThan(72);
+    expect(left).toBeLessThan(980);
+    expect(left + 360).toBeGreaterThan(500);
   });
 });

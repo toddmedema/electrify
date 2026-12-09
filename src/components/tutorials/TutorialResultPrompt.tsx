@@ -29,7 +29,7 @@ export default connect(
           ? ""
           : `The opening forecast for ${month} was ${formatForecastMoney(opening)}. `;
       return {
-        text: `${earlier}After you raised the rate, ${month} closed with ${actual} in profit. T is this year: it adds ${month} to the later months at your new rate.`,
+        text: `${earlier}After you raised the rate, ${month} closed with ${actual} in profit. ${closed.year} adds ${month} to the later months at your new rate.`,
       };
     }
 

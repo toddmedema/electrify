@@ -187,7 +187,29 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
   },
-  // 39 -> 40: Mission 7 explains Trade in Fleet before the import clock. Players already
+  // 39 -> 40: Mission 3 teaches dispatch by dragging Coal. The removed reading step
+  // becomes the drag objective, and all later objectives move back one position.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.tutorialCampaign !== true ||
+      game.scenarioId !== 2
+    )
+      return save;
+    const step = game.tutorialStep;
+    if (
+      typeof step !== "number" ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 9
+    )
+      return null;
+    return step <= 4
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step - 1 } };
+  },
+  // 40 -> 41: Mission 7 explains Trade in Fleet before the import clock. Players already
   // on that clock step or later keep their place, including a finished chapter.
   (save) => {
     const game = save.game;

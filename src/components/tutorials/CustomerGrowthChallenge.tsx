@@ -8,6 +8,12 @@ const customerCount = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
 
+function customersAdded(gain: number) {
+  return gain >= 10_000 && gain % 1000 === 0
+    ? `${gain / 1000}k`
+    : customerCount.format(gain);
+}
+
 function CustomerGrowthChallenge({
   startingCustomers,
   currentCustomers,
@@ -19,9 +25,9 @@ function CustomerGrowthChallenge({
   return (
     <>
       <TutorialPrompt
-        text={`Customers now ${customerCount.format(currentCustomers)}. Reach ${customerCount.format(target)} (+${customerCount.format(target - startingCustomers)} from the start) in six months.`}
+        text={`Customers now ${customerCount.format(currentCustomers)}. Reach ${customerCount.format(target)} (+${customersAdded(target - startingCustomers)}) in six months.`}
       />
-      <TutorialPrompt text="Finish below 7¢ per kWh, with a profitable last month and no blackouts." />
+      <TutorialPrompt text="Finish with a profitable last month and no blackouts." />
     </>
   );
 }

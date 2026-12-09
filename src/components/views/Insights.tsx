@@ -2232,12 +2232,6 @@ export default class Insights extends React.Component<Props, State> {
             </span>
           )}
         </Toolbar>
-        {this.state.temporaryLayer === id &&
-          !this.state.layers.includes(id) && (
-            <div className="temporaryEvidence">
-              Temporary evidence · not saved with preset
-            </div>
-          )}
         <div
           className="insightsTrackBody"
           style={

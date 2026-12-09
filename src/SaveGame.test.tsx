@@ -45,7 +45,6 @@ describe("SaveGame", () => {
       "orderBattery",
       "openFleet",
       "inspectCharge",
-      "readDispatch",
       "reorderCoal",
       "watchCharge",
       "prepareChallenge",
@@ -58,6 +57,57 @@ describe("SaveGame", () => {
         id: `storage.${id}`,
       });
     }
+  });
+
+  it.each<[number, string[]]>([
+    [
+      38,
+      [
+        "setEnergy",
+        "openFleet",
+        "inspectCharge",
+        "reorderCoal",
+        "reorderCoal",
+        "watchCharge",
+        "prepareChallenge",
+        "coverPeak",
+      ],
+    ],
+    [
+      39,
+      [
+        "setEnergy",
+        "orderBattery",
+        "openFleet",
+        "inspectCharge",
+        "reorderCoal",
+        "reorderCoal",
+        "watchCharge",
+        "prepareChallenge",
+        "coverPeak",
+      ],
+    ],
+  ])("preserves Mission 3 progress from schema %i", (schemaVersion, steps) => {
+    const campaign = {
+      ...createGame({ scenarioId: 2 }),
+      tutorialCampaign: true as const,
+    };
+    const packed = (tutorialStep: number) =>
+      parseSave({
+        ...serializeSave({ ...campaign, tutorialStep }),
+        schemaVersion,
+      });
+    for (const [oldIndex, id] of steps.entries()) {
+      expect(getTutorialStep(packed(oldIndex)!.game)?.id).toBe(`storage.${id}`);
+    }
+    const completed = packed(steps.length);
+    expect(completed?.game.tutorialStep).toBe(8);
+    expect(getTutorialStep(completed!.game)).toBeUndefined();
+    expect(parseSave(serializeSave(completed!.game))?.game).toEqual(
+      completed!.game,
+    );
+    expect(packed(steps.length + 1)).toBeNull();
+    expect(packed(4.5)).toBeNull();
   });
 
   it("preserves an assigned company logo and validates its ID", () => {

@@ -45,10 +45,6 @@ export const STORAGE_TUTORIAL_STEPS = [
     card: "FLEET",
   },
   {
-    id: "storage.readDispatch",
-    card: "FLEET",
-  },
-  {
     id: "storage.reorderCoal",
     card: "FLEET",
     advanceOn: (s) => {

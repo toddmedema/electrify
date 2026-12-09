@@ -504,7 +504,7 @@ describe("tutorialGateMiddleware", () => {
             promptId:
               game.dollarsPerkWh < 0.07
                 ? "pricing.missedTarget"
-                : "pricing.rateAboveMarket",
+                : "pricing.lossAboveMarket",
           }),
         },
       },

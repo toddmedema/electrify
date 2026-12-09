@@ -81,7 +81,7 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const term = toolbar.getByRole("button", { name: /months? left$/ });
   const row = [
     toolbar.locator(".gameStatusValue").first(),
-    toolbar.getByLabel(/^Monthly profit forecast/),
+    toolbar.getByLabel(/^Next month profit forecast /),
     toolbar.locator("[data-game-minute]"),
     toolbar.getByText(/^NOW /),
     toolbar.getByText(/^FUTURE /),
@@ -474,7 +474,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await page.locator(".missionRiskButton:visible").click();
   const finance = page.locator('[data-layer="financeDetails"]');
   await expect(finance).toBeFocused();
-  await expect(finance).toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),
@@ -485,7 +484,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await expect(financeLayer).not.toBeChecked();
   await financeLayer.check();
   await expect(financeLayer).toBeChecked();
-  await expect(finance).not.toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),
