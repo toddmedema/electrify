@@ -16,11 +16,14 @@ import { DATA_CENTER_DECISION_KEY } from "../data/ScenarioChoices";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import {
   cacheProjection,
+  projectionCacheKey,
   ProjectionView,
   projectionSignature,
   selectProjection,
   topBarForecastEndMinute,
 } from "./Projection";
+import { currentTick } from "./GameSelectors";
+import { LOW_CASH_THRESHOLD } from "./LowCashRate";
 import { cashRunwayMonths } from "./MissionStatus";
 
 let generate: jest.SpyInstance;
@@ -319,4 +322,52 @@ test("an explicit key gives the same cached projection as the computed one", () 
   expect(selectProjection(game, now, projectionSignature(game))).toBe(
     projection,
   );
+});
+
+it("only replays a non-expansion month close for an eligible planning advisory", () => {
+  const settlement = jest.spyOn(
+    GameModule,
+    "forecastMonthClosingTimelineAtCustomerRate",
+  );
+  try {
+    const game = createGame({ scenarioId: 100, seed: 61 });
+    const sell = GameModule.sellFacility(
+      game.facilities.find(
+        (facility) =>
+          !facility.saleRestricted &&
+          facility.yearsToBuildLeft === 0 &&
+          facility.loanAmountLeft === 0,
+      )!.id,
+    );
+    const now = currentTick(game)!;
+    now.cash = LOW_CASH_THRESHOLD;
+    expect(selectProjection(game, now).settledClosingCash).toBeUndefined();
+    const lower = {
+      ...game,
+      timeline: game.timeline.map((tick) => ({ ...tick, cash: tick.cash - 1 })),
+    };
+    const lowNow = currentTick(lower)!;
+    expect(projectionCacheKey(lower, "top-bar")).toBe(
+      projectionCacheKey(game, "top-bar"),
+    );
+    expect(projectionCacheKey(lower, "planning")).not.toBe(
+      projectionCacheKey(game, "planning"),
+    );
+    expect(
+      selectProjection(lower, lowNow, undefined, "top-bar").settledClosingCash,
+    ).toBeUndefined();
+    expect(settlement).not.toHaveBeenCalled();
+    expect(selectProjection(lower, lowNow).settledClosingCash).toEqual(
+      expect.any(Number),
+    );
+    expect(settlement).toHaveBeenCalledTimes(1);
+    const sold = reducer(lower, sell);
+    expect(currentTick(sold)!.cash).toBeGreaterThanOrEqual(LOW_CASH_THRESHOLD);
+    expect(
+      selectProjection(sold, currentTick(sold)!).settledClosingCash,
+    ).toBeUndefined();
+    expect(settlement).toHaveBeenCalledTimes(1);
+  } finally {
+    settlement.mockRestore();
+  }
 });

@@ -14,6 +14,8 @@ const mockRequirements: {
 }[] = [];
 const mockGetMissionStatus = jest.fn();
 jest.mock("../../helpers/Projection", () => ({
+  projectionCacheKey: (_game: GameType, _scope: string, shared: string) =>
+    shared,
   projectionSignature: (game: GameType) => `month ${game.date.monthsElapsed}`,
   topBarForecastEndMinute: () => Infinity,
   selectProjection: (...args: unknown[]) => mockSelectProjection(...args),

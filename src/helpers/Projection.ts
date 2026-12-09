@@ -1,9 +1,12 @@
+import { currentTick } from "./GameSelectors";
+import { LOW_CASH_THRESHOLD } from "./LowCashRate";
 import { utilityAcquisitions } from "./Expansion";
 import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { GAME_TO_REAL_YEARS } from "../Constants";
 import { getScenario } from "../data/Scenarios";
 import {
   MINUTES_PER_MONTH,
+  getTimeFromTimeline,
   summarizeTimeline,
   summarizeTimelineByMonth,
 } from "./DateTime";
@@ -87,6 +90,8 @@ export interface ProjectionView {
   hasHydro: boolean;
   financePast: MonthlyHistoryType[];
   financeProjected: MonthlyHistoryType[];
+  /** Settled current-month balance for Finance guidance in the planning projection. */
+  settledClosingCash?: number;
   cashProjected: MonthlyHistoryType[];
   projectionStepMinutes: number;
   // What the simulation started from; callers that anchor on live balances diff against these
@@ -240,6 +245,26 @@ export function projectionSignature(game: GameType): string {
   ].join("|");
 }
 
+function needsSettledCash(game: GameType, scope: ProjectionScope): boolean {
+  return (
+    scope === "planning" &&
+    !game.campaign &&
+    (currentTick(game)?.cash ?? Infinity) < LOW_CASH_THRESHOLD
+  );
+}
+
+/** Entering the advisory range, or a financial action changing its ending frame,
+ * refreshes the planning worker without invalidating the separate top-bar forecast. */
+export function projectionCacheKey(
+  game: GameType,
+  scope: ProjectionScope,
+  signature = projectionSignature(game),
+): string {
+  return needsSettledCash(game, scope)
+    ? `${signature}|closing-cash:${game.timeline[game.timeline.length - 1].cash}`
+    : signature;
+}
+
 function buildProjection(
   game: GameType,
   now: TickPresentFutureType,
@@ -348,14 +373,16 @@ function buildProjection(
   blackouts.unshift({ minute: rangeMin, value: 0 });
   const sampled = sampleForecastTimeline(timeline, 240 * MAX_FORECAST_YEARS);
 
+  const cashGuidance = needsSettledCash(game, scope);
+  const closingTimeline =
+    ticks && (game.utilityExpansion || cashGuidance)
+      ? forecastMonthClosingTimelineAtCustomerRate(game, game.dollarsPerkWh)
+      : undefined;
   const financeProjected = ticks
     ? [
         summarizeTimeline(
           game.utilityExpansion
-            ? (forecastMonthClosingTimelineAtCustomerRate(
-                game,
-                game.dollarsPerkWh,
-              ) ?? game.timeline)
+            ? (closingTimeline ?? game.timeline)
             : game.timeline,
           game.startingYear,
           undefined,
@@ -387,6 +414,13 @@ function buildProjection(
       historicalCharts.some((tick) => tick.hydroReservoirCapacityWh > 0),
     financePast: game.monthlyHistory,
     financeProjected: financeProjected.slice(0, monthsAhead + 1),
+    settledClosingCash:
+      cashGuidance && closingTimeline
+        ? getTimeFromTimeline(
+            (game.date.monthsElapsed + 1) * MINUTES_PER_MONTH,
+            closingTimeline,
+          )?.cash
+        : undefined,
     cashProjected: financeProjected.slice(0, cashMonths),
     projectionStepMinutes,
     startingCash: now.cash,
@@ -410,7 +444,7 @@ export function cacheProjection(
   scope: ProjectionScope = "planning",
 ): void {
   cachedProjections[scope] = {
-    key: projectionSignature(game),
+    key: projectionCacheKey(game, scope),
     history: game.monthlyHistory,
     projection,
   };
@@ -427,9 +461,10 @@ export function selectProjection(
   game: GameType,
   now: TickPresentFutureType,
   // Callers that already hold this game's signature pass it to skip rebuilding it
-  key: string = projectionSignature(game),
+  key?: string,
   scope: ProjectionScope = "planning",
 ): ProjectionView {
+  key ??= projectionCacheKey(game, scope);
   const cachedProjection = cachedProjections[scope];
   // History identity is stable during ordinary ticks, but changes on restart or save import,
   // even when both runs happen to have the same seed, decisions and month count.
