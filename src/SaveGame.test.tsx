@@ -35,12 +35,13 @@ describe("SaveGame", () => {
     expect(save!.game).toEqual(JSON.parse(JSON.stringify(game)));
   });
 
-  it("restores the original storage lesson for each saved step index", () => {
+  it("round trips every current Storage lesson objective", () => {
     const campaign = {
       ...createGame({ scenarioId: 2 }),
       tutorialCampaign: true as const,
     };
     const steps = [
+      "setEnergy",
       "orderBattery",
       "openFleet",
       "inspectCharge",
