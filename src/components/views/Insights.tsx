@@ -155,7 +155,7 @@ import ChartSupplyDemandRanges, {
 } from "../base/ChartSupplyDemandRanges";
 import ChartMonthlySpareCapacity from "../base/ChartMonthlySpareCapacity";
 import { ToolScrollMemory } from "../base/GameToolMemory";
-import InsightsFinances from "./InsightsFinances";
+import InsightsFinances, { financeCashSnapshot } from "./InsightsFinances";
 import "./InsightsControls.scss";
 
 // Matched by target rather than step number, which shifts whenever a tutorial step is edited.
@@ -861,6 +861,9 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.activeCard !== this.props.activeCard ||
       nextProps.game.date.monthsElapsed !==
         this.props.game.date.monthsElapsed ||
+      (this.state.layers.includes("financeDetails") &&
+        financeCashSnapshot(nextProps.game) !==
+          financeCashSnapshot(this.props.game)) ||
       (!nextProps.live &&
         this.state.layers.includes("powerExchange") &&
         (nextProps.game.date.minute !== this.props.game.date.minute ||

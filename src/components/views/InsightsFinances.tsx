@@ -17,6 +17,8 @@ import { facilityLifetime } from "../../helpers/Financials";
 import { currencyFormatters, formatWattHours } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { LOW_CASH_THRESHOLD } from "../../helpers/LowCashRate";
+import { signature } from "../base/DeferredProjection";
+import { useOutlookWorker } from "../base/useOutlookWorker";
 import AppIcon from "../base/AppIcon";
 import "./InsightsFinances.scss";
 
@@ -67,6 +69,14 @@ function yearSpan(months: number[]): string | undefined {
   return first === last ? first : `${first}–${last}`;
 }
 
+/** A peer settlement can change spendable cash without changing the month's ending frame. */
+export function financeCashSnapshot(game: GameType): string | undefined {
+  const cash = currentTick(game)?.cash;
+  return !game.campaign && cash !== undefined && cash < LOW_CASH_THRESHOLD
+    ? `${game.date.minute}:${cash}`
+    : undefined;
+}
+
 interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
@@ -105,17 +115,20 @@ export default function InsightsFinances({
       ),
     [projected, currentMonth, recordedMonths],
   );
-  const cash = currentTick(game)?.cash;
-  const closingCash = forecast.find(
-    (month) => monthKey(month) === currentMonth,
-  )?.cash;
-  const showCashBuffer =
+  const snapshot = financeCashSnapshot(game);
+  const advisoryKey =
+    snapshot !== undefined &&
     projectionCurrent &&
-    !game.campaign &&
-    cash !== undefined &&
-    cash < LOW_CASH_THRESHOLD &&
-    closingCash !== undefined &&
-    closingCash >= 0;
+    forecast.some((month) => monthKey(month) === currentMonth)
+      ? `${signature(game)}|${snapshot}`
+      : undefined;
+  const closingCash = useOutlookWorker(
+    "financeClosingCash",
+    advisoryKey,
+    game,
+    "current",
+  );
+  const showCashBuffer = closingCash !== undefined && closingCash >= 0;
   // Recorded months arrive newest-first; chronological order keeps the level fields honest.
   const months = React.useMemo(
     () => [
