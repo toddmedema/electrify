@@ -68,9 +68,9 @@ function useScenarioForecast(game: GameType): ProjectionView | undefined {
 }
 
 /**
- * The run's score so far, drawn month by month, and where it is heading if the last year's pace
- * holds: one solid line for the record, one fainter dashed one for the projection, meeting at
- * today.
+ * The run's score so far, drawn month by month, and where it is heading if the forecast holds,
+ * including the rate in force now: one solid line for the record, one fainter dashed one for the
+ * projection, meeting at today.
  */
 function ScoreOutlook(props: {
   projection: ScoreProjectionType | null;
