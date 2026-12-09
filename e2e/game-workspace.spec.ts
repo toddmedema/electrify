@@ -62,7 +62,7 @@ test("snackbars clear medium and large floating docks", async ({
       width === 2200 ? "large" : "medium",
     );
     await page.keyboard.press("Shift+1");
-    const snackbar = page.locator(".snackbar-above-nav");
+    const snackbar = page.locator(".gameNotification");
     await expect(snackbar).toBeVisible();
     await expect
       .poll(async () => {
@@ -80,7 +80,7 @@ test("snackbars clear medium and large floating docks", async ({
   }
 });
 
-test("map notifications follow the full desktop header and clear the compact dock", async ({
+test("map notifications stay centered below the header on desktop and phones", async ({
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -89,16 +89,9 @@ test("map notifications follow the full desktop header and clear the compact doc
   await startGame(page, "light", 116);
   const header = page.locator("#appbar");
   const dock = page.locator("#navfooter");
-  const snackbar = page.locator(".snackbar-above-nav");
+  const snackbar = page.locator(".gameNotification");
   await page.keyboard.press("Shift+1");
   await expect(snackbar).toBeVisible();
-
-  if (info.project.use.hasTouch) {
-    const toast = (await snackbar.boundingBox())!;
-    expect(toast.y).toBeGreaterThan(page.viewportSize()!.height / 2);
-    expect(toast.y + toast.height).toBeLessThan((await dock.boundingBox())!.y);
-    return;
-  }
 
   const expectBelowHeader = async () => {
     await expect
@@ -116,8 +109,13 @@ test("map notifications follow the full desktop header and clear the compact doc
       0,
     );
   };
-  await expect(header).not.toHaveClass(/appbarSingleRow/);
   await expectBelowHeader();
+  if (info.project.use.hasTouch) {
+    const toast = (await snackbar.boundingBox())!;
+    expect(toast.y + toast.height).toBeLessThan((await dock.boundingBox())!.y);
+    return;
+  }
+  await expect(header).not.toHaveClass(/appbarSingleRow/);
   await reviewScreenshot(page, {
     path: info.outputPath("desktop-map-notification.png"),
   });

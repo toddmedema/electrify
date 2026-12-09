@@ -108,6 +108,7 @@ export const makeMapStateToProps = () => {
     return {
       ...presented,
       evidenceRequest: state.ui.evidenceRequest,
+      blackoutSummary: state.ui.fastForwardBlackouts,
       tutorialOpening:
         selectPresentedTutorialStep(state)?.phase === "FORECASTING_OPENING"
           ? forecastingOpeningEvent(game)

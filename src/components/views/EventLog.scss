@@ -70,3 +70,8 @@
 .operationsPane .eventHistory {
   scroll-margin-block-start: 12px;
 }
+
+.eventBlackoutSummary {
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--border-subtle);
+}

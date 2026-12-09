@@ -51,7 +51,7 @@ it("keeps the first shortage and counts each outage while measuring the peak acr
   expect(observeFastForwardBlackout(undefined, 20e6, false)).toBe(false);
 });
 
-it("reports an outage already underway when fast-forward starts and honors dismissal within that burst", () => {
+it("reports an outage already underway when fast-forward starts and updates the same burst", () => {
   const batch = createBlackoutBatch();
   observeFastForwardBlackout(batch, 25e6, true);
   observeFastForwardBlackout(batch, 0, true);
@@ -61,9 +61,10 @@ it("reports an outage already underway when fast-forward starts and honors dismi
   const later = createBlackoutBatch();
   observeFastForwardBlackout(later, 0, true);
   observeFastForwardBlackout(later, 40e6, false);
-  expect(
-    summarizeFastForwardBlackouts({ ...summary, dismissed: true }, later),
-  ).toMatchObject({ count: 3, firstShortfallW: 25e6, dismissed: true });
+  expect(summarizeFastForwardBlackouts(summary, later)).toMatchObject({
+    count: 3,
+    firstShortfallW: 25e6,
+  });
   expect(summarizeFastForwardBlackouts(undefined, later)).toEqual({
     count: 1,
     firstShortfallW: 40e6,

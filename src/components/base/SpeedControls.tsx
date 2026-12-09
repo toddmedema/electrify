@@ -10,6 +10,7 @@ import { GameType, SpeedType } from "../../Types";
 import "./SpeedControls.scss";
 
 export interface SpeedOptionsProps {
+  hideTooltips?: boolean;
   speed: SpeedType;
   onSpeedChange: (speed: SpeedType) => void;
   desktop: boolean;
@@ -162,7 +163,14 @@ function playersAtSpeed(
  * driven by --speed-index. Single-player's thumb follows the selection, since the two are the
  * same thing there. In co-op a ring marks your own request whenever the thumb is elsewhere. */
 function speedOptions(
-  { speed, onSpeedChange, desktop, multiplayer, disabled }: SpeedOptionsProps,
+  {
+    speed,
+    onSpeedChange,
+    desktop,
+    multiplayer,
+    disabled,
+    hideTooltips,
+  }: SpeedOptionsProps,
   descriptionId?: string,
   playerColor?: string,
 ): React.JSX.Element {
@@ -178,7 +186,7 @@ function speedOptions(
   const thumbIndex = options.indexOf(thumbSpeed);
   return (
     <>
-      <TooltipGroup>
+      <TooltipGroup disabled={hideTooltips}>
         <ToggleButtonGroup
           className={
             multiplayer

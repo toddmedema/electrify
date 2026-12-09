@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Button, IconButton, Popover } from "@mui/material";
 import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import type {
   CardNameType,
   EvidenceTargetType,
@@ -93,6 +94,7 @@ export default function GridStatus({
   onEvidence,
   onNavigate,
   onReserveHelp,
+  hasBlackoutHistory,
 }: {
   game: GameType;
   now: TickPresentFutureType;
@@ -100,6 +102,7 @@ export default function GridStatus({
   onEvidence?: (target: EvidenceTargetType) => void;
   onNavigate?: (card: CardNameType) => void;
   onReserveHelp?: () => void;
+  hasBlackoutHistory?: boolean;
 }) {
   const health = getGridHealth(game, now);
   const edgeMargin = useScreenEdgeMargin(16);
@@ -169,6 +172,11 @@ export default function GridStatus({
   );
   const openForecast = forecastAllowed && onEvidence;
   const openFleet = !tutorial && onNavigate;
+  const openBlackouts =
+    (hasBlackoutHistory || health.state === "blackout") &&
+    (!tutorialActions || tutorialActions.includes("EVENTS")) &&
+    onEvidence;
+  const recentBlackouts = !!openBlackouts && health.state !== "blackout";
   const externalPowerAction =
     !tutorial &&
     (territoryNetwork
@@ -190,7 +198,7 @@ export default function GridStatus({
       <button
         type="button"
         className="gridHealthSummary gridStatusButton"
-        aria-label={`Current grid status: NOW ${health.metric}${health.state === "low-reserve" ? ", Low" : ""}${future ? `. FUTURE ${future}` : ""}. Open grid status`}
+        aria-label={`Current grid status: NOW ${health.metric}${health.state === "low-reserve" ? ", Low" : ""}${future ? `. FUTURE ${future}` : ""}${recentBlackouts ? ". Blackout history available" : ""}. Open grid status`}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
         onClick={(event) => {
@@ -202,6 +210,11 @@ export default function GridStatus({
           <Power watts={health.watts} />{" "}
           {health.state === "blackout" ? "short" : "reserve"}
           {health.state === "low-reserve" && " · Low"}
+          {recentBlackouts && (
+            <span className="gridStatusHistoryCue" aria-hidden="true">
+              <AppIcon glyph={ClockCounterClockwiseIcon} />
+            </span>
+          )}
         </span>
         {future && (
           <span className="gridStatusFuture">
@@ -290,7 +303,10 @@ export default function GridStatus({
             </p>
           )}
         </section>
-        {(openForecast || openFleet || externalPowerAction) && (
+        {(openForecast ||
+          openFleet ||
+          externalPowerAction ||
+          openBlackouts) && (
           <div className="gridStatusActions">
             {openForecast && (
               <Button
@@ -302,6 +318,17 @@ export default function GridStatus({
                 }
               >
                 View reserve forecast
+              </Button>
+            )}
+            {openBlackouts && (
+              <Button
+                onClick={() =>
+                  navigate(() =>
+                    openBlackouts({ card: "EVENTS", history: "BLACKOUTS" }),
+                  )
+                }
+              >
+                View blackouts
               </Button>
             )}
             {(openFleet || externalPowerAction) && (

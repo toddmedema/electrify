@@ -86,14 +86,25 @@ for (const theme of ["light"] as const) {
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
     await expect(completion).toBeVisible();
+    const closeFleet = page.getByRole("button", {
+      name: "Close Fleet",
+      exact: true,
+    });
+    await closeFleet.click({ trial: true });
+    if (info.project.use.hasTouch) {
+      const popup = (await completion.boundingBox())!;
+      const titleControl = (await closeFleet.boundingBox())!;
+      expect(popup.y).toBeGreaterThanOrEqual(
+        titleControl.y + titleControl.height,
+      );
+    }
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-duplicate-completion-toast",
       "true",
     );
-    const completedSites = completion.getByRole("button", {
-      name: /Show .* on map/,
-    });
-    await expect(completedSites).toHaveCount(2);
+    const list = page.getByRole("menu", { name: "Completed projects" });
+    const showProjects = () =>
+      completion.getByRole("button", { name: "Show projects" }).click();
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -101,7 +112,13 @@ for (const theme of ["light"] as const) {
       path: info.outputPath("completion-pause.png"),
     });
     await completion
-      .getByRole("button", { name: "Show Solar on map" })
+      .getByRole("button", { name: "Show projects" })
+      .press("Enter");
+    await expect(
+      list.getByRole("menuitem", { name: /Show .* on map/ }),
+    ).toHaveCount(2);
+    await list
+      .getByRole("menuitem", { name: "Show Solar on map" })
       .press("Enter");
     const map = page.locator(".territoryMapViewport:visible");
     const pulse = map.locator(`[data-completion-tile="${commissioned.tile}"]`);
@@ -127,7 +144,8 @@ for (const theme of ["light"] as const) {
     await expect(
       page.getByRole("region", { name: "Construction complete" }),
     ).toHaveCount(1);
-    await expect(completedSites).toHaveCount(2);
+    await expect(list).toHaveCount(0);
+    await expect(map).toBeFocused();
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -136,12 +154,14 @@ for (const theme of ["light"] as const) {
     });
     await expect(pulse).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await completion.getByRole("button", { name: "Show Solar on map" }).click();
+    await showProjects();
+    await list.getByRole("menuitem", { name: "Show Solar on map" }).click();
     await expect(pulse).toHaveAttribute("data-motion", "false");
     await expect(pulse).toHaveCSS("animation-name", "none");
     await expect(pulse).toHaveCount(0);
-    await completion
-      .getByRole("button", {
+    await showProjects();
+    await list
+      .getByRole("menuitem", {
         name: `Show ${commissioned.other.name} on map`,
         exact: true,
       })
@@ -153,11 +173,14 @@ for (const theme of ["light"] as const) {
     await expect(pulse).toHaveCount(0);
     await completion
       .getByRole("button", { name: "Resume", exact: true })
-      .click();
+      .press("Enter");
     await expect(completion).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "normal speed", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const normal = page.getByRole("button", {
+      name: "normal speed",
+      exact: true,
+    });
+    await expect(normal).toHaveAttribute("aria-pressed", "true");
+    await expect(normal).toBeFocused();
     await page.screenshot({
       path: info.outputPath(`commissioned-${theme}.png`),
     });

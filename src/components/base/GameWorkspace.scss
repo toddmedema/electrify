@@ -296,56 +296,68 @@
 .gameWorkspace .gameStatusBar .gridHealth {
   flex: 0 1 auto;
 }
-html:has(.gameWorkspace) .snackbar-above-nav {
-  bottom: calc(var(--game-dock-clearance) + 8px) !important;
+html .gameNotification.MuiSnackbar-root.MuiSnackbar-anchorOriginTopCenter {
+  top: var(--game-notification-top, calc(var(--screen-edge-inset) + 8px));
 }
 
-// The construction notice stays available while the next lesson points to a map control.
-html:has(.snackbar-above-nav)
-  .gameWorkspace:not([data-desktop-map="true"])
-  .territoryMapBuyToggle.tutorialTarget {
-  top: 8px;
-  bottom: auto;
+@media (hover: hover) and (pointer: fine) {
+  html:has(.gameWorkspace[data-desktop-map="true"]) .gameNotification {
+    pointer-events: none;
+
+    :is(button, a) {
+      pointer-events: auto;
+    }
+  }
 }
 
-html:has(.gameWorkspace:not([data-desktop-map]) .territoryMapControl)
-  .snackbar-above-map-controls {
-  bottom: calc(
-    var(--game-dock-clearance) + var(--territory-map-control-size) + 8px
-  ) !important;
-}
+.constructionPause {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 12px 4px;
+  background: var(--bg-primary);
+  color: var(--font-color-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px var(--tooltip-shadow);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 
-// A toast with an action shares the construction notice's edge, so the notice makes room for it.
-// The desktop map anchors both at the top instead, further down.
-html:has(.gameWorkspace:not([data-desktop-map])):has(.snackbar.MuiSnackbar-root)
-  .facilityCompletionNotice.snackbar-above-nav.snackbar-above-map-controls {
-  bottom: calc(var(--game-dock-clearance) + 88px) !important;
+  > span {
+    display: block;
+    padding-inline: 4px;
+  }
+
+  .constructionPauseActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-block-start: 4px;
+  }
+
+  button {
+    min-height: 40px;
+
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
+
+  @media (max-width: 599px) {
+    .constructionPauseActions .MuiButton-root {
+      padding-inline: 8px;
+    }
+  }
 }
 
 html:has(
   .app_container:not(.menu-layout) main:not([inert]) [data-desktop-map]
 ) {
-  .snackbar-above-nav,
   body > .achievementToast.MuiSnackbar-root {
-    top: var(--desktop-map-notification-top);
+    top: var(--game-notification-top);
     bottom: auto !important;
-  }
-
-  &:has(.snackbar.MuiSnackbar-root)
-    .facilityCompletionNotice.snackbar-above-nav {
-    top: calc(var(--desktop-map-notification-top) + 80px);
-  }
-
-  // A notification over a floating tool must not catch clicks on its title.
-  // Touch layouts still use the whole notice as a swipe target.
-  @media (hover: hover) and (pointer: fine) {
-    .snackbar.snackbar-above-nav {
-      pointer-events: none;
-
-      .MuiSnackbarContent-action {
-        pointer-events: auto;
-      }
-    }
   }
 
   // A dialog portals its achievements into the modal, outside this selector.
@@ -358,9 +370,7 @@ html:has(
   body > .achievementToast .achievementToastStack {
     max-height: max(
       0px,
-      calc(
-        100dvh - var(--desktop-map-notification-top) - var(--achievement-bottom)
-      )
+      calc(100dvh - var(--game-notification-top) - var(--achievement-bottom))
     );
   }
 }

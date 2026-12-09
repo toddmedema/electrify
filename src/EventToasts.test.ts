@@ -225,6 +225,15 @@ describe("event toasts", () => {
     });
     const current = game([completion, ...history], 101, "PAUSED");
     expect(eventToastForUpdate(before, current, true)).toBeUndefined();
+    const blackout = event({ kind: "BLACKOUT", importance: "CRITICAL" });
+    const restored = event({ kind: "BLACKOUT_OVER" });
+    expect(
+      eventToastForUpdate(
+        before,
+        { ...current, eventLog: [restored, blackout, completion, ...history] },
+        true,
+      ),
+    ).toBeUndefined();
     expect(eventToastForUpdate(before, current)?.mapFocus).toEqual({
       flashFacilityId: 3,
     });

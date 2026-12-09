@@ -452,6 +452,10 @@ test("tapping a construction completion centers and highlights the facility with
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    // Start with the soon-to-complete plant near the edge of the phone map.
+    Math.random = () => 1570188083 / 2 ** 32;
+  });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
   const target = map.getByRole("button", {
@@ -471,14 +475,35 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Construction complete",
   });
   await expect(completion).toHaveCount(0);
+  const header = page.locator("#appbar:visible");
+  await expect(header).toBeVisible();
+  await selectRegionalMapFacility(map, "Natural Gas CC");
+  const inspector = page.getByRole("dialog", {
+    name: "Natural Gas CC",
+    exact: true,
+  });
+  await expect(inspector).toBeVisible();
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   const row = completion.getByRole("button", {
     name: "Show Natural Gas CC on map",
   });
   await expect(row).toBeVisible();
-  const plantName = row.getByText("Natural Gas CC", { exact: true });
-  if (info.project.use.hasTouch) await plantName.tap();
-  else await plantName.click();
+  await expect(completion).toContainText("Paused · Natural Gas CC complete");
+  const notification = page.locator(".gameNotification");
+  await expect(notification).toHaveCSS("position", "fixed");
+  await expect(notification).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
+  const popup = (await notification.boundingBox())!;
+  const headerBounds = (await header.boundingBox())!;
+  expect(popup.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height);
+  await inspector
+    .getByRole("button", { name: "Close tile" })
+    .click({ trial: true });
+  expect(popup.x + popup.width / 2).toBeCloseTo(
+    page.viewportSize()!.width / 2,
+    0,
+  );
+  if (info.project.use.hasTouch) await row.tap();
+  else await row.click();
   const tileId = await target.getAttribute("data-map-target");
   expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);
@@ -499,9 +524,35 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(
     completion.getByRole("button", { name: "Resume", exact: true }),
   ).toBeVisible();
+  const build = await openBuild(page);
+  // Wait for the real catalogue to replace its lazy-loading panel.
+  await expect(
+    build.getByRole("list", { name: "Generator options" }),
+  ).toBeVisible();
+  const closeBuild = build.getByRole("button", {
+    name: "Close Build",
+    exact: true,
+  });
+  const buildHeader = build.locator(".gameToolHeader");
+  await expect
+    .poll(async () => {
+      const popup = await completion.boundingBox();
+      const header = await buildHeader.boundingBox();
+      return popup && header ? popup.y - header.y - header.height : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
+  await closeBuild.click();
+  const headerBefore = (await header.boundingBox())!;
+  const mapBefore = (await map.boundingBox())!;
+  await completion.getByRole("button", { name: "Stay paused" }).click();
+  await expect(completion).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  const headerAfter = (await header.boundingBox())!;
+  const mapAfter = (await map.boundingBox())!;
+  expect(headerAfter.height).toBeCloseTo(headerBefore.height, 0);
+  expect(mapAfter.y).toBeCloseTo(mapBefore.y, 0);
 });
 
 test("the regional desktop rail opens the same site picker as the Build dock", async ({

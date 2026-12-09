@@ -1897,8 +1897,12 @@ export interface SnackbarType {
   open: boolean;
   message: string;
   timeout: number;
+  /** A notice tied to the current run is cleared when that run changes. */
+  runId?: number;
   /** Feedback from the open dialog itself, which would otherwise wait for it to close. */
   overModal?: boolean;
+  /** A stopped-clock explanation stays in the shared slot ahead of construction. */
+  keepsSlot?: boolean;
 }
 
 /**
@@ -2083,7 +2087,6 @@ export interface FastForwardBlackoutSummary {
   firstShortfallW: number;
   peakShortfallW: number;
   ongoing: boolean;
-  dismissed?: boolean;
 }
 
 export interface UIType {

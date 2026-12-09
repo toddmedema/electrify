@@ -31,6 +31,9 @@ import { rememberToolInput } from "./base/GameToolMemory";
 import { GAME_TOOLS, type GameTool } from "./base/GameNavigation";
 import { restoreMenuFocus } from "./base/useMenuKeys";
 import DeferredSnackbar from "./base/DeferredSnackbar";
+import FacilityCompletionNotice, {
+  constructionYieldsToSnackbar,
+} from "./base/FacilityCompletionNotice";
 import { focusInitialDialogAction } from "./base/dialogFocus";
 import { isBlackoutToast } from "../helpers/BlackoutToast";
 import { listenForDropdownKeys } from "./base/DropdownKeys";
@@ -40,8 +43,6 @@ import FeedbackDialog from "./base/FeedbackDialog";
 import TutorialHud, { type TutorialHudProps } from "./base/TutorialHud";
 import DataCenterGuide from "./base/DataCenterGuide";
 import LowCashWarning from "./base/LowCashWarning";
-import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
-import FastForwardBlackoutNotice from "./base/FastForwardBlackoutNotice";
 import VictoryDialogContainer from "./base/VictoryDialogContainer";
 import SaveTransitionDialog from "./base/SaveTransitionDialog";
 import LoadingContainer from "./views/LoadingContainer";
@@ -348,7 +349,7 @@ export interface StateProps {
   card: CardType;
   settings: SettingsType;
   ui: UIType;
-  showFacilityCompletion?: boolean;
+  showConstructionPause?: boolean;
   transition: TransitionClassType;
   scenarioId: number;
   tutorialStep: number;
@@ -697,8 +698,7 @@ export default class Compositor extends React.Component<Props, {}> {
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
-      this.props.ui.facilityCompletionPause !==
-        nextProps.ui.facilityCompletionPause ||
+      this.props.showConstructionPause !== nextProps.showConstructionPause ||
       this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry ||
       this.props.ui.tutorialReview !== nextProps.ui.tutorialReview
     ) {
@@ -719,6 +719,12 @@ export default class Compositor extends React.Component<Props, {}> {
   public render() {
     const { tutorialStep, ui, closeDialog, tutorialSteps, closeSnackbar } =
       this.props;
+    const gameNotification =
+      isGameCard(this.props.card.name) && !ui.snackbar.overModal;
+    const showConstruction =
+      gameNotification &&
+      this.props.showConstructionPause &&
+      !constructionYieldsToSnackbar(ui.snackbar);
     const compactTutorialActions =
       ui.dialog.tutorialComplete &&
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
@@ -851,12 +857,6 @@ export default class Compositor extends React.Component<Props, {}> {
           )}
         <DataCenterGuide />
         <LowCashWarning />
-        {!menuLayout && (
-          <>
-            <FacilityCompletionNotice />
-            <FastForwardBlackoutNotice />
-          </>
-        )}
         {ui.manualHelpEntry && (
           <LazyViewBoundary
             onClose={() => store.dispatch(manualHelpClose())}
@@ -985,57 +985,65 @@ export default class Compositor extends React.Component<Props, {}> {
         </Dialog>
         <DeferredSnackbar
           // A blackout toast replacing another gets its own full timer.
-          key={isBlackoutToast(ui.snackbar.message) ? ui.snackbar.message : ""}
-          overModal={ui.snackbar.overModal}
-          className={`snackbar ${isGameCard(this.props.card.name) && !ui.snackbar.overModal ? "snackbar-above-nav" : ""}`}
-          // Bottom left is the MUI default, which on a wide screen leaves the toast hanging
-          // off the side of the centered app frame
-          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          open={
-            ui.snackbar.open &&
-            (menuLayout ||
-              !this.props.showFacilityCompletion ||
-              // An action such as Undo, or a dialog's own feedback, can't wait for the notice
-              !!ui.snackbar.action ||
-              !!ui.snackbar.overModal)
+          key={
+            showConstruction
+              ? "construction"
+              : isBlackoutToast(ui.snackbar.message)
+                ? ui.snackbar.message
+                : ""
           }
-          autoHideDuration={ui.snackbar.timeout}
+          allowWorkspaceDialog={showConstruction}
+          overModal={ui.snackbar.overModal}
+          className={
+            gameNotification ? "snackbar gameNotification" : "snackbar"
+          }
+          anchorOrigin={{ vertical: "top", horizontal: "center" }}
+          open={!!showConstruction || ui.snackbar.open}
+          autoHideDuration={showConstruction ? null : ui.snackbar.timeout}
           onClose={(_event, reason) => {
             // A page action can open a new toast during the same click. Its click-away
             // event must not immediately dismiss that result.
-            if (reason !== "clickaway") closeSnackbar();
+            if (!showConstruction && reason !== "clickaway") closeSnackbar();
           }}
         >
-          <SnackbarContent
-            ref={this.snackbarContentRef}
-            className="snackbarContent"
-            message={<span>{ui.snackbar.message}</span>}
-            onPointerDown={this.snackbarPointerDown}
-            onPointerMove={this.snackbarPointerMove}
-            onPointerUp={this.snackbarPointerUp}
-            onPointerCancel={this.resetSnackbarDrag}
-            action={
-              <>
-                {ui.snackbar.actionLabel && (
-                  <Button
-                    onClick={(e: React.MouseEvent<HTMLElement>) =>
-                      this.snackbarActionClicked(e)
-                    }
+          {showConstruction ? (
+            <div>
+              <FacilityCompletionNotice
+                speedDisabled={!!ui.tutorialReview || !!resultReview}
+              />
+            </div>
+          ) : (
+            <SnackbarContent
+              ref={this.snackbarContentRef}
+              className="snackbarContent"
+              message={<span>{ui.snackbar.message}</span>}
+              onPointerDown={this.snackbarPointerDown}
+              onPointerMove={this.snackbarPointerMove}
+              onPointerUp={this.snackbarPointerUp}
+              onPointerCancel={this.resetSnackbarDrag}
+              action={
+                <>
+                  {ui.snackbar.actionLabel && (
+                    <Button
+                      onClick={(e: React.MouseEvent<HTMLElement>) =>
+                        this.snackbarActionClicked(e)
+                      }
+                    >
+                      {ui.snackbar.actionLabel}
+                    </Button>
+                  )}
+                  <IconButton
+                    className="snackbarClose"
+                    aria-label="Dismiss notification"
+                    size="small"
+                    onClick={closeSnackbar}
                   >
-                    {ui.snackbar.actionLabel}
-                  </Button>
-                )}
-                <IconButton
-                  className="snackbarClose"
-                  aria-label="Dismiss notification"
-                  size="small"
-                  onClick={closeSnackbar}
-                >
-                  <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
-                </IconButton>
-              </>
-            }
-          />
+                    <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
+                  </IconButton>
+                </>
+              }
+            />
+          )}
         </DeferredSnackbar>
         {/* Connected, so they still update when shouldComponentUpdate blocks this component --
             neither is driven by the current card, and both can open over any of them */}

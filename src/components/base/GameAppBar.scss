@@ -370,3 +370,15 @@ html[data-couch-seat] #appbar #topbar {
     min-height: 44px;
   }
 }
+
+.gridStatusHistoryCue {
+  display: inline-flex;
+  vertical-align: middle;
+  inline-size: 1rem;
+  margin-inline-start: 4px;
+  color: var(--interactive-blue);
+
+  > svg {
+    font-size: 1rem;
+  }
+}

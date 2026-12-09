@@ -205,16 +205,50 @@ it.each([
     const forecast = controls.getByRole("button", {
       name: "View reserve forecast",
     });
-    expect(controls.getAllByRole("button")).toEqual([
+    const actions = [
       controls.getByRole("button", { name: "Close grid status" }),
       controls.getByRole("button", { name: "About reserve" }),
       forecast,
+    ];
+    if (label === "Shortage") {
+      actions.push(controls.getByRole("button", { name: "View blackouts" }));
+    }
+    actions.push(
       controls.getByRole("button", { name: "Manage fleet" }),
       controls.getByRole("button", { name: "Open Trade" }),
-    ]);
+    );
+    expect(controls.getAllByRole("button")).toEqual(actions);
     expect(forecast).toHaveClass("MuiButton-contained");
   },
 );
+
+it("offers blackout history once the grid has recovered", () => {
+  const { props, rerender } = setup();
+  const status = () =>
+    screen.getByRole("button", { name: /^Current grid status/ });
+  expect(status()).not.toHaveAccessibleName(/Blackout history/);
+  fireEvent.click(status());
+  expect(
+    screen.queryByRole("button", { name: "View blackouts" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close grid status" }));
+  rerender(
+    <ThemeProvider theme={createAppTheme("light")}>
+      <GridStatus {...props} hasBlackoutHistory />
+    </ThemeProvider>,
+  );
+  expect(status()).toHaveAccessibleName(/Blackout history available/);
+  fireEvent.click(status());
+  const blackouts = screen.getByRole("button", { name: "View blackouts" });
+  // Its own row: the fleet and trade pair stays a two-column grid.
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(blackouts.closest(".gridStatusSecondaryActions")).toBeNull();
+  fireEvent.click(blackouts);
+  expect(props.onEvidence).toHaveBeenCalledWith({
+    card: "EVENTS",
+    history: "BLACKOUTS",
+  });
+});
 
 it("returns focus to the status trigger after closing", async () => {
   setup(101);
