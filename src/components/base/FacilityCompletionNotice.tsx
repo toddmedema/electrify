@@ -94,7 +94,6 @@ export default function FacilityCompletionNotice({
           }
         >
           <span role="status">
-            Paused ·{" "}
             {single
               ? `${single.name} complete`
               : `${completed.length} projects complete`}

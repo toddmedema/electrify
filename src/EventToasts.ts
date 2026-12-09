@@ -171,7 +171,7 @@ export function eventToastForUpdate(
       ? weatherMapFocus(lead, previous.date.minute, current)
       : { flashFacilityId: facilityId };
   return {
-    message: `${paused ? "Paused: " : ""}${text}${more > 0 ? ` (+${more} more)` : ""}`,
+    message: `${text}${more > 0 ? ` (+${more} more)` : ""}`,
     paused,
     eventId: lead.id,
     ...(lead.storyPhaseKey && { eventKey: lead.storyPhaseKey }),

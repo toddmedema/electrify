@@ -7,7 +7,6 @@ import {
 } from "../../Store";
 import { NAV_CARDS } from "../../Constants";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { openEvidence } from "../../helpers/Evidence";
 import { currentCash, currentTick } from "../../helpers/GameSelectors";
 import {
   LOW_CASH_THRESHOLD,
@@ -20,14 +19,7 @@ import {
   delta,
   forecastMonthClosingCashAtCustomerRate,
 } from "../../reducers/Game";
-import { selectTutorialActions } from "../../reducers/Tutorial";
-import {
-  dialogClose,
-  dialogOpen,
-  snackbarClose,
-  snackbarDiscardGroup,
-  snackbarOpen,
-} from "../../reducers/UI";
+import { dialogClose, dialogOpen } from "../../reducers/UI";
 import { GameType } from "../../Types";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 
@@ -59,19 +51,9 @@ type SolventForecast = {
 };
 type WarningSession = {
   runId: number;
-  hintedMonth?: number;
   forecast?: SolventForecast;
 };
-const CASH_BUFFER_NOTICE = "cash-buffer";
 const sessions = new WeakMap<() => RootState, WarningSession>();
-
-function selectCashBufferGame({ game, ui }: RootState) {
-  if (
-    ui.snackbar.group === CASH_BUFFER_NOTICE ||
-    ui.snackbarQueue?.some((notice) => notice.group === CASH_BUFFER_NOTICE)
-  )
-    return game;
-}
 
 function reusableForecast(previous: SolventForecast, game: GameType) {
   const month = game.date.monthsElapsed;
@@ -120,39 +102,9 @@ export const offerLowCashWarning =
           closingCash: projectedCash,
         };
       }
-      // The opening campaign utility can operate comfortably with a much smaller balance.
-      if (
-        game.campaign ||
-        session.hintedMonth === month ||
-        state.ui.snackbar.open
-      )
-        return;
-      const tools = selectTutorialActions(state);
-      if (tools && !tools.includes("INSIGHTS")) return;
-
-      session.hintedMonth = month;
-      const viewFinances = () => {
-        const { game, ui } = getState();
-        if (!game.inGame || (ui.evidenceRunId ?? 0) !== runId) return;
-        if (ui.snackbar.action === viewFinances) dispatch(snackbarClose());
-        dispatch(openEvidence("finances"));
-      };
-      dispatch(
-        snackbarOpen({
-          open: true,
-          message: "Cash is low. This month’s forecast covers costs.",
-          group: CASH_BUFFER_NOTICE,
-          routine: true,
-          timeout: 6000,
-          runId,
-          actionLabel: "View finances",
-          action: viewFinances,
-        }),
-      );
       return;
     }
     session.forecast = undefined;
-    dispatch(snackbarDiscardGroup(CASH_BUFFER_NOTICE));
 
     const quote = lowCashRateQuote(game, projectedCash);
     const rate = quote.dollarsPerkWh;
@@ -195,27 +147,7 @@ export const offerLowCashWarning =
 export default function LowCashWarning() {
   const dispatch = useAppDispatch();
   const game = useAppSelector(selectWarningGame);
-  const noticeOpen = useAppSelector((state) => state.ui.snackbar.open);
-  const cashBufferGame = useAppSelector(selectCashBufferGame);
   const wasBlocked = React.useRef(false);
-  // Retire advice even when a dialog prevents us from offering a new warning.
-  React.useLayoutEffect(() => {
-    if (!cashBufferGame) return;
-    dispatch((send, getState) => {
-      const { game, ui } = getState();
-      const session = sessions.get(getState);
-      const cash = currentTick(game)?.cash;
-      if (
-        !game.inGame ||
-        cash === undefined ||
-        cash >= LOW_CASH_THRESHOLD ||
-        session?.runId !== (ui.evidenceRunId ?? 0) ||
-        !session.forecast ||
-        !reusableForecast(session.forecast, game)
-      )
-        send(snackbarDiscardGroup(CASH_BUFFER_NOTICE));
-    });
-  }, [cashBufferGame, dispatch]);
   React.useEffect(() => {
     if (!game) return;
     let cancelled = false;
@@ -252,6 +184,6 @@ export default function LowCashWarning() {
       cancelled = true;
       observer?.disconnect();
     };
-  }, [dispatch, game, noticeOpen]);
+  }, [dispatch, game]);
   return null;
 }

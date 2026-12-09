@@ -1695,7 +1695,7 @@ test("View in a wildfire damage toast centers the struck map site", async ({
 
   const toast = page
     .locator(".snackbarContent")
-    .filter({ hasText: "Paused: Wildfire damage" });
+    .filter({ hasText: "Wildfire damage" });
   await expect(
     page.locator(".gameNotification").filter({ has: toast }),
   ).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
@@ -1704,7 +1704,7 @@ test("View in a wildfire damage toast centers the struck map site", async ({
       .getByRole("button", { name: "Dismiss notification" })
       .click({ trial: true });
   }
-  await toast.getByText("Paused: Wildfire damage", { exact: true }).click();
+  await toast.getByText("Wildfire damage", { exact: true }).click();
   await expect(events).toHaveCount(0);
   await expect(map).toBeFocused();
   await expect

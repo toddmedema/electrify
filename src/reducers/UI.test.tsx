@@ -65,7 +65,7 @@ it("clears a run-owned notice and its fast-forward evidence when the run is repl
     previousRun,
     snackbarOpen({
       open: true,
-      message: "Paused: Freeze warning",
+      message: "Freeze warning",
       timeout: 6000,
       actionLabel: "View events",
       keepsSlot: true,
@@ -88,7 +88,7 @@ function openNotice(
 it("shows a stopped-clock explanation and operation feedback ahead of routine news", () => {
   const queued = [
     openNotice("Blackout history", { routine: true, group: "blackouts" }),
-    openNotice("Paused: A storm arrived", {
+    openNotice("A storm arrived", {
       keepsSlot: true,
       group: "event-pause",
     }),
@@ -100,7 +100,7 @@ it("shows a stopped-clock explanation and operation feedback ahead of routine ne
 
   let state = queued;
   for (const message of [
-    "Paused: A storm arrived",
+    "A storm arrived",
     "Construction started",
     "Blackout history",
   ]) {
@@ -153,7 +153,7 @@ it("protects feedback and a pause explanation when the routine queue fills up", 
       openNotice("Event " + id, { routine: true, group: "event:" + id }),
     ),
     openNotice("The project could not be saved."),
-    openNotice("Paused: A storm arrived", {
+    openNotice("A storm arrived", {
       keepsSlot: true,
       group: "event-pause",
     }),
@@ -165,7 +165,7 @@ it("protects feedback and a pause explanation when the routine queue fills up", 
 
   expect(state.snackbar.message).toBe("Copied");
   expect(state.snackbarQueue?.map(({ message }) => message)).toEqual([
-    "Paused: A storm arrived",
+    "A storm arrived",
     "The project could not be saved.",
     "Event 0",
     "Event 1",

@@ -59,7 +59,7 @@ describe("event toasts", () => {
     expect(
       eventToastForUpdate(before, game([ends, ...history], 101, "PAUSED")),
     ).toEqual({
-      message: "Paused: Gas boom ends",
+      message: "Gas boom ends",
       paused: true,
       eventId: ends.id,
     });
@@ -74,7 +74,7 @@ describe("event toasts", () => {
         game([critical, notable, ...history], 101, "PAUSED"),
       ),
     ).toEqual({
-      message: "Paused: Hail damage (+1 more)",
+      message: "Hail damage (+1 more)",
       paused: true,
       eventId: critical.id,
     });
@@ -129,7 +129,7 @@ describe("event toasts", () => {
 
     const offer = actions.find(snackbarOpen.match);
     expect(offer?.payload).toMatchObject({
-      message: "Paused: Heatwave begins",
+      message: "Heatwave begins",
       actionLabel: "View event",
       resumeSpeed: "FAST",
     });
@@ -171,7 +171,7 @@ describe("event toasts", () => {
       })),
     };
     expect(eventToastForUpdate(before, current)).toMatchObject({
-      message: "Paused: Hail damage",
+      message: "Hail damage",
       mapFocus: { facilityIds: [10, 11] },
     });
   });
@@ -229,7 +229,7 @@ describe("event toasts", () => {
     };
     // Without a map fire the outage has no place to show, so the toast shows the whole grid.
     expect(eventToastForUpdate(before, current)).toMatchObject({
-      message: "Paused: Northern intertie limited to 4 MW",
+      message: "Northern intertie limited to 4 MW",
       mapFocus: {},
     });
     current.territoryWeather = {
@@ -320,7 +320,7 @@ describe("event toasts", () => {
         true,
       ),
     ).toEqual({
-      message: "Paused: Freeze warning",
+      message: "Freeze warning",
       paused: true,
       eventId: freeze.id,
     });

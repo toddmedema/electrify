@@ -75,7 +75,7 @@ for (const theme of ["dark"] as const) {
   });
 }
 
-test("solvent low cash opens Finance details without a decision dialog", async ({
+test("solvent low cash stays quiet and leaves guidance in Finance details", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
@@ -83,12 +83,14 @@ test("solvent low cash opens Finance details without a decision dialog", async (
   await expect(page.getByRole("dialog", { name: /Low on cash/ })).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "View finances" }).click();
+  await expect(page.locator(".gameNotification")).toHaveCount(0);
+  await page
+    .locator("#appbar:visible")
+    .getByRole("button", { name: /Monthly profit forecast/ })
+    .click();
   const advice = page.getByRole("region", { name: "Cash buffer" });
   await expect(advice).toBeVisible();
-  await expect(page.getByRole("button", { name: "View finances" })).toHaveCount(
-    0,
-  );
+  await expect(page.locator(".gameNotification")).toHaveCount(0);
   await expect(advice).toContainText("This month's forecast covers costs.");
   const saved = (await readSavedGame(page))!;
   expect(saved.lowCashWarningMonth).toBeUndefined();

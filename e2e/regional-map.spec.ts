@@ -484,7 +484,7 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Show Natural Gas CC on map",
   });
   await expect(row).toBeVisible();
-  await expect(completion).toContainText("Paused · Natural Gas CC complete");
+  await expect(completion).toContainText("Natural Gas CC complete");
   const notification = page.locator(".gameNotification");
   await expect(notification).toHaveCSS("position", "fixed");
   await expect(notification).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
@@ -498,7 +498,7 @@ test("tapping a construction completion centers and highlights the facility with
     page.viewportSize()!.width / 2,
     0,
   );
-  const headline = row.getByText("Paused · Natural Gas CC complete", {
+  const headline = row.getByText("Natural Gas CC complete", {
     exact: true,
   });
   if (info.project.use.hasTouch) await headline.tap();

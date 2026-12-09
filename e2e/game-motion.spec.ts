@@ -19,7 +19,7 @@ for (const theme of ["light"] as const) {
         if (
           document
             .querySelector(".snackbarContent")
-            ?.textContent?.includes("Paused: Construction complete")
+            ?.textContent?.includes("Construction complete")
         )
           document.documentElement.dataset.duplicateCompletionToast = "true";
       };

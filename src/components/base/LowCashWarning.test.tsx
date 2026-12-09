@@ -8,7 +8,7 @@ import { lowCashRateQuote } from "../../helpers/LowCashRate";
 import { navigate } from "../../reducers/Card";
 import { GameType } from "../../Types";
 import { quit, resume, loaded, delta, setSpeed } from "../../reducers/Game";
-import { dialogClose, dialogOpen, snackbarClose } from "../../reducers/UI";
+import { dialogClose, dialogOpen } from "../../reducers/UI";
 import LowCashWarning, { offerLowCashWarning } from "./LowCashWarning";
 import PurchaseReviewDialog from "./PurchaseReviewDialog";
 
@@ -144,55 +144,19 @@ it("explains the board cap instead of offering a price that cannot be applied", 
   expect(dialog.secondaryLabel).toBe("Go bankrupt");
 });
 
-it("offers one solvent cash-buffer notice without suppressing a same-month blocker", () => {
+it("keeps a solvent forecast quiet and still raises a same-month shortfall", () => {
   store.dispatch(delta({ dollarsPerkWh: 10 }));
   store.dispatch(offerLowCashWarning());
   const { snackbar, dialog } = store.getState().ui;
   expect(dialog.open).toBe(false);
-  expect(snackbar.message).toMatch(/forecast covers costs/i);
+  expect(snackbar.open).toBe(false);
   expect(store.getState().game.speed).toBe("NORMAL");
   expect(store.getState().game.lowCashWarningMonth).toBeUndefined();
-  snackbar.action!({} as React.MouseEvent<HTMLElement>);
-  expect(store.getState().card.name).toBe("INSIGHTS");
-  expect(store.getState().ui.evidenceRequest?.target).toBe("finances");
-
-  store.dispatch(snackbarClose());
-  store.dispatch(offerLowCashWarning());
-  expect(store.getState().ui.snackbar.open).toBe(false);
 
   store.dispatch(delta({ dollarsPerkWh: 0.001 }));
   store.dispatch(offerLowCashWarning());
   expect(store.getState().ui.dialog.secondaryLabel).toBe("Go bankrupt");
   expect(store.getState().game.lowCashWarningMonth).toBe(0);
-});
-
-it("withdraws solvent advice when the required warning takes over", () => {
-  store.dispatch(delta({ dollarsPerkWh: 10 }));
-  store.dispatch(offerLowCashWarning());
-  expect(store.getState().ui.snackbar.open).toBe(true);
-
-  store.dispatch(delta({ dollarsPerkWh: 0.001 }));
-  store.dispatch(offerLowCashWarning());
-  expect(store.getState().ui.dialog.notCancellable).toBe(true);
-  expect(store.getState().ui.snackbar.open).toBe(false);
-});
-
-it("withdraws queued advice when the rate changes while another decision is open", () => {
-  store.dispatch(delta({ dollarsPerkWh: 10 }));
-  store.dispatch(offerLowCashWarning());
-  expect(store.getState().ui.snackbar.open).toBe(true);
-  store.dispatch(
-    dialogOpen({ title: "Another decision", message: "", open: true }),
-  );
-
-  render(
-    <Provider store={store}>
-      <LowCashWarning />
-    </Provider>,
-  );
-  act(() => store.dispatch(delta({ dollarsPerkWh: 0.001 })));
-  expect(store.getState().ui.dialog.title).toBe("Another decision");
-  expect(store.getState().ui.snackbar.open).toBe(false);
 });
 
 it("waits for purchase review to close on a paused clock and quotes the latest game", async () => {
