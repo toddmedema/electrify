@@ -345,7 +345,10 @@ export const chapterPrompts: Record<
     ),
   },
   "forecasting.reviewAugust": {
-    target: "#chartForecastSupplyDemand",
+    // Reveal the recorded summary above the chart when Insights has to scroll.
+    target:
+      ":is(.insightsTrackBody, .expandedChartBody):has(#chartForecastSupplyDemand)",
+    desktop: { target: "#chartForecastSupplyDemand" },
     action: "Review the August result",
     content: <TutorialResultPrompt lesson="forecasting" />,
     reviewText:
@@ -374,6 +377,13 @@ export const chapterPrompts: Record<
     action: "Open Fleet",
     content: (
       <TutorialPrompt text="You can see how much power the agreement delivers in Fleet." />
+    ),
+  },
+  "trade.readTrade": {
+    target: ".fleetAgreements",
+    action: "Read Trade in Fleet",
+    content: (
+      <TutorialPrompt text="Trade lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
     ),
   },
   "trade.importPower": {

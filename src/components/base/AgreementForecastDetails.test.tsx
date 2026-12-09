@@ -32,14 +32,53 @@ it("preserves negative savings and the requested horizon without competing metri
       />
     </BuildDetails>,
   );
+  const savings = screen.getByRole("row", { name: /Forecasted savings/ });
+  expect(savings).toHaveTextContent("-$1.3M over 5 years");
   expect(screen.getByRole("status")).toHaveTextContent("-$1.3M over 5 years");
-  expect(screen.getByText("Compared with omitting this trade")).toBeVisible();
-  expect(screen.getByText("60 → 100%")).toBeVisible();
+  expect(
+    screen.queryByText("Compared with omitting this trade"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("row", { name: /Forecasted demand served/ }),
+  ).toHaveTextContent("60 → 100%");
   expect(screen.queryByRole("heading")).not.toBeInTheDocument();
 });
+it("shows a forecasted gain as savings without a minus", () => {
+  render(
+    <BuildDetails label="Agreement forecast">
+      <AgreementForecastDetails
+        forecast={forecast({
+          result: {
+            cashDifference: 1250000,
+            withAgreement: { demandMWh: 100, servedMWh: 100 },
+            withoutAgreement: { demandMWh: 100, servedMWh: 60 },
+          } as AgreementForecast,
+        })}
+        horizon="over 5 years"
+      />
+    </BuildDetails>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("$1.3M over 5 years");
+  expect(screen.getByRole("status").textContent?.startsWith("-")).toBe(false);
+});
 it.each([
-  [{}, "Calculating…", "Compared with omitting this trade"],
-  [{ updating: true }, "Updating…", "Compared with omitting this trade"],
+  [{}, "Calculating…"],
+  [{ updating: true }, "Updating…"],
+])("keeps transient states in the savings cell", (partial, value) => {
+  render(
+    <BuildDetails label="Agreement forecast">
+      <AgreementForecastDetails
+        forecast={forecast(partial)}
+        horizon="over 5 years"
+      />
+    </BuildDetails>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(value);
+  expect(
+    screen.queryByText("Compared with omitting this trade"),
+  ).not.toBeInTheDocument();
+});
+it.each([
   [
     { blocked: "coop" as const },
     "Unavailable in co-op",
@@ -50,7 +89,7 @@ it.each([
     "Comparison unavailable",
     "Turn on market buying to compare",
   ],
-])("keeps transient states in the savings cell", (partial, value, caption) => {
+])("explains a blocked savings comparison", (partial, value, caption) => {
   render(
     <BuildDetails label="Agreement forecast">
       <AgreementForecastDetails

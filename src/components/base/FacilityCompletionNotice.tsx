@@ -10,11 +10,9 @@ import {
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { navigate } from "../../reducers/Card";
 import { formatFacilitySize } from "../../helpers/Format";
-import { getFacilityTile } from "../../helpers/TerritoryTiles";
 import { setSpeed } from "../../reducers/Game";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 import type { AppStateType } from "../../Types";
-import { territoryTileLabel } from "./TerritoryMapLayout";
 import { useModalOpen } from "./DeferredSnackbar";
 
 // A modal dialog holds a decision. A nonmodal one, such as a selected tile, leaves the game usable.
@@ -136,59 +134,54 @@ export default function FacilityCompletionNotice() {
               "& > li + li": { borderTop: "1px solid var(--border-subtle)" },
             }}
           >
-            {facilities.map((facility) => {
-              const site = getFacilityTile(facility);
-              return (
-                <Box component="li" key={facility.id}>
-                  <Button
-                    aria-label={`Show ${facility.name} on map`}
-                    fullWidth
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 1,
-                      minHeight: 44,
-                      px: 0.5,
-                      py: 0.5,
-                      textAlign: "start",
-                      textTransform: "none",
-                    }}
-                    onClick={() => {
-                      if (card !== "FACILITIES")
-                        dispatch(navigate("FACILITIES"));
-                      dispatch(setMapFocus({ flashFacilityId: facility.id }));
-                    }}
+            {facilities.map((facility) => (
+              <Box component="li" key={facility.id}>
+                <Button
+                  aria-label={`Show ${facility.name} on map`}
+                  fullWidth
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 1,
+                    minHeight: 44,
+                    px: 0.5,
+                    py: 0.5,
+                    textAlign: "start",
+                    textTransform: "none",
+                  }}
+                  onClick={() => {
+                    if (card !== "FACILITIES") dispatch(navigate("FACILITIES"));
+                    dispatch(setMapFocus({ flashFacilityId: facility.id }));
+                  }}
+                >
+                  <Box
+                    component="span"
+                    sx={{ minWidth: 0, overflowWrap: "anywhere" }}
                   >
-                    <Box
+                    <Typography
                       component="span"
-                      sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+                      variant="body2"
+                      color="text.primary"
+                      sx={{ display: "block", fontWeight: 600 }}
                     >
-                      <Typography
-                        component="span"
-                        variant="body2"
-                        color="text.primary"
-                        sx={{ display: "block", fontWeight: 600 }}
-                      >
-                        {facility.name}
-                      </Typography>
-                      <Typography
-                        component="span"
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{ display: "block" }}
-                      >
-                        {formatFacilitySize(facility)}
-                        {` · ${site ? territoryTileLabel(site) : game.location.name}`}
-                      </Typography>
-                    </Box>
-                    <Box component="span" sx={{ flexShrink: 0 }}>
-                      Show on map
-                    </Box>
-                  </Button>
-                </Box>
-              );
-            })}
+                      {facility.name}
+                    </Typography>
+                    <Typography
+                      component="span"
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ display: "block" }}
+                    >
+                      {formatFacilitySize(facility)}
+                    </Typography>
+                  </Box>
+                  <Box component="span" sx={{ flexShrink: 0 }}>
+                    Show on map
+                  </Box>
+                </Button>
+              </Box>
+            ))}
           </Box>
           <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
             <Button

@@ -998,6 +998,7 @@ export type TutorialStepId =
   | "trade.openTrade"
   | "trade.acceptTrade"
   | "trade.openFleet"
+  | "trade.readTrade"
   | "trade.importPower"
   | "trade.readFlows";
 export interface TutorialStepType extends TutorialStepRules {

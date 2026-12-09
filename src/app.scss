@@ -5687,21 +5687,18 @@ option {
 
 .powerAgreementDuration {
   display: grid;
-  grid-template-columns: max-content minmax(80px, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 50px;
-  padding-inline: 16px;
   margin-bottom: 8px;
-  > .MuiTypography-root {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    strong {
-      min-width: 7ch;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
+  // The thumb sits on the track end. Inset only that side so it stays in the dialog.
+  padding-inline-end: 12px;
+  strong {
+    font-variant-numeric: tabular-nums;
+  }
+  .MuiSlider-root {
+    min-width: 0;
   }
 }
 

@@ -136,6 +136,39 @@ describe("tutorial campaign checkpoints", () => {
     ).toBe(0);
   });
 
+  it.each([39, 40])(
+    "keeps a schema %i Mission 7 checkpoint on the same objective after Trade is explained first",
+    (schemaVersion) => {
+      const trade = TUTORIALS.find((tutorial) => tutorial.id === 112)!;
+      const opening = {
+        ...createGame({ scenarioId: trade.id }),
+        tutorialCampaign: true,
+        tutorialStep: 2,
+      } as const;
+      const clock = cloneDeep({ ...opening, tutorialStep: 3 });
+      const flows = cloneDeep({ ...opening, tutorialStep: 4 });
+      const finished = cloneDeep({ ...opening, tutorialStep: 5 });
+      const packed = (game: GameType) =>
+        encodeSave({ ...serializeSave(game), schemaVersion });
+      expect(parseSave(packed(opening))?.game.tutorialStep).toBe(2);
+      expect(trade.tutorialSteps![2].id).toBe("trade.openFleet");
+      const restored = parseSave(packed(clock))!;
+      expect(restored.game.tutorialStep).toBe(4);
+      expect(trade.tutorialSteps![restored.game.tutorialStep].id).toBe(
+        "trade.importPower",
+      );
+      expect(parseSave(packed(flows))?.game.tutorialStep).toBe(5);
+      expect(trade.tutorialSteps![5].id).toBe("trade.readFlows");
+      expect(parseSave(packed(finished))?.game.tutorialStep).toBe(
+        trade.tutorialSteps!.length,
+      );
+      expect(parseSave(packed({ ...opening, tutorialStep: 6 }))).toBeNull();
+      expect(
+        parseSave(encodeSave(serializeSave(opening)))?.game.tutorialStep,
+      ).toBe(2);
+    },
+  );
+
   it("rejects an invalid checkpoint position or the opening from a different chapter", () => {
     const electricityGame = {
       ...createGame({ scenarioId: electricity.id }),
