@@ -310,6 +310,14 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: "Inspect Natural Gas CC", exact: true })
       .click();
     const game = await advanceWithinFirstDay(page);
+    // The pause confirmation can sit over the plot on phones. Let its real timer
+    // finish before testing pointer input at the chart's edges.
+    await page.mouse.move(0, 0);
+    await expect(
+      page
+        .locator(".gameNotification")
+        .filter({ hasText: "Paused Natural Gas CC" }),
+    ).toBeHidden();
     const speed = page.locator("#appbar:visible");
     const charging = game.timeline.findIndex(
       (tick) => (tick.storageChargeW || 0) > 0,

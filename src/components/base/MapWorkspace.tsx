@@ -73,6 +73,9 @@ export default function MapWorkspace({
   const tileClose = React.useRef<() => void>();
   const projectClose = React.useRef<(dismissedBy?: KeyboardEvent) => void>();
   const [projectOpen, setProjectOpen] = React.useState(false);
+  const [projectHeader, setProjectHeader] = React.useState<HTMLElement | null>(
+    null,
+  );
   const projectCoversTool = !floating && projectOpen;
   const showProject = React.useCallback(
     (close: (dismissedBy?: KeyboardEvent) => void) => {
@@ -148,6 +151,9 @@ export default function MapWorkspace({
     const tileHeading = desktopMap
       ? undefined
       : frame.querySelector(".tileWorkspaceSurface > .tileWorkspaceHeading");
+    const buildHeader = projectOpen ? projectHeader : null;
+    const buildPanel = buildHeader?.closest<HTMLElement>(".gameToolPanel");
+    const buildStage = buildPanel?.closest(".territoryNetwork");
     const measure = () => {
       const headerBottom = header.getBoundingClientRect().bottom;
       // The compact tray slides in. Measure from its stationary container.
@@ -161,7 +167,19 @@ export default function MapWorkspace({
         tile && tile.height > 0 && tile.top < headerBottom + 96
           ? tile.bottom
           : 0;
-      const top = Math.max(headerBottom, toolBottom, tileBottom);
+      // The project slide shares the stationary map stage's origin. Its layout
+      // offset keeps the popup steady while Build moves into place.
+      const buildTop =
+        buildStage && buildPanel
+          ? buildStage.getBoundingClientRect().top +
+            buildPanel.offsetTop +
+            buildPanel.clientTop
+          : undefined;
+      const buildBottom =
+        buildHeader && buildTop !== undefined && buildTop < headerBottom + 96
+          ? buildTop + buildHeader.offsetHeight
+          : 0;
+      const top = Math.max(headerBottom, toolBottom, tileBottom, buildBottom);
       style.setProperty("--game-notification-top", top + 8 + "px");
     };
     measure();
@@ -172,6 +190,8 @@ export default function MapWorkspace({
     observer?.observe(header);
     if (toolHeader) observer?.observe(toolHeader);
     if (tileHeading) observer?.observe(tileHeading);
+    if (buildHeader) observer?.observe(buildHeader);
+    if (buildPanel) observer?.observe(buildPanel);
     observer?.observe(frame);
     window.addEventListener("resize", measure);
     return () => {
@@ -179,7 +199,13 @@ export default function MapWorkspace({
       window.removeEventListener("resize", measure);
       style.removeProperty("--game-notification-top");
     };
-  }, [active, desktopMap, projectOpen, settings.screenEdgePadding]);
+  }, [
+    active,
+    desktopMap,
+    projectOpen,
+    projectHeader,
+    settings.screenEdgePadding,
+  ]);
   useToolFocusMemory(workspace, memory, active ?? "map");
   const returnToMap = React.useCallback(
     (keepWindows = false) => {
@@ -355,6 +381,7 @@ export default function MapWorkspace({
       setBuildCategory,
       showProject,
       hideProject,
+      setProjectHeader,
       onProjectBusyChange: setProjectBusy,
     }),
     [

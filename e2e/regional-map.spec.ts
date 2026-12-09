@@ -520,6 +520,24 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(
     completion.getByRole("button", { name: "Resume", exact: true }),
   ).toBeVisible();
+  const build = await openBuild(page);
+  // Wait for the real catalogue to replace its lazy-loading panel.
+  await expect(
+    build.getByRole("list", { name: "Generator options" }),
+  ).toBeVisible();
+  const closeBuild = build.getByRole("button", {
+    name: "Close Build",
+    exact: true,
+  });
+  const buildHeader = build.locator(".gameToolHeader");
+  await expect
+    .poll(async () => {
+      const popup = await completion.boundingBox();
+      const header = await buildHeader.boundingBox();
+      return popup && header ? popup.y - header.y - header.height : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
+  await closeBuild.click();
   const headerBefore = (await header.boundingBox())!;
   const mapBefore = (await map.boundingBox())!;
   await completion.getByRole("button", { name: "Stay paused" }).click();
