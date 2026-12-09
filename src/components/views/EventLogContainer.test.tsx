@@ -187,6 +187,9 @@ test("keeps the narrow history fallback focusable after acknowledging a missing 
     </Provider>,
   );
   try {
+    const fallback = screen.getByRole("region", { name: "Event history" });
+    expect(fallback).not.toHaveFocus();
+    expect(fallback).toHaveAttribute("tabindex", "-1");
     act(() => {
       store.dispatch(requestEvidence({ card: "EVENTS", eventId: 987654321 }));
     });
