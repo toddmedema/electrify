@@ -243,11 +243,7 @@ export default function Settings(props: Props): React.JSX.Element {
                 </ToggleButtonGroup>
               </SettingRow>
 
-              <SettingRow
-                label="Interface scale"
-                description="Scale text, chart labels, icons and controls on this device."
-                stackOnMobile
-              >
+              <SettingRow label="Interface scale" stackOnMobile>
                 <Select
                   native
                   value={normalizeInterfaceScale(props.settings.interfaceScale)}

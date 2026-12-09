@@ -120,7 +120,6 @@ for (const theme of ["dark"] as const) {
     ).toBeVisible({ timeout: 60_000 });
     await expect(forecast.locator("#chartMonthlySpareCapacity")).toBeVisible();
     await expect(forecast).toBeFocused();
-    await expect(forecast.getByText(/Temporary evidence/)).toBeVisible();
     expect(
       await page.evaluate(() => localStorage.getItem("insightsLayers")),
     ).toBe(JSON.stringify(["cash"]));

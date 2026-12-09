@@ -577,6 +577,31 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Review the closed month");
   await expect(comparison).toBeVisible();
   await expect(pause).toHaveAttribute("aria-pressed", "true");
+  if (!test.info().project.use.hasTouch) {
+    await expect(hud(page)).toHaveAttribute(
+      "data-placement",
+      /^(top|bottom|left|right)$/,
+    );
+    await expect
+      .poll(async () => {
+        const [bar, card, table] = await Promise.all([
+          page.locator("#appbar").boundingBox(),
+          hud(page).boundingBox(),
+          comparison.boundingBox(),
+        ]);
+        if (!bar || !card || !table) return false;
+        const sharesTheTable =
+          card.y + card.height > table.y - 16 &&
+          card.y < table.y + table.height + 16 &&
+          (card.x + card.width <= table.x + 16 ||
+            card.x >= table.x + table.width - 16 ||
+            (card.x < table.x + table.width &&
+              card.x + card.width > table.x &&
+              card.y + card.height <= table.y + 8));
+        return bar.y < 8 && card.y > bar.y && sharesTheTable;
+      })
+      .toBe(true);
+  }
   await reviewScreenshot(page, {
     path: test.info().outputPath("tutorial-closed-month.png"),
   });
@@ -597,9 +622,11 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await next(page);
   await goal(page, "Grow customers 5% while staying profitable");
   await expect(hud(page)).toContainText(
-    "Reach 1,050,000 (+50,000 from the start) in six months.",
+    "Reach 1,050,000 (+50k) in six months.",
   );
-  await expect(hud(page)).toContainText("Finish below 7¢ per kWh");
+  await expect(hud(page)).toContainText(
+    "Finish with a profitable last month and no blackouts.",
+  );
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
 });

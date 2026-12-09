@@ -851,7 +851,6 @@ export type TutorialMessage = {
     | "pricing.missedTarget"
     | "pricing.lossAboveMarket"
     | "pricing.lossBelowMarket"
-    | "pricing.rateAboveMarket"
     | "storage.peakCovered"
     | "storage.peakMissed";
 };

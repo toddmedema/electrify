@@ -22,6 +22,7 @@ import gameReducer, {
 } from "../reducers/Game";
 import {
   deriveExpandedSummary,
+  EMPTY_HISTORY,
   getTimeFromTimeline,
   MINUTES_PER_MONTH,
 } from "../helpers/DateTime";
@@ -490,6 +491,67 @@ describe("authored tutorial capstones", () => {
     expect(
       parseSave(serializeSave(game))?.game.tutorialFinanceOpeningProfit,
     ).toBe(opening);
+  });
+
+  it("completes the pricing chapter above 7¢ when customers grew and the last month made a profit", () => {
+    const game = createGame({ scenarioId: 3 });
+    const objective = capstone(3);
+    const customers = (game.customerMarketSize / 2) * 1.05;
+    const withLedger = (
+      dollarsPerkWh: number,
+      revenue: number,
+      expensesFuel: number,
+      reachedCustomers: boolean,
+    ) =>
+      ({
+        ...game,
+        dollarsPerkWh,
+        date: { ...game.date, monthsElapsed: 6 },
+        eventLog: [],
+        monthlyHistory: [
+          {
+            ...EMPTY_HISTORY,
+            deliveredWhByFuel: {},
+            month: 6,
+            year: game.date.year,
+            revenue,
+            expensesFuel,
+          },
+        ],
+        timeline: game.timeline.map((tick) => ({
+          ...tick,
+          customers: reachedCustomers ? customers : customers - 1,
+        })),
+      }) as GameType;
+
+    const profitable = withLedger(0.09, 1_000_000, 0, true);
+    expect(objective.success(appState(profitable))).toBe(true);
+
+    const missed = withLedger(0.05, 1_000_000, 0, false);
+    expect(objective.success(appState(missed))).toBe(false);
+    const missedMessage = objective.failureMessage;
+    expect(
+      tutorialMessage(
+        typeof missedMessage === "function"
+          ? missedMessage(appState(missed))
+          : missedMessage,
+      ),
+    ).toBe(
+      "You missed the customer target. Try lowering your rate to attract more customers.",
+    );
+
+    const loss = withLedger(0.09, 0, 1_000_000, true);
+    expect(objective.success(appState(loss))).toBe(false);
+    const lossMessage = objective.failureMessage;
+    expect(
+      tutorialMessage(
+        typeof lossMessage === "function"
+          ? lossMessage(appState(loss))
+          : lossMessage,
+      ),
+    ).toBe(
+      "Your last month was unprofitable. Reduce costs so the month finishes with a profit.",
+    );
   });
 
   it("records only the first settled generation from a new Forecasting plant", () => {

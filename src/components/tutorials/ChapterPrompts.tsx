@@ -278,7 +278,7 @@ export const chapterPrompts: Record<
     target: "#chartInsightsCustomers",
     action: "Find customer growth in Insights",
     content: (
-      <TutorialPrompt text="Even at the market rate, population growth can bring new customers. More sales raise revenue, but serving them can cost more fuel. Check growth here and spare power in Fleet." />
+      <TutorialPrompt text="Even at the market rate, population growth can bring new customers. More sales raise revenue, but serving them can cost more fuel." />
     ),
   },
   "pricing.growCustomers": {
@@ -397,7 +397,7 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   1: "You learned how to select and build generators that complement your grid’s needs.",
   2: "You learned how to store spare electricity and use it to cover peak demand.",
   3: "You learned how to price electricity to attract customers while covering your costs.",
-  4: "Your closed month finished with a profit. You can return to Finance details to see its results alongside the new forecast.",
+  4: "Your closed month finished with a profit.",
   5: "You spotted a shortage and built in time to cover it.",
   112: "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
 };

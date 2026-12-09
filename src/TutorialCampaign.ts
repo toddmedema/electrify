@@ -70,6 +70,14 @@ export function carriesTutorialGrid(before: number, after: number): boolean {
   return before === ELECTRICITY && after === GENERATORS;
 }
 
+export function tutorialChapterHandoff(before: number, after: number): string {
+  if (carriesTutorialGrid(before, after))
+    return "Your grid, fleet, and cash carry forward.";
+  if (onTeachingGrid(before))
+    return "The next chapter uses its own grid. Open Practice on your grid from the game menu to return to this one.";
+  return "The next chapter uses its own grid. You can revisit these instructions in Earlier chapters.";
+}
+
 export function tutorialChapterName(scenarioId: number): string {
   return (
     getScenario(scenarioId)?.name.replace(/^Mission /, "Chapter ") ?? "Tutorial"
@@ -382,12 +390,13 @@ export function resetTutorialCampaignExercise(
 
 export function confirmTutorialChapterSkip(
   dispatch: AppDispatch,
-  _scenarioId: number,
+  scenarioId: number,
   nextScenarioId: number,
 ): void {
   dispatch(
     dialogOpen({
       title: "Skip this chapter?",
+      message: tutorialChapterHandoff(scenarioId, nextScenarioId),
       open: true,
       actionLabel: "Skip chapter",
       action: () => continueTutorialCampaign(dispatch, nextScenarioId),
@@ -397,12 +406,13 @@ export function confirmTutorialChapterSkip(
 
 export function confirmTutorialChapterAdvance(
   dispatch: AppDispatch,
-  _scenarioId: number,
+  scenarioId: number,
   nextScenarioId: number,
 ): void {
   dispatch(
     dialogOpen({
       title: "Start the next chapter?",
+      message: tutorialChapterHandoff(scenarioId, nextScenarioId),
       open: true,
       actionLabel: "Next chapter",
       action: () => continueTutorialCampaign(dispatch, nextScenarioId),

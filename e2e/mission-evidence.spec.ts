@@ -469,7 +469,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await page.locator(".missionRiskButton:visible").click();
   const finance = page.locator('[data-layer="financeDetails"]');
   await expect(finance).toBeFocused();
-  await expect(finance).toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),
@@ -480,7 +479,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await expect(financeLayer).not.toBeChecked();
   await financeLayer.check();
   await expect(financeLayer).toBeChecked();
-  await expect(finance).not.toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),

@@ -136,11 +136,9 @@ const messages = {
   "pricing.missedTarget":
     "You missed the customer target. Try lowering your rate to attract more customers.",
   "pricing.lossAboveMarket":
-    "Your last month was unprofitable. Reduce costs so you can make a profit below 7¢ per kWh.",
+    "Your last month was unprofitable. Reduce costs so the month finishes with a profit.",
   "pricing.lossBelowMarket":
     "Your last month was unprofitable. Try raising your rate to cover costs.",
-  "pricing.rateAboveMarket":
-    "Your final rate was too high. Finish below 7¢ per kWh.",
   "storage.peakCovered":
     "You stored spare electricity and used it to cover peak demand.",
   "storage.peakMissed":
