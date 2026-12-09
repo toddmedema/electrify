@@ -495,11 +495,7 @@ export default function EventLog(props: Props): React.JSX.Element {
           <section
             id={operations ? "operationsHistory" : undefined}
             ref={historyAnchor}
-            tabIndex={
-              operations || revealBlackouts || historyEventId !== undefined
-                ? -1
-                : undefined
-            }
+            tabIndex={-1}
             className="eventLogSection eventHistory"
             aria-labelledby="eventHistoryTitle"
           >
