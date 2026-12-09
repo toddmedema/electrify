@@ -159,12 +159,15 @@ npm run check:repair -- --base origin/master \
 ```
 
 Each run requires a clean candidate containing the resolved base. It holds one local validation
-reservation through `check:prepush`, the selected gates, and the focused cases. Types, lint, and
-formatting always run, followed by any `--gate` and the renderer builds the selected cases
-need. Selected Jest files, `--simulation`, and browser cases run after those gates. `--resume` can reuse verified gate evidence; every browser case still
-runs. Repeat `--suite`, `--gate`, or `--case` to cover affected callers. For a red covered Jest
-gate, include `--gate tests` to retain coverage and suite interactions. For prose-only changes,
-use the [local Markdown checks](#choose-local-checks).
+reservation through prepush, focused checks, and the selected gates. For a browser case, the
+runner first checks the exact file, title, and project, builds only the needed renderers, and then
+runs the case with retries disabled. Zero tests, wrong projects and skipped cases stop the run
+before the broad gates. The remaining checks run only after those cases pass. They reuse the
+verified renderer builds when their inputs and artifacts still match, and run types, lint,
+formatting, any added `--gate`, selected Jest suites, and optional `--simulation`.
+`--resume` also allows reuse of other verified check gates; focused browser cases always run.
+Repeat `--suite`, `--gate`, or `--case` to cover affected callers. For a red covered Jest gate, include
+`--gate tests`. For prose-only changes, use the [local Markdown checks](#choose-local-checks).
 
 - **Web UI, setup or fixtures.** Select the failed file, project and exact Playwright title with
   the `web` runner to use the PR matrix, including its reduced motion. Use `web-all` for a case
@@ -186,11 +189,42 @@ use the [local Markdown checks](#choose-local-checks).
   only check-gate evidence that the existing check runner verifies. Packaged Electron window
   tests stay in hosted CI.
 
-For each explicit browser case, the command verifies the selection before launching it and
-requires an actual first-attempt pass. Each explicit Jest suite needs at least one passing test.
-The printed `.tmp/repair-*` directory holds the focused results and browser artifacts. Record
-the candidate, base, commands and outcome in the PR, including any hosted-only checks.
-Hosted CI runs the full suite after the repair push.
+**Visual regressions need red and green proof.** Commit the regression test on the still-broken
+revision before changing the product. Put only the failing geometry, focus, or visibility assertion
+in a named Playwright step. Attach the completion marker immediately after the assertion so a step
+that skips its body cannot count as green:
+
+```ts
+await test.step("caption clears the header", async () => {
+  expect(captionTop).toBeGreaterThanOrEqual(headerBottom);
+  await test.info().attach("repair-proof:caption clears the header", {
+    body: "passed",
+    contentType: "text/plain",
+  });
+});
+```
+
+Run the same case and project on both revisions, using the printed receipt from the first run:
+
+```sh
+browser_case='web:mobile-360px:e2e/tutorial-map.spec.ts:exact existing test title'
+npm run check:repair -- --base origin/master --case "$browser_case" \
+  --reproduce 'caption clears the header'
+# Commit the fix on top without changing the test or its setup.
+npm run check:repair -- --base origin/master --case "$browser_case" \
+  --visual-repro .tmp/repair-EXAMPLE/1/visual-repro.json --full
+```
+
+The first run stops after the named assertion fails. Skips, a test timeout, and setup errors are
+not red proof. The second run checks the ancestor commit, unchanged browser tests and configuration,
+and matching Node platform, then requires the same assertion to pass before the broad gates. Keep
+`results.json` beside the receipt. Repeat `--visual-repro` for separately reproduced cases. For a
+hosted-only issue that cannot be reproduced locally, record the limit and the exact hosted case
+instead of claiming red proof.
+
+Each explicit Jest suite needs at least one passing test. The printed `.tmp/repair-*` directory
+holds the results and browser artifacts. Record the candidate, base, commands and outcome in the
+PR, including any hosted-only checks. Hosted CI runs the full suite after the repair push.
 
 ### Validation evidence
 

@@ -1,12 +1,14 @@
 const { execFileSync, spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const {
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  writeFileSync,
 } = require("node:fs");
 const path = require("node:path");
-const { parseArgs } = require("node:util");
+const { parseArgs, stripVTControlCharacters } = require("node:util");
 const {
   configuredStep,
   parseCheckArguments,
@@ -86,6 +88,7 @@ const usage = `Usage: npm run check:repair -- --base <PR-base-ref>
        [--suite <Jest-test-file>] [--gate <check-step>]
        [--case '<runner>:<project>:<e2e/spec.ts>:<exact title>']
        [--simulation] [--full] [--resume]
+       [--reproduce <assertion step name> | --visual-repro <receipt.json>]
 
 Repeat --suite, --gate and --case as needed. Select at least one affected check.
 Runners: ${Object.keys(runners).join(", ")}.`;
@@ -102,6 +105,8 @@ function parseRepairArguments(args) {
       simulation: { type: "boolean" },
       full: { type: "boolean" },
       resume: { type: "boolean" },
+      reproduce: { type: "string" },
+      "visual-repro": { type: "string", multiple: true, default: [] },
     },
   });
   const selected =
@@ -137,13 +142,29 @@ function parseRepairArguments(args) {
       cases.map((wanted) => [JSON.stringify(wanted), wanted]),
     ).values(),
   ];
+  if (
+    values.reproduce !== undefined &&
+    (!values.reproduce.trim() ||
+      uniqueCases.length !== 1 ||
+      values.full ||
+      values.gate.length ||
+      values.suite.length ||
+      values.simulation ||
+      values["visual-repro"].length)
+  )
+    throw new Error("--reproduce requires one --case and no other checks.");
+  if (values["visual-repro"].length && !uniqueCases.length)
+    throw new Error("--visual-repro requires its matching --case.");
+  const rendererGates = [
+    ...new Set(uniqueCases.map(({ runner }) => runners[runner].build)),
+  ];
   const gates = [
     ...new Set([
       "types",
       "lint",
       "formatting",
       ...values.gate,
-      ...cases.map(({ runner }) => runners[runner].build),
+      ...rendererGates,
     ]),
   ];
   const check = parseCheckArguments(["--steps", gates.join(",")]);
@@ -153,6 +174,7 @@ function parseRepairArguments(args) {
     needsPort: !!(values.full || cases.length || check.needsPort),
     suite,
     cases: uniqueCases,
+    rendererGates,
     gates,
   };
 }
@@ -205,13 +227,8 @@ function assertFirstAttemptPass(test, title) {
 }
 
 function verifyBrowserCases(report, wanted, passed = false) {
-  if (wanted.length === 1) {
-    const [selected] = wanted;
-    const test = requireCase(report, selected);
-    if (passed) assertFirstAttemptPass(test, selected.title);
-    return;
-  }
   const cases = reportedCases(report.suites ?? []);
+  if (wanted.length === 1) requireCase(report, wanted[0]);
   const missing = wanted.filter(
     (selected) =>
       cases.filter((entry) => sameCase(entry, selected)).length !== 1,
@@ -220,9 +237,49 @@ function verifyBrowserCases(report, wanted, passed = false) {
     throw new Error(
       `Expected ${wanted.length} exact browser cases, selected ${cases.length}; missing or ambiguous: ${missing.map(({ title }) => title).join(", ") || "none"}.`,
     );
-  if (passed)
-    for (const { spec, test } of cases)
-      assertFirstAttemptPass(test, spec.title);
+  if (report.errors?.length)
+    throw new Error("Playwright reported errors outside the selected cases.");
+  for (const { spec, test } of cases) {
+    if (passed) assertFirstAttemptPass(test, spec.title);
+    else if (test.expectedStatus === "skipped")
+      throw new Error(
+        `The selected case is skipped on ${test.projectName}: ${spec.title}`,
+      );
+  }
+}
+
+function assertionStep(steps = [], name) {
+  return steps.flatMap((step) => [
+    ...(step.title === name ? [step] : []),
+    ...assertionStep(step.steps, name),
+  ]);
+}
+
+function verifyVisualAssertion(test, name, red) {
+  const [attempt] = test.results;
+  const matches = assertionStep(attempt?.steps, name);
+  // Playwright only serializes named test.step entries. A failed expectation
+  // on that step is evidence; a timeout, skipped step, or setup error is not.
+  const expectation = /\bexpect(?:\.[\w.]+)?\(.*?\)\.(?:not\.)?to\w+\(/s;
+  const message = matches[0]?.error?.message;
+  const valid = red
+    ? test.expectedStatus === "passed" &&
+      test.status === "unexpected" &&
+      test.results.length === 1 &&
+      attempt?.retry === 0 &&
+      attempt.status === "failed" &&
+      attempt.errors?.length === 1 &&
+      typeof message === "string" &&
+      message === attempt.error?.message &&
+      expectation.test(stripVTControlCharacters(message))
+    : !matches[0]?.error &&
+      attempt?.attachments?.some(
+        ({ name: label }) => label === `repair-proof:${name}`,
+      );
+  if (matches.length !== 1 || !valid)
+    throw new Error(
+      `Expected the named Playwright assertion step to ${red ? "fail once (not a setup error or timeout)" : "run and pass"}: ${name}`,
+    );
 }
 
 function requireFirstAttemptPass(report, wanted) {
@@ -274,7 +331,7 @@ function trustedNode(script, args) {
   return [path.join(root, file), ...rest, ...args];
 }
 
-function npm(script, args = [], env = {}) {
+function npm(script, args = [], env = {}, expectedExit = 0) {
   const trusted = trustedNode(script, args);
   print(
     `\n> npm run ${script}${args.length ? " -- " : ""}${args.map((arg) => JSON.stringify(arg)).join(" ")}`,
@@ -293,8 +350,12 @@ function npm(script, args = [], env = {}) {
     },
   );
   if (result.error) throw result.error;
-  if (result.status !== 0)
-    throw new Error(`${script} failed (${result.signal ?? result.status}).`);
+  if (result.status !== expectedExit)
+    throw new Error(
+      expectedExit === 0
+        ? `${script} failed (${result.signal ?? result.status}).`
+        : `${script} must fail with the selected regression assertion; exit was ${result.signal ?? result.status}.`,
+    );
 }
 
 function git(...args) {
@@ -350,27 +411,33 @@ function browserBatches(cases) {
   return [...batches.values()];
 }
 
-function runBrowserBatch(wanted, directory) {
+function selectBrowserBatch(wanted, directory) {
   mkdirSync(directory);
   const [{ runner, project, file }] = wanted;
   print(
-    `\nChecking ${runner} / ${project} / ${file}: ${wanted.map(({ title }) => title).join(", ")}`,
+    `\nSelecting ${runner} / ${project} / ${file}: ${wanted.map(({ title }) => title).join(", ")}`,
   );
   const { script } = runners[runner];
   const selection = browserSelection(wanted[0]);
   selection[2] = `--grep=${wanted.map(({ title }) => `(?:${grepPattern(title)})`).join("|")}`;
   const listReport = path.join(directory, "selection.json");
-  const runReport = path.join(directory, "results.json");
   const browserEnv = browserEnvironment(runner);
   npm(script, [...selection, "--list", "--reporter=json"], {
     ...browserEnv,
     PLAYWRIGHT_JSON_OUTPUT_FILE: listReport,
   });
   verifyBrowserCases(JSON.parse(readFileSync(listReport, "utf8")), wanted);
+  return { wanted, directory, script, selection, browserEnv };
+}
 
-  const reporter = runner.startsWith("web")
+function runBrowserBatch(
+  { wanted, directory, script, selection, browserEnv },
+  red,
+) {
+  const reporter = wanted[0].runner.startsWith("web")
     ? "list,json,./e2e/expected-error.reporter.ts"
     : "list,json";
+  const runReport = path.join(directory, "results.json");
   npm(
     script,
     [
@@ -381,8 +448,86 @@ function runBrowserBatch(wanted, directory) {
       `--reporter=${reporter}`,
     ],
     { ...browserEnv, PLAYWRIGHT_JSON_OUTPUT_FILE: runReport },
+    red ? 1 : 0,
   );
-  verifyBrowserCases(JSON.parse(readFileSync(runReport, "utf8")), wanted, true);
+  const report = readReport(runReport);
+  if (red) {
+    verifyBrowserCases(report, wanted);
+    verifyVisualAssertion(requireCase(report, wanted[0]), red, true);
+  } else verifyBrowserCases(report, wanted, true);
+  return report;
+}
+
+function readReport(file) {
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+function browserInputs(head) {
+  return {
+    // Pin the whole browser test tree so the comparison cannot silently
+    // change shared fixtures, assertion helpers, or the project config.
+    tree: git("rev-parse", `${head}:e2e`),
+    lock: git("rev-parse", `${head}:package-lock.json`),
+    package: git("rev-parse", `${head}:package.json`),
+    platform: process.platform,
+    arch: process.arch,
+    node: process.version,
+  };
+}
+
+function caseKey(wanted) {
+  const { runner, project, file, title } = wanted;
+  return JSON.stringify([runner, project, file, title]);
+}
+
+function loadVisualRepros(files, cases, head) {
+  const verified = new Map();
+  if (!files.length) return verified;
+  const inputs = JSON.stringify(browserInputs(head));
+  for (const file of files) {
+    const narrow = readReport(file);
+    const { revision, wanted, step, schemaVersion, reportDigest } = narrow;
+    if (
+      schemaVersion !== 1 ||
+      !/^[a-f0-9]{40}$/.test(revision ?? "") ||
+      revision === head ||
+      typeof step !== "string" ||
+      !step.trim() ||
+      !wanted ||
+      !cases.some((selected) => caseKey(wanted) === caseKey(selected)) ||
+      verified.has(caseKey(wanted))
+    )
+      throw new Error(
+        `Invalid visual reproduction for the selected case(s): ${file}`,
+      );
+    // A receipt from a different branch or the repaired revision is not red
+    // evidence for this candidate. Do not switch or modify either checkout.
+    try {
+      git("merge-base", "--is-ancestor", revision, head);
+    } catch (error) {
+      if (error.status !== 1) throw error;
+      throw new Error(
+        `Visual reproduction revision is not an ancestor: ${file}`,
+      );
+    }
+    if (
+      JSON.stringify(browserInputs(revision)) !== inputs ||
+      JSON.stringify(narrow.inputs) !== inputs
+    )
+      throw new Error(
+        `Browser test inputs or runtime changed since the visual reproduction: ${file}`,
+      );
+    const results = readFileSync(path.join(path.dirname(file), "results.json"));
+    if (reportDigest !== createHash("sha256").update(results).digest("hex"))
+      throw new Error(
+        `Visual reproduction results do not match the receipt: ${file}`,
+      );
+    const report = JSON.parse(results);
+    verifyBrowserCases(report, [wanted]);
+    verifyVisualAssertion(requireCase(report, wanted), step, true);
+    verified.set(caseKey(wanted), step);
+  }
+  return verified;
 }
 
 function runJestSuites(suites, reports) {
@@ -429,9 +574,8 @@ function main(args) {
   }
   print(`Repair candidate ${head}\nPR base ${options.base} at ${base}`);
   npm("check:prepush", [base]);
-  const checkArgs = options.full ? [] : ["--steps", options.gates.join(",")];
-  if (options.resume) checkArgs.push("--resume");
-  npm("check:ci", checkArgs, { ELECTRIFY_CHECK_SPLIT_BUILDS: "1" });
+  const checksEnv = { ELECTRIFY_CHECK_SPLIT_BUILDS: "1" };
+  const repros = loadVisualRepros(options["visual-repro"], options.cases, head);
   let reports;
   if (options.suite.length || options.cases.length) {
     const root = path.resolve(".tmp");
@@ -439,15 +583,64 @@ function main(args) {
     reports = mkdtempSync(path.join(root, "repair-"));
     print(`Focused check evidence written to ${reports}`);
   }
-  if (options.suite.length) runJestSuites(options.suite, reports);
-  if (options.simulation) npm("sim", ["--all"]);
-  for (const [index, wanted] of browserBatches(options.cases).entries())
-    runBrowserBatch(wanted, path.join(reports, String(index + 1)));
+  const browsers = browserBatches(options.cases).map((wanted, index) =>
+    selectBrowserBatch(wanted, path.join(reports, String(index + 1))),
+  );
+  if (browsers.length) {
+    const buildArgs = ["--steps", options.rendererGates.join(",")];
+    if (options.resume) buildArgs.push("--resume");
+    npm("check:ci", buildArgs, checksEnv);
+    for (const browser of browsers) {
+      const report = runBrowserBatch(browser, options.reproduce);
+      // The batch has already proved exactly these cases, including the project
+      // and that each ran. Inspect the named assertion within its own test.
+      for (const wanted of browser.wanted) {
+        const step = repros.get(caseKey(wanted));
+        if (!step) continue;
+        const entry = reportedCases(report.suites).find((entry) =>
+          sameCase(entry, wanted),
+        );
+        verifyVisualAssertion(entry.test, step, false);
+      }
+    }
+  }
+  if (!options.reproduce) {
+    const checkArgs = options.full ? [] : ["--steps", options.gates.join(",")];
+    if (options.resume || browsers.length) checkArgs.push("--resume");
+    npm("check:ci", checkArgs, {
+      ...checksEnv,
+      ELECTRIFY_CHECK_REUSE_RENDERERS_ONLY:
+        browsers.length && !options.resume ? "1" : "",
+    });
+    if (options.suite.length) runJestSuites(options.suite, reports);
+    if (options.simulation) npm("sim", ["--all"]);
+  }
+
   const current = cleanCandidate(options.base);
   if (current.head !== head || current.base !== base)
     throw new Error(
       "The candidate or PR base changed during validation. Rerun on the revision to be pushed.",
     );
+  if (options.reproduce) {
+    const receipt = path.join(browsers[0].directory, "visual-repro.json");
+    writeFileSync(
+      receipt,
+      JSON.stringify({
+        schemaVersion: 1,
+        revision: head,
+        inputs: browserInputs(head),
+        reportDigest: createHash("sha256")
+          .update(
+            readFileSync(path.join(browsers[0].directory, "results.json")),
+          )
+          .digest("hex"),
+        wanted: options.cases[0],
+        step: options.reproduce,
+      }) + "\n",
+    );
+    print(`\nVisual regression reproduced at ${head}: ${receipt}`);
+    return;
+  }
   print(`\nRepair checks passed for ${head} against ${base}.`);
 }
 
@@ -470,4 +663,5 @@ module.exports = {
   verifyBrowserCases,
   grepPattern,
   buildDirectories,
+  verifyVisualAssertion,
 };

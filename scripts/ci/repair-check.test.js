@@ -7,6 +7,7 @@ const {
   readFileSync,
   rmSync,
   writeFileSync,
+  appendFileSync,
 } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
@@ -21,6 +22,7 @@ const {
   buildDirectories,
   requireCase,
   requireFirstAttemptPass,
+  verifyVisualAssertion,
 } = require("./repair-check");
 
 const wanted = {
@@ -270,6 +272,10 @@ function repairFixture(t) {
     }).trim();
   const script = (file) => `node "${require.resolve(file)}"`;
   write(".gitignore", ".tmp/\nbuild/\n");
+  mkdirSync(path.join(root, "e2e"));
+  write("e2e/web.spec.ts", "// committed assertion input\n");
+  write("package-lock.json", "{}");
+  write("layout", "covered");
   write(
     "package.json",
     JSON.stringify({
@@ -311,14 +317,33 @@ function repairFixture(t) {
       const discovery = args.includes("--list");
       if (!discovery) assert.equal(readFileSync(directory + "/renderer", "utf8"), web ? "web" : "desktop");
       const grep = new RegExp(args.find((arg) => arg.startsWith("--grep=")).slice(7));
-      const titles = renderer === "desktop" ? ["opens", "opens another panel", "unused test"] : ["opens"];
+      const titles = renderer === "desktop"
+        ? ["opens", "opens another panel", "unused test"]
+        : ["opens", "static skip", "runtime skip", "layout", "setup fails"];
       const specs = titles.filter((title) => grep.test("e2e/" + renderer + ".spec.ts " + title));
       if (renderer === "desktop") assert.deepEqual(specs, ["opens", "opens another panel"]);
       writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({
-        suites: [{ specs: specs.map((title) => ({ file: renderer + ".spec.ts", title, tests: [{
-          projectName, status: "expected", expectedStatus: "passed",
-          results: discovery ? [] : [{ retry: 0, status: "passed" }],
-        }] })) }],
+        suites: [{ specs: specs.map((title) => {
+          const skipped = title === "static skip" || (!discovery && title === "runtime skip");
+          const layout = title === "layout";
+          const setupFails = title === "setup fails";
+          const fails = !discovery && (setupFails || (layout && readFileSync("layout", "utf8") !== "clear"));
+          const error = fails ? {
+            message: setupFails ? "browser failed to start" : "Error: expect(received).toBe(expected)",
+          } : undefined;
+          if (fails) process.exitCode = 1;
+          const steps = layout ? [{ title: "caption clears the header", error }] : [];
+          return { file: renderer + ".spec.ts", title, tests: [{
+            projectName,
+            status: skipped ? "skipped" : fails ? "unexpected" : "expected",
+            expectedStatus: skipped ? "skipped" : "passed",
+            results: discovery ? [] : [{
+              retry: 0, status: skipped ? "skipped" : fails ? "failed" : "passed",
+              error, errors: fails ? [error] : [], steps,
+              attachments: layout && !fails ? [{ name: "repair-proof:caption clears the header" }] : [],
+            }],
+          }] };
+        }) }],
       }));
     }
   `,
@@ -362,7 +387,7 @@ function repairFixture(t) {
         shell: process.platform === "win32",
       },
     );
-  return { git, invoke, base: git("rev-parse", "HEAD") };
+  return { git, invoke, write, root, base: git("rev-parse", "HEAD") };
 }
 
 test("the repair CLI serves each case from the correct renderer after both builds", (t) => {
@@ -423,4 +448,109 @@ test("the repair CLI needs actual passing Jest tests in each selected suite", (t
   );
   assert.equal(evidence.numPassedTests, 1);
   assert.equal(evidence.numPendingTests, 1);
+});
+
+test("the full repair CLI rejects wrong and skipped browser projects before broad gates", (t) => {
+  const { invoke, base } = repairFixture(t);
+  for (const [selector, failure, builds] of [
+    ["web:wrong:e2e/web.spec.ts:opens", /matching case/, 0],
+    ["web:desktop-chromium:e2e/web.spec.ts:nonexistent", /selected 0/, 0],
+    [
+      "web:desktop-chromium:e2e/web.spec.ts:static skip",
+      /case is skipped on/,
+      0,
+    ],
+    [
+      "web:desktop-chromium:e2e/web.spec.ts:runtime skip",
+      /did not pass on its first attempt/,
+      1,
+    ],
+  ]) {
+    const result = invoke(base, ["--full", "--case", selector]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, failure);
+    assert.equal(
+      result.stdout.match(/> npm run check:ci/g)?.length ?? 0,
+      builds,
+    );
+    assert.doesNotMatch(result.stderr, /Starting Types|Starting Tests/);
+  }
+});
+
+test("visual reproduction records the intended red assertion and checks it on a green revision", (t) => {
+  const { git, invoke, write, base } = repairFixture(t);
+  const step = "caption clears the header";
+  const browser = ["--case", "web:desktop-chromium:e2e/web.spec.ts:layout"];
+  const setupFailure = invoke(base, [
+    "--case",
+    "web:desktop-chromium:e2e/web.spec.ts:setup fails",
+    "--reproduce",
+    step,
+  ]);
+  assert.match(
+    setupFailure.stderr,
+    /named Playwright assertion step to fail once/,
+  );
+  assert.equal(setupFailure.status, 1, setupFailure.stdout);
+  assert.doesNotMatch(setupFailure.stdout, /Visual regression reproduced/);
+  const red = invoke(base, [...browser, "--reproduce", step]);
+  assert.equal(red.status, 0, red.stderr || red.error?.message);
+  const receipt = /^Visual regression reproduced at [a-f0-9]+: (.+)$/m.exec(
+    red.stdout,
+  )?.[1];
+  assert(receipt, red.stdout);
+  assert.doesNotMatch(red.stderr, /Starting Types|Starting Tests/);
+  const sameHead = invoke(base, [...browser, "--visual-repro", receipt]);
+  assert.equal(sameHead.status, 1);
+  assert.match(sameHead.stderr, /Invalid visual reproduction/);
+
+  const commit = (file) =>
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      "change",
+      file,
+    );
+  write("layout", "clear");
+  commit("layout");
+  const green = invoke(base, [...browser, "--visual-repro", receipt]);
+  assert.equal(green.status, 0, green.stderr || green.error?.message);
+  assert.match(green.stdout, /Repair checks passed/);
+
+  write("e2e/web.spec.ts", "// changed assertion\n");
+  commit("e2e/web.spec.ts");
+  const changedTest = invoke(base, [...browser, "--visual-repro", receipt]);
+  assert.equal(changedTest.status, 1);
+  assert.match(changedTest.stderr, /Browser test inputs or runtime changed/);
+  assert.doesNotMatch(changedTest.stdout, /> npm run check:ci/);
+
+  git("reset", "--hard", "HEAD^");
+  appendFileSync(path.join(path.dirname(receipt), "results.json"), " ");
+  const tampered = invoke(base, [...browser, "--visual-repro", receipt]);
+  assert.equal(tampered.status, 1);
+  assert.match(tampered.stderr, /results do not match the receipt/);
+});
+
+test("a green case cannot skip the named visual assertion", () => {
+  const attempt = {
+    retry: 0,
+    status: "passed",
+    steps: [{ title: "caption clears the header" }],
+  };
+  assert.throws(
+    () =>
+      verifyVisualAssertion(
+        { results: [attempt] },
+        "caption clears the header",
+        false,
+      ),
+    /named Playwright assertion step to run and pass/,
+  );
 });
