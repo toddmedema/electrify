@@ -85,6 +85,9 @@ export const tutorialRateCommitted = createAction("tutorial/rateCommitted");
 export const tutorialGeneratorPowerChanged = createAction<number>(
   "tutorial/generatorPowerChanged",
 );
+export const tutorialStorageEnergyChanged = createAction<number>(
+  "tutorial/storageEnergyChanged",
+);
 export const tutorialInspectedMapFacility = createAction<number>(
   "tutorial/inspectedMapFacility",
 );

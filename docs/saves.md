@@ -88,3 +88,7 @@ Schema 36 uses fixed projects for new intertie purchases. Older solo interties
 retain their purchase price, debt, operating terms, and remaining construction.
 If widening was already under way, the line keeps operating at its purchased
 rating until that work finishes.
+
+Schema 39 inserts the Energy slider at the start of Mission 3. A checkpoint that
+has not ordered storage yet begins on that step. One that already moved on keeps
+the same objective, and a finished chapter stays finished.

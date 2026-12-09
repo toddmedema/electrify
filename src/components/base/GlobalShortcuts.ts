@@ -23,7 +23,6 @@ function shouldIgnoreShortcut(event: KeyboardEvent): boolean {
   if (document.querySelector(".MuiModal-root:not(.MuiModal-hidden)"))
     return true;
   if (document.querySelector('[data-data-center-guide="true"]')) return true;
-  if (document.querySelector('[data-scenario-choice="true"]')) return true;
   if (document.querySelector('[data-manual-help="true"]')) return true;
   if (
     event.target instanceof Element &&

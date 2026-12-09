@@ -222,6 +222,35 @@ export async function reachableTutorialTile(page: Page, tiles: Locator) {
   return tutorialMap(page).locator(`[data-map-target="${id}"]`);
 }
 
+export async function setTutorialStorageEnergy(page: Page) {
+  await expect(page.locator(".tutorialHud .tutorialHudAction")).toHaveText(
+    "Set Storage to 200 MWh",
+  );
+  const touch = await page.evaluate(
+    () => matchMedia("(pointer: coarse)").matches,
+  );
+  if (touch) {
+    await page
+      .getByRole("navigation", { name: "Game actions" })
+      .getByRole("button", { name: "Build", exact: true })
+      .click();
+    await page.getByRole("tab", { name: "Storage", exact: true }).click();
+  }
+  const catalogue = page.locator(
+    ".desktopBuildRail:visible, .tileWorkspaceBuilding:visible",
+  );
+  await expect(catalogue).toBeVisible();
+  const sizing = catalogue.getByRole("button", { name: /^Storage:/ });
+  if (await sizing.isVisible()) await sizing.click();
+  const size = catalogue.getByRole("slider", { name: "Storage capacity" });
+  await size.fill("18");
+  await size.press("ArrowRight");
+  await expect(page.locator(".tutorialHud .tutorialHudAction")).toHaveText(
+    "Build a battery",
+  );
+  return catalogue;
+}
+
 export async function buildTutorialProject(
   page: Page,
   name: string,

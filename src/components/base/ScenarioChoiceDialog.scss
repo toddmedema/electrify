@@ -1,0 +1,43 @@
+.scenarioChoice {
+  position: fixed;
+  z-index: 8;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 24px));
+  max-height: min(
+    28rem,
+    46dvh,
+    calc(100dvh - var(--game-dock-clearance) - 24px)
+  );
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  color: var(--font-color-primary);
+  box-shadow: 0 8px 28px var(--shadow-ring);
+
+  @media (min-width: 600px) {
+    padding: 16px 24px 24px;
+  }
+}
+
+.scenarioChoiceHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+}

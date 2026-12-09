@@ -1,3 +1,4 @@
+import { tutorialStorageEnergyChanged } from "../reducers/GameActions";
 import { isStorage, type AppStateType, type TutorialStepRules } from "../Types";
 import { TUTORIAL_BATTERY } from "./TutorialMap";
 
@@ -20,6 +21,15 @@ const storageCapstoneSucceeded = (state: AppStateType) => {
 
 // Saves retain the index in this ordered walkthrough; the HUD selects its prompt by ID.
 export const STORAGE_TUTORIAL_STEPS = [
+  {
+    id: "storage.setEnergy",
+    card: "FACILITIES",
+    phase: "STORAGE_ENERGY",
+    reservedBuildSite: TUTORIAL_BATTERY.site,
+    advanceOnAction: (action) =>
+      tutorialStorageEnergyChanged.match(action) &&
+      action.payload === TUTORIAL_BATTERY.size,
+  },
   {
     id: "storage.orderBattery",
     card: "FACILITIES",

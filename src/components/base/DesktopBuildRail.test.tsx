@@ -44,6 +44,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
   const memory = new Map<string, unknown>();
   const onProject = jest.fn();
   const onGeneratorPowerCommit = jest.fn();
+  const onStorageEnergyCommit = jest.fn();
   const content = (
     busy = false,
     focusRequest = 0,
@@ -57,6 +58,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
         buildGuide={buildGuide}
         focusRequest={focusRequest}
         onGeneratorPowerCommit={onGeneratorPowerCommit}
+        onStorageEnergyCommit={onStorageEnergyCommit}
         onProject={onProject}
       />
     </GameToolMemoryContext.Provider>
@@ -67,6 +69,7 @@ function show(siteId?: TerritoryTileId, prepare?: (game: GameType) => void) {
     memory,
     onProject,
     onGeneratorPowerCommit,
+    onStorageEnergyCommit,
     ...utils,
     update: (busy = false, focusRequest = 0, buildGuide?: TutorialBuildGuide) =>
       utils.rerender(content(busy, focusRequest, buildGuide)),
@@ -235,6 +238,15 @@ it("identifies an oversized technology and enables it after lowering its size in
   expect(onProject).toHaveBeenCalledWith(
     expect.objectContaining({ name: "Wind", peakW: 20e6 }),
   );
+});
+
+it("commits storage Energy when the left-bar slider is released", () => {
+  const { onStorageEnergyCommit } = show();
+  fireEvent.click(screen.getByRole("button", { name: /^Storage:/ }));
+  const slider = screen.getByRole("slider", { name: "Storage capacity" });
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(200e6)) } });
+  fireEvent.pointerUp(slider);
+  expect(onStorageEnergyCommit).toHaveBeenCalledWith(200e6);
 });
 
 it.each(["Generators", "Wind"])(

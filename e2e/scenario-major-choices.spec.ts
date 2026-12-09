@@ -41,7 +41,8 @@ for (const scenario of [106, 107]) {
               (await page.getByRole("dialog").count()) === 0 &&
               (await fast.getAttribute("aria-pressed")) === "false"
             ) {
-              await fast.click();
+              // Resume without taking focus if the choice opens during the poll.
+              await page.keyboard.press("3");
             }
             return dialog.isVisible();
           },
@@ -76,14 +77,35 @@ for (const scenario of [106, 107]) {
       const paused = await dateDisplay.innerText();
       await page.keyboard.press("Escape");
       await page.keyboard.press("3");
+      const responses = dialog.getByRole("button");
+      await expect(responses.first()).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(responses.last()).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(responses.first()).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      // The blackout notice can put two controls between the choice and the dock.
+      const blackouts = page.getByRole("region", {
+        name: "Blackouts during fast-forward",
+        exact: true,
+      });
+      for (
+        let tab = 0;
+        tab < 2 && (await blackouts.locator("button:focus").count()) > 0;
+        tab++
+      ) {
+        await page.keyboard.press("Shift+Tab");
+      }
+      const scenarioTool = page
+        .getByRole("navigation", { name: "Game actions", exact: true })
+        .getByRole("button", { name: "Scenario", exact: true });
+      await expect(scenarioTool).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(scenarioTool).toHaveAttribute("aria-expanded", "true");
       await page.mouse.click(1, 1);
       await page.waitForTimeout(400);
       await expect(dialog).toBeVisible();
       expect(await dateDisplay.innerText()).toBe(paused);
-      await page.keyboard.press("Tab");
-      expect(
-        await dialog.evaluate((el) => el.contains(document.activeElement)),
-      ).toBe(true);
       expect(
         await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);

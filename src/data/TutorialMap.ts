@@ -24,7 +24,7 @@ export const TUTORIAL_SOLAR = {
 export const TUTORIAL_BATTERY = {
   name: "Battery",
   site: "champlain:site-8",
-  size: 100_000_000,
+  size: 200_000_000,
   storage: true,
 } as const satisfies TutorialBuildGuide;
 
