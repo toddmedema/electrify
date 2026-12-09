@@ -185,6 +185,7 @@ export default function EventLog(props: Props): React.JSX.Element {
       ? target.eventId
       : undefined;
   const [revealedEventId, setRevealedEventId] = React.useState<number>();
+  const historyEventId = requestedEventId ?? revealedEventId;
   const [showBlackoutsForVisit, setShowBlackoutsForVisit] =
     React.useState(false);
   const revealBlackouts = requestsBlackouts || showBlackoutsForVisit;
@@ -323,17 +324,11 @@ export default function EventLog(props: Props): React.JSX.Element {
     const filtered = events.filter(
       (event) =>
         event.id !== tutorialOpening?.id &&
-        (event.id === (requestedEventId ?? revealedEventId) ||
+        (event.id === historyEventId ||
           activeFilters.some((filter) => filter.kinds.includes(event.kind))),
     );
     return tutorialOpening ? [tutorialOpening, ...filtered] : filtered;
-  }, [
-    activeFilters,
-    events,
-    tutorialOpening,
-    requestedEventId,
-    revealedEventId,
-  ]);
+  }, [activeFilters, events, tutorialOpening, historyEventId]);
   // An effect may only return a cleanup function. Redux dispatch returns the dispatched action,
   // so the expression-bodied form returned an object here; React later tried to call that object
   // while unmounting this phone-only pane and crashed the app to a blank screen.
@@ -501,7 +496,7 @@ export default function EventLog(props: Props): React.JSX.Element {
             id={operations ? "operationsHistory" : undefined}
             ref={historyAnchor}
             tabIndex={
-              operations || revealBlackouts || requestedEventId !== undefined
+              operations || revealBlackouts || historyEventId !== undefined
                 ? -1
                 : undefined
             }
