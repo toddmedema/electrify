@@ -29,13 +29,17 @@ for (const theme of ["light", "dark"]) {
         insights,
         page.getByRole("button", { name: "Insights", exact: true }),
       );
-      await insights.getByRole("button", { name: "Preset actions" }).click();
+      const presetActions = insights.getByRole("button", {
+        name: "Preset actions",
+      });
+      await presetActions.click();
       await page
         .getByRole("menuitem", { name: "Save as new", exact: true })
         .click();
       const dialog = page.getByRole("dialog");
       await expectDialogToFit(dialog);
       const field = dialog.getByRole("textbox", { name: "Preset name" });
+      await expect(field).toBeFocused();
       const border = dialog.locator(".MuiOutlinedInput-notchedOutline");
       const blue = await field.evaluate(() =>
         getComputedStyle(document.documentElement)
@@ -61,23 +65,51 @@ for (const theme of ["light", "dark"]) {
       await expect(border).toHaveCSS("border-color", blueRgb);
       const length = Number(await field.getAttribute("maxlength"));
       await field.fill("W".repeat(length));
-      await dialog
-        .getByRole("button", { name: "Save preset", exact: true })
-        .click();
+      await field.press("Enter");
       await expect(dialog).toHaveCount(0);
-      for (const action of ["Rename", "Delete custom"]) {
-        await insights.getByRole("button", { name: "Preset actions" }).click();
-        await page.getByRole("menuitem", { name: action, exact: true }).click();
-        await expectDialogToFit(dialog);
-        await reviewScreenshot(page, {
-          path: info.outputPath(action + ".png"),
-          animations: "disabled",
-        });
-        await dialog
-          .getByRole("button", { name: "Cancel", exact: true })
-          .click();
-        await expect(dialog).toHaveCount(0);
-      }
+      await expect(presetActions).toBeFocused();
+
+      await presetActions.click();
+      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+      await expectDialogToFit(dialog);
+      await expect(field).toBeFocused();
+      await reviewScreenshot(page, {
+        path: info.outputPath("Rename.png"),
+        animations: "disabled",
+      });
+      await field.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(presetActions).toBeFocused();
+
+      await presetActions.click();
+      const deletePreset = page.getByRole("menuitem", {
+        name: "Delete custom",
+      });
+      await deletePreset.click();
+      await expectDialogToFit(dialog);
+      const cancel = dialog.getByRole("button", {
+        name: "Cancel",
+        exact: true,
+      });
+      await expect(cancel).toBeFocused();
+      await reviewScreenshot(page, {
+        path: info.outputPath("Delete custom.png"),
+        animations: "disabled",
+      });
+      await cancel.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(presetActions).toBeFocused();
+
+      // The safe action kept the preset. Confirming Delete removes it and leaves
+      // focus on the stable menu anchor instead of the deleted menu item.
+      await presetActions.click();
+      await deletePreset.click();
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(presetActions).toBeFocused();
+      await expect(
+        insights.getByRole("combobox", { name: "Insight preset" }),
+      ).toContainText("Unsaved view");
     });
 
     test("preset menus keep edits with the named preset and only show useful groups", async ({

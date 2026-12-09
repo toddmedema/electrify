@@ -253,6 +253,10 @@ it("preserves destructive Cancel focus", async () => {
   expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   act(() => confirmInput());
   expect(cancel).toHaveBeenCalledTimes(1);
+  act(() => {
+    expect(backInput()).toBe(true);
+  });
+  expect(cancel).toHaveBeenCalledTimes(2);
   expect(confirm).not.toHaveBeenCalled();
 });
 

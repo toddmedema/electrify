@@ -7,22 +7,32 @@ import {
   DialogTitle,
 } from "@mui/material";
 import ClosableDialogTitle from "./ClosableDialogTitle";
+import { focusInitialDialogAction } from "./dialogFocus";
 
-interface DecisionDialogProps {
-  open: boolean;
+interface DecisionDialogProps extends Pick<
+  DialogProps,
+  | "open"
+  | "className"
+  | "sx"
+  | "aria-describedby"
+  | "fullWidth"
+  | "maxWidth"
+  | "disableRestoreFocus"
+> {
   title: React.ReactNode;
   titleId?: string;
-  onClose: () => void;
+  /** The same dismissal as Cancel. Omit for a required choice. */
+  onClose?: () => void;
   children?: React.ReactNode;
   actions: React.ReactNode;
   actionsClassName?: string;
+  disableActionSpacing?: boolean;
   closable?: boolean;
+  /** Temporarily locks dismissal while an action finishes. */
   closeDisabled?: boolean;
   isolateClicks?: boolean;
   contentClassName?: string;
-  fullWidth?: boolean;
-  maxWidth?: DialogProps["maxWidth"];
-  disableRestoreFocus?: boolean;
+  onEntered?: (node: HTMLElement) => void;
   onExited?: () => void;
 }
 
@@ -34,35 +44,36 @@ export default function DecisionDialog({
   children,
   actions,
   actionsClassName,
+  disableActionSpacing,
   closable,
   closeDisabled,
   isolateClicks,
   contentClassName,
+  onEntered = focusInitialDialogAction,
   onExited,
   ...props
 }: DecisionDialogProps): React.JSX.Element {
   const generatedTitleId = React.useId();
   const headingId = titleId ?? generatedTitleId;
+  const dismiss = closeDisabled ? undefined : onClose;
   return (
     <Dialog
       {...props}
-      slotProps={{ transition: { onExited } }}
-      onClose={() => {
-        if (!closeDisabled) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (closeDisabled && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+      slotProps={{ transition: { onEntered, onExited } }}
+      onClose={(event, reason) => {
+        // MUI routes Escape only to the top modal. Controller Back sends the
+        // same key and checks whether the active surface consumed it.
+        if (reason === "escapeKeyDown")
+          (event as React.KeyboardEvent).preventDefault();
+        dismiss?.();
       }}
       aria-labelledby={headingId}
       onClick={isolateClicks ? (event) => event.stopPropagation() : undefined}
     >
-      {closable ? (
+      {closable && onClose ? (
         <ClosableDialogTitle
           id={headingId}
-          onClose={onClose}
+          onClose={dismiss}
           closeDisabled={closeDisabled}
         >
           {title}
@@ -77,6 +88,7 @@ export default function DecisionDialog({
         className={["decisionDialogActions", actionsClassName]
           .filter(Boolean)
           .join(" ")}
+        disableSpacing={disableActionSpacing}
       >
         {actions}
       </DialogActions>

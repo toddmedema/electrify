@@ -1,7 +1,15 @@
 import * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ConfirmDialog from "./ConfirmDialog";
+import DecisionDialog from "./DecisionDialog";
 import InfoDialog from "./InfoDialog";
+
+function clickBackdrop(dialog: HTMLElement) {
+  // eslint-disable-next-line testing-library/no-node-access -- MUI's backdrop click target is the unlabeled dialog container.
+  const container = dialog.parentElement!;
+  fireEvent.mouseDown(container);
+  fireEvent.click(container);
+}
 
 describe("ConfirmDialog", () => {
   it("cancels and confirms through its two buttons", () => {
@@ -61,6 +69,36 @@ describe("ConfirmDialog", () => {
       />,
     );
     expect(screen.getByText("Pay $5M")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+
+  it("keeps a pending confirmation open until dismissal is available again", () => {
+    const onCancel = jest.fn();
+    const onConfirm = jest.fn();
+    const confirmation = (pending: boolean) => (
+      <ConfirmDialog
+        open
+        pending={pending}
+        title="Sell it?"
+        confirmLabel="Sell"
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
+    );
+    const { rerender } = render(confirmation(true));
+    const dialog = screen.getByRole("dialog", { name: "Sell it?" });
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sell" })).toBeDisabled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    clickBackdrop(dialog);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    rerender(confirmation(false));
+    clickBackdrop(dialog);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
   it("focuses the safe action for a destructive decision", () => {
@@ -75,6 +113,28 @@ describe("ConfirmDialog", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+});
+
+describe("DecisionDialog", () => {
+  it("requires its explicit action when the prompt has no Cancel handler", () => {
+    const next = jest.fn();
+    render(
+      <DecisionDialog
+        open
+        closable
+        title="Chapter complete"
+        actions={<button onClick={next}>Next</button>}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Chapter complete" });
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(fireEvent.keyDown(dialog, { key: "Escape" })).toBe(false);
+    clickBackdrop(dialog);
+    expect(dialog).toBeInTheDocument();
+    expect(next).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });
 

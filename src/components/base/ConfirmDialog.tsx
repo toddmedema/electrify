@@ -35,6 +35,7 @@ export default function ConfirmDialog({
   isolateClicks,
   contentClassName,
 }: ConfirmDialogProps): React.JSX.Element {
+  const focusCancel = destructive || confirmDisabled;
   return (
     <DecisionDialog
       open={open}
@@ -48,7 +49,7 @@ export default function ConfirmDialog({
           <Button
             onClick={onCancel}
             color="primary"
-            autoFocus={destructive}
+            autoFocus={focusCancel && !pending}
             disabled={pending}
           >
             {cancelLabel}
@@ -57,7 +58,7 @@ export default function ConfirmDialog({
             onClick={onConfirm}
             color={destructive ? "error" : "primary"}
             variant="contained"
-            autoFocus={!destructive}
+            autoFocus={!focusCancel && !pending}
             disabled={confirmDisabled || pending}
           >
             {confirmLabel}
