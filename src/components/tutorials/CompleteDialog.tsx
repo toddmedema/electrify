@@ -20,7 +20,6 @@ export function tutorialCompleteDialog(
     message?: string;
     nextTutorial?: ScenarioType;
     campaign?: {
-      handoff?: string;
       exit: () => void;
       next?: () => void;
     };
@@ -39,7 +38,6 @@ export function tutorialCompleteDialog(
           <div className="tutorialNextPreview">
             <strong>Up next: {nextName}</strong>
             <span>{nextTutorial.summary}</span>
-            {campaign?.handoff && <span>{campaign.handoff}</span>}
           </div>
         )}
       </div>

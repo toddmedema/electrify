@@ -44,7 +44,6 @@ describe("SaveGame", () => {
       "orderBattery",
       "openFleet",
       "inspectCharge",
-      "readDispatch",
       "reorderCoal",
       "watchCharge",
       "prepareChallenge",
@@ -57,6 +56,25 @@ describe("SaveGame", () => {
         id: `storage.${id}`,
       });
     }
+  });
+
+  it("keeps a Mission 3 checkpoint on the drag objective after the read step is removed", () => {
+    const campaign = {
+      ...createGame({ scenarioId: 2 }),
+      tutorialCampaign: true as const,
+    };
+    const packed = (tutorialStep: number) =>
+      parseSave({
+        ...serializeSave({ ...campaign, tutorialStep }),
+        schemaVersion: 38,
+      });
+    expect(packed(3)?.game.tutorialStep).toBe(3);
+    expect(getTutorialStep(packed(3)!.game)?.id).toBe("storage.reorderCoal");
+    expect(packed(4)?.game.tutorialStep).toBe(3);
+    expect(packed(5)?.game.tutorialStep).toBe(4);
+    expect(packed(8)?.game.tutorialStep).toBe(7);
+    expect(getTutorialStep(packed(8)!.game)).toBeUndefined();
+    expect(packed(9)).toBeNull();
   });
 
   it("preserves an assigned company logo and validates its ID", () => {

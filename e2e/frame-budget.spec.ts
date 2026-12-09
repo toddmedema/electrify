@@ -242,7 +242,7 @@ for (const journey of journeys) {
     });
     await expect(speed).toHaveAttribute(
       "title",
-      desktop ? "ultra speed (24×)" : "fast speed (12×)",
+      desktop ? "Ultra (24×)" : "Fast (12×)",
     );
     await page.evaluate(() => {
       window.__frameProbe!.measuring = true;

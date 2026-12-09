@@ -56,25 +56,23 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
         <TutorialPrompt text="The blue bar shows how much energy Pumped Hydro holds, in megawatt-hours (MWh)." />
       ),
     },
-    "storage.readDispatch": {
-      target: '.facilityRow[data-facility="Coal"] .facilityDisclosure',
-      hideUi: STORAGE_BEFORE_DEMO,
-      action: "Read the dispatch order",
-      content: (
-        <TutorialPrompt text="Fleet uses facilities from the top down. Move one higher to use its power first." />
-      ),
-    },
     "storage.reorderCoal": {
       target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
       hideUi: ["balance", "speed"],
       desktop: {
         content: (
-          <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+          <>
+            <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
+            <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+          </>
         ),
       },
       action: "Move Coal above Pumped Hydro",
       content: (
-        <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+        <>
+          <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
+          <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+        </>
       ),
     },
     "storage.watchCharge": {
@@ -98,7 +96,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       content: (
         <>
           <TutorialPrompt text="Pumped Hydro can use the energy it stored to cover a shortfall." />
-          <TutorialPrompt text="Starting the challenge resets your grid to one coal plant. Build storage to cover the daily peak." />
+          <TutorialPrompt text="Starting the challenge resets your grid. Build storage to cover the daily peak." />
         </>
       ),
     },

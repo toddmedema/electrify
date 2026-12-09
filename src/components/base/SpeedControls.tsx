@@ -80,6 +80,18 @@ const SPEED_ARIA_LABELS: Record<SpeedType, string> = {
   FAST: "fast speed",
   ULTRA: "ultra speed",
 };
+const SPEED_TOOLTIP_LABELS: Record<Exclude<SpeedType, "PAUSED">, string> = {
+  SLOW: "Slow",
+  NORMAL: "Normal",
+  FAST: "Fast",
+  ULTRA: "Ultra",
+};
+
+function speedTooltip(option: SpeedType): string {
+  return option === "PAUSED"
+    ? "Pause"
+    : `${SPEED_TOOLTIP_LABELS[option]} (${speedSelectionLabel(option)})`;
+}
 
 /** The shared clock's speed controls for a co-op grid, or undefined outside a match. */
 export function sharedClockSpeedProps(
@@ -220,9 +232,7 @@ function speedOptions(
                 data-themed-tooltip={
                   multiplayer
                     ? playersAtSpeed(multiplayer, option)
-                    : option === "PAUSED"
-                      ? "Pause"
-                      : `${SPEED_ARIA_LABELS[option]} (${speedSelectionLabel(option)})`
+                    : speedTooltip(option)
                 }
                 // The button the thumb sits under, so its label can take the thumb's ink.
                 data-thumb={option === thumbSpeed ? "true" : undefined}

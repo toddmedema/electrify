@@ -1309,11 +1309,12 @@ describe("Insights layers", () => {
         name: "Yearly profit comparison",
       });
       expect(
-        within(table).getByRole("columnheader", { name: /2018/ }),
-      ).toHaveTextContent("T-1");
+        within(table).getByRole("columnheader", { name: "2018" }),
+      ).toBeInTheDocument();
       expect(
-        within(table).getByRole("columnheader", { name: /2019/ }),
-      ).toHaveTextContent("T");
+        within(table).getByRole("columnheader", { name: /^2019/ }),
+      ).toBeInTheDocument();
+      expect(table).not.toHaveTextContent("T-1");
       const net = within(table).getByRole("row", { name: /^Net profit/ });
       const [lastYear, thisYear] = within(net).getAllByRole("cell");
       expect(lastYear).toHaveTextContent("—");

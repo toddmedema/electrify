@@ -194,7 +194,7 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "speed", "build"],
     action: "Check connection prices",
     content: (
-      <TutorialPrompt text="Turn on Rapid connection to compare site prices. Select it again to hide them. You can buy connections in practice." />
+      <TutorialPrompt text="Turn on Rapid connection to compare site prices and one-click buy." />
     ),
   },
   "generators.watchConstruction": {
@@ -217,14 +217,14 @@ export const chapterPrompts: Record<
     target: "#insightsNav",
     action: "Open Insights",
     content: (
-      <TutorialPrompt text="Cash is what you can spend now. The monthly forecast shows what you’re likely to earn or lose." />
+      <TutorialPrompt text="Gather strategic insights from looking ahead at forecasts." />
     ),
   },
   "finances.compareCosts": {
     target: '[aria-label="Yearly profit comparison"]',
     action: "Compare revenue and costs",
     content: (
-      <TutorialPrompt text="T is this year: it is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
+      <TutorialPrompt text="This year is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses." />
     ),
   },
   "finances.expandChart": {
@@ -259,7 +259,7 @@ export const chapterPrompts: Record<
     action: "Review the closed month",
     content: <TutorialResultPrompt lesson="finances" />,
     reviewText:
-      "T is this year. January closed, and the rest of the year now runs at your higher rate.",
+      "January closed, and the rest of this year now runs at your higher rate.",
   },
   "pricing.openPrograms": {
     skipBeacon: true,

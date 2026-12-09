@@ -164,6 +164,19 @@ const migrations: readonly Migration[] = [
   },
   // 37 -> 38: retain chosen reservoir tiles when their dams are sold. Older saves have no receipts.
   (save) => save,
+  // 38 -> 39: Mission 3 teaches dispatch by dragging Coal. The separate read step is gone.
+  (save) => {
+    const game = save.game;
+    if (!object(game) || game.scenarioId !== 2) return save;
+    const step = game.tutorialStep;
+    if (step === undefined || (typeof step === "number" && step < 0))
+      return save;
+    if (typeof step !== "number" || !Number.isInteger(step) || step > 8)
+      return game.tutorialCampaign === true ? null : save;
+    return step <= 3
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step - 1 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

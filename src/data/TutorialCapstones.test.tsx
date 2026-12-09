@@ -341,9 +341,9 @@ describe("authored tutorial capstones", () => {
   it("requires Coal to move above Pumped Hydro, and rejects unrelated actions and the wrong order", () => {
     const steps = tutorial(2).tutorialSteps!;
     const preparation = steps.findIndex(
-      (step) => "id" in step && step.id === "storage.readDispatch",
+      (step) => "id" in step && step.id === "storage.reorderCoal",
     );
-    const step = steps[preparation + 1];
+    const step = steps[preparation];
     let game = createGame({ scenarioId: 2 });
     const originalOrder = game.facilities.map((f) => f.id);
     game = gameReducer(game, delta({ tutorialStep: preparation }));

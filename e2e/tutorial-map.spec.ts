@@ -387,9 +387,6 @@ for (const theme of ["dark"] as const) {
     await expect(reorder).toHaveCount(0);
     expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
     await activate(nextButton(page));
-    await goal(page, "Read the dispatch order");
-    await expect(reorder).toHaveCount(0);
-    await activate(nextButton(page));
     await goal(page, "Move Coal above Pumped Hydro");
     expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
     const coal = page.locator('.facilityRow[data-facility="Coal"]:visible');
@@ -440,9 +437,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(hud(page)).toContainText(
-      /resets your grid to one coal plant/i,
-    );
+    await expect(hud(page)).toContainText(/resets your grid/i);
     await reviewScreenshot(hud(page), {
       path: test.info().outputPath("tutorial-storage-reset.png"),
       animations: "disabled",
@@ -517,11 +512,11 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
     name: "Yearly profit comparison",
   });
   await expect(
-    comparison.getByRole("columnheader", { name: /^T-1/ }),
-  ).toContainText("2018");
+    comparison.getByRole("columnheader", { name: "2018" }),
+  ).toBeVisible();
   await expect(
-    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
-  ).toContainText("2019");
+    comparison.getByRole("columnheader", { name: /^2019/ }),
+  ).toBeVisible();
   const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
@@ -563,8 +558,8 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(hud(page)).toContainText("The opening forecast for January");
   await expect(hud(page)).toContainText("closed with");
   await expect(
-    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
-  ).toContainText("2019");
+    comparison.getByRole("columnheader", { name: /^2019/ }),
+  ).toBeVisible();
   await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
   await expect(
     page.getByRole("dialog", { name: /Chapter complete!/ }),
@@ -573,8 +568,8 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await expect(pause).toBeDisabled();
   await expect(
-    comparison.getByRole("columnheader", { name: /^T-1/ }),
-  ).toContainText("2018");
+    comparison.getByRole("columnheader", { name: "2018" }),
+  ).toBeVisible();
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page, "Back");
   await goal(page, "Finish the month with a profit");
@@ -869,7 +864,6 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toBeEnabled();
   await openTutorialChapterMenu(page, "Next chapter");
   const handoff = page.getByRole("dialog", { name: "Start the next chapter?" });
-  await expect(handoff).toContainText("The next chapter uses its own grid.");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
   await reviewScreenshot(handoff, {
     path: test.info().outputPath("campaign-practice-handoff.png"),
