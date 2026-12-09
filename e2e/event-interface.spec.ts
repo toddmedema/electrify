@@ -163,6 +163,13 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   await editSavedGame(page, (save) => {
     // The fleet can still serve quieter hours, so the real dispatch produces repeat episodes.
     for (const facility of save.game.facilities) facility.peakW *= 0.78;
+    // Give Event history enough earlier entries to scroll past its summary on desktop.
+    save.game.eventLog = Array.from({ length: 24 }, (_, index) => ({
+      id: 24 - index,
+      kind: "BUILD",
+      label: "Jan 2020",
+      message: "Built a generator.",
+    }));
   });
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
