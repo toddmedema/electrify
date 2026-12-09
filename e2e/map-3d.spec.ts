@@ -171,10 +171,14 @@ for (const theme of ["dark"] as const) {
           bottom: Math.min(height, Math.ceil(bottomRight.y)),
         };
       });
-      // Reduced motion pins the weather already. Disabling animations in the
-      // screenshot cancels those paused effects and changes the sampled frame.
+      // Sample city lights before the illustrated weather is composited over
+      // the WebGL scene. Keep the paused animations at their current phase.
       const capture = () =>
-        canvas.screenshot({ scale: "css", animations: "allow" });
+        canvas.screenshot({
+          scale: "css",
+          animations: "allow",
+          style: ".territoryMapWeather { visibility: hidden; }",
+        });
       const screenshot =
         served === 0
           ? await test.step("map capture preserves the paused cloud layer", async () => {
