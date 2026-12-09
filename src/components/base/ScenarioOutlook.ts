@@ -1,23 +1,132 @@
 import { currencyForLocation } from "../../helpers/Currency";
 import { formatMoneyConcise } from "../../helpers/Format";
 import { MONTHS } from "../../Constants";
-import { GameType, ScenarioType } from "../../Types";
+import { GameType, MonthlyHistoryType, ScenarioType } from "../../Types";
 import { MissionProjection } from "../../helpers/MissionProjection";
 import { gameObjectiveResults } from "../../helpers/ObjectiveRules";
 import { allowedBlackouts } from "../../helpers/ObjectiveGoalCopy";
 import { objectiveValueText } from "../../helpers/ObjectivePresentation";
 import { ProjectionView } from "../../helpers/Projection";
 import {
+  MINUTES_PER_MONTH,
+  reduceHistories,
+  summarizeTimeline,
+} from "../../helpers/DateTime";
+import {
   projectScore,
   ScoreProjectionType,
 } from "../../helpers/ScoreProjection";
 
-/** Before the first close, score the shared forecast rather than hiding the chart. */
+const monthKey = (row: MonthlyHistoryType) => row.year * 12 + row.month;
+
+const datedMonth = (row: MonthlyHistoryType) =>
+  row.year > 0 && row.month >= 1 && row.month <= 12;
+
+/**
+ * Completed months, then the open month and the months the forecast still has in front of it.
+ *
+ * The open month is the hours already played plus the forecast of the hours still to come, so a
+ * rate set this month is in the outlook before the month closes. Later months come from the same
+ * forecast. Past the forecast horizon, `projectScore` carries that pace to the end of the term.
+ */
+function scorePath(
+  history: MonthlyHistoryType[],
+  forecast: ProjectionView,
+  startingYear: number,
+  room: number,
+): MonthlyHistoryType[] {
+  const completed = [...history].reverse();
+  const closed = new Set(completed.map(monthKey));
+  const now = forecast.forecast[0]?.minute;
+  if (now === undefined || room <= 0) return completed;
+
+  const openStart = Math.floor(now / MINUTES_PER_MONTH) * MINUTES_PER_MONTH;
+  const openEnd = openStart + MINUTES_PER_MONTH;
+  const played = forecast.cashBaseline.filter(
+    (tick) => tick.minute >= openStart && tick.minute < now,
+  );
+  const ahead = forecast.forecast.filter(
+    (tick) => tick.minute >= now && tick.minute < openEnd,
+  );
+  let open: MonthlyHistoryType | undefined;
+  if (played.length && ahead.length) {
+    open = reduceHistories(
+      summarizeTimeline(played, startingYear),
+      summarizeTimeline(ahead, startingYear),
+    );
+  } else if (ahead.length) open = summarizeTimeline(ahead, startingYear);
+  else if (played.length) open = summarizeTimeline(played, startingYear);
+
+  const openKey = open && datedMonth(open) ? monthKey(open) : undefined;
+  const upcoming = [
+    ...(open && openKey !== undefined && !closed.has(openKey) ? [open] : []),
+    ...forecast.financeProjected.filter(
+      (row) =>
+        datedMonth(row) &&
+        !closed.has(monthKey(row)) &&
+        (openKey === undefined || monthKey(row) > openKey),
+    ),
+  ];
+  return [...completed, ...upcoming.slice(0, room)];
+}
+
+/**
+ * The score through the end of the term if the forecast holds, including the rate in force now.
+ *
+ * A public utility's score moves with its lifetime average rate, so raising the rate can lower
+ * the score even while cash rises. Completed months stay on the record. Before the first close,
+ * and whenever the forecast has not arrived, the chart still has a line: the forecast alone, or
+ * the recent pace when that is all there is.
+ */
 export function scenarioScoreProjection(
   game: Pick<GameType, "monthlyHistory" | "startingYear" | "seed">,
   scenario: ScenarioType,
   forecast?: ProjectionView,
 ): ScoreProjectionType | null {
+  const room = Math.max(
+    0,
+    scenario.durationMonths - game.monthlyHistory.length,
+  );
+  if (
+    forecast?.forecast.length &&
+    forecast.financeProjected.length &&
+    room > 0
+  ) {
+    const path = scorePath(
+      game.monthlyHistory,
+      forecast,
+      game.startingYear,
+      room,
+    );
+    const estimated = projectScore(
+      scenario,
+      [...path].reverse(),
+      game.startingYear,
+      game.seed,
+    );
+    if (estimated) {
+      const recorded = game.monthlyHistory.length;
+      if (recorded === 0) {
+        return {
+          actual: [0],
+          projected: [...estimated.actual, ...estimated.projected].slice(
+            0,
+            scenario.durationMonths,
+          ),
+          final: estimated.final,
+        };
+      }
+      return {
+        actual: estimated.actual.slice(0, recorded),
+        projected: [
+          ...estimated.actual.slice(recorded),
+          ...estimated.projected,
+        ],
+        final: estimated.final,
+      };
+    }
+  }
+
   const recorded = projectScore(
     scenario,
     game.monthlyHistory,

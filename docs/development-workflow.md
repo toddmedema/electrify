@@ -142,12 +142,17 @@ report the error.
 
 ### Checks before a repair push
 
-Start with `npm run ci:failures -- <PR>` and the failing job's trace. Reproduce the failing
-assertion on the failing revision when practical. If it only reproduces on the hosted runner,
-record the comparison that was possible, the remaining uncertainty and the hosted check that
-would resolve it. Preserve the original assertion and deadline, and make sure the journey reaches
-any affected downstream assertions. Use the same build, browser, viewport and motion settings
-for timing comparisons.
+For a CI failure, start with `npm run ci:failures -- <PR>` and the failing job's trace. For
+every confirmed bug, retain a test that proves it. Add a case or strengthen an existing one when
+coverage misses the bug. If a current case already fails for the right reason, keep it rather than
+duplicating it. Commit the test before the fix, then run the same assertion with the same data,
+seed, timeout, and device or runtime on the broken and fixed revisions. Do this before broad
+validation. Preserve downstream assertions as well as the original failure signal.
+
+For a hosted-only failure or one you can't reproduce, keep test coverage where feasible. Record
+what you tried, why it's not red proof, and the exact hosted or manual check that can establish
+the fix. A skip, setup error, or unrelated failure is not red. A one-off diagnostic isn't
+regression coverage. Pure integration and non-product changes don't need invented product tests.
 
 Commit the candidate, refresh the PR's actual target ref, and run `npm run check:repair`
 with that ref. Select the owning tests, failed gates and affected callers:
@@ -158,13 +163,18 @@ npm run check:repair -- --base origin/master \
   --case 'controller:deck-800-light:e2e/steam-input.spec.ts:semantic actions play, build, adjust pricing, inspect charts and save at 125% interface scale'
 ```
 
-Each run requires a clean candidate containing the resolved base. It holds one local validation
-reservation through `check:prepush`, the selected gates, and the focused cases. Types, lint, and
-formatting always run, followed by any `--gate` and the renderer builds the selected cases
-need. Selected Jest files, `--simulation`, and browser cases run after those gates. `--resume` can reuse verified gate evidence; every browser case still
-runs. Repeat `--suite`, `--gate`, or `--case` to cover affected callers. For a red covered Jest
-gate, include `--gate tests` to retain coverage and suite interactions. For prose-only changes,
-use the [local Markdown checks](#choose-local-checks).
+Each run requires a clean candidate containing the resolved base and holds one local reservation.
+It checks browser selections, runs the selected Jest and simulation cases or suites, builds only
+the required renderers, and runs the selected browser cases with retries disabled. These focused
+checks must pass before broad gates. A wrong selection, zero executed tests, or an entirely skipped
+suite stops the run. The full gates reuse renderer builds only if their inputs and artifacts still
+match. `--resume` also allows reuse of other verified gates; focused tests always run.
+
+Repeat `--suite`, `--jest-case`, `--gate`, or `--case` to cover affected callers. Use
+`--jest-case '<src/test-file>:<exact full test name>'` to run a single Jest case. A
+`.sim.test.ts` or `.sim.test.tsx` file uses the simulation runner with the same test filter. For
+a red covered Jest gate, include `--gate tests`. For prose-only changes, use the
+[local Markdown checks](#choose-local-checks).
 
 - **Web UI, setup or fixtures.** Select the failed file, project and exact Playwright title with
   the `web` runner to use the PR matrix, including its reduced motion. Use `web-all` for a case
@@ -178,19 +188,64 @@ use the [local Markdown checks](#choose-local-checks).
   matter.
 - **Save, co-op or simulation.** Add affected `multiplayer`, `crossplay` and `crossplay-web`
   cases. Cover save and resume and an older compatible checkpoint when compatibility changes.
-  For reducer changes, select the owning regression and add `--simulation` to run
-  `npm run sim -- --all`.
+  For reducer changes, first select the exact deterministic case that covers the bug, with its
+  original seed and fixtures. When the change also needs the broad simulation CLI check, add
+  `--simulation` (runs `npm run sim -- --all`).
 - **Repairs spanning shared runtime boundaries.** Add `--full` for the complete local
   `check:ci` profile, such as a repair touching both map startup and multiplayer persistence.
   Keep any affected cases outside that profile, including cross-play. Use `--resume` to reuse
   only check-gate evidence that the existing check runner verifies. Packaged Electron window
   tests stay in hosted CI.
 
-For each explicit browser case, the command verifies the selection before launching it and
-requires an actual first-attempt pass. Each explicit Jest suite needs at least one passing test.
-The printed `.tmp/repair-*` directory holds the focused results and browser artifacts. Record
-the candidate, base, commands and outcome in the PR, including any hosted-only checks.
-Hosted CI runs the full suite after the repair push.
+**Record red and green proof.** The first command runs only the selected reproduction and prints
+a receipt if the intended assertion fails. Keep the unchanged test and fixtures when committing the
+fix. The second command verifies the receipt and runs the same case before starting broad checks.
+Use the exact Jest test name, including any parent `describe` names, and a stable fragment of the
+failure message from that test:
+
+```sh
+sim_case='src/reducers/OfficialScenarioExecution.sim.test.tsx:exact full test name'
+npm run check:repair -- --base origin/master --jest-case "$sim_case" \
+  --reproduce 'stable fragment of the relevant assertion message'
+# Commit the fix on top, leaving the regression case and its setup unchanged.
+npm run check:repair -- --base origin/master --jest-case "$sim_case" \
+  --proof .tmp/repair-EXAMPLE/jest-1/repro.json --full
+```
+
+For Playwright, put the relevant assertion in a named step and attach the completion marker
+immediately after it, so skipping the step body can't count as green:
+
+```ts
+await test.step("caption clears the header", async () => {
+  expect(captionTop).toBeGreaterThanOrEqual(headerBottom);
+  await test.info().attach("repair-proof:caption clears the header", {
+    body: "passed",
+    contentType: "text/plain",
+  });
+});
+```
+
+```sh
+browser_case='web:mobile-360px:e2e/tutorial-map.spec.ts:exact existing test title'
+npm run check:repair -- --base origin/master --case "$browser_case" \
+  --reproduce 'caption clears the header'
+# Commit the fix on top, leaving the regression case and its setup unchanged.
+npm run check:repair -- --base origin/master --case "$browser_case" \
+  --proof .tmp/repair-EXAMPLE/1/repro.json --full
+```
+
+Keep `results.json` beside its receipt and repeat `--proof` for separate reproductions.
+`--visual-repro` is an alias for browser proof. A receipt ties the result to the broken ancestor,
+test sources, snapshots, standard fixture folders, and runtime. Keep any external fixtures
+unchanged too. Review intended snapshot updates separately instead of using them as proof.
+
+Red evidence isn't a validation pass. The supervised harness does not load a candidate-installed
+parser when it needs to inspect async Jest source frames. If it rejects that receipt, keep the
+direct red evidence and give the supervised runner the same exact green `--jest-case` without
+`--proof`. If a test uses another runner, or Jest can't tie an async error to the test body, run
+the exact test on both revisions before broad checks and record the commands and assertion results
+in the PR. Include the candidate, base, outcomes, and remaining hosted-only checks. Hosted CI
+runs the full suite after the repair push.
 
 ### Validation evidence
 
