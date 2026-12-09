@@ -281,6 +281,9 @@ type PromptPlacement = {
 
 const PROMPT_GAP = 12;
 const PROMPT_EDGE = 12;
+// A step's target can mount with the card it lives on. Hold the prompt until it appears so
+// the card is not shown in one place and then jumped to another.
+const TARGET_APPEAR_WAIT_MS = 1000;
 const TOOL_WINDOW = ".gameToolPanel, .tileWorkspaceInspector";
 
 function isActiveTarget(element: Element) {
@@ -338,6 +341,85 @@ function singlePromptAnchor(
   return anchor;
 }
 
+type PromptBox = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+};
+
+/** Fit the card against one box, keeping the game bar, dock and other tools clear. */
+function fitPrompt(
+  box: PromptBox,
+  width: number,
+  height: number,
+  bounds: Bounds,
+  coveredWindows: DOMRect[],
+  preferSide: boolean,
+): PromptPlacement | undefined {
+  const centerX = box.left + box.width / 2;
+  const centerY = box.top + box.height / 2;
+  const clamp = (value: number, min: number, max: number) =>
+    Math.max(min, Math.min(value, max));
+  const alignedLeft = clamp(
+    centerX - width / 2,
+    bounds.left,
+    bounds.right - width,
+  );
+  const alignedTop = clamp(
+    centerY - height / 2,
+    bounds.top,
+    bounds.bottom - height,
+  );
+  const horizontalArrow = clamp(centerX - alignedLeft, 16, width - 16);
+  const verticalArrow = clamp(centerY - alignedTop, 16, height - 16);
+  const above = {
+    side: "top",
+    left: alignedLeft,
+    top: box.top - PROMPT_GAP - height,
+    arrow: horizontalArrow,
+  } as const;
+  const below = {
+    side: "bottom",
+    left: alignedLeft,
+    top: box.bottom + PROMPT_GAP,
+    arrow: horizontalArrow,
+  } as const;
+  const left = {
+    side: "left",
+    left: box.left - PROMPT_GAP - width,
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  const right = {
+    side: "right",
+    left: Math.max(box.right + PROMPT_GAP, bounds.left),
+    top: alignedTop,
+    arrow: verticalArrow,
+  } as const;
+  // Charts and wide panels read better alongside their explanation. Small controls use
+  // the space above (the dock) or below (the app bar) first.
+  const candidates = preferSide
+    ? [left, right, above, below]
+    : [above, below, left, right];
+  return candidates.find(
+    (candidate) =>
+      candidate.left >= bounds.left &&
+      candidate.left + width <= bounds.right &&
+      candidate.top >= bounds.top &&
+      candidate.top + height <= bounds.bottom &&
+      coveredWindows.every(
+        (panel) =>
+          candidate.left + width <= panel.left ||
+          candidate.left >= panel.right ||
+          candidate.top + height <= panel.top ||
+          candidate.top >= panel.bottom,
+      ),
+  );
+}
+
 /** Fit the box beside the ring, keeping the game bar and action dock clear. */
 function placePrompt(
   prompt: HTMLElement,
@@ -382,75 +464,38 @@ function placePrompt(
     return;
 
   // Leave the tool’s neighboring controls reachable when the target is a readout or chart.
-  const targetWindow = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
+  // If the whole window has no room, sit next to the highlighted control itself.
   const coveredWindows = toolWindowBounds(workspace, element);
-  const targetLeft = targetWindow?.left ?? target.left;
-  const targetRight = targetWindow?.right ?? target.left + target.width;
-  const targetTop = targetWindow?.top ?? target.top;
-  const targetBottom = targetWindow?.bottom ?? target.top + target.height;
-
-  const centerX = target.left + target.width / 2;
-  const centerY = target.top + target.height / 2;
-  const clamp = (value: number, min: number, max: number) =>
-    Math.max(min, Math.min(value, max));
-  const alignedLeft = clamp(
-    centerX - width / 2,
-    bounds.left,
-    bounds.right - width,
-  );
-  const alignedTop = clamp(
-    centerY - height / 2,
-    bounds.top,
-    bounds.bottom - height,
-  );
-  const horizontalArrow = clamp(centerX - alignedLeft, 16, width - 16);
-  const verticalArrow = clamp(centerY - alignedTop, 16, height - 16);
-  const above = {
-    side: "top",
-    left: alignedLeft,
-    top: targetTop - PROMPT_GAP - height,
-    arrow: horizontalArrow,
-  } as const;
-  const below = {
-    side: "bottom",
-    left: alignedLeft,
-    top: targetBottom + PROMPT_GAP,
-    arrow: horizontalArrow,
-  } as const;
-  const left = {
-    side: "left",
-    left: targetLeft - PROMPT_GAP - width,
-    top: alignedTop,
-    arrow: verticalArrow,
-  } as const;
-  const right = {
-    side: "right",
-    left: Math.max(targetRight + PROMPT_GAP, bounds.left),
-    top: alignedTop,
-    arrow: verticalArrow,
-  } as const;
-  // Charts and wide panels read better alongside their explanation. Small controls use
-  // the space above (the dock) or below (the app bar) first.
-  const candidates =
-    targetWindow ||
-    centerX < bounds.left ||
-    (target.width >= width * 0.8 && target.height >= 80)
-      ? [left, right, above, below]
-      : [above, below, left, right];
-  return candidates.find(
-    (candidate) =>
-      candidate.left >= bounds.left &&
-      candidate.left + width <= bounds.right &&
-      candidate.top >= bounds.top &&
-      candidate.top + height <= bounds.bottom &&
-      coveredWindows.every(
-        (panel) =>
-          candidate.left + width <= panel.left ||
-          candidate.left >= panel.right ||
-          candidate.top + height <= panel.top ||
-          candidate.top >= panel.bottom,
-      ),
-  );
+  const ringBox: PromptBox = {
+    left: target.left,
+    top: target.top,
+    right: target.left + target.width,
+    bottom: target.top + target.height,
+    width: target.width,
+    height: target.height,
+  };
+  const windowRect = element.closest(TOOL_WINDOW)?.getBoundingClientRect();
+  const windowBox =
+    windowRect && windowRect.width > 0 && windowRect.height > 0
+      ? {
+          left: windowRect.left,
+          top: windowRect.top,
+          right: windowRect.right,
+          bottom: windowRect.bottom,
+          width: windowRect.width,
+          height: windowRect.height,
+        }
+      : undefined;
+  if (windowBox) {
+    return (
+      fitPrompt(windowBox, width, height, bounds, coveredWindows, true) ??
+      fitPrompt(ringBox, width, height, bounds, coveredWindows, false)
+    );
+  }
+  const preferSide =
+    ringBox.left + ringBox.width / 2 < bounds.left ||
+    (ringBox.width >= width * 0.8 && ringBox.height >= 80);
+  return fitPrompt(ringBox, width, height, bounds, coveredWindows, preferSide);
 }
 
 function applyPromptPlacement(
@@ -479,7 +524,10 @@ function isAnchorable(element: HTMLElement | null): element is HTMLElement {
   );
 }
 
-/** Dock under the game bar where the card can leave open tools reachable. */
+/**
+ * Dock under the speed controls. A clear spot beside an open tool is preferred, but the card
+ * still takes this fixed corner when every clear spot is gone — it must not push the game down.
+ */
 function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
   const container = prompt.closest(".app_container");
   const workspace = container?.querySelector(".base_main:not([inert])");
@@ -491,25 +539,21 @@ function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
   if (!isAnchorable(anchor)) return;
   const bar = anchor.getBoundingClientRect();
   const card = prompt.getBoundingClientRect();
+  if (!card.width || !card.height) return;
   const frame = container.getBoundingClientRect();
   const minLeft = Math.max(0, frame.left) + PROMPT_EDGE;
-  const maxLeft =
-    Math.min(window.innerWidth, frame.right) - PROMPT_EDGE - card.width;
-  const top = bar.bottom + PROMPT_GAP;
-  if (
-    !card.width ||
-    !card.height ||
-    maxLeft < minLeft ||
-    top + card.height > Math.min(window.innerHeight, frame.bottom) - PROMPT_EDGE
-  )
-    return;
-
-  const panels = toolWindowBounds(workspace).filter(
-    (panel) => panel.top < top + card.height && panel.bottom > top,
+  const maxLeft = Math.max(
+    minLeft,
+    Math.min(window.innerWidth, frame.right) - PROMPT_EDGE - card.width,
   );
+  const top = bar.bottom + PROMPT_GAP;
   const preferred = Math.max(
     minLeft,
     Math.min(bar.right - card.width, maxLeft),
+  );
+
+  const panels = toolWindowBounds(workspace).filter(
+    (panel) => panel.top < top + card.height && panel.bottom > top,
   );
   const candidates = [
     preferred,
@@ -519,13 +563,13 @@ function anchorCardPlacement(prompt: HTMLElement): PromptPlacement | undefined {
     ]),
   ];
   candidates.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
-  const left = candidates.find(
+  const clear = candidates.find(
     (x) =>
       x >= minLeft &&
       x <= maxLeft &&
       panels.every((panel) => x + card.width <= panel.left || x >= panel.right),
   );
-  if (left === undefined) return;
+  const left = clear ?? preferred;
   return {
     side: "bottom",
     left,
@@ -643,14 +687,31 @@ export default function TutorialHud({
   const advanceOnClick = onAutoAdvance ?? onNext;
   const nextControl = React.useRef<HTMLButtonElement>(null);
   const prompt = React.useRef<HTMLElement>(null);
+  // Hidden until a targeted desktop card can be placed, so it never flashes in the header.
+  const [awaitingTarget, setAwaitingTarget] = React.useState(
+    () => desktop && Boolean(target),
+  );
+  const awaitingTargetRef = React.useRef(awaitingTarget);
+  const setAwaiting = React.useCallback((next: boolean) => {
+    if (awaitingTargetRef.current === next) return;
+    awaitingTargetRef.current = next;
+    setAwaitingTarget(next);
+  }, []);
 
   React.useEffect(() => {
-    if (!controllerInput || !requiresNext || reviewing || nextDisabled) return;
+    if (
+      !controllerInput ||
+      !requiresNext ||
+      reviewing ||
+      nextDisabled ||
+      awaitingTarget
+    )
+      return;
     const focusNext = () => {
       const button = nextControl.current;
       if (!button || !inputScope().contains(button)) return false;
       button.focus({ preventScroll: true });
-      return true;
+      return document.activeElement === button;
     };
     const observer = new MutationObserver(() => {
       if (focusNext()) observer.disconnect();
@@ -674,6 +735,7 @@ export default function TutorialHud({
     stepIndex,
     inspectFirst,
     nextDisabled,
+    awaitingTarget,
   ]);
 
   React.useEffect(() => {
@@ -708,6 +770,7 @@ export default function TutorialHud({
 
   React.useLayoutEffect(() => {
     const promptElement = desktop ? prompt.current : null;
+    if (!desktop) setAwaiting(false);
     let placement: PromptPlacement | undefined;
     const applyIfChanged = (next: PromptPlacement | undefined) => {
       if (
@@ -722,8 +785,9 @@ export default function TutorialHud({
       placement = next;
     };
     if (!target) {
-      // A step with no target takes no row of its own on desktop: the card docks to the
-      // game's chrome, which the in-flow row would push out of the way.
+      // A step with no target takes no row of its own on desktop: the card docks under
+      // the speed controls instead of pushing the game down.
+      setAwaiting(false);
       if (!promptElement) return;
       let frame = 0;
       const sync = () => applyIfChanged(anchorCardPlacement(promptElement));
@@ -744,6 +808,7 @@ export default function TutorialHud({
       document.querySelector(target);
     } catch {
       // An invalid selector must not take down the game or objective HUD.
+      setAwaiting(false);
       return;
     }
 
@@ -755,6 +820,8 @@ export default function TutorialHud({
     let revealElement: Element | undefined;
     let revealAt: number | undefined;
     let reminding = false;
+    const targetWaitUntil = performance.now() + TARGET_APPEAR_WAIT_MS;
+    let hasShownPrompt = false;
     const release = (element: Element, ring: HTMLElement) => {
       element.classList.remove("tutorialTarget", "tutorialTargetReminder");
       ring.remove();
@@ -833,19 +900,25 @@ export default function TutorialHud({
         },
       );
       if (promptElement) {
-        const anchor = singlePromptAnchor(groups, line);
-        // A modal step keeps its prompt in the header row; a step whose targets can't be
-        // framed falls back to docking with the game's own chrome.
-        const modal = groups.some(({ elements }) =>
-          elements.some((element) => element.closest('[aria-modal="true"]')),
-        );
-        applyIfChanged(
-          anchor
+        // Wait only for the initial target. Closing an inspector after the card is
+        // visible should dock it immediately and keep its focused controls available.
+        const waiting =
+          !hasShownPrompt &&
+          current.size === 0 &&
+          performance.now() < targetWaitUntil;
+        setAwaiting(waiting);
+        if (waiting) {
+          applyIfChanged(undefined);
+        } else {
+          hasShownPrompt = true;
+          const anchor = singlePromptAnchor(groups, line);
+          const beside = anchor
             ? placePrompt(promptElement, anchor.ring, anchor.element)
-            : modal
-              ? undefined
-              : anchorCardPlacement(promptElement),
-        );
+            : undefined;
+          // Beside the highlight when it fits. Otherwise a fixed corner under speed,
+          // never a row above the game.
+          applyIfChanged(beside ?? anchorCardPlacement(promptElement));
+        }
       }
       groups.forEach(({ elements, visibleBox }) =>
         elements.forEach((element, index) =>
@@ -894,13 +967,14 @@ export default function TutorialHud({
       rings.forEach((ring, element) => release(element, ring));
       if (promptElement) applyPromptPlacement(promptElement);
     };
-  }, [step, target, requiresNext, desktop]);
+  }, [step, target, requiresNext, desktop, setAwaiting]);
 
   return (
     <section
       ref={prompt}
       className={`tutorialHud${desktop ? " tutorialHud-desktop" : ""}${step.capstone && !reviewing ? " tutorialHud-capstone" : ""}${step.nextLabel && !reviewing ? " tutorialHud-namedAction" : ""}`}
       aria-labelledby="tutorial-step-title"
+      data-tutorial-pending={awaitingTarget ? "" : undefined}
     >
       {showBarSweep && (
         <span

@@ -187,6 +187,28 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
   },
+  // 39 -> 40: Mission 3 teaches dispatch by dragging Coal. The removed reading step
+  // becomes the drag objective, and all later objectives move back one position.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.tutorialCampaign !== true ||
+      game.scenarioId !== 2
+    )
+      return save;
+    const step = game.tutorialStep;
+    if (
+      typeof step !== "number" ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 9
+    )
+      return null;
+    return step <= 4
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step - 1 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

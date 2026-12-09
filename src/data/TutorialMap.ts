@@ -39,6 +39,18 @@ const compactLessons = new Set([0, 1, 2, 3, 4, FORECASTING_TUTORIAL_ID]);
 export const hasCompactTutorialMap = (scenarioId: number) =>
   compactLessons.has(scenarioId);
 
+/**
+ * The compact board is ready before the first objective is assigned. Practice (-2) and a
+ * finished walkthrough keep the full valley.
+ */
+export function showsGuidedTutorialMap(
+  tutorialStep: number,
+  tutorialStarter: boolean,
+  activeStep: boolean,
+): boolean {
+  return activeStep || (tutorialStep === -1 && tutorialStarter);
+}
+
 // Electricity and Generators share Burlington, the same connected lots, and the same view.
 export const TUTORIAL_MAP_FOCUS = { q: -2, r: -3 };
 export const TUTORIAL_STARTER_TILES: ReadonlySet<TerritoryTileId> = new Set([

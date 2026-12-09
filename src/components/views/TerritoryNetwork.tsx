@@ -21,6 +21,7 @@ import {
   tutorialActionsForGame,
 } from "../../reducers/Tutorial";
 import { getTutorialStep } from "../../data/Scenarios";
+import { showsGuidedTutorialMap } from "../../data/TutorialMap";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
 import {
@@ -234,7 +235,11 @@ function TileNetwork(props: Props) {
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const tutorialUi = tutorialPresentation(tutorialStep);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
-  const guidedMap = !!tutorialStep;
+  const guidedMap = showsGuidedTutorialMap(
+    game.tutorialStep,
+    !!game.territoryNetwork?.tutorialStarter,
+    !!tutorialStep,
+  );
   const reviewedStep = useAppSelector(
     (state) => state.ui?.tutorialReview?.step,
   );

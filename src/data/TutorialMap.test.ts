@@ -12,6 +12,7 @@ import { ownsTerritoryTile } from "../helpers/TerritoryTiles";
 import { validTerritoryNetwork } from "../helpers/TerritoryValidation";
 import { VALLEY_BOARD } from "./TerritoryTiles";
 import {
+  showsGuidedTutorialMap,
   TUTORIAL_BATTERY,
   TUTORIAL_OIL,
   TUTORIAL_PEAKER,
@@ -19,6 +20,16 @@ import {
   TUTORIAL_STARTER_TILES,
   type TutorialBuildGuide,
 } from "./TutorialMap";
+
+describe("guided tutorial map", () => {
+  it("keeps the compact board while the first objective is still being assigned", () => {
+    expect(showsGuidedTutorialMap(-1, true, false)).toBe(true);
+    expect(showsGuidedTutorialMap(-1, false, false)).toBe(false);
+    expect(showsGuidedTutorialMap(-2, true, false)).toBe(false);
+    expect(showsGuidedTutorialMap(0, true, true)).toBe(true);
+    expect(showsGuidedTutorialMap(8, true, false)).toBe(false);
+  });
+});
 
 describe("guided tutorial territory", () => {
   beforeEach(() => jest.useFakeTimers());

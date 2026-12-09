@@ -109,27 +109,24 @@ export default function InsightsFinances({
     [recorded, forecast],
   );
   const currentYear = currentDate.year;
-  // T is the year the run is in, T-1 the one before it. Each sums its own months, so a year
-  // that has not closed yet carries a forecast.
-  const period = (label: string, year: number): YearPeriod => {
+  // Last year and this year. Each sums its own months, so a year that has not closed yet
+  // carries a forecast.
+  const period = (year: number): YearPeriod => {
     const yearMonths = months.filter(({ date }) => date.year === year);
-    if (yearMonths.length === 0) return { label, year };
+    if (yearMonths.length === 0) return { label: String(year), year };
     const total = yearMonths.reduce(
       (summary, { date }) => reduceHistories(summary, date),
       { ...EMPTY_HISTORY },
     );
     return {
-      label,
+      label: String(year),
       year,
       result: deriveExpandedSummary(total),
       projected: yearMonths.some(({ projected }) => projected),
       span: yearSpan(yearMonths.map(({ date }) => date.month)),
     };
   };
-  const periods: YearPeriod[] = [
-    period("T-1", currentYear - 1),
-    period("T", currentYear),
-  ];
+  const periods: YearPeriod[] = [period(currentYear - 1), period(currentYear)];
   const selected = game.facilities.find(
     (facility) => facility.id === selectedFacilityId,
   );
@@ -157,12 +154,9 @@ export default function InsightsFinances({
           <tr>
             <td />
             {periods.map(({ label, year, span, projected }) => (
-              <th scope="col" key={label}>
+              <th scope="col" key={year}>
                 {label}
-                <span className="insightsFinancePeriod">
-                  {year}
-                  {span ? ` · ${span}` : ""}
-                </span>
+                {span && <span className="insightsFinancePeriod">{span}</span>}
                 {projected && <span className="srOnly">Forecast</span>}
               </th>
             ))}

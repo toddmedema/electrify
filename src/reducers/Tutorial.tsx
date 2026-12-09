@@ -24,7 +24,6 @@ import { tutorialCampaignRestart } from "./GameActions";
 import { delta, quit, setSpeed, start } from "./Game";
 import { delta as uiDelta, dialogOpen, setMapFocus } from "./UI";
 import {
-  tutorialChapterHandoff,
   continueTutorialCampaign,
   isActiveTutorialCampaign,
   leaveTutorialCampaign,
@@ -253,9 +252,6 @@ export function changeTutorialStep(
     nextTutorial,
     campaign: campaign
       ? {
-          handoff: nextTutorial
-            ? tutorialChapterHandoff(scenarioId, nextTutorial.id)
-            : undefined,
           exit: () => leaveTutorialCampaign(dispatch),
           next: nextTutorial
             ? () => continueTutorialCampaign(dispatch, nextTutorial.id)
