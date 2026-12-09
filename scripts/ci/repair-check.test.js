@@ -291,6 +291,7 @@ function repairFixture(t) {
         "test:e2e:ci": "node witness.cjs case web",
         "test:e2e:production": "node witness.cjs case production",
         "test:once": script("jest/bin/jest"),
+        "test:sim": `${script("jest/bin/jest")} --testMatch="**/src/**/*.sim.test.{ts,tsx}"`,
         "test:steam-input": "node witness.cjs case desktop",
       },
     }),
@@ -355,6 +356,47 @@ function repairFixture(t) {
   mkdirSync(path.join(root, "src"));
   write("src/active.test.js", "test('runs', () => expect(true).toBe(true));");
   write("src/skipped.test.js", "test.skip('skips', () => {});");
+  const regression = `
+    const { readFileSync } = require('node:fs');
+    describe('capacity', () => {
+      test('restores supply (real)', () => {
+        const reserve = readFileSync('layout', 'utf8') === 'clear' ? 20 : 0;
+        expect(reserve).toBe(20);
+      });
+      test('restores supply (similar)', () => { throw new Error('not selected'); });
+      test.skip('restores supply (skip)', () => {});
+    });
+  `;
+  write(
+    "src/capacity.test.js",
+    regression.replace(
+      "test('restores supply (real)', () => {",
+      "test('restores supply (real)', async () => { await new Promise((resolve) => setImmediate(resolve));",
+    ),
+  );
+  write(
+    "src/capacity.sim.test.ts",
+    regression.replace(
+      "expect(reserve).toBe(20)",
+      'expect("same setup").toMatchSnapshot(); expect(reserve).toBe(20)',
+    ),
+  );
+  write(
+    "src/broken-hook.test.js",
+    `
+    beforeEach(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(0).toBe(20);
+    });
+    test('restores supply', () => {});
+  `,
+  );
+  mkdirSync(path.join(root, "src", "__snapshots__"));
+  write(
+    "src/__snapshots__/capacity.sim.test.ts.snap",
+    '// Jest Snapshot v1, https://goo.gl/fbAQLP\n\nexports[`capacity restores supply (real) 1`] = `"same setup"`;\n',
+  );
+
   git("init", "--quiet", "--template=");
   git("add", ".");
   git(
@@ -492,17 +534,17 @@ test("visual reproduction records the intended red assertion and checks it on a 
     /named Playwright assertion step to fail once/,
   );
   assert.equal(setupFailure.status, 1, setupFailure.stdout);
-  assert.doesNotMatch(setupFailure.stdout, /Visual regression reproduced/);
+  assert.doesNotMatch(setupFailure.stdout, /Regression reproduced/);
   const red = invoke(base, [...browser, "--reproduce", step]);
   assert.equal(red.status, 0, red.stderr || red.error?.message);
-  const receipt = /^Visual regression reproduced at [a-f0-9]+: (.+)$/m.exec(
+  const receipt = /^Regression reproduced at [a-f0-9]+: (.+)$/m.exec(
     red.stdout,
   )?.[1];
   assert(receipt, red.stdout);
   assert.doesNotMatch(red.stderr, /Starting Types|Starting Tests/);
   const sameHead = invoke(base, [...browser, "--visual-repro", receipt]);
   assert.equal(sameHead.status, 1);
-  assert.match(sameHead.stderr, /Invalid visual reproduction/);
+  assert.match(sameHead.stderr, /Invalid regression proof/);
 
   const commit = (file) =>
     git(
@@ -528,14 +570,14 @@ test("visual reproduction records the intended red assertion and checks it on a 
   commit("e2e/web.spec.ts");
   const changedTest = invoke(base, [...browser, "--visual-repro", receipt]);
   assert.equal(changedTest.status, 1);
-  assert.match(changedTest.stderr, /Browser test inputs or runtime changed/);
+  assert.match(changedTest.stderr, /Test inputs or runtime changed/);
   assert.doesNotMatch(changedTest.stdout, /> npm run check:ci/);
 
   git("reset", "--hard", "HEAD^");
   appendFileSync(path.join(path.dirname(receipt), "results.json"), " ");
   const tampered = invoke(base, [...browser, "--visual-repro", receipt]);
   assert.equal(tampered.status, 1);
-  assert.match(tampered.stderr, /results do not match the receipt/);
+  assert.match(tampered.stderr, /results do not match the proof/);
 });
 
 test("a green case cannot skip the named visual assertion", () => {
@@ -553,4 +595,102 @@ test("a green case cannot skip the named visual assertion", () => {
       ),
     /named Playwright assertion step to run and pass/,
   );
+});
+
+test("focused Jest suites and exact cases fail before any broad gates", (t) => {
+  const { invoke, base } = repairFixture(t);
+  for (const [flags, pattern] of [
+    [["--suite", "src/skipped.test.js"], /no passing tests/],
+    [
+      ["--jest-case", "src/capacity.test.js:capacity does not exist"],
+      /exactly one Jest case to run and pass/,
+    ],
+    [
+      [
+        "--jest-case",
+        "src/capacity.sim.test.ts:capacity restores supply (skip)",
+      ],
+      /exactly one Jest case to run and pass/,
+    ],
+  ]) {
+    const result = invoke(base, ["--full", ...flags]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, pattern);
+    assert.doesNotMatch(result.stdout, /> npm run check:ci/);
+  }
+});
+
+test("the repair CLI records exact red and green for both Jest profiles", (t) => {
+  const { git, invoke, write, base } = repairFixture(t);
+  const fixture = (file) => [
+    "--jest-case",
+    `${file}:capacity restores supply (real)`,
+  ];
+  const pattern = /^Regression reproduced at [a-f0-9]+: (.+)$/m;
+  const redProof = "--reproduce";
+  const bug = "Received: 0";
+  for (const [args, line] of [
+    [["--jest-case", "src/broken-hook.test.js:restores supply"], bug],
+    [fixture("src/capacity.test.js"), "unrelated assertion"],
+  ]) {
+    const rejected = invoke(base, [...args, redProof, line]);
+    assert.equal(rejected.status, 1);
+    assert.match(
+      rejected.stderr,
+      /fail in its test body with the selected assertion/,
+    );
+    assert.doesNotMatch(rejected.stdout, pattern);
+  }
+
+  const inputs = ["src/capacity.test.js", "src/capacity.sim.test.ts"];
+  const receipts = inputs.map((file, index) => {
+    const red = invoke(base, [...fixture(file), redProof, bug]);
+    assert.equal(red.status, 0, red.stderr || red.error?.message);
+    assert.match(
+      red.stdout,
+      index ? /> npm run test:sim/ : /> npm run test:once/,
+    );
+    assert.doesNotMatch(red.stdout, /> npm run check:ci/);
+    const receipt = pattern.exec(red.stdout)?.[1];
+    assert(receipt, red.stdout);
+    return receipt;
+  });
+
+  const commit = (file) =>
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "-m",
+      "change",
+      file,
+    );
+  write("layout", "clear");
+  commit("layout");
+  const green = invoke(
+    base,
+    inputs.flatMap((file, index) => [
+      ...fixture(file),
+      "--proof",
+      receipts[index],
+    ]),
+  );
+  assert.equal(green.status, 0, green.stderr || green.error?.message);
+  const gate = green.stdout.indexOf("> npm run check:ci");
+  assert(gate > green.stdout.indexOf("> npm run test:once"));
+  assert(gate > green.stdout.indexOf("> npm run test:sim"));
+  assert.match(green.stdout, /Repair checks passed/);
+
+  const snapshot = "src/__snapshots__/capacity.sim.test.ts.snap";
+  write(snapshot, "// altered expected output");
+  commit(snapshot);
+  const changed = invoke(base, [...fixture(inputs[1]), "--proof", receipts[1]]);
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /Test inputs or runtime changed/);
+  assert.doesNotMatch(changed.stdout, /> npm run check:ci/);
 });

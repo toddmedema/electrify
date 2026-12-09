@@ -39,6 +39,13 @@ Every turn re-reads the whole conversation, so many small turns and large images
 - For any task that uses subagents, follow the [multi-agent-work skill](.agents/skills/multi-agent-work/SKILL.md):
   give subagents focused checks and let the integrating agent own validation of the combined change.
 
+For each confirmed bug, keep a regression test that would catch it again. Add a test, strengthen
+an existing one, or reuse one that already proves the bug. Before broad validation, run the same
+test on the broken revision and the fix, using the same fixture, seed, and project. Record the
+actual assertion that failed and then passed. If a local reproduction isn't possible, say why
+and name the hosted or manual check that can prove the fix. A skipped test or setup failure
+doesn't count. See [repair verification](docs/development-workflow.md#checks-before-a-repair-push).
+
 ## Run compatibility manifest
 
 `src/data/RunCompatibility.json` is a generated, git-ignored identity of the game reducer's
