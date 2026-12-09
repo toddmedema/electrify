@@ -103,6 +103,39 @@ describe("tutorial campaign checkpoints", () => {
     ).toBe(electricity.tutorialSteps!.length);
   });
 
+  it("restores opening, dispatch, and completed Mission 3 checkpoints from schema 38", () => {
+    const opening = {
+      ...createGame({ scenarioId: storage.id }),
+      tutorialCampaign: true,
+      tutorialStep: 0,
+    } as const;
+    const reading = cloneDeep({ ...opening, tutorialStep: 3 });
+    const finished = cloneDeep({
+      ...opening,
+      tutorialStep: 8,
+    });
+    const packed = (game: GameType) =>
+      encodeSave({ ...serializeSave(game), schemaVersion: 38 });
+    expect(parseSave(packed(opening))?.game.tutorialStep).toBe(0);
+    expect(
+      storage.tutorialSteps![parseSave(packed(opening))!.game.tutorialStep].id,
+    ).toBe("storage.setEnergy");
+    const restored = parseSave(packed(reading))!;
+    expect(restored.game.tutorialStep).toBe(4);
+    expect(storage.tutorialSteps![restored.game.tutorialStep].id).toBe(
+      "storage.reorderCoal",
+    );
+    expect(restored.game.facilities).toEqual(reading.facilities);
+    tickState(restored.game);
+    expect(parseSave(packed(finished))?.game.tutorialStep).toBe(
+      storage.tutorialSteps!.length,
+    );
+    expect(parseSave(packed({ ...opening, tutorialStep: 9 }))).toBeNull();
+    expect(
+      parseSave(encodeSave(serializeSave(opening)))?.game.tutorialStep,
+    ).toBe(0);
+  });
+
   it("rejects an invalid checkpoint position or the opening from a different chapter", () => {
     const electricityGame = {
       ...createGame({ scenarioId: electricity.id }),

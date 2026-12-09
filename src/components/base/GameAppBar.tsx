@@ -7,6 +7,8 @@ import * as React from "react";
 import { MenuItem, Toolbar, Typography, useMediaQuery } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { projectionSignature } from "../../helpers/Projection";
+import { TICK_MINUTES } from "../../Constants";
 import { formatNumber } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { SIDE_LAYOUT_MEDIA, SIDE_LAYOUT_MIN_WIDTH } from "../../Globals";
@@ -28,7 +30,11 @@ import {
   TUTORIAL_PRACTICE_STEP,
 } from "../../TutorialCampaign";
 import { getStore } from "../../StoreRegistry";
-import { setSpeed, startTutorial } from "../../reducers/Game";
+import {
+  generateForecastTimeline,
+  setSpeed,
+  startTutorial,
+} from "../../reducers/Game";
 import { quitSavedGame, runSaveTransition } from "../../SaveSession";
 import {
   AppStateType,
@@ -185,6 +191,35 @@ export function monthProfit(
   return revenue - (expenses + (imports || 0));
 }
 
+let upcomingProfitCache:
+  | { key: string; history: GameType["monthlyHistory"]; profit: number }
+  | undefined;
+
+/**
+ * Next month's operating profit at the current rate and scheduled programs.
+ * The figure follows a pricing or program change immediately. Ordinary ticks
+ * reuse the last result until the month or another decision changes it.
+ */
+export function upcomingMonthProfit(game: GameType): number {
+  const now = getTimeFromTimeline(game.date.minute, game.timeline);
+  if (!now) return 0;
+  const key = projectionSignature(game);
+  if (
+    upcomingProfitCache?.key === key &&
+    upcomingProfitCache.history === game.monthlyHistory
+  )
+    return upcomingProfitCache.profit;
+  const nextMonth = game.date.monthsElapsed + 1;
+  const end = (nextMonth + 1) * MINUTES_PER_MONTH;
+  const ticks = Math.max(1, Math.ceil((end - game.date.minute) / TICK_MINUTES));
+  const profit = monthProfit(
+    generateForecastTimeline(game, now.cash, now.customers, ticks),
+    nextMonth,
+  );
+  upcomingProfitCache = { key, history: game.monthlyHistory, profit };
+  return profit;
+}
+
 /** Present the current company's money, grid status and requested shared-clock speed.
  * Couch seats leave common calendar/menu chrome to the shell; memoized controls avoid tick churn. */
 
@@ -221,10 +256,7 @@ export function GameAppBar(props: Props) {
   const singleRow = workspace
     ? workspace.effectiveWidth >= SINGLE_ROW_MIN_WIDTH
     : wideRow;
-  const monthlyProfit = React.useMemo(
-    () => monthProfit(game.timeline, date.monthsElapsed),
-    [game.timeline, date.monthsElapsed],
-  );
+  const monthlyProfit = upcomingMonthProfit(game);
   // Crossing the breakpoint moves the status row to another parent, which remounts its
   // controls; a player tabbed onto one keeps their place rather than dropping to the page.
   const layoutSeen = React.useRef(singleRow);
@@ -504,7 +536,7 @@ export function GameAppBar(props: Props) {
               >
                 {formatMoneyStable(now.cash)}
               </CouchPlayerText>
-              <Tooltip title="Current month forecast: revenue minus operating expenses, including interest and imports.">
+              <Tooltip title="Next month forecast: revenue minus operating expenses, including interest and imports.">
                 <Typography
                   // Tutorials lock navigation, so the figure opens nothing there.
                   {...(isTutorial
@@ -522,7 +554,7 @@ export function GameAppBar(props: Props) {
                         ? "success"
                         : "textSecondary"
                   }
-                  aria-label={`Monthly profit forecast ${formatForecastMoney(monthlyProfit)}`}
+                  aria-label={`Next month profit forecast ${formatForecastMoney(monthlyProfit)}`}
                 >
                   {monthlyProfit > 0 ? "+" : ""}
                   {formatForecastMoney(monthlyProfit)}/mo

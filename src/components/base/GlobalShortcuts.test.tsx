@@ -141,7 +141,6 @@ it("lets local controls consume Space and Escape", () => {
 it.each([
   { className: "MuiModal-root" },
   { "data-data-center-guide": "true" },
-  { "data-scenario-choice": "true" },
   { "data-manual-help": "true" },
 ])("blocks global shortcuts while an overlay is present: %j", (props) => {
   const view = render(<div {...props}>Overlay</div>);
@@ -150,6 +149,12 @@ it.each([
   expect(handlers.build).not.toHaveBeenCalled();
   expect(handlers.escape).not.toHaveBeenCalled();
   view.unmount();
+  fireEvent.keyDown(document.body, { key: "q" });
+  expect(handlers.build).toHaveBeenCalledTimes(1);
+});
+
+it("keeps game shortcuts available during a scenario choice", () => {
+  render(<div data-scenario-choice="true">Winterize plants</div>);
   fireEvent.keyDown(document.body, { key: "q" });
   expect(handlers.build).toHaveBeenCalledTimes(1);
 });

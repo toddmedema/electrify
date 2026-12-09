@@ -194,7 +194,7 @@ export const chapterPrompts: Record<
     hideUi: ["balance", "speed", "build"],
     action: "Check connection prices",
     content: (
-      <TutorialPrompt text="Turn on Rapid connection to compare site prices. Select it again to hide them. You can buy connections in practice." />
+      <TutorialPrompt text="Turn on Rapid connection to compare site prices." />
     ),
   },
   "generators.watchConstruction": {
@@ -217,14 +217,14 @@ export const chapterPrompts: Record<
     target: "#insightsNav",
     action: "Open Insights",
     content: (
-      <TutorialPrompt text="Cash is what you can spend now. The monthly forecast shows what you’re likely to earn or lose." />
+      <TutorialPrompt text="Gather strategic insights from looking ahead at forecasts." />
     ),
   },
   "finances.compareCosts": {
     target: '[aria-label="Yearly profit comparison"]',
     action: "Compare revenue and costs",
     content: (
-      <TutorialPrompt text="T is this year: it is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses in Finance details." />
+      <TutorialPrompt text="This year is forecast to lose money because expenses exceed revenue. Compare Revenue and Expenses." />
     ),
   },
   "finances.expandChart": {
@@ -259,7 +259,7 @@ export const chapterPrompts: Record<
     action: "Review the closed month",
     content: <TutorialResultPrompt lesson="finances" />,
     reviewText:
-      "T is this year. January closed, and the rest of the year now runs at your higher rate.",
+      "January closed, and the rest of this year now runs at your higher rate.",
   },
   "pricing.openPrograms": {
     skipBeacon: true,
@@ -278,7 +278,7 @@ export const chapterPrompts: Record<
     target: "#chartInsightsCustomers",
     action: "Find customer growth in Insights",
     content: (
-      <TutorialPrompt text="Even at the market rate, population growth can bring new customers. More sales raise revenue, but serving them can cost more fuel. Check growth here and spare power in Fleet." />
+      <TutorialPrompt text="Even at the market rate, population growth can bring new customers. More sales raise revenue, but serving them can cost more fuel." />
     ),
   },
   "pricing.growCustomers": {
@@ -397,7 +397,7 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   1: "You learned how to select and build generators that complement your grid’s needs.",
   2: "You learned how to store spare electricity and use it to cover peak demand.",
   3: "You learned how to price electricity to attract customers while covering your costs.",
-  4: "Your closed month finished with a profit. You can return to Finance details to see its results alongside the new forecast.",
+  4: "Your closed month finished with a profit.",
   5: "You spotted a shortage and built in time to cover it.",
   112: "You put a regional power trade to work. Use Trade to track delivery and check end dates.",
 };

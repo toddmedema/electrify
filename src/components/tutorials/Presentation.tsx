@@ -25,6 +25,21 @@ const PUMPED_HYDRO_CHARGE =
 
 const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
   {
+    "storage.setEnergy": {
+      hideUi: STORAGE_BEFORE_DEMO,
+      target: `${BUILD_DOCK}, #tab-BUILD_STORAGE:not([aria-selected="true"]), .constructionCapacitySlider:has(input[aria-label="Storage capacity"])`,
+      desktop: {
+        target:
+          '.desktopBuildSize[aria-label^="Storage:"][aria-expanded="false"], .desktopBuildSizePopover input[aria-label="Storage capacity"]',
+        content: (
+          <TutorialPrompt text="Storage is how much energy a battery can hold. Set it to 200 MWh in the left bar." />
+        ),
+      },
+      action: "Set Storage to 200 MWh",
+      content: (
+        <TutorialPrompt text="Storage is how much energy a battery can hold. Open Build, choose Storage, and set it to 200 MWh." />
+      ),
+    },
     "storage.orderBattery": {
       skipBeacon: true,
       hideUi: STORAGE_BEFORE_DEMO,
@@ -32,12 +47,12 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       desktop: {
         target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
         content: (
-          <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 100 MWh Battery in the left bar, then pick the marked site." />
+          <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 200 MWh Battery in the left bar, then pick the marked site." />
         ),
       },
       action: "Build a battery",
       content: (
-        <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 100 MWh Lithium Battery, then pick the marked site." />
+        <TutorialPrompt text="Storage saves spare electricity for busier hours. Open Build, choose the 200 MWh Lithium Battery, then pick the marked site." />
       ),
     },
     "storage.openFleet": {
@@ -56,25 +71,23 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
         <TutorialPrompt text="The blue bar shows how much energy Pumped Hydro holds, in megawatt-hours (MWh)." />
       ),
     },
-    "storage.readDispatch": {
-      target: '.facilityRow[data-facility="Coal"] .facilityDisclosure',
-      hideUi: STORAGE_BEFORE_DEMO,
-      action: "Read the dispatch order",
-      content: (
-        <TutorialPrompt text="Fleet uses facilities from the top down. Move one higher to use its power first." />
-      ),
-    },
     "storage.reorderCoal": {
       target: `[aria-label="Reorder Coal"], .facilityRow[data-facility="Pumped Hydro"] .facilityDisclosure`,
       hideUi: ["balance", "speed"],
       desktop: {
         content: (
-          <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+          <>
+            <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
+            <TutorialPrompt text="Drag Coal by the dots on its left. If you’re using a keyboard, focus the dots and press Space, Up, then Space." />
+          </>
         ),
       },
       action: "Move Coal above Pumped Hydro",
       content: (
-        <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+        <>
+          <TutorialPrompt text="Facilities run from the top down. Drag one higher to use its power first." />
+          <TutorialPrompt text="Touch and hold the dots on Coal’s left, then drag it above Pumped Hydro." />
+        </>
       ),
     },
     "storage.watchCharge": {
@@ -98,7 +111,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       content: (
         <>
           <TutorialPrompt text="Pumped Hydro can use the energy it stored to cover a shortfall." />
-          <TutorialPrompt text="Starting the challenge resets your grid to one coal plant. Build storage to cover the daily peak." />
+          <TutorialPrompt text="Starting the challenge resets your grid. Build storage to cover the daily peak." />
         </>
       ),
     },
@@ -138,11 +151,9 @@ const messages = {
   "pricing.missedTarget":
     "You missed the customer target. Try lowering your rate to attract more customers.",
   "pricing.lossAboveMarket":
-    "Your last month was unprofitable. Reduce costs so you can make a profit below 7¢ per kWh.",
+    "Your last month was unprofitable. Reduce costs so the month finishes with a profit.",
   "pricing.lossBelowMarket":
     "Your last month was unprofitable. Try raising your rate to cover costs.",
-  "pricing.rateAboveMarket":
-    "Your final rate was too high. Finish below 7¢ per kWh.",
   "storage.peakCovered":
     "You stored spare electricity and used it to cover peak demand.",
   "storage.peakMissed":

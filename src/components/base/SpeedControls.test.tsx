@@ -29,6 +29,10 @@ test("single-player keeps its four phone controls and selected clicks stay a no-
   );
   fireEvent.click(screen.getByRole("button", { name: "normal speed" }));
   expect(onSpeedChange).not.toHaveBeenCalled();
+  fireEvent.pointerOver(screen.getByRole("button", { name: "slow speed" }));
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Slow (1×)");
+  fireEvent.pointerOver(screen.getByRole("button", { name: "pause" }));
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Pause");
   // Co-op's lifted label and marker row never reach the single-player control.
   expect(group.innerHTML).not.toMatch(/multiplayerSpeed/);
 });

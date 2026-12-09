@@ -23,6 +23,7 @@ import {
 import { UTILITY_AREAS } from "../data/UtilityExpansion";
 import { isTutorialMapGame, isUtilityExpansionGame } from "./ExpansionContext";
 import { TUTORIAL_BOARD, TUTORIAL_STARTER_TILES } from "../data/TutorialMap";
+import { getTutorialStep } from "../data/Scenarios";
 import { HEX_NEIGHBORS, territoryFade } from "./HexNeighbors";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
 import { terrainSuitsTechnology } from "./TechnologySiting";
@@ -149,7 +150,9 @@ type TileGame = Pick<GameType, "facilities"> &
       | "scenarioId"
       | "customScenario"
       | "territoryNetwork"
+      | "tutorialStep"
       | "utilityExpansion"
+      | "commissionedHydroSiteIds"
       | "date"
       | "transmission"
       | "multiplayer"
@@ -311,12 +314,19 @@ export function facilityOnTile(
 ): FacilityOperatingType | undefined {
   return game.facilities.find((facility) => facilityTileId(facility) === id);
 }
-function tileReserved(
-  game: Pick<GameType, "facilities"> &
-    Partial<Pick<GameType, "commissionedHydroSiteIds">>,
-  tile: TerritoryTileDefinition,
-) {
+function tileReserved(game: TileGame, tile: TerritoryTileDefinition) {
+  const tutorialStep =
+    game.territoryNetwork?.tutorialStarter &&
+    game.scenarioId !== undefined &&
+    game.tutorialStep !== undefined
+      ? getTutorialStep({
+          scenarioId: game.scenarioId,
+          customScenario: game.customScenario,
+          tutorialStep: game.tutorialStep,
+        })
+      : undefined;
   return (
+    tile.id === tutorialStep?.reservedBuildSite ||
     !!facilityOnTile(game, tile.id) ||
     (!!tile.hydroSiteId &&
       !!game.commissionedHydroSiteIds?.includes(tile.hydroSiteId))
@@ -324,8 +334,7 @@ function tileReserved(
 }
 /** Physical inventory stays available for a too-large quote so the UI can offer a smaller size. */
 export function territoryTileInventory(
-  game: Pick<GameType, "facilities"> &
-    Partial<Pick<GameType, "commissionedHydroSiteIds">>,
+  game: TileGame,
   id: unknown,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): { remaining: number; total: number; maxPeakW: number } {
@@ -426,7 +435,7 @@ export function assignTerritoryTiles(game: GameType): boolean {
   return true;
 }
 export function territorySiteInventory(
-  game: TileGame & Partial<Pick<GameType, "commissionedHydroSiteIds">>,
+  game: TileGame,
   id: TerritoryId,
   kind: TerritorySiteKind,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,

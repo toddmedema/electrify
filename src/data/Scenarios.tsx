@@ -95,7 +95,6 @@ const pricingReachedCustomerTarget = ({ game }: AppStateType) =>
 
 const pricingCapstoneSucceeded = (state: AppStateType) =>
   state.game.date.monthsElapsed >= 6 &&
-  state.game.dollarsPerkWh < 0.07 &&
   pricingReachedCustomerTarget(state) &&
   (latestMonthProfit(state) ?? 0) > 0 &&
   !hasBlackout(state);
@@ -107,11 +106,9 @@ const pricingCapstoneFailure = (state: AppStateType): TutorialMessage => {
   if (missedTarget && unprofitable)
     return { promptId: "pricing.missedTargetAndLoss" };
   if (missedTarget) return { promptId: "pricing.missedTarget" };
-  if (unprofitable)
-    return state.game.dollarsPerkWh >= 0.07
-      ? { promptId: "pricing.lossAboveMarket" }
-      : { promptId: "pricing.lossBelowMarket" };
-  return { promptId: "pricing.rateAboveMarket" };
+  if (unprofitable && state.game.dollarsPerkWh >= 0.07)
+    return { promptId: "pricing.lossAboveMarket" };
+  return { promptId: "pricing.lossBelowMarket" };
 };
 
 const forecastingCapstoneSucceeded = (state: AppStateType) =>

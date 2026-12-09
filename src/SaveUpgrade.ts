@@ -164,6 +164,51 @@ const migrations: readonly Migration[] = [
   },
   // 37 -> 38: retain chosen reservoir tiles when their dams are sold. Older saves have no receipts.
   (save) => save,
+  // 38 -> 39: Mission 3 starts by setting the Energy slider. A checkpoint that has not
+  // ordered storage yet meets that step. Later objectives, including completion, stay put.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.tutorialCampaign !== true ||
+      game.scenarioId !== 2
+    )
+      return save;
+    const step = game.tutorialStep;
+    if (step === undefined) return save;
+    if (
+      typeof step !== "number" ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 8
+    )
+      return null;
+    return step === 0
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step + 1 } };
+  },
+  // 39 -> 40: Mission 3 teaches dispatch by dragging Coal. The removed reading step
+  // becomes the drag objective, and all later objectives move back one position.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.tutorialCampaign !== true ||
+      game.scenarioId !== 2
+    )
+      return save;
+    const step = game.tutorialStep;
+    if (
+      typeof step !== "number" ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 9
+    )
+      return null;
+    return step <= 4
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step - 1 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */
