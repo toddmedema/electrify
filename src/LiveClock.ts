@@ -4,7 +4,8 @@ import { facilityCompletionsSince, tick } from "./reducers/Game";
 import {
   dismissFacilityCompletionPause,
   snackbarOpen,
-  snackbarClose,
+  snackbarDiscardGroup,
+  EVENT_PAUSE_GROUP,
   showFacilityCompletionPause,
   showFastForwardBlackouts,
 } from "./reducers/UI";
@@ -15,7 +16,6 @@ import { presentMonthEnd } from "./RunEndEffects";
 import { openEvidence } from "./helpers/Evidence";
 import { selectTutorialActions } from "./reducers/Tutorial";
 import {
-  blackoutToastCanShow,
   createBlackoutBatch,
   summarizeFastForwardBlackouts,
 } from "./helpers/BlackoutToast";
@@ -24,6 +24,7 @@ import {
 const TICK_SNAP = 0.25;
 const MAX_FRAME_GAP_MS = 1000;
 const MIN_PRESENTATION_INTERVAL_MS = 1000 / 60;
+const BLACKOUT_NOTICE_GROUP = "blackout-status";
 
 function liveClock(api: MiddlewareAPI<RunEffectDispatch, AppStateType>) {
   let previous: number | undefined;
@@ -99,8 +100,15 @@ export const liveClockMiddleware: Middleware<
       clock.sync();
       const { game, ui } = api.getState();
       if (!isFastForward(game.speed)) groupingBlackouts = false;
-      if (game.speed !== "PAUSED" && ui.facilityCompletionPause)
-        api.dispatch(dismissFacilityCompletionPause());
+      if (game.speed !== "PAUSED") {
+        if (ui.facilityCompletionPause)
+          api.dispatch(dismissFacilityCompletionPause());
+        if (
+          ui.snackbar.group === EVENT_PAUSE_GROUP ||
+          ui.snackbarQueue?.some(({ group }) => group === EVENT_PAUSE_GROUP)
+        )
+          api.dispatch(snackbarDiscardGroup(EVENT_PAUSE_GROUP));
+      }
       return result;
     }
     const before = api.getState();
@@ -143,13 +151,20 @@ export const liveClockMiddleware: Middleware<
       groupingBlackouts = !!summary && isFastForward(after.game.speed);
     }
     if (summary && summary !== previous) {
+      if (
+        after.ui.snackbar.group === BLACKOUT_NOTICE_GROUP ||
+        after.ui.snackbarQueue?.some(
+          ({ group }) => group === BLACKOUT_NOTICE_GROUP,
+        )
+      )
+        api.dispatch(snackbarDiscardGroup(BLACKOUT_NOTICE_GROUP));
+      if (!sameSoloRun(before, api.getState())) return result;
       api.dispatch(showFastForwardBlackouts(summary));
       const state = api.getState();
       const tools = selectTutorialActions(state);
       if (
         !continuingGroup &&
         sameSoloRun(before, state) &&
-        !state.ui.snackbar.open &&
         (!tools || tools.includes("EVENTS"))
       ) {
         api.dispatch(
@@ -159,9 +174,9 @@ export const liveClockMiddleware: Middleware<
             runId: before.ui.evidenceRunId ?? 0,
             timeout: 6000,
             actionLabel: "View blackouts",
+            group: "fast-forward-blackout-history",
+            routine: true,
             action: () => {
-              if (!sameSoloRun(before, api.getState())) return;
-              api.dispatch(snackbarClose());
               if (!sameSoloRun(before, api.getState())) return;
               api.dispatch(
                 openEvidence({ card: "EVENTS", history: "BLACKOUTS" }),
@@ -211,8 +226,7 @@ export const liveClockMiddleware: Middleware<
         if (notice.kind === "blackout") {
           if (
             current.date.minute < notice.minute ||
-            !!current.blackout !== notice.inBlackout ||
-            !blackoutToastCanShow(ui.snackbar)
+            !!current.blackout !== notice.inBlackout
           )
             return;
           api.dispatch(
@@ -221,15 +235,22 @@ export const liveClockMiddleware: Middleware<
               open: true,
               timeout: 4000,
               runId: before.ui.evidenceRunId ?? 0,
+              group: BLACKOUT_NOTICE_GROUP,
+              routine: true,
             }),
           );
-        } else if (!ui.snackbar.open) {
+        } else {
           api.dispatch(
             snackbarOpen({
               open: true,
               message: notice.message,
               timeout: 0,
               runId: before.ui.evidenceRunId ?? 0,
+              group:
+                notice.kind === "construction"
+                  ? `commissioning:${notice.facilityId}`
+                  : `upgrade:${notice.message}`,
+              routine: true,
             }),
           );
         }

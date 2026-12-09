@@ -39,8 +39,10 @@ export function constructionYieldsToSnackbar(
 
 export default function FacilityCompletionNotice({
   speedDisabled = false,
+  waitingLabel,
 }: {
   speedDisabled?: boolean;
+  waitingLabel?: string;
 }) {
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectConstructionPause);
@@ -73,9 +75,28 @@ export default function FacilityCompletionNotice({
     );
   }
 
+  function stayPaused() {
+    clockButton("PAUSED")?.focus({ preventScroll: true });
+    dispatch(dismissFacilityCompletionPause());
+  }
+
   const single = completed.length === 1 ? completed[0] : undefined;
   return (
-    <section className="constructionPause" aria-label="Construction complete">
+    <section
+      className="constructionPause"
+      aria-label="Construction complete"
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          menu ||
+          !event.currentTarget.contains(event.target as Node)
+        )
+          return;
+        event.preventDefault();
+        stayPaused();
+      }}
+    >
       <span role="status">
         Paused ·{" "}
         {single
@@ -101,12 +122,9 @@ export default function FacilityCompletionNotice({
           </Button>
         )}
         <Button
-          onClick={() => {
-            clockButton("PAUSED")?.focus({
-              preventScroll: true,
-            });
-            dispatch(dismissFacilityCompletionPause());
-          }}
+          data-notification-dismiss
+          aria-description={waitingLabel}
+          onClick={stayPaused}
         >
           Stay paused
         </Button>

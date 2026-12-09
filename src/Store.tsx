@@ -61,6 +61,7 @@ export const store = configureStore({
           "ui.dialog.secondaryAction",
           "ui.dialog.tertiaryAction",
           "ui.snackbar.action",
+          /^ui\.snackbarQueue\.\d+\.action$/,
           "game.timeline",
           "game.monthlyHistory",
         ],

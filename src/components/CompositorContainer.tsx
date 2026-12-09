@@ -51,8 +51,18 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     closeDialog(): void {
       dispatch(dialogClose());
     },
-    closeSnackbar(): void {
-      dispatch(snackbarClose());
+    closeSnackbar(id, event): void {
+      if (!event) {
+        dispatch(snackbarClose(id));
+        return;
+      }
+      dispatch((send, getState) => {
+        const { snackbar, evidenceRunId } = getState().ui;
+        if (!snackbar.open || snackbar.id !== id) return;
+        send(snackbarClose(id));
+        if (getState().ui.evidenceRunId === evidenceRunId)
+          snackbar.action?.(event);
+      });
     },
     onTutorialStep(change: TutorialStepChangeType): void {
       // Shared with the gate middleware, so a tooltip button and a satisfied gate fire

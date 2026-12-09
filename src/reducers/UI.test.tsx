@@ -3,6 +3,7 @@ import reducer, {
   acknowledgeFacilityArrival,
   delta,
   snackbarOpen,
+  snackbarClose,
   showFastForwardBlackouts,
 } from "./UI";
 
@@ -72,4 +73,125 @@ it("clears a run-owned notice and its fast-forward evidence when the run is repl
   const replacement = reducer(notice, { type: "game/resume" });
   expect(replacement.snackbar.open).toBe(false);
   expect(replacement.fastForwardBlackouts).toBeUndefined();
+});
+
+function openNotice(
+  message: string,
+  options: Partial<import("../Types").SnackbarType> = {},
+) {
+  return snackbarOpen({ open: true, message, timeout: 6000, ...options });
+}
+
+it("keeps regular news behind Undo and a pause explanation and advances in order", () => {
+  const queued = [
+    openNotice("Blackout history", { routine: true, group: "blackouts" }),
+    openNotice("Paused Wind", { actionLabel: "Undo", group: "facility:1" }),
+    openNotice("Paused Coal", { actionLabel: "Undo", group: "facility:2" }),
+    openNotice("Paused: A storm arrived", {
+      keepsSlot: true,
+      group: "event-pause",
+    }),
+    openNotice("Construction started"),
+  ].reduce(
+    (ui, action) => reducer(ui, action),
+    reducer(undefined, { type: "init" }),
+  );
+
+  let state = queued;
+  for (const message of [
+    "Paused Wind",
+    "Paused Coal",
+    "Paused: A storm arrived",
+    "Construction started",
+    "Blackout history",
+  ]) {
+    expect(state.snackbar.message).toBe(message);
+    const dismiss = snackbarClose(state.snackbar.id);
+    state = reducer(state, dismiss);
+    // A timer or swipe callback from the old card can arrive after it has closed.
+    expect(reducer(state, dismiss)).toBe(state);
+  }
+  expect(state.snackbar.open).toBe(false);
+});
+
+it("replaces the pending state of the same operation and preserves unrelated feedback", () => {
+  const feedback = reducer(undefined, snackbarOpen("Construction started"));
+  const started = reducer(
+    feedback,
+    openNotice("Blackout started", {
+      routine: true,
+      group: "blackout-status",
+    }),
+  );
+  const cleared = reducer(
+    started,
+    openNotice("Blackout over.", {
+      routine: true,
+      group: "blackout-status",
+    }),
+  );
+  const copied = reducer(
+    cleared,
+    openNotice("Link copied", { overModal: true }),
+  );
+  const replaced = reducer(
+    copied,
+    openNotice("Link copied again", { overModal: true }),
+  );
+  expect(replaced.snackbar.message).toBe("Link copied again");
+  const resumed = reducer(replaced, snackbarClose(replaced.snackbar.id));
+  expect(resumed.snackbar.message).toBe("Construction started");
+  expect(reducer(resumed, snackbarClose()).snackbar.message).toBe(
+    "Blackout over.",
+  );
+  expect(
+    reducer(reducer(resumed, snackbarClose()), snackbarClose()).snackbar.open,
+  ).toBe(false);
+});
+
+it("drops excess news without evicting an actionable Undo or operation feedback", () => {
+  const failure = reducer(
+    undefined,
+    snackbarOpen("The project could not be saved."),
+  );
+  const undo = reducer(
+    failure,
+    openNotice("Paused Wind", { actionLabel: "Undo", group: "facility:1" }),
+  );
+  let state = undo;
+  for (let id = 0; id < 12; id++) {
+    state = reducer(
+      state,
+      openNotice(`Event ${id}`, { routine: true, group: `event:${id}` }),
+    );
+  }
+  expect(state.snackbar.message).toBe("Paused Wind");
+  expect(state.snackbarQueue?.map(({ message }) => message)).toEqual([
+    "The project could not be saved.",
+    "Event 0",
+    "Event 1",
+    "Event 2",
+    "Event 3",
+  ]);
+});
+
+it("removes waiting run notices and rejects late publications from the old run", () => {
+  const paused = reducer(
+    undefined,
+    openNotice("Paused Wind", {
+      actionLabel: "Undo",
+      group: "facility:1",
+      runId: 0,
+    }),
+  );
+  const receipt = openNotice("Blackout started", {
+    routine: true,
+    group: "blackout-status",
+    runId: 0,
+  });
+  const queued = reducer(paused, receipt);
+  const nextRun = reducer(queued, { type: "game/resume" });
+  expect(nextRun.snackbar.open).toBe(false);
+  expect(nextRun.snackbarQueue).toBeUndefined();
+  expect(reducer(nextRun, receipt)).toBe(nextRun);
 });

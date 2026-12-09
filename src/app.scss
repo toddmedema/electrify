@@ -571,23 +571,71 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   }
 }
 
-// Sits in the action row after the action button rather than over the corner, where it
-// covered the end of a label like Missions
-.snackbarClose {
-  margin-left: 4px !important;
-}
+.notificationStack {
+  position: relative;
+  width: max-content;
+  max-width: min(100%, 480px);
+  min-width: 0;
 
-@media (pointer: coarse) {
-  .snackbarClose {
-    width: 44px;
-    height: 44px;
+  [data-notification-edge] {
+    position: absolute;
+    inset: 0 8px -6px;
+    z-index: 1;
+    pointer-events: none;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
   }
-}
 
-// Compact touch layouts dismiss a toast by swiping it.
-@media screen and (max-width: 599px) and (pointer: coarse) {
-  .snackbarClose {
-    display: none !important;
+  [data-notification-edge="2"] {
+    inset: 0 16px -12px;
+    z-index: 0;
+  }
+
+  .notificationStackFront {
+    position: relative;
+    z-index: 2;
+  }
+
+  .snackbarContent.MuiSnackbarContent-root {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: 4px 8px;
+  }
+
+  .MuiSnackbarContent-message {
+    min-width: 0;
+  }
+
+  .MuiSnackbarContent-action {
+    flex: 0 0 auto;
+    gap: 4px;
+    margin-right: 0;
+    padding-left: 0;
+
+    button {
+      min-height: 40px;
+    }
+
+    .snackbarClose {
+      min-width: 40px;
+    }
+  }
+
+  @media (max-width: 599px) {
+    .snackbarContent.MuiSnackbarContent-root {
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .MuiSnackbarContent-action button {
+      min-height: 44px;
+    }
+
+    .MuiSnackbarContent-action .snackbarClose {
+      min-width: 44px;
+    }
   }
 }
 

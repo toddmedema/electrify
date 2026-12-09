@@ -1900,7 +1900,13 @@ export interface SnackbarType {
   overModal?: boolean;
   /** A stopped-clock explanation stays in the shared slot ahead of construction. */
   keepsSlot?: boolean;
+  /** New snapshots of the same operation replace their predecessors. */
+  group?: string;
+  /** News with durable evidence yields to the outcome of a player action. */
+  routine?: boolean;
 }
+
+export type PresentedSnackbar = SnackbarType & { id?: number };
 
 /**
  * The end of a run, which the victory dialog turns into a score screen. Everything here is known
@@ -2121,7 +2127,9 @@ export interface UIType {
     resumeSpeed: Exclude<SpeedType, "PAUSED">;
   };
   dialog: DialogType;
-  snackbar: SnackbarType;
+  snackbar: PresentedSnackbar;
+  snackbarQueue?: PresentedSnackbar[];
+  snackbarSequence?: number;
   // True only while the player is physically reordering the fleet. Expensive sibling panes can
   // defer their next projection until the drop, when the temporarily suspended clock resumes.
   facilityDragActive: boolean;

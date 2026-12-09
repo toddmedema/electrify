@@ -8,7 +8,7 @@ import type {
 import { startsAuthoredWildfire } from "./helpers/AuthoredWildfire";
 import { storyOutputMultiplier } from "./helpers/Story";
 import { navigate } from "./reducers/Card";
-import { setMapFocus, snackbarClose, snackbarOpen } from "./reducers/UI";
+import { EVENT_PAUSE_GROUP, setMapFocus, snackbarOpen } from "./reducers/UI";
 
 export interface EventToastType {
   message: string;
@@ -181,14 +181,6 @@ export function startEventToasts(store: AppStore): () => void {
     );
     previous = current;
     if (!toast) return;
-    // A stopped clock can preempt other news. Undo and dialog feedback keep their slot.
-    if (
-      state.ui.snackbar.open &&
-      (!toast.paused ||
-        state.ui.snackbar.actionLabel === "Undo" ||
-        state.ui.snackbar.overModal)
-    )
-      return;
     store.dispatch(
       snackbarOpen({
         message: toast.message,
@@ -196,11 +188,14 @@ export function startEventToasts(store: AppStore): () => void {
         timeout: toast.paused ? PAUSED_TOAST_MS : NEWS_TOAST_MS,
         runId: state.ui.evidenceRunId ?? 0,
         keepsSlot: toast.paused || undefined,
+        routine: !toast.paused,
+        group: toast.paused
+          ? EVENT_PAUSE_GROUP
+          : `event:${current.eventLog[0]?.id}`,
         actionLabel: toast.mapFocus ? "Show on map" : "View events",
         action: () => {
           if (store.getState().ui.evidenceRunId !== state.ui.evidenceRunId)
             return;
-          store.dispatch(snackbarClose());
           if (!toast.mapFocus) {
             store.dispatch(navigate("EVENTS"));
             return;
