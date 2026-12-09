@@ -563,6 +563,10 @@ function main(args) {
     print(usage);
     return;
   }
+  if (options.reproduce && process.env.ELECTRIFY_REPAIR_HARNESS)
+    throw new Error(
+      "--reproduce is red evidence only; run it outside the supervised validator.",
+    );
   const { head, base } = cleanCandidate(options.base);
   try {
     git("merge-base", "--is-ancestor", base, head);

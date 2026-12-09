@@ -75,6 +75,10 @@ async function start(root, self, args) {
     throw new Error(
       "Supply the full PR base SHA as the first --base argument.",
     );
+  if (args.slice(2).some((arg) => /^--reproduce(?:=|$)/.test(arg)))
+    throw new Error(
+      "--reproduce is red evidence only; it cannot produce a hosted validation pass.",
+    );
   const head = spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
     encoding: "utf8",
   }).stdout?.trim();
