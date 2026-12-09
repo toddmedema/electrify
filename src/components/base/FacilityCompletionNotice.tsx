@@ -1,11 +1,26 @@
 import * as React from "react";
 import { Button, Menu, MenuItem } from "@mui/material";
-import type { SpeedType } from "../../Types";
+import type { AppStateType, SpeedType } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
+
+export function selectConstructionPause({
+  game,
+  ui,
+}: Pick<AppStateType, "game" | "ui">) {
+  const pause = ui.facilityCompletionPause;
+  return pause &&
+    game.inGame &&
+    !game.multiplayer &&
+    game.speed === "PAUSED" &&
+    game.date.minute === pause.minute &&
+    game.facilities.some(({ id }) => pause.facilityIds.includes(id))
+    ? pause
+    : undefined;
+}
 
 export default function FacilityCompletionNotice({
   speedDisabled = false,
@@ -13,16 +28,7 @@ export default function FacilityCompletionNotice({
   speedDisabled?: boolean;
 }) {
   const dispatch = useAppDispatch();
-  const notice = useAppSelector(({ game, ui }) => {
-    const pause = ui.facilityCompletionPause;
-    return pause &&
-      game.inGame &&
-      !game.multiplayer &&
-      game.speed === "PAUSED" &&
-      game.date.minute === pause.minute
-      ? pause
-      : undefined;
-  });
+  const notice = useAppSelector(selectConstructionPause);
   const facilities = useAppSelector(({ game }) => game.facilities);
   const card = useAppSelector(({ card }) => card.name);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
@@ -44,12 +50,12 @@ export default function FacilityCompletionNotice({
     dispatch(setMapFocus({ flashFacilityId: id }));
   }
 
-  function clockButton(button: HTMLElement, speed: SpeedType) {
-    return button
-      .closest("#appbar")
-      ?.querySelector<HTMLButtonElement>(
-        '#speedChangeButtons button[value="' + speed + '"]',
-      );
+  function clockButton(speed: SpeedType) {
+    return document.querySelector<HTMLButtonElement>(
+      'main:not([inert]) #appbar #speedChangeButtons button[value="' +
+        speed +
+        '"]',
+    );
   }
 
   const single = completed.length === 1 ? completed[0] : undefined;
@@ -80,8 +86,8 @@ export default function FacilityCompletionNotice({
           </Button>
         )}
         <Button
-          onClick={(event) => {
-            clockButton(event.currentTarget, "PAUSED")?.focus({
+          onClick={() => {
+            clockButton("PAUSED")?.focus({
               preventScroll: true,
             });
             dispatch(dismissFacilityCompletionPause());
@@ -92,13 +98,13 @@ export default function FacilityCompletionNotice({
         <Button
           variant="contained"
           disabled={speedDisabled}
-          onClick={(event) => {
-            const button = clockButton(event.currentTarget, notice.resumeSpeed);
+          onClick={() => {
+            const button = clockButton(notice.resumeSpeed);
             const speed =
               button || notice.resumeSpeed !== "ULTRA"
                 ? notice.resumeSpeed
                 : "FAST";
-            (button ?? clockButton(event.currentTarget, speed))?.focus({
+            (button ?? clockButton(speed))?.focus({
               preventScroll: true,
             });
             dispatch(setSpeed(speed));

@@ -471,14 +471,32 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Construction complete",
   });
   await expect(completion).toHaveCount(0);
+  const header = page.locator("#appbar:visible");
+  await expect(header).toBeVisible();
+  await selectRegionalMapFacility(map, "Natural Gas CC");
+  const inspector = page.getByRole("dialog", {
+    name: "Natural Gas CC",
+    exact: true,
+  });
+  await expect(inspector).toBeVisible();
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   const row = completion.getByRole("button", {
     name: "Show Natural Gas CC on map",
   });
   await expect(row).toBeVisible();
   await expect(completion).toContainText("Paused · Natural Gas CC complete");
-  await expect(page.locator("#appbar")).toContainText(
-    "Natural Gas CC complete",
+  const notification = page.locator(".gameNotification");
+  await expect(notification).toHaveCSS("position", "fixed");
+  await expect(notification).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
+  const popup = (await notification.boundingBox())!;
+  const headerBounds = (await header.boundingBox())!;
+  expect(popup.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height);
+  await inspector
+    .getByRole("button", { name: "Close tile" })
+    .click({ trial: true });
+  expect(popup.x + popup.width / 2).toBeCloseTo(
+    page.viewportSize()!.width / 2,
+    0,
   );
   if (info.project.use.hasTouch) await row.tap();
   else await row.click();
@@ -502,9 +520,17 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(
     completion.getByRole("button", { name: "Resume", exact: true }),
   ).toBeVisible();
+  const headerBefore = (await header.boundingBox())!;
+  const mapBefore = (await map.boundingBox())!;
+  await completion.getByRole("button", { name: "Stay paused" }).click();
+  await expect(completion).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  const headerAfter = (await header.boundingBox())!;
+  const mapAfter = (await map.boundingBox())!;
+  expect(headerAfter.height).toBeCloseTo(headerBefore.height, 0);
+  expect(mapAfter.y).toBeCloseTo(mapBefore.y, 0);
 });
 
 test("the regional desktop rail opens the same site picker as the Build dock", async ({

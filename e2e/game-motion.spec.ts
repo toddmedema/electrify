@@ -86,6 +86,18 @@ for (const theme of ["light"] as const) {
       .click();
     await expect(row.locator(".facilityReadyLabel")).toHaveText("Ready");
     await expect(completion).toBeVisible();
+    const closeFleet = page.getByRole("button", {
+      name: "Close Fleet",
+      exact: true,
+    });
+    await closeFleet.click({ trial: true });
+    if (info.project.use.hasTouch) {
+      const popup = (await completion.boundingBox())!;
+      const titleControl = (await closeFleet.boundingBox())!;
+      expect(popup.y).toBeGreaterThanOrEqual(
+        titleControl.y + titleControl.height,
+      );
+    }
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-duplicate-completion-toast",
       "true",

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Button, IconButton, Popover } from "@mui/material";
 import AppIcon from "./AppIcon";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import type {
   CardNameType,
   EvidenceTargetType,
@@ -209,10 +210,10 @@ export default function GridStatus({
           <Power watts={health.watts} />{" "}
           {health.state === "blackout" ? "short" : "reserve"}
           {health.state === "low-reserve" && " · Low"}
+          <span className="gridStatusHistoryCue" aria-hidden="true">
+            {recentBlackouts && <AppIcon glyph={ClockCounterClockwiseIcon} />}
+          </span>
         </span>
-        {recentBlackouts && (
-          <span className="gridStatusHistory">Blackout history</span>
-        )}
         {future && (
           <span className="gridStatusFuture">
             <span className="gridStatusQualifier">FUTURE</span> {future}

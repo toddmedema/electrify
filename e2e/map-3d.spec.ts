@@ -1648,7 +1648,13 @@ test("map windows move, resize, stack and remember their bounds", async ({
 
 test("View in a wildfire damage toast centers the struck map site", async ({
   page,
-}) => {
+}, { project }) => {
+  if (!project.use.hasTouch) {
+    await page.setViewportSize({
+      width: 500,
+      height: page.viewportSize()!.height,
+    });
+  }
   await startPausedMap(page, "light");
   const front = "champlain:site-9";
   const struck = "champlain:site-8";
@@ -1690,6 +1696,14 @@ test("View in a wildfire damage toast centers the struck map site", async ({
   const toast = page
     .locator(".snackbarContent")
     .filter({ hasText: "Paused: Wildfire damage" });
+  await expect(
+    page.locator(".gameNotification").filter({ has: toast }),
+  ).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
+  if (!project.use.hasTouch) {
+    await toast
+      .getByRole("button", { name: "Dismiss notification" })
+      .click({ trial: true });
+  }
   await toast.getByRole("button", { name: "Show on map", exact: true }).click();
   await expect(events).toHaveCount(0);
   await expect(map).toBeFocused();

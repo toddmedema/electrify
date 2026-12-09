@@ -65,7 +65,6 @@ import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
-import FacilityCompletionNotice from "./FacilityCompletionNotice";
 import { getGridHealth } from "../../helpers/GridStatus";
 import {
   reviewTutorialStep,
@@ -542,9 +541,6 @@ export function GameAppBar(props: Props) {
           <div id="speedChangeButtons">{speedOptions}</div>
         </Toolbar>
       </div>
-      {props.hasConstructionPause && (
-        <FacilityCompletionNotice speedDisabled={speedDisabled} />
-      )}
       {!isTutorial && props.saveState === "failed" && (
         <Typography
           className="saveStatus"

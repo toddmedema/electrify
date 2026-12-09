@@ -283,7 +283,8 @@ function AchievementToast({
 /** Announce awards over the game and its result dialogs without stealing focus. */
 export default function AchievementNotifications(): React.JSX.Element {
   const state = useAchievements();
-  const snackbarOpen = useAppSelector((root) => root.ui.snackbar.open);
+  const snackbarOpen = useAppSelector(({ ui }) => ui.snackbar.open);
+  const [constructionPopup, setConstructionPopup] = React.useState(false);
   const [pageHidden, setPageHidden] = React.useState(() => document.hidden);
   const [container, setContainer] = React.useState<HTMLElement | null>(null);
   const stack = React.useRef<HTMLDivElement>(null);
@@ -300,6 +301,9 @@ export default function AchievementNotifications(): React.JSX.Element {
     if (!hasNotifications) return;
     const inspect = () => {
       setPageHidden(document.hidden);
+      const construction = document.querySelector(
+        ".gameNotification .constructionPause",
+      );
       // Stay inside the active modal's accessibility and focus boundary, above its backdrop.
       // Portaling only to body would leave the announcement aria-hidden when a dialog opens.
       const modal = Array.from(
@@ -307,6 +311,9 @@ export default function AchievementNotifications(): React.JSX.Element {
           '.MuiModal-root:not(.MuiModal-hidden):not([aria-hidden="true"])',
         ),
       ).at(-1);
+      setConstructionPopup(
+        !!construction && !modal?.classList.contains("MuiDialog-root"),
+      );
       setContainer(
         modal?.querySelector<HTMLElement>(".MuiDialog-container") ||
           modal ||
@@ -330,6 +337,8 @@ export default function AchievementNotifications(): React.JSX.Element {
     inspect();
     const observer = new MutationObserver(inspect);
     observer.observe(document.body, { childList: true });
+    const app = document.querySelector(".app_container");
+    if (app) observer.observe(app, { childList: true });
     const timer = setInterval(inspect, 250);
     document.addEventListener("visibilitychange", inspect);
     return () => {
@@ -339,7 +348,11 @@ export default function AchievementNotifications(): React.JSX.Element {
     };
   }, [hasNotifications]);
   const open =
-    hasNotifications && !state.steamAvailable && !pageHidden && !snackbarOpen;
+    hasNotifications &&
+    !state.steamAvailable &&
+    !pageHidden &&
+    !snackbarOpen &&
+    !constructionPopup;
   React.useLayoutEffect(() => {
     const node = stack.current;
     if (!open || !node) return;

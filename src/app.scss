@@ -584,8 +584,8 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
   }
 }
 
-// Phones dismiss a toast by swiping it; tablets keep the visible close button.
-@media screen and (max-width: 599px) {
+// Compact touch layouts dismiss a toast by swiping it.
+@media screen and (max-width: 599px) and (pointer: coarse) {
   .snackbarClose {
     display: none !important;
   }

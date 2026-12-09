@@ -132,32 +132,53 @@ export default function MapWorkspace({
     setStack({ card, destination, windows: retained });
   }
   React.useLayoutEffect(() => {
-    if (!desktopMap) return;
     const frame = workspace.current;
     const header = frame?.querySelector("#appbar");
     if (!frame || !header) return;
     // Both notification systems render outside the workspace, and the header can
     // gain or lose rows independently of the viewport size.
     const style = document.documentElement.style;
-    const measure = () =>
-      style.setProperty(
-        "--desktop-map-notification-top",
-        `${header.getBoundingClientRect().bottom + 8}px`,
-      );
+    const toolTray = tray.current;
+    const toolHeader = desktopMap
+      ? undefined
+      : toolTray?.querySelector<HTMLElement>(
+          ".mapPanelSlide:not([data-leaving]) .gameToolHeader",
+        );
+    const tileHeading = desktopMap
+      ? undefined
+      : frame.querySelector(".tileWorkspaceSurface > .tileWorkspaceHeading");
+    const measure = () => {
+      const headerBottom = header.getBoundingClientRect().bottom;
+      // The compact tray slides in. Measure from its stationary container.
+      const toolBottom =
+        toolTray && toolHeader
+          ? toolTray.getBoundingClientRect().top + toolHeader.offsetHeight + 1
+          : 0;
+      const tile = tileHeading?.getBoundingClientRect();
+      // Inspections near the bottom edge already clear the popup.
+      const tileBottom =
+        tile && tile.height > 0 && tile.top < headerBottom + 96
+          ? tile.bottom
+          : 0;
+      const top = Math.max(headerBottom, toolBottom, tileBottom);
+      style.setProperty("--game-notification-top", top + 8 + "px");
+    };
     measure();
     const observer =
       typeof ResizeObserver === "undefined"
         ? undefined
         : new ResizeObserver(measure);
     observer?.observe(header);
+    if (toolHeader) observer?.observe(toolHeader);
+    if (tileHeading) observer?.observe(tileHeading);
     observer?.observe(frame);
     window.addEventListener("resize", measure);
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", measure);
-      style.removeProperty("--desktop-map-notification-top");
+      style.removeProperty("--game-notification-top");
     };
-  }, [desktopMap, settings.screenEdgePadding]);
+  }, [active, desktopMap, projectOpen, settings.screenEdgePadding]);
   useToolFocusMemory(workspace, memory, active ?? "map");
   const returnToMap = React.useCallback(
     (keepWindows = false) => {

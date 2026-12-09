@@ -13,8 +13,10 @@ function Toast({
   overModal,
   onClose,
   message = "Paused Coal",
+  allowWorkspaceDialog,
 }: {
   overModal?: boolean;
+  allowWorkspaceDialog?: boolean;
   onClose?: () => void;
   message?: string;
 }) {
@@ -22,6 +24,7 @@ function Toast({
     <DeferredSnackbar
       open={!!message}
       overModal={overModal}
+      allowWorkspaceDialog={allowWorkspaceDialog}
       message={message}
       autoHideDuration={1000}
       onClose={onClose}
@@ -221,4 +224,30 @@ it("sits below open menus and popovers unless it is a dialog's own feedback", ()
   view.rerender(<Toast overModal />);
   expect(layer()).toBe("1400");
   /* eslint-enable testing-library/no-node-access */
+});
+
+it("keeps a clock notice available beside a tile and yields to a blocking dialog", async () => {
+  const tree = (blocking: boolean) => (
+    <>
+      <main>
+        <TileWorkspaceSurface
+          title="Natural Gas CC"
+          focusKey="gas-cc"
+          onClose={() => {}}
+        >
+          <button type="button">Sell</button>
+        </TileWorkspaceSurface>
+      </main>
+      {blocking && dialog}
+      <Toast allowWorkspaceDialog message="Construction complete" />
+    </>
+  );
+  const view = render(tree(false));
+  expect(screen.getByText("Construction complete")).toBeVisible();
+  view.rerender(tree(true));
+  await waitFor(() =>
+    expect(screen.queryByText("Construction complete")).not.toBeInTheDocument(),
+  );
+  view.rerender(tree(false));
+  expect(await screen.findByText("Construction complete")).toBeVisible();
 });
