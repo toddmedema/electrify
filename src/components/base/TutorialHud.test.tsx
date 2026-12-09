@@ -885,7 +885,7 @@ describe("TutorialHud", () => {
     unmount();
   });
 
-  it("holds a desktop card until its target mounts, then places it once", () => {
+  it("waits for a desktop card's first target and keeps its controls visible when the target closes", () => {
     jest.useFakeTimers();
     render(
       <div className="app_container" data-testid="game-frame">
@@ -921,6 +921,11 @@ describe("TutorialHud", () => {
     expect(prompt).not.toHaveAttribute("data-tutorial-pending");
     expect(prompt).toHaveAttribute("data-placement", "top");
     expect(prompt.style.getPropertyValue("--tutorial-top")).toBe("411px");
+
+    target.remove();
+    act(() => jest.advanceTimersByTime(17));
+    expect(prompt).not.toHaveAttribute("data-tutorial-pending");
+    expect(prompt).toHaveAttribute("data-placement", "bottom");
   });
 
   it("docks under the speed controls when the target never appears", () => {

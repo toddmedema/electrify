@@ -699,12 +699,19 @@ export default function TutorialHud({
   }, []);
 
   React.useEffect(() => {
-    if (!controllerInput || !requiresNext || reviewing || nextDisabled) return;
+    if (
+      !controllerInput ||
+      !requiresNext ||
+      reviewing ||
+      nextDisabled ||
+      awaitingTarget
+    )
+      return;
     const focusNext = () => {
       const button = nextControl.current;
       if (!button || !inputScope().contains(button)) return false;
       button.focus({ preventScroll: true });
-      return true;
+      return document.activeElement === button;
     };
     const observer = new MutationObserver(() => {
       if (focusNext()) observer.disconnect();
@@ -728,6 +735,7 @@ export default function TutorialHud({
     stepIndex,
     inspectFirst,
     nextDisabled,
+    awaitingTarget,
   ]);
 
   React.useEffect(() => {
@@ -812,7 +820,8 @@ export default function TutorialHud({
     let revealElement: Element | undefined;
     let revealAt: number | undefined;
     let reminding = false;
-    let absentSince: number | undefined;
+    const targetWaitUntil = performance.now() + TARGET_APPEAR_WAIT_MS;
+    let hasShownPrompt = false;
     const release = (element: Element, ring: HTMLElement) => {
       element.classList.remove("tutorialTarget", "tutorialTargetReminder");
       ring.remove();
@@ -891,19 +900,17 @@ export default function TutorialHud({
         },
       );
       if (promptElement) {
-        if (current.size === 0) {
-          // The target is not on the page yet. Keep the card hidden until it arrives,
-          // and only then fall back under the speed controls.
-          absentSince ??= performance.now();
-          const waiting =
-            performance.now() - absentSince < TARGET_APPEAR_WAIT_MS;
-          setAwaiting(waiting);
-          applyIfChanged(
-            waiting ? undefined : anchorCardPlacement(promptElement),
-          );
+        // Wait only for the initial target. Closing an inspector after the card is
+        // visible should dock it immediately and keep its focused controls available.
+        const waiting =
+          !hasShownPrompt &&
+          current.size === 0 &&
+          performance.now() < targetWaitUntil;
+        setAwaiting(waiting);
+        if (waiting) {
+          applyIfChanged(undefined);
         } else {
-          absentSince = undefined;
-          setAwaiting(false);
+          hasShownPrompt = true;
           const anchor = singlePromptAnchor(groups, line);
           const beside = anchor
             ? placePrompt(promptElement, anchor.ring, anchor.element)
