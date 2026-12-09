@@ -6,13 +6,17 @@ import type {
   MapFocusTarget,
 } from "./Types";
 import { startsAuthoredWildfire } from "./helpers/AuthoredWildfire";
+import { constructionCompletionTitle } from "./helpers/BuildConsequences";
 import { storyOutputMultiplier } from "./helpers/Story";
 import { navigate } from "./reducers/Card";
-import { setMapFocus, snackbarClose, snackbarOpen } from "./reducers/UI";
+import { openEvidence } from "./helpers/Evidence";
+import { EVENT_PAUSE_GROUP, setMapFocus, snackbarOpen } from "./reducers/UI";
 
 export interface EventToastType {
   message: string;
   paused: boolean;
+  eventId: number;
+  eventKey?: string;
   mapFocus?: MapFocusTarget;
 }
 
@@ -91,6 +95,17 @@ function weatherMapFocus(
     : undefined;
   if (fire) return { tileId: fire.tiles[0].tileId };
 
+  // The event card explains grid-wide weather and its effects. Map jumps are
+  // useful for local incidents that have specific affected facilities.
+  if (
+    occurrences.some(
+      ({ effects }) =>
+        effects.temperatureOffsetC !== undefined ||
+        effects.hydroRunoffMultiplier !== undefined,
+    )
+  )
+    return undefined;
+
   const facilityIds = game.facilities
     .filter((facility) =>
       occurrences.some(
@@ -150,15 +165,23 @@ export function eventToastForUpdate(
   // Newest first, so a stable sort keeps the most recent of the most important on top
   const lead = [...candidates].sort((a, b) => rank(a) - rank(b))[0];
   const more = candidates.length - 1;
-  const text = lead.title || lead.message;
   const facilityId = completedFacilityId(lead);
+  const facility =
+    facilityId === undefined
+      ? undefined
+      : current.facilities.find(({ id }) => id === facilityId);
+  const text = facility
+    ? constructionCompletionTitle(facility.name)
+    : lead.title || lead.message;
   const mapFocus =
     facilityId === undefined
       ? weatherMapFocus(lead, previous.date.minute, current)
       : { flashFacilityId: facilityId };
   return {
-    message: `${paused ? "Paused: " : ""}${text}${more > 0 ? ` (+${more} more)` : ""}`,
+    message: `${text}${more > 0 ? ` (+${more} more)` : ""}`,
     paused,
+    eventId: lead.id,
+    ...(lead.storyPhaseKey && { eventKey: lead.storyPhaseKey }),
     ...(mapFocus && { mapFocus }),
   };
 }
@@ -179,16 +202,18 @@ export function startEventToasts(store: AppStore): () => void {
       current,
       dedicatedCompletionNotice,
     );
+    const resumeSpeed =
+      toast?.paused && !current.multiplayer && previous.speed !== "PAUSED"
+        ? previous.speed
+        : undefined;
     previous = current;
     if (!toast) return;
-    // A stopped clock can preempt other news. Undo and dialog feedback keep their slot.
-    if (
-      state.ui.snackbar.open &&
-      (!toast.paused ||
-        state.ui.snackbar.actionLabel === "Undo" ||
-        state.ui.snackbar.overModal)
-    )
-      return;
+    const mapTarget = toast.mapFocus;
+    const hasMapTarget =
+      mapTarget &&
+      (mapTarget.tileId ||
+        mapTarget.flashFacilityId !== undefined ||
+        mapTarget.facilityIds?.length);
     store.dispatch(
       snackbarOpen({
         message: toast.message,
@@ -196,17 +221,26 @@ export function startEventToasts(store: AppStore): () => void {
         timeout: toast.paused ? PAUSED_TOAST_MS : NEWS_TOAST_MS,
         runId: state.ui.evidenceRunId ?? 0,
         keepsSlot: toast.paused || undefined,
-        actionLabel: toast.mapFocus ? "Show on map" : "View events",
+        resumeSpeed,
+        routine: !toast.paused,
+        group: toast.paused ? EVENT_PAUSE_GROUP : `event:${toast.eventId}`,
+        actionLabel: hasMapTarget ? "Show on map" : "View event",
         action: () => {
           if (store.getState().ui.evidenceRunId !== state.ui.evidenceRunId)
             return;
-          store.dispatch(snackbarClose());
-          if (!toast.mapFocus) {
-            store.dispatch(navigate("EVENTS"));
+          if (!hasMapTarget) {
+            store.dispatch(
+              openEvidence({
+                card: "EVENTS",
+                eventId: toast.eventId,
+                eventKey: toast.eventKey,
+              }),
+            );
             return;
           }
-          store.dispatch(navigate("FACILITIES"));
-          store.dispatch(setMapFocus(toast.mapFocus));
+          if (store.getState().card.name !== "FACILITIES")
+            store.dispatch(navigate("FACILITIES"));
+          store.dispatch(setMapFocus(mapTarget));
         },
       }),
     );

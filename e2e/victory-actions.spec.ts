@@ -321,8 +321,15 @@ for (const { theme, native, currentRank } of [
       name: /Challenge a friend|Share result/,
     });
     await expectDialogToFit(preview);
+    await expect(page.locator(".MuiDialog-paper:visible")).toHaveCount(1);
+    await expect(
+      preview.getByRole("button", { name: "Share", exact: true }),
+    ).toBeFocused();
     await preview.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(preview).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /Challenge a friend|Share result/ }),
+    ).toBeFocused();
     if (theme === "dark" && !native) {
       await newGame.click();
       await page.getByRole("button", { name: "Back", exact: true }).click();

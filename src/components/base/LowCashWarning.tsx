@@ -1,104 +1,273 @@
 import * as React from "react";
-import { shallowEqual } from "react-redux";
-import { AppThunk, useAppDispatch, useAppSelector } from "../../Store";
-import { currentTick } from "../../helpers/GameSelectors";
+import {
+  AppThunk,
+  RootState,
+  useAppDispatch,
+  useAppSelector,
+} from "../../Store";
+import { NAV_CARDS } from "../../Constants";
+import { getTimeFromTimeline, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { currentCash, currentTick } from "../../helpers/GameSelectors";
 import {
   LOW_CASH_THRESHOLD,
   lowCashRateQuote,
 } from "../../helpers/LowCashRate";
 import { currencyForLocation } from "../../helpers/Currency";
-import { formatNumber, formatDecimalNumber } from "../../helpers/Format";
+import { formatDecimalNumber } from "../../helpers/Format";
 import { pendingScenarioChoice } from "../../helpers/ScenarioChoices";
-import { delta } from "../../reducers/Game";
-import { dialogClose, dialogOpen } from "../../reducers/UI";
+import {
+  delta,
+  forecastMonthClosingCashAtCustomerRate,
+  setSpeed,
+} from "../../reducers/Game";
+import {
+  BANKRUPTCY_NOTICE_GROUP,
+  selectBankruptcyNotice,
+  snackbarDiscardGroup,
+  snackbarOpen,
+} from "../../reducers/UI";
+import { GameType, SpeedType } from "../../Types";
+import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 
-/** Checks again inside the thunk so StrictMode cannot offer the same month twice. */
-export const offerLowCashWarning = (): AppThunk => (dispatch, getState) => {
-  const { game, ui, user, card } = getState();
+function selectWarningGame({ game, ui, user, card }: RootState) {
   const cash = currentTick(game)?.cash;
+  const active = selectBankruptcyNotice(ui);
+  if (active && game.multiplayer?.ending) return game;
   if (
     !game.inGame ||
-    cash === undefined ||
-    cash >= LOW_CASH_THRESHOLD ||
-    game.lowCashWarningMonth === game.date.monthsElapsed ||
-    !["FACILITIES", "INSIGHTS", "EVENTS"].includes(card.name) ||
+    !!game.multiplayer?.ending ||
+    (!active &&
+      (cash === undefined ||
+        cash >= LOW_CASH_THRESHOLD ||
+        game.lowCashWarningMonth === game.date.monthsElapsed)) ||
+    (!NAV_CARDS.includes(card.name) && !card.name.startsWith("BUILD_")) ||
     ui.dialog.open ||
     ui.victory ||
+    ui.feedback ||
     ui.manualHelpEntry ||
     ui.dataCenterGuideRequested ||
-    user.needsDisplayName ||
-    pendingScenarioChoice(game)
+    user.needsDisplayName
   )
-    return;
+    return undefined;
 
-  const quote = lowCashRateQuote(game);
-  // The opening utility is far smaller than modern scenarios. Its cash balance can
-  // stay below the modern warning threshold while comfortably paying its bills.
-  if (game.campaign && quote.projectedCash >= 0) {
-    dispatch(delta({ lowCashWarningMonth: game.date.monthsElapsed }));
-    return;
-  }
-  const rate = quote.dollarsPerkWh;
-  const increase =
-    rate !== null && game.dollarsPerkWh > 0
-      ? `+${formatNumber((rate / game.dollarsPerkWh - 1) * 100)}%`
-      : undefined;
-  const currency = currencyForLocation(game.location, game.startingYear);
-  const price =
-    rate === null
-      ? ""
-      : currency.code === "USD"
-        ? `${formatNumber(rate * 100)}¢/kWh`
-        : `${currency.symbol}${formatDecimalNumber(rate * currency.unitsPerDollar, { digits: 8, trim: true })}/kWh`;
-  const message =
-    rate === null
-      ? quote.projectedCash >= 0
-        ? "Current rates cover this month's costs. The utility board's rate cap prevents a further increase."
-        : `Rates can't prevent bankruptcy this month. ${quote.capped ? "Even the maximum rate won't cover your costs." : "Electricity revenue won't cover your costs."}`
-      : quote.projectedCash < 0
-        ? `Raise rates to ${price}${increase ? ` (${increase})` : ""} to avoid bankruptcy this month.`
-        : `Current rates cover this month's costs. Raise to ${price}${increase ? ` (${increase})` : ""} to build a cash buffer.`;
-  dispatch(delta({ lowCashWarningMonth: game.date.monthsElapsed }));
-  dispatch(
-    dialogOpen({
-      open: true,
-      title: rate !== null ? "Low on cash. Raise rates?" : "Low on cash",
-      message,
-      notCancellable: true,
-      actionLabel: rate !== null ? "Raise rates" : undefined,
-      action:
-        rate !== null
-          ? () => {
-              dispatch(delta({ dollarsPerkWh: rate }));
-              dispatch(dialogClose());
-            }
-          : undefined,
-      secondaryLabel:
-        quote.projectedCash < 0 ? "Go bankrupt" : "Keep current rates",
-      secondaryAction: () => dispatch(dialogClose()),
-    }),
-  );
+  return game;
+}
+
+type SolventForecast = {
+  month: number;
+  rate: number;
+  timeline: GameType["timeline"];
+  closingCash: number;
 };
+type WarningSession = {
+  runId: number;
+  forecast?: SolventForecast;
+  quotedGame?: GameType;
+  resumeSpeed?: SpeedType;
+};
+const sessions = new WeakMap<() => RootState, WarningSession>();
+
+function reusableForecast(previous: SolventForecast, game: GameType) {
+  const month = game.date.monthsElapsed;
+  const closesMinute = (month + 1) * MINUTES_PER_MONTH;
+  if (
+    previous.month !== month ||
+    previous.rate !== game.dollarsPerkWh ||
+    getTimeFromTimeline(closesMinute, previous.timeline) !==
+      getTimeFromTimeline(closesMinute, game.timeline)
+  )
+    return false;
+
+  // A normal tick settles one frame without replacing the remaining forecast. Recheck
+  // if the balance has fallen far enough below that forecast to spend the closing buffer.
+  const expected = getTimeFromTimeline(game.date.minute, previous.timeline);
+  return expected && currentCash(game) + previous.closingCash >= expected.cash;
+}
+
+/** Reads the live store again after any other modal has finished closing. */
+export const offerLowCashWarning =
+  (afterModal = false): AppThunk =>
+  (dispatch, getState) => {
+    const state = getState();
+    const game = selectWarningGame(state);
+    if (!game) return;
+    if (game.multiplayer?.ending) {
+      dispatch(snackbarDiscardGroup(BANKRUPTCY_NOTICE_GROUP));
+      return;
+    }
+    if (pendingScenarioChoice(game)) return;
+
+    const runId = state.ui.evidenceRunId ?? 0;
+    let session = sessions.get(getState);
+    if (session?.runId !== runId) {
+      session = { runId };
+      sessions.set(getState, session);
+    }
+    const month = game.date.monthsElapsed;
+    const active = selectBankruptcyNotice(state.ui);
+    const existing = !!active && game.lowCashWarningMonth === month;
+    if (existing && session.quotedGame === game && !afterModal) return;
+
+    const dismiss = () =>
+      dispatch(snackbarDiscardGroup(BANKRUPTCY_NOTICE_GROUP));
+    const cash = currentTick(game)?.cash;
+    if (cash === undefined || cash >= LOW_CASH_THRESHOLD) {
+      if (active) dismiss();
+      return;
+    }
+    const previous = session.forecast;
+    const reusable =
+      !afterModal && previous && reusableForecast(previous, game);
+    const projectedCash = reusable
+      ? previous.closingCash
+      : forecastMonthClosingCashAtCustomerRate(game, game.dollarsPerkWh);
+    if (projectedCash >= 0) {
+      if (!reusable) {
+        session.forecast = {
+          month,
+          rate: game.dollarsPerkWh,
+          timeline: game.timeline,
+          closingCash: projectedCash,
+        };
+      }
+      if (active) dismiss();
+      return;
+    }
+    session.forecast = undefined;
+
+    const quote = lowCashRateQuote(game, projectedCash);
+    const rate = quote.dollarsPerkWh;
+    const increase =
+      rate !== null && game.dollarsPerkWh > 0
+        ? (rate / game.dollarsPerkWh - 1) * 100
+        : undefined;
+    const actionLabel =
+      rate === null
+        ? undefined
+        : increase === undefined
+          ? "Raise rates"
+          : increase < 0.01
+            ? "Raise rates <0.01%"
+            : "Raise rates " +
+              formatDecimalNumber(increase, { digits: 2, trim: true }) +
+              "%";
+    const currency = currencyForLocation(game.location, game.startingYear);
+    const price =
+      rate === null
+        ? ""
+        : currency.code === "USD"
+          ? `${formatDecimalNumber(rate * 100, { digits: 2, trim: true })}¢/kWh`
+          : `${currency.symbol}${formatDecimalNumber(rate * currency.unitsPerDollar, { digits: 8, trim: true })}/kWh`;
+    const detail =
+      rate === null
+        ? quote.capped
+          ? "Even the maximum rate won’t cover this month’s costs."
+          : "Electricity revenue won’t cover this month’s costs."
+        : "New rate " + price;
+
+    if (
+      existing &&
+      active.detail === detail &&
+      active.actionLabel === actionLabel
+    ) {
+      session.quotedGame = game;
+      return;
+    }
+
+    if (!existing) {
+      session.resumeSpeed = game.multiplayer ? undefined : game.speed;
+      if (!game.multiplayer) dispatch(setSpeed("PAUSED"));
+      dispatch(delta({ lowCashWarningMonth: month }));
+    }
+    const quotedGame = getState().game;
+    const resumeSpeed = session.resumeSpeed;
+    session.quotedGame = quotedGame;
+    const accept = () => {
+      const live = getState();
+      if (selectBankruptcyNotice(live.ui)?.action !== accept || rate === null)
+        return;
+      if (live.game !== quotedGame) {
+        // Co-op snapshots can replace the game object even if the quote is unchanged.
+        const latest = lowCashRateQuote(live.game);
+        if (
+          live.game.date.monthsElapsed !== month ||
+          live.game.dollarsPerkWh !== quotedGame.dollarsPerkWh ||
+          (currentTick(live.game)?.cash ?? Infinity) >= LOW_CASH_THRESHOLD ||
+          latest.projectedCash >= 0 ||
+          latest.dollarsPerkWh !== rate
+        ) {
+          dispatch(offerLowCashWarning(true));
+          return;
+        }
+      }
+      dispatch(delta({ dollarsPerkWh: rate }));
+      dismiss();
+      if (
+        resumeSpeed &&
+        resumeSpeed !== "PAUSED" &&
+        NAV_CARDS.includes(live.card.name) &&
+        !live.ui.facilityCompletionPause &&
+        !live.ui.snackbarQueue?.some((notice) => notice.keepsSlot) &&
+        (getState().ui.evidenceRunId ?? 0) === runId
+      )
+        dispatch(setSpeed(resumeSpeed));
+    };
+    dispatch(
+      snackbarOpen({
+        open: true,
+        message: "Bankruptcy imminent",
+        detail,
+        group: BANKRUPTCY_NOTICE_GROUP,
+        runId,
+        keepsSlot: true,
+        timeout: null,
+        actionPlacement: "secondary",
+        actionLabel,
+        action: rate === null ? undefined : accept,
+      }),
+    );
+  };
 
 export default function LowCashWarning() {
   const dispatch = useAppDispatch();
-  const state = useAppSelector(
-    ({ game, ui, user, card }) => ({ game, ui, user, card }),
-    shallowEqual,
-  );
+  const game = useAppSelector(selectWarningGame);
+  const wasBlocked = React.useRef(false);
   React.useEffect(() => {
-    // The thunk's own first early-outs, checked before the whole-document query
-    const { game } = state;
-    const cash = currentTick(game)?.cash;
-    if (
-      !game.inGame ||
-      cash === undefined ||
-      cash >= LOW_CASH_THRESHOLD ||
-      game.lowCashWarningMonth === game.date.monthsElapsed
-    )
-      return;
-    if (!document.querySelector('[role="dialog"]'))
-      dispatch(offerLowCashWarning());
-  }, [dispatch, state]);
+    if (!game) return;
+    let cancelled = false;
+    let observer: MutationObserver | undefined;
+    const checkWarning = () => {
+      const afterModal = wasBlocked.current;
+      wasBlocked.current = false;
+      dispatch(offerLowCashWarning(afterModal));
+    };
+    // A review can mount its portal in a second commit during the same interaction.
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (!hasVisibleEscapeOverlay(null, true)) {
+        checkWarning();
+        return;
+      }
+      wasBlocked.current = true;
+
+      // Cancel can close a purchase review without a Redux update or clock tick.
+      // Wait through the exit before reading a fresh rate quote.
+      observer = new MutationObserver(() => {
+        if (hasVisibleEscapeOverlay(null, true)) return;
+        observer?.disconnect();
+        checkWarning();
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-hidden", "hidden", "inert", "class", "style"],
+      });
+    });
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [dispatch, game]);
   return null;
 }

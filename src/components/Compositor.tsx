@@ -2,17 +2,7 @@ import { tutorialPresentation } from "./tutorials/Presentation";
 import { quitSavedGame } from "../SaveSession";
 import { coopControls } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  SnackbarContent,
-} from "@mui/material";
-import AppIcon from "./base/AppIcon";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { Button } from "@mui/material";
 import * as React from "react";
 import { CSSTransition, TransitionGroup } from "react-transition-group";
 import { CARD_TRANSITION_ANIMATION_MS, NAV_CARDS } from "../Constants";
@@ -30,12 +20,9 @@ import AudioContainer from "./base/AudioContainer";
 import { rememberToolInput } from "./base/GameToolMemory";
 import { GAME_TOOLS, type GameTool } from "./base/GameNavigation";
 import { restoreMenuFocus } from "./base/useMenuKeys";
-import DeferredSnackbar from "./base/DeferredSnackbar";
-import FacilityCompletionNotice, {
-  constructionYieldsToSnackbar,
-} from "./base/FacilityCompletionNotice";
+import GameNotification from "./base/GameNotification";
+import DecisionDialog from "./base/DecisionDialog";
 import { focusInitialDialogAction } from "./base/dialogFocus";
-import { isBlackoutToast } from "../helpers/BlackoutToast";
 import { listenForDropdownKeys } from "./base/DropdownKeys";
 import { listenForShortcuts } from "./base/GlobalShortcuts";
 import DisplayNameDialogContainer from "./base/DisplayNameDialogContainer";
@@ -64,17 +51,9 @@ import {
 import {
   feedbackClose,
   feedbackOpen,
-  snackbarOpen,
   manualHelpClose,
   manualHelpOpen,
 } from "../reducers/UI";
-import {
-  flingSwipe,
-  followSwipe,
-  resetSwipe,
-  shouldDismissSwipe,
-  SWIPE_DISMISS_EXIT_MS,
-} from "./base/SwipeDismiss";
 import { isDesktopScreen } from "../Globals";
 import { SIDE_TOOL_MIN_WIDTH, useWorkspaceLayout } from "../WorkspaceLayout";
 import { store, useAppSelector } from "../Store";
@@ -169,27 +148,11 @@ function canPlay(): boolean {
   return state.game.inGame && isNavCard(state.card.name);
 }
 
-// Pausing from the keyboard offers the same undo the row's pause button does: the fleet is a
-// list of similar-looking rows, and a mistyped number is the likeliest way to reach one
 function togglePauseSlot(slot: number) {
-  if (!canPlay()) {
-    return;
-  }
+  if (!canPlay()) return;
   const facility = store.getState().game.facilities[slot - 1];
-  if (!facility || facility.yearsToBuildLeft > 0) {
-    return;
-  }
-  const wasPaused = facility.paused;
+  if (!facility || facility.yearsToBuildLeft > 0) return;
   store.dispatch(togglePauseFacility(facility.id));
-  store.dispatch(
-    snackbarOpen({
-      message: `${wasPaused ? "Resumed" : "Paused"} ${facility.name}`,
-      actionLabel: "Undo",
-      action: () => store.dispatch(togglePauseFacility(facility.id)),
-      open: true,
-      timeout: 6000,
-    }),
-  );
 }
 
 // Dispatch order is a core mechanic, and until now the only ways to change it were a drag and a
@@ -363,7 +326,8 @@ export type { TutorialStepChangeType } from "../Types";
 
 export interface DispatchProps {
   closeDialog: () => void;
-  closeSnackbar: () => void;
+  closeSnackbar: (id?: number, event?: React.MouseEvent<HTMLElement>) => void;
+  dismissSnackbar: (id?: number) => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
   onTutorialReview: (step: number) => void;
 }
@@ -456,11 +420,8 @@ export default class Compositor extends React.Component<Props, {}> {
   private removeDropdownKeys?: () => void;
   private removeToolInput?: () => void;
   private resizeTimeout: ReturnType<typeof setTimeout> | undefined;
-  private snackbarContentRef = React.createRef<HTMLDivElement>();
   private dialogCancelRef = React.createRef<HTMLButtonElement>();
   private tutorialPrimaryRef = React.createRef<HTMLButtonElement>();
-  private snackbarDrag?: { x: number; y: number; pointerId: number };
-  private snackbarDismissTimeout: ReturnType<typeof setTimeout> | undefined;
 
   // react-transition-group falls back to ReactDOM.findDOMNode when no nodeRef is given, and
   // React 19 removed findDOMNode outright. TransitionGroup holds the exiting and the entering
@@ -500,17 +461,6 @@ export default class Compositor extends React.Component<Props, {}> {
     ) {
       this.dialogCancelRef.current?.focus();
     }
-    // A new toast replaces one that is still flying out: keep it on screen and open
-    const { snackbar } = this.props.ui;
-    if (
-      snackbar.open &&
-      (!prevProps.ui.snackbar.open ||
-        snackbar.message !== prevProps.ui.snackbar.message)
-    ) {
-      clearTimeout(this.snackbarDismissTimeout);
-      this.snackbarDismissTimeout = undefined;
-      this.resetSnackbarDrag();
-    }
   }
 
   public componentWillUnmount() {
@@ -519,7 +469,6 @@ export default class Compositor extends React.Component<Props, {}> {
     this.removeDropdownKeys?.();
     window.removeEventListener("resize", this.handleResize);
     clearTimeout(this.resizeTimeout);
-    clearTimeout(this.snackbarDismissTimeout);
   }
 
   public moveTutorial = (toStep: number, practice?: boolean) => {
@@ -531,69 +480,6 @@ export default class Compositor extends React.Component<Props, {}> {
       currentCard: this.props.card.name,
       practice,
     });
-  };
-
-  public snackbarActionClicked(e: React.MouseEvent<HTMLElement>) {
-    if (this.props.ui.snackbar.action) {
-      this.props.ui.snackbar.action(e);
-    }
-  }
-
-  private resetSnackbarDrag = () => {
-    this.snackbarDrag = undefined;
-    resetSwipe(this.snackbarContentRef.current);
-  };
-
-  private snackbarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    // A press on Missions or the close button has to stay a click. Capturing the pointer
-    // retargets its pointerup to the snackbar itself, so the browser fires the click there
-    // instead of on the button and neither one ever did anything
-    if (
-      event.button !== 0 ||
-      this.snackbarDismissTimeout !== undefined ||
-      (event.target as HTMLElement).closest("button")
-    ) {
-      return;
-    }
-    this.snackbarDrag = {
-      x: event.clientX,
-      y: event.clientY,
-      pointerId: event.pointerId,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  private snackbarPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const start = this.snackbarDrag;
-    if (!start || start.pointerId !== event.pointerId) {
-      return;
-    }
-    followSwipe(event.currentTarget, start, {
-      x: event.clientX,
-      y: event.clientY,
-    });
-  };
-
-  private snackbarPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    const start = this.snackbarDrag;
-    const content = this.snackbarContentRef.current;
-    const end = { x: event.clientX, y: event.clientY };
-    if (
-      start &&
-      content &&
-      start.pointerId === event.pointerId &&
-      shouldDismissSwipe(start, end)
-    ) {
-      this.snackbarDrag = undefined;
-      // Fly out first, then close
-      flingSwipe(content, start, end);
-      this.snackbarDismissTimeout = setTimeout(() => {
-        this.snackbarDismissTimeout = undefined;
-        this.props.closeSnackbar();
-      }, SWIPE_DISMISS_EXIT_MS);
-      return;
-    }
-    this.resetSnackbarDrag();
   };
 
   private renderCard(): React.JSX.Element {
@@ -697,7 +583,10 @@ export default class Compositor extends React.Component<Props, {}> {
     if (
       this.props.ui.dialog !== nextProps.ui.dialog ||
       this.props.ui.feedback !== nextProps.ui.feedback ||
+      (this.props.ui.evidenceRunId ?? 0) !==
+        (nextProps.ui.evidenceRunId ?? 0) ||
       this.props.ui.snackbar !== nextProps.ui.snackbar ||
+      this.props.ui.snackbarQueue !== nextProps.ui.snackbarQueue ||
       this.props.showConstructionPause !== nextProps.showConstructionPause ||
       this.props.ui.manualHelpEntry !== nextProps.ui.manualHelpEntry ||
       this.props.ui.tutorialReview !== nextProps.ui.tutorialReview
@@ -717,14 +606,16 @@ export default class Compositor extends React.Component<Props, {}> {
   }
 
   public render() {
-    const { tutorialStep, ui, closeDialog, tutorialSteps, closeSnackbar } =
-      this.props;
-    const gameNotification =
-      isGameCard(this.props.card.name) && !ui.snackbar.overModal;
-    const showConstruction =
-      gameNotification &&
-      this.props.showConstructionPause &&
-      !constructionYieldsToSnackbar(ui.snackbar);
+    const {
+      tutorialStep,
+      ui,
+      closeDialog,
+      tutorialSteps,
+      closeSnackbar,
+      dismissSnackbar,
+    } = this.props;
+    const shortDialogMessage =
+      typeof ui.dialog.message === "string" && ui.dialog.message;
     const compactTutorialActions =
       ui.dialog.tutorialComplete &&
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
@@ -873,178 +764,126 @@ export default class Compositor extends React.Component<Props, {}> {
             </React.Suspense>
           </LazyViewBoundary>
         )}
-        <Dialog
+        <DecisionDialog
           open={ui.dialog.open}
+          title={ui.dialog.title}
+          titleId="app-dialog-title"
+          aria-describedby={
+            shortDialogMessage ? "app-dialog-message" : undefined
+          }
           sx={ui.dialog.tutorialComplete ? tutorialCompletionSx : undefined}
           className={
             ui.dialog.tutorialComplete ? "tutorialCompleteDialog" : undefined
           }
-          aria-labelledby="app-dialog-title"
-          slotProps={{
-            transition: {
-              onEntered: (node: HTMLElement) => {
-                // Feedback can open before the tutorial dialog finishes entering.
-                if (this.props.ui.feedback) return;
-                if (
-                  this.props.ui.dialog.destructive ||
-                  this.props.ui.dialog.focusCancel
-                )
-                  this.dialogCancelRef.current?.focus();
-                else if (this.props.ui.dialog.tutorialComplete)
-                  this.tutorialPrimaryRef.current?.focus();
-                else focusInitialDialogAction(node);
-              },
-            },
+          onClose={ui.dialog.notCancellable ? undefined : closeDialog}
+          disableActionSpacing={!!ui.dialog.tutorialComplete}
+          onEntered={(node) => {
+            // Feedback can open before the tutorial dialog finishes entering.
+            if (this.props.ui.feedback) return;
+            if (
+              this.props.ui.dialog.destructive ||
+              this.props.ui.dialog.focusCancel
+            )
+              this.dialogCancelRef.current?.focus();
+            else if (this.props.ui.dialog.tutorialComplete)
+              this.tutorialPrimaryRef.current?.focus();
+            else focusInitialDialogAction(node);
           }}
-          // v9 replaced `disableEscapeKeyDown` with filtering on the close reason. A
-          // notCancellable dialog is one whose buttons are the only way forward - the end of a
-          // run, the end of a tutorial - so a backdrop click has to be refused alongside Esc,
-          // or dismissing it strands the player in a game that's already over
-          onClose={() => {
-            if (ui.dialog.notCancellable) {
-              return;
-            }
-            closeDialog();
-          }}
-        >
-          <DialogTitle id="app-dialog-title">{ui.dialog.title}</DialogTitle>
-          <DialogContent>{ui.dialog.message}</DialogContent>
-          <DialogActions disableSpacing={Boolean(ui.dialog.tutorialComplete)}>
-            {ui.dialog.tutorialComplete && (
-              <Button
-                variant={ui.dialog.allTutorialsCompleted ? "outlined" : "text"}
-                onClick={() =>
-                  store.dispatch(
-                    feedbackOpen({
-                      source: "tutorial",
-                      scenarioId: this.props.scenarioId,
-                    }),
-                  )
-                }
-              >
-                Feedback
-              </Button>
-            )}
-            {ui.dialog.secondaryAction && (
-              <Button
-                color="primary"
-                onClick={ui.dialog.secondaryAction}
-                variant={
-                  ui.dialog.tutorialComplete && !ui.dialog.action
-                    ? "contained"
-                    : "text"
-                }
-                autoFocus={ui.dialog.tutorialComplete && !ui.dialog.action}
-                ref={
-                  ui.dialog.tutorialComplete && !ui.dialog.action
-                    ? this.tutorialPrimaryRef
-                    : undefined
-                }
-              >
-                {ui.dialog.tutorialComplete
-                  ? "Menu"
-                  : ui.dialog.secondaryLabel || "Close"}
-              </Button>
-            )}
-            {ui.dialog.tertiaryAction && (
-              <Button color="primary" onClick={ui.dialog.tertiaryAction}>
-                {compactTutorialActions ? "Practice" : ui.dialog.tertiaryLabel}
-              </Button>
-            )}
-            {!ui.dialog.notCancellable && (
-              <Button
-                color="primary"
-                autoFocus={ui.dialog.destructive || ui.dialog.focusCancel}
-                ref={this.dialogCancelRef}
-                onClick={closeDialog}
-              >
-                {ui.dialog.closeText || (ui.dialog.action ? "Cancel" : "OK")}
-              </Button>
-            )}
-            {ui.dialog.action && (
-              <Button
-                color="primary"
-                variant="contained"
-                autoFocus={ui.dialog.tutorialComplete}
-                aria-label={
-                  compactTutorialActions ? ui.dialog.actionLabel : undefined
-                }
-                ref={
-                  ui.dialog.tutorialComplete
-                    ? this.tutorialPrimaryRef
-                    : undefined
-                }
-                onClick={ui.dialog.action}
-              >
-                {compactTutorialActions
-                  ? "Next"
-                  : ui.dialog.actionLabel || "OK"}
-              </Button>
-            )}
-          </DialogActions>
-        </Dialog>
-        <DeferredSnackbar
-          // A blackout toast replacing another gets its own full timer.
-          key={
-            showConstruction
-              ? "construction"
-              : isBlackoutToast(ui.snackbar.message)
-                ? ui.snackbar.message
-                : ""
+          actions={
+            <>
+              {ui.dialog.tutorialComplete && (
+                <Button
+                  variant={
+                    ui.dialog.allTutorialsCompleted ? "outlined" : "text"
+                  }
+                  onClick={() =>
+                    store.dispatch(
+                      feedbackOpen({
+                        source: "tutorial",
+                        scenarioId: this.props.scenarioId,
+                      }),
+                    )
+                  }
+                >
+                  Feedback
+                </Button>
+              )}
+              {ui.dialog.secondaryAction && (
+                <Button
+                  color="primary"
+                  onClick={ui.dialog.secondaryAction}
+                  variant={
+                    ui.dialog.tutorialComplete && !ui.dialog.action
+                      ? "contained"
+                      : "text"
+                  }
+                  autoFocus={ui.dialog.tutorialComplete && !ui.dialog.action}
+                  ref={
+                    ui.dialog.tutorialComplete && !ui.dialog.action
+                      ? this.tutorialPrimaryRef
+                      : undefined
+                  }
+                >
+                  {ui.dialog.tutorialComplete
+                    ? "Menu"
+                    : ui.dialog.secondaryLabel || "Close"}
+                </Button>
+              )}
+              {ui.dialog.tertiaryAction && (
+                <Button color="primary" onClick={ui.dialog.tertiaryAction}>
+                  {compactTutorialActions
+                    ? "Practice"
+                    : ui.dialog.tertiaryLabel}
+                </Button>
+              )}
+              {!ui.dialog.notCancellable && (
+                <Button
+                  color="primary"
+                  autoFocus={ui.dialog.destructive || ui.dialog.focusCancel}
+                  ref={this.dialogCancelRef}
+                  onClick={closeDialog}
+                >
+                  {ui.dialog.closeText || (ui.dialog.action ? "Cancel" : "OK")}
+                </Button>
+              )}
+              {ui.dialog.action && (
+                <Button
+                  color="primary"
+                  variant="contained"
+                  autoFocus={ui.dialog.tutorialComplete}
+                  aria-label={
+                    compactTutorialActions ? ui.dialog.actionLabel : undefined
+                  }
+                  ref={
+                    ui.dialog.tutorialComplete
+                      ? this.tutorialPrimaryRef
+                      : undefined
+                  }
+                  onClick={ui.dialog.action}
+                >
+                  {compactTutorialActions
+                    ? "Next"
+                    : ui.dialog.actionLabel || "OK"}
+                </Button>
+              )}
+            </>
           }
-          allowWorkspaceDialog={showConstruction}
-          overModal={ui.snackbar.overModal}
-          className={
-            gameNotification ? "snackbar gameNotification" : "snackbar"
-          }
-          anchorOrigin={{ vertical: "top", horizontal: "center" }}
-          open={!!showConstruction || ui.snackbar.open}
-          autoHideDuration={showConstruction ? null : ui.snackbar.timeout}
-          onClose={(_event, reason) => {
-            // A page action can open a new toast during the same click. Its click-away
-            // event must not immediately dismiss that result.
-            if (!showConstruction && reason !== "clickaway") closeSnackbar();
-          }}
         >
-          {showConstruction ? (
-            <div>
-              <FacilityCompletionNotice
-                speedDisabled={!!ui.tutorialReview || !!resultReview}
-              />
-            </div>
+          {shortDialogMessage ? (
+            <span id="app-dialog-message">{shortDialogMessage}</span>
           ) : (
-            <SnackbarContent
-              ref={this.snackbarContentRef}
-              className="snackbarContent"
-              message={<span>{ui.snackbar.message}</span>}
-              onPointerDown={this.snackbarPointerDown}
-              onPointerMove={this.snackbarPointerMove}
-              onPointerUp={this.snackbarPointerUp}
-              onPointerCancel={this.resetSnackbarDrag}
-              action={
-                <>
-                  {ui.snackbar.actionLabel && (
-                    <Button
-                      onClick={(e: React.MouseEvent<HTMLElement>) =>
-                        this.snackbarActionClicked(e)
-                      }
-                    >
-                      {ui.snackbar.actionLabel}
-                    </Button>
-                  )}
-                  <IconButton
-                    className="snackbarClose"
-                    aria-label="Dismiss notification"
-                    size="small"
-                    onClick={closeSnackbar}
-                  >
-                    <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
-                  </IconButton>
-                </>
-              }
-            />
+            ui.dialog.message
           )}
-        </DeferredSnackbar>
+        </DecisionDialog>
+        <GameNotification
+          game={isGameCard(this.props.card.name)}
+          snackbar={ui.snackbar}
+          pending={ui.snackbarQueue}
+          construction={this.props.showConstructionPause}
+          speedDisabled={!!ui.tutorialReview || !!resultReview}
+          closeSnackbar={closeSnackbar}
+          dismissSnackbar={dismissSnackbar}
+        />
         {/* Connected, so they still update when shouldComponentUpdate blocks this component --
             neither is driven by the current card, and both can open over any of them */}
         <VictoryDialogContainer />

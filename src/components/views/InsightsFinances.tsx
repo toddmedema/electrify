@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Button } from "@mui/material";
+import { Button, Typography } from "@mui/material";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import type {
   DerivedHistoryType,
@@ -15,6 +15,8 @@ import {
 } from "../../helpers/DateTime";
 import { facilityLifetime } from "../../helpers/Financials";
 import { currencyFormatters, formatWattHours } from "../../helpers/Format";
+import { currentTick } from "../../helpers/GameSelectors";
+import { LOW_CASH_THRESHOLD } from "../../helpers/LowCashRate";
 import AppIcon from "../base/AppIcon";
 import "./InsightsFinances.scss";
 
@@ -68,15 +70,18 @@ function yearSpan(months: number[]): string | undefined {
 interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
+  projectionCurrent?: boolean;
   selectedFacilityId: number | null;
 }
 
 export default function InsightsFinances({
   game,
   projected,
+  projectionCurrent = true,
   selectedFacilityId,
 }: Props) {
   const [expensesOpen, setExpensesOpen] = React.useState(false);
+  const cashBufferTitle = React.useId();
   const currency = currencyForLocation(game.location, game.startingYear);
   const { formatMoneyConcise, formatForecastMoney } =
     currencyFormatters(currency);
@@ -100,6 +105,17 @@ export default function InsightsFinances({
       ),
     [projected, currentMonth, recordedMonths],
   );
+  const cash = currentTick(game)?.cash;
+  const closingCash = forecast.find(
+    (month) => monthKey(month) === currentMonth,
+  )?.cash;
+  const showCashBuffer =
+    projectionCurrent &&
+    !game.campaign &&
+    cash !== undefined &&
+    cash < LOW_CASH_THRESHOLD &&
+    closingCash !== undefined &&
+    closingCash >= 0;
   // Recorded months arrive newest-first; chronological order keeps the level fields honest.
   const months = React.useMemo(
     () => [
@@ -146,6 +162,20 @@ export default function InsightsFinances({
 
   return (
     <div className="insightsFinances">
+      {showCashBuffer && (
+        <section
+          className="insightsCashBuffer"
+          aria-labelledby={cashBufferTitle}
+        >
+          <Typography component="h3" variant="subtitle2" id={cashBufferTitle}>
+            Cash buffer
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            This month's forecast covers costs. Consider raising rates or
+            delaying new spending to build up cash for later.
+          </Typography>
+        </section>
+      )}
       <table
         aria-label="Yearly profit comparison"
         className="insightsFinanceLedger"

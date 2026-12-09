@@ -1,4 +1,8 @@
-import { createReducer, type UnknownAction } from "@reduxjs/toolkit";
+import {
+  createAction,
+  createReducer,
+  type UnknownAction,
+} from "@reduxjs/toolkit";
 import reducer, {
   setSpeed,
   continueLegacyCampaign,
@@ -28,6 +32,9 @@ import {
 } from "./reducers/GameActions";
 import { pendingScenarioChoice } from "./helpers/ScenarioChoices";
 import type { GameType, SpeedType } from "./Types";
+
+/** Keep a deliberate pause after dismissing a clock-blocking notice. */
+export const keepClockPaused = createAction("live/keepClockPaused");
 
 /** The window owns its nested pause controls. They never enter a save or a worker. */
 export function createLiveGameReducer() {
@@ -146,6 +153,11 @@ export function createLiveGameReducer() {
         if (!action.payload || !blocksClock(state, action.payload))
           restoreSpeedAfterBlockingCard(state);
         else enterBlockingCard(state, action.payload);
+      });
+      builder.addCase(keepClockPaused, (state) => {
+        if (speedBeforeBlockingCard !== undefined)
+          speedBeforeBlockingCard = "PAUSED";
+        setForegroundSpeed(state, "PAUSED");
       });
       builder.addCase(manualHelpOpen, (state) => {
         if (state.inGame && speedBeforeManualHelp === undefined) {

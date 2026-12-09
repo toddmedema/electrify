@@ -61,11 +61,17 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
   await expect(hud(page).locator(".tutorialHudAction")).not.toHaveText(
     openingGoal,
   );
+  const restart = page.getByRole("dialog", { name: "Restart this chapter?" });
   await openTutorialChapterMenu(page, "Restart chapter");
-  await page
-    .getByRole("dialog", { name: "Restart this chapter?" })
-    .getByRole("button", { name: "Restart chapter" })
-    .click();
+  await expect(restart.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(restart).toBeHidden();
+  await expect(hud(page).locator(".tutorialHudAction")).not.toHaveText(
+    openingGoal,
+  );
+
+  await openTutorialChapterMenu(page, "Restart chapter");
+  await restart.getByRole("button", { name: "Restart chapter" }).click();
   await expect(hud(page).locator(".tutorialHudAction")).toHaveText(openingGoal);
 
   await openTutorialChapterMenu(page, "Skip chapter");

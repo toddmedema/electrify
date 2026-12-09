@@ -69,12 +69,22 @@ for (const theme of ["light"] as const) {
     ).toBeVisible({ timeout: 1000 });
     await expect(ongoing).toContainText("Through Feb 2025");
     await expect(ongoing).toContainText("4 MW through February");
-    // Clear the pause toast before entering the narrow Facilities pane. Hovering
-    // it while trying to click Inspect would otherwise suspend its auto-hide.
     await expect(paused).toBeVisible();
+    const pauseNotice = page
+      .locator(".gameNotification")
+      .getByRole("alert")
+      .filter({ hasText: "Northern intertie limited to 4 MW" });
+    await expect(pauseNotice).toBeVisible();
     await page.mouse.move(0, 0);
     await page.clock.fastForward(10000);
-    await expect(page.locator(".snackbarContent")).toBeHidden();
+    await expect(
+      pauseNotice.getByRole("button", { name: "Resume", exact: true }),
+    ).toBeVisible();
+    await pauseNotice
+      .getByRole("button", { name: "Dismiss notification", exact: true })
+      .click();
+    await expect(pauseNotice).toBeHidden();
+    await expect(paused).toBeVisible();
     const screenshotDir = process.env.REVIEW_SCREENSHOT_DIR;
     if (screenshotDir) {
       await page.mouse.move(0, 0);

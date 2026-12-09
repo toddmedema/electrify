@@ -2,6 +2,12 @@
   padding: 0 12px 8px;
 }
 
+.insightsCashBuffer {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .insightsFinanceLedger {
   width: 100%;
   table-layout: fixed;

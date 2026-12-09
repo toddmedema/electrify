@@ -11,7 +11,7 @@ export interface LiveTickReceipt {
         minute: number;
         facilityId: number;
       }
-    | { kind: "upgrade"; message: string }
+    | { kind: "upgrade"; message: string; facilityId: number }
     | { kind: "blackout"; message: string; minute: number; inBlackout: boolean }
   >;
   verdict?: MonthEndVerdict;

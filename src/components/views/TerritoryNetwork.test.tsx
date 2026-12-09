@@ -179,7 +179,6 @@ function show(
   const facilityActions = {
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
     onRetrofit: jest.fn(),
     onExpand: jest.fn(),
     onCancelRetrofit: jest.fn(),
@@ -1267,10 +1266,7 @@ it("takes facility actions from the map and confirms a sale of the same facility
   fireEvent.contextMenu(tile);
   let menu = screen.getByRole("menu", { name: "Tile actions" });
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Pause" }));
-  expect(facilityActions.onPause).toHaveBeenCalledWith(
-    facility.id,
-    facility.name,
-  );
+  expect(facilityActions.onTogglePause).toHaveBeenCalledWith(facility.id);
   expect(facilityActions.onSell).not.toHaveBeenCalled();
 
   fireEvent.contextMenu(tile);

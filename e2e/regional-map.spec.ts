@@ -488,7 +488,7 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Show Natural Gas CC on map",
   });
   await expect(row).toBeVisible();
-  await expect(completion).toContainText("Paused · Natural Gas CC complete");
+  await expect(completion).toContainText("Natural Gas CC complete");
   const notification = page.locator(".gameNotification");
   await expect(notification).toHaveCSS("position", "fixed");
   await expect(notification).toHaveClass(/MuiSnackbar-anchorOriginTopCenter/);
@@ -502,8 +502,11 @@ test("tapping a construction completion centers and highlights the facility with
     page.viewportSize()!.width / 2,
     0,
   );
-  if (info.project.use.hasTouch) await row.tap();
-  else await row.click();
+  const headline = row.getByText("Natural Gas CC complete", {
+    exact: true,
+  });
+  if (info.project.use.hasTouch) await headline.tap();
+  else await headline.click();
   const tileId = await target.getAttribute("data-map-target");
   expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);
@@ -521,9 +524,18 @@ test("tapping a construction completion centers and highlights the facility with
   expect(centerError).toBeLessThan(2);
   await expect(flash).toHaveCount(0);
   await expect(page.locator(".eventLog:visible")).toHaveCount(0);
-  await expect(
-    completion.getByRole("button", { name: "Resume", exact: true }),
-  ).toBeVisible();
+  const resume = completion.getByRole("button", {
+    name: "Resume",
+    exact: true,
+  });
+  const dismiss = completion.getByRole("button", {
+    name: "Dismiss notification",
+  });
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveClass(/MuiButton-outlined/);
+  expect((await resume.boundingBox())!.x).toBeLessThan(
+    (await dismiss.boundingBox())!.x,
+  );
   const build = await openBuild(page);
   // Wait for the real catalogue to replace its lazy-loading panel.
   await expect(
@@ -544,7 +556,7 @@ test("tapping a construction completion centers and highlights the facility with
   await closeBuild.click();
   const headerBefore = (await header.boundingBox())!;
   const mapBefore = (await map.boundingBox())!;
-  await completion.getByRole("button", { name: "Stay paused" }).click();
+  await dismiss.click();
   await expect(completion).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),

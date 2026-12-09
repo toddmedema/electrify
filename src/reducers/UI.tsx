@@ -8,8 +8,16 @@ import {
   EvidenceRequestType,
   FastForwardBlackoutSummary,
   MapFocusTarget,
+  PresentedSnackbar,
 } from "../Types";
-import { launchRun, quit, start, resume, loaded } from "./GameActions";
+import {
+  launchRun,
+  quit,
+  start,
+  resume,
+  loaded,
+  multiplayerSnapshot,
+} from "./GameActions";
 import {
   manualHelpOpen,
   manualHelpClose,
@@ -40,6 +48,37 @@ export const initialUI: UIType = {
   selectedFacilityId: null,
   facilityDragActive: false,
 };
+
+// One active notice plus five waiting notices. The host only shows two waiting edges.
+const MAX_NOTICES = 6;
+export const EVENT_PAUSE_GROUP = "event-pause";
+export const BANKRUPTCY_NOTICE_GROUP = "bankruptcy";
+
+export function selectBankruptcyNotice({ snackbar, snackbarQueue }: UIType) {
+  return snackbar.open && snackbar.group === BANKRUPTCY_NOTICE_GROUP
+    ? snackbar
+    : snackbarQueue?.find(({ group }) => group === BANKRUPTCY_NOTICE_GROUP);
+}
+
+function snackbarPriority(notice: SnackbarType): number {
+  if (notice.overModal) return 0;
+  if (notice.group === BANKRUPTCY_NOTICE_GROUP) return 1;
+  if (notice.keepsSlot) return 2;
+  return notice.routine ? 4 : 3;
+}
+
+function snackbarStack(state: UIType): PresentedSnackbar[] {
+  return [
+    ...(state.snackbar.open ? [state.snackbar] : []),
+    ...(state.snackbarQueue ?? []),
+  ];
+}
+
+function setSnackbarStack(state: UIType, notices: PresentedSnackbar[]) {
+  state.snackbar = notices[0] ?? initialUI.snackbar;
+  if (notices.length > 1) state.snackbarQueue = notices.slice(1);
+  else delete state.snackbarQueue;
+}
 
 export const uiSlice = createSlice({
   name: "ui",
@@ -112,8 +151,22 @@ export const uiSlice = createSlice({
     dismissFacilityCompletionPause: (state) => {
       delete state.facilityCompletionPause;
     },
-    snackbarClose: (state) => {
-      state.snackbar = { ...initialUI.snackbar };
+    snackbarClose: (state, action: PayloadAction<number | undefined>) => {
+      if (action.payload !== undefined && state.snackbar.id !== action.payload)
+        return;
+      setSnackbarStack(state, state.snackbarQueue ?? []);
+    },
+    snackbarDismiss: (state, action: PayloadAction<number>) => {
+      const stack = snackbarStack(state);
+      const remaining = stack.filter((notice) => notice.id !== action.payload);
+      if (remaining.length !== stack.length) setSnackbarStack(state, remaining);
+    },
+    snackbarDiscardGroup: (state, action: PayloadAction<string>) => {
+      const stack = snackbarStack(state);
+      const remaining = stack.filter(
+        (notice) => notice.group !== action.payload,
+      );
+      if (remaining.length !== stack.length) setSnackbarStack(state, remaining);
     },
     // Null deselects. Clicking the row that's already selected sends null rather than its own id,
     // so the pane doesn't need a second action to close itself
@@ -125,6 +178,13 @@ export const uiSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    builder.addCase(multiplayerSnapshot, (state, action) => {
+      if (!action.meta.replacesNoticeScope) return;
+      setSnackbarStack(state, []);
+      delete state.evidenceRequest;
+      delete state.mapFocus;
+      state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
+    });
     builder.addCase(manualHelpOpen, (state, action: PayloadAction<string>) => {
       state.manualHelpEntry = action.payload;
     });
@@ -134,30 +194,46 @@ export const uiSlice = createSlice({
     builder.addCase(
       snackbarOpen,
       (state, action: PayloadAction<string | SnackbarType>) => {
-        if (typeof action.payload === "string") {
-          return {
-            ...state,
-            snackbar: {
-              message: action.payload,
-              open: true,
-              timeout: initialUI.snackbar.timeout,
-            },
-          };
-        } else if (action.payload.message && action.payload.message !== "") {
-          return {
-            ...state,
-            snackbar: {
-              message: action.payload.message,
-              open: true,
-              timeout: action.payload.timeout || initialUI.snackbar.timeout,
-              action: action.payload.action,
-              actionLabel: action.payload.actionLabel,
-              overModal: action.payload.overModal,
-              keepsSlot: action.payload.keepsSlot,
-              runId: action.payload.runId,
-            },
-          };
-        }
+        const notice =
+          typeof action.payload === "string"
+            ? {
+                message: action.payload,
+                open: true,
+                timeout: initialUI.snackbar.timeout,
+              }
+            : action.payload;
+        if (
+          !notice.message ||
+          (notice.runId !== undefined &&
+            notice.runId !== (state.evidenceRunId ?? 0))
+        )
+          return;
+
+        // Ungrouped feedback has always described the latest outcome. A dialog's own
+        // feedback has a separate slot so copying there never replaces a deferred notice.
+        const group =
+          notice.group ?? (notice.overModal ? "dialog-feedback" : "feedback");
+        const stack = snackbarStack(state);
+        const existing = stack.findIndex((queued) => queued.group === group);
+        const id = (state.snackbarSequence ?? 0) + 1;
+        const next: PresentedSnackbar = {
+          ...notice,
+          open: true,
+          timeout:
+            notice.timeout === null
+              ? null
+              : notice.timeout || initialUI.snackbar.timeout,
+          group,
+          id,
+        };
+        if (existing >= 0) stack[existing] = next;
+        else stack.push(next);
+        // Stable sort preserves the front and arrival order among notices of equal priority.
+        stack.sort((a, b) => snackbarPriority(a) - snackbarPriority(b));
+        const visible = stack.slice(0, MAX_NOTICES);
+        if (!visible.includes(next)) return;
+        state.snackbarSequence = id;
+        setSnackbarStack(state, visible);
       },
     );
     builder.addCase(dialogOpen, (state, action: PayloadAction<DialogType>) => {
@@ -189,7 +265,7 @@ export const uiSlice = createSlice({
       delete state.fastForwardBlackouts;
       delete state.dataCenterGuideRequested;
       delete state.arrivingFacilityId;
-      state.snackbar = { ...initialUI.snackbar };
+      setSnackbarStack(state, []);
       state.dialog = { ...initialUI.dialog };
       state.victory = null;
       delete state.manualHelpEntry;
@@ -227,8 +303,19 @@ export const uiSlice = createSlice({
         delete state.arrivingFacilityId;
         delete state.facilityCompletionPause;
         delete state.fastForwardBlackouts;
-        if (state.snackbar.runId !== undefined)
-          state.snackbar = { ...initialUI.snackbar };
+        // Leave app-level feedback (such as an audio warning) visible through loading.
+        // Waiting notices and anything tied to the outgoing run or an action end here.
+        const active = state.snackbar;
+        setSnackbarStack(
+          state,
+          active.open &&
+            active.runId === undefined &&
+            !active.action &&
+            !active.overModal &&
+            !active.routine
+            ? [active]
+            : [],
+        );
         delete state.tutorialReview;
         delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
@@ -281,6 +368,8 @@ export const {
   insightsChartExpanded,
   delta,
   snackbarClose,
+  snackbarDismiss,
+  snackbarDiscardGroup,
   showFastForwardBlackouts,
   showFacilityCompletionPause,
   dismissFacilityCompletionPause,

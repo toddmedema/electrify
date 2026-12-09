@@ -52,7 +52,6 @@ it("restores the vacant connected site inspector after closing Build", async () 
       <TerritoryNetwork
         game={game}
         facilityActions={{
-          onPause: jest.fn(),
           onTogglePause: jest.fn(),
           onSell: jest.fn(),
         }}
@@ -88,7 +87,6 @@ it("shows the home city's demand by use in its inspector", () => {
       <TerritoryNetwork
         game={game}
         facilityActions={{
-          onPause: jest.fn(),
           onTogglePause: jest.fn(),
           onSell: jest.fn(),
         }}
@@ -119,7 +117,6 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
   };
   const solar = game.facilities.find(({ name }) => name === "Solar")!;
   const actions = {
-    onPause: jest.fn(),
     onTogglePause: jest.fn(),
     onSell: jest.fn(),
   };
@@ -163,7 +160,6 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
 });
 
 const noop = {
-  onPause: jest.fn(),
   onTogglePause: jest.fn(),
   onSell: jest.fn(),
 };

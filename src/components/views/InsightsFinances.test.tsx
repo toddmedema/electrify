@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { LOCATIONS } from "../../Constants";
 import { EMPTY_HISTORY } from "../../helpers/DateTime";
 import { formatForecastMoney } from "../../helpers/Format";
+import { currentTick } from "../../helpers/GameSelectors";
 import { createGame } from "../../testing/Simulator";
 import type { GameType, MonthlyHistoryType } from "../../Types";
 import InsightsFinances from "./InsightsFinances";
@@ -82,4 +83,26 @@ describe("InsightsFinances", () => {
     expect(thisYear).not.toHaveTextContent("·");
     expect(thisYear).toHaveTextContent("Forecast");
   });
+});
+
+it("keeps cash-buffer guidance in Finance details while the low balance can cover costs", () => {
+  const candidate = game(2020, 1, []);
+  currentTick(candidate)!.cash = 90_000;
+  const currentMonth = row(2020, 1, 1_000_000);
+  const finances = (cash: number, projectionCurrent = true) => (
+    <InsightsFinances
+      game={candidate}
+      projected={[{ ...currentMonth, cash }]}
+      projectionCurrent={projectionCurrent}
+      selectedFacilityId={null}
+    />
+  );
+  const { rerender } = render(finances(10_000));
+  expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
+
+  rerender(finances(10_000, false));
+  expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+
+  rerender(finances(-1));
+  expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
 });

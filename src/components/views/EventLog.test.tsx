@@ -458,6 +458,46 @@ describe("EventLog", () => {
     expect(screen.getByText("No project events yet.")).toBeVisible();
   });
 
+  it("focuses the exact history entry without changing the saved filters", () => {
+    localStorage.setItem("eventHistoryFilters", '["PROJECTS"]');
+    const onEvidenceReady = jest.fn();
+    const props = {
+      events: [
+        {
+          id: 9,
+          kind: "WORLD_EVENT" as const,
+          label: "Jun 2026",
+          message: "Demand is higher during the heatwave.",
+        },
+        {
+          id: 8,
+          kind: "WORLD_EVENT" as const,
+          label: "May 2026",
+          message: "Forecast updated.",
+        },
+      ],
+      onOpen: jest.fn(),
+      onSelect: jest.fn(),
+      onEvidenceReady,
+    };
+    const request = {
+      id: 1,
+      runId: 0,
+      target: { card: "EVENTS", eventId: 9 } as const,
+    };
+    const view = render(<EventLog {...props} evidenceRequest={request} />);
+    const row = within(
+      screen.getByRole("region", { name: "Event history" }),
+    ).getByRole("listitem");
+    expect(row).toHaveTextContent("Demand is higher during the heatwave.");
+    expect(row).toBeVisible();
+    expect(onEvidenceReady).toHaveBeenCalledWith(request, row);
+    view.rerender(<EventLog {...props} />);
+    expect(row).toBeVisible();
+    expect(screen.queryByText("Forecast updated.")).not.toBeInTheDocument();
+    expect(localStorage.getItem("eventHistoryFilters")).toBe('["PROJECTS"]');
+  });
+
   it("groups weather hazards with world events", async () => {
     const user = userEvent.setup();
     render(

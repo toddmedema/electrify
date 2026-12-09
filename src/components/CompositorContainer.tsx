@@ -1,9 +1,17 @@
 import { activeScenario } from "../helpers/GameSelectors";
 import type { AppDispatch } from "../Store";
+import { keepClockPaused } from "../LiveGameReducer";
+import { multiplayerRuntime } from "../multiplayer/Registry";
 import { connect } from "react-redux";
 import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
-import { dialogClose, snackbarClose } from "../reducers/UI";
+import {
+  BANKRUPTCY_NOTICE_GROUP,
+  dialogClose,
+  selectBankruptcyNotice,
+  snackbarClose,
+  snackbarDismiss,
+} from "../reducers/UI";
 import {
   AppStateType,
   ScenarioType,
@@ -51,8 +59,45 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     closeDialog(): void {
       dispatch(dialogClose());
     },
-    closeSnackbar(): void {
-      dispatch(snackbarClose());
+    dismissSnackbar(id): void {
+      if (id === undefined) return;
+      void dispatch(async (send, getState) => {
+        const { game, ui } = getState();
+        if (selectBankruptcyNotice(ui)?.id === id) {
+          if (game.multiplayer) {
+            const runtime = multiplayerRuntime();
+            if (!runtime) return;
+            try {
+              await runtime.submit({ kind: "speed", speed: "PAUSED" });
+            } catch {
+              // Keep the activity hold so the player can retry.
+              return;
+            }
+            const current = getState().ui;
+            if (
+              multiplayerRuntime() !== runtime ||
+              current.evidenceRunId !== ui.evidenceRunId ||
+              selectBankruptcyNotice(current)?.id !== id
+            )
+              return;
+          } else send(keepClockPaused());
+        }
+        send(snackbarDismiss(id));
+      });
+    },
+    closeSnackbar(id, event): void {
+      if (!event) {
+        dispatch(snackbarClose(id));
+        return;
+      }
+      dispatch((send, getState) => {
+        const { snackbar, evidenceRunId } = getState().ui;
+        if (!snackbar.open || snackbar.id !== id) return;
+        if (!snackbar.resumeSpeed && snackbar.group !== BANKRUPTCY_NOTICE_GROUP)
+          send(snackbarClose(id));
+        if (getState().ui.evidenceRunId === evidenceRunId)
+          snackbar.action?.(event);
+      });
     },
     onTutorialStep(change: TutorialStepChangeType): void {
       // Shared with the gate middleware, so a tooltip button and a satisfied gate fire

@@ -16,6 +16,7 @@ import gameReducer, {
   generateNewTimeline,
   tickState,
   setBuyingRule,
+  sellFacility,
   togglePauseFacility,
   loaded,
   quit,
@@ -30,7 +31,7 @@ import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
-import { snackbarClose } from "./UI";
+import { showFacilityCompletionPause, snackbarClose } from "./UI";
 import { multiplayerSnapshot } from "./GameActions";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { change as changeSettings } from "./Settings";
@@ -157,7 +158,7 @@ describe("construction emissions", () => {
           snapshot.eventLog.filter(({ kind }) => kind === "CONSTRUCTION");
         const announced = () => {
           const snackbar = store.getState().ui.snackbar;
-          return snackbar.open && snackbar.message === message;
+          return snackbar.open && snackbar.message === "Wind complete";
         };
 
         // Toggling a facility uses the normal reforecast without a simulated argument.
@@ -516,6 +517,36 @@ describe("facility commissioning pauses", () => {
     jest.clearAllTimers();
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it("clears the paused completion notice only after its last facility is sold", () => {
+    const game = richGame();
+    const facilityIds = game.facilities
+      .filter((facility) => !facility.saleRestricted)
+      .slice(0, 2)
+      .map(({ id }) => id);
+    expect(facilityIds).toHaveLength(2);
+    store.dispatch(resume(game));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("PAUSED"));
+    const completion = {
+      facilityIds,
+      minute: game.date.minute,
+      resumeSpeed: "NORMAL",
+    } as const;
+    store.dispatch(showFacilityCompletionPause(completion));
+
+    store.dispatch(sellFacility(facilityIds[0]));
+    expect(
+      store.getState().game.facilities.some(({ id }) => id === facilityIds[0]),
+    ).toBe(false);
+    expect(store.getState().ui.facilityCompletionPause).toEqual(completion);
+    store.dispatch(sellFacility(facilityIds[1]));
+    expect(
+      store.getState().game.facilities.some(({ id }) => id === facilityIds[1]),
+    ).toBe(false);
+    expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
+    expect(store.getState().game.speed).toBe("PAUSED");
   });
 
   it("does not deliver queued solo construction news after the same grid moves to co-op", () => {

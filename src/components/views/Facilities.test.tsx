@@ -141,7 +141,6 @@ interface Handlers {
   onBuyingRule: jest.Mock;
   onSellingRule: jest.Mock;
   onTogglePause: jest.Mock;
-  onPause: jest.Mock;
   onSelect: jest.Mock;
   onReprioritize: jest.Mock;
   onSell: jest.Mock;
@@ -190,7 +189,6 @@ function renderFacilities(
     onBuyingRule: jest.fn(),
     onSellingRule: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
     onSelect: jest.fn(),
     onReprioritize: jest.fn(),
     onSell: jest.fn(),
@@ -227,7 +225,6 @@ function renderFacilities(
         onSellingRule={handlers.onSellingRule}
         onSell={handlers.onSell}
         onTogglePause={handlers.onTogglePause}
-        onPause={handlers.onPause}
         onReprioritize={handlers.onReprioritize}
         onRetrofit={handlers.onRetrofit}
         onCancelRetrofit={handlers.onCancelRetrofit}
@@ -268,7 +265,7 @@ function renderFacilities(
 it("opens the shared plant controls on the map without switching to the fleet", async () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const plant = game.facilities.find((facility) => facility.fuel === "Hydro")!;
-  const { onSelect, onPause } = renderFacilities(
+  const { onSelect, onTogglePause } = renderFacilities(
     game,
     null,
     undefined,
@@ -281,7 +278,7 @@ it("opens the shared plant controls on the map without switching to the fleet", 
   await user.click(
     within(detail).getByRole("button", { name: `Pause ${plant.name}` }),
   );
-  expect(onPause).toHaveBeenCalledWith(plant.id, plant.name);
+  expect(onTogglePause).toHaveBeenCalledWith(plant.id);
   expect(onSelect).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("tablist", { name: "Facility views" }),
@@ -532,7 +529,6 @@ describe("the fleet list", () => {
       onSellingRule: noop,
       onSell: noop,
       onTogglePause: noop,
-      onPause: noop,
       onReprioritize: noop,
       onFacilityDragStart: noop,
       onFacilityDragEnd: noop,
@@ -617,7 +613,6 @@ describe("the fleet list", () => {
       onSellingRule: () => undefined,
       onSell: () => undefined,
       onTogglePause: () => undefined,
-      onPause: () => undefined,
       onReprioritize: () => undefined,
       onFacilityDragStart,
       onFacilityDragEnd,
@@ -677,7 +672,7 @@ describe("the fleet list", () => {
 
   it("can pause the only facility in a fleet", async () => {
     const onePlant = onePlantFleet();
-    const { onPause } = renderFacilities(onePlant, null);
+    const { onTogglePause } = renderFacilities(onePlant, null);
     const facility = onePlant.facilities[0];
     await user.click(
       screen.getByRole("button", {
@@ -686,7 +681,7 @@ describe("the fleet list", () => {
     );
 
     await user.click(screen.getByLabelText(`Pause ${facility.name}`));
-    expect(onPause).toHaveBeenCalledWith(facility.id, facility.name);
+    expect(onTogglePause).toHaveBeenCalledWith(facility.id);
   });
 
   it("can sell the only facility left in a fleet", async () => {
@@ -1292,7 +1287,6 @@ it.each([false, true])(
           game={game}
           facilityActions={{
             onSell: jest.fn(),
-            onPause: jest.fn(),
             onTogglePause: jest.fn(),
           }}
           onAcquire={onAcquire}
@@ -1412,7 +1406,7 @@ describe("mouse facility selection", () => {
       within(menu).getByRole("menuitem", { name: "Resume (1)" }),
     ).toBeInTheDocument();
     await user.click(within(menu).getByRole("menuitem", { name: "Pause (1)" }));
-    expect(view.onPause).toHaveBeenCalledWith(1, "Plant 1");
+    expect(view.onTogglePause).toHaveBeenCalledWith(1);
     await user.click(actions);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(rows()[0]).toHaveFocus());
@@ -1627,8 +1621,8 @@ describe("mouse facility selection", () => {
       within(menu).getByRole("menuitem", { name: "Resume (1)" }),
     ).toBeInTheDocument();
     await user.click(within(menu).getByRole("menuitem", { name: "Pause (1)" }));
-    expect(view.onPause).toHaveBeenCalledWith(1, "Plant 1");
-    expect(view.onPause).toHaveBeenCalledTimes(1);
+    expect(view.onTogglePause).toHaveBeenCalledWith(1);
+    expect(view.onTogglePause).toHaveBeenCalledTimes(1);
   });
 
   it("right clicking an unselected row replaces the group and requires sale confirmation", async () => {

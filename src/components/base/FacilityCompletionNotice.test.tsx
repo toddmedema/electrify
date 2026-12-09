@@ -57,18 +57,9 @@ it("names a finished plant without its site", () => {
   expect(notice).not.toHaveTextContent(site);
 });
 
-it("lets construction cover blackout news and keeps undo and a stopped clock", () => {
-  const news = {
-    open: true,
-    actionLabel: "View blackouts",
-  };
+it("lets construction cover routine news and yields to dialog feedback and a stopped clock", () => {
+  const news = { open: true };
   expect(constructionYieldsToSnackbar(news)).toBe(false);
-  expect(
-    constructionYieldsToSnackbar({ ...news, actionLabel: "Show on map" }),
-  ).toBe(false);
-  expect(constructionYieldsToSnackbar({ ...news, actionLabel: "Undo" })).toBe(
-    true,
-  );
   expect(constructionYieldsToSnackbar({ ...news, overModal: true })).toBe(true);
   expect(constructionYieldsToSnackbar({ ...news, keepsSlot: true })).toBe(true);
   expect(constructionYieldsToSnackbar({ ...news, open: false })).toBe(false);

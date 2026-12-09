@@ -78,18 +78,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     onTogglePause: (id) => {
       dispatch(togglePauseFacility(id));
     },
-    onPause: (id, name) => {
-      dispatch(togglePauseFacility(id));
-      dispatch(
-        snackbarOpen({
-          message: `Paused ${name}`,
-          actionLabel: "Undo",
-          action: () => dispatch(togglePauseFacility(id)),
-          open: true,
-          timeout: 6000,
-        }),
-      );
-    },
     onReprioritize: (spotInList: number, delta: number) => {
       dispatch(reprioritizeFacility({ spotInList, delta }));
     },
@@ -143,22 +131,8 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           send(snackbarOpen(intertieApprovedMessage(corridor.yearsToBuild)));
       });
     },
-    onTransmissionCancel: (id) => {
-      dispatch(cancelTransmissionLine(id));
-    },
-    onTransmissionPause: (id, name, paused) => {
-      dispatch(togglePauseTransmissionLine(id));
-      if (!paused)
-        dispatch(
-          snackbarOpen({
-            message: `Paused ${name}`,
-            actionLabel: "Undo",
-            action: () => dispatch(togglePauseTransmissionLine(id)),
-            open: true,
-            timeout: 6000,
-          }),
-        );
-    },
+    onTransmissionCancel: (id) => dispatch(cancelTransmissionLine(id)),
+    onTransmissionPause: (id) => dispatch(togglePauseTransmissionLine(id)),
     onUtilityAcquire: async (payload) => {
       return dispatch((dispatch, getState) => {
         const before = getState().game;

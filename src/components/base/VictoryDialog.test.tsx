@@ -4,6 +4,7 @@ import { SCENARIOS } from "../../data/Scenarios";
 import * as React from "react";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -70,7 +71,6 @@ function renderDialog(overrides: Partial<Props> = {}) {
     onQuit: () => undefined,
     onRetry: () => undefined,
     onShared: () => undefined,
-    onShareFailed: () => undefined,
     ...overrides,
   };
   render(<VictoryDialog {...props} />);
@@ -386,8 +386,7 @@ describe("VictoryDialog", () => {
 
 it("previews a guest challenge, preserves native cancellation and announces successful copy", async () => {
   const scenario = SCENARIOS.find((s) => s.id === 101)!;
-  const onShared = jest.fn(),
-    onShareFailed = jest.fn();
+  const onShared = jest.fn();
   renderDialog({
     victory: aVictory({
       ranked: false,
@@ -395,24 +394,67 @@ it("previews a guest challenge, preserves native cancellation and announces succ
     }),
     loggedIn: false,
     onShared,
-    onShareFailed,
   });
-  await userEvent.click(
-    screen.getByRole("button", { name: "Challenge a friend" }),
-  );
+  const result = screen.getByRole("dialog", { name: "Mission complete" });
+  const trigger = within(result).getByRole("button", {
+    name: "Challenge a friend",
+  });
+  await userEvent.click(trigger);
   const preview = screen.getByRole("dialog", { name: "Challenge a friend" });
-  expect(preview).toHaveAttribute("aria-describedby", "challenge-preview-copy");
+  expect(preview).toBe(result);
+  expect(preview).toHaveAccessibleDescription(/Can you beat it/);
+  expect(
+    within(preview).queryByRole("button", { name: "Keep playing" }),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: "Share" })).toHaveFocus();
+  expect(mockShareText).not.toHaveBeenCalled();
   mockShareText.mockResolvedValueOnce("cancelled");
   await userEvent.click(screen.getByRole("button", { name: "Share" }));
   expect(preview).toBeInTheDocument();
   expect(onShared).not.toHaveBeenCalled();
-  expect(onShareFailed).not.toHaveBeenCalled();
   mockShareText.mockResolvedValueOnce("clipboard");
   await userEvent.click(screen.getByRole("button", { name: "Share" }));
   await waitFor(() =>
     expect(onShared).toHaveBeenCalledWith(expect.anything(), "clipboard"),
   );
+  expect(trigger).toHaveFocus();
+  expect(trigger).toHaveAccessibleDescription(/Copied!/);
+  expect(
+    within(result).getByText("Copied! Paste it wherever you like."),
+  ).toBeVisible();
+});
+
+it("keeps pending and failed shares inside the same result and lets Back return to it", async () => {
+  const onShared = jest.fn();
+  const onClose = jest.fn();
+  renderDialog({ onShared, onClose });
+  const result = screen.getByRole("dialog", { name: "Mission complete" });
+  const trigger = within(result).getByRole("button", { name: "Share result" });
+  await userEvent.click(trigger);
+  let finish!: (method: "unavailable") => void;
+  mockShareText.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const submit = within(result).getByRole("button", { name: "Share" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await userEvent.keyboard("{Escape}");
+  expect(result).toHaveAccessibleName("Share result");
+  expect(submit).toBeDisabled();
+  expect(mockShareText).toHaveBeenCalledTimes(1);
+  finish("unavailable");
+  expect(await within(result).findByRole("alert")).toHaveTextContent(
+    "Couldn't share",
+  );
+  expect(submit).toHaveFocus();
+
+  await userEvent.keyboard("{Escape}");
+  expect(result).toHaveAccessibleName("Mission complete");
+  expect(trigger).toHaveFocus();
+  expect(onShared).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it("passes the completed run and current player's name to the leaderboard", () => {

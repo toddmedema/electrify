@@ -327,6 +327,7 @@ export type StoryActionTargetType =
       card: "EVENTS";
       history?: "BLACKOUTS";
       eventKey?: string;
+      eventId?: number;
     };
 
 export type EvidenceTargetType =
@@ -1894,16 +1895,27 @@ export interface DialogType {
 export interface SnackbarType {
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
+  actionPlacement?: "secondary";
   open: boolean;
   message: string;
-  timeout: number;
+  detail?: string;
+  /** Null keeps the notice available until it is dismissed or resolved. */
+  timeout: number | null;
   /** A notice tied to the current run is cleared when that run changes. */
   runId?: number;
   /** Feedback from the open dialog itself, which would otherwise wait for it to close. */
   overModal?: boolean;
+  /** The speed to restore when a notice paused solo play. */
+  resumeSpeed?: Exclude<SpeedType, "PAUSED">;
   /** A stopped-clock explanation stays in the shared slot ahead of construction. */
   keepsSlot?: boolean;
+  /** New snapshots of the same operation replace their predecessors. */
+  group?: string;
+  /** News with durable evidence yields to the outcome of a player action. */
+  routine?: boolean;
 }
+
+export type PresentedSnackbar = SnackbarType & { id?: number };
 
 /**
  * The end of a run, which the victory dialog turns into a score screen. Everything here is known
@@ -2124,7 +2136,9 @@ export interface UIType {
     resumeSpeed: Exclude<SpeedType, "PAUSED">;
   };
   dialog: DialogType;
-  snackbar: SnackbarType;
+  snackbar: PresentedSnackbar;
+  snackbarQueue?: PresentedSnackbar[];
+  snackbarSequence?: number;
   // True only while the player is physically reordering the fleet. Expensive sibling panes can
   // defer their next projection until the drop, when the temporarily suspended clock resumes.
   facilityDragActive: boolean;

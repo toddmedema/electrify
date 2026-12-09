@@ -60,6 +60,7 @@ it("keeps focus in feedback when the tutorial completion dialog finishes opening
     tutorialStep: -1,
     closeDialog: jest.fn(),
     closeSnackbar: jest.fn(),
+    dismissSnackbar: jest.fn(),
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
   };
@@ -105,6 +106,7 @@ it.each(["screen", "help"])(
       tutorialStep: -1,
       closeDialog: jest.fn(),
       closeSnackbar: jest.fn(),
+      dismissSnackbar: jest.fn(),
       onTutorialStep: jest.fn(),
       onTutorialReview: jest.fn(),
     };
@@ -158,6 +160,40 @@ it.each(["screen", "help"])(
   },
 );
 
+it("remounts the same Facilities workspace when the evidence run changes with no notices", async () => {
+  const state = store.getState();
+  const props: Props = {
+    card: { ...state.card, name: "FACILITIES" },
+    settings: state.settings,
+    ui: state.ui,
+    transition: "next",
+    scenarioId: 1,
+    tutorialStep: -1,
+    closeDialog: jest.fn(),
+    closeSnackbar: jest.fn(),
+    dismissSnackbar: jest.fn(),
+    onTutorialStep: jest.fn(),
+    onTutorialReview: jest.fn(),
+  };
+  const workspace = (evidenceRunId?: number) => (
+    <Provider store={store}>
+      <Compositor {...props} ui={{ ...props.ui, evidenceRunId }} />
+    </Provider>
+  );
+  const { rerender } = render(workspace());
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retained workspace 0" }),
+  );
+  rerender(workspace(0));
+  expect(
+    screen.getByRole("button", { name: "Retained workspace 1" }),
+  ).toBeVisible();
+  rerender(workspace(1));
+  expect(
+    screen.getByRole("button", { name: /^Retained workspace/ }),
+  ).toHaveTextContent("Retained workspace 0");
+});
+
 it("starts a fresh loader when retry occurs before the previous loader exits", () => {
   jest.useFakeTimers();
   const mounted = jest.fn();
@@ -191,6 +227,7 @@ it("starts a fresh loader when retry occurs before the previous loader exits", (
     tutorialStep: 0,
     closeDialog: jest.fn(),
     closeSnackbar: jest.fn(),
+    dismissSnackbar: jest.fn(),
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
   };
@@ -241,18 +278,20 @@ it("keeps toast results visible through page clicks while allowing timeout and e
     .mockReturnValue(<button>Another mod action</button>);
   const state = store.getState();
   const closeSnackbar = jest.fn();
+  const dismissSnackbar = jest.fn();
   const props: Props = {
     card: state.card,
     settings: state.settings,
     ui: {
       ...state.ui,
-      snackbar: { open: true, message: "Mod imported.", timeout: 10000 },
+      snackbar: { id: 1, open: true, message: "Mod imported.", timeout: 10000 },
     },
     transition: "next",
     scenarioId: 1,
     tutorialStep: -1,
     closeDialog: jest.fn(),
     closeSnackbar,
+    dismissSnackbar,
     onTutorialStep: jest.fn(),
     onTutorialReview: jest.fn(),
   };
@@ -262,11 +301,12 @@ it("keeps toast results visible through page clicks while allowing timeout and e
     fireEvent.click(screen.getByRole("button", { name: "Another mod action" }));
     expect(closeSnackbar).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(10000));
-    expect(closeSnackbar).toHaveBeenCalledTimes(1);
+    expect(closeSnackbar).toHaveBeenCalledWith(1);
+    expect(dismissSnackbar).not.toHaveBeenCalled();
     fireEvent.click(
       screen.getByRole("button", { name: "Dismiss notification" }),
     );
-    expect(closeSnackbar).toHaveBeenCalledTimes(2);
+    expect(dismissSnackbar).toHaveBeenCalledWith(1);
   } finally {
     view.unmount();
     renderCard.mockRestore();
@@ -287,6 +327,7 @@ it("opens Saved games at once, with no loading message, while its code arrives",
         tutorialStep={-1}
         closeDialog={jest.fn()}
         closeSnackbar={jest.fn()}
+        dismissSnackbar={jest.fn()}
         onTutorialStep={jest.fn()}
         onTutorialReview={jest.fn()}
       />

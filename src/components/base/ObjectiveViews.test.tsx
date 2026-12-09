@@ -293,7 +293,6 @@ for (const view of ["live", "saved"] as const) {
             onQuit={() => undefined}
             onRetry={() => undefined}
             onShared={() => undefined}
-            onShareFailed={() => undefined}
           />
         ),
       );

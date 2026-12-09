@@ -1,10 +1,11 @@
 import * as React from "react";
-import { Button, Menu, MenuItem } from "@mui/material";
-import type { AppStateType, SnackbarType, SpeedType } from "../../Types";
+import { Menu, MenuItem } from "@mui/material";
+import type { AppStateType, SnackbarType } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
+import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import { setSpeed } from "../../reducers/Game";
+import { NotificationCard, NotificationLink } from "./NotificationActions";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 
 export function selectConstructionPause({
@@ -22,25 +23,19 @@ export function selectConstructionPause({
     : undefined;
 }
 
-/** Undo, dialog feedback, and a pause explanation keep the shared notice slot. */
+/** Dialog feedback and a pause explanation keep the shared notice slot. */
 export function constructionYieldsToSnackbar(
-  snackbar: Pick<
-    SnackbarType,
-    "open" | "actionLabel" | "overModal" | "keepsSlot"
-  >,
+  snackbar: Pick<SnackbarType, "open" | "overModal" | "keepsSlot">,
 ): boolean {
-  return (
-    !!snackbar.open &&
-    (snackbar.actionLabel === "Undo" ||
-      !!snackbar.overModal ||
-      !!snackbar.keepsSlot)
-  );
+  return !!(snackbar.open && (snackbar.overModal || snackbar.keepsSlot));
 }
 
 export default function FacilityCompletionNotice({
   speedDisabled = false,
+  waitingLabel,
 }: {
   speedDisabled?: boolean;
+  waitingLabel?: string;
 }) {
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectConstructionPause);
@@ -65,69 +60,39 @@ export default function FacilityCompletionNotice({
     dispatch(setMapFocus({ flashFacilityId: id }));
   }
 
-  function clockButton(speed: SpeedType) {
-    return document.querySelector<HTMLButtonElement>(
-      'main:not([inert]) #appbar #speedChangeButtons button[value="' +
-        speed +
-        '"]',
-    );
-  }
+  const stayPaused = () => dispatch(dismissFacilityCompletionPause());
 
   const single = completed.length === 1 ? completed[0] : undefined;
   return (
-    <section className="constructionPause" aria-label="Construction complete">
-      <span role="status">
-        Paused ·{" "}
-        {single
-          ? `${single.name} complete`
-          : `${completed.length} projects complete`}
-      </span>
-      <div className="constructionPauseActions">
-        {single ? (
-          <Button
-            aria-label={`Show ${single.name} on map`}
-            onClick={() => showOnMap(single.id)}
-          >
-            Show on map
-          </Button>
-        ) : (
-          <Button
-            aria-haspopup="menu"
-            aria-expanded={!!menu}
+    <>
+      <NotificationCard
+        label="Construction complete"
+        className="constructionPause"
+        role="region"
+        escapeOwned={!!menu}
+        onDismiss={stayPaused}
+        resumeSpeed={notice.resumeSpeed}
+        speedDisabled={speedDisabled}
+        waitingLabel={waitingLabel}
+        message={
+          <NotificationLink
+            label={single ? "Show on map" : "Show projects"}
+            aria-label={single ? `Show ${single.name} on map` : undefined}
+            aria-haspopup={single ? undefined : "menu"}
+            aria-expanded={single ? undefined : !!menu}
             aria-controls={menu ? menuId : undefined}
-            onClick={(event) => setMenu(event.currentTarget)}
+            onClick={(event) =>
+              single ? showOnMap(single.id) : setMenu(event.currentTarget)
+            }
           >
-            Show projects
-          </Button>
-        )}
-        <Button
-          onClick={() => {
-            clockButton("PAUSED")?.focus({
-              preventScroll: true,
-            });
-            dispatch(dismissFacilityCompletionPause());
-          }}
-        >
-          Stay paused
-        </Button>
-        <Button
-          variant="contained"
-          disabled={speedDisabled}
-          onClick={() => {
-            const button = clockButton(notice.resumeSpeed);
-            const speed =
-              button || notice.resumeSpeed !== "ULTRA"
-                ? notice.resumeSpeed
-                : "FAST";
-            (button ?? clockButton(speed))?.focus({
-              preventScroll: true,
-            });
-            dispatch(setSpeed(speed));
-          }}
-        >
-          Resume
-        </Button>
-      </div>
+            <span role="status">
+              {single
+                ? constructionCompletionTitle(single.name)
+                : constructionCompletionTitle(completed.length + " projects")}
+            </span>
+          </NotificationLink>
+        }
+      />
       {completed.length > 1 && (
         <Menu
           open={!!menu}
@@ -164,6 +129,6 @@ export default function FacilityCompletionNotice({
           ))}
         </Menu>
       )}
-    </section>
+    </>
   );
 }

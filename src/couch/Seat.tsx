@@ -65,8 +65,10 @@ export default function CouchSeat() {
       if (!view?.game || view === previous) return;
       const old = previous;
       previous = view;
-      if (view.game !== old?.game)
-        store.dispatch(multiplayerSnapshot(view.game));
+      const replacesNoticeScope =
+        old?.matchId !== view.matchId || old.epoch !== view.epoch;
+      if (view.game !== old?.game || replacesNoticeScope)
+        store.dispatch(multiplayerSnapshot(view.game, replacesNoticeScope));
       if (
         old?.game &&
         old.matchId === view.matchId &&

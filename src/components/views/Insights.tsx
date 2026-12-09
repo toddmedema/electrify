@@ -10,7 +10,6 @@ import {
   Checkbox,
   CircularProgress,
   Dialog,
-  DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
@@ -27,6 +26,7 @@ import {
 } from "@mui/material";
 import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
+import DecisionDialog from "../base/DecisionDialog";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
 import {
@@ -743,6 +743,7 @@ export default class Insights extends React.Component<Props, State> {
   static contextType = UnitsContext;
 
   private paneRef = React.createRef<HTMLDivElement>();
+  private presetActionsRef = React.createRef<HTMLButtonElement>();
   private paneObserver?: ResizeObserver;
   // The projection the pane last drew, kept on screen while a stale one is recomputed
   private shownProjection?: {
@@ -904,6 +905,9 @@ export default class Insights extends React.Component<Props, State> {
   }
 
   public componentDidUpdate(previousProps: Props, previousState: State) {
+    if (previousState.presetDialog && !this.state.presetDialog) {
+      this.presetActionsRef.current?.focus({ preventScroll: true });
+    }
     this.requestStaleProjection();
     // Compare values, not identity: see getDerivedStateFromProps
     const { viewport } = this.state;
@@ -2099,6 +2103,7 @@ export default class Insights extends React.Component<Props, State> {
               key={game.scenarioId === 4 ? game.tutorialStep : undefined}
               game={game}
               projected={projection.financeProjected}
+              projectionCurrent={projectionReady(game)}
               selectedFacilityId={this.props.selectedFacilityId}
             />
           );
@@ -2273,85 +2278,85 @@ export default class Insights extends React.Component<Props, State> {
             ? "Deletes this preset. The charts stay open, unsaved."
             : "Restores the original charts and order. Custom presets stay.";
 
+    const commit = () => {
+      if (presetDialog === "saveAs") {
+        this.createCustomPreset();
+      } else if (presetDialog === "rename") {
+        this.renameCustomPreset();
+      } else if (presetDialog === "delete") {
+        this.deleteCustomPreset();
+      } else {
+        this.restoreDefaultPreset();
+      }
+    };
+
     return (
-      <Dialog
+      <DecisionDialog
         className="insightsPresetDialog"
-        open={presetDialog !== null}
+        open
+        title={title}
         onClose={() => this.closePresetDialog()}
         fullWidth
         maxWidth="xs"
-        aria-labelledby="insight-preset-dialog-title"
+        disableRestoreFocus
         aria-describedby={
           description ? "insight-preset-dialog-description" : undefined
         }
+        actions={
+          <>
+            <Button
+              onClick={() => this.closePresetDialog()}
+              autoFocus={!naming}
+            >
+              Cancel
+            </Button>
+            <Button variant="contained" onClick={commit}>
+              {presetDialog === "saveAs"
+                ? "Save preset"
+                : presetDialog === "rename"
+                  ? "Rename"
+                  : presetDialog === "delete"
+                    ? "Delete"
+                    : "Restore"}
+            </Button>
+          </>
+        }
       >
-        <DialogTitle id="insight-preset-dialog-title">{title}</DialogTitle>
-        <DialogContent>
-          {description && (
-            <DialogContentText id="insight-preset-dialog-description">
-              {description}
-            </DialogContentText>
-          )}
-          {naming ? (
-            <TextField
-              autoFocus
-              fullWidth
-              margin="dense"
-              label="Preset name"
-              value={presetName}
-              error={!!presetNameError}
-              helperText={
-                presetNameError ||
-                (presetDialog === "saveAs"
-                  ? `${presetName.length}/${MAX_PRESET_NAME_LENGTH} characters · ${presetLibrary.custom.length}/${MAX_CUSTOM_INSIGHT_PRESETS} custom presets`
-                  : `${presetName.length}/${MAX_PRESET_NAME_LENGTH} characters`)
-              }
-              slotProps={{ htmlInput: { maxLength: MAX_PRESET_NAME_LENGTH } }}
-              onChange={(event) =>
-                this.setState({
-                  presetName: event.target.value,
-                  presetNameError: "",
-                })
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  if (presetDialog === "saveAs") {
-                    this.createCustomPreset();
-                  } else {
-                    this.renameCustomPreset();
-                  }
-                }
-              }}
-            />
-          ) : null}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => this.closePresetDialog()}>Cancel</Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={() => {
-              if (presetDialog === "saveAs") {
-                this.createCustomPreset();
-              } else if (presetDialog === "rename") {
-                this.renameCustomPreset();
-              } else if (presetDialog === "delete") {
-                this.deleteCustomPreset();
-              } else {
-                this.restoreDefaultPreset();
+        {description && (
+          <DialogContentText id="insight-preset-dialog-description">
+            {description}
+          </DialogContentText>
+        )}
+        {naming && (
+          <TextField
+            autoFocus
+            fullWidth
+            margin="dense"
+            label="Preset name"
+            value={presetName}
+            error={!!presetNameError}
+            helperText={
+              presetNameError ||
+              (presetDialog === "saveAs"
+                ? `${presetName.length}/${MAX_PRESET_NAME_LENGTH} characters · ${presetLibrary.custom.length}/${MAX_CUSTOM_INSIGHT_PRESETS} custom presets`
+                : `${presetName.length}/${MAX_PRESET_NAME_LENGTH} characters`)
+            }
+            slotProps={{ htmlInput: { maxLength: MAX_PRESET_NAME_LENGTH } }}
+            onChange={(event) =>
+              this.setState({
+                presetName: event.target.value,
+                presetNameError: "",
+              })
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                commit();
               }
             }}
-          >
-            {presetDialog === "saveAs"
-              ? "Save preset"
-              : presetDialog === "rename"
-                ? "Rename"
-                : presetDialog === "delete"
-                  ? "Delete"
-                  : "Restore"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          />
+        )}
+      </DecisionDialog>
     );
   }
 
@@ -2622,6 +2627,7 @@ export default class Insights extends React.Component<Props, State> {
                   <Tooltip title="Rename, save a copy, restore, or delete">
                     <IconButton
                       className="insightsPresetActions"
+                      ref={this.presetActionsRef}
                       size="small"
                       aria-label="Preset actions"
                       aria-haspopup="menu"

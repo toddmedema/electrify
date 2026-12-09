@@ -1300,7 +1300,12 @@ function completeRetrofits(
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
-    if (!state.multiplayer) live?.notices?.push({ kind: "upgrade", message });
+    if (!state.multiplayer)
+      live?.notices?.push({
+        kind: "upgrade",
+        message,
+        facilityId: facility.id,
+      });
   });
   return constructionKgco2e;
 }
@@ -2270,7 +2275,10 @@ export const gameSlice = createSlice({
             : incoming.monthlyHistory,
         // Reading state belongs to this renderer and survives network updates.
         eventLogReadThroughId: sameGrid ? state.eventLogReadThroughId : 0,
-        lowCashWarningMonth: sameGrid ? state.lowCashWarningMonth : undefined,
+        lowCashWarningMonth:
+          sameGrid && !action.meta.resetLowCashWarning
+            ? state.lowCashWarningMonth
+            : undefined,
         speed: action.payload.multiplayer?.clock?.activeSpeed ?? "PAUSED",
         policyPause: sameGrid ? state.policyPause : undefined,
         inGame: true,

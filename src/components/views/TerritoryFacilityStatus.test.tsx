@@ -58,7 +58,6 @@ function show(
           game={updatedGame}
           facilityActions={{
             onSell: jest.fn(),
-            onPause: jest.fn(),
             onTogglePause: jest.fn(),
           }}
           onAcquire={jest.fn()}

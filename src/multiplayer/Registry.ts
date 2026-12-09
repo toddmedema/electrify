@@ -2,6 +2,8 @@ import type { Middleware } from "@reduxjs/toolkit";
 import type { AppStateType } from "../Types";
 import type { Command } from "./Types";
 import { isGameCommand } from "./Commands";
+import { selectBankruptcyNotice } from "../reducers/UI";
+import { multiplayerSnapshot } from "../reducers/GameActions";
 
 interface Runtime {
   command: (command: Command) => void;
@@ -58,6 +60,18 @@ const BLOCKING = new Set([
 ]);
 export const multiplayerMiddleware: Middleware<object, AppStateType> =
   (api) => (next) => (action) => {
+    // The game and UI reducers see the same replacement. Only an unresolved local offer
+    // should lose its month marker when the replacement clears the notification stack.
+    if (
+      multiplayerSnapshot.match(action) &&
+      action.meta.replacesNoticeScope &&
+      selectBankruptcyNotice(api.getState().ui)
+    ) {
+      action = {
+        ...action,
+        meta: { ...action.meta, resetLowCashWarning: true },
+      };
+    }
     if (
       !runtime ||
       !api.getState().game.multiplayer ||
@@ -85,17 +99,23 @@ export const multiplayerMiddleware: Middleware<object, AppStateType> =
       });
       return action;
     }
-    if (name === "setSpeed" && !api.getState().ui.facilityDragActive)
-      runtime.command({
-        kind: "speed",
-        speed: data.payload as AppStateType["game"]["speed"],
-      });
+    if (name === "setSpeed") {
+      const { ui } = api.getState();
+      if (data.payload !== "PAUSED" && selectBankruptcyNotice(ui))
+        return action;
+      if (!ui.facilityDragActive)
+        runtime.command({
+          kind: "speed",
+          speed: data.payload as AppStateType["game"]["speed"],
+        });
+    }
     if (name === "systemSuspend")
       runtime.command({ kind: "speed", speed: "PAUSED" });
     const result = next(action);
     const state = api.getState();
-    const reason =
-      state.ui.dialog.open || state.ui.victory
+    const reason = selectBankruptcyNotice(state.ui)
+      ? "Bankruptcy imminent"
+      : state.ui.dialog.open || state.ui.victory
         ? "Reading notification"
         : state.ui.facilityDragActive
           ? "Reordering facilities"

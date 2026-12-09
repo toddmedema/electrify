@@ -121,7 +121,6 @@ interface FacilityListItemProps extends FacilityCapacityUpgradeActions {
   limitReason: string;
   hazardStatus?: FacilityHazardStatusType;
   onTogglePause: DispatchProps["onTogglePause"];
-  onPause: DispatchProps["onPause"];
   onSell: DispatchProps["onSell"];
   onRetrofit?: DispatchProps["onRetrofit"];
   onCancelRetrofit?: DispatchProps["onCancelRetrofit"];
@@ -216,7 +215,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     facility,
     game,
     onTogglePause,
-    onPause,
     selected,
     storyOutputMultiplier,
     limitReason,
@@ -629,7 +627,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               facility={facility}
               game={game}
               onSell={props.onSell}
-              onPause={onPause}
               onTogglePause={onTogglePause}
               onRetrofit={props.onRetrofit}
               onExpand={props.onExpand}
@@ -734,7 +731,6 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
   ) => void;
   onSell: (id: FacilityOperatingType["id"]) => void;
   onTogglePause: (id: FacilityOperatingType["id"]) => void;
-  onPause: (id: FacilityOperatingType["id"], name: string) => void;
   onReprioritize: (spotInList: number, delta: number) => void;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
   onCancelRetrofit?: (id: FacilityOperatingType["id"]) => void;
@@ -752,7 +748,7 @@ export interface DispatchProps extends FacilityCapacityUpgradeActions {
   onStorageBuild: () => void;
   onTransmissionBuild: (corridorId: string, financed: boolean) => void;
   onTransmissionCancel?: (id: number) => void;
-  onTransmissionPause?: (id: number, name: string, paused: boolean) => void;
+  onTransmissionPause?: (id: number) => void;
 
   onUtilityAcquire?: (
     payload: AcquireUtilityAction,
@@ -1222,7 +1218,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const {
       game,
       onTogglePause,
-      onPause,
       onTransmissionBuild,
 
       onBuyingRule,
@@ -1243,7 +1238,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const showFleet = territoryView === "FLEET";
     const facilityActions = {
       onSell: this.sellFacility,
-      onPause,
       onTogglePause,
       onRetrofit: this.props.onRetrofit,
       onExpand: this.props.onExpand,
@@ -1415,7 +1409,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                                 this.removedFacilityIds.delete(g.id);
                               }}
                               onTogglePause={onTogglePause}
-                              onPause={onPause}
                               onRetrofit={this.props.onRetrofit}
                               onExpand={this.props.onExpand}
                               onCancelExpansion={this.props.onCancelExpansion}
@@ -1532,7 +1525,6 @@ export default class Facilities extends React.Component<Props, SelectionState> {
             onClose={this.closeMenu}
             onMenuExited={this.restoreSelectionFocus}
             onSell={this.sellFacility}
-            onPause={onPause}
             onTogglePause={onTogglePause}
             onRetrofit={this.props.onRetrofit}
             onCancelRetrofit={this.props.onCancelRetrofit}

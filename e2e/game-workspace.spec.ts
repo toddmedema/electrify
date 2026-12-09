@@ -18,17 +18,22 @@ async function startGame(
   theme: "light" | "dark",
   scenarioId = 100,
   scale = 1,
+  autoPauseOnFacilityCompletion = true,
 ) {
   await page.addInitScript(
-    ({ mode, scale }) => {
+    ({ mode, scale, autoPauseOnFacilityCompletion }) => {
       localStorage.clear();
       localStorage.setItem("theme", mode);
       localStorage.setItem("audioEnabled", "false");
       localStorage.setItem("interfaceScale", String(scale));
+      localStorage.setItem(
+        "autoPauseOnFacilityCompletion",
+        String(autoPauseOnFacilityCompletion),
+      );
       // Layout assertions need the same weather and risk headline on every visit.
       Math.random = () => 0.25;
     },
-    { mode: theme, scale },
+    { mode: theme, scale, autoPauseOnFacilityCompletion },
   );
   await page.goto(`/?scenario=${scenarioId}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -50,19 +55,34 @@ async function settleSheets(page: Page) {
   });
 }
 
+async function commissionPlants(page: Page, theme: "light" | "dark") {
+  await startGame(page, theme, 111, 1, false);
+  await editSavedGame(page, ({ game }) => {
+    for (const facility of game.facilities.slice(0, 4))
+      facility.yearsToBuildLeft = 0.00005;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  const host = page.locator(".gameNotification");
+  await expect(
+    host.getByRole("button", { name: "Show on map", exact: true }),
+  ).toHaveAccessibleDescription(/ complete$/);
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  return host;
+}
+
 test("snackbars clear medium and large floating docks", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium");
-  await startGame(page, "light", 111);
+  const snackbar = await commissionPlants(page, "light");
   for (const width of [1600, 2200]) {
     await page.setViewportSize({ width, height: 1080 });
     await expect(page.locator(".gameWorkspace")).toHaveAttribute(
       "data-dock-size",
       width === 2200 ? "large" : "medium",
     );
-    await page.keyboard.press("Shift+1");
-    const snackbar = page.locator(".gameNotification");
     await expect(snackbar).toBeVisible();
     await expect
       .poll(async () => {
@@ -76,8 +96,47 @@ test("snackbars clear medium and large floating docks", async ({
     await snackbar
       .getByRole("button", { name: "Dismiss notification", exact: true })
       .click();
-    await expect(snackbar).not.toBeVisible();
   }
+});
+
+test("a notice stack exposes one action and at most two pending card edges @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const host = await commissionPlants(page, "dark");
+  const front = host.locator("[data-notification-front]");
+  const edges = host.locator("[data-notification-edge]");
+  const dismiss = host.getByRole("button", {
+    name: "Dismiss notification",
+    exact: true,
+  });
+
+  await expect(edges).toHaveCount(2);
+  await expect(host).toHaveCSS("position", "fixed");
+  await expect(dismiss).toHaveCount(1);
+  let bottom = await front.evaluate(
+    (node) => node.getBoundingClientRect().bottom,
+  );
+  for (const order of ["1", "2"]) {
+    const edge = host.locator('[data-notification-edge="' + order + '"]');
+    await expect(edge).toHaveAttribute("aria-hidden", "true");
+    const edgeBottom = await edge.evaluate(
+      (node) => node.getBoundingClientRect().bottom,
+    );
+    expect(edgeBottom).toBeGreaterThan(bottom);
+    bottom = edgeBottom;
+  }
+
+  const first = await front.innerText();
+  await dismiss.click();
+  await expect(edges).toHaveCount(2);
+  await expect(front).not.toHaveText(first);
+  await dismiss.click();
+  await expect(edges).toHaveCount(1);
+  await dismiss.click();
+  await expect(edges).toHaveCount(0);
+  await dismiss.click();
+  await expect(host).toHaveCount(0);
 });
 
 test("map notifications stay centered below the header on desktop and phones", async ({
@@ -86,11 +145,9 @@ test("map notifications stay centered below the header on desktop and phones", a
   await page.emulateMedia({ reducedMotion: "reduce" });
   if (!info.project.use.hasTouch)
     await page.setViewportSize({ width: 1119, height: 800 });
-  await startGame(page, "light", 116);
+  const snackbar = await commissionPlants(page, "light");
   const header = page.locator("#appbar");
   const dock = page.locator("#navfooter");
-  const snackbar = page.locator(".gameNotification");
-  await page.keyboard.press("Shift+1");
   await expect(snackbar).toBeVisible();
 
   const expectBelowHeader = async () => {
@@ -120,14 +177,12 @@ test("map notifications stay centered below the header on desktop and phones", a
     path: info.outputPath("desktop-map-notification.png"),
   });
   await snackbar.getByRole("button", { name: "Dismiss notification" }).click();
-  await expect(snackbar).toBeHidden();
 
   // A wider header folds into a single row. The toast tracks it even over an open tool.
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect(header).toHaveClass(/appbarSingleRow/);
   const insights = page.getByRole("region", { name: "Insights", exact: true });
   await openPane(insights, dock.getByRole("button", { name: "Insights" }));
-  await page.keyboard.press("Shift+1");
   await expect(snackbar).toBeVisible();
   await expectBelowHeader();
 });

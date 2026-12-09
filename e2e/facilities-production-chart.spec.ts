@@ -310,14 +310,6 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: "Inspect Natural Gas CC", exact: true })
       .click();
     const game = await advanceWithinFirstDay(page);
-    // The pause confirmation can sit over the plot on phones. Let its real timer
-    // finish before testing pointer input at the chart's edges.
-    await page.mouse.move(0, 0);
-    await expect(
-      page
-        .locator(".gameNotification")
-        .filter({ hasText: "Paused Natural Gas CC" }),
-    ).toBeHidden();
     const speed = page.locator("#appbar:visible");
     const charging = game.timeline.findIndex(
       (tick) => (tick.storageChargeW || 0) > 0,
@@ -414,6 +406,14 @@ for (const theme of ["light"] as const) {
     // Expanded keyboard details cover the plot's middle on phones. Return to a genuinely
     // exposed plot edge after review captures have potentially scrolled the chart.
     await plot.scrollIntoViewIfNeeded();
+    // The seeded shortage can leave a transient notice over the phone chart.
+    await page.mouse.move(0, 0);
+    await expect(
+      page.locator(".gameNotification").getByRole("button", {
+        name: "View blackouts",
+        exact: true,
+      }),
+    ).toBeHidden();
     const pointer = await plot.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const position = { x: bounds.width - 2, y: 2 };
