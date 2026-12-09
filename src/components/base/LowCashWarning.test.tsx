@@ -1,13 +1,16 @@
 import * as React from "react";
 import { Provider } from "react-redux";
-import { render, act } from "@testing-library/react";
+import { render, act, screen, waitFor } from "@testing-library/react";
 import { store } from "../../Store";
 import { createGame } from "../../testing/Simulator";
 import { currentTick } from "../../helpers/GameSelectors";
+import { lowCashRateQuote } from "../../helpers/LowCashRate";
+import { navigate } from "../../reducers/Card";
 import { GameType } from "../../Types";
 import { quit, resume, loaded, delta, setSpeed } from "../../reducers/Game";
-import { dialogClose, dialogOpen } from "../../reducers/UI";
+import { dialogClose, dialogOpen, snackbarClose } from "../../reducers/UI";
 import LowCashWarning, { offerLowCashWarning } from "./LowCashWarning";
+import PurchaseReviewDialog from "./PurchaseReviewDialog";
 
 function start(game?: GameType) {
   const candidate = game ?? createGame({ scenarioId: 100, seed: 123 });
@@ -63,7 +66,7 @@ it("declines without changing rates, offers only once per month, and resets on t
   expect(store.getState().game.lowCashWarningMonth).toBe(1);
 });
 
-it("opens automatically exactly once under StrictMode and stays paused if play was paused", () => {
+it("opens automatically exactly once under StrictMode and stays paused if play was paused", async () => {
   store.dispatch(setSpeed("PAUSED"));
   const spy = jest.spyOn(store, "dispatch");
   render(
@@ -73,7 +76,7 @@ it("opens automatically exactly once under StrictMode and stays paused if play w
       </React.StrictMode>
     </Provider>,
   );
-  expect(store.getState().ui.dialog.open).toBe(true);
+  await waitFor(() => expect(store.getState().ui.dialog.open).toBe(true));
   act(() => {
     store.getState().ui.dialog.secondaryAction!(
       {} as React.MouseEvent<HTMLElement>,
@@ -106,7 +109,8 @@ it("lets a small campaign utility operate until its actual forecast needs a rate
   store.dispatch(loaded());
   store.dispatch(offerLowCashWarning());
   expect(store.getState().ui.dialog.open).toBe(false);
-  expect(store.getState().game.lowCashWarningMonth).toBe(0);
+  expect(store.getState().game.lowCashWarningMonth).toBeUndefined();
+  expect(store.getState().ui.snackbar.open).toBe(false);
 
   store.dispatch(delta({ dollarsPerkWh: 0 }));
   const cashStarved = { ...store.getState().game };
@@ -140,16 +144,78 @@ it("explains the board cap instead of offering a price that cannot be applied", 
   expect(dialog.secondaryLabel).toBe("Go bankrupt");
 });
 
-it("does not call a decline bankruptcy when current rates cover costs", () => {
-  const game = createGame({ scenarioId: 100, seed: 123 });
-  currentTick(game)!.cash = 90_000;
-  game.dollarsPerkWh = 10;
-  store.dispatch(resume(game));
-  store.dispatch(loaded());
+it("offers one solvent cash-buffer notice without suppressing a same-month blocker", () => {
+  store.dispatch(delta({ dollarsPerkWh: 10 }));
   store.dispatch(offerLowCashWarning());
-  const dialog = store.getState().ui.dialog;
-  expect(dialog.message).toContain("Current rates cover this month's costs.");
-  expect(dialog.secondaryLabel).toBe("Keep current rates");
+  const { snackbar, dialog } = store.getState().ui;
+  expect(dialog.open).toBe(false);
+  expect(snackbar.message).toMatch(/forecast covers costs/i);
+  expect(store.getState().game.speed).toBe("NORMAL");
+  expect(store.getState().game.lowCashWarningMonth).toBeUndefined();
+  snackbar.action!({} as React.MouseEvent<HTMLElement>);
+  expect(store.getState().card.name).toBe("INSIGHTS");
+  expect(store.getState().ui.evidenceRequest?.target).toBe("finances");
+
+  store.dispatch(snackbarClose());
+  store.dispatch(offerLowCashWarning());
+  expect(store.getState().ui.snackbar.open).toBe(false);
+
+  store.dispatch(delta({ dollarsPerkWh: 0.001 }));
+  store.dispatch(offerLowCashWarning());
+  expect(store.getState().ui.dialog.secondaryLabel).toBe("Go bankrupt");
+  expect(store.getState().game.lowCashWarningMonth).toBe(0);
+});
+
+it("waits for purchase review to close on a paused clock and quotes the latest game", async () => {
+  store.dispatch(setSpeed("PAUSED"));
+  store.dispatch(navigate({ name: "BUILD_GENERATORS", dontRemember: true }));
+  const originalRate = lowCashRateQuote(store.getState().game).dollarsPerkWh;
+  const onPurchase = jest.fn();
+  const review = (open: boolean) => (
+    <Provider store={store}>
+      <PurchaseReviewDialog
+        open={open}
+        title="Build it?"
+        cash={90_000}
+        buildCost={60_000}
+        interestRate={0.05}
+        upkeepPerMonth={1000}
+        onClose={() => undefined}
+        onPurchase={onPurchase}
+      />
+      <LowCashWarning />
+    </Provider>
+  );
+  const { rerender } = render(review(true));
+  expect(screen.getByRole("dialog", { name: "Build it?" })).toBeVisible();
+  expect(store.getState().ui.dialog.open).toBe(false);
+  expect(store.getState().game.lowCashWarningMonth).toBeUndefined();
+  act(() => {
+    store.dispatch(
+      delta({
+        timeline: store
+          .getState()
+          .game.timeline.map((tick, index) =>
+            index === 0 ? { ...tick, cash: -700_000 } : tick,
+          ),
+      }),
+    );
+  });
+  const latestRate = lowCashRateQuote(store.getState().game).dollarsPerkWh!;
+  expect(latestRate).toBeGreaterThan(originalRate!);
+  expect(store.getState().ui.dialog.open).toBe(false);
+
+  rerender(review(false));
+  await waitFor(() => expect(store.getState().ui.dialog.open).toBe(true));
+  const { dialog } = store.getState().ui;
+  expect(store.getState().game.dollarsPerkWh).toBe(0.001);
+  const displayedRate =
+    Number(String(dialog.message).match(/to ([\d.]+)¢\/kWh/)![1]) / 100;
+  expect(displayedRate).toBeCloseTo(latestRate, 10);
+  act(() => dialog.action!({} as React.MouseEvent<HTMLElement>));
+  expect(store.getState().game.dollarsPerkWh).toBe(latestRate);
+  expect(store.getState().game.speed).toBe("PAUSED");
+  expect(onPurchase).not.toHaveBeenCalled();
 });
 
 it("quotes a local major-unit price while accepting the original USD rate", () => {

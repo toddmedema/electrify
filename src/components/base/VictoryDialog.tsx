@@ -19,7 +19,7 @@ import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import ConceptIcon from "./ConceptIcon";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { VictoryType } from "../../Types";
-import { canShare, shareText } from "../../helpers/Share";
+import { canShare, shareText, type ShareResultType } from "../../helpers/Share";
 import { formatScore } from "../../helpers/Format";
 import { ResultScore, resultTitle, RunDebrief } from "./RunResult";
 import { isDesktopApp } from "../../Desktop";
@@ -42,17 +42,41 @@ export interface DispatchProps {
   onRetry: (victory: VictoryType) => void;
   // Reported once the player has actually shared, with how it went out
   onShared: (victory: VictoryType, method: string) => void;
-  onShareFailed: () => void;
   onFeedback?: (victory: VictoryType) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
 
+type ShareStep = "preview" | "sharing" | "unavailable" | "clipboard";
+
 /** Score and debrief render immediately; the leaderboard owns its network loading state. */
 export default function VictoryDialog(props: Props): React.JSX.Element {
   const { victory, loggedIn, onClose, onQuit } = props;
-  const [preview, setPreview] = React.useState(false);
-  const [sharing, setSharing] = React.useState(false);
+  const [share, setShare] = React.useState<{
+    result: VictoryType;
+    step: ShareStep;
+  }>();
+  const step = share?.result === victory ? share?.step : undefined;
+  const preview = step !== undefined && step !== "clipboard";
+  const sharing = step === "sharing";
+  const shareTrigger = React.useRef<HTMLButtonElement>(null);
+  const shareAction = React.useRef<HTMLButtonElement>(null);
+  const wasPreviewing = React.useRef(false);
+  const pendingShare = React.useRef<Promise<ShareResultType>>();
+
+  React.useLayoutEffect(() => {
+    if (preview && !sharing)
+      shareAction.current?.focus({ preventScroll: true });
+    else if (!preview && wasPreviewing.current)
+      shareTrigger.current?.focus({ preventScroll: true });
+    wasPreviewing.current = preview;
+  }, [preview, sharing]);
+  React.useLayoutEffect(
+    () => () => {
+      pendingShare.current = undefined;
+    },
+    [victory],
+  );
   const campaign = isLegacyCampaignScenario(victory?.scenarioId);
   const ranked = Boolean(victory?.ranked && victory?.outcome === "completed");
   if (!victory) {
@@ -68,24 +92,33 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
 
   const shared = challengeShareContent(victory);
   const comparison = challengeComparison(victory);
-  const onShare = () => {
-    setSharing(true);
+  const shareTitle = shared.challenge ? "Challenge a friend" : "Share result";
+  const closePreview = () => {
+    if (!pendingShare.current) setShare(undefined);
+  };
+  const onShare = async () => {
+    if (pendingShare.current) return;
+    setShare({ result: victory, step: "sharing" });
     logEvent("challenge_share_attempt", {
       scenarioId: victory.scenarioId,
       eligible: shared.challenge,
     });
-    shareText(shared.content).then((method) => {
-      setSharing(false);
-      if (method === "cancelled") {
-        return; // The player changed their mind, which is not a failure to report
-      }
-      if (method === "unavailable") {
-        props.onShareFailed();
-        return;
-      }
-      setPreview(false);
-      props.onShared(victory, method);
-    });
+    const submission = shareText(shared.content);
+    pendingShare.current = submission;
+    const method = await submission.catch(() => "unavailable" as const);
+    if (pendingShare.current !== submission) return;
+    pendingShare.current = undefined;
+    if (method === "cancelled" || method === "unavailable") {
+      setShare({
+        result: victory,
+        step: method === "cancelled" ? "preview" : method,
+      });
+      return;
+    }
+    setShare(
+      method === "clipboard" ? { result: victory, step: method } : undefined,
+    );
+    props.onShared(victory, method);
   };
 
   return (
@@ -94,8 +127,9 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       // The run is over either way; dismissing by backdrop or Esc is the same as "Keep playing"
       // only after a completed term. A failed run is terminal and would fail and submit again on
       // the next month if it could resume.
-      onClose={failed ? undefined : onClose}
+      onClose={preview ? closePreview : failed ? undefined : onClose}
       aria-labelledby="victory-title"
+      aria-describedby={preview ? "challenge-preview-copy" : undefined}
       fullWidth
       maxWidth="sm"
       slotProps={{
@@ -109,28 +143,42 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       }}
     >
       <DialogTitle id="victory-title" sx={{ pb: 1.5 }}>
-        <Stack spacing={0.5} sx={{ alignItems: "center", textAlign: "center" }}>
-          {failed ? (
-            <AppIcon
-              glyph={WarningIcon}
-              color="error"
-              sx={{ fontSize: 44 }}
-              aria-hidden
-            />
-          ) : (
-            <ConceptIcon
-              concept="goal"
-              color="warning"
-              style={{ fontSize: 44 }}
-              decorative
-            />
-          )}
-          <Typography variant="h5" component="span" sx={{ fontWeight: 600 }}>
-            {displayTitle}
-          </Typography>
-        </Stack>
+        {preview ? (
+          shareTitle
+        ) : (
+          <Stack
+            spacing={0.5}
+            sx={{ alignItems: "center", textAlign: "center" }}
+          >
+            {failed ? (
+              <AppIcon
+                glyph={WarningIcon}
+                color="error"
+                sx={{ fontSize: 44 }}
+                aria-hidden
+              />
+            ) : (
+              <ConceptIcon
+                concept="goal"
+                color="warning"
+                style={{ fontSize: 44 }}
+                decorative
+              />
+            )}
+            <Typography variant="h5" component="span" sx={{ fontWeight: 600 }}>
+              {displayTitle}
+            </Typography>
+          </Stack>
+        )}
       </DialogTitle>
-      <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
+      <DialogContent sx={{ px: { xs: 2, sm: 3 } }} hidden={preview}>
+        <Typography
+          id="victory-share-status"
+          role="status"
+          sx={{ textAlign: "center" }}
+        >
+          {step === "clipboard" ? "Copied! Paste it wherever you like." : ""}
+        </Typography>
         {endMessage && (
           <Typography variant="body1" gutterBottom sx={{ textAlign: "center" }}>
             {endMessage}
@@ -231,7 +279,11 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
       <DialogActions
         className="victoryDialogActions"
         disableSpacing
-        sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}
+        sx={{
+          px: { xs: 2, sm: 3 },
+          pb: 2,
+          display: preview ? "none" : undefined,
+        }}
       >
         {!failed && (
           <div className="victoryUtilityActions">
@@ -239,9 +291,13 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
               <Button
                 color="primary"
                 startIcon={<AppIcon glyph={ShareNetworkIcon} weight="fill" />}
-                onClick={() => setPreview(true)}
+                ref={shareTrigger}
+                aria-describedby={
+                  step === "clipboard" ? "victory-share-status" : undefined
+                }
+                onClick={() => setShare({ result: victory, step: "preview" })}
               >
-                {shared.challenge ? "Challenge a friend" : "Share result"}
+                {shareTitle}
               </Button>
             )}
             <Button color="primary" onClick={onClose}>
@@ -274,41 +330,49 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
           </Button>
         </div>
       </DialogActions>
-      <Dialog
-        open={preview}
-        onClose={() => !sharing && setPreview(false)}
-        aria-labelledby="challenge-preview-title"
-        aria-describedby="challenge-preview-copy"
-        fullWidth
-        maxWidth="sm"
-      >
-        <DialogTitle id="challenge-preview-title">
-          {shared.challenge ? "Challenge a friend" : "Share result"}
-        </DialogTitle>
-        <DialogContent>
-          <Typography id="challenge-preview-copy">
-            {shared.content.text}
-          </Typography>
-          <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
-            {shared.challenge
-              ? "Your friend plays the same scenario and difficulty in a new run."
-              : "Shares your result and mission."}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button disabled={sharing} onClick={() => setPreview(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            autoFocus
-            disabled={sharing}
-            onClick={onShare}
+      {preview && (
+        <>
+          <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
+            <Typography id="challenge-preview-copy">
+              {shared.content.text}
+            </Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
+              {shared.challenge
+                ? "Your friend plays the same scenario and difficulty in a new run."
+                : "Shares your result and mission."}
+            </Typography>
+            {step === "unavailable" && (
+              <Typography
+                role="alert"
+                variant="body2"
+                color="error"
+                sx={{ mt: 2 }}
+              >
+                Couldn't share that from this browser.
+              </Typography>
+            )}
+          </DialogContent>
+          <DialogActions
+            className="victoryDialogActions"
+            disableSpacing
+            sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}
           >
-            Share
-          </Button>
-        </DialogActions>
-      </Dialog>
+            <div className="victoryNextActions">
+              <Button disabled={sharing} onClick={closePreview}>
+                Cancel
+              </Button>
+              <Button
+                ref={shareAction}
+                variant="contained"
+                disabled={sharing}
+                onClick={() => void onShare()}
+              >
+                Share
+              </Button>
+            </div>
+          </DialogActions>
+        </>
+      )}
     </Dialog>
   );
 }

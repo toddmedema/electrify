@@ -7,7 +7,13 @@ export const LOW_CASH_THRESHOLD = 100_000;
 // A hundredth of a cent: round upwards so the displayed price is the accepted price.
 const RATE_STEP = 0.0001;
 
-export function lowCashRateQuote(game: GameType) {
+export function lowCashRateQuote(
+  game: GameType,
+  projectedCash = forecastMonthClosingCashAtCustomerRate(
+    game,
+    game.dollarsPerkWh,
+  ),
+) {
   const scenario = getScenario(game.scenarioId, game.customScenario);
   const capped = scenario?.ownership === "Public" && !scenario.tutorialSteps;
   const maximum = capped
@@ -20,7 +26,6 @@ export function lowCashRateQuote(game: GameType) {
     : 100;
   const closingCash = (rate: number) =>
     forecastMonthClosingCashAtCustomerRate(game, rate);
-  const projectedCash = closingCash(game.dollarsPerkWh);
   const maximumUnits = Math.floor(maximum / RATE_STEP);
   let low = Math.floor(game.dollarsPerkWh / RATE_STEP);
   let high = Math.min(maximumUnits, low + 1);

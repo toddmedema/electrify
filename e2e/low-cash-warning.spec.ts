@@ -5,17 +5,17 @@ import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 
 const TITLE = "Low on cash. Raise rates?";
 
-async function prepareLowCash(page: Page) {
+async function prepareLowCash(page: Page, dollarsPerkWh = 0.04) {
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await expect.poll(async () => (await readSaveRecords(page)).length).toBe(1);
   await editSavedGame(page, (save) => {
-    save.game.dollarsPerkWh = 0.04;
+    save.game.dollarsPerkWh = dollarsPerkWh;
     save.game.timeline[0].cash = 90_000;
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: TITLE })).toBeVisible();
+  await expect(page.locator("#appbar:visible")).toBeVisible();
 }
 
 for (const theme of ["dark"] as const) {
@@ -28,10 +28,11 @@ for (const theme of ["dark"] as const) {
     }, theme);
     await prepareLowCash(page);
     const dialog = page.getByRole("dialog", { name: TITLE });
+    await expect(dialog).toBeVisible();
     await expectDialogToFit(dialog);
     const message = await dialog.locator(".MuiDialogContent-root").innerText();
     expect(message).toMatch(
-      /Raise rates to [\d.]+¢\/kWh \(\+\d+%\) to avoid bankruptcy this month\./,
+      /Raise rates to [\d.]+¢\/kWh \(\+[\d.]+%\) to avoid bankruptcy this month\./,
     );
     const rate = Number(message.match(/to ([\d.]+)¢\/kWh/)![1]) / 100;
     for (const button of await dialog.getByRole("button").all()) {
@@ -66,28 +67,29 @@ for (const theme of ["dark"] as const) {
     const accepted = (await readSavedGame(page))!;
     expect(accepted.dollarsPerkWh).toBeCloseTo(rate, 10);
     expect(accepted.lowCashWarningMonth).toBe(0);
-    // Once the new month starts, low cash can ask again.
-    await page.getByRole("button", { name: "fast speed", exact: true }).click();
-    await expect(dialog).toBeVisible();
-    // The seed decides whether the accepted rise covers next month, and the message and the
-    // decline label must agree about it.
-    const second = await dialog.locator(".MuiDialogContent-root").innerText();
-    await dialog
-      .getByRole("button", {
-        name: second.includes("to avoid bankruptcy")
-          ? "Go bankrupt"
-          : "Keep current rates",
-        exact: true,
-      })
-      .click();
-    await page.getByRole("button", { name: "pause", exact: true }).click();
-    const after = (await readSavedGame(page))!;
-    expect(after.date.monthsElapsed).toBe(1);
-    expect(after.lowCashWarningMonth).toBe(1);
-    expect(after.dollarsPerkWh).toBeCloseTo(rate, 10);
     await page.goto("/");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.locator("#appbar:visible")).toBeVisible();
     await expect(dialog).not.toBeVisible();
   });
 }
+
+test("solvent low cash opens Finance details without a decision dialog", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
+  await prepareLowCash(page, 0.5);
+  await expect(page.getByRole("dialog", { name: /Low on cash/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "View finances" }).click();
+  const advice = page.getByRole("region", { name: "Cash buffer" });
+  await expect(advice).toBeVisible();
+  await expect(page.getByRole("button", { name: "View finances" })).toHaveCount(
+    0,
+  );
+  await expect(advice).toContainText("This month's forecast covers costs.");
+  const saved = (await readSavedGame(page))!;
+  expect(saved.lowCashWarningMonth).toBeUndefined();
+  expect(saved.dollarsPerkWh).toBe(0.5);
+});
