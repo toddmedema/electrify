@@ -103,7 +103,7 @@ describe("tutorial campaign checkpoints", () => {
     ).toBe(electricity.tutorialSteps!.length);
   });
 
-  it("keeps a Mission 3 checkpoint on the same objective after the Energy step is inserted", () => {
+  it("restores opening, dispatch, and completed Mission 3 checkpoints from schema 38", () => {
     const opening = {
       ...createGame({ scenarioId: storage.id }),
       tutorialCampaign: true,
@@ -112,7 +112,7 @@ describe("tutorial campaign checkpoints", () => {
     const reading = cloneDeep({ ...opening, tutorialStep: 3 });
     const finished = cloneDeep({
       ...opening,
-      tutorialStep: storage.tutorialSteps!.length - 1,
+      tutorialStep: 8,
     });
     const packed = (game: GameType) =>
       encodeSave({ ...serializeSave(game), schemaVersion: 38 });
@@ -123,7 +123,7 @@ describe("tutorial campaign checkpoints", () => {
     const restored = parseSave(packed(reading))!;
     expect(restored.game.tutorialStep).toBe(4);
     expect(storage.tutorialSteps![restored.game.tutorialStep].id).toBe(
-      "storage.readDispatch",
+      "storage.reorderCoal",
     );
     expect(restored.game.facilities).toEqual(reading.facilities);
     tickState(restored.game);
