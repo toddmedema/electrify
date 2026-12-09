@@ -9,6 +9,9 @@ import reducer, {
 } from "../../reducers/UI";
 import GameNotification from "./GameNotification";
 
+beforeEach(() => jest.spyOn(document, "hasFocus").mockReturnValue(true));
+afterEach(() => jest.restoreAllMocks());
+
 function NoticeStack({ notices }: { notices: PresentedSnackbar[] }) {
   const [ui, dispatch] = useReducer(reducer, initialUI, (initial) =>
     notices.reduce(

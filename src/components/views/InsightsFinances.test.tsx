@@ -1,5 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
-import { LOCATIONS } from "../../Constants";
+import cloneDeep from "lodash.clonedeep";
+import { selectProjection } from "../../helpers/Projection";
+import {
+  forecastMonthClosingCashAtCustomerRate,
+  tickState,
+} from "../../reducers/Game";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { packProjection, projectionDecoder } from "../base/ProjectionTransport";
+import { LOCATIONS, TICK_MINUTES } from "../../Constants";
 import { EMPTY_HISTORY } from "../../helpers/DateTime";
 import { formatForecastMoney } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -105,4 +113,50 @@ it("keeps cash-buffer guidance in Finance details while the low balance can cove
 
   rerender(finances(-1));
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+});
+
+it("uses settled month-end cash for guidance while preserving the Finance ledger", () => {
+  const candidate = createGame({ scenarioId: 100, seed: 123 });
+  candidate.dollarsPerkWh = 0.001;
+  candidate.rateFollowsInflation = false;
+  while (candidate.date.minute < MINUTES_PER_MONTH - TICK_MINUTES)
+    tickState(candidate);
+  const now = currentTick(candidate)!;
+  now.cash = 1;
+  const closed = cloneDeep(candidate);
+  tickState(closed);
+  const actual = closed.monthlyHistory[0].cash;
+  expect(actual).toBeLessThan(0);
+  expect(
+    forecastMonthClosingCashAtCustomerRate(candidate, candidate.dollarsPerkWh),
+  ).toBe(actual);
+  const planning = selectProjection(candidate, now);
+  const { transport } = packProjection(planning);
+  const forecast = projectionDecoder(transport, candidate, now)(Infinity)!;
+  expect(forecast.financeProjected[0].cash).toBe(now.cash);
+  const finances = (current: typeof forecast) => (
+    <InsightsFinances
+      {...current}
+      game={candidate}
+      projected={current.financeProjected}
+      selectedFacilityId={null}
+    />
+  );
+  const view = render(finances(forecast));
+  expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+  const solvent = cloneDeep(candidate);
+  currentTick(solvent)!.cash += 100 - actual;
+  const control = selectProjection(solvent, currentTick(solvent)!);
+  const final = cloneDeep(solvent);
+  tickState(final);
+  expect(final.monthlyHistory[0].cash).toBeGreaterThanOrEqual(0);
+  view.rerender(
+    <InsightsFinances
+      {...control}
+      game={solvent}
+      projected={control.financeProjected}
+      selectedFacilityId={null}
+    />,
+  );
+  expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
 });
