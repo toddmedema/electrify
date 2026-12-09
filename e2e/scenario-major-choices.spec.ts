@@ -41,7 +41,8 @@ for (const scenario of [106, 107]) {
               (await page.getByRole("dialog").count()) === 0 &&
               (await fast.getAttribute("aria-pressed")) === "false"
             ) {
-              await fast.click();
+              // Resume without taking focus if the choice opens during the poll.
+              await page.keyboard.press("3");
             }
             return dialog.isVisible();
           },
@@ -83,6 +84,18 @@ for (const scenario of [106, 107]) {
       await page.keyboard.press("Shift+Tab");
       await expect(responses.first()).toBeFocused();
       await page.keyboard.press("Shift+Tab");
+      // The blackout notice can put two controls between the choice and the dock.
+      const blackouts = page.getByRole("region", {
+        name: "Blackouts during fast-forward",
+        exact: true,
+      });
+      for (
+        let tab = 0;
+        tab < 2 && (await blackouts.locator("button:focus").count()) > 0;
+        tab++
+      ) {
+        await page.keyboard.press("Shift+Tab");
+      }
       const scenarioTool = page
         .getByRole("navigation", { name: "Game actions", exact: true })
         .getByRole("button", { name: "Scenario", exact: true });
