@@ -2,13 +2,7 @@ import { tutorialPresentation } from "./tutorials/Presentation";
 import { quitSavedGame } from "../SaveSession";
 import { coopControls, multiplayerRuntime } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { Button } from "@mui/material";
 import * as React from "react";
 import { CSSTransition, TransitionGroup } from "react-transition-group";
 import { CARD_TRANSITION_ANIMATION_MS, NAV_CARDS } from "../Constants";
@@ -27,6 +21,7 @@ import { rememberToolInput } from "./base/GameToolMemory";
 import { GAME_TOOLS, type GameTool } from "./base/GameNavigation";
 import { restoreMenuFocus } from "./base/useMenuKeys";
 import GameNotification from "./base/GameNotification";
+import DecisionDialog from "./base/DecisionDialog";
 import { focusInitialDialogAction } from "./base/dialogFocus";
 import { listenForDropdownKeys } from "./base/DropdownKeys";
 import { listenForShortcuts } from "./base/GlobalShortcuts";
@@ -790,116 +785,110 @@ export default class Compositor extends React.Component<Props, {}> {
             </React.Suspense>
           </LazyViewBoundary>
         )}
-        <Dialog
+        <DecisionDialog
           open={ui.dialog.open}
+          title={ui.dialog.title}
+          titleId="app-dialog-title"
           sx={ui.dialog.tutorialComplete ? tutorialCompletionSx : undefined}
           className={
             ui.dialog.tutorialComplete ? "tutorialCompleteDialog" : undefined
           }
-          aria-labelledby="app-dialog-title"
-          slotProps={{
-            transition: {
-              onEntered: (node: HTMLElement) => {
-                // Feedback can open before the tutorial dialog finishes entering.
-                if (this.props.ui.feedback) return;
-                if (
-                  this.props.ui.dialog.destructive ||
-                  this.props.ui.dialog.focusCancel
-                )
-                  this.dialogCancelRef.current?.focus();
-                else if (this.props.ui.dialog.tutorialComplete)
-                  this.tutorialPrimaryRef.current?.focus();
-                else focusInitialDialogAction(node);
-              },
-            },
+          onClose={ui.dialog.notCancellable ? undefined : closeDialog}
+          disableActionSpacing={!!ui.dialog.tutorialComplete}
+          onEntered={(node) => {
+            // Feedback can open before the tutorial dialog finishes entering.
+            if (this.props.ui.feedback) return;
+            if (
+              this.props.ui.dialog.destructive ||
+              this.props.ui.dialog.focusCancel
+            )
+              this.dialogCancelRef.current?.focus();
+            else if (this.props.ui.dialog.tutorialComplete)
+              this.tutorialPrimaryRef.current?.focus();
+            else focusInitialDialogAction(node);
           }}
-          // v9 replaced `disableEscapeKeyDown` with filtering on the close reason. A
-          // notCancellable dialog is one whose buttons are the only way forward - the end of a
-          // run, the end of a tutorial - so a backdrop click has to be refused alongside Esc,
-          // or dismissing it strands the player in a game that's already over
-          onClose={() => {
-            if (ui.dialog.notCancellable) {
-              return;
-            }
-            closeDialog();
-          }}
+          actions={
+            <>
+              {ui.dialog.tutorialComplete && (
+                <Button
+                  variant={
+                    ui.dialog.allTutorialsCompleted ? "outlined" : "text"
+                  }
+                  onClick={() =>
+                    store.dispatch(
+                      feedbackOpen({
+                        source: "tutorial",
+                        scenarioId: this.props.scenarioId,
+                      }),
+                    )
+                  }
+                >
+                  Feedback
+                </Button>
+              )}
+              {ui.dialog.secondaryAction && (
+                <Button
+                  color="primary"
+                  onClick={ui.dialog.secondaryAction}
+                  variant={
+                    ui.dialog.tutorialComplete && !ui.dialog.action
+                      ? "contained"
+                      : "text"
+                  }
+                  autoFocus={ui.dialog.tutorialComplete && !ui.dialog.action}
+                  ref={
+                    ui.dialog.tutorialComplete && !ui.dialog.action
+                      ? this.tutorialPrimaryRef
+                      : undefined
+                  }
+                >
+                  {ui.dialog.tutorialComplete
+                    ? "Menu"
+                    : ui.dialog.secondaryLabel || "Close"}
+                </Button>
+              )}
+              {ui.dialog.tertiaryAction && (
+                <Button color="primary" onClick={ui.dialog.tertiaryAction}>
+                  {compactTutorialActions
+                    ? "Practice"
+                    : ui.dialog.tertiaryLabel}
+                </Button>
+              )}
+              {!ui.dialog.notCancellable && (
+                <Button
+                  color="primary"
+                  autoFocus={ui.dialog.destructive || ui.dialog.focusCancel}
+                  ref={this.dialogCancelRef}
+                  onClick={closeDialog}
+                >
+                  {ui.dialog.closeText || (ui.dialog.action ? "Cancel" : "OK")}
+                </Button>
+              )}
+              {ui.dialog.action && (
+                <Button
+                  color="primary"
+                  variant="contained"
+                  autoFocus={ui.dialog.tutorialComplete}
+                  aria-label={
+                    compactTutorialActions ? ui.dialog.actionLabel : undefined
+                  }
+                  ref={
+                    ui.dialog.tutorialComplete
+                      ? this.tutorialPrimaryRef
+                      : undefined
+                  }
+                  onClick={ui.dialog.action}
+                >
+                  {compactTutorialActions
+                    ? "Next"
+                    : ui.dialog.actionLabel || "OK"}
+                </Button>
+              )}
+            </>
+          }
         >
-          <DialogTitle id="app-dialog-title">{ui.dialog.title}</DialogTitle>
-          <DialogContent>{ui.dialog.message}</DialogContent>
-          <DialogActions disableSpacing={Boolean(ui.dialog.tutorialComplete)}>
-            {ui.dialog.tutorialComplete && (
-              <Button
-                variant={ui.dialog.allTutorialsCompleted ? "outlined" : "text"}
-                onClick={() =>
-                  store.dispatch(
-                    feedbackOpen({
-                      source: "tutorial",
-                      scenarioId: this.props.scenarioId,
-                    }),
-                  )
-                }
-              >
-                Feedback
-              </Button>
-            )}
-            {ui.dialog.secondaryAction && (
-              <Button
-                color="primary"
-                onClick={ui.dialog.secondaryAction}
-                variant={
-                  ui.dialog.tutorialComplete && !ui.dialog.action
-                    ? "contained"
-                    : "text"
-                }
-                autoFocus={ui.dialog.tutorialComplete && !ui.dialog.action}
-                ref={
-                  ui.dialog.tutorialComplete && !ui.dialog.action
-                    ? this.tutorialPrimaryRef
-                    : undefined
-                }
-              >
-                {ui.dialog.tutorialComplete
-                  ? "Menu"
-                  : ui.dialog.secondaryLabel || "Close"}
-              </Button>
-            )}
-            {ui.dialog.tertiaryAction && (
-              <Button color="primary" onClick={ui.dialog.tertiaryAction}>
-                {compactTutorialActions ? "Practice" : ui.dialog.tertiaryLabel}
-              </Button>
-            )}
-            {!ui.dialog.notCancellable && (
-              <Button
-                color="primary"
-                autoFocus={ui.dialog.destructive || ui.dialog.focusCancel}
-                ref={this.dialogCancelRef}
-                onClick={closeDialog}
-              >
-                {ui.dialog.closeText || (ui.dialog.action ? "Cancel" : "OK")}
-              </Button>
-            )}
-            {ui.dialog.action && (
-              <Button
-                color="primary"
-                variant="contained"
-                autoFocus={ui.dialog.tutorialComplete}
-                aria-label={
-                  compactTutorialActions ? ui.dialog.actionLabel : undefined
-                }
-                ref={
-                  ui.dialog.tutorialComplete
-                    ? this.tutorialPrimaryRef
-                    : undefined
-                }
-                onClick={ui.dialog.action}
-              >
-                {compactTutorialActions
-                  ? "Next"
-                  : ui.dialog.actionLabel || "OK"}
-              </Button>
-            )}
-          </DialogActions>
-        </Dialog>
+          {ui.dialog.message}
+        </DecisionDialog>
         <GameNotification
           game={isGameCard(this.props.card.name)}
           snackbar={ui.snackbar}

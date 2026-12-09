@@ -80,6 +80,51 @@ test("snackbars clear medium and large floating docks", async ({
   }
 });
 
+test("a notice stack exposes one action and at most two pending card edges @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startGame(page, "dark", 111);
+  const host = page.locator(".gameNotification");
+  const front = host.locator("[data-notification-front]");
+  const edges = host.locator("[data-notification-edge]");
+
+  await page.keyboard.press("Shift+1");
+  await expect(host).toContainText("Paused");
+  await expect(edges).toHaveCount(0);
+  await page.keyboard.press("Shift+2");
+  await expect(edges).toHaveCount(1);
+  await page.keyboard.press("Shift+3");
+  await expect(edges).toHaveCount(2);
+  await expect(host).toHaveCSS("position", "fixed");
+  await expect(
+    host.getByRole("button", { name: "Undo", exact: true }),
+  ).toHaveCount(1);
+  let bottom = await front.evaluate(
+    (node) => node.getBoundingClientRect().bottom,
+  );
+  for (const order of ["1", "2"]) {
+    const edge = host.locator('[data-notification-edge="' + order + '"]');
+    await expect(edge).toHaveAttribute("aria-hidden", "true");
+    const edgeBottom = await edge.evaluate(
+      (node) => node.getBoundingClientRect().bottom,
+    );
+    expect(edgeBottom).toBeGreaterThan(bottom);
+    bottom = edgeBottom;
+  }
+
+  const first = await front.innerText();
+  await host.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(edges).toHaveCount(1);
+  await expect(front).not.toHaveText(first);
+
+  await page.keyboard.press("Shift+4");
+  await expect(edges).toHaveCount(2);
+  await expect(
+    host.getByRole("button", { name: "Undo", exact: true }),
+  ).toHaveCount(1);
+});
+
 test("map notifications stay centered below the header on desktop and phones", async ({
   page,
 }, info) => {
