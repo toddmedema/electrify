@@ -51,15 +51,12 @@ export const initialUI: UIType = {
 
 // One active notice plus five waiting notices. The host only shows two waiting edges.
 const MAX_NOTICES = 6;
-// Preserve space for a stopped-clock explanation, operation feedback and dialog feedback.
-const MAX_UNDO_NOTICES = 3;
 export const EVENT_PAUSE_GROUP = "event-pause";
 
 function snackbarPriority(notice: SnackbarType): number {
   if (notice.overModal) return 0;
-  if (notice.actionLabel === "Undo") return 1;
-  if (notice.keepsSlot) return 2;
-  return notice.routine ? 4 : 3;
+  if (notice.keepsSlot) return 1;
+  return notice.routine ? 3 : 2;
 }
 
 function snackbarStack(state: UIType): PresentedSnackbar[] {
@@ -222,13 +219,7 @@ export const uiSlice = createSlice({
         else stack.push(next);
         // Stable sort preserves the front and arrival order among notices of equal priority.
         stack.sort((a, b) => snackbarPriority(a) - snackbarPriority(b));
-        let undoCount = 0;
-        const visible = stack
-          .filter(
-            (item) =>
-              item.actionLabel !== "Undo" || ++undoCount <= MAX_UNDO_NOTICES,
-          )
-          .slice(0, MAX_NOTICES);
+        const visible = stack.slice(0, MAX_NOTICES);
         if (!visible.includes(next)) return;
         state.snackbarSequence = id;
         setSnackbarStack(state, visible);

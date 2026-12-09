@@ -27,7 +27,6 @@ import {
   acknowledgeFacilityArrival,
   setFacilityDragActive,
   snackbarOpen,
-  snackbarDiscardGroup,
 } from "../../reducers/UI";
 import { AppStateType, GameType } from "../../Types";
 import Facilities, { DispatchProps, StateProps } from "./Facilities";
@@ -75,35 +74,9 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       // later facility - but a pane still shouldn't go on reporting one that isn't there
       dispatch(selectFacility(null));
       dispatch(sellFacility(id));
-      dispatch(snackbarDiscardGroup(`facility-pause:${id}`));
     },
     onTogglePause: (id) => {
       dispatch(togglePauseFacility(id));
-      dispatch(snackbarDiscardGroup(`facility-pause:${id}`));
-    },
-    onPause: (id, name) => {
-      dispatch((send, getState) => {
-        const runId = getState().ui.evidenceRunId ?? 0;
-        const online = !!getState().game.multiplayer && !!multiplayerRuntime();
-        const isPaused = () =>
-          getState().game.facilities.find((facility) => facility.id === id)
-            ?.paused;
-        send(togglePauseFacility(id));
-        if (!online && !isPaused()) return;
-        send(
-          snackbarOpen({
-            message: `Paused ${name}`,
-            actionLabel: "Undo",
-            group: `facility-pause:${id}`,
-            runId,
-            action: () => {
-              if (online || isPaused()) send(togglePauseFacility(id));
-            },
-            open: true,
-            timeout: 6000,
-          }),
-        );
-      });
     },
     onReprioritize: (spotInList: number, delta: number) => {
       dispatch(reprioritizeFacility({ spotInList, delta }));
@@ -158,36 +131,8 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           send(snackbarOpen(intertieApprovedMessage(corridor.yearsToBuild)));
       });
     },
-    onTransmissionCancel: (id) => {
-      dispatch(cancelTransmissionLine(id));
-      dispatch(snackbarDiscardGroup(`intertie-pause:${id}`));
-    },
-    onTransmissionPause: (id, name, paused) => {
-      dispatch((send, getState) => {
-        const group = `intertie-pause:${id}`;
-        const runId = getState().ui.evidenceRunId ?? 0;
-        const online = !!getState().game.multiplayer && !!multiplayerRuntime();
-        const isPaused = () =>
-          getState().game.transmission?.lines.find((line) => line.id === id)
-            ?.paused;
-        send(togglePauseTransmissionLine(id));
-        if (paused) send(snackbarDiscardGroup(group));
-        else if (online || isPaused())
-          send(
-            snackbarOpen({
-              message: `Paused ${name}`,
-              actionLabel: "Undo",
-              group,
-              runId,
-              action: () => {
-                if (online || isPaused()) send(togglePauseTransmissionLine(id));
-              },
-              open: true,
-              timeout: 6000,
-            }),
-          );
-      });
-    },
+    onTransmissionCancel: (id) => dispatch(cancelTransmissionLine(id)),
+    onTransmissionPause: (id) => dispatch(togglePauseTransmissionLine(id)),
     onUtilityAcquire: async (payload) => {
       return dispatch((dispatch, getState) => {
         const before = getState().game;

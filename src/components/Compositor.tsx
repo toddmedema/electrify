@@ -1,6 +1,6 @@
 import { tutorialPresentation } from "./tutorials/Presentation";
 import { quitSavedGame } from "../SaveSession";
-import { coopControls, multiplayerRuntime } from "../multiplayer/Registry";
+import { coopControls } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
 import { Button } from "@mui/material";
 import * as React from "react";
@@ -51,7 +51,6 @@ import {
 import {
   feedbackClose,
   feedbackOpen,
-  snackbarOpen,
   manualHelpClose,
   manualHelpOpen,
 } from "../reducers/UI";
@@ -149,42 +148,11 @@ function canPlay(): boolean {
   return state.game.inGame && isNavCard(state.card.name);
 }
 
-// Pausing from the keyboard offers the same undo the row's pause button does: the fleet is a
-// list of similar-looking rows, and a mistyped number is the likeliest way to reach one
 function togglePauseSlot(slot: number) {
-  if (!canPlay()) {
-    return;
-  }
-  const { game, ui } = store.getState();
-  const facility = game.facilities[slot - 1];
-  if (!facility || facility.yearsToBuildLeft > 0) {
-    return;
-  }
-  const wasPaused = facility.paused;
+  if (!canPlay()) return;
+  const facility = store.getState().game.facilities[slot - 1];
+  if (!facility || facility.yearsToBuildLeft > 0) return;
   store.dispatch(togglePauseFacility(facility.id));
-  const online = !!game.multiplayer && !!multiplayerRuntime();
-  const paused = !wasPaused;
-  const matches = () =>
-    store
-      .getState()
-      .game.facilities.some(
-        (current) => current.id === facility.id && !!current.paused === paused,
-      );
-  if (!online && !matches()) return;
-  store.dispatch(
-    snackbarOpen({
-      message: `${wasPaused ? "Resumed" : "Paused"} ${facility.name}`,
-      actionLabel: "Undo",
-      group: `facility-pause:${facility.id}`,
-      runId: ui.evidenceRunId ?? 0,
-      action: () => {
-        if (online || matches())
-          store.dispatch(togglePauseFacility(facility.id));
-      },
-      open: true,
-      timeout: 6000,
-    }),
-  );
 }
 
 // Dispatch order is a core mechanic, and until now the only ways to change it were a drag and a

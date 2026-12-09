@@ -171,7 +171,6 @@ export default function TerritoryTileMenu({
       tileActions={tileActions}
       tileCaption={caption}
       onClose={onClose}
-      onPause={actions.onPause}
       onTogglePause={actions.onTogglePause}
       onSell={actions.onSell}
       onRetrofit={actions.onRetrofit}

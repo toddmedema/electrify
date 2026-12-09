@@ -85,11 +85,9 @@ function openNotice(
   return snackbarOpen({ open: true, message, timeout: 6000, ...options });
 }
 
-it("keeps regular news behind Undo and a pause explanation and advances in order", () => {
+it("shows a stopped-clock explanation and operation feedback ahead of routine news", () => {
   const queued = [
     openNotice("Blackout history", { routine: true, group: "blackouts" }),
-    openNotice("Paused Wind", { actionLabel: "Undo", group: "facility:1" }),
-    openNotice("Paused Coal", { actionLabel: "Undo", group: "facility:2" }),
     openNotice("Paused: A storm arrived", {
       keepsSlot: true,
       group: "event-pause",
@@ -102,8 +100,6 @@ it("keeps regular news behind Undo and a pause explanation and advances in order
 
   let state = queued;
   for (const message of [
-    "Paused Wind",
-    "Paused Coal",
     "Paused: A storm arrived",
     "Construction started",
     "Blackout history",
@@ -111,7 +107,6 @@ it("keeps regular news behind Undo and a pause explanation and advances in order
     expect(state.snackbar.message).toBe(message);
     const dismiss = snackbarClose(state.snackbar.id);
     state = reducer(state, dismiss);
-    // A timeout from the old card can arrive after it has closed.
     expect(reducer(state, dismiss)).toBe(state);
   }
   expect(state.snackbar.open).toBe(false);
@@ -152,39 +147,10 @@ it("replaces the pending state of the same operation and preserves unrelated fee
   ).toBe(false);
 });
 
-it("drops excess news without evicting an actionable Undo or operation feedback", () => {
-  const failure = reducer(
-    undefined,
-    snackbarOpen("The project could not be saved."),
-  );
-  const undo = reducer(
-    failure,
-    openNotice("Paused Wind", { actionLabel: "Undo", group: "facility:1" }),
-  );
-  let state = undo;
-  for (let id = 0; id < 12; id++) {
-    state = reducer(
-      state,
-      openNotice(`Event ${id}`, { routine: true, group: `event:${id}` }),
-    );
-  }
-  expect(state.snackbar.message).toBe("Paused Wind");
-  expect(state.snackbarQueue?.map(({ message }) => message)).toEqual([
-    "The project could not be saved.",
-    "Event 0",
-    "Event 1",
-    "Event 2",
-    "Event 3",
-  ]);
-});
-
-it("reserves queue slots for operation feedback and a pause explanation after an Undo burst", () => {
+it("protects feedback and a pause explanation when the routine queue fills up", () => {
   const state = [
-    ...Array.from({ length: 8 }, (_, id) =>
-      openNotice(`Paused plant ${id}`, {
-        actionLabel: "Undo",
-        group: `plant:${id}`,
-      }),
+    ...Array.from({ length: 12 }, (_, id) =>
+      openNotice("Event " + id, { routine: true, group: "event:" + id }),
     ),
     openNotice("The project could not be saved."),
     openNotice("Paused: A storm arrived", {
@@ -199,11 +165,11 @@ it("reserves queue slots for operation feedback and a pause explanation after an
 
   expect(state.snackbar.message).toBe("Copied");
   expect(state.snackbarQueue?.map(({ message }) => message)).toEqual([
-    "Paused plant 0",
-    "Paused plant 1",
-    "Paused plant 2",
     "Paused: A storm arrived",
     "The project could not be saved.",
+    "Event 0",
+    "Event 1",
+    "Event 2",
   ]);
 });
 
@@ -222,12 +188,11 @@ it("honors a dismissal already accepted before another notice took the front", (
 });
 
 it("only retires notices on a replacement multiplayer scope", () => {
-  const undo = openNotice("Paused plant", {
-    actionLabel: "Undo",
-    group: "plant:1",
+  const projectNotice = openNotice("Construction complete", {
+    group: "commissioning:1",
     runId: 0,
   });
-  const state = reducer(undefined, undo);
+  const state = reducer(undefined, projectNotice);
   const sameRun = reducer(state, multiplayerSnapshot({} as GameType));
   expect(sameRun).toBe(state);
   const replacement = reducer(
@@ -236,15 +201,14 @@ it("only retires notices on a replacement multiplayer scope", () => {
   );
   expect(replacement.evidenceRunId).toBe(1);
   expect(replacement.snackbar.open).toBe(false);
-  expect(reducer(replacement, undo)).toBe(replacement);
+  expect(reducer(replacement, projectNotice)).toBe(replacement);
 });
 
 it("removes waiting run notices and rejects late publications from the old run", () => {
   const paused = reducer(
     undefined,
-    openNotice("Paused Wind", {
-      actionLabel: "Undo",
-      group: "facility:1",
+    openNotice("Wind construction complete", {
+      group: "commissioning:1",
       runId: 0,
     }),
   );

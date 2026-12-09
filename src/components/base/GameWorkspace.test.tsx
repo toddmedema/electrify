@@ -37,7 +37,6 @@ jest.mock("../views/FacilitiesContainer", () => {
   ).default;
   const facilityActions = {
     onSell: jest.fn(),
-    onPause: jest.fn(),
     onTogglePause: jest.fn(),
     onRetrofit: jest.fn(),
     onExpand: jest.fn(),

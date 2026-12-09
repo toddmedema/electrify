@@ -29,7 +29,6 @@ it("requotes the original upgrade targets and blocks confirmation when cash fall
     onClose: jest.fn(),
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
     onRetrofit,
   };
   const { rerender } = render(<FacilityContextMenu {...props} />);
@@ -63,7 +62,6 @@ it("does not turn a completed construction cancellation into a facility sale", a
     onClose: jest.fn(),
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
   };
   const { rerender } = render(<FacilityContextMenu {...props} />);
   await user.click(
@@ -93,7 +91,6 @@ it("explains staged winterization without promising a full outage", async () => 
     onClose: jest.fn(),
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
     onRetrofit: jest.fn(),
   };
   render(<FacilityContextMenu {...props} />);
@@ -123,7 +120,6 @@ it("bulk sale excludes retained assets", async () => {
       onClose={jest.fn()}
       onSell={onSell}
       onTogglePause={jest.fn()}
-      onPause={jest.fn()}
     />,
   );
   await user.click(screen.getByRole("menuitem", { name: "Sell (1)" }));
@@ -147,7 +143,6 @@ it("offers no context menu for a permanently shut retained reactor", () => {
       onClose={jest.fn()}
       onSell={jest.fn()}
       onTogglePause={jest.fn()}
-      onPause={jest.fn()}
       onRetrofit={jest.fn()}
       onCancelRetrofit={jest.fn()}
     />,
@@ -181,7 +176,6 @@ it("leaves shutdown assets out of mixed bulk resume and upgrade targets", async 
     onClose: jest.fn(),
     onSell: jest.fn(),
     onTogglePause: jest.fn(),
-    onPause: jest.fn(),
     onRetrofit: jest.fn(),
   };
   const { rerender } = render(<FacilityContextMenu {...props} />);

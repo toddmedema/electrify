@@ -39,7 +39,6 @@ import FacilityCapacityUpgrade, {
 export interface FacilityDetailActions extends FacilityCapacityUpgradeActions {
   onSell: (id: number) => void;
   onTogglePause: (id: number) => void;
-  onPause: (id: number, name: string) => void;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
   onCancelRetrofit?: (id: number) => void;
 }
@@ -48,7 +47,6 @@ function FacilityActions(props: {
   facility: FacilityOperatingType;
   upgrading: boolean;
   permanentlyShutdown: boolean;
-  onPause: FacilityDetailActions["onPause"];
   onTogglePause: FacilityDetailActions["onTogglePause"];
   onCancelRetrofit?: FacilityDetailActions["onCancelRetrofit"];
   onOpenSell: () => void;
@@ -57,7 +55,6 @@ function FacilityActions(props: {
   const {
     facility,
     onOpenSell,
-    onPause,
     onTogglePause,
     upgrading,
     permanentlyShutdown,
@@ -99,11 +96,7 @@ function FacilityActions(props: {
                 ? "Resume " + facility.name
                 : "Pause " + facility.name
             }
-            onClick={() =>
-              facility.paused
-                ? onTogglePause(facility.id)
-                : onPause(facility.id, facility.name)
-            }
+            onClick={() => onTogglePause(facility.id)}
           >
             <span className="facilityActionLabel">
               {facility.paused ? "Resume" : "Pause"}
@@ -162,7 +155,6 @@ const MemoizedFacilityActions = React.memo(
         !!coalRepowerInProgress(next.facility) &&
       previous.permanentlyShutdown === next.permanentlyShutdown &&
       previous.onCancelRetrofit === next.onCancelRetrofit &&
-      previous.onPause === next.onPause &&
       previous.onTogglePause === next.onTogglePause &&
       previous.onOpenSell === next.onOpenSell
     );
@@ -278,7 +270,6 @@ export default function ExpandedFacilityDetails({
     facility,
     upgrading: !!installing && isUpgradingAt(facility, game.date.minute),
     permanentlyShutdown,
-    onPause: actions.onPause,
     onTogglePause: actions.onTogglePause,
     onCancelRetrofit: actions.onCancelRetrofit,
     onOpenSell: openSale,

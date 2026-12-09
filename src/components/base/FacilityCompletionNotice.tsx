@@ -22,19 +22,11 @@ export function selectConstructionPause({
     : undefined;
 }
 
-/** Undo, dialog feedback, and a pause explanation keep the shared notice slot. */
+/** Dialog feedback and a pause explanation keep the shared notice slot. */
 export function constructionYieldsToSnackbar(
-  snackbar: Pick<
-    SnackbarType,
-    "open" | "actionLabel" | "overModal" | "keepsSlot"
-  >,
+  snackbar: Pick<SnackbarType, "open" | "overModal" | "keepsSlot">,
 ): boolean {
-  return (
-    !!snackbar.open &&
-    (snackbar.actionLabel === "Undo" ||
-      !!snackbar.overModal ||
-      !!snackbar.keepsSlot)
-  );
+  return !!(snackbar.open && (snackbar.overModal || snackbar.keepsSlot));
 }
 
 export default function FacilityCompletionNotice({

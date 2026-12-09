@@ -196,7 +196,6 @@ it.each([false, true])(
           game={current}
           facility={current.facilities[0]}
           onSell={jest.fn()}
-          onPause={jest.fn()}
           onTogglePause={jest.fn()}
           onExpand={jest.fn()}
           onCancelExpansion={(id, key) =>

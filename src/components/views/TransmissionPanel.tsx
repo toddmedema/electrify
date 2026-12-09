@@ -386,7 +386,7 @@ function IntertieBuildItem(props: {
 
 export interface TransmissionPanelProps {
   onCancel?: (id: number) => void;
-  onPause?: (id: number, name: string, paused: boolean) => void;
+  onPause?: (id: number) => void;
   game: GameType;
   projectsOnly?: boolean;
   onBuild: (corridorId: string, financed: boolean) => void;
@@ -1008,9 +1008,7 @@ export default function TransmissionPanel({
                                   />
                                 }
                                 aria-label={`${line.paused ? "Resume" : "Pause"} ${line.name}`}
-                                onClick={() =>
-                                  onPause(line.id, line.name, !!line.paused)
-                                }
+                                onClick={() => onPause(line.id)}
                               >
                                 <span className="facilityActionLabel">
                                   {line.paused ? "Resume" : "Pause"}

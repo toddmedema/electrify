@@ -50,8 +50,8 @@ function NoticeStack({ notices }: { notices: PresentedSnackbar[] }) {
 
 const notices = ["Wind", "Solar", "Coal", "Nuclear"].map((name) => ({
   open: true,
-  message: `Paused ${name}`,
-  actionLabel: name === "Nuclear" ? undefined : "Undo",
+  message: `Event for ${name}`,
+  actionLabel: name === "Nuclear" ? undefined : "View events",
   timeout: 6000,
   group: name,
 }));
@@ -65,9 +65,11 @@ it("announces and focuses only the front notice, then advances from keyboard Bac
   expect(edges()).toHaveLength(2);
   for (const edge of edges())
     expect(edge).toHaveAttribute("aria-hidden", "true");
-  expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
-  expect(screen.queryByText("Paused Solar")).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
+  expect(screen.queryByText("Event for Solar")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "View events" })).toHaveLength(
+    1,
+  );
 
   const map = screen.getByRole("button", { name: "Map control" });
   const dismiss = () =>
@@ -76,18 +78,18 @@ it("announces and focuses only the front notice, then advances from keyboard Bac
   act(() => map.focus());
   // Escape goes to the tool/map while the notification has no focus.
   expect(fireEvent.keyDown(map, { key: "Escape" })).toBe(true);
-  expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+  expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
   act(() => dismiss().focus());
   expect(fireEvent.keyDown(dismiss(), { key: "Escape" })).toBe(false);
-  expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+  expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
   expect(dismiss()).toHaveFocus();
   expect(edges()).toHaveLength(2);
 
   fireEvent.click(dismiss());
-  expect(screen.getByRole("alert")).toHaveTextContent("Paused Coal");
+  expect(screen.getByRole("alert")).toHaveTextContent("Event for Coal");
   expect(edges()).toHaveLength(1);
   fireEvent.click(dismiss());
-  expect(screen.getByRole("alert")).toHaveTextContent("Paused Nuclear");
+  expect(screen.getByRole("alert")).toHaveTextContent("Event for Nuclear");
   expect(edges()).toHaveLength(0);
   fireEvent.click(dismiss());
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -99,11 +101,11 @@ it("starts the next notice's own timeout as it reaches the front", () => {
   const view = render(<NoticeStack notices={notices.slice(0, 2)} />);
   try {
     act(() => jest.advanceTimersByTime(5999));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
     act(() => jest.advanceTimersByTime(1));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
     act(() => jest.advanceTimersByTime(5999));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
     act(() => jest.advanceTimersByTime(1));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   } finally {
@@ -120,11 +122,11 @@ it("uses only the remaining display time after a notice is interrupted", () => {
     fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Copied");
     act(() => jest.advanceTimersByTime(500));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
     act(() => jest.advanceTimersByTime(999));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
     act(() => jest.advanceTimersByTime(1));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
   } finally {
     view.unmount();
     jest.useRealTimers();
@@ -149,7 +151,7 @@ it("completes an accepted swipe even when the next card interrupts its animation
     fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Copied");
     act(() => jest.advanceTimersByTime(500));
-    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+    expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
   } finally {
     view.unmount();
     jest.useRealTimers();
@@ -158,6 +160,6 @@ it("completes an accepted swipe even when the next card interrupts its animation
 
 it("announces routine guidance politely", () => {
   render(<NoticeStack notices={[{ ...notices[0], routine: true }]} />);
-  expect(screen.getByRole("status")).toHaveTextContent("Paused Wind");
+  expect(screen.getByRole("status")).toHaveTextContent("Event for Wind");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

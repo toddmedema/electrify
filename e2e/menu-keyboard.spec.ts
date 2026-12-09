@@ -375,13 +375,31 @@ test("global shortcuts keep shifted fleet actions and manual typing separate", a
   const first = page.locator(".facilityRow").first();
   const name = await first.getAttribute("data-facility");
   expect(name).toBeTruthy();
+  await first.locator(".facilityDisclosure").click();
+  const pausePlant = first.getByRole("button", {
+    name: "Pause " + name,
+    exact: true,
+  });
+  const resumePlant = first.getByRole("button", {
+    name: "Resume " + name,
+    exact: true,
+  });
+  const notice = page.locator(".gameNotification");
+  await expect(pausePlant).toBeVisible();
   await page.keyboard.press("Shift+1");
-  await expect(page.getByText(`Paused ${name}`, { exact: true })).toBeVisible();
+  await expect(resumePlant).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await expect(paused).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Shift+1");
-  await expect(
-    page.getByText(`Resumed ${name}`, { exact: true }),
-  ).toBeVisible();
+  await expect(pausePlant).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await pausePlant.click();
+  await expect(resumePlant).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await resumePlant.click();
+  await expect(pausePlant).toBeVisible();
+  await expect(notice).toHaveCount(0);
 
   await page.keyboard.press("Shift+/");
   const search = page.getByRole("textbox", {

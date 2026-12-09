@@ -215,7 +215,6 @@ export default function FacilityContextMenu(props: {
   tileCaption?: string;
   onSell: DispatchProps["onSell"];
   onTogglePause: DispatchProps["onTogglePause"];
-  onPause: DispatchProps["onPause"];
   onRetrofit?: DispatchProps["onRetrofit"];
   onCancelRetrofit?: DispatchProps["onCancelRetrofit"];
 }) {
@@ -262,10 +261,6 @@ export default function FacilityContextMenu(props: {
     for (const facility of action.facilities) {
       switch (action.key) {
         case "pause":
-          if (action.facilities.length === 1)
-            props.onPause(facility.id, facility.name);
-          else props.onTogglePause(facility.id);
-          break;
         case "resume":
           props.onTogglePause(facility.id);
           break;
