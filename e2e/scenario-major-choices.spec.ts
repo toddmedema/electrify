@@ -76,14 +76,23 @@ for (const scenario of [106, 107]) {
       const paused = await dateDisplay.innerText();
       await page.keyboard.press("Escape");
       await page.keyboard.press("3");
+      const responses = dialog.getByRole("button");
+      await expect(responses.first()).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(responses.last()).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(responses.first()).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      const scenarioTool = page
+        .getByRole("navigation", { name: "Game actions", exact: true })
+        .getByRole("button", { name: "Scenario", exact: true });
+      await expect(scenarioTool).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(scenarioTool).toHaveAttribute("aria-expanded", "true");
       await page.mouse.click(1, 1);
       await page.waitForTimeout(400);
       await expect(dialog).toBeVisible();
       expect(await dateDisplay.innerText()).toBe(paused);
-      await page.keyboard.press("Tab");
-      expect(
-        await dialog.evaluate((el) => el.contains(document.activeElement)),
-      ).toBe(true);
       expect(
         await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
