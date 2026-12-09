@@ -151,17 +151,14 @@ for (const theme of ["light"] as const) {
       "Discount",
       "Minimum purchase",
       "Maximum supply",
-      "Duration",
       "First month",
       "Final month",
-      "Forecasted cash impact",
-      "Forecasted grid impact",
+      "Forecasted savings",
+      "Forecasted demand served",
     ]);
     const minimum = table.getByRole("row", { name: /^Minimum purchase/ });
     await expect(minimum).toContainText("MWh/month");
-    await expect(minimum).toContainText(
-      /you pay for unused energy.*power available/i,
-    );
+    await expect(minimum).not.toContainText(/unused energy/i);
     await expect(
       dialog.getByRole("row", { name: /Maximum supply/ }),
     ).toContainText("57 MW");
@@ -195,7 +192,7 @@ for (const theme of ["light"] as const) {
     await slider.focus();
     await page.keyboard.press("Home");
     await expect(slider).toHaveAttribute("aria-valuenow", "1");
-    await expect(dialog.getByRole("row", { name: /Duration/ })).toContainText(
+    await expect(dialog.locator(".powerAgreementDuration")).toContainText(
       "1 year",
     );
     await expect(
@@ -217,22 +214,27 @@ for (const theme of ["light"] as const) {
     await expect(dialog.locator(".powerAgreementDuration")).toHaveText(
       "5 years",
     );
+    const durationBox = await dialog
+      .locator(".powerAgreementDuration")
+      .boundingBox();
+    const termsBox = await dialog.locator(".powerAgreementTerms").boundingBox();
+    expect(Math.abs(durationBox!.x - termsBox!.x)).toBeLessThanOrEqual(1);
+    expect(durationBox!.width).toBeGreaterThan(termsBox!.width - 16);
     await expect(discount).toHaveText("Discount9.44%");
-    await expect(dialog.getByRole("row", { name: /Duration/ })).toContainText(
-      "5 years",
-    );
     expect(await agreementRate()).toBeGreaterThan(tenYearRate);
     expect(await agreementRate()).toBeLessThan(oneYearRate);
-    const savings = dialog.getByRole("row", { name: /Forecasted cash impact/ });
+    const savings = dialog.getByRole("row", { name: /Forecasted savings/ });
     await expect(savings).toContainText(/-?\$[\d.,]+[kMBT]? over 5 years/, {
       timeout: 45000,
     });
-    await expect(savings).toContainText("Compared with omitting this trade");
+    await expect(savings).not.toContainText(
+      "Compared with omitting this trade",
+    );
     const impactLabel = dialog.getByRole("rowheader", {
-      name: "Forecasted grid impact",
+      name: "Forecasted demand served",
     });
     const impact = dialog.getByRole("row").filter({
-      has: page.getByRole("rowheader", { name: "Forecasted grid impact" }),
+      has: page.getByRole("rowheader", { name: "Forecasted demand served" }),
     });
     const comparison = impact.locator(".powerAgreementGridImpact");
     await expect(comparison).toContainText(/\d+ → \d+%/);
@@ -279,7 +281,7 @@ for (const theme of ["light"] as const) {
     await page.keyboard.press("Home");
     for (let year = 1; year < 5; year++)
       await page.keyboard.press("ArrowRight");
-    await expect(dialog.getByRole("row", { name: /Duration/ })).toContainText(
+    await expect(dialog.locator(".powerAgreementDuration")).toContainText(
       "5 years",
     );
     const accept = dialog.getByRole("button", {

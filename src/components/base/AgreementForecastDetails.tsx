@@ -30,7 +30,7 @@ export default function AgreementForecastDetails({
       ? "Shared supply depends on other companies"
       : forecast.blocked === "buying"
         ? "Turn on market buying to compare"
-        : "Compared with omitting this trade";
+        : undefined;
   const { withAgreement, withoutAgreement } = forecast.result ?? {};
   const demandServed =
     withAgreement &&
@@ -49,7 +49,7 @@ export default function AgreementForecastDetails({
   return (
     <>
       <BuildDetailRow
-        label="Forecasted cash impact"
+        label="Forecasted savings"
         value={
           <>
             <span role="status" aria-live="polite">
@@ -67,14 +67,20 @@ export default function AgreementForecastDetails({
                 Retry
               </Button>
             )}
-            <Typography component="div" variant="caption" color="textSecondary">
-              {caption}
-            </Typography>
+            {caption && (
+              <Typography
+                component="div"
+                variant="caption"
+                color="textSecondary"
+              >
+                {caption}
+              </Typography>
+            )}
           </>
         }
       />
       <BuildDetailRow
-        label="Forecasted grid impact"
+        label="Forecasted demand served"
         value={
           demandServed ? (
             <Tooltip title="Demand served without → with trade" describeChild>

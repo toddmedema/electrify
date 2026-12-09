@@ -846,28 +846,42 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await expect(nextButton(page)).toHaveCount(0);
   await opening.click();
   await goal(page, "Review the August result");
-  await expect(hud(page)).toContainText("Oil first supplied power in");
-  await expect(
-    page.getByRole("dialog", { name: "Oil", exact: true }),
-  ).toBeVisible();
+  await expect(hud(page)).toContainText(
+    "Your grid supplied all of August’s demand.",
+  );
+  await expect(hud(page)).not.toContainText("first supplied power");
   expect(
     await page.evaluate(() => localStorage.getItem("eventHistoryFilters")),
   ).toBe('["BLACKOUTS"]');
-  await expect(nextButton(page, "Show results")).toHaveClass(
-    /MuiButton-contained/,
-  );
-  await expect(nextButton(page, "Continue")).not.toHaveClass(
-    /MuiButton-contained/,
-  );
-  await reviewScreenshot(page, {
-    path: test.info().outputPath("tutorial-august-inspection.png"),
-  });
-  await next(page, "Show results");
+  await expect(nextButton(page, "Show results")).toHaveCount(0);
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
-  await expect(
-    page.getByText(/^August recorded · .* minimum reserve$/),
-  ).toBeInViewport({ ratio: 1 });
+  const recorded = page.getByText(/^August recorded · .* minimum reserve$/);
+  await expect(recorded).toBeInViewport({ ratio: 1 });
   if (test.info().project.use.hasTouch) {
+    await expect
+      .poll(
+        () =>
+          recorded.evaluate((caption) => {
+            const stickyViewport = caption
+              .closest("#insightsPane")
+              ?.querySelector(".insightsViewportSticky");
+            const { top, left, width, height } =
+              caption.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              left + width / 2,
+              top + height / 2,
+            );
+            return (
+              !!stickyViewport &&
+              top >= stickyViewport.getBoundingClientRect().bottom &&
+              caption.contains(hit)
+            );
+          }),
+        {
+          message: "The pinned date controls leave the August result readable",
+        },
+      )
+      .toBe(true);
     const [progress, practice, back] = await Promise.all([
       hud(page)
         .getByRole("heading", { name: /Chapter 6: Forecasting/ })
@@ -964,10 +978,10 @@ test("closing a tool keeps Trade waiting for Fleet selection", async ({
   await expect(fleet).toHaveCount(0);
   await goal(page, "Open Fleet");
   await action(page, "Fleet");
-  await goal(page, "Run the clock until your grid imports power");
+  await goal(page, "Read Trade in Fleet");
 });
 
-test("selecting Fleet directly displays the trade clock objective", async ({
+test("selecting Fleet explains Trade, then focuses the import clock", async ({
   page,
 }) => {
   await startMission(page, 112);
@@ -983,7 +997,18 @@ test("selecting Fleet directly displays the trade clock objective", async ({
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   await expect(fleet.locator("#chartSupplyDemand")).toBeVisible();
+  await goal(page, "Read Trade in Fleet");
+  await expect(fleet.getByRole("region", { name: "Fleet trade" })).toHaveClass(
+    /tutorialTarget/,
+  );
+  await expect(page.locator("#speedChangeButtons")).not.toHaveClass(
+    /tutorialTarget/,
+  );
+  await next(page);
   await goal(page, "Run the clock until your grid imports power");
+  await expect(page.locator("#speedChangeButtons")).toHaveClass(
+    /tutorialTarget/,
+  );
 });
 
 test("an open tile keeps Trade waiting until Fleet is revealed", async ({
@@ -1018,7 +1043,7 @@ test("an open tile keeps Trade waiting until Fleet is revealed", async ({
     await action(page, "Fleet");
   }
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
-  await goal(page, "Run the clock until your grid imports power");
+  await goal(page, "Read Trade in Fleet");
 });
 
 test("company logo selection and keyboard focus remain clear in dark mode @phone @minimum-phone", async ({
@@ -1173,7 +1198,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   }
   await action(page, "Fleet");
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
-  await goal(page, "Run the clock until your grid imports power");
+  await goal(page, "Read Trade in Fleet");
   const agreements = fleet.getByRole("region", {
     name: "Fleet trade",
   });
@@ -1197,6 +1222,12 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   // Trade is now after the plant rows; it remains reachable in the same Fleet scroller.
   await agreementHeading.scrollIntoViewIfNeeded();
   await expect(agreementHeading).toBeInViewport();
+  await expect(agreements).toHaveClass(/tutorialTarget/);
+  await expect(page.locator("#speedChangeButtons")).not.toHaveClass(
+    /tutorialTarget/,
+  );
+  await next(page);
+  await goal(page, "Run the clock until your grid imports power");
   await expect(rows).toHaveCount(3);
   await expect(
     agreements.getByRole("button", {
