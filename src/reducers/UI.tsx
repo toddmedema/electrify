@@ -153,6 +153,7 @@ export const uiSlice = createSlice({
               action: action.payload.action,
               actionLabel: action.payload.actionLabel,
               overModal: action.payload.overModal,
+              keepsSlot: action.payload.keepsSlot,
               runId: action.payload.runId,
             },
           };

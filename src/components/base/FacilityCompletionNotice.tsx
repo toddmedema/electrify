@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Button, Menu, MenuItem } from "@mui/material";
-import type { AppStateType, SpeedType } from "../../Types";
+import type { AppStateType, SnackbarType, SpeedType } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
@@ -20,6 +20,21 @@ export function selectConstructionPause({
     game.facilities.some(({ id }) => pause.facilityIds.includes(id))
     ? pause
     : undefined;
+}
+
+/** Undo, dialog feedback, and a pause explanation keep the shared notice slot. */
+export function constructionYieldsToSnackbar(
+  snackbar: Pick<
+    SnackbarType,
+    "open" | "actionLabel" | "overModal" | "keepsSlot"
+  >,
+): boolean {
+  return (
+    !!snackbar.open &&
+    (snackbar.actionLabel === "Undo" ||
+      !!snackbar.overModal ||
+      !!snackbar.keepsSlot)
+  );
 }
 
 export default function FacilityCompletionNotice({

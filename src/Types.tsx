@@ -1898,6 +1898,8 @@ export interface SnackbarType {
   runId?: number;
   /** Feedback from the open dialog itself, which would otherwise wait for it to close. */
   overModal?: boolean;
+  /** A stopped-clock explanation stays in the shared slot ahead of construction. */
+  keepsSlot?: boolean;
 }
 
 /**

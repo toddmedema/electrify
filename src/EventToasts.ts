@@ -195,6 +195,7 @@ export function startEventToasts(store: AppStore): () => void {
         open: true,
         timeout: toast.paused ? PAUSED_TOAST_MS : NEWS_TOAST_MS,
         runId: state.ui.evidenceRunId ?? 0,
+        keepsSlot: toast.paused || undefined,
         actionLabel: toast.mapFocus ? "Show on map" : "View events",
         action: () => {
           if (store.getState().ui.evidenceRunId !== state.ui.evidenceRunId)

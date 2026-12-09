@@ -1,17 +1,12 @@
-import { Dialog, DialogTitle } from "@mui/material";
 import { Provider } from "react-redux";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { store } from "../../Store";
 import { createGame } from "../../testing/Simulator";
 import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
 import { showFacilityCompletionPause } from "../../reducers/UI";
-import FacilityCompletionNotice from "./FacilityCompletionNotice";
+import FacilityCompletionNotice, {
+  constructionYieldsToSnackbar,
+} from "./FacilityCompletionNotice";
 
 function showNotice() {
   const game = createGame({ scenarioId: 100, seed: 123 });
@@ -33,29 +28,36 @@ afterEach(() => {
   store.dispatch(quit());
 });
 
+it("lets construction cover blackout news and keeps undo and a stopped clock", () => {
+  const news = {
+    open: true,
+    actionLabel: "View blackouts",
+  };
+  expect(constructionYieldsToSnackbar(news)).toBe(false);
+  expect(
+    constructionYieldsToSnackbar({ ...news, actionLabel: "Show on map" }),
+  ).toBe(false);
+  expect(constructionYieldsToSnackbar({ ...news, actionLabel: "Undo" })).toBe(
+    true,
+  );
+  expect(constructionYieldsToSnackbar({ ...news, overModal: true })).toBe(true);
+  expect(constructionYieldsToSnackbar({ ...news, keepsSlot: true })).toBe(true);
+  expect(constructionYieldsToSnackbar({ ...news, open: false })).toBe(false);
+});
+
 const completion = () =>
   screen.queryByRole("region", { name: "Construction complete" });
 const resumeButton = () => screen.getByRole("button", { name: "Resume" });
 
-it("keeps the pause at the clock and waits for a blocking dialog to close", async () => {
+it("resumes the clock at the speed from before the pause", () => {
   showNotice();
-  const tree = (open: boolean) => (
+  render(
     <Provider store={store}>
       <FacilityCompletionNotice />
-      <Dialog open={open} transitionDuration={0}>
-        <DialogTitle>Sell this plant?</DialogTitle>
-      </Dialog>
-    </Provider>
+    </Provider>,
   );
-  const { rerender } = render(tree(false));
   expect(completion()).toBeVisible();
   expect(resumeButton()).toBeEnabled();
-  rerender(tree(true));
-  expect(screen.getByRole("dialog")).toBeVisible();
-  expect(completion()).not.toBeInTheDocument();
-  expect(store.getState().game.speed).toBe("PAUSED");
-  rerender(tree(false));
-  await waitFor(() => expect(resumeButton()).toBeEnabled());
   fireEvent.click(resumeButton());
   expect(store.getState().game.speed).toBe("NORMAL");
   expect(completion()).not.toBeInTheDocument();

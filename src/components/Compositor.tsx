@@ -31,7 +31,9 @@ import { rememberToolInput } from "./base/GameToolMemory";
 import { GAME_TOOLS, type GameTool } from "./base/GameNavigation";
 import { restoreMenuFocus } from "./base/useMenuKeys";
 import DeferredSnackbar from "./base/DeferredSnackbar";
-import FacilityCompletionNotice from "./base/FacilityCompletionNotice";
+import FacilityCompletionNotice, {
+  constructionYieldsToSnackbar,
+} from "./base/FacilityCompletionNotice";
 import { focusInitialDialogAction } from "./base/dialogFocus";
 import { isBlackoutToast } from "../helpers/BlackoutToast";
 import { listenForDropdownKeys } from "./base/DropdownKeys";
@@ -722,7 +724,7 @@ export default class Compositor extends React.Component<Props, {}> {
     const showConstruction =
       gameNotification &&
       this.props.showConstructionPause &&
-      !(ui.snackbar.open && ui.snackbar.action);
+      !constructionYieldsToSnackbar(ui.snackbar);
     const compactTutorialActions =
       ui.dialog.tutorialComplete &&
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;

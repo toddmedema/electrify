@@ -210,9 +210,11 @@ export default function GridStatus({
           <Power watts={health.watts} />{" "}
           {health.state === "blackout" ? "short" : "reserve"}
           {health.state === "low-reserve" && " · Low"}
-          <span className="gridStatusHistoryCue" aria-hidden="true">
-            {recentBlackouts && <AppIcon glyph={ClockCounterClockwiseIcon} />}
-          </span>
+          {recentBlackouts && (
+            <span className="gridStatusHistoryCue" aria-hidden="true">
+              <AppIcon glyph={ClockCounterClockwiseIcon} />
+            </span>
+          )}
         </span>
         {future && (
           <span className="gridStatusFuture">
@@ -318,19 +320,19 @@ export default function GridStatus({
                 View reserve forecast
               </Button>
             )}
-            {(openFleet || externalPowerAction || openBlackouts) && (
+            {openBlackouts && (
+              <Button
+                onClick={() =>
+                  navigate(() =>
+                    openBlackouts({ card: "EVENTS", history: "BLACKOUTS" }),
+                  )
+                }
+              >
+                View blackouts
+              </Button>
+            )}
+            {(openFleet || externalPowerAction) && (
               <div className="gridStatusSecondaryActions">
-                {openBlackouts && (
-                  <Button
-                    onClick={() =>
-                      navigate(() =>
-                        openBlackouts({ card: "EVENTS", history: "BLACKOUTS" }),
-                      )
-                    }
-                  >
-                    View blackouts
-                  </Button>
-                )}
                 {openFleet && (
                   <Button onClick={() => navigate(() => openFleet("FLEET"))}>
                     Manage fleet
