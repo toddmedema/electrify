@@ -345,7 +345,10 @@ export const chapterPrompts: Record<
     ),
   },
   "forecasting.reviewAugust": {
-    target: "#chartForecastSupplyDemand",
+    // Reveal the recorded summary above the chart when Insights has to scroll.
+    target:
+      ":is(.insightsTrackBody, .expandedChartBody):has(#chartForecastSupplyDemand)",
+    desktop: { target: "#chartForecastSupplyDemand" },
     action: "Review the August result",
     content: <TutorialResultPrompt lesson="forecasting" />,
     reviewText:
