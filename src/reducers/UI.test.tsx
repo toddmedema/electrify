@@ -4,8 +4,11 @@ import reducer, {
   delta,
   snackbarOpen,
   snackbarClose,
+  snackbarDismiss,
   showFastForwardBlackouts,
 } from "./UI";
+import { multiplayerSnapshot } from "./GameActions";
+import type { GameType } from "../Types";
 
 it("keeps a pending data center guide through loading and clears it between runs", () => {
   const requested = reducer(
@@ -108,7 +111,7 @@ it("keeps regular news behind Undo and a pause explanation and advances in order
     expect(state.snackbar.message).toBe(message);
     const dismiss = snackbarClose(state.snackbar.id);
     state = reducer(state, dismiss);
-    // A timer or swipe callback from the old card can arrive after it has closed.
+    // A timeout from the old card can arrive after it has closed.
     expect(reducer(state, dismiss)).toBe(state);
   }
   expect(state.snackbar.open).toBe(false);
@@ -173,6 +176,67 @@ it("drops excess news without evicting an actionable Undo or operation feedback"
     "Event 2",
     "Event 3",
   ]);
+});
+
+it("reserves queue slots for operation feedback and a pause explanation after an Undo burst", () => {
+  const state = [
+    ...Array.from({ length: 8 }, (_, id) =>
+      openNotice(`Paused plant ${id}`, {
+        actionLabel: "Undo",
+        group: `plant:${id}`,
+      }),
+    ),
+    openNotice("The project could not be saved."),
+    openNotice("Paused: A storm arrived", {
+      keepsSlot: true,
+      group: "event-pause",
+    }),
+    openNotice("Copied", { overModal: true }),
+  ].reduce(
+    (ui, action) => reducer(ui, action),
+    reducer(undefined, { type: "init" }),
+  );
+
+  expect(state.snackbar.message).toBe("Copied");
+  expect(state.snackbarQueue?.map(({ message }) => message)).toEqual([
+    "Paused plant 0",
+    "Paused plant 1",
+    "Paused plant 2",
+    "Paused: A storm arrived",
+    "The project could not be saved.",
+  ]);
+});
+
+it("honors a dismissal already accepted before another notice took the front", () => {
+  const first = reducer(
+    undefined,
+    openNotice("Plant available", { group: "plant" }),
+  );
+  const prioritized = reducer(first, openNotice("Copied", { overModal: true }));
+  expect(reducer(prioritized, snackbarClose(first.snackbar.id))).toBe(
+    prioritized,
+  );
+  const dismissed = reducer(prioritized, snackbarDismiss(first.snackbar.id!));
+  expect(dismissed.snackbar).toBe(prioritized.snackbar);
+  expect(dismissed.snackbarQueue).toBeUndefined();
+});
+
+it("only retires notices on a replacement multiplayer scope", () => {
+  const undo = openNotice("Paused plant", {
+    actionLabel: "Undo",
+    group: "plant:1",
+    runId: 0,
+  });
+  const state = reducer(undefined, undo);
+  const sameRun = reducer(state, multiplayerSnapshot({} as GameType));
+  expect(sameRun).toBe(state);
+  const replacement = reducer(
+    sameRun,
+    multiplayerSnapshot({} as GameType, true),
+  );
+  expect(replacement.evidenceRunId).toBe(1);
+  expect(replacement.snackbar.open).toBe(false);
+  expect(reducer(replacement, undo)).toBe(replacement);
 });
 
 it("removes waiting run notices and rejects late publications from the old run", () => {

@@ -10,7 +10,14 @@ import {
   MapFocusTarget,
   PresentedSnackbar,
 } from "../Types";
-import { launchRun, quit, start, resume, loaded } from "./GameActions";
+import {
+  launchRun,
+  quit,
+  start,
+  resume,
+  loaded,
+  multiplayerSnapshot,
+} from "./GameActions";
 import {
   manualHelpOpen,
   manualHelpClose,
@@ -44,6 +51,8 @@ export const initialUI: UIType = {
 
 // One active notice plus five waiting notices. The host only shows two waiting edges.
 const MAX_NOTICES = 6;
+// Preserve space for a stopped-clock explanation, operation feedback and dialog feedback.
+const MAX_UNDO_NOTICES = 3;
 export const EVENT_PAUSE_GROUP = "event-pause";
 
 function snackbarPriority(notice: SnackbarType): number {
@@ -142,6 +151,11 @@ export const uiSlice = createSlice({
         return;
       setSnackbarStack(state, state.snackbarQueue ?? []);
     },
+    snackbarDismiss: (state, action: PayloadAction<number>) => {
+      const stack = snackbarStack(state);
+      const remaining = stack.filter((notice) => notice.id !== action.payload);
+      if (remaining.length !== stack.length) setSnackbarStack(state, remaining);
+    },
     snackbarDiscardGroup: (state, action: PayloadAction<string>) => {
       const stack = snackbarStack(state);
       const remaining = stack.filter(
@@ -159,6 +173,13 @@ export const uiSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    builder.addCase(multiplayerSnapshot, (state, action) => {
+      if (!action.meta.replacesNoticeScope) return;
+      setSnackbarStack(state, []);
+      delete state.evidenceRequest;
+      delete state.mapFocus;
+      state.evidenceRunId = (state.evidenceRunId ?? 0) + 1;
+    });
     builder.addCase(manualHelpOpen, (state, action: PayloadAction<string>) => {
       state.manualHelpEntry = action.payload;
     });
@@ -201,7 +222,13 @@ export const uiSlice = createSlice({
         else stack.push(next);
         // Stable sort preserves the front and arrival order among notices of equal priority.
         stack.sort((a, b) => snackbarPriority(a) - snackbarPriority(b));
-        const visible = stack.slice(0, MAX_NOTICES);
+        let undoCount = 0;
+        const visible = stack
+          .filter(
+            (item) =>
+              item.actionLabel !== "Undo" || ++undoCount <= MAX_UNDO_NOTICES,
+          )
+          .slice(0, MAX_NOTICES);
         if (!visible.includes(next)) return;
         state.snackbarSequence = id;
         setSnackbarStack(state, visible);
@@ -339,6 +366,7 @@ export const {
   insightsChartExpanded,
   delta,
   snackbarClose,
+  snackbarDismiss,
   snackbarDiscardGroup,
   showFastForwardBlackouts,
   showFacilityCompletionPause,

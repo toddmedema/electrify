@@ -359,6 +359,7 @@ export type { TutorialStepChangeType } from "../Types";
 export interface DispatchProps {
   closeDialog: () => void;
   closeSnackbar: (id?: number, event?: React.MouseEvent<HTMLElement>) => void;
+  dismissSnackbar: (id?: number) => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
   onTutorialReview: (step: number) => void;
 }
@@ -635,8 +636,16 @@ export default class Compositor extends React.Component<Props, {}> {
   }
 
   public render() {
-    const { tutorialStep, ui, closeDialog, tutorialSteps, closeSnackbar } =
-      this.props;
+    const {
+      tutorialStep,
+      ui,
+      closeDialog,
+      tutorialSteps,
+      closeSnackbar,
+      dismissSnackbar,
+    } = this.props;
+    const shortDialogMessage =
+      typeof ui.dialog.message === "string" && ui.dialog.message;
     const compactTutorialActions =
       ui.dialog.tutorialComplete &&
       window.matchMedia(COMPACT_TUTORIAL_ACTIONS_MEDIA).matches;
@@ -789,6 +798,9 @@ export default class Compositor extends React.Component<Props, {}> {
           open={ui.dialog.open}
           title={ui.dialog.title}
           titleId="app-dialog-title"
+          aria-describedby={
+            shortDialogMessage ? "app-dialog-message" : undefined
+          }
           sx={ui.dialog.tutorialComplete ? tutorialCompletionSx : undefined}
           className={
             ui.dialog.tutorialComplete ? "tutorialCompleteDialog" : undefined
@@ -887,15 +899,20 @@ export default class Compositor extends React.Component<Props, {}> {
             </>
           }
         >
-          {ui.dialog.message}
+          {shortDialogMessage ? (
+            <span id="app-dialog-message">{shortDialogMessage}</span>
+          ) : (
+            ui.dialog.message
+          )}
         </DecisionDialog>
         <GameNotification
           game={isGameCard(this.props.card.name)}
           snackbar={ui.snackbar}
-          pendingCount={ui.snackbarQueue?.length ?? 0}
+          pending={ui.snackbarQueue}
           construction={this.props.showConstructionPause}
           speedDisabled={!!ui.tutorialReview || !!resultReview}
           closeSnackbar={closeSnackbar}
+          dismissSnackbar={dismissSnackbar}
         />
         {/* Connected, so they still update when shouldComponentUpdate blocks this component --
             neither is driven by the current card, and both can open over any of them */}

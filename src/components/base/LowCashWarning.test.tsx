@@ -177,6 +177,24 @@ it("withdraws solvent advice when the required warning takes over", () => {
   expect(store.getState().ui.snackbar.open).toBe(false);
 });
 
+it("withdraws queued advice when the rate changes while another decision is open", () => {
+  store.dispatch(delta({ dollarsPerkWh: 10 }));
+  store.dispatch(offerLowCashWarning());
+  expect(store.getState().ui.snackbar.open).toBe(true);
+  store.dispatch(
+    dialogOpen({ title: "Another decision", message: "", open: true }),
+  );
+
+  render(
+    <Provider store={store}>
+      <LowCashWarning />
+    </Provider>,
+  );
+  act(() => store.dispatch(delta({ dollarsPerkWh: 0.001 })));
+  expect(store.getState().ui.dialog.title).toBe("Another decision");
+  expect(store.getState().ui.snackbar.open).toBe(false);
+});
+
 it("waits for purchase review to close on a paused clock and quotes the latest game", async () => {
   store.dispatch(setSpeed("PAUSED"));
   store.dispatch(navigate({ name: "BUILD_GENERATORS", dontRemember: true }));

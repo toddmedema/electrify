@@ -3,7 +3,7 @@ import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
 import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
-import { dialogClose, snackbarClose } from "../reducers/UI";
+import { dialogClose, snackbarClose, snackbarDismiss } from "../reducers/UI";
 import {
   AppStateType,
   ScenarioType,
@@ -50,6 +50,9 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
     closeDialog(): void {
       dispatch(dialogClose());
+    },
+    dismissSnackbar(id): void {
+      if (id !== undefined) dispatch(snackbarDismiss(id));
     },
     closeSnackbar(id, event): void {
       if (!event) {

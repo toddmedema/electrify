@@ -65,6 +65,14 @@ type WarningSession = {
 const CASH_BUFFER_NOTICE = "cash-buffer";
 const sessions = new WeakMap<() => RootState, WarningSession>();
 
+function selectCashBufferGame({ game, ui }: RootState) {
+  if (
+    ui.snackbar.group === CASH_BUFFER_NOTICE ||
+    ui.snackbarQueue?.some((notice) => notice.group === CASH_BUFFER_NOTICE)
+  )
+    return game;
+}
+
 function reusableForecast(previous: SolventForecast, game: GameType) {
   const month = game.date.monthsElapsed;
   const closesMinute = (month + 1) * MINUTES_PER_MONTH;
@@ -188,7 +196,26 @@ export default function LowCashWarning() {
   const dispatch = useAppDispatch();
   const game = useAppSelector(selectWarningGame);
   const noticeOpen = useAppSelector((state) => state.ui.snackbar.open);
+  const cashBufferGame = useAppSelector(selectCashBufferGame);
   const wasBlocked = React.useRef(false);
+  // Retire advice even when a dialog prevents us from offering a new warning.
+  React.useLayoutEffect(() => {
+    if (!cashBufferGame) return;
+    dispatch((send, getState) => {
+      const { game, ui } = getState();
+      const session = sessions.get(getState);
+      const cash = currentTick(game)?.cash;
+      if (
+        !game.inGame ||
+        cash === undefined ||
+        cash >= LOW_CASH_THRESHOLD ||
+        session?.runId !== (ui.evidenceRunId ?? 0) ||
+        !session.forecast ||
+        !reusableForecast(session.forecast, game)
+      )
+        send(snackbarDiscardGroup(CASH_BUFFER_NOTICE));
+    });
+  }, [cashBufferGame, dispatch]);
   React.useEffect(() => {
     if (!game) return;
     let cancelled = false;

@@ -172,13 +172,6 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
         )}
       </DialogTitle>
       <DialogContent sx={{ px: { xs: 2, sm: 3 } }} hidden={preview}>
-        <Typography
-          id="victory-share-status"
-          role="status"
-          sx={{ textAlign: "center" }}
-        >
-          {step === "clipboard" ? "Copied! Paste it wherever you like." : ""}
-        </Typography>
         {endMessage && (
           <Typography variant="body1" gutterBottom sx={{ textAlign: "center" }}>
             {endMessage}
@@ -285,6 +278,17 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
           display: preview ? "none" : undefined,
         }}
       >
+        <Typography
+          id="victory-share-status"
+          role="status"
+          variant="body2"
+          sx={{
+            flexBasis: "100%",
+            position: step === "clipboard" ? undefined : "absolute",
+          }}
+        >
+          {step === "clipboard" ? "Copied! Paste it wherever you like." : ""}
+        </Typography>
         {!failed && (
           <div className="victoryUtilityActions">
             {victory.outcome === "completed" && canShare() && (

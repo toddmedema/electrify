@@ -70,12 +70,14 @@ function yearSpan(months: number[]): string | undefined {
 interface Props {
   game: GameType;
   projected: MonthlyHistoryType[];
+  projectionCurrent?: boolean;
   selectedFacilityId: number | null;
 }
 
 export default function InsightsFinances({
   game,
   projected,
+  projectionCurrent = true,
   selectedFacilityId,
 }: Props) {
   const [expensesOpen, setExpensesOpen] = React.useState(false);
@@ -108,6 +110,7 @@ export default function InsightsFinances({
     (month) => monthKey(month) === currentMonth,
   )?.cash;
   const showCashBuffer =
+    projectionCurrent &&
     !game.campaign &&
     cash !== undefined &&
     cash < LOW_CASH_THRESHOLD &&

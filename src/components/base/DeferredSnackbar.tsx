@@ -31,10 +31,12 @@ export default function DeferredSnackbar({
   overModal,
   anchorOrigin,
   allowWorkspaceDialog,
+  remainingTimeout,
   ...props
 }: SnackbarProps & {
   overModal?: boolean;
   allowWorkspaceDialog?: boolean;
+  remainingTimeout?: () => number;
 }): React.JSX.Element {
   const modal = useModalOpen(
     allowWorkspaceDialog ? BLOCKING_DIALOG_SELECTOR : MODAL_SELECTOR,
@@ -42,6 +44,9 @@ export default function DeferredSnackbar({
   return (
     <Snackbar
       {...props}
+      autoHideDuration={
+        remainingTimeout ? remainingTimeout() : props.autoHideDuration
+      }
       anchorOrigin={
         overModal ? { vertical: "top", horizontal: "center" } : anchorOrigin
       }

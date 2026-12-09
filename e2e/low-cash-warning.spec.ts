@@ -31,6 +31,7 @@ for (const theme of ["dark"] as const) {
     await expect(dialog).toBeVisible();
     await expectDialogToFit(dialog);
     const message = await dialog.locator(".MuiDialogContent-root").innerText();
+    await expect(dialog).toHaveAccessibleDescription(message);
     expect(message).toMatch(
       /Raise rates to [\d.]+¢\/kWh \(\+[\d.]+%\) to avoid bankruptcy this month\./,
     );

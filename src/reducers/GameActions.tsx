@@ -42,8 +42,12 @@ export const launchRun = createAction<ChallengeInvitation>("game/launchRun");
 export const start = createAction<number>("game/start");
 export const loaded = createAction("game/loaded");
 /** An authoritative co-op snapshot; the renderer never advances this grid's clock. */
-export const multiplayerSnapshot = createAction<GameType>(
+export const multiplayerSnapshot = createAction(
   "game/multiplayerSnapshot",
+  (game: GameType, replacesNoticeScope = false) => ({
+    payload: game,
+    meta: { replacesNoticeScope },
+  }),
 );
 /**
  * Ends the scenario. Pass { toScenarioList: true } to land on the scenario list rather than the

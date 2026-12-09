@@ -66,12 +66,21 @@ export function resetSwipe(element: HTMLElement | null) {
 export function useSwipeToDismiss<T extends HTMLElement>(
   ref: React.RefObject<T | null>,
   onDismiss: () => void,
+  finishAcceptedSwipeOnUnmount = false,
 ) {
   const drag = React.useRef<Point & { pointerId: number }>();
   const exit = React.useRef<ReturnType<typeof setTimeout>>();
   const dismiss = React.useRef(onDismiss);
   dismiss.current = onDismiss;
-  React.useEffect(() => () => clearTimeout(exit.current), []);
+  React.useEffect(
+    () => () => {
+      if (exit.current === undefined) return;
+      clearTimeout(exit.current);
+      exit.current = undefined;
+      if (finishAcceptedSwipeOnUnmount) dismiss.current();
+    },
+    [finishAcceptedSwipeOnUnmount],
+  );
   const reset = React.useCallback(() => {
     clearTimeout(exit.current);
     exit.current = undefined;

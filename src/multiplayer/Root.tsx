@@ -301,12 +301,14 @@ export default function MultiplayerRoot() {
     let live = true;
     let preparing: { key: string; ready: boolean } | undefined;
     let appliedGame: GameType | undefined;
+    let appliedNoticeScope: string | undefined;
     const sync = () => {
       const { view } = session.getSnapshot();
       if (!view?.game) {
         preparing = undefined;
         if (appliedGame) {
           appliedGame = undefined;
+          appliedNoticeScope = undefined;
           registerMultiplayerRuntime(undefined);
           store.dispatch(quit());
         }
@@ -359,9 +361,13 @@ export default function MultiplayerRoot() {
       }
       // Pending commands, lobby heartbeats and save status also notify this subscription.
       // They must not replay the previous grid and repaint the whole game before input is sent.
-      if (!preparing.ready || appliedGame === game) return;
+      const noticeScope = JSON.stringify([matchId, view.epoch]);
+      const replacesNoticeScope = noticeScope !== appliedNoticeScope;
+      if (!preparing.ready || (appliedGame === game && !replacesNoticeScope))
+        return;
       appliedGame = game;
-      store.dispatch(multiplayerSnapshot(game));
+      appliedNoticeScope = noticeScope;
+      store.dispatch(multiplayerSnapshot(game, replacesNoticeScope));
     };
     const stop = session.subscribe(sync);
     const stopCoop = session.subscribe(syncCoop);

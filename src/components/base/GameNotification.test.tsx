@@ -4,6 +4,7 @@ import type { PresentedSnackbar } from "../../Types";
 import reducer, {
   initialUI,
   snackbarClose,
+  snackbarDismiss,
   snackbarOpen,
 } from "../../reducers/UI";
 import GameNotification from "./GameNotification";
@@ -18,11 +19,29 @@ function NoticeStack({ notices }: { notices: PresentedSnackbar[] }) {
   return (
     <>
       <button type="button">Map control</button>
+      <button
+        type="button"
+        onClick={() =>
+          dispatch(
+            snackbarOpen({
+              open: true,
+              message: "Copied",
+              timeout: 500,
+              overModal: true,
+            }),
+          )
+        }
+      >
+        Interrupt
+      </button>
       <GameNotification
         game={true}
-        pendingCount={ui.snackbarQueue?.length ?? 0}
+        pending={ui.snackbarQueue}
         snackbar={ui.snackbar}
         closeSnackbar={(id) => dispatch(snackbarClose(id))}
+        dismissSnackbar={(id) =>
+          id !== undefined && dispatch(snackbarDismiss(id))
+        }
         speedDisabled={false}
       />
     </>
@@ -32,7 +51,7 @@ function NoticeStack({ notices }: { notices: PresentedSnackbar[] }) {
 const notices = ["Wind", "Solar", "Coal", "Nuclear"].map((name) => ({
   open: true,
   message: `Paused ${name}`,
-  actionLabel: "Undo",
+  actionLabel: name === "Nuclear" ? undefined : "Undo",
   timeout: 6000,
   group: name,
 }));
@@ -91,4 +110,54 @@ it("starts the next notice's own timeout as it reaches the front", () => {
     view.unmount();
     jest.useRealTimers();
   }
+});
+
+it("uses only the remaining display time after a notice is interrupted", () => {
+  jest.useFakeTimers();
+  const view = render(<NoticeStack notices={notices.slice(0, 2)} />);
+  try {
+    act(() => jest.advanceTimersByTime(5000));
+    fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Copied");
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+    act(() => jest.advanceTimersByTime(999));
+    expect(screen.getByRole("alert")).toHaveTextContent("Paused Wind");
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it("completes an accepted swipe even when the next card interrupts its animation", () => {
+  jest.useFakeTimers();
+  const view = render(<NoticeStack notices={notices.slice(0, 2)} />);
+  try {
+    const front = screen.getByRole("alert");
+    const pointer = (type: string, clientX: number) =>
+      Object.assign(new Event(type, { bubbles: true }), {
+        pointerId: 1,
+        button: 0,
+        clientX,
+        clientY: 8,
+      });
+    fireEvent(front, pointer("pointerdown", 8));
+    fireEvent(front, pointer("pointerup", 70));
+    expect(front).toHaveStyle({ opacity: "0" });
+    fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Copied");
+    act(() => jest.advanceTimersByTime(500));
+    expect(screen.getByRole("alert")).toHaveTextContent("Paused Solar");
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it("announces routine guidance politely", () => {
+  render(<NoticeStack notices={[{ ...notices[0], routine: true }]} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Paused Wind");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
