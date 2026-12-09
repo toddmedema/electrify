@@ -855,10 +855,33 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toBe('["BLACKOUTS"]');
   await expect(nextButton(page, "Show results")).toHaveCount(0);
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
-  await expect(
-    page.getByText(/^August recorded · .* minimum reserve$/),
-  ).toBeInViewport({ ratio: 1 });
+  const recorded = page.getByText(/^August recorded · .* minimum reserve$/);
+  await expect(recorded).toBeInViewport({ ratio: 1 });
   if (test.info().project.use.hasTouch) {
+    await expect
+      .poll(
+        () =>
+          recorded.evaluate((caption) => {
+            const stickyViewport = caption
+              .closest("#insightsPane")
+              ?.querySelector(".insightsViewportSticky");
+            const { top, left, width, height } =
+              caption.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              left + width / 2,
+              top + height / 2,
+            );
+            return (
+              !!stickyViewport &&
+              top >= stickyViewport.getBoundingClientRect().bottom &&
+              caption.contains(hit)
+            );
+          }),
+        {
+          message: "The pinned date controls leave the August result readable",
+        },
+      )
+      .toBe(true);
     const [progress, practice, back] = await Promise.all([
       hud(page)
         .getByRole("heading", { name: /Chapter 6: Forecasting/ })
