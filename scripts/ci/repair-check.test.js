@@ -8,6 +8,7 @@ const {
   rmSync,
   writeFileSync,
   appendFileSync,
+  copyFileSync,
 } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
@@ -621,7 +622,7 @@ test("focused Jest suites and exact cases fail before any broad gates", (t) => {
 });
 
 test("the repair CLI records exact red and green for both Jest profiles", (t) => {
-  const { git, invoke, write, base } = repairFixture(t);
+  const { git, invoke, write, root, base } = repairFixture(t);
   const fixture = (file) => [
     "--jest-case",
     `${file}:capacity restores supply (real)`,
@@ -685,6 +686,80 @@ test("the repair CLI records exact red and green for both Jest profiles", (t) =>
   assert(gate > green.stdout.indexOf("> npm run test:once"));
   assert(gate > green.stdout.indexOf("> npm run test:sim"));
   assert.match(green.stdout, /Repair checks passed/);
+
+  // The managed harness is materialized outside the candidate tree without
+  // candidate dependencies. Its verifier must not load an async-source parser.
+  const harness = mkdtempSync(
+    path.join(tmpdir(), "electrify-async-proof-harness-"),
+  );
+  t.after(() => rmSync(harness, { recursive: true, force: true }));
+  for (const [directory, file] of [
+    ["ci", "repair-check.js"],
+    ["dev", "harness.js"],
+  ]) {
+    const parent = path.join(harness, "scripts", directory);
+    mkdirSync(parent, { recursive: true });
+    copyFileSync(
+      path.join(__dirname, "..", directory, file),
+      path.join(parent, file),
+    );
+  }
+  // This tests the evidence verifier only. The check runner has its own
+  // toolchain and dependency lookup, which are unrelated to async receipts.
+  writeFileSync(
+    path.join(harness, "scripts", "check.js"),
+    "module.exports = {};",
+  );
+
+  const managed = (reportPath, file, red = "") =>
+    spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const [runner, report, file, red] = process.argv.slice(1);
+          const { verifyJestCase } = require(runner);
+          verifyJestCase(JSON.parse(require("node:fs").readFileSync(report,"utf8")),
+            {file, title: "capacity restores supply (real)"}, red);`,
+        path.join(harness, "scripts", "ci", "repair-check.js"),
+        reportPath,
+        file,
+        red,
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          NODE_PATH: "",
+          ELECTRIFY_REPAIR_HARNESS: harness,
+        },
+        encoding: "utf8",
+      },
+    );
+  const managedAsync = managed(
+    path.join(path.dirname(receipts[0]), "results.json"),
+    inputs[0],
+    bug,
+  );
+  assert.equal(managedAsync.status, 1, managedAsync.stderr);
+  assert.match(
+    managedAsync.stderr,
+    /async Jest proof needs local source inspection/,
+  );
+  const managedSync = managed(
+    path.join(path.dirname(receipts[1]), "results.json"),
+    inputs[1],
+    bug,
+  );
+  assert.equal(managedSync.status, 0, managedSync.stderr);
+  const evidence = /^Focused check evidence written to (.+)$/m.exec(
+    green.stdout,
+  )?.[1];
+  assert(evidence, green.stdout);
+  const managedGreen = managed(
+    path.join(evidence, "jest-1", "results.json"),
+    inputs[0],
+  );
+  assert.equal(managedGreen.status, 0, managedGreen.stderr);
 
   const snapshot = "src/__snapshots__/capacity.sim.test.ts.snap";
   write(snapshot, "// altered expected output");

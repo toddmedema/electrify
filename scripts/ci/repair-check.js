@@ -588,6 +588,10 @@ function failedInsideJestCase(assertion, file, location) {
   );
   const frames = [...assertion.replaceAll("\\", "/").matchAll(frame)];
   if (!frames.length) return false;
+  if (process.env.ELECTRIFY_REPAIR_HARNESS)
+    throw new Error(
+      "This async Jest proof needs local source inspection. Retain the direct red receipt and run the exact --jest-case in supervised green validation without --proof.",
+    );
 
   const ts = require("typescript");
   const source = ts.createSourceFile(
@@ -834,4 +838,5 @@ module.exports = {
   grepPattern,
   buildDirectories,
   verifyVisualAssertion,
+  verifyJestCase,
 };

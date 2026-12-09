@@ -237,10 +237,15 @@ npm run check:repair -- --base origin/master --case "$browser_case" \
 Keep `results.json` beside its receipt and repeat `--proof` for separate reproductions.
 `--visual-repro` is an alias for browser proof. A receipt ties the result to the broken ancestor,
 test sources, snapshots, standard fixture folders, and runtime. Keep any external fixtures
-unchanged too, and review intended snapshot updates separately rather than using them as proof. It is not a trusted validation pass; the supervised runner only accepts
-green validation. If a test uses another runner, or Jest can't tie an async error to the test body, run the exact
-test on both revisions before broad checks and record the commands and assertion results in the PR. Include the candidate, base,
-outcomes, and remaining hosted-only checks. Hosted CI runs the full suite after the repair push.
+unchanged too. Review intended snapshot updates separately instead of using them as proof.
+
+Red evidence isn't a validation pass. The supervised harness does not load a candidate-installed
+parser when it needs to inspect async Jest source frames. If it rejects that receipt, keep the
+direct red evidence and give the supervised runner the same exact green `--jest-case` without
+`--proof`. If a test uses another runner, or Jest can't tie an async error to the test body, run
+the exact test on both revisions before broad checks and record the commands and assertion results
+in the PR. Include the candidate, base, outcomes, and remaining hosted-only checks. Hosted CI
+runs the full suite after the repair push.
 
 ### Validation evidence
 
