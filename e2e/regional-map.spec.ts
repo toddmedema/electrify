@@ -452,6 +452,10 @@ test("tapping a construction completion centers and highlights the facility with
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    // Start with the soon-to-complete plant near the edge of the phone map.
+    Math.random = () => 1570188083 / 2 ** 32;
+  });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
   const target = map.getByRole("button", {
