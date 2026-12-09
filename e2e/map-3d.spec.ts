@@ -171,10 +171,31 @@ for (const theme of ["dark"] as const) {
           bottom: Math.min(height, Math.ceil(bottomRight.y)),
         };
       });
-      const screenshot = await canvas.screenshot({
-        scale: "css",
-        animations: "disabled",
-      });
+      // Sample city lights before the illustrated weather is composited over
+      // the WebGL scene. Keep the paused animations at their current phase.
+      const capture = () =>
+        canvas.screenshot({
+          scale: "css",
+          animations: "allow",
+          style: ".territoryMapWeather { visibility: hidden; }",
+        });
+      const screenshot =
+        served === 0
+          ? await test.step("map capture preserves the paused cloud layer", async () => {
+              const readCloudTransform = () =>
+                map
+                  .locator(".mapWeatherClouds")
+                  .evaluate((layer) => getComputedStyle(layer).transform);
+              const before = await readCloudTransform();
+              const png = await capture();
+              expect(await readCloudTransform()).toBe(before);
+              await info.attach(
+                "repair-proof:map capture preserves the paused cloud layer",
+                { body: "passed", contentType: "text/plain" },
+              );
+              return png;
+            })
+          : await capture();
       return canvas.evaluate(
         async (element: HTMLCanvasElement, { base64, cities }) => {
           const png = Uint8Array.from(atob(base64), (byte) =>
