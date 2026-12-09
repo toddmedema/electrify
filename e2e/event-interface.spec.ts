@@ -182,12 +182,46 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   // Grid status is also a durable route into blackout history.
   const grid = page.getByRole("button", { name: /^Current grid status/ });
   await expect(grid).toHaveAccessibleName(/Blackout history available/);
+  const summaryHeading = summary.getByRole("heading", {
+    name: "Latest fast-forward blackouts",
+  });
+  const historyHeading = history.getByRole("heading", {
+    name: "Event history",
+  });
+  const summaryClearance = async () => {
+    const target = await summaryHeading.boundingBox();
+    const header = await historyHeading.locator("..").boundingBox();
+    if (!target || !header)
+      throw new Error("Both history headings must be rendered");
+    return target.y - (header.y + header.height);
+  };
+  await history.evaluate((element) => {
+    for (let pane = element.parentElement; pane; pane = pane.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) {
+        pane.scrollTop = pane.scrollHeight;
+        return;
+      }
+    }
+    throw new Error("Event history must have a scroll pane");
+  });
+  expect(await summaryClearance()).toBeLessThan(0);
   await grid.click();
   await page
     .getByRole("dialog", { name: "Grid status" })
     .getByRole("button", { name: "View blackouts" })
     .click();
   await expect(summary).toBeVisible();
+  await expect(summary).toBeFocused();
+  await test.step("blackout summary clears the sticky history heading", async () => {
+    expect(await summaryClearance()).toBeGreaterThanOrEqual(0);
+    await info.attach(
+      "repair-proof:blackout summary clears the sticky history heading",
+      {
+        body: "passed",
+        contentType: "text/plain",
+      },
+    );
+  });
   const warning = summary.getByText(/^First shortage/);
   const firstShortage = (await warning.innerText()).split(" · ")[0];
   await expect(

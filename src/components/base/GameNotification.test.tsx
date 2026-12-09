@@ -133,6 +133,37 @@ it("uses only the remaining display time after a notice is interrupted", () => {
   }
 });
 
+it.each(["hover", "focus"])(
+  "preserves time paused by %s when an interruption replaces the front notice",
+  (interaction) => {
+    jest.useFakeTimers();
+    const view = render(<NoticeStack notices={notices.slice(0, 2)} />);
+    try {
+      act(() => jest.advanceTimersByTime(1000));
+      const front = screen.getByRole("alert");
+      if (interaction === "hover") fireEvent.mouseEnter(front);
+      else
+        act(() => screen.getByRole("button", { name: "View events" }).focus());
+      act(() => jest.advanceTimersByTime(10_000));
+      expect(front).toHaveTextContent("Event for Wind");
+
+      const interrupt = screen.getByRole("button", { name: "Interrupt" });
+      fireEvent.click(interrupt);
+      expect(screen.getByRole("alert")).toHaveTextContent("Copied");
+      act(() => interrupt.focus());
+      act(() => jest.advanceTimersByTime(500));
+      expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
+      act(() => jest.advanceTimersByTime(4999));
+      expect(screen.getByRole("alert")).toHaveTextContent("Event for Wind");
+      act(() => jest.advanceTimersByTime(1));
+      expect(screen.getByRole("alert")).toHaveTextContent("Event for Solar");
+    } finally {
+      view.unmount();
+      jest.useRealTimers();
+    }
+  },
+);
+
 it("completes an accepted swipe even when the next card interrupts its animation", () => {
   jest.useFakeTimers();
   const view = render(<NoticeStack notices={notices.slice(0, 2)} />);

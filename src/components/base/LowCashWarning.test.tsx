@@ -9,7 +9,14 @@ import { navigate } from "../../reducers/Card";
 import { GameType } from "../../Types";
 import { quit, resume, loaded, delta, setSpeed } from "../../reducers/Game";
 import { multiplayerSnapshot } from "../../reducers/GameActions";
-import { dialogClose, dialogOpen, snackbarDismiss } from "../../reducers/UI";
+import {
+  dialogClose,
+  dialogOpen,
+  selectBankruptcyNotice,
+  snackbarDismiss,
+  snackbarOpen,
+} from "../../reducers/UI";
+import { mapDispatchToProps } from "../CompositorContainer";
 import LowCashWarning, { offerLowCashWarning } from "./LowCashWarning";
 import PurchaseReviewDialog from "./PurchaseReviewDialog";
 
@@ -71,6 +78,54 @@ it("dismisses without changing rates or resuming and offers again next month", (
   expect(store.getState().game.lowCashWarningMonth).toBe(1);
 });
 
+it("keeps the clock paused after dismissing a bankruptcy warning and leaving Build", () => {
+  store.dispatch(navigate("BUILD_GENERATORS"));
+  store.dispatch(setSpeed("FAST"));
+  expect(store.getState().game.speed).toBe("FAST");
+  store.dispatch(offerLowCashWarning());
+  expect(notice().message).toBe("Bankruptcy imminent");
+
+  const before = store.getState().game;
+  mapDispatchToProps(store.dispatch).dismissSnackbar(notice().id);
+  expect(notice().open).toBe(false);
+  store.dispatch(navigate("FACILITIES"));
+  const after = store.getState().game;
+  expect(after.speed).toBe("PAUSED");
+  expect(after.dollarsPerkWh).toBe(before.dollarsPerkWh);
+  expect(currentTick(after)?.cash).toBe(currentTick(before)?.cash);
+});
+
+it.each(["front", "queued"])(
+  "offers a fresh quote when a replacement checkpoint clears the unresolved %s warning",
+  (placement) => {
+    const game: GameType = {
+      ...store.getState().game,
+      multiplayer: { seat: "host" },
+      speed: "PAUSED",
+    };
+    store.dispatch(multiplayerSnapshot(game, true));
+    store.dispatch(offerLowCashWarning());
+    const warning = selectBankruptcyNotice(store.getState().ui);
+    expect(warning?.action).toBeDefined();
+    if (placement === "queued") {
+      store.dispatch(
+        snackbarOpen({ open: true, message: "Copied", overModal: true }),
+      );
+      expect(notice().message).toBe("Copied");
+    }
+
+    store.dispatch(multiplayerSnapshot({ ...game }));
+    expect(selectBankruptcyNotice(store.getState().ui)?.id).toBe(warning?.id);
+    store.dispatch(multiplayerSnapshot({ ...game }, true));
+    expect(selectBankruptcyNotice(store.getState().ui)).toBeUndefined();
+    store.dispatch(offerLowCashWarning());
+    expect(notice().message).toBe("Bankruptcy imminent");
+    expect(notice().id).not.toBe(warning?.id);
+    expect(notice().action).toBeDefined();
+    expect(notice().action).not.toBe(warning?.action);
+  },
+);
+
 it("remembers a dismissed warning when a shared-game snapshot replaces local state", () => {
   const game: GameType = {
     ...store.getState().game,
@@ -85,7 +140,7 @@ it("remembers a dismissed warning when a shared-game snapshot replaces local sta
   store.dispatch(offerLowCashWarning());
   expect(notice().id).toBe(id);
   store.dispatch(snackbarDismiss(notice().id!));
-  store.dispatch(multiplayerSnapshot({ ...game }));
+  store.dispatch(multiplayerSnapshot({ ...game }, true));
   expect(store.getState().game.lowCashWarningMonth).toBe(0);
   store.dispatch(offerLowCashWarning());
   expect(notice().open).toBe(false);

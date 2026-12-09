@@ -1,5 +1,10 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { store } from "../Store";
+import { mapDispatchToProps } from "../components/CompositorContainer";
+import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
+import { loadSimData } from "../testing/SimData";
+import type { Command } from "./Types";
+import { applyCommand, createWorld, roomView } from "./World";
 import gameReducer, { setSpeed, tick, buildFacility } from "../reducers/Game";
 import cardReducer, { navigate } from "../reducers/Card";
 import uiReducer, {
@@ -114,6 +119,62 @@ test("holds the shared clock until the bankruptcy card is dismissed", () => {
   expect(runtime.activity).toHaveBeenLastCalledWith("Bankruptcy imminent");
   local.dispatch(snackbarClose());
   expect(runtime.activity).toHaveBeenLastCalledWith(null);
+});
+
+test("waits for the authoritative pause before dismissing a bankruptcy warning", async () => {
+  const { local, runtime } = fixture();
+  loadSimData("SF");
+  const world = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch");
+  const send = (command: Command, seat = "0") =>
+    applyCommand(world, seat, {
+      matchId: world.matchId,
+      epoch: world.epoch,
+      sequence: (world.sequences[seat] || 0) + 1,
+      command,
+    });
+  expect(send({ kind: "speed", speed: "NORMAL" })).toBeUndefined();
+  expect(send({ kind: "speed", speed: "NORMAL" }, "1")).toBeUndefined();
+  expect(world.speed).toBe("NORMAL");
+  runtime.command.mockImplementation((command: Command) => send(command));
+  runtime.activity.mockImplementation((reason: string | null) =>
+    send({ kind: "activity", reason }),
+  );
+  local.dispatch(multiplayerSnapshot(roomView(world, "0").game!));
+  local.dispatch(
+    snackbarOpen({
+      group: BANKRUPTCY_NOTICE_GROUP,
+      message: "Bankruptcy imminent",
+      open: true,
+      timeout: null,
+    }),
+  );
+  expect(world.speed).toBe("PAUSED");
+  expect(world.selectedSpeeds["0"]).toBe("NORMAL");
+
+  let confirm!: () => void;
+  const receipt = new Promise<void>((resolve) => {
+    confirm = resolve;
+  });
+  runtime.submit.mockImplementation(async (command: Command) => {
+    await receipt;
+    const error = send(command);
+    if (error) throw new Error(error);
+  });
+  const id = local.getState().ui.snackbar.id;
+  mapDispatchToProps(local.dispatch).dismissSnackbar(id);
+  expect(local.getState().ui.snackbar.id).toBe(id);
+  expect(world.activities["0"]).toBe("Bankruptcy imminent");
+  expect(world.selectedSpeeds["0"]).toBe("NORMAL");
+
+  confirm();
+  await receipt;
+  await Promise.resolve();
+  expect(local.getState().ui.snackbar.open).toBe(false);
+  expect(world.activities["0"]).toBeUndefined();
+  expect(world.selectedSpeeds["0"]).toBe("PAUSED");
+  expect(world.speed).toBe("PAUSED");
+  local.dispatch(setSpeed("NORMAL"));
+  expect(world.speed).toBe("NORMAL");
 });
 
 test("opening the build menu does not pause the shared clock for anyone", () => {

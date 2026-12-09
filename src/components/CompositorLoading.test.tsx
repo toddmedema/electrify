@@ -160,6 +160,40 @@ it.each(["screen", "help"])(
   },
 );
 
+it("remounts the same Facilities workspace when the evidence run changes with no notices", async () => {
+  const state = store.getState();
+  const props: Props = {
+    card: { ...state.card, name: "FACILITIES" },
+    settings: state.settings,
+    ui: state.ui,
+    transition: "next",
+    scenarioId: 1,
+    tutorialStep: -1,
+    closeDialog: jest.fn(),
+    closeSnackbar: jest.fn(),
+    dismissSnackbar: jest.fn(),
+    onTutorialStep: jest.fn(),
+    onTutorialReview: jest.fn(),
+  };
+  const workspace = (evidenceRunId?: number) => (
+    <Provider store={store}>
+      <Compositor {...props} ui={{ ...props.ui, evidenceRunId }} />
+    </Provider>
+  );
+  const { rerender } = render(workspace());
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retained workspace 0" }),
+  );
+  rerender(workspace(0));
+  expect(
+    screen.getByRole("button", { name: "Retained workspace 1" }),
+  ).toBeVisible();
+  rerender(workspace(1));
+  expect(
+    screen.queryByRole("button", { name: "Retained workspace 0" }),
+  ).toBeInTheDocument();
+});
+
 it("starts a fresh loader when retry occurs before the previous loader exits", () => {
   jest.useFakeTimers();
   const mounted = jest.fn();
