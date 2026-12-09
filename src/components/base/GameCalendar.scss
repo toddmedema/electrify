@@ -134,7 +134,8 @@
 @container game-topbar (max-width: 34rem) {
   #appbar:not(.couchSharedToolbar) #topbar .gameStatus:has(> .gameAnalogClock) {
     --clock-face-size: 40px;
-    --clock-readout-gap: 4px;
+    // Date and cash sit to the right of the dial. A 4px gap left them against the face.
+    --clock-readout-gap: 12px;
     display: grid;
     min-inline-size: calc(var(--clock-face-size) + 76px);
     grid-template-rows: auto auto;
