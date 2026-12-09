@@ -27,6 +27,7 @@ import {
 } from "../helpers/DateTime";
 import { parseSave, serializeSave } from "../SaveGame";
 import { nextFacilityId } from "../helpers/FacilityIds";
+import { projectSiteQuote, selectProject } from "../helpers/ProjectBuild";
 import {
   firstShortfallMinute,
   forecastShortfalls,
@@ -360,6 +361,43 @@ describe("authored tutorial capstones", () => {
       tutorial(2).tutorialSteps!.findIndex(
         ({ id }) => id === "storage.orderBattery",
       ),
+    );
+  });
+
+  it("reserves the guided Battery site during sizing and releases it for the Battery order", () => {
+    const site = TUTORIAL_BATTERY.site;
+    const sizing = {
+      ...createGame({ scenarioId: 2, seed: 123 }),
+      tutorialStep: 0,
+    };
+    const solar = { name: "Solar", fuel: "Sun", peakW: 20e6 } as const;
+    expect(projectSiteQuote(sizing, solar, site).facility).toBeUndefined();
+    expect(
+      gameReducer(
+        sizing,
+        buildFacility({ facility: solar, financed: true, tileId: site }),
+      ),
+    ).toBe(sizing);
+
+    const ordering = { ...sizing, tutorialStep: 1 };
+    const battery = STORAGE(ordering, TUTORIAL_BATTERY.size).find(
+      ({ name }) => name === TUTORIAL_BATTERY.name,
+    )!;
+    const quote = projectSiteQuote(ordering, selectProject(battery), site);
+    expect(quote.facility).toMatchObject({
+      name: TUTORIAL_BATTERY.name,
+      peakWh: TUTORIAL_BATTERY.size,
+    });
+    const built = gameReducer(
+      ordering,
+      buildFacility({
+        facility: selectProject(battery),
+        financed: true,
+        tileId: site,
+      }),
+    );
+    expect(built.facilities).toContainEqual(
+      expect.objectContaining({ tileId: site, name: TUTORIAL_BATTERY.name }),
     );
   });
 

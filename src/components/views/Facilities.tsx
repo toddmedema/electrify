@@ -248,12 +248,14 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     upgrading && retrofitOutputMultiplier(facility, game.date.minute) > 0;
   const offlineForWork = underConstruction || (upgrading && !partialUpgrade);
   const storage = isStorage(facility) ? facility : undefined;
-  const { setHoveredFacilityId } = useFleetMapCue();
-  const pointAtFacility = (id: number | null) => {
-    setHoveredFacilityId((current) =>
-      id === null ? (current === facility.id ? null : current) : id,
-    );
-  };
+  const { updateCue } = useFleetMapCue();
+  React.useEffect(
+    () => () => {
+      updateCue("pointer", facility.id, false);
+      updateCue("focus", facility.id, false);
+    },
+    [facility.id, updateCue],
+  );
   const disclosure = React.useRef<HTMLButtonElement>(null);
   const repowerProgressId = React.useId();
   const wasBuilding = React.useRef(underConstruction);
@@ -282,14 +284,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     const timer = window.setTimeout(() => setReady(false), 2400);
     return () => window.clearTimeout(timer);
   }, [ready]);
-  React.useEffect(
-    () => () => {
-      setHoveredFacilityId((current) =>
-        current === facility.id ? null : current,
-      );
-    },
-    [facility.id, setHoveredFacilityId],
-  );
 
   let activity: FacilityActivityType = "RUNNING";
   if (underConstruction) {
@@ -474,14 +468,22 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           data-fuel={fuel}
           data-facility={facility.name}
           style={getDraggableStyle(provided.draggableProps?.style)}
-          onMouseEnter={() => pointAtFacility(facility.id)}
-          onMouseLeave={() => pointAtFacility(null)}
-          onFocus={() => pointAtFacility(facility.id)}
+          onMouseEnter={() => updateCue("pointer", facility.id, true)}
+          onMouseLeave={() => updateCue("pointer", facility.id, false)}
+          onFocus={(event) => {
+            const previous = event.relatedTarget;
+            if (
+              previous instanceof Node &&
+              event.currentTarget.contains(previous)
+            )
+              return;
+            updateCue("focus", facility.id, true);
+          }}
           onBlur={(event) => {
             const next = event.relatedTarget;
             if (next instanceof Node && event.currentTarget.contains(next))
               return;
-            pointAtFacility(null);
+            updateCue("focus", facility.id, false);
           }}
         >
           <div

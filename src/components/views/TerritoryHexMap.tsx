@@ -193,35 +193,41 @@ function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
   if (!viewport || scale <= 0) return { x: 0, y: 0 };
   const map = viewport.getBoundingClientRect();
   if (map.width <= 0 || map.height <= 0) return { x: 0, y: 0 };
-  let left = map.left;
-  let right = map.right;
-  let top = map.top;
-  let bottom = map.bottom;
-  const stage = viewport.closest(".gameStage");
-  const panels = stage?.querySelectorAll<HTMLElement>(
-    ".gameToolPanel, .desktopBuildRail",
-  );
+  type Region = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+  let free: Region[] = [map];
+  const panels = viewport
+    .closest(".gameStage")
+    ?.querySelectorAll<HTMLElement>(".gameToolPanel, .desktopBuildRail");
+  const area = ({ left, right, top, bottom }: Region) =>
+    Math.max(0, right - left) * Math.max(0, bottom - top);
   panels?.forEach((panel) => {
     if (panel.closest("[hidden]")) return;
     const box = panel.getBoundingClientRect();
     if (box.width < 8 || box.height < 8) return;
-    const overlaps =
-      Math.min(right, box.right) > Math.max(left, box.left) &&
-      Math.min(bottom, box.bottom) > Math.max(top, box.top);
-    if (!overlaps) return;
-    const coversLeft = box.left <= left + 8;
-    const coversRight = box.right >= right - 8;
-    const coversTop = box.top <= top + 8;
-    const coversBottom = box.bottom >= bottom - 8;
-    if (coversLeft && !coversRight)
-      left = Math.max(left, Math.min(box.right, right - 48));
-    else if (coversRight && !coversLeft)
-      right = Math.min(right, Math.max(box.left, left + 48));
-    if (coversTop && !coversBottom)
-      top = Math.max(top, Math.min(box.bottom, bottom - 48));
-    else if (coversBottom && !coversTop)
-      bottom = Math.min(bottom, Math.max(box.top, top + 48));
+    free = free.flatMap((region) => {
+      const { left, right, top, bottom } = region;
+      if (
+        box.right <= left ||
+        box.left >= right ||
+        box.bottom <= top ||
+        box.top >= bottom
+      )
+        return [region];
+      // Each strip excludes the panel while keeping the full span along the open edge.
+      return [
+        { left, right: box.left, top, bottom },
+        { left: box.right, right, top, bottom },
+        { left, right, top, bottom: box.top },
+        { left, right, top: box.bottom, bottom },
+      ].filter((region) => area(region) > 0);
+    });
   });
+  const { left, right, top, bottom } =
+    free.reduce<Region | undefined>(
+      (largest, region) =>
+        !largest || area(region) > area(largest) ? region : largest,
+      undefined,
+    ) ?? map;
   return {
     x: ((left + right) / 2 - (map.left + map.right) / 2) / scale,
     y: ((top + bottom) / 2 - (map.top + map.bottom) / 2) / scale,

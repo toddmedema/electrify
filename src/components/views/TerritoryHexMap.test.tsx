@@ -212,6 +212,7 @@ function show(
   projectSites?: ReadonlyMap<TerritoryTileId, ReadyProjectSite>,
   projectPending = false,
   project?: ProjectSelection,
+  floatingFleet = false,
 ) {
   const game = createGame({ scenarioId: 116, seed: 188 });
   currentTick(game)!.cash = cash;
@@ -294,6 +295,9 @@ function show(
   const utils = render(
     <Provider store={store}>
       <div className="gameStage" data-testid="game-stage">
+        {floatingFleet && (
+          <section className="gameToolPanel" aria-label="Floating Fleet" />
+        )}
         <Workspace />
       </div>
     </Provider>,
@@ -376,6 +380,50 @@ it("highlights a fleet facility and centers the map when its details open", asyn
     restore3D();
   }
 });
+it("centers fleet details in a free part of the map when Fleet covers its midpoint", () => {
+  jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+  const map = show(
+    1e9,
+    false,
+    "champlain:city",
+    undefined,
+    false,
+    undefined,
+    true,
+  );
+  const rect = (left: number, top: number, width: number, height: number) => ({
+    x: left,
+    y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  });
+  jest
+    .spyOn(map.viewport, "getBoundingClientRect")
+    .mockReturnValue(rect(0, 0, 1280, 800));
+  const panel = screen.getByRole("region", { name: "Floating Fleet" });
+  jest
+    .spyOn(panel, "getBoundingClientRect")
+    .mockReturnValue(rect(440, 200, 400, 400));
+  const facility = territoryTileViews(map.store.getState().game).find(
+    (view) => view.operatingFacility && view.tile.id !== "champlain:city",
+  )!;
+  const button = map.target(facility.tile.id);
+  map.setFleetCue({ detailFacilityId: facility.operatingFacility!.id });
+  const center = tileCenter(button, map.stage);
+  expect(center.x).toBeGreaterThan(0);
+  expect(center.y).toBeGreaterThan(0);
+  expect(center.x).toBeLessThan(1280);
+  expect(center.y).toBeLessThan(800);
+  expect(
+    center.x < 440 || center.x > 840 || center.y < 200 || center.y > 600,
+  ).toBe(true);
+});
+
 it("updates the mounted map from the current tick as service falls and returns", async () => {
   const restore = enable3D();
   try {

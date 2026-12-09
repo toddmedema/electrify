@@ -1,12 +1,15 @@
 import * as React from "react";
 
+type CueSource = "pointer" | "focus";
+type FleetCue = Record<CueSource, number | null> & { preferred: CueSource };
+
 /** Fleet rows point at their map tiles without putting every hover through Redux. */
 const FleetMapCueContext = React.createContext<{
   hoveredFacilityId: number | null;
-  setHoveredFacilityId: React.Dispatch<React.SetStateAction<number | null>>;
+  updateCue: (source: CueSource, id: number, active: boolean) => void;
 }>({
   hoveredFacilityId: null,
-  setHoveredFacilityId: () => {},
+  updateCue: () => {},
 });
 
 export function FleetMapCueProvider({
@@ -14,12 +17,26 @@ export function FleetMapCueProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [hoveredFacilityId, setHoveredFacilityId] = React.useState<
-    number | null
-  >(null);
+  const [cue, setCue] = React.useState<FleetCue>({
+    pointer: null,
+    focus: null,
+    preferred: "pointer",
+  });
+  const updateCue = React.useCallback(
+    (source: CueSource, id: number, active: boolean) => {
+      setCue((current) => {
+        if (active) return { ...current, [source]: id, preferred: source };
+        return current[source] === id
+          ? { ...current, [source]: null }
+          : current;
+      });
+    },
+    [],
+  );
+  const hoveredFacilityId = cue[cue.preferred] ?? cue.pointer ?? cue.focus;
   const value = React.useMemo(
-    () => ({ hoveredFacilityId, setHoveredFacilityId }),
-    [hoveredFacilityId],
+    () => ({ hoveredFacilityId, updateCue }),
+    [hoveredFacilityId, updateCue],
   );
   return (
     <FleetMapCueContext.Provider value={value}>

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { GameType, ScenarioChoiceType } from "../../Types";
 import ScenarioChoiceDialog from "./ScenarioChoiceDialog";
@@ -16,6 +22,7 @@ function renderDialog() {
 }
 let mockCash = 15000000;
 let mockDecision: ScenarioChoiceType;
+let mockShowDecision = true;
 let mockMultiplayer: GameType["multiplayer"];
 jest.mock("../../Store", () => ({
   useAppDispatch: () => mockDispatch,
@@ -28,7 +35,7 @@ jest.mock("../../Store", () => ({
 }));
 jest.mock("../../helpers/ScenarioChoices", () => ({
   ...jest.requireActual("../../helpers/ScenarioChoices"),
-  pendingScenarioChoice: () => mockDecision,
+  pendingScenarioChoice: () => (mockShowDecision ? mockDecision : undefined),
 }));
 jest.mock("../../helpers/DateTime", () => ({
   getTimeFromTimeline: () => ({ cash: mockCash }),
@@ -37,6 +44,7 @@ jest.mock("../../helpers/DateTime", () => ({
 beforeEach(() => {
   mockDispatch.mockClear();
   mockCash = 15000000;
+  mockShowDecision = true;
   mockMultiplayer = undefined;
   mockDecision = {
     id: "connection",
@@ -81,6 +89,36 @@ test("pauses in view while the rest of the game stays available", () => {
   expect(screen.getByRole("button", { name: "Sell Coal" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Sell Coal" }));
 });
+
+test.each(["choice", "workspace"])(
+  "keeps workspace focus after a choice closes from the %s",
+  (surface) => {
+    const workspace = () => (
+      <ThemeProvider theme={theme}>
+        <button type="button">Original control</button>
+        <button type="button">Another control</button>
+        <ScenarioChoiceDialog />
+      </ThemeProvider>
+    );
+    mockShowDecision = false;
+    const view = render(workspace());
+    const origin = screen.getByRole("button", { name: "Original control" });
+    const other = screen.getByRole("button", { name: "Another control" });
+    origin.focus();
+
+    mockShowDecision = true;
+    view.rerender(workspace());
+    expect(
+      screen.getByRole("button", { name: "Accept funding" }),
+    ).toHaveFocus();
+    if (surface === "workspace") act(() => other.focus());
+
+    mockShowDecision = false;
+    view.rerender(workspace());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(surface === "choice" ? origin : other).toHaveFocus();
+  },
+);
 
 test("explains funding and both binding schedules accessibly before a choice", () => {
   renderDialog();

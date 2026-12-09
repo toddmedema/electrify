@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
+import type { GameType, ScenarioChoiceType } from "../../Types";
 import { CouchPlayerText } from "../../couch/PlayerColor";
 import { useMoney } from "./CurrencyContext";
 import { currentCash } from "../../helpers/GameSelectors";
@@ -13,16 +14,39 @@ import ConceptIcon from "./ConceptIcon";
 import "./ScenarioChoiceDialog.scss";
 
 export default function ScenarioChoiceDialog() {
-  const { currency, formatMoneyConcise } = useMoney();
   const game = useAppSelector((state) => state.game);
-  const dispatch = useAppDispatch();
   const decision = game.inGame ? pendingScenarioChoice(game) : undefined;
+  return decision ? <ScenarioChoice game={game} decision={decision} /> : null;
+}
+
+function ScenarioChoice({
+  game,
+  decision,
+}: {
+  game: GameType;
+  decision: ScenarioChoiceType;
+}) {
+  const { currency, formatMoneyConcise } = useMoney();
+  const dispatch = useAppDispatch();
+  const dialogRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const decisionId = decision?.id;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const doc = dialog.ownerDocument;
+    const origin = doc.activeElement;
+    return () => {
+      if (
+        origin instanceof HTMLElement &&
+        origin.isConnected &&
+        dialog.contains(doc.activeElement)
+      )
+        origin.focus({ preventScroll: true });
+    };
+  }, []);
   useLayoutEffect(() => {
     primaryRef.current?.focus();
-  }, [decisionId]);
-  if (!decision) return null;
+  }, [decision.id]);
   const company = game.multiplayer?.clock?.players.find(
     (player) => player.id === game.multiplayer?.seat,
   )?.name;
@@ -43,7 +67,7 @@ export default function ScenarioChoiceDialog() {
   const primaryOption = options.find(({ affordable }) => affordable)?.option.id;
   return (
     <section
-      key={decision.id}
+      ref={dialogRef}
       className="scenarioChoice"
       role="dialog"
       aria-modal="false"

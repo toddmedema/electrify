@@ -248,6 +248,7 @@ export async function setTutorialStorageEnergy(page: Page) {
   await expect(page.locator(".tutorialHud .tutorialHudAction")).toHaveText(
     "Build a battery",
   );
+  return catalogue;
 }
 
 export async function buildTutorialProject(
