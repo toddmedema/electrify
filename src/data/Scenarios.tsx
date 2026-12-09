@@ -565,6 +565,10 @@ export const SCENARIOS: ScenarioType[] = [
       },
       {
         id: "forecasting.reviewAugust",
+        card: {
+          name: "INSIGHTS",
+          storyTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
+        },
         resultReview: {
           name: "INSIGHTS",
           storyTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
@@ -608,6 +612,10 @@ export const SCENARIOS: ScenarioType[] = [
         card: "AGREEMENTS",
         advanceOnAction: (action) =>
           tutorialViewedMapTool.match(action) && action.payload === "FLEET",
+      },
+      {
+        id: "trade.readTrade",
+        card: "FLEET",
       },
       {
         id: "trade.importPower",

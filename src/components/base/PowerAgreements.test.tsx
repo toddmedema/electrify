@@ -328,11 +328,10 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "Discount",
     "Minimum purchase",
     "Maximum supply",
-    "Duration",
     "First month",
     "Final month",
-    "Forecasted cash impact",
-    "Forecasted grid impact",
+    "Forecasted savings",
+    "Forecasted demand served",
   ]);
   const max = within(table).getByRole("row", { name: /Maximum supply/ });
   expect(max).toHaveTextContent("57 MW");
@@ -344,12 +343,8 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
   expect(minimum).toHaveTextContent(
     `${formatNumber(quote.minimumMWhPerMonth)} MWh/month`,
   );
-  expect(minimum).toHaveTextContent(
-    /you pay for unused energy.*power available/i,
-  );
-  expect(
-    within(table).getByRole("row", { name: /Duration/ }),
-  ).toHaveTextContent("10 years");
+  expect(minimum).not.toHaveTextContent(/unused energy/i);
+  expect(within(dialog).getByText("10 years")).toBeVisible();
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
   ).toHaveTextContent("Dec 2029");
@@ -382,12 +377,14 @@ it("keeps the grid impact row mounted while the duration changes", () => {
 
   const { dialog } = review();
   const gridImpact = () =>
-    within(dialog).getByRole("row", { name: /^Forecasted grid impact/ });
+    within(dialog).getByRole("row", { name: /^Forecasted demand served/ });
   const row = gridImpact();
   expect(row).toHaveTextContent("60 → 100%");
-  expect(
-    within(dialog).getByRole("row", { name: /Forecasted cash impact/ }),
-  ).not.toHaveTextContent("Demand served");
+  const savings = within(dialog).getByRole("row", {
+    name: /Forecasted savings/,
+  });
+  expect(savings).not.toHaveTextContent("Demand served");
+  expect(savings.textContent?.includes("-$")).toBe(false);
 
   fireEvent.change(within(dialog).getByRole("slider", { name: "Duration" }), {
     target: { value: "1" },
@@ -429,9 +426,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   expect(
     within(dialog).getByRole("row", { name: /^Discount/ }),
   ).toHaveTextContent("1%");
-  expect(
-    within(dialog).getByRole("row", { name: /Duration/ }),
-  ).toHaveTextContent("1 year");
+  expect(within(dialog).getByText("1 year")).toBeVisible();
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
   ).toHaveTextContent("Dec 2020");
@@ -445,9 +440,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   expect(
     within(dialog).getByRole("row", { name: /^Discount/ }),
   ).toHaveTextContent("9.44%");
-  expect(
-    within(dialog).getByRole("row", { name: /Duration/ }),
-  ).toHaveTextContent("5 years");
+  expect(within(dialog).getByText("5 years")).toBeVisible();
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
   ).toHaveTextContent("Dec 2024");

@@ -69,6 +69,21 @@ function overlappingDock(element: Element): DOMRect | undefined {
   }
 }
 
+/** Sticky children can share a scroller through a wrapper with no layout box. */
+function* stickyChildren(
+  container: Element,
+  target: Element,
+): Generator<{ element: Element; style: CSSStyleDeclaration }> {
+  for (const child of container.children) {
+    const style = window.getComputedStyle(child);
+    if (style.display === "contents") {
+      yield* stickyChildren(child, target);
+    } else if (style.position === "sticky" && !child.contains(target)) {
+      yield { element: child, style };
+    }
+  }
+}
+
 /**
  * Two rectangles around the control. `visible` is the viewport narrowed by every ancestor whose
  * overflow clips and by any sticky bar lying across the control: whatever the control has
@@ -114,11 +129,10 @@ function targetBounds(element: Element): { visible: Bounds; room: Bounds } {
     // A bar stuck to the edge of this scroller (the nav footer in short phone windows) covers
     // the content scrolling beneath it, so the ring must not draw across it either. Only a bar
     // lying across the control counts, so one resting elsewhere in the flow does not clip.
-    for (const child of Array.from(ancestor.children)) {
-      const childStyle = window.getComputedStyle(child);
-      if (childStyle.position !== "sticky" || child.contains(element)) {
-        continue;
-      }
+    for (const { element: child, style: childStyle } of stickyChildren(
+      ancestor,
+      element,
+    )) {
       const bar = child.getBoundingClientRect();
       if (bar.bottom <= target.top || bar.top >= target.bottom) {
         continue;
@@ -599,10 +613,11 @@ function revealTarget(element: Element) {
     const box = parent.getBoundingClientRect();
     let top = Math.max(0, box.top);
     let bottom = Math.min(window.innerHeight, box.bottom);
-    // The phone footer belongs to the same scroller and covers its bottom edge.
-    for (const child of Array.from(parent.children)) {
-      const childStyle = window.getComputedStyle(child);
-      if (childStyle.position !== "sticky" || child.contains(element)) continue;
+    // Stay between the scroller's pinned controls.
+    for (const { element: child, style: childStyle } of stickyChildren(
+      parent,
+      element,
+    )) {
       const bar = child.getBoundingClientRect();
       if (childStyle.bottom !== "auto" && childStyle.bottom !== "")
         bottom = Math.min(bottom, bar.top);

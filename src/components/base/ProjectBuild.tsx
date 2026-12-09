@@ -1,4 +1,3 @@
-import { regionalTileCoordinates } from "../../helpers/RegionalMap";
 import { hasTerritoryNetwork } from "../../helpers/TerritoryTiles";
 import * as React from "react";
 import { useStore } from "react-redux";
@@ -24,7 +23,6 @@ import {
   formatWatts,
   formatWattHours,
 } from "../../helpers/Format";
-import { expectedMonthlyOutputShape } from "../../helpers/ExpectedOutput";
 import {
   projectReview,
   projectSiteCapitalCost,
@@ -39,9 +37,7 @@ import {
   withResilienceOptions,
 } from "../../helpers/Hazards";
 import { purchaseFacility } from "../../helpers/PurchaseFacility";
-import { territoryMapLabel, territoryTileLabel } from "./TerritoryMapLayout";
 import { signature } from "./DeferredProjection";
-import { useBuildForecast } from "./BuildForecast";
 import { useMoney } from "./CurrencyContext";
 import { useUnits } from "./UnitsContext";
 import { formatMass } from "../../helpers/Units";
@@ -96,7 +92,6 @@ export default function ProjectBuild({
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
-  const forecast = useBuildForecast(game);
   const units = useUnits();
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
@@ -189,32 +184,11 @@ export default function ProjectBuild({
     }
   };
   const facility = ready?.facility;
-  const shape =
-    facility && !isStorage(facility)
-      ? expectedMonthlyOutputShape(facility, forecast?.timeline ?? [], {
-          game,
-          tileId:
-            network || game.multiplayer?.territorial ? candidate : undefined,
-        })
-      : undefined;
-  const output = !facility
-    ? undefined
-    : isStorage(facility)
-      ? `Discharge ${formatWatts(facility.peakW)} · Stores ${formatWattHours(facility.peakWh)} · ${Math.round(facility.peakWh / facility.peakW)} h at full power`
-      : shape?.kind === "on-demand"
-        ? `Up to ${formatWatts(facility.peakW)} · on demand`
-        : shape
-          ? `${formatWatts(facility.peakW * shape.mean)} average${shape.kind === "water-inflow" ? " inflow potential" : " output"}`
-          : forecast
-            ? "Estimate unavailable"
-            : "Estimating…";
   const oil =
     facility?.fuel === "Oil" &&
     getTutorialStep(game)?.phase === "FORECASTING_BUILD"
       ? facility
       : undefined;
-  const emitsWhenOperating =
-    facility && !isStorage(facility) && directEmissionsPerMWh(facility) > 0;
   const loanLeads =
     !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
@@ -291,14 +265,6 @@ export default function ProjectBuild({
                 loanTermsId={loanTermsId}
               />
             )}
-            {ready && !regionalTileCoordinates(ready.tile.id) && (
-              <p className="projectLocation">
-                {territoryTileLabel(ready.tile)}
-                {network && territoryMapLabel(ready.tile.territoryId)
-                  ? ` · ${territoryMapLabel(ready.tile.territoryId)}`
-                  : ""}
-              </p>
-            )}
             {!candidate && compatibleSites > 0 && (
               <p
                 className="projectSitePrompt"
@@ -334,101 +300,73 @@ export default function ProjectBuild({
               candidate &&
               !ready && <Alert severity="info">{quote?.reason}</Alert>
             )}
-            {ready && payment && (
+            {ready && payment && connection && (
               <>
                 <dl className="projectFacts">
-                  {connection && (
-                    <>
-                      <div>
-                        <dt>Total project cost</dt>
-                        <dd>{price(projectSiteCapitalCost(ready))}</dd>
-                      </div>
-                      <div>
-                        <dt>Facility construction</dt>
-                        <dd>
-                          {price(ready.facility.buildCost)} ·{" "}
-                          {formatBuildMonths(
-                            ready.facility.yearsToBuild,
-                            "long",
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Transmission connection</dt>
-                        <dd>
-                          {price(connection.price)} ·{" "}
-                          {payment.cash.connects?.month}{" "}
-                          {payment.cash.connects?.year}
-                        </dd>
-                      </div>
-                    </>
-                  )}
-                  {!connection && (
-                    <div>
-                      <dt>Build cost</dt>
-                      <dd>{price(ready.facility.buildCost)}</dd>
-                    </div>
-                  )}
-                  <div className="projectOutput">
-                    <dt>Expected output</dt>
-                    <dd>{output}</dd>
+                  <div>
+                    <dt>Total project cost</dt>
+                    <dd>{price(projectSiteCapitalCost(ready))}</dd>
+                  </div>
+                  <div>
+                    <dt>Facility construction</dt>
+                    <dd>
+                      {price(ready.facility.buildCost)} ·{" "}
+                      {formatBuildMonths(ready.facility.yearsToBuild, "long")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Transmission connection</dt>
+                    <dd>
+                      {price(connection.price)} · {payment.cash.connects?.month}{" "}
+                      {payment.cash.connects?.year}
+                    </dd>
                   </div>
                 </dl>
-                {emitsWhenOperating && (
-                  <p className="projectLocation">
-                    Greenhouse gases from this plant count toward your utility’s
-                    grid-wide emissions total. Terrain and grid access can
-                    change project cost, timing, and output.
-                  </p>
-                )}
-                {connection && (
-                  <p className="projectLoanTerms">
-                    Both start together. The facility comes online when both are
-                    ready.
-                  </p>
-                )}
-                {!isStorage(ready.facility) && onUpdateProject && (
-                  <div
-                    className="projectBuildOptions"
-                    aria-label="Project upgrades"
-                  >
-                    {resilienceBuildOptions(ready.facility, game).map(
-                      (option) => (
-                        <FormControlLabel
-                          key={option.upgrade}
-                          disabled={!!progress}
-                          control={
-                            <Checkbox
-                              checked={option.selected}
-                              onChange={(event) => {
-                                if (lock.current || isStorage(ready.facility))
-                                  return;
-                                onUpdateProject(
-                                  selectProject(
-                                    withResilienceOptions(
-                                      ready.facility,
-                                      game,
-                                      {
-                                        ...resilienceSelection(
-                                          ready.facility,
-                                          game,
-                                        ),
-                                        [option.upgrade]: event.target.checked,
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }}
-                            />
-                          }
-                          label={`${option.label} +${price(option.extraBuildCost)}`}
-                        />
-                      ),
-                    )}
-                  </div>
-                )}
+                <p className="projectLoanTerms">
+                  Both start together. The facility comes online when both are
+                  ready.
+                </p>
               </>
             )}
+            {ready &&
+              payment &&
+              !isStorage(ready.facility) &&
+              onUpdateProject && (
+                <div
+                  className="projectBuildOptions"
+                  aria-label="Project upgrades"
+                >
+                  {resilienceBuildOptions(ready.facility, game).map(
+                    (option) => (
+                      <FormControlLabel
+                        key={option.upgrade}
+                        disabled={!!progress}
+                        control={
+                          <Checkbox
+                            checked={option.selected}
+                            onChange={(event) => {
+                              if (lock.current || isStorage(ready.facility))
+                                return;
+                              onUpdateProject(
+                                selectProject(
+                                  withResilienceOptions(ready.facility, game, {
+                                    ...resilienceSelection(
+                                      ready.facility,
+                                      game,
+                                    ),
+                                    [option.upgrade]: event.target.checked,
+                                  }),
+                                ),
+                              );
+                            }}
+                          />
+                        }
+                        label={`${option.label} +${price(option.extraBuildCost)}`}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
             {message && (
               <Alert severity="info" role="status">
                 {message}

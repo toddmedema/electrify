@@ -36,7 +36,6 @@ import uiReducer from "../../reducers/UI";
 import type { GameType, TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
-jest.mock("./BuildForecast", () => ({ useBuildForecast: () => undefined }));
 const replace = createAction<GameType>("test/replace");
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
@@ -148,6 +147,17 @@ function runtime(submit: (command: Command) => Promise<void>) {
   });
 }
 
+it("quotes payment without the site, build cost, output, or emissions note", () => {
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Select site for Oil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+  expect(screen.getByRole("heading", { name: /^Oil · / })).toBeVisible();
+  expect(screen.queryByText("Build cost")).not.toBeInTheDocument();
+  expect(screen.queryByText("Expected output")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Greenhouse gases/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/· Site /)).not.toBeInTheDocument();
+  expect(screen.getByText("Estimated online")).toBeVisible();
+});
 it("explores two sites with the selected size and spends with one cash action after selecting a site", async () => {
   const { store, choose, game, onBuilt, onSelection } = show();
   const cash = currentTick(game)!.cash;
@@ -293,7 +303,8 @@ it("shows a construction cash shortfall for storage", () => {
     screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByText(/h at full power/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: /^Battery · / })).toBeVisible();
+  expect(screen.queryByText(/h at full power/)).not.toBeInTheDocument();
   const newer = JSON.parse(JSON.stringify(store.getState().game)) as GameType;
   currentTick(newer)!.cash = 0;
   act(() => {

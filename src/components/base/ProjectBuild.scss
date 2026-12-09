@@ -14,11 +14,6 @@
     margin-top: 12px;
   }
 }
-.projectLocation {
-  margin: 4px 0;
-  font-size: 13px;
-  color: var(--font-color-secondary);
-}
 .projectFacts {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -32,9 +27,6 @@
     margin: 4px 0 0;
     font-weight: 600;
     font-size: 14px;
-  }
-  .projectOutput {
-    grid-column: 1 / -1;
   }
 }
 .projectLoanTerms {

@@ -1,12 +1,14 @@
 import { Provider } from "react-redux";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { store } from "../../Store";
+import { getFacilityTile } from "../../helpers/TerritoryTiles";
 import { createGame } from "../../testing/Simulator";
 import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
 import { showFacilityCompletionPause } from "../../reducers/UI";
 import FacilityCompletionNotice, {
   constructionYieldsToSnackbar,
 } from "./FacilityCompletionNotice";
+import { territoryTileLabel } from "./TerritoryMapLayout";
 
 function showNotice() {
   const game = createGame({ scenarioId: 100, seed: 123 });
@@ -26,6 +28,33 @@ function showNotice() {
 
 afterEach(() => {
   store.dispatch(quit());
+});
+
+it("names a finished plant without its site", () => {
+  const game = createGame({ scenarioId: 116, seed: 123 });
+  const facility = game.facilities.find((entry) => getFacilityTile(entry));
+  expect(facility).toBeDefined();
+  const site = territoryTileLabel(getFacilityTile(facility!)!);
+  store.dispatch(quit());
+  store.dispatch(resume(game));
+  store.dispatch(loaded());
+  store.dispatch(setSpeed("PAUSED"));
+  const playing = store.getState().game;
+  store.dispatch(
+    showFacilityCompletionPause({
+      facilityIds: [facility!.id],
+      minute: playing.date.minute,
+      resumeSpeed: "NORMAL",
+    }),
+  );
+  render(
+    <Provider store={store}>
+      <FacilityCompletionNotice />
+    </Provider>,
+  );
+  const notice = screen.getByRole("region", { name: "Construction complete" });
+  expect(notice).toHaveTextContent(facility!.name);
+  expect(notice).not.toHaveTextContent(site);
 });
 
 it("lets construction cover blackout news and keeps undo and a stopped clock", () => {

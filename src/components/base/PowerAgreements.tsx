@@ -734,12 +734,7 @@ export default function PowerAgreements({
                   ) : (
                     <BuildDetailRow
                       label="Minimum purchase"
-                      value={
-                        <DetailValue
-                          value={monthlyEnergy(review.minimumMWhPerMonth)}
-                          caption="You pay for unused energy up to the monthly minimum, based on power available."
-                        />
-                      }
+                      value={monthlyEnergy(review.minimumMWhPerMonth)}
                     />
                   )}
                   <BuildDetailRow
@@ -750,10 +745,6 @@ export default function PowerAgreements({
                         caption={monthlyEnergy(review.maximumMWhPerMonth)}
                       />
                     }
-                  />
-                  <BuildDetailRow
-                    label="Duration"
-                    value={years(review.durationYears)}
                   />
                   <BuildDetailRow
                     label="First month"
