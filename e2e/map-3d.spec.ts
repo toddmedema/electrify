@@ -1704,7 +1704,7 @@ test("View in a wildfire damage toast centers the struck map site", async ({
       .getByRole("button", { name: "Dismiss notification" })
       .click({ trial: true });
   }
-  await toast.getByRole("button", { name: "Show on map", exact: true }).click();
+  await toast.getByText("Paused: Wildfire damage", { exact: true }).click();
   await expect(events).toHaveCount(0);
   await expect(map).toBeFocused();
   await expect
@@ -1716,6 +1716,17 @@ test("View in a wildfire damage toast centers the struck map site", async ({
   await expect(
     map.locator(`[data-map-target="${struck}"]`),
   ).toHaveAccessibleDescription(/Wildfire damage/);
+  const resume = toast.getByRole("button", { name: "Resume", exact: true });
+  const dismiss = toast.getByRole("button", { name: "Dismiss notification" });
+  await expect(resume).toHaveClass(/MuiButton-outlined/);
+  expect((await resume.boundingBox())!.x).toBeLessThan(
+    (await dismiss.boundingBox())!.x,
+  );
+  await resume.click();
+  await expect(
+    page.getByRole("button", { name: "normal speed", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(resume).toHaveCount(0);
 });
 
 test("shows an advancing wildfire and scar on the 3D map", async ({

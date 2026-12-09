@@ -327,6 +327,7 @@ export type StoryActionTargetType =
       card: "EVENTS";
       history?: "BLACKOUTS";
       eventKey?: string;
+      eventId?: number;
     };
 
 export type EvidenceTargetType =
@@ -1898,6 +1899,8 @@ export interface SnackbarType {
   runId?: number;
   /** Feedback from the open dialog itself, which would otherwise wait for it to close. */
   overModal?: boolean;
+  /** The speed to restore when a notice paused solo play. */
+  resumeSpeed?: Exclude<SpeedType, "PAUSED">;
   /** A stopped-clock explanation stays in the shared slot ahead of construction. */
   keepsSlot?: boolean;
   /** New snapshots of the same operation replace their predecessors. */

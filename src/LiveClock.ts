@@ -5,10 +5,12 @@ import {
   dismissFacilityCompletionPause,
   snackbarOpen,
   snackbarDiscardGroup,
+  setMapFocus,
   EVENT_PAUSE_GROUP,
   showFacilityCompletionPause,
   showFastForwardBlackouts,
 } from "./reducers/UI";
+import { navigate } from "./reducers/Card";
 import { TICK_MS } from "./Constants";
 import type { AppStateType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
@@ -229,6 +231,10 @@ export const liveClockMiddleware: Middleware<
             !!current.blackout !== notice.inBlackout
           )
             return;
+          const eventId = current.eventLog.find(
+            ({ kind }) =>
+              kind === (notice.inBlackout ? "BLACKOUT" : "BLACKOUT_OVER"),
+          )?.id;
           api.dispatch(
             snackbarOpen({
               message: notice.message,
@@ -237,6 +243,15 @@ export const liveClockMiddleware: Middleware<
               runId: before.ui.evidenceRunId ?? 0,
               group: BLACKOUT_NOTICE_GROUP,
               routine: true,
+              actionLabel: "View blackouts",
+              action: () =>
+                api.dispatch(
+                  openEvidence({
+                    card: "EVENTS",
+                    history: "BLACKOUTS",
+                    eventId,
+                  }),
+                ),
             }),
           );
         } else {
@@ -249,8 +264,17 @@ export const liveClockMiddleware: Middleware<
               group:
                 notice.kind === "construction"
                   ? `commissioning:${notice.facilityId}`
-                  : `upgrade:${notice.message}`,
+                  : `upgrade:${notice.facilityId}`,
               routine: true,
+              actionLabel: "Show on map",
+              action: () => {
+                const { card } = api.getState();
+                if (card.name !== "FACILITIES")
+                  api.dispatch(navigate("FACILITIES"));
+                api.dispatch(
+                  setMapFocus({ flashFacilityId: notice.facilityId }),
+                );
+              },
             }),
           );
         }

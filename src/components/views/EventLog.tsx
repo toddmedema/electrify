@@ -134,6 +134,8 @@ const EventHistoryList = React.memo(function EventHistoryList({
         <EventCard
           className={`kind-${event.kind} importance-${event.importance || "ROUTINE"}`}
           key={event.id}
+          data-event-id={event.id}
+          tabIndex={event.actionTarget ? undefined : -1}
           data-tutorial-construction-opening={
             event.id === tutorialOpeningId || undefined
           }
@@ -178,12 +180,18 @@ export default function EventLog(props: Props): React.JSX.Element {
     typeof target === "object" &&
     target.card === "EVENTS" &&
     target.history === "BLACKOUTS";
+  const requestedEventId =
+    typeof target === "object" && target.card === "EVENTS"
+      ? target.eventId
+      : undefined;
+  const [revealedEventId, setRevealedEventId] = React.useState<number>();
   const [showBlackoutsForVisit, setShowBlackoutsForVisit] =
     React.useState(false);
   const revealBlackouts = requestsBlackouts || showBlackoutsForVisit;
   const openedForEvidence = React.useRef(!!evidenceRequest);
   const evidenceAnchor = React.useRef<HTMLDivElement>(null);
   const historyAnchor = React.useRef<HTMLElement>(null);
+  const blackoutSummaryAnchor = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     const request = evidenceRequest;
     if (
@@ -193,8 +201,9 @@ export default function EventLog(props: Props): React.JSX.Element {
       !facilityDragActive
     ) {
       if (requestsBlackouts) setShowBlackoutsForVisit(true);
-      // A jump from the top bar lands on the event's own card. A list item is not
-      // focusable, so hand evidence to the button inside it when there is one.
+      if (requestedEventId !== undefined) setRevealedEventId(requestedEventId);
+      // An ongoing event has its own card above history. Once it ends, its exact
+      // history entry is the destination even if a filter normally hides it.
       let element: HTMLElement | null = null;
       if (request.target.eventKey) {
         const key = request.target.eventKey;
@@ -205,10 +214,18 @@ export default function EventLog(props: Props): React.JSX.Element {
         ).find((item) => item.dataset.eventKey === key);
         element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
       }
+      if (!element && requestedEventId !== undefined) {
+        const card = historyAnchor.current?.querySelector<HTMLElement>(
+          '[data-event-id="' + requestedEventId + '"]',
+        );
+        element = card?.querySelector<HTMLElement>("button") ?? card ?? null;
+      }
+      if (!element && requestsBlackouts)
+        element = blackoutSummaryAnchor.current;
       onEvidenceReady?.(
         request,
         element ??
-          (operations || requestsBlackouts
+          (operations || requestsBlackouts || requestedEventId !== undefined
             ? historyAnchor.current
             : evidenceAnchor.current),
       );
@@ -219,6 +236,7 @@ export default function EventLog(props: Props): React.JSX.Element {
     onEvidenceReady,
     operations,
     requestsBlackouts,
+    requestedEventId,
   ]);
   const {
     events,
@@ -276,6 +294,7 @@ export default function EventLog(props: Props): React.JSX.Element {
     [historyFilters, revealBlackouts],
   );
   const toggleHistoryFilter = (filter: EventHistoryFilterType) => {
+    setRevealedEventId(undefined);
     if (filter === "BLACKOUTS") {
       setShowBlackoutsForVisit(false);
       if (revealBlackouts && !historyFilters.includes(filter)) return;
@@ -304,10 +323,17 @@ export default function EventLog(props: Props): React.JSX.Element {
     const filtered = events.filter(
       (event) =>
         event.id !== tutorialOpening?.id &&
-        activeFilters.some((filter) => filter.kinds.includes(event.kind)),
+        (event.id === (requestedEventId ?? revealedEventId) ||
+          activeFilters.some((filter) => filter.kinds.includes(event.kind))),
     );
     return tutorialOpening ? [tutorialOpening, ...filtered] : filtered;
-  }, [activeFilters, events, tutorialOpening]);
+  }, [
+    activeFilters,
+    events,
+    tutorialOpening,
+    requestedEventId,
+    revealedEventId,
+  ]);
   // An effect may only return a cleanup function. Redux dispatch returns the dispatched action,
   // so the expression-bodied form returned an object here; React later tried to call that object
   // while unmounting this phone-only pane and crashed the app to a blank screen.
@@ -605,6 +631,8 @@ export default function EventLog(props: Props): React.JSX.Element {
             {showBlackoutSummary && (
               <section
                 className="eventBlackoutSummary"
+                ref={blackoutSummaryAnchor}
+                tabIndex={-1}
                 aria-label="Blackouts during fast-forward"
               >
                 <Typography component="h4" variant="subtitle2">

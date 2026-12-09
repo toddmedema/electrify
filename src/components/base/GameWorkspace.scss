@@ -314,7 +314,7 @@ html .gameNotification.MuiSnackbar-root.MuiSnackbar-anchorOriginTopCenter {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 12px 12px 4px;
+  padding: 8px;
   background: var(--bg-primary);
   color: var(--font-color-primary);
   border: 1px solid var(--border-strong);
@@ -323,18 +323,23 @@ html .gameNotification.MuiSnackbar-root.MuiSnackbar-anchorOriginTopCenter {
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 
-  > span {
-    display: block;
-    padding-inline: 4px;
-  }
-
   .constructionPauseActions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    margin-block-start: 4px;
+    .notificationLink {
+      flex: 1 1 180px;
+    }
+
+    .snackbarClose {
+      min-width: 40px;
+
+      @media (pointer: coarse) {
+        min-width: 44px;
+      }
+    }
   }
 
   button {

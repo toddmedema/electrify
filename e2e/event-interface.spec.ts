@@ -168,7 +168,18 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
 
-  // Grid status is the durable path whether the transient notice showed or yielded to other news.
+  const toast = page
+    .locator(".gameNotification")
+    .getByText("Blackouts during fast-forward", { exact: true });
+  await expect(toast).toBeVisible();
+  await toast.click();
+  const history = page.getByRole("region", { name: "Event history" });
+  const summary = history.getByRole("region", {
+    name: "Blackouts during fast-forward",
+  });
+  await expect(summary).toBeFocused();
+
+  // Grid status is also a durable route into blackout history.
   const grid = page.getByRole("button", { name: /^Current grid status/ });
   await expect(grid).toHaveAccessibleName(/Blackout history available/);
   await grid.click();
@@ -176,10 +187,6 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
     .getByRole("dialog", { name: "Grid status" })
     .getByRole("button", { name: "View blackouts" })
     .click();
-  const history = page.getByRole("region", { name: "Event history" });
-  const summary = history.getByRole("region", {
-    name: "Blackouts during fast-forward",
-  });
   await expect(summary).toBeVisible();
   const warning = summary.getByText(/^First shortage/);
   const firstShortage = (await warning.innerText()).split(" · ")[0];

@@ -1300,7 +1300,12 @@ function completeRetrofits(
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
-    if (!state.multiplayer) live?.notices?.push({ kind: "upgrade", message });
+    if (!state.multiplayer)
+      live?.notices?.push({
+        kind: "upgrade",
+        message,
+        facilityId: facility.id,
+      });
   });
   return constructionKgco2e;
 }

@@ -1,4 +1,6 @@
-import { eventToastForUpdate } from "./EventToasts";
+import { eventToastForUpdate, startEventToasts } from "./EventToasts";
+import type { AppStore } from "./Store";
+import { requestEvidence, snackbarOpen } from "./reducers/UI";
 import type {
   ActiveWorldEventType,
   GameEventType,
@@ -48,6 +50,7 @@ describe("event toasts", () => {
     ).toEqual({
       message: "Natural Gas is now more expensive than Coal",
       paused: false,
+      eventId: crossover.id,
     });
   });
 
@@ -55,7 +58,11 @@ describe("event toasts", () => {
     const ends = event({ importance: "ROUTINE", title: "Gas boom ends" });
     expect(
       eventToastForUpdate(before, game([ends, ...history], 101, "PAUSED")),
-    ).toEqual({ message: "Paused: Gas boom ends", paused: true });
+    ).toEqual({
+      message: "Paused: Gas boom ends",
+      paused: true,
+      eventId: ends.id,
+    });
   });
 
   it("leads with the most important of several and counts the rest", () => {
@@ -66,7 +73,75 @@ describe("event toasts", () => {
         before,
         game([critical, notable, ...history], 101, "PAUSED"),
       ),
-    ).toEqual({ message: "Paused: Hail damage (+1 more)", paused: true });
+    ).toEqual({
+      message: "Paused: Hail damage (+1 more)",
+      paused: true,
+      eventId: critical.id,
+    });
+  });
+
+  it("routes a grid-wide heatwave to its story entry even when it derates mapped plants", () => {
+    const eventKey = "story:108:heatwave-drought:heatwave-month-1";
+    const heatwave = event({
+      importance: "NOTABLE",
+      concept: "weather",
+      title: "Heatwave begins",
+      storyPhaseKey: eventKey,
+    });
+    const current = game([heatwave, ...history], 101, "PAUSED");
+    current.facilities = [{ id: 10, fuel: "Hydro" }] as GameType["facilities"];
+    current.worldEvents.occurrences = [
+      {
+        key: eventKey,
+        definitionId: "heatwave-drought:heatwave-month-1",
+        startsMinute: 101,
+        endsMinute: 200,
+        attributes: {},
+        effects: {
+          temperatureOffsetC: 4,
+          outputMultipliersByFuel: { Hydro: 0.5 },
+        },
+      } as ActiveWorldEventType,
+    ];
+    let listener: (() => void) | undefined;
+    let state = {
+      game: before,
+      settings: {},
+      ui: { evidenceRunId: 7 },
+      card: { name: "FACILITIES" },
+    };
+    const getState = () => state;
+    const actions: unknown[] = [];
+    const dispatch = (action: unknown): void => {
+      if (typeof action === "function") action(dispatch, getState);
+      else actions.push(action);
+    };
+    startEventToasts({
+      getState,
+      dispatch,
+      subscribe: (callback: () => void) => {
+        listener = callback;
+        return () => undefined;
+      },
+    } as unknown as AppStore);
+    state = { ...state, game: current };
+    listener?.();
+
+    const offer = actions.find(snackbarOpen.match);
+    expect(offer?.payload).toMatchObject({
+      message: "Paused: Heatwave begins",
+      actionLabel: "View event",
+      resumeSpeed: "FAST",
+    });
+    if (typeof offer?.payload !== "object") throw new Error("No notice");
+    offer.payload.action?.({} as React.MouseEvent<HTMLElement>);
+    expect(actions).toContainEqual(
+      requestEvidence({
+        card: "EVENTS",
+        eventKey,
+        eventId: heatwave.id,
+      }),
+    );
   });
 
   it("targets all struck plants from the grouped hail occurrence", () => {
@@ -244,7 +319,11 @@ describe("event toasts", () => {
         { ...current, eventLog: [freeze, completion, ...history] },
         true,
       ),
-    ).toEqual({ message: "Paused: Freeze warning", paused: true });
+    ).toEqual({
+      message: "Paused: Freeze warning",
+      paused: true,
+      eventId: freeze.id,
+    });
   });
 
   it("leaves routine and unranked news to the Events pane", () => {

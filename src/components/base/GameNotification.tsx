@@ -1,8 +1,11 @@
 import * as React from "react";
-import { Button, IconButton, SnackbarContent } from "@mui/material";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { SnackbarContent } from "@mui/material";
 import type { PresentedSnackbar } from "../../Types";
-import AppIcon from "./AppIcon";
+import {
+  NotificationDismiss,
+  NotificationLink,
+  NotificationResume,
+} from "./NotificationActions";
 import DeferredSnackbar from "./DeferredSnackbar";
 import FacilityCompletionNotice, {
   constructionYieldsToSnackbar,
@@ -24,7 +27,11 @@ function SnackbarCard({
   closeSnackbar,
   dismissSnackbar,
   waitingLabel,
-}: Pick<Props, "snackbar" | "closeSnackbar" | "dismissSnackbar"> & {
+  speedDisabled,
+}: Pick<
+  Props,
+  "snackbar" | "closeSnackbar" | "dismissSnackbar" | "speedDisabled"
+> & {
   waitingLabel?: string;
 }) {
   const content = React.useRef<HTMLDivElement>(null);
@@ -35,7 +42,18 @@ function SnackbarCard({
       ref={content}
       className="snackbarContent"
       role={snackbar.routine ? "status" : "alert"}
-      message={<span>{snackbar.message}</span>}
+      message={
+        snackbar.actionLabel ? (
+          <NotificationLink
+            label={snackbar.actionLabel}
+            onClick={(event) => closeSnackbar(snackbar.id, event)}
+          >
+            {snackbar.message}
+          </NotificationLink>
+        ) : (
+          <span>{snackbar.message}</span>
+        )
+      }
       {...swipe.handlers}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -44,21 +62,17 @@ function SnackbarCard({
       }}
       action={
         <>
-          {snackbar.actionLabel && (
-            <Button onClick={(event) => closeSnackbar(snackbar.id, event)}>
-              {snackbar.actionLabel}
-            </Button>
+          {snackbar.resumeSpeed && (
+            <NotificationResume
+              speed={snackbar.resumeSpeed}
+              disabled={speedDisabled}
+            />
           )}
-          <IconButton
-            className="snackbarClose"
-            aria-label="Dismiss notification"
-            aria-description={waitingLabel}
-            data-notification-dismiss
-            size="small"
-            onClick={dismiss}
-          >
-            <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
-          </IconButton>
+          <NotificationDismiss
+            onDismiss={dismiss}
+            waitingLabel={waitingLabel}
+            staysPaused={!!snackbar.resumeSpeed}
+          />
         </>
       }
     />
@@ -144,6 +158,7 @@ export default class GameNotification extends React.Component<Props> {
     } = this.props;
     const key = frontKey(this.props);
     const showConstruction = key === "construction";
+    const pausesPlay = showConstruction || !!snackbar.resumeSpeed;
     const pauseWaiting = game && construction && !showConstruction;
     const waiting =
       (pending?.length ?? 0) +
@@ -162,10 +177,10 @@ export default class GameNotification extends React.Component<Props> {
         anchorOrigin={{ vertical: "top", horizontal: "center" }}
         open={key !== undefined}
         remainingTimeout={
-          showConstruction ? undefined : () => this.remaining(snackbar)
+          pausesPlay ? undefined : () => this.remaining(snackbar)
         }
         slotProps={
-          showConstruction
+          pausesPlay
             ? undefined
             : {
                 transition: {
@@ -207,6 +222,7 @@ export default class GameNotification extends React.Component<Props> {
                 snackbar={snackbar}
                 closeSnackbar={closeSnackbar}
                 dismissSnackbar={dismissSnackbar}
+                speedDisabled={speedDisabled}
                 waitingLabel={waitingLabel}
               />
             )}

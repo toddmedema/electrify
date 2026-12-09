@@ -566,8 +566,31 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     transition: transform 120ms ease-out;
   }
 
-  span {
+  span:not(.notificationLinkLabel) {
     color: $font_color_primary !important;
+  }
+}
+
+.notificationLink.MuiButton-root {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--font-color-primary);
+  text-align: start;
+  font-weight: 400;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  .notificationLinkLabel {
+    color: var(--interactive-blue);
+    font-weight: 600;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
   }
 }
 
@@ -601,10 +624,13 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     min-width: 0;
     overflow-wrap: anywhere;
     gap: 4px 8px;
+    padding: 8px 12px;
   }
 
   .MuiSnackbarContent-message {
+    flex: 1 1 auto;
     min-width: 0;
+    padding-block: 0;
   }
 
   .MuiSnackbarContent-action {
@@ -619,12 +645,6 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 
     .snackbarClose {
       min-width: 40px;
-    }
-  }
-
-  @media (max-width: 599px) {
-    .snackbarContent.MuiSnackbarContent-root {
-      flex-wrap: wrap;
     }
   }
 

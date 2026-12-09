@@ -1,10 +1,14 @@
 import * as React from "react";
-import { Button, Menu, MenuItem } from "@mui/material";
-import type { AppStateType, SnackbarType, SpeedType } from "../../Types";
+import { Menu, MenuItem } from "@mui/material";
+import type { AppStateType, SnackbarType } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import { setSpeed } from "../../reducers/Game";
+import {
+  NotificationDismiss,
+  NotificationLink,
+  NotificationResume,
+} from "./NotificationActions";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 
 export function selectConstructionPause({
@@ -59,18 +63,7 @@ export default function FacilityCompletionNotice({
     dispatch(setMapFocus({ flashFacilityId: id }));
   }
 
-  function clockButton(speed: SpeedType) {
-    return document.querySelector<HTMLButtonElement>(
-      'main:not([inert]) #appbar #speedChangeButtons button[value="' +
-        speed +
-        '"]',
-    );
-  }
-
-  function stayPaused() {
-    clockButton("PAUSED")?.focus({ preventScroll: true });
-    dispatch(dismissFacilityCompletionPause());
-  }
+  const stayPaused = () => dispatch(dismissFacilityCompletionPause());
 
   const single = completed.length === 1 ? completed[0] : undefined;
   return (
@@ -89,54 +82,33 @@ export default function FacilityCompletionNotice({
         stayPaused();
       }}
     >
-      <span role="status">
-        Paused ·{" "}
-        {single
-          ? `${single.name} complete`
-          : `${completed.length} projects complete`}
-      </span>
       <div className="constructionPauseActions">
-        {single ? (
-          <Button
-            aria-label={`Show ${single.name} on map`}
-            onClick={() => showOnMap(single.id)}
-          >
-            Show on map
-          </Button>
-        ) : (
-          <Button
-            aria-haspopup="menu"
-            aria-expanded={!!menu}
-            aria-controls={menu ? menuId : undefined}
-            onClick={(event) => setMenu(event.currentTarget)}
-          >
-            Show projects
-          </Button>
-        )}
-        <Button
-          data-notification-dismiss
-          aria-description={waitingLabel}
-          onClick={stayPaused}
+        <NotificationLink
+          label={single ? "Show on map" : "Show projects"}
+          aria-label={single ? `Show ${single.name} on map` : undefined}
+          aria-haspopup={single ? undefined : "menu"}
+          aria-expanded={single ? undefined : !!menu}
+          aria-controls={menu ? menuId : undefined}
+          onClick={(event) =>
+            single ? showOnMap(single.id) : setMenu(event.currentTarget)
+          }
         >
-          Stay paused
-        </Button>
-        <Button
-          variant="contained"
+          <span role="status">
+            Paused ·{" "}
+            {single
+              ? `${single.name} complete`
+              : `${completed.length} projects complete`}
+          </span>
+        </NotificationLink>
+        <NotificationResume
+          speed={notice.resumeSpeed}
           disabled={speedDisabled}
-          onClick={() => {
-            const button = clockButton(notice.resumeSpeed);
-            const speed =
-              button || notice.resumeSpeed !== "ULTRA"
-                ? notice.resumeSpeed
-                : "FAST";
-            (button ?? clockButton(speed))?.focus({
-              preventScroll: true,
-            });
-            dispatch(setSpeed(speed));
-          }}
-        >
-          Resume
-        </Button>
+        />
+        <NotificationDismiss
+          onDismiss={stayPaused}
+          waitingLabel={waitingLabel}
+          staysPaused
+        />
       </div>
       {completed.length > 1 && (
         <Menu

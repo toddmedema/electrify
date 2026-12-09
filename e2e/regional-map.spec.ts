@@ -498,31 +498,47 @@ test("tapping a construction completion centers and highlights the facility with
     page.viewportSize()!.width / 2,
     0,
   );
-  if (info.project.use.hasTouch) await row.tap();
-  else await row.click();
+  const headline = row.getByText("Paused · Natural Gas CC complete", {
+    exact: true,
+  });
+  if (info.project.use.hasTouch) await headline.tap();
+  else await headline.click();
   const tileId = await target.getAttribute("data-map-target");
   expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);
   await expect(flash).toHaveCount(1);
-  const centerError = await target.evaluate((element) => {
-    const tile = element.getBoundingClientRect();
-    const viewport = element
-      .closest(".territoryMapViewport")!
-      .getBoundingClientRect();
-    return Math.hypot(
-      tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
-      tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
-    );
-  });
-  expect(centerError).toBeLessThan(2);
+  await expect
+    .poll(() =>
+      target.evaluate((element) => {
+        const tile = element.getBoundingClientRect();
+        const viewport = element
+          .closest(".territoryMapViewport")!
+          .getBoundingClientRect();
+        return Math.hypot(
+          tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
+          tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
+        );
+      }),
+    )
+    .toBeLessThan(2);
   await expect(flash).toHaveCount(0);
   await expect(page.locator(".eventLog:visible")).toHaveCount(0);
-  await expect(
-    completion.getByRole("button", { name: "Resume", exact: true }),
-  ).toBeVisible();
+  const resume = completion.getByRole("button", {
+    name: "Resume",
+    exact: true,
+  });
+  const dismiss = completion.getByRole("button", {
+    name: "Dismiss notification",
+  });
+  await expect(resume).toHaveClass(/MuiButton-outlined/);
+  expect((await resume.boundingBox())!.x).toBeLessThan(
+    (await dismiss.boundingBox())!.x,
+  );
   const headerBefore = (await header.boundingBox())!;
   const mapBefore = (await map.boundingBox())!;
-  await completion.getByRole("button", { name: "Stay paused" }).click();
+  await completion
+    .getByRole("button", { name: "Dismiss notification" })
+    .click();
   await expect(completion).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),

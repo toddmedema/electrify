@@ -62,7 +62,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch((send, getState) => {
         const { snackbar, evidenceRunId } = getState().ui;
         if (!snackbar.open || snackbar.id !== id) return;
-        send(snackbarClose(id));
+        if (!snackbar.resumeSpeed) send(snackbarClose(id));
         if (getState().ui.evidenceRunId === evidenceRunId)
           snackbar.action?.(event);
       });
