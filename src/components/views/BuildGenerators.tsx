@@ -1,4 +1,7 @@
-import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+import {
+  facilityBuildYears,
+  facilityConstructionReview,
+} from "../../helpers/FacilityConstructionReview";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import { TransitionGroup } from "react-transition-group";
 import {
@@ -317,16 +320,20 @@ export function GeneratorBuildItem(
   // without it is affordable, and the dialog lets the player clear it
   const cheapestQuote =
     hasOptions && props.withResilience ? props.withResilience({}) : generator;
-  const { downpayment } = purchaseTerms(
+  const startingGrid = !!props.game?.multiplayer?.buildingStartingGrid;
+  const { amountDue: downpayment } = purchaseTerms(
     cheapestQuote.buildCost,
-    true,
+    !startingGrid,
     props.interestRate,
   );
   const affordable = useBuildAffordability(cash, downpayment);
   const minimumAffordable = useBuildAffordability(
     cash,
-    purchaseTerms(props.minimumBuildCost ?? Infinity, true, props.interestRate)
-      .downpayment,
+    purchaseTerms(
+      props.minimumBuildCost ?? Infinity,
+      !startingGrid,
+      props.interestRate,
+    ).amountDue,
   );
   const includedOptions = resilienceOptions.filter((option) => option.selected);
   const sizeBuildable = props.generator.peakW <= props.generator.maxPeakW;
@@ -391,7 +398,11 @@ export function GeneratorBuildItem(
         ));
   const shortfall =
     !pickingSite && !affordable ? (
-      <BuildCashWarning cash={cash} downpayment={downpayment} />
+      <BuildCashWarning
+        cash={cash}
+        downpayment={downpayment}
+        cashOnly={startingGrid}
+      />
     ) : undefined;
   const outputPending = generatorOutputPending(
     generator,
@@ -461,10 +472,14 @@ export function GeneratorBuildItem(
     hasOptions && props.withResilience
       ? props.withResilience(resilienceSelection)
       : generator;
-  const reviewDate = useBuildReviewDate(props.game, quote.yearsToBuild, open);
+  const reviewDate = useBuildReviewDate(
+    props.game,
+    facilityBuildYears(props.game, quote),
+    open,
+  );
   const quoteAffordable = useBuildAffordability(
     cash,
-    purchaseTerms(quote.buildCost, true, props.interestRate).downpayment,
+    purchaseTerms(quote.buildCost, !startingGrid, props.interestRate).amountDue,
   );
   const quoteCanBuild = buildable && quoteAffordable;
   const resilienceOptionId = React.useId();
@@ -643,8 +658,10 @@ export function GeneratorBuildItem(
         asDetailRow={props.preview}
         label="Build time"
         entry={MANUAL_ENTRY.HOW_TO_PLAY}
-        value={formatBuildMonths(generator.yearsToBuild)}
-        comparison={comparison?.buildTime}
+        value={
+          startingGrid ? "Instant" : formatBuildMonths(generator.yearsToBuild)
+        }
+        comparison={startingGrid ? undefined : comparison?.buildTime}
       />
       {!props.preview && (
         <ExpectedOutputMetric
@@ -915,14 +932,16 @@ export function GeneratorBuildItem(
               entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
             />
             {!props.preview && directEmissions}
-            <BuildDetailRow
-              label="Construction emissions"
-              value={`${formatLargeMassValueConcise(
-                constructionKgco2eTotal,
-                units,
-              )} ${largeMassUnit(units)}`}
-              entry={MANUAL_ENTRY.EMISSIONS}
-            />
+            {!startingGrid && (
+              <BuildDetailRow
+                label="Construction emissions"
+                value={`${formatLargeMassValueConcise(
+                  constructionKgco2eTotal,
+                  units,
+                )} ${largeMassUnit(units)}`}
+                entry={MANUAL_ENTRY.EMISSIONS}
+              />
+            )}
           </BuildDetails>
         </>
       }
@@ -1071,6 +1090,7 @@ export function GeneratorBuildItem(
 
 function GeneratorComparison(props: {
   forecastPending?: boolean;
+  startingGrid: boolean;
   generators: GeneratorShoppingType[];
   comparedNames: string[];
   outputShapes: Map<string, ExpectedOutputShape | undefined>;
@@ -1143,7 +1163,9 @@ function GeneratorComparison(props: {
                   {formatPurchasePrice(generator.buildCost)} ·
                 </span>{" "}
                 <span className="nowrap">
-                  {formatBuildMonths(generator.yearsToBuild)}
+                  {props.startingGrid
+                    ? "Instant"
+                    : formatBuildMonths(generator.yearsToBuild)}
                 </span>
               </Typography>
               <Typography variant="caption" color="textSecondary">
@@ -1252,6 +1274,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
     Math.max(minTick, Math.min(maxTick, tick));
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
+  const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
   const [sliderTick, setSliderTick] = useToolState<number>(
@@ -1289,7 +1312,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
         ),
       )
     : exactSizes;
-  const [sort, setSort] = useToolState<GeneratorSortKey>(
+  const [preferredSort, setSort] = useToolState<GeneratorSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
   );
@@ -1392,9 +1415,9 @@ function BuildGenerators(props: Props): React.JSX.Element {
       (generator) =>
         purchaseTerms(
           withResilienceOptions(generator, game, {}).buildCost,
-          true,
+          !startingGrid,
           game.interestRate,
-        ).downpayment,
+        ).amountDue,
     ),
   );
   // Forecast readiness gates review buttons. Keep the affordable options in place
@@ -1429,6 +1452,10 @@ function BuildGenerators(props: Props): React.JSX.Element {
       ];
     }),
   );
+  const sort =
+    startingGrid && preferredSort === "yearsToBuild"
+      ? "buildCost"
+      : preferredSort;
   const sortValue = (generator: GeneratorShoppingType) =>
     sort === "emissions"
       ? generator.btuPerWh * (FUELS[generator.fuel]?.kgCO2ePerBtu ?? 0)
@@ -1532,6 +1559,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
         comparedNames={comparedNames}
         outputShapes={outputShapes}
         forecastPending={!forecast}
+        startingGrid={startingGrid}
         onClear={() => {
           focusComparisonOption(comparedGenerators[0].name);
           setComparedNames([]);
@@ -1580,7 +1608,11 @@ function BuildGenerators(props: Props): React.JSX.Element {
           sliderMin={minTick}
           sliderMax={maxTick}
           sort={sort}
-          sortOptions={sortOptions}
+          sortOptions={
+            startingGrid
+              ? sortOptions.filter(([key]) => key !== "yearsToBuild")
+              : sortOptions
+          }
           onSliderChange={(value) => {
             setSliderTick(value);
             setExactSizes({});
@@ -1618,7 +1650,9 @@ function BuildGenerators(props: Props): React.JSX.Element {
         {generators.map((g: GeneratorShoppingType) => {
           const advantages = [
             g.buildCost === lowestBuildCost ? "Lowest upfront cost" : undefined,
-            g.yearsToBuild === fastestBuild ? "Fastest online" : undefined,
+            !startingGrid && g.yearsToBuild === fastestBuild
+              ? "Fastest online"
+              : undefined,
             forecast && g.lcWh === lowestEnergyCost
               ? "Lowest lifetime cost"
               : undefined,
@@ -1676,6 +1710,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
                                     {},
                                   ).buildCost;
                                 },
+                                startingGrid,
                               )) ?? limit;
                         revealResizedRow(g.name);
                         setSliderTick(clampSizeTick(wToSliderTick(size)));

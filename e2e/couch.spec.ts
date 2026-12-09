@@ -309,6 +309,7 @@ async function startCouch<Actor extends Page | Frame>(
     seed?: number;
     useDefaultFleet?: boolean;
     durationMonths?: number;
+    buildStartingGrid?: boolean;
   } = {},
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -328,8 +329,18 @@ async function startCouch<Actor extends Page | Frame>(
     page.getByRole("heading", { name: "Co-op game", exact: true }),
   ).toBeVisible();
   const openReplies = await couch.settledNativeRequests("open");
-  await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
-  await startCoop(page).click();
+  const checkbox = page.getByRole("checkbox", {
+    name: "Build your starting grid",
+  });
+  if (options.buildStartingGrid) {
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+  }
+  const start = options.buildStartingGrid
+    ? page.getByRole("button", { name: "Build starting grids", exact: true })
+    : startCoop(page);
+  await expect(start).toBeEnabled({ timeout: 30000 });
+  await start.click();
   // The fixture publishes seat actors before navigating them. The open reply follows both
   // navigations and attachments; map size alone is not readiness.
   await expect
@@ -340,6 +351,35 @@ async function startCouch<Actor extends Page | Frame>(
     await expect(seat.locator("#appbar:visible")).toBeVisible();
   }
 }
+
+test("TV local co-op starts both empty grids together", async ({
+  context,
+  page,
+}) => {
+  const couch = await createCouchFixture(context, page);
+  await startCouch(page, couch, { buildStartingGrid: true });
+  const [first, second] = [...couch.seats.values()].map(({ page }) => page);
+  for (const seat of [first, second]) {
+    expect((await readCouchRoomView(seat))?.game?.facilities).toEqual([]);
+    await expect(
+      seat.getByRole("button", { name: "Ready to start", exact: true }),
+    ).toBeVisible();
+  }
+  const minute = (await readCouchRoomView(first))!.game!.date.minute;
+  await first
+    .getByRole("button", { name: "Ready to start", exact: true })
+    .click();
+  await expect(
+    first.getByRole("button", { name: "Keep building", exact: true }),
+  ).toBeVisible();
+  expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
+  await second
+    .getByRole("button", { name: "Ready to start", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
+    .toBeGreaterThan(minute);
+});
 
 async function useShortfallFixture(
   page: Page,

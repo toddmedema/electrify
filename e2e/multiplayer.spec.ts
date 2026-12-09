@@ -20,7 +20,8 @@ import {
 import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { RoomView } from "../src/multiplayer/Types";
 import type { GameType } from "../src/Types";
-import { wToSliderTick } from "../src/helpers/BuildSizing";
+import { sliderTickToW, wToSliderTick } from "../src/helpers/BuildSizing";
+import { tileFitsFacility } from "../src/helpers/TerritoryTiles";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import { claimToPeerBorder, territorialMap } from "./territorial-multiplayer";
 import {
@@ -1813,6 +1814,84 @@ test(
     }
   },
 );
+
+test("online companies build their own starting grids @mobile @territorial", async ({
+  newIsolatedContext,
+}, testInfo) => {
+  const width = testInfo.project.use.viewport?.width ?? 1280;
+  const campaign = new V2Campaign(newIsolatedContext);
+  const [host, guest] = await campaign.addPlayers([width, width]);
+  await campaign.join(host, [guest], await campaign.create(host));
+  const checkbox = (page: Page) =>
+    page.getByRole("checkbox", { name: "Build your starting grid" });
+  const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
+  await expect(checkbox(host)).not.toBeChecked();
+  await expect(checkbox(guest)).toBeDisabled();
+  await ready.click();
+  await expect(
+    host.getByRole("button", { name: "Start for everyone" }),
+  ).toBeEnabled();
+  await checkbox(host).check();
+  await expect(checkbox(guest)).toBeChecked();
+  const build = host.getByRole("button", {
+    name: "Build starting grids",
+    exact: true,
+  });
+  await expect(
+    host.getByRole("button", { name: "Waiting for players", exact: true }),
+  ).toBeDisabled();
+  await reviewScreenshot(host.locator(".customSetupSettings"), {
+    path: testInfo.outputPath("starting-grid-setup.png"),
+  });
+  await ready.click();
+  await build.click();
+
+  const complete = (page: Page) =>
+    page.getByRole("button", { name: "Ready to start", exact: true });
+  for (const page of [host, guest]) {
+    await expect(complete(page)).toBeVisible();
+    expect((await projection(page))?.game?.facilities).toEqual([]);
+  }
+  const opening = (await projection(host))!.game!;
+  const site = multiplayerTerritoryTiles(opening).find(
+    (tile) =>
+      opening.multiplayer!.territorial!.startingTileIds.includes(tile.id) &&
+      tileFitsFacility(tile, { fuel: "Wind", peakW: sliderTickToW(10) }),
+  )!;
+  expect(site).toBeDefined();
+  await selectTerritoryMapTile(host, site, territorialMap(host));
+  await host.getByRole("button", { name: "Build here", exact: true }).click();
+  await host
+    .getByRole("button", { name: "Review purchase of Wind", exact: true })
+    .click();
+  await expect(host.getByText("Immediately", { exact: true })).toBeVisible();
+  await expect(
+    host.getByRole("button", { name: "Loan", exact: true }),
+  ).toHaveCount(0);
+  await reviewScreenshot(host.locator(".projectCandidateContent"), {
+    path: testInfo.outputPath("starting-grid-purchase.png"),
+  });
+  await host.getByRole("button", { name: "Build now", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await projection(host))?.game?.facilities[0]?.yearsToBuildLeft,
+    )
+    .toBe(0);
+  expect((await projection(host))?.game?.date.minute).toBe(opening.date.minute);
+  await complete(host).click();
+  await expect(
+    host.getByRole("button", { name: "Keep building", exact: true }),
+  ).toBeVisible();
+  expect((await projection(guest))?.game?.date.minute).toBe(
+    opening.date.minute,
+  );
+  await complete(guest).click();
+  await expect
+    .poll(async () => (await projection(host))?.game?.date.minute)
+    .toBeGreaterThan(opening.date.minute);
+  expect(campaign.errors).toEqual([]);
+});
 
 for (const width of [1280, 360]) {
   test(`online co-op opens custom setup without a catalog at ${width}px`, async ({

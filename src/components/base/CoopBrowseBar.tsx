@@ -345,10 +345,12 @@ export function CoopStartButton({
   onStart,
   className,
   disabled,
+  startLabel,
 }: {
   coop: CoopSelectionType;
   onStart: () => void;
   className?: string;
+  startLabel?: string;
   /** The selection can't be played as it stands, such as an unbuildable custom fleet. */
   disabled?: boolean;
 }): React.JSX.Element {
@@ -376,9 +378,7 @@ export function CoopStartButton({
             ? "Invite a friend to start"
             : waiting
               ? "Waiting for players"
-              : coop.local
-                ? "Start"
-                : "Start for everyone"}
+              : (startLabel ?? (coop.local ? "Start" : "Start for everyone"))}
       </Button>
     );
   }

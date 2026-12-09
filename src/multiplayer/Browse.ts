@@ -35,6 +35,7 @@ export interface BrowseState {
   difficulty: DifficultyType;
   /** The custom game being set up. */
   custom?: ScenarioType;
+  buildStartingGrid?: boolean;
   /** Community selection facts only; its frozen snapshot has a separate bounded transfer. */
   mod?: ModBrowseSummary;
 }
@@ -60,6 +61,7 @@ export function browseSpec(
       scenarioId: CUSTOM_SCENARIO_ID,
       difficulty: browse.difficulty,
       customScenario: browse.custom,
+      ...(browse.buildStartingGrid && { buildStartingGrid: true }),
     };
   if (browse.card === "NEW_GAME_DETAILS" && browse.scenarioId !== undefined)
     return { scenarioId: browse.scenarioId, difficulty: browse.difficulty };
@@ -78,7 +80,7 @@ export function selectionKey(browse: BrowseState): string {
   const custom = spec.customScenario
     ? (storyHash(JSON.stringify(spec.customScenario)) >>> 0).toString(36)
     : "";
-  return `${spec.scenarioId}|${spec.difficulty}|${custom}`;
+  return `${spec.scenarioId}|${spec.difficulty}|${custom}${spec.buildStartingGrid ? "|build" : ""}`;
 }
 
 const finite = (value: unknown) =>
@@ -124,6 +126,7 @@ export function validBrowseState(value: unknown): value is BrowseState {
           "scenarioId",
           "difficulty",
           "custom",
+          "buildStartingGrid",
           "mod",
         ].includes(key),
     )
@@ -147,6 +150,9 @@ export function validBrowseState(value: unknown): value is BrowseState {
         !!selected &&
         supportsCoopScenario(selected))) &&
     (browse.custom === undefined || validCoopCustomScenario(browse.custom)) &&
+    (browse.buildStartingGrid === undefined ||
+      (browse.card === "CUSTOM_GAME" &&
+        typeof browse.buildStartingGrid === "boolean")) &&
     (browse.mod === undefined ||
       (browse.card === "MODS" &&
         browse.custom === undefined &&

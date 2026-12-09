@@ -11,6 +11,8 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Select,
@@ -105,9 +107,12 @@ export interface StateProps {
 export interface DispatchProps {
   onBack: () => void;
   onDelta: (delta: Partial<GameType>) => void;
-  onStart: (scenario: ScenarioType) => void;
+  onStart: (scenario: ScenarioType, buildStartingGrid?: boolean) => void;
   /** A co-op host shares each change to the setup, including its preview seed. */
-  onScenarioChange?: (scenario: ScenarioType | undefined) => void;
+  onScenarioChange?: (
+    scenario?: ScenarioType,
+    buildStartingGrid?: boolean,
+  ) => void;
 }
 
 export interface Props extends StateProps, DispatchProps {}
@@ -318,6 +323,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
   const guest = props.coop?.role === "guest";
+  const [buildOwnGrid, setBuildOwnGrid] = React.useState(false);
+  const buildStartingGrid = guest
+    ? !!props.coop?.buildStartingGrid
+    : coop && buildOwnGrid;
+  const startingGridDetailsId = React.useId();
   const host = props.coop?.role === "host";
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
@@ -526,7 +536,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
     (local && !scenario.facilities.length);
   const startGame = () => {
     if (guest || startDisabled) return;
-    onStart({ ...scenario, seed: scenario.seed ?? previewSeed.current });
+    const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
+    if (buildStartingGrid) onStart(setup, true);
+    else onStart(setup);
   };
   const addBlocked =
     guest || fleetSizing || atCoopFacilityLimit || !adding || !selectedSize;
@@ -537,10 +549,19 @@ export default function CustomGame(props: Props): React.JSX.Element {
         startDisabled || fleetStale
           ? undefined
           : { ...scenario, seed: scenario.seed ?? previewSeed.current },
+        ...(buildStartingGrid ? [true] : []),
       );
-  }, [fleetStale, guest, startDisabled, scenario, onScenarioChange]);
+  }, [
+    buildStartingGrid,
+    fleetStale,
+    guest,
+    startDisabled,
+    scenario,
+    onScenarioChange,
+  ]);
   const forecast = useWorkerRequest(
     local ||
+      buildStartingGrid ||
       forecastInvalid ||
       weatherUnavailable ||
       !forecastLocation ||
@@ -700,6 +721,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     <CoopStartButton
       coop={props.coop}
       disabled={startDisabled}
+      startLabel={buildStartingGrid ? "Build starting grids" : undefined}
       onStart={startGame}
     />
   ) : (
@@ -1010,11 +1032,50 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   </TableRow>
                 </TableBody>
               </Table>
+              {coop && (
+                <div style={{ padding: "8px" }}>
+                  <FormControlLabel
+                    sx={{ m: 0, minHeight: 44 }}
+                    label="Build your starting grid"
+                    control={
+                      <Checkbox
+                        checked={buildStartingGrid}
+                        disabled={guest || props.coop?.starting}
+                        onChange={(event) =>
+                          setBuildOwnGrid(event.target.checked)
+                        }
+                        slotProps={{
+                          input: { "aria-describedby": startingGridDetailsId },
+                        }}
+                      />
+                    }
+                  />
+                  <Typography
+                    id={startingGridDetailsId}
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    Start with no facilities. Each company gets its usual cash
+                    plus the build value of its fleet. Pay cash to open
+                    facilities instantly, then start the clock together.
+                  </Typography>
+                  {buildStartingGrid && fleetSizing && (
+                    <Typography role="status" variant="body2">
+                      Calculating the starting budget…
+                    </Typography>
+                  )}
+                </div>
+              )}
             </section>
 
             <section
               className="customSetupFacilities"
-              hidden={local}
+              hidden={
+                local ||
+                (buildStartingGrid &&
+                  !forecastInvalid &&
+                  !overCoopFacilityLimit)
+              }
               aria-labelledby="custom-setup-facilities-heading"
             >
               <Typography

@@ -25,6 +25,7 @@ import {
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
+import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { loadSimData } from "../testing/SimData";
@@ -363,6 +364,142 @@ test.each([
     expect(() => hydrateWorld(tampered)).toThrow(/invalid grids/i);
   },
 );
+
+test("opens empty grids, spends the opening budget instantly, and keeps regular builds after everyone is ready", () => {
+  const spec = newMatchSpec(COOP_TEST_SPEC);
+  const seats = coopSeats(2);
+  const standard = createWorld(spec, seats, "starting-grids", "opening");
+  const world = createWorld(
+    { ...spec, buildStartingGrid: true },
+    seats,
+    "starting-grids",
+    "opening",
+  );
+  expect(world.grids.map(({ facilities }) => facilities)).toEqual([[], []]);
+  const [company, guest] = seats;
+  const [grid] = world.grids;
+  const minute = grid.date.minute;
+  const budgets = standard.grids.map((game) =>
+    Math.round(
+      spec.customScenario!.cash +
+        game.facilities.reduce(
+          (total, plant) =>
+            total +
+            plant.buildCost *
+              getTerrainModifiers(game, plant.fuel, plant.tileId).buildCost,
+          0,
+        ),
+    ),
+  );
+  expect(world.grids.map((game) => currentTick(game)!.cash)).toEqual(budgets);
+  expect(currentTick(grid)!.customers).toBe(
+    spec.customScenario!.startingCustomers,
+  );
+  expect(multiplayerOwnedTileIds(grid)).toEqual(
+    multiplayerOwnedTileIds(standard.grids[0]),
+  );
+  const quote = GENERATORS(grid, 20e6, [], []).find(
+    ({ name }) => name === "Solar",
+  )!;
+  const site = multiplayerBuildAvailability(grid, quote).tileId;
+  expect(site).toBeDefined();
+  const build = (financed: boolean) => ({
+    facility: selectProject(quote),
+    tileId: site,
+    financed,
+    reviewKey: facilityConstructionReview(grid, quote, financed, site).key,
+  });
+  expect(action(world, company.id, "buildFacility", build(true))).toMatch(
+    /pay cash/i,
+  );
+  expect(
+    action(world, company.id, "buildFacility", build(false)),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities[0]).toMatchObject({
+    minuteOperational: minute,
+    yearsToBuildLeft: 0,
+    loanAmountLeft: 0,
+  });
+  expect(currentTick(world.grids[0])!.cash).toBe(budgets[0] - quote.buildCost);
+  expect(currentTick(world.grids[1])!.cash).toBe(budgets[1]);
+  expect(world.grids[1].facilities).toEqual([]);
+  const invalid = save(world);
+  invalid.ready = seats.map(({ id }) => id);
+  expect(() => hydrateWorld(invalid)).toThrow();
+  const restored = restoreWorld(save(world), "restored");
+  expect(restored.grids[0].facilities).toEqual(world.grids[0].facilities);
+  expect(
+    roomView(restored, company.id).game?.multiplayer?.buildingStartingGrid,
+  ).toBe(true);
+
+  expect(
+    send(restored, company.id, { kind: "speed", speed: "FAST" }),
+  ).toBeUndefined();
+  expect(restored.ready).toEqual([]);
+  expect(send(restored, company.id, { kind: "ready" })).toBeUndefined();
+  expect(
+    action(
+      restored,
+      company.id,
+      "sellFacility",
+      restored.grids[0].facilities[0].id,
+    ),
+  ).toMatch(/keep building/i);
+  stepWorld(restored);
+  expect(restored.grids[0].date.minute).toBe(minute);
+  expect(send(restored, company.id, { kind: "pause" })).toBeUndefined();
+  expect(send(restored, guest.id, { kind: "ready" })).toBeUndefined();
+  expect(restored.speed).toBe("PAUSED");
+  expect(send(restored, company.id, { kind: "ready" })).toBeUndefined();
+  expect(restored.speed).toBe("NORMAL");
+  expect(
+    roomView(restored, company.id).game?.multiplayer?.buildingStartingGrid,
+  ).toBeUndefined();
+  const guestSite = multiplayerBuildAvailability(
+    restored.grids[1],
+    quote,
+  ).tileId;
+  const guestQuote = getBuildFacilityQuote(
+    restored.grids[1],
+    selectProject(quote),
+    undefined,
+    guestSite,
+  )!;
+  expect(
+    action(restored, guest.id, "buildFacility", {
+      facility: selectProject(guestQuote),
+      tileId: guestSite,
+      financed: false,
+      reviewKey: facilityConstructionReview(
+        world.grids[1],
+        guestQuote,
+        false,
+        guestSite,
+      ).key,
+    }),
+  ).toMatch(/terms changed/i);
+  expect(restored.grids[1].facilities).toEqual([]);
+  expect(currentTick(restored.grids[1])!.cash).toBe(budgets[1]);
+  expect(
+    action(restored, guest.id, "buildFacility", {
+      ...build(false),
+      tileId: guestSite,
+      reviewKey: facilityConstructionReview(
+        restored.grids[1],
+        guestQuote,
+        false,
+        guestSite,
+      ).key,
+    }),
+  ).toBeUndefined();
+  expect(restored.grids[1].facilities[0].yearsToBuildLeft).toBeGreaterThan(0);
+  stepWorld(restored);
+  expect(restored.grids[0].date.minute).toBe(minute + TICK_MINUTES);
+  expect(
+    restoreWorld(save(restored), "again").grids[0].multiplayer
+      ?.buildingStartingGrid,
+  ).toBeUndefined();
+});
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
   const quote = multiplayerClaimQuote(roomView(world, seat).game!, tileId);

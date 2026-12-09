@@ -66,18 +66,21 @@ export function expansionSizeOptions(
   return sizes;
 }
 
-/** Find the largest offered size whose loan downpayment fits the player's cash. Quotes own costs. */
+/** Find the largest offered size whose upfront cost fits the player's cash. Quotes own costs. */
 export function largestAffordableBuildSize(
   sizes: readonly number[],
   cash: number,
   buildCost: (size: number) => number,
+  cashOnly = false,
 ): number | undefined {
   let low = 0;
   let high = sizes.length - 1;
   let affordable: number | undefined;
   while (low <= high) {
     const middle = Math.floor((low + high) / 2);
-    if (purchaseTerms(buildCost(sizes[middle]), true, 0).downpayment <= cash) {
+    if (
+      purchaseTerms(buildCost(sizes[middle]), !cashOnly, 0).amountDue <= cash
+    ) {
       affordable = sizes[middle];
       low = middle + 1;
     } else high = middle - 1;

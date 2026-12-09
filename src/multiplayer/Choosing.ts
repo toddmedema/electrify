@@ -67,6 +67,7 @@ export function coopSelection(
     ),
     starting: !view && (busy || browse?.phase === "playing"),
     custom,
+    buildStartingGrid: browse?.buildStartingGrid,
     modScenario: host ? modScenario : session.scenarioSnapshot,
     modSummary: browse?.mod,
     receivingScenario,
@@ -97,5 +98,9 @@ export function hostSelection(
     // Playing together never locks a difficulty behind a single player's progress.
     difficulty: state.ui.previewDifficulty ?? state.game.difficulty,
     custom: card === "CUSTOM_GAME" ? state.ui.coop?.custom : undefined,
+    ...(card === "CUSTOM_GAME" &&
+      state.ui.coop?.buildStartingGrid && {
+        buildStartingGrid: true,
+      }),
   };
 }

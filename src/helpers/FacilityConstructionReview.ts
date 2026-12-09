@@ -19,6 +19,13 @@ export function estimatedFacilityOnlineDate(
   );
 }
 
+export function facilityBuildYears(
+  game: GameType | undefined,
+  facility: Pick<FacilityShoppingType, "yearsToBuild">,
+) {
+  return game?.multiplayer?.buildingStartingGrid ? 0 : facility.yearsToBuild;
+}
+
 /** Compare the terms a player approved with the quote the host can actually execute. */
 export function facilityConstructionReview(
   game: GameType,
@@ -34,7 +41,8 @@ export function facilityConstructionReview(
     interestRate,
     loanMonths,
   );
-  const online = estimatedFacilityOnlineDate(game, facility.yearsToBuild);
+  const buildYears = facilityBuildYears(game, facility);
+  const online = estimatedFacilityOnlineDate(game, buildYears);
   const key = JSON.stringify([
     tileId,
     facility.name,
@@ -43,7 +51,7 @@ export function facilityConstructionReview(
     facility.peakWh,
     facility.buildCost,
     facility.annualOperatingCost,
-    facility.yearsToBuild,
+    buildYears,
     online.year,
     online.month,
     financed,

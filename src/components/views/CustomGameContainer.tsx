@@ -105,12 +105,12 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       if (d.difficulty && !difficultyAllowed(d.difficulty)) return;
       dispatch(uiDelta({ previewDifficulty: d.difficulty }));
     },
-    onScenarioChange: (custom) => {
+    onScenarioChange: (custom, buildStartingGrid) => {
       const coop = store.getState().ui.coop;
       if (coop?.role === "host" && !coop.local)
-        dispatch(uiDelta({ coop: { ...coop, custom } }));
+        dispatch(uiDelta({ coop: { ...coop, custom, buildStartingGrid } }));
     },
-    onStart: (setup: ScenarioType) => {
+    onStart: (setup: ScenarioType, buildStartingGrid) => {
       const scenario = withoutMod(setup);
       const role = coopRole();
       if (role) {
@@ -120,6 +120,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             scenarioId: CUSTOM_SCENARIO_ID,
             difficulty: selectedDifficulty(),
             customScenario: scenario,
+            ...(buildStartingGrid && { buildStartingGrid: true }),
           });
         }
         return;

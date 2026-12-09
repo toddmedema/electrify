@@ -34,7 +34,7 @@ import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
-import { summarizeHistory } from "../helpers/DateTime";
+import { MINUTES_PER_MONTH, summarizeHistory } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
 import { storyHash } from "../data/WorldEvents";
 import {
@@ -122,6 +122,8 @@ function markReady(world: World, sender: string, allowReady: boolean) {
   if (activeSeats(world).every((seat) => world.ready.includes(seat.id))) {
     world.readyRequired = false;
     world.ready = [];
+    for (const grid of world.grids)
+      delete grid.multiplayer!.buildingStartingGrid;
   }
 }
 
@@ -197,6 +199,7 @@ function cloneGrid(game: GameType): GameType {
 }
 function commandResult(before: GameType, after: GameType): GameType {
   const result = cloneGrid(after);
+  if (before.multiplayer?.buildingStartingGrid) return result;
   const recorded = currentTick(before),
     updated = currentTick(result);
   // A build/slider reforecast estimates future human supply as zero. Keep the completed
@@ -264,6 +267,10 @@ export function matchScenario(spec: MatchSpec): {
       (!validScenarioMod(scenario.mod, scenario) ||
         scenario.mod.parameters.difficulty !== spec.difficulty)) ||
     !supportsCoopScenario(scenario) ||
+    (spec.buildStartingGrid !== undefined &&
+      (typeof spec.buildStartingGrid !== "boolean" ||
+        scenario.id !== CUSTOM_SCENARIO_ID ||
+        !!scenario.mod)) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
       ((spec.territorialVersion !== 1 &&
@@ -307,7 +314,10 @@ export function createWorld(
       delta({
         customScenario: spec.customScenario,
         difficulty: spec.difficulty,
-        multiplayer: { seat: seat.id },
+        multiplayer: {
+          seat: seat.id,
+          ...(spec.buildStartingGrid && { buildingStartingGrid: true }),
+        },
       }),
     );
     game = reducer(
@@ -444,7 +454,7 @@ export function createWorld(
     speed: "PAUSED",
     readyRequired: true,
     paused: true,
-    reason: "Paused",
+    reason: spec.buildStartingGrid ? "Building starting grids" : "Paused",
     ready: [],
     sequences: {},
     receipts: {},
@@ -493,13 +503,17 @@ function applyCommandOnce(
   world.revision++;
   const command = envelope.command;
   if (!command || typeof command !== "object") return "Invalid command";
+  const game = world.grids[index];
+  const building = !!game.multiplayer?.buildingStartingGrid;
   if (command.kind === "speed" || command.kind === "pause") {
     const speed = command.kind === "pause" ? "PAUSED" : command.speed;
     if (!validSpeed(speed)) return "Choose a valid game speed";
-    if (world.readyRequired && speed !== "PAUSED") {
+    if (world.readyRequired && speed !== "PAUSED" && !building) {
       const error = markReady(world, sender, allowReady);
       if (error) return error;
     }
+    if (speed === "PAUSED" && building)
+      world.ready = world.ready.filter((id) => id !== sender);
     world.selectedSpeeds[sender] = speed;
     return;
   }
@@ -518,7 +532,8 @@ function applyCommandOnce(
   }
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
-  const game = world.grids[index];
+  if (building && world.ready.includes(sender))
+    return "Choose Keep building to make more changes";
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
@@ -533,6 +548,13 @@ function applyCommandOnce(
           },
         }
       : game;
+    if (
+      world.spec.buildStartingGrid &&
+      name === "buildFacility" &&
+      typeof (command.payload as { reviewKey?: unknown } | null)?.reviewKey !==
+        "string"
+    )
+      return "Review this project before building";
     const validation = validateGameCommand(quotingGame, name, command.payload);
     if ("error" in validation) return validation.error;
     if (
@@ -973,6 +995,9 @@ function buildRoomView(
       reason: world.reason,
       readyRequired: world.readyRequired,
       ready: world.ready.includes(seatId),
+      ...(game.multiplayer!.buildingStartingGrid && {
+        readyCount: world.ready.length,
+      }),
       // Retired companies no longer hold the clock, so they leave the speed control.
       players: activeSeats(world).map((seat) => ({
         id: seat.id,
@@ -1094,11 +1119,30 @@ function validShape(world: World) {
 /** Every grid plays the match's scenario for its seat; companies still playing share a clock. */
 function validGridHeaders(world: World) {
   const { scenario, location } = matchScenario(world.spec);
+  const building = world.grids[0]?.multiplayer?.buildingStartingGrid;
+  if (
+    building !== undefined &&
+    (building !== true ||
+      !world.spec.buildStartingGrid ||
+      !world.readyRequired ||
+      !world.paused ||
+      world.speed !== "PAUSED" ||
+      Object.keys(world.outcomes).length ||
+      !Array.isArray(world.ready) ||
+      world.ready.length >= world.seats.length ||
+      new Set(world.ready).size !== world.ready.length ||
+      world.ready.some((id) => !world.seats.some((seat) => seat.id === id)))
+  )
+    return false;
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])
     ?.date?.minute;
   return world.grids.every(
     (g, i) =>
       !!g?.multiplayer &&
+      g.multiplayer.buildingStartingGrid === building &&
+      (!building ||
+        g.date?.minute ===
+          ((scenario.startingMonth ?? 1) - 1) * MINUTES_PER_MONTH) &&
       g.scenarioId === world.spec.scenarioId &&
       g.difficulty === world.spec.difficulty &&
       JSON.stringify(g.customScenario) ===
@@ -1443,7 +1487,12 @@ export function restoreWorld(
   result.selectedSpeeds = Object.fromEntries(
     result.seats.map((seat) => [seat.id, "PAUSED"]),
   );
-  pauseWorld(result, "Paused");
+  pauseWorld(
+    result,
+    result.grids[0].multiplayer?.buildingStartingGrid
+      ? "Building starting grids"
+      : "Paused",
+  );
   result.sequences = {};
   result.receipts = {};
   return result;

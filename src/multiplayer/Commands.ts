@@ -135,6 +135,8 @@ const buildFacility: Validator = (game, payload) => {
   };
   if (!build || !build.facility || typeof build.financed !== "boolean")
     return { error: "That build is unavailable" };
+  if (build.financed && game.multiplayer?.buildingStartingGrid)
+    return { error: "Pay cash for starting facilities" };
   if (Object.prototype.hasOwnProperty.call(build, "operatingAreaId"))
     return {
       error: "Build for the company without an operating-area destination",
@@ -309,11 +311,22 @@ export const GAME_COMMANDS: ReadonlySet<string> = new Set(
 export const isGameCommand = (name: string): name is GameCommandName =>
   GAME_COMMANDS.has(name);
 
+// Opening cash can buy sites and complete facilities. Projects that require time
+// become available when the shared clock starts.
+const AFTER_START: ReadonlySet<GameCommandName> = new Set([
+  "buildTransmissionLine",
+  "expandFacility",
+  "retrofitFacility",
+  "schedulePolicy",
+]);
+
 /** Check a player's payload against their own grid; accepted payloads may be normalized. */
 export function validateGameCommand(
   game: GameType,
   name: GameCommandName,
   payload: unknown,
 ): Validation {
+  if (game.multiplayer?.buildingStartingGrid && AFTER_START.has(name))
+    return { error: "Available after everyone starts the clock" };
   return GAME_COMMAND_VALIDATORS[name](game, payload);
 }

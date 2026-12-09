@@ -18,6 +18,7 @@ export interface MatchSpec {
   scenarioId: number;
   difficulty: DifficultyType;
   customScenario?: ScenarioType;
+  buildStartingGrid?: boolean;
   /** New launches stamp the world rules. Old checkpoints keep their opening layout. */
   territorialVersion?: TerritorialState["version"];
 }

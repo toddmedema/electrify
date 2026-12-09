@@ -89,6 +89,7 @@ export default function ProjectBuild({
 }) {
   const dispatch = useAppDispatch();
   const network = hasTerritoryNetwork(game);
+  const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const store = useStore<RootState>();
   const { availableCash, readAvailableCash } = useTerritoryTilePurchases();
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
@@ -161,7 +162,7 @@ export default function ProjectBuild({
     };
     try {
       if (!latest.facility) return;
-      setProgress("Starting construction…");
+      setProgress(startingGrid ? "Building…" : "Starting construction…");
       const result = await dispatch(
         purchaseFacility(
           latest.facility,
@@ -190,7 +191,10 @@ export default function ProjectBuild({
       ? facility
       : undefined;
   const loanLeads =
-    !!payment && payment.cash.remaining < 0 && payment.loan.remaining >= 0;
+    !startingGrid &&
+    !!payment &&
+    payment.cash.remaining < 0 &&
+    payment.loan.remaining >= 0;
   const combinedMethod = paymentMethod ?? (loanLeads ? "loan" : "cash");
   const combinedPayment = payment?.[combinedMethod];
   return (
@@ -215,9 +219,11 @@ export default function ProjectBuild({
           {payment && (
             <dl className="projectFacts projectQuoteTiming">
               <div>
-                <dt>Estimated online</dt>
+                <dt>{startingGrid ? "Online" : "Estimated online"}</dt>
                 <dd>
-                  {payment.cash.online.month} {payment.cash.online.year}
+                  {startingGrid
+                    ? "Immediately"
+                    : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
               </div>
               {(connection || network || game.multiplayer?.territorial) && (
@@ -253,7 +259,23 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll">
-            {payment && (
+            {payment && startingGrid && (
+              <dl className="projectFacts">
+                <div>
+                  <dt>Build cost</dt>
+                  <dd>{price(payment.cash.required)}</dd>
+                </div>
+                <div id={cashLeftId}>
+                  <dt>
+                    {payment.cash.remaining < 0
+                      ? "More cash needed"
+                      : "Cash left"}
+                  </dt>
+                  <dd>{money(Math.abs(payment.cash.remaining))}</dd>
+                </div>
+              </dl>
+            )}
+            {payment && !startingGrid && (
               <BuildPaymentComparison
                 availableCash={availableCash}
                 cashDue={payment.cash.required}
@@ -279,7 +301,9 @@ export default function ProjectBuild({
             )}
             {!candidate && compatibleSites > 0 && siteConstructionMonths && (
               <p className="projectSiteEstimate">
-                Estimated construction: {siteConstructionMonths} mo
+                {startingGrid
+                  ? "Instant construction"
+                  : `Estimated construction: ${siteConstructionMonths} mo`}
               </p>
             )}
             {!candidate && compatibleSites === 0 && (
@@ -442,18 +466,22 @@ export default function ProjectBuild({
                 onClick={() => void confirm(false)}
                 startIcon={<ConceptIcon concept="money" fontSize="small" />}
               >
-                Cash
+                {startingGrid ? "Build now" : "Cash"}
               </Button>
-              <Button
-                variant={loanLeads ? "contained" : "outlined"}
-                disabled={!!progress || payment.loan.remaining < 0}
-                onClick={() => void confirm(true)}
-                aria-label="Loan"
-                aria-describedby={loanTermsId}
-                startIcon={<ConceptIcon concept="finances" fontSize="small" />}
-              >
-                Loan
-              </Button>
+              {!startingGrid && (
+                <Button
+                  variant={loanLeads ? "contained" : "outlined"}
+                  disabled={!!progress || payment.loan.remaining < 0}
+                  onClick={() => void confirm(true)}
+                  aria-label="Loan"
+                  aria-describedby={loanTermsId}
+                  startIcon={
+                    <ConceptIcon concept="finances" fontSize="small" />
+                  }
+                >
+                  Loan
+                </Button>
+              )}
             </div>
           )}
         </div>
