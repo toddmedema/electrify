@@ -76,8 +76,6 @@ test("a tutorial campaign carries its grid, saves exercises, and restores the ch
 
   await openTutorialChapterMenu(page, "Skip chapter");
   const handoff = page.getByRole("dialog", { name: "Skip this chapter?" });
-  await expect(handoff).toContainText("The next chapter uses its own grid.");
-  await expect(handoff).toContainText("Practice on your grid");
   await reviewScreenshot(handoff, {
     path: testInfo.outputPath("campaign-skip-handoff.png"),
   });

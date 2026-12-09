@@ -42,6 +42,7 @@ export const MapWorkspacePanelContext = createContext<
       setBuildCategory?: (category: CardNameType) => void;
       showProject?: (close: (dismissedBy?: KeyboardEvent) => void) => void;
       hideProject?: () => void;
+      setProjectHeader?: (header: HTMLElement | null) => void;
       onProjectBusyChange?: (busy: boolean) => void;
     }
   | undefined

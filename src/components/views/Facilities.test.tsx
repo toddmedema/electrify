@@ -27,6 +27,7 @@ import {
   MapWorkspaceView,
 } from "../../Types";
 import Facilities from "./Facilities";
+import { FleetMapCueProvider, useFleetMapCue } from "../base/FleetMapCue";
 import TransmissionPanel from "./TransmissionPanel";
 import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
@@ -149,11 +150,38 @@ interface Handlers {
   onCancelExpansion: jest.Mock;
 }
 
+test("fleet map cue returns to the focused row after the pointer leaves", () => {
+  function Cue() {
+    const { hoveredFacilityId } = useFleetMapCue();
+    return <output aria-label="Map cue">{hoveredFacilityId}</output>;
+  }
+  const game = playedGame(0);
+  const [first, second] = game.facilities;
+  renderFacilities(game, null, undefined, "FLEET", <Cue />);
+  const cue = screen.getByRole("status", { name: "Map cue" });
+  const focused = screen.getByRole("button", { name: "Reorder " + first.name });
+  const hovered = screen.getByRole("button", {
+    name: "Reorder " + second.name,
+  });
+  act(() => focused.focus());
+  expect(cue).toHaveTextContent(String(first.id));
+  fireEvent.mouseEnter(focused);
+  fireEvent.mouseLeave(focused);
+  expect(cue).toHaveTextContent(String(first.id));
+  fireEvent.mouseEnter(hovered);
+  expect(cue).toHaveTextContent(String(second.id));
+  fireEvent.mouseLeave(hovered);
+  expect(cue).toHaveTextContent(String(first.id));
+  act(() => focused.blur());
+  expect(cue).toBeEmptyDOMElement();
+});
+
 function renderFacilities(
   game: GameType,
   selectedFacilityId: number | null,
   ref?: React.RefObject<Facilities>,
   initialView: MapWorkspaceView = "FLEET",
+  cueProbe?: React.ReactNode,
 ): Handlers & {
   rerenderGame: (game: GameType, arrivingFacilityId?: number) => void;
 } {
@@ -213,7 +241,14 @@ function renderFacilities(
     );
   }
   const view = render(<ControlledFacilities game={game} />, {
-    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+    wrapper: ({ children }) => (
+      <Provider store={store}>
+        <FleetMapCueProvider>
+          {children}
+          {cueProbe}
+        </FleetMapCueProvider>
+      </Provider>
+    ),
   });
   return {
     ...handlers,

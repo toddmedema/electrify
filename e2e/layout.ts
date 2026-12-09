@@ -266,13 +266,12 @@ export async function readTerritoryMapCamera(viewport: Locator) {
   });
 }
 
-/** Pan the real camera before activating a virtualized tile through its keyboard target. */
-export async function selectTerritoryMapTile(
+/** Pan the real camera until a virtualized tile is rendered. */
+export async function panToTerritoryMapTile(
   page: Page,
   tile: { id: string; q: number; r: number },
-  map?: Locator,
+  map: Locator,
 ): Promise<Locator> {
-  map ??= await returnToTerritoryMap(page);
   const target = map.locator(`[data-map-target="${tile.id}"]`);
   const viewport = map.locator(".territoryMapViewport");
   const point = hexCenter(tile);
@@ -299,6 +298,20 @@ export async function selectTerritoryMapTile(
     await page.mouse.move(x + dx * step, y + dy * step);
     await page.mouse.up();
   }
+  return target;
+}
+
+/** Activate a virtualized tile through its keyboard target. */
+export async function selectTerritoryMapTile(
+  page: Page,
+  tile: { id: string; q: number; r: number },
+  map?: Locator,
+): Promise<Locator> {
+  const target = await panToTerritoryMapTile(
+    page,
+    tile,
+    map ?? (await returnToTerritoryMap(page)),
+  );
   await target.focus();
   await target.press("Enter");
   await expect(target).toHaveAttribute("aria-pressed", "true");

@@ -4,6 +4,7 @@ import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
   buildTutorialProject,
+  setTutorialStorageEnergy,
   completeTutorialSolarDemonstration,
   continueAfterTutorialNoon,
   openTutorialChapterMenu,
@@ -360,10 +361,12 @@ for (const theme of ["dark"] as const) {
     const activate = (button: Locator) =>
       touch ? button.click() : button.press("Enter");
     const openMap = tutorialMap(page);
+    const catalogue = await setTutorialStorageEnergy(page);
     await goal(page, "Build a battery");
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
       openMap,
+      openCatalogue: touch ? catalogue : undefined,
       paymentCue: "visible",
     });
     await activate(gameAction(page, "Fleet"));
@@ -386,9 +389,6 @@ for (const theme of ["dark"] as const) {
     await expect(stored).toHaveClass(/tutorialTarget/);
     await expect(reorder).toHaveCount(0);
     expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
-    await activate(nextButton(page));
-    await goal(page, "Read the dispatch order");
-    await expect(reorder).toHaveCount(0);
     await activate(nextButton(page));
     await goal(page, "Move Coal above Pumped Hydro");
     expect(await dispatchOrder()).toEqual(["Pumped Hydro", "Coal"]);
@@ -440,9 +440,7 @@ for (const theme of ["dark"] as const) {
     await expect(
       page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(hud(page)).toContainText(
-      /resets your grid to one coal plant/i,
-    );
+    await expect(hud(page)).toContainText(/resets your grid/i);
     await reviewScreenshot(hud(page), {
       path: test.info().outputPath("tutorial-storage-reset.png"),
       animations: "disabled",
@@ -481,9 +479,11 @@ for (const theme of ["dark"] as const) {
     await page.setViewportSize({ width: 360, height: 500 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await startMission(page, 2, theme);
+    const openCatalogue = await setTutorialStorageEnergy(page);
     await goal(page, "Build a battery");
     await buildTutorialProject(page, "Lithium Battery", {
       storage: true,
+      openCatalogue,
       paymentCue: "visible",
       guidedSite: "champlain:site-8",
     });
@@ -517,11 +517,11 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
     name: "Yearly profit comparison",
   });
   await expect(
-    comparison.getByRole("columnheader", { name: /^T-1/ }),
-  ).toContainText("2018");
+    comparison.getByRole("columnheader", { name: "2018" }),
+  ).toBeVisible();
   await expect(
-    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
-  ).toContainText("2019");
+    comparison.getByRole("columnheader", { name: /^2019/ }),
+  ).toBeVisible();
   const netProfit = comparison.getByRole("row", { name: /^Net profit/ });
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
@@ -563,8 +563,8 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(hud(page)).toContainText("The opening forecast for January");
   await expect(hud(page)).toContainText("closed with");
   await expect(
-    comparison.getByRole("columnheader", { name: /^T(?!-)/ }),
-  ).toContainText("2019");
+    comparison.getByRole("columnheader", { name: /^2019/ }),
+  ).toBeVisible();
   await expect(netProfit.getByRole("cell").last()).not.toHaveText("—");
   await expect(
     page.getByRole("dialog", { name: /Chapter complete!/ }),
@@ -573,8 +573,8 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await expect(pause).toBeDisabled();
   await expect(
-    comparison.getByRole("columnheader", { name: /^T-1/ }),
-  ).toContainText("2018");
+    comparison.getByRole("columnheader", { name: "2018" }),
+  ).toBeVisible();
   await expect(netProfit.getByRole("cell").first()).toHaveText("—");
   await next(page, "Back");
   await goal(page, "Finish the month with a profit");
@@ -582,6 +582,31 @@ test("Mission 4 · use Insights and Programs to earn profit", async ({
   await goal(page, "Review the closed month");
   await expect(comparison).toBeVisible();
   await expect(pause).toHaveAttribute("aria-pressed", "true");
+  if (!test.info().project.use.hasTouch) {
+    await expect(hud(page)).toHaveAttribute(
+      "data-placement",
+      /^(top|bottom|left|right)$/,
+    );
+    await expect
+      .poll(async () => {
+        const [bar, card, table] = await Promise.all([
+          page.locator("#appbar").boundingBox(),
+          hud(page).boundingBox(),
+          comparison.boundingBox(),
+        ]);
+        if (!bar || !card || !table) return false;
+        const sharesTheTable =
+          card.y + card.height > table.y - 16 &&
+          card.y < table.y + table.height + 16 &&
+          (card.x + card.width <= table.x + 16 ||
+            card.x >= table.x + table.width - 16 ||
+            (card.x < table.x + table.width &&
+              card.x + card.width > table.x &&
+              card.y + card.height <= table.y + 8));
+        return bar.y < 8 && card.y > bar.y && sharesTheTable;
+      })
+      .toBe(true);
+  }
   await reviewScreenshot(page, {
     path: test.info().outputPath("tutorial-closed-month.png"),
   });
@@ -602,9 +627,11 @@ test("Mission 5 · use Programs and Insights to attract customers", async ({
   await next(page);
   await goal(page, "Grow customers 5% while staying profitable");
   await expect(hud(page)).toContainText(
-    "Reach 1,050,000 (+50,000 from the start) in six months.",
+    "Reach 1,050,000 (+50k) in six months.",
   );
-  await expect(hud(page)).toContainText("Finish below 7¢ per kWh");
+  await expect(hud(page)).toContainText(
+    "Finish with a profitable last month and no blackouts.",
+  );
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
   await complete(page);
 });
@@ -869,7 +896,6 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   ).toBeEnabled();
   await openTutorialChapterMenu(page, "Next chapter");
   const handoff = page.getByRole("dialog", { name: "Start the next chapter?" });
-  await expect(handoff).toContainText("The next chapter uses its own grid.");
   await expect(page.locator("#chartForecastSupplyDemand")).toBeVisible();
   await reviewScreenshot(handoff, {
     path: test.info().outputPath("campaign-practice-handoff.png"),

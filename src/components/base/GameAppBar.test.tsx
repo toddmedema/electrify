@@ -12,12 +12,15 @@ import { ThemeProvider } from "@mui/material/styles";
 import { createAppTheme } from "../../Theme";
 import userEvent from "@testing-library/user-event";
 import { createGame } from "../../testing/Simulator";
+import gameReducer, { delta } from "../../reducers/Game";
+import { schedulePolicy } from "../../reducers/GameActions";
 import { modScenario } from "../../mods/ModScenario";
 import { SpeedType, TickPresentFutureType } from "../../Types";
 import {
   GameAppBar,
   getGridHealth,
   monthProfit,
+  upcomingMonthProfit,
   Props,
   reserveCapacityW,
   stableGridSummary,
@@ -206,51 +209,40 @@ describe("GameAppBar", () => {
     expect(onSpeedChange).not.toHaveBeenCalled();
   });
 
-  it.each([1, -1, 0])(
-    "shows the current month profit forecast beside cash on desktop (%s)",
-    (sign) => {
-      mockDesktop = true;
-      try {
-        const game = createGame({ scenarioId: 101 });
-        game.inGame = true;
-        const tick = {
-          ...game.timeline[0],
-          revenue: sign > 0 ? 200000 : 0,
-          expensesFuel: sign < 0 ? 100000 : 0,
-          expensesOM: 0,
-          expensesCarbonFee: 0,
-          expensesInterest: sign === 0 ? 0 : 10000,
-          expensesPolicy: 0,
-          expensesImports: sign === 0 ? 0 : 5000,
-        };
-        game.timeline = [
-          { ...tick, minute: 0 },
-          { ...tick, minute: TICK_MINUTES },
-          { ...tick, minute: MINUTES_PER_MONTH, revenue: 1000000000 },
-        ];
-        // Two current-month samples include interest and imports; the next month is excluded.
-        const expected = sign > 0 ? 370000 : sign < 0 ? -230000 : 0;
-        renderAppBar({ game });
-        const profit = screen.getByLabelText(
-          `Monthly profit forecast ${formatForecastMoney(expected)}`,
-        );
-        expect(profit).toHaveTextContent(
-          `${expected > 0 ? "+" : ""}${formatForecastMoney(expected)}/mo`,
-        );
-        const palette = createAppTheme("light").palette;
-        expect(profit).toHaveStyle({
-          color:
-            sign < 0
-              ? palette.error.main
-              : sign > 0
-                ? palette.success.main
-                : palette.text.secondary,
-        });
-      } finally {
-        mockDesktop = false;
-      }
-    },
-  );
+  it("shows next month's profit and updates it when pricing or programs change", () => {
+    mockDesktop = true;
+    try {
+      const game = createGame({ scenarioId: 106, seed: 4 });
+      const low = upcomingMonthProfit(game);
+      const raised = gameReducer(
+        game,
+        delta({ dollarsPerkWh: game.dollarsPerkWh + 0.05 }),
+      );
+      const high = upcomingMonthProfit(raised);
+      expect(high).toBeGreaterThan(low);
+      expect(monthProfit(raised.timeline, raised.date.monthsElapsed)).toBe(
+        monthProfit(game.timeline, game.date.monthsElapsed),
+      );
+      const scheduled = gameReducer(
+        game,
+        schedulePolicy({ id: "efficiency", tier: "On", month: 1 }),
+      );
+      expect(upcomingMonthProfit(scheduled)).toBeLessThan(low);
+      renderAppBar({ game: { ...raised, inGame: true } });
+      const profit = screen.getByLabelText(
+        `Next month profit forecast ${formatForecastMoney(high)}`,
+      );
+      expect(profit).toHaveTextContent(
+        `${high > 0 ? "+" : ""}${formatForecastMoney(high)}/mo`,
+      );
+      const palette = createAppTheme("light").palette;
+      expect(profit).toHaveStyle({
+        color: high < 0 ? palette.error.main : palette.success.main,
+      });
+    } finally {
+      mockDesktop = false;
+    }
+  });
 
   it("opens inline feedback with the active scenario from the game menu", () => {
     const onFeedback = jest.fn();
@@ -364,9 +356,7 @@ describe("GameAppBar", () => {
     const fast = screen.getByRole("button", { name: "fast speed" });
     expect(fast).not.toHaveAttribute("title");
     fireEvent.pointerOver(fast);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "fast speed (12×)",
-    );
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Fast (12×)");
     expect(screen.queryByRole("button", { name: "ultra speed" })).toBeNull();
     unmount();
 
@@ -375,9 +365,7 @@ describe("GameAppBar", () => {
     const ultra = screen.getByRole("button", { name: "ultra speed" });
     expect(ultra).not.toHaveAttribute("title");
     fireEvent.pointerOver(ultra);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "ultra speed (24×)",
-    );
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Ultra (24×)");
   });
 
   it("drops ULTRA to FAST once the screen is no longer desktop-sized", () => {

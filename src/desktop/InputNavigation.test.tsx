@@ -69,6 +69,24 @@ it("uses real focus, skips unavailable controls, stops at boundaries and continu
   expect(visibleControls(inputScope())).toHaveLength(3);
 });
 
+it("leaves the grid usable while a non-modal scenario choice is open", () => {
+  const sell = jest.fn();
+  render(
+    <div className="appFrame">
+      <main className="base_main">
+        <button onClick={sell}>Sell Coal</button>
+      </main>
+      <section role="dialog" aria-modal="false" aria-label="Winterize plants">
+        <button>Winterize</button>
+      </section>
+    </div>,
+  );
+  screen.getByRole("button", { name: "Sell Coal" }).focus();
+  confirmInput();
+  expect(sell).toHaveBeenCalledTimes(1);
+  expect(inputScope()).toHaveClass("appFrame");
+});
+
 it("keeps movement and confirmation within the top popup, even when it has no actions", () => {
   const play = jest.fn();
   render(

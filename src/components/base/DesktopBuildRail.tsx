@@ -207,6 +207,7 @@ export default function DesktopBuildRail({
   busy,
   focusRequest,
   onGeneratorPowerCommit,
+  onStorageEnergyCommit,
   onProject,
   onProjectDrag,
 }: {
@@ -217,6 +218,7 @@ export default function DesktopBuildRail({
   busy: boolean;
   focusRequest: number;
   onGeneratorPowerCommit?: (watts: number) => void;
+  onStorageEnergyCommit?: (wattHours: number) => void;
   onProject?: (project: ProjectSelection | undefined) => void;
   onProjectDrag?: (project: ProjectSelection | undefined) => void;
 }) {
@@ -268,6 +270,17 @@ export default function DesktopBuildRail({
     [onGeneratorPowerCommit],
   );
   const [storageSize, setStorageSize] = useToolState("project.storageSize", 18);
+  const currentStorageSize = React.useRef(storageSize);
+  React.useLayoutEffect(() => {
+    currentStorageSize.current = storageSize;
+  }, [storageSize]);
+  const commitStorageEnergy = React.useCallback(
+    (tick: number) => {
+      clearTimeout(wheelCommitTimer.current);
+      onStorageEnergyCommit?.(sliderTickToW(tick));
+    },
+    [onStorageEnergyCommit],
+  );
   const forecast = useBuildForecast(game);
   const previewId = React.useId();
   const previewHintId = React.useId();
@@ -442,6 +455,12 @@ export default function DesktopBuildRail({
           () => commitGeneratorPower(currentGeneratorSize.current),
           WHEEL_COMMIT_DELAY_MS,
         );
+      } else if (isStorageSize && onStorageEnergyCommit) {
+        clearTimeout(wheelCommitTimer.current);
+        wheelCommitTimer.current = setTimeout(
+          () => commitStorageEnergy(currentStorageSize.current),
+          WHEEL_COMMIT_DELAY_MS,
+        );
       }
     };
     const adjustPower = (event: WheelEvent) => adjustSize(event, false);
@@ -473,9 +492,11 @@ export default function DesktopBuildRail({
   }, [
     busy,
     commitGeneratorPower,
+    commitStorageEnergy,
     generatorMin,
     generatorMax,
     onGeneratorPowerCommit,
+    onStorageEnergyCommit,
     setGeneratorSize,
     setStorageSize,
     showSizeControls,
@@ -934,12 +955,14 @@ export default function DesktopBuildRail({
               }
             }}
             onPointerUp={(event) => {
-              if (sizing.category === "generator")
-                commitGeneratorPower(Number(event.currentTarget.value));
+              const tick = Number(event.currentTarget.value);
+              if (sizing.category === "generator") commitGeneratorPower(tick);
+              else commitStorageEnergy(tick);
             }}
             onKeyUp={(event) => {
-              if (sizing.category === "generator")
-                commitGeneratorPower(Number(event.currentTarget.value));
+              const tick = Number(event.currentTarget.value);
+              if (sizing.category === "generator") commitGeneratorPower(tick);
+              else commitStorageEnergy(tick);
             }}
           />
           {sizing.category === "storage" && (

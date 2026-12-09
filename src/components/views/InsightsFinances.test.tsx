@@ -45,10 +45,11 @@ describe("InsightsFinances", () => {
 
     const lastYear = column(/2018/);
     const thisYear = column(/2019/);
-    expect(lastYear).toHaveTextContent("T-1");
+    expect(lastYear).toHaveTextContent("2018");
     expect(lastYear).not.toHaveTextContent("Jan");
-    expect(thisYear).toHaveTextContent("T");
-    expect(thisYear).toHaveTextContent("2019 · Jun–Jul");
+    expect(thisYear).toHaveTextContent("2019");
+    expect(thisYear).toHaveTextContent("Jun–Jul");
+    expect(thisYear).not.toHaveTextContent("T");
     expect(thisYear).toHaveTextContent("Forecast");
     expect(lastYear).not.toHaveTextContent("Forecast");
 
@@ -75,8 +76,8 @@ describe("InsightsFinances", () => {
     );
 
     const lastYear = column(/2019/);
-    const thisYear = column(/^T(?!-)/);
-    expect(lastYear).toHaveTextContent("T-1");
+    const thisYear = column(/^2020/);
+    expect(lastYear).toHaveTextContent("2019");
     expect(lastYear).not.toHaveTextContent("·");
     expect(thisYear).toHaveTextContent("2020");
     expect(thisYear).not.toHaveTextContent("·");

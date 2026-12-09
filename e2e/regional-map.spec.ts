@@ -452,9 +452,9 @@ test("tapping a construction completion centers and highlights the facility with
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  // Reproduce the off-center plant position from the failed production run.
   await page.addInitScript(() => {
-    Math.random = () => 2_517_077_528 / 2 ** 32;
+    // Start with the soon-to-complete plant near the edge of the phone map.
+    Math.random = () => 1570188083 / 2 ** 32;
   });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
@@ -511,20 +511,17 @@ test("tapping a construction completion centers and highlights the facility with
   expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);
   await expect(flash).toHaveCount(1);
-  await expect
-    .poll(() =>
-      target.evaluate((element) => {
-        const tile = element.getBoundingClientRect();
-        const viewport = element
-          .closest(".territoryMapViewport")!
-          .getBoundingClientRect();
-        return Math.hypot(
-          tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
-          tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
-        );
-      }),
-    )
-    .toBeLessThan(2);
+  const centerError = await target.evaluate((element) => {
+    const tile = element.getBoundingClientRect();
+    const viewport = element
+      .closest(".territoryMapViewport")!
+      .getBoundingClientRect();
+    return Math.hypot(
+      tile.x + tile.width / 2 - viewport.x - viewport.width / 2,
+      tile.y + tile.height / 2 - viewport.y - viewport.height / 2,
+    );
+  });
+  expect(centerError).toBeLessThan(2);
   await expect(flash).toHaveCount(0);
   await expect(page.locator(".eventLog:visible")).toHaveCount(0);
   const resume = completion.getByRole("button", {
@@ -534,15 +531,32 @@ test("tapping a construction completion centers and highlights the facility with
   const dismiss = completion.getByRole("button", {
     name: "Dismiss notification",
   });
+  await expect(resume).toBeVisible();
   await expect(resume).toHaveClass(/MuiButton-outlined/);
   expect((await resume.boundingBox())!.x).toBeLessThan(
     (await dismiss.boundingBox())!.x,
   );
+  const build = await openBuild(page);
+  // Wait for the real catalogue to replace its lazy-loading panel.
+  await expect(
+    build.getByRole("list", { name: "Generator options" }),
+  ).toBeVisible();
+  const closeBuild = build.getByRole("button", {
+    name: "Close Build",
+    exact: true,
+  });
+  const buildHeader = build.locator(".gameToolHeader");
+  await expect
+    .poll(async () => {
+      const popup = await completion.boundingBox();
+      const header = await buildHeader.boundingBox();
+      return popup && header ? popup.y - header.y - header.height : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
+  await closeBuild.click();
   const headerBefore = (await header.boundingBox())!;
   const mapBefore = (await map.boundingBox())!;
-  await completion
-    .getByRole("button", { name: "Dismiss notification" })
-    .click();
+  await dismiss.click();
   await expect(completion).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),

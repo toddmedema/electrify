@@ -1,12 +1,17 @@
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import path from "path";
+import { FACILITY_FUELS } from "../src/data/FacilityFuels";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../src/helpers/RegionalMap";
 import { expect, test, type Page } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
 import {
   openPane,
   openBuild,
   openFleet,
-  selectOwnedProjectSite,
+  panToTerritoryMapTile,
 } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -76,7 +81,7 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
   const term = toolbar.getByRole("button", { name: /months? left$/ });
   const row = [
     toolbar.locator(".gameStatusValue").first(),
-    toolbar.getByLabel(/^Monthly profit forecast/),
+    toolbar.getByLabel(/^Next month profit forecast /),
     toolbar.locator("[data-game-minute]"),
     toolbar.getByText(/^NOW /),
     toolbar.getByText(/^FUTURE /),
@@ -469,7 +474,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await page.locator(".missionRiskButton:visible").click();
   const finance = page.locator('[data-layer="financeDetails"]');
   await expect(finance).toBeFocused();
-  await expect(finance).toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),
@@ -480,7 +484,6 @@ test("cash evidence is temporary, explicit layer edits are configured, and reloa
   await expect(financeLayer).not.toBeChecked();
   await financeLayer.check();
   await expect(financeLayer).toBeChecked();
-  await expect(finance).not.toContainText("Temporary evidence");
   expect(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("insightsLayers")!),
@@ -540,6 +543,10 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   test.skip(
     !new Set(["desktop-chromium", "mobile-390px"]).has(info.project.name),
   );
+  // Inspecting Coal on this board puts the connected Solar plots outside the phone's camera.
+  await page.addInitScript((seed) => {
+    Math.random = () => seed / 2 ** 32;
+  }, 1208390706);
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   await expect(page.locator(".missionSummary:visible")).toBeVisible();
@@ -597,18 +604,38 @@ test("projected sample evidence and a deliberate purchase retain the bounded inv
   await openInsights(page);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   const origin = await range(page);
-  const countBefore = (await readSavedGame(page))!.facilities.length;
+  const before = (await readSavedGame(page))!;
   await openBuildGenerators(page);
   await page
-    .getByRole("button", { name: /^(Choose sites|Select site) for / })
-    .first()
+    .getByRole("button", { name: "Select site for Solar", exact: true })
     .click();
-  const project = await selectOwnedProjectSite(page);
+  const project = page.locator(".tileWorkspaceProject:visible");
+  await expect(project.getByText("Choose a highlighted site.")).toBeVisible();
+  const [plot] = regionalProjectSites(regionalMapViews(before), {
+    name: "Solar",
+    fuel: FACILITY_FUELS.Solar,
+  });
+  expect(plot, "an available Solar plot on the regional board").toBeDefined();
+  const map = page.getByRole("region", {
+    name: "Regional map workspace",
+    exact: true,
+  });
+  const site = await panToTerritoryMapTile(page, plot, map);
+  await expect(site).toHaveAttribute("data-project-site", "owned");
+  await expect(site).toBeVisible();
+  await site.press("Enter");
+  await expect(
+    project.getByText("Estimated online", { exact: true }),
+  ).toBeVisible();
   await project.getByRole("button", { name: "Loan", exact: true }).click();
   await expect(page.locator(".MuiSnackbar-root")).toContainText("online in");
   await openInsights(page);
   expect(await range(page)).toEqual(origin);
-  expect((await readSavedGame(page))!.facilities.length).toBe(countBefore + 1);
+  const after = (await readSavedGame(page))!;
+  expect(after.facilities).toHaveLength(before.facilities.length + 1);
+  expect(after.facilities).toContainEqual(
+    expect.objectContaining({ name: "Solar", tileId: plot.id }),
+  );
   // Build repeats the speed controls over the game's app bar; both reflect one clock.
   await expect(
     page.getByRole("button", { name: "pause", exact: true }).first(),

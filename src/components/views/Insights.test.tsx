@@ -521,13 +521,15 @@ it("reveals finance evidence temporarily and lets explicit selection own saved l
     "financeDetails",
   );
   rerender(<Insights {...props} evidenceRequest={{ ...request, id: 2 }} />);
-  expect(screen.getByText(/Temporary evidence/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Finance details evidence")).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("insightsLayers")!)).not.toContain(
+    "financeDetails",
+  );
   rerender(<Insights {...props} />);
   await user.click(screen.getByRole("button", { name: /Charts/ }));
   await user.click(
     screen.getByRole("button", { name: "Keep Finance details" }),
   );
-  expect(screen.queryByText(/Temporary evidence/)).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem("insightsLayers")!)).toContain(
     "financeDetails",
   );
@@ -697,7 +699,6 @@ it("reorders configured charts while ending temporary reveal without saving it",
   ).toBeEnabled();
   rerender(<Insights {...props} />);
   await user.click(screen.getByRole("button", { name: "Move Cash up" }));
-  expect(screen.queryByText(/Temporary evidence/)).not.toBeInTheDocument();
   expect(
     screen.queryByLabelText("Finance details evidence"),
   ).not.toBeInTheDocument();
@@ -1309,11 +1310,12 @@ describe("Insights layers", () => {
         name: "Yearly profit comparison",
       });
       expect(
-        within(table).getByRole("columnheader", { name: /2018/ }),
-      ).toHaveTextContent("T-1");
+        within(table).getByRole("columnheader", { name: "2018" }),
+      ).toBeInTheDocument();
       expect(
-        within(table).getByRole("columnheader", { name: /2019/ }),
-      ).toHaveTextContent("T");
+        within(table).getByRole("columnheader", { name: /^2019/ }),
+      ).toBeInTheDocument();
+      expect(table).not.toHaveTextContent("T-1");
       const net = within(table).getByRole("row", { name: /^Net profit/ });
       const [lastYear, thisYear] = within(net).getAllByRole("cell");
       expect(lastYear).toHaveTextContent("—");

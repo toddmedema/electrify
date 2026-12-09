@@ -10,6 +10,8 @@ import {
   retrofitFacility,
   cancelRetrofit,
   buildFacility,
+  sellFacility,
+  setSpeed,
 } from "./Game";
 import {
   chooseScenarioResponse,
@@ -370,6 +372,24 @@ describe("scenario decision speed restoration", () => {
       expect(chosen.scenarioChoicePause).toBeUndefined();
     },
   );
+});
+
+test("keeps a deep freeze choice paused while a plant is sold", () => {
+  const game = ready(107, 36);
+  game.speed = "NORMAL";
+  tickState(game);
+  expect(game.speed).toBe("PAUSED");
+  const decisionId = pendingScenarioChoice(game)?.id;
+  expect(decisionId).toBe(DEEP_FREEZE_DECISION_KEY);
+  const plant = game.facilities.find((item) => !item.saleRestricted);
+  expect(plant).toBeDefined();
+  const cash = now(game).cash;
+  const sold = reducer(game, sellFacility(plant!.id));
+  expect(sold.facilities.some((item) => item.id === plant!.id)).toBe(false);
+  expect(now(sold).cash).toBeGreaterThan(cash);
+  expect(sold.speed).toBe("PAUSED");
+  expect(pendingScenarioChoice(sold)?.id).toBe(decisionId);
+  expect(reducer(sold, setSpeed("FAST")).speed).toBe("PAUSED");
 });
 
 test("a scenario answer after system sleep keeps the clock paused", () => {

@@ -6,7 +6,10 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { ChevronLeftGlyph } from "./Glyphs";
 import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { useToolScroll, useToolState } from "./GameToolMemory";
-import { MapWindowFrontContext } from "./GameWorkspaceContext";
+import {
+  MapWindowFrontContext,
+  MapWorkspacePanelContext,
+} from "./GameWorkspaceContext";
 import ConceptIcon from "./ConceptIcon";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 
@@ -144,7 +147,11 @@ export default function MapPanelWindow({
   onRaise?: (toClose: boolean) => void;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBack?: () => void;
-  project?: { catalogue: boolean; focusKey: React.Key };
+  project?: {
+    catalogue: boolean;
+    focusKey: React.Key;
+    headerRef?: React.Ref<HTMLElement>;
+  };
   children: React.ReactNode;
 }) {
   const storageKey = `electrify.mapWindow.${tool}`;
@@ -363,6 +370,7 @@ export default function MapPanelWindow({
     >
       <header
         className="gameToolHeader"
+        ref={project?.headerRef}
         onPointerDown={(event) => begin(event, "move")}
       >
         {onBack && (
@@ -440,12 +448,15 @@ export function MapProjectPanel({
   onClose: (dismissedBy?: KeyboardEvent) => void;
   children: React.ReactNode;
 }) {
+  const headerRef = React.useContext(
+    MapWorkspacePanelContext,
+  )?.setProjectHeader;
   return (
     <MapPanelWindow
       tool="BUILD_GENERATORS"
       label={title}
       icon={catalogue && <ConceptIcon concept="build" decorative />}
-      project={{ catalogue, focusKey }}
+      project={{ catalogue, focusKey, headerRef }}
       onClose={onClose}
     >
       {children}

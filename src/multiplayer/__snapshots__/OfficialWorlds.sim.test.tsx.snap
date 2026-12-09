@@ -2,8 +2,8 @@
 
 exports[`two real official companies keep their exact World state in scenario 110 1`] = `
 Object {
-  "final": "5258bfc8d0367632d5a43426fcc556e66b017a12e0218dd0f2d22cdff6ac548f",
-  "initial": "7c90b95aee19606fed9f87acb5bed8dcbe30dca1f476154a6e58850cd16927c5",
+  "final": "e643843d146ca0e8cf203518171d9e1b8676099537caafd1d5e0be6e111ac45d",
+  "initial": "822717e49326bc659f5a6d8ae1d13b49c8a5a7b164b6af94983fd3083080d51a",
   "outcomes": Object {
     "0": Object {
       "month": 60,
@@ -21,8 +21,8 @@ Object {
 
 exports[`two real official companies keep their exact World state in scenario 111 1`] = `
 Object {
-  "final": "7a360ee5cc987628c01dbcb01ace70989f2070c15990a622b445e861695f6822",
-  "initial": "58fc8c9b58f13e6863b02d84d73ee53eaf01f59041ccbb852b3e23b1bf1a2e74",
+  "final": "63551c88cdb12598d3a27883711478feae208ccc8c21973512f9be9438d99c4f",
+  "initial": "06fe55f75b6d45a65df4ae4a348348699a3b6a9170e3341b6817c1cd1251b0bf",
   "outcomes": Object {
     "0": Object {
       "month": 60,
@@ -40,8 +40,8 @@ Object {
 
 exports[`two real official companies keep their exact World state in scenario 113 1`] = `
 Object {
-  "final": "03ea52f145acfcc2c8dc7f455e1e6484f1e1cc04674a035b613cf70f1e1fb455",
-  "initial": "7fe3534e2b4fca1bd2c0e3930c90cd8faf323cd56bcc31f48c01da8bdbe3bb3f",
+  "final": "bb7f796b6e3554fa293df94405cf82172e0a8c6694237b7fa9afa19c3128395d",
+  "initial": "26fad886e43acddb37ed6f6c0de0b63098bf2d3167bb9558859ce673e507cac5",
   "outcomes": Object {
     "0": Object {
       "month": 84,

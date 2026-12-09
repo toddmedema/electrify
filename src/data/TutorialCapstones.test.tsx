@@ -22,11 +22,13 @@ import gameReducer, {
 } from "../reducers/Game";
 import {
   deriveExpandedSummary,
+  EMPTY_HISTORY,
   getTimeFromTimeline,
   MINUTES_PER_MONTH,
 } from "../helpers/DateTime";
 import { parseSave, serializeSave } from "../SaveGame";
 import { nextFacilityId } from "../helpers/FacilityIds";
+import { projectSiteQuote, selectProject } from "../helpers/ProjectBuild";
 import {
   firstShortfallMinute,
   forecastShortfalls,
@@ -37,7 +39,13 @@ import { selectUpcomingStoryEvents } from "../components/views/StoryEventSelecto
 import { FORECASTING_HEAT_WAVE_KEY } from "./OfficialScenarioRules";
 import { GENERATORS, STORAGE } from "./Facilities";
 import { createGame } from "../testing/Simulator";
-import { acceptPowerAgreement, loaded, resume } from "../reducers/GameActions";
+import {
+  acceptPowerAgreement,
+  loaded,
+  resume,
+  tutorialStorageEnergyChanged,
+} from "../reducers/GameActions";
+import { TUTORIAL_BATTERY } from "./TutorialMap";
 import { TUTORIALS } from "./Scenarios";
 
 function tutorial(id: number): ScenarioType {
@@ -331,6 +339,69 @@ describe("authored tutorial capstones", () => {
     expect(capstone(1).success(appState(game))).toBe(false);
   });
 
+  it("advances the storage lesson only after Energy is set to 200 MWh", () => {
+    const step = tutorial(2).tutorialSteps!.find(
+      ({ id }) => id === "storage.setEnergy",
+    )!;
+    const state = appState(createGame({ scenarioId: 2 }));
+    const gate = step.advanceOnAction;
+    expect(typeof gate).toBe("function");
+    if (typeof gate !== "function") return;
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size / 2), state),
+    ).toBe(false);
+    expect(
+      gate(tutorialStorageEnergyChanged(TUTORIAL_BATTERY.size), state),
+    ).toBe(true);
+    expect(tutorialPresentation(step).action).toBe("Set Storage to 200 MWh");
+    expect(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.setEnergy",
+      ),
+    ).toBeLessThan(
+      tutorial(2).tutorialSteps!.findIndex(
+        ({ id }) => id === "storage.orderBattery",
+      ),
+    );
+  });
+
+  it("reserves the guided Battery site during sizing and releases it for the Battery order", () => {
+    const site = TUTORIAL_BATTERY.site;
+    const sizing = {
+      ...createGame({ scenarioId: 2, seed: 123 }),
+      tutorialStep: 0,
+    };
+    const solar = { name: "Solar", fuel: "Sun", peakW: 20e6 } as const;
+    expect(projectSiteQuote(sizing, solar, site).facility).toBeUndefined();
+    expect(
+      gameReducer(
+        sizing,
+        buildFacility({ facility: solar, financed: true, tileId: site }),
+      ),
+    ).toBe(sizing);
+
+    const ordering = { ...sizing, tutorialStep: 1 };
+    const battery = STORAGE(ordering, TUTORIAL_BATTERY.size).find(
+      ({ name }) => name === TUTORIAL_BATTERY.name,
+    )!;
+    const quote = projectSiteQuote(ordering, selectProject(battery), site);
+    expect(quote.facility).toMatchObject({
+      name: TUTORIAL_BATTERY.name,
+      peakWh: TUTORIAL_BATTERY.size,
+    });
+    const built = gameReducer(
+      ordering,
+      buildFacility({
+        facility: selectProject(battery),
+        financed: true,
+        tileId: site,
+      }),
+    );
+    expect(built.facilities).toContainEqual(
+      expect.objectContaining({ tileId: site, name: TUTORIAL_BATTERY.name }),
+    );
+  });
+
   it("protects the two facilities needed by the storage reorder lesson", () => {
     const game = createGame({ scenarioId: 2 });
     for (const facility of game.facilities) {
@@ -341,9 +412,9 @@ describe("authored tutorial capstones", () => {
   it("requires Coal to move above Pumped Hydro, and rejects unrelated actions and the wrong order", () => {
     const steps = tutorial(2).tutorialSteps!;
     const preparation = steps.findIndex(
-      (step) => "id" in step && step.id === "storage.readDispatch",
+      (step) => "id" in step && step.id === "storage.reorderCoal",
     );
-    const step = steps[preparation + 1];
+    const step = steps[preparation];
     let game = createGame({ scenarioId: 2 });
     const originalOrder = game.facilities.map((f) => f.id);
     game = gameReducer(game, delta({ tutorialStep: preparation }));
@@ -490,6 +561,67 @@ describe("authored tutorial capstones", () => {
     expect(
       parseSave(serializeSave(game))?.game.tutorialFinanceOpeningProfit,
     ).toBe(opening);
+  });
+
+  it("completes the pricing chapter above 7¢ when customers grew and the last month made a profit", () => {
+    const game = createGame({ scenarioId: 3 });
+    const objective = capstone(3);
+    const customers = (game.customerMarketSize / 2) * 1.05;
+    const withLedger = (
+      dollarsPerkWh: number,
+      revenue: number,
+      expensesFuel: number,
+      reachedCustomers: boolean,
+    ) =>
+      ({
+        ...game,
+        dollarsPerkWh,
+        date: { ...game.date, monthsElapsed: 6 },
+        eventLog: [],
+        monthlyHistory: [
+          {
+            ...EMPTY_HISTORY,
+            deliveredWhByFuel: {},
+            month: 6,
+            year: game.date.year,
+            revenue,
+            expensesFuel,
+          },
+        ],
+        timeline: game.timeline.map((tick) => ({
+          ...tick,
+          customers: reachedCustomers ? customers : customers - 1,
+        })),
+      }) as GameType;
+
+    const profitable = withLedger(0.09, 1_000_000, 0, true);
+    expect(objective.success(appState(profitable))).toBe(true);
+
+    const missed = withLedger(0.05, 1_000_000, 0, false);
+    expect(objective.success(appState(missed))).toBe(false);
+    const missedMessage = objective.failureMessage;
+    expect(
+      tutorialMessage(
+        typeof missedMessage === "function"
+          ? missedMessage(appState(missed))
+          : missedMessage,
+      ),
+    ).toBe(
+      "You missed the customer target. Try lowering your rate to attract more customers.",
+    );
+
+    const loss = withLedger(0.09, 0, 1_000_000, true);
+    expect(objective.success(appState(loss))).toBe(false);
+    const lossMessage = objective.failureMessage;
+    expect(
+      tutorialMessage(
+        typeof lossMessage === "function"
+          ? lossMessage(appState(loss))
+          : lossMessage,
+      ),
+    ).toBe(
+      "Your last month was unprofitable. Reduce costs so the month finishes with a profit.",
+    );
   });
 
   it("records only the first settled generation from a new Forecasting plant", () => {
