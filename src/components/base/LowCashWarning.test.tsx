@@ -109,7 +109,12 @@ it.each(["front", "queued"])(
     expect(warning?.action).toBeDefined();
     if (placement === "queued") {
       store.dispatch(
-        snackbarOpen({ open: true, message: "Copied", overModal: true }),
+        snackbarOpen({
+          open: true,
+          message: "Copied",
+          overModal: true,
+          timeout: 500,
+        }),
       );
       expect(notice().message).toBe("Copied");
     }
