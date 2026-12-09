@@ -190,7 +190,7 @@ it("remounts the same Facilities workspace when the evidence run changes with no
   ).toBeVisible();
   rerender(workspace(1));
   expect(
-    screen.queryByRole("button", { name: "Retained workspace 0" }),
+    screen.getByRole("button", { name: "Retained workspace 0" }),
   ).toBeInTheDocument();
 });
 

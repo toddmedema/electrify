@@ -116,8 +116,10 @@ it.each(["front", "queued"])(
           timeout: 500,
         }),
       );
-      expect(notice().message).toBe("Copied");
     }
+    expect(notice().message).toBe(
+      placement === "queued" ? "Copied" : "Bankruptcy imminent",
+    );
 
     store.dispatch(multiplayerSnapshot({ ...game }));
     expect(selectBankruptcyNotice(store.getState().ui)?.id).toBe(warning?.id);
