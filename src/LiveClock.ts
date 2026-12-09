@@ -2,7 +2,9 @@ import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
 import type { RunEffectDispatch } from "./RunEndEffects";
 import { facilityCompletionsSince, tick } from "./reducers/Game";
 import {
+  dismissFacilityCompletionPause,
   snackbarOpen,
+  snackbarClose,
   showFacilityCompletionPause,
   showFastForwardBlackouts,
 } from "./reducers/UI";
@@ -10,6 +12,8 @@ import { TICK_MS } from "./Constants";
 import type { AppStateType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
 import { presentMonthEnd } from "./RunEndEffects";
+import { openEvidence } from "./helpers/Evidence";
+import { selectTutorialActions } from "./reducers/Tutorial";
 import {
   blackoutToastCanShow,
   createBlackoutBatch,
@@ -93,7 +97,10 @@ export const liveClockMiddleware: Middleware<
     if (!tick.match(action)) {
       const result = next(action);
       clock.sync();
-      if (!isFastForward(api.getState().game.speed)) groupingBlackouts = false;
+      const { game, ui } = api.getState();
+      if (!isFastForward(game.speed)) groupingBlackouts = false;
+      if (game.speed !== "PAUSED" && ui.facilityCompletionPause)
+        api.dispatch(dismissFacilityCompletionPause());
       return result;
     }
     const before = api.getState();
@@ -137,6 +144,32 @@ export const liveClockMiddleware: Middleware<
     }
     if (summary && summary !== previous) {
       api.dispatch(showFastForwardBlackouts(summary));
+      const state = api.getState();
+      const tools = selectTutorialActions(state);
+      if (
+        !continuingGroup &&
+        sameSoloRun(before, state) &&
+        !state.ui.snackbar.open &&
+        (!tools || tools.includes("EVENTS"))
+      ) {
+        api.dispatch(
+          snackbarOpen({
+            open: true,
+            message: "Blackouts during fast-forward",
+            runId: before.ui.evidenceRunId ?? 0,
+            timeout: 6000,
+            actionLabel: "View blackouts",
+            action: () => {
+              if (!sameSoloRun(before, api.getState())) return;
+              api.dispatch(snackbarClose());
+              if (!sameSoloRun(before, api.getState())) return;
+              api.dispatch(
+                openEvidence({ card: "EVENTS", history: "BLACKOUTS" }),
+              );
+            },
+          }),
+        );
+      }
     } else if (
       !summary &&
       previous?.ongoing &&
@@ -187,9 +220,19 @@ export const liveClockMiddleware: Middleware<
               message: notice.message,
               open: true,
               timeout: 4000,
+              runId: before.ui.evidenceRunId ?? 0,
             }),
           );
-        } else api.dispatch(snackbarOpen(notice.message));
+        } else if (!ui.snackbar.open) {
+          api.dispatch(
+            snackbarOpen({
+              open: true,
+              message: notice.message,
+              timeout: 0,
+              runId: before.ui.evidenceRunId ?? 0,
+            }),
+          );
+        }
       }, 0);
     }
     if (receipt.verdict && sameSoloRun(before, api.getState()))

@@ -65,6 +65,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import GameMenu from "./GameMenu";
 import { GameDate, YearProgressBar } from "./GameCalendar";
 import GridStatus from "./GridStatus";
+import FacilityCompletionNotice from "./FacilityCompletionNotice";
 import { getGridHealth } from "../../helpers/GridStatus";
 import {
   reviewTutorialStep,
@@ -110,6 +111,8 @@ export interface StateProps {
   tutorialActions?: TutorialActionType[];
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
+  hasBlackoutHistory?: boolean;
+  hasConstructionPause?: boolean;
   tutorialReviewing?: boolean;
   activeSave?: { id: string; name: string };
   saveState?: "idle" | "saving" | "saved" | "failed";
@@ -300,6 +303,7 @@ export function GameAppBar(props: Props) {
     props.tutorialReviewing ||
     getTutorialStep(game)?.resultReview
   );
+  const { hasConstructionPause } = props;
   const speedOptions = React.useMemo(
     () =>
       buildSpeedOptions({
@@ -307,10 +311,19 @@ export function GameAppBar(props: Props) {
         onSpeedChange,
         desktop,
         disabled: speedDisabled,
+        hideTooltips: hasConstructionPause,
         multiplayer: sharedClockSpeedProps(multiplayer),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [speed, onSpeedChange, desktop, speedDisabled, clock, multiplayer?.seat],
+    [
+      speed,
+      onSpeedChange,
+      desktop,
+      speedDisabled,
+      hasConstructionPause,
+      clock,
+      multiplayer?.seat,
+    ],
   );
   // A window narrowed below desktop width loses the ULTRA button, so it can't stay the selected
   // speed. Re-checked whenever the speed changes too: a card that paused the clock can restore
@@ -459,6 +472,7 @@ export function GameAppBar(props: Props) {
         onEvidence={onEvidence}
         onNavigate={props.onNavigate}
         onReserveHelp={props.onReserveHelp}
+        hasBlackoutHistory={props.hasBlackoutHistory}
       />
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
       {!isTutorial && !couchSeat && (
@@ -528,6 +542,9 @@ export function GameAppBar(props: Props) {
           <div id="speedChangeButtons">{speedOptions}</div>
         </Toolbar>
       </div>
+      {props.hasConstructionPause && (
+        <FacilityCompletionNotice speedDisabled={speedDisabled} />
+      )}
       {!isTutorial && props.saveState === "failed" && (
         <Typography
           className="saveStatus"
@@ -599,6 +616,12 @@ const selectActiveSave = createSelector(
     id && name ? { id, name } : undefined,
 );
 
+const selectHasBlackoutHistory = createSelector(
+  [(state: AppStateType) => state.game.eventLog],
+  (events) =>
+    events.some(({ kind }) => kind === "BLACKOUT" || kind === "BLACKOUT_OVER"),
+);
+
 const mapStateToProps = (state: AppStateType): StateProps => ({
   activeEvents: selectActiveEventGroups(state),
   upcomingEvents: selectUpcomingStoryEvents(state),
@@ -607,6 +630,9 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   tutorialActions: selectTutorialActions(state),
   evidenceRequest: state.ui.evidenceRequest,
   facilityDragActive: state.ui.facilityDragActive,
+  hasBlackoutHistory:
+    !!state.ui.fastForwardBlackouts || selectHasBlackoutHistory(state),
+  hasConstructionPause: !!state.ui.facilityCompletionPause,
   tutorialReviewing: !!state.ui.tutorialReview,
   activeSave: selectActiveSave(state),
   saveState: state.saves?.saveState,

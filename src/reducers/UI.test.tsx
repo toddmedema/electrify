@@ -2,6 +2,8 @@ import reducer, {
   facilityPurchased,
   acknowledgeFacilityArrival,
   delta,
+  snackbarOpen,
+  showFastForwardBlackouts,
 } from "./UI";
 
 it("keeps a pending data center guide through loading and clears it between runs", () => {
@@ -43,4 +45,28 @@ it("consumes only the matching purchase and clears arrivals between runs", () =>
   ]) {
     expect(reducer(purchased, { type }).arrivingFacilityId).toBeUndefined();
   }
+});
+
+it("clears a run-owned notice and its fast-forward evidence when the run is replaced", () => {
+  const previousRun = reducer(
+    undefined,
+    showFastForwardBlackouts({
+      count: 2,
+      firstShortfallW: 20e6,
+      peakShortfallW: 24e6,
+      ongoing: false,
+    }),
+  );
+  const notice = reducer(
+    previousRun,
+    snackbarOpen({
+      open: true,
+      message: "Blackouts during fast-forward",
+      timeout: 6000,
+      runId: 0,
+    }),
+  );
+  const replacement = reducer(notice, { type: "game/resume" });
+  expect(replacement.snackbar.open).toBe(false);
+  expect(replacement.fastForwardBlackouts).toBeUndefined();
 });

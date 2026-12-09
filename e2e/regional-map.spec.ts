@@ -476,9 +476,12 @@ test("tapping a construction completion centers and highlights the facility with
     name: "Show Natural Gas CC on map",
   });
   await expect(row).toBeVisible();
-  const plantName = row.getByText("Natural Gas CC", { exact: true });
-  if (info.project.use.hasTouch) await plantName.tap();
-  else await plantName.click();
+  await expect(completion).toContainText("Paused · Natural Gas CC complete");
+  await expect(page.locator("#appbar")).toContainText(
+    "Natural Gas CC complete",
+  );
+  if (info.project.use.hasTouch) await row.tap();
+  else await row.click();
   const tileId = await target.getAttribute("data-map-target");
   expect(tileId).toBeTruthy();
   const flash = map.locator(`[data-completion-tile="${tileId}"]`);

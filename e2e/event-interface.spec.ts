@@ -168,38 +168,32 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
 
-  const summary = page.getByRole("region", {
+  // Grid status is the durable path whether the transient notice showed or yielded to other news.
+  const grid = page.getByRole("button", { name: /^Current grid status/ });
+  await expect(grid).toHaveAccessibleName(/Blackout history available/);
+  await grid.click();
+  await page
+    .getByRole("dialog", { name: "Grid status" })
+    .getByRole("button", { name: "View blackouts" })
+    .click();
+  const history = page.getByRole("region", { name: "Event history" });
+  const summary = history.getByRole("region", {
     name: "Blackouts during fast-forward",
   });
   await expect(summary).toBeVisible();
   const warning = summary.getByText(/^First shortage/);
-  const firstShortage = await warning.innerText();
+  const firstShortage = (await warning.innerText()).split(" · ")[0];
   await expect(
     summary.getByText(/^(?:[2-9]|[1-9]\d+) blackouts ·/),
   ).toBeVisible();
-  await expect(warning).toHaveText(firstShortage);
+  await expect(warning).toContainText(firstShortage);
   await expect(summary.getByText(/peak shortage/)).toBeVisible();
-  await expect(
-    summary.getByRole("status").filter({ hasText: /^Power restored$/ }),
-  ).toBeVisible();
+  await expect(warning).toContainText("Power restored");
   await page.getByRole("button", { name: "pause", exact: true }).click();
   await expect(summary).toBeVisible();
   await reviewScreenshot(summary, {
     path: info.outputPath("fast-forward-blackouts.png"),
   });
-  await reviewScreenshot(page, {
-    path: info.outputPath("fast-forward-blackouts-map.png"),
-  });
-  for (const name of ["Map layers", "Rapid connection mode"]) {
-    const control = page.getByRole("button", { name, exact: true });
-    await control.click({ trial: true });
-  }
-
-  await summary
-    .getByRole("button", { name: "View events", exact: true })
-    .click();
-  await expect(summary).toHaveCount(0);
-  const history = page.getByRole("region", { name: "Event history" });
   await expect(history).toBeVisible();
   await expect
     .poll(() => history.locator(".kind-BLACKOUT").count())

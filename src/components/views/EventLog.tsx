@@ -18,6 +18,7 @@ import {
   ConceptNameType,
   GameEventKindType,
   GameEventType,
+  FastForwardBlackoutSummary,
   StoryActionTargetType,
 } from "../../Types";
 import ConceptIcon from "../base/ConceptIcon";
@@ -26,6 +27,8 @@ import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isPaneLayout } from "../../Globals";
 import { EvidenceTargetType, GameType } from "../../Types";
 import EventCard from "../base/EventCard";
+import { formatWatts } from "../../helpers/Format";
+import { getScenario } from "../../data/Scenarios";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
 
@@ -98,6 +101,7 @@ export interface StateProps {
   facilityDragActive?: boolean;
   events: GameEventType[];
   tutorialOpening?: GameEventType;
+  blackoutSummary?: FastForwardBlackoutSummary;
   upcoming?: UpcomingStoryEventType[];
   ongoing?: UpcomingStoryEventType[];
 }
@@ -288,7 +292,14 @@ export default function EventLog(props: Props): React.JSX.Element {
     : activeFilters.length
       ? activeFilters.map((filter) => filter.label).join(", ")
       : "No event types selected";
-  const { tutorialOpening } = props;
+  const { tutorialOpening, blackoutSummary, game } = props;
+  const showBlackoutSummary =
+    blackoutSummary && activeFilters.some(({ value }) => value === "BLACKOUTS");
+  const retainsCustomers =
+    showBlackoutSummary &&
+    game &&
+    getScenario(game.scenarioId, game.customScenario)
+      ?.retainCustomersDuringShortages;
   const visibleEvents = React.useMemo(() => {
     const filtered = events.filter(
       (event) =>
@@ -590,6 +601,29 @@ export default function EventLog(props: Props): React.JSX.Element {
                     ? activeFilters[0].emptyMessage
                     : "No events match the selected types yet."}
               </Typography>
+            )}
+            {showBlackoutSummary && (
+              <section
+                className="eventBlackoutSummary"
+                aria-label="Blackouts during fast-forward"
+              >
+                <Typography component="h4" variant="subtitle2">
+                  Latest fast-forward blackouts
+                </Typography>
+                <Typography variant="body2">
+                  {blackoutSummary.count}{" "}
+                  {blackoutSummary.count === 1 ? "blackout" : "blackouts"} ·{" "}
+                  {formatWatts(blackoutSummary.peakShortfallW)} peak shortage
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  First shortage {formatWatts(blackoutSummary.firstShortfallW)}{" "}
+                  ·{" "}
+                  {blackoutSummary.ongoing
+                    ? "Blackout ongoing"
+                    : "Power restored"}
+                  {retainsCustomers && ". Blackouts reduce your score."}
+                </Typography>
+              </section>
             )}
             <EventHistoryList
               events={visibleEvents}

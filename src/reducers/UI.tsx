@@ -103,10 +103,6 @@ export const uiSlice = createSlice({
     ) => {
       state.fastForwardBlackouts = action.payload;
     },
-    dismissFastForwardBlackouts: (state) => {
-      if (state.fastForwardBlackouts)
-        state.fastForwardBlackouts.dismissed = true;
-    },
     showFacilityCompletionPause: (
       state,
       action: PayloadAction<NonNullable<UIType["facilityCompletionPause"]>>,
@@ -157,6 +153,7 @@ export const uiSlice = createSlice({
               action: action.payload.action,
               actionLabel: action.payload.actionLabel,
               overModal: action.payload.overModal,
+              runId: action.payload.runId,
             },
           };
         }
@@ -229,6 +226,8 @@ export const uiSlice = createSlice({
         delete state.arrivingFacilityId;
         delete state.facilityCompletionPause;
         delete state.fastForwardBlackouts;
+        if (state.snackbar.runId !== undefined)
+          state.snackbar = { ...initialUI.snackbar };
         delete state.tutorialReview;
         delete state.forecastingOpeningViewed;
         delete state.evidenceRequest;
@@ -282,7 +281,6 @@ export const {
   delta,
   snackbarClose,
   showFastForwardBlackouts,
-  dismissFastForwardBlackouts,
   showFacilityCompletionPause,
   dismissFacilityCompletionPause,
   selectFacility,

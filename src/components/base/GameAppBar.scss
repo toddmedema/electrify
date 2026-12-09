@@ -370,3 +370,52 @@ html[data-couch-seat] #appbar #topbar {
     min-height: 44px;
   }
 }
+
+#appbar .constructionPause {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  padding: 0 8px;
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+
+  .constructionPauseActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  button {
+    min-width: 40px;
+    min-height: 40px;
+
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
+}
+
+.gridStatusHistory {
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  #appbar .constructionPause {
+    justify-content: flex-start;
+    padding: 4px 8px 0;
+
+    > span {
+      flex-basis: 100%;
+      padding-inline: 8px;
+    }
+
+    .constructionPauseActions {
+      justify-content: flex-start;
+    }
+  }
+}

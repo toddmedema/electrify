@@ -1,5 +1,7 @@
+import type { ThunkAction, UnknownAction } from "@reduxjs/toolkit";
 import type { AppThunk } from "../Store";
 import type {
+  AppStateType,
   CardNameType,
   EvidenceRequestType,
   EvidenceTargetType,
@@ -30,7 +32,9 @@ export function evidenceCard(
 
 /** Presentation only: deliberate controls retain their own existing game actions. */
 export const openEvidence =
-  (target: EvidenceTargetType): AppThunk =>
+  (
+    target: EvidenceTargetType,
+  ): ThunkAction<void, AppStateType, unknown, UnknownAction> =>
   (dispatch, getState) => {
     const { card, game } = getState();
     if (

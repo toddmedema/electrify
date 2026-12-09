@@ -133,6 +133,8 @@ export function eventToastForUpdate(
   const fresh = current.eventLog.filter(
     (event) =>
       event.id > lastSeen &&
+      event.kind !== "BLACKOUT" &&
+      event.kind !== "BLACKOUT_OVER" &&
       !(dedicatedCompletionNotice && completedFacilityId(event) !== undefined),
   );
   const paused = previous.speed !== "PAUSED" && current.speed === "PAUSED";
@@ -179,16 +181,24 @@ export function startEventToasts(store: AppStore): () => void {
     );
     previous = current;
     if (!toast) return;
-    // News yields the single toast slot to an open one, such as a pause's undo; an explanation
-    // for a stopped clock does not
-    if (!toast.paused && state.ui.snackbar.open) return;
+    // A stopped clock can preempt other news. Undo and dialog feedback keep their slot.
+    if (
+      state.ui.snackbar.open &&
+      (!toast.paused ||
+        state.ui.snackbar.actionLabel === "Undo" ||
+        state.ui.snackbar.overModal)
+    )
+      return;
     store.dispatch(
       snackbarOpen({
         message: toast.message,
         open: true,
         timeout: toast.paused ? PAUSED_TOAST_MS : NEWS_TOAST_MS,
-        actionLabel: "View",
+        runId: state.ui.evidenceRunId ?? 0,
+        actionLabel: toast.mapFocus ? "Show on map" : "View events",
         action: () => {
+          if (store.getState().ui.evidenceRunId !== state.ui.evidenceRunId)
+            return;
           store.dispatch(snackbarClose());
           if (!toast.mapFocus) {
             store.dispatch(navigate("EVENTS"));

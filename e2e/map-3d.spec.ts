@@ -1690,7 +1690,7 @@ test("View in a wildfire damage toast centers the struck map site", async ({
   const toast = page
     .locator(".snackbarContent")
     .filter({ hasText: "Paused: Wildfire damage" });
-  await toast.getByRole("button", { name: "View", exact: true }).click();
+  await toast.getByRole("button", { name: "Show on map", exact: true }).click();
   await expect(events).toHaveCount(0);
   await expect(map).toBeFocused();
   await expect

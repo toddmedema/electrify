@@ -93,6 +93,7 @@ export default function GridStatus({
   onEvidence,
   onNavigate,
   onReserveHelp,
+  hasBlackoutHistory,
 }: {
   game: GameType;
   now: TickPresentFutureType;
@@ -100,6 +101,7 @@ export default function GridStatus({
   onEvidence?: (target: EvidenceTargetType) => void;
   onNavigate?: (card: CardNameType) => void;
   onReserveHelp?: () => void;
+  hasBlackoutHistory?: boolean;
 }) {
   const health = getGridHealth(game, now);
   const edgeMargin = useScreenEdgeMargin(16);
@@ -169,6 +171,11 @@ export default function GridStatus({
   );
   const openForecast = forecastAllowed && onEvidence;
   const openFleet = !tutorial && onNavigate;
+  const openBlackouts =
+    (hasBlackoutHistory || health.state === "blackout") &&
+    (!tutorialActions || tutorialActions.includes("EVENTS")) &&
+    onEvidence;
+  const recentBlackouts = !!openBlackouts && health.state !== "blackout";
   const externalPowerAction =
     !tutorial &&
     (territoryNetwork
@@ -190,7 +197,7 @@ export default function GridStatus({
       <button
         type="button"
         className="gridHealthSummary gridStatusButton"
-        aria-label={`Current grid status: NOW ${health.metric}${health.state === "low-reserve" ? ", Low" : ""}${future ? `. FUTURE ${future}` : ""}. Open grid status`}
+        aria-label={`Current grid status: NOW ${health.metric}${health.state === "low-reserve" ? ", Low" : ""}${future ? `. FUTURE ${future}` : ""}${recentBlackouts ? ". Blackout history available" : ""}. Open grid status`}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
         onClick={(event) => {
@@ -203,6 +210,9 @@ export default function GridStatus({
           {health.state === "blackout" ? "short" : "reserve"}
           {health.state === "low-reserve" && " · Low"}
         </span>
+        {recentBlackouts && (
+          <span className="gridStatusHistory">Blackout history</span>
+        )}
         {future && (
           <span className="gridStatusFuture">
             <span className="gridStatusQualifier">FUTURE</span> {future}
@@ -290,7 +300,10 @@ export default function GridStatus({
             </p>
           )}
         </section>
-        {(openForecast || openFleet || externalPowerAction) && (
+        {(openForecast ||
+          openFleet ||
+          externalPowerAction ||
+          openBlackouts) && (
           <div className="gridStatusActions">
             {openForecast && (
               <Button
@@ -304,8 +317,19 @@ export default function GridStatus({
                 View reserve forecast
               </Button>
             )}
-            {(openFleet || externalPowerAction) && (
+            {(openFleet || externalPowerAction || openBlackouts) && (
               <div className="gridStatusSecondaryActions">
+                {openBlackouts && (
+                  <Button
+                    onClick={() =>
+                      navigate(() =>
+                        openBlackouts({ card: "EVENTS", history: "BLACKOUTS" }),
+                      )
+                    }
+                  >
+                    View blackouts
+                  </Button>
+                )}
                 {openFleet && (
                   <Button onClick={() => navigate(() => openFleet("FLEET"))}>
                     Manage fleet
