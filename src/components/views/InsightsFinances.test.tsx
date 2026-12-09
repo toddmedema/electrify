@@ -101,6 +101,7 @@ it("keeps cash-buffer guidance in Finance details while the low balance can cove
     <InsightsFinances
       game={candidate}
       projected={[{ ...currentMonth, cash }]}
+      {...{ settledClosingCash: cash }}
       projectionCurrent={projectionCurrent}
       selectedFacilityId={null}
     />
@@ -111,6 +112,8 @@ it("keeps cash-buffer guidance in Finance details while the low balance can cove
   rerender(finances(10_000, false));
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
 
+  rerender(finances(0));
+  expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
   rerender(finances(-1));
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
 });
