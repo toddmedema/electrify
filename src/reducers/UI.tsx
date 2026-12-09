@@ -52,11 +52,19 @@ export const initialUI: UIType = {
 // One active notice plus five waiting notices. The host only shows two waiting edges.
 const MAX_NOTICES = 6;
 export const EVENT_PAUSE_GROUP = "event-pause";
+export const BANKRUPTCY_NOTICE_GROUP = "bankruptcy";
+
+export function selectBankruptcyNotice({ snackbar, snackbarQueue }: UIType) {
+  return snackbar.open && snackbar.group === BANKRUPTCY_NOTICE_GROUP
+    ? snackbar
+    : snackbarQueue?.find(({ group }) => group === BANKRUPTCY_NOTICE_GROUP);
+}
 
 function snackbarPriority(notice: SnackbarType): number {
   if (notice.overModal) return 0;
-  if (notice.keepsSlot) return 1;
-  return notice.routine ? 3 : 2;
+  if (notice.group === BANKRUPTCY_NOTICE_GROUP) return 1;
+  if (notice.keepsSlot) return 2;
+  return notice.routine ? 4 : 3;
 }
 
 function snackbarStack(state: UIType): PresentedSnackbar[] {
@@ -211,7 +219,10 @@ export const uiSlice = createSlice({
         const next: PresentedSnackbar = {
           ...notice,
           open: true,
-          timeout: notice.timeout || initialUI.snackbar.timeout,
+          timeout:
+            notice.timeout === null
+              ? null
+              : notice.timeout || initialUI.snackbar.timeout,
           group,
           id,
         };

@@ -2,13 +2,10 @@ import * as React from "react";
 import { Menu, MenuItem } from "@mui/material";
 import type { AppStateType, SnackbarType } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
+import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
-import {
-  NotificationDismiss,
-  NotificationLink,
-  NotificationResume,
-} from "./NotificationActions";
+import { NotificationCard, NotificationLink } from "./NotificationActions";
 import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
 
 export function selectConstructionPause({
@@ -67,48 +64,35 @@ export default function FacilityCompletionNotice({
 
   const single = completed.length === 1 ? completed[0] : undefined;
   return (
-    <section
-      className="constructionPause"
-      aria-label="Construction complete"
-      onKeyDown={(event) => {
-        if (
-          event.key !== "Escape" ||
-          event.defaultPrevented ||
-          menu ||
-          !event.currentTarget.contains(event.target as Node)
-        )
-          return;
-        event.preventDefault();
-        stayPaused();
-      }}
-    >
-      <div className="constructionPauseActions">
-        <NotificationLink
-          label={single ? "Show on map" : "Show projects"}
-          aria-label={single ? `Show ${single.name} on map` : undefined}
-          aria-haspopup={single ? undefined : "menu"}
-          aria-expanded={single ? undefined : !!menu}
-          aria-controls={menu ? menuId : undefined}
-          onClick={(event) =>
-            single ? showOnMap(single.id) : setMenu(event.currentTarget)
-          }
-        >
-          <span role="status">
-            {single
-              ? `${single.name} complete`
-              : `${completed.length} projects complete`}
-          </span>
-        </NotificationLink>
-        <NotificationResume
-          speed={notice.resumeSpeed}
-          disabled={speedDisabled}
-        />
-        <NotificationDismiss
-          onDismiss={stayPaused}
-          waitingLabel={waitingLabel}
-          staysPaused
-        />
-      </div>
+    <>
+      <NotificationCard
+        label="Construction complete"
+        className="constructionPause"
+        role="region"
+        escapeOwned={!!menu}
+        onDismiss={stayPaused}
+        resumeSpeed={notice.resumeSpeed}
+        speedDisabled={speedDisabled}
+        waitingLabel={waitingLabel}
+        message={
+          <NotificationLink
+            label={single ? "Show on map" : "Show projects"}
+            aria-label={single ? `Show ${single.name} on map` : undefined}
+            aria-haspopup={single ? undefined : "menu"}
+            aria-expanded={single ? undefined : !!menu}
+            aria-controls={menu ? menuId : undefined}
+            onClick={(event) =>
+              single ? showOnMap(single.id) : setMenu(event.currentTarget)
+            }
+          >
+            <span role="status">
+              {single
+                ? constructionCompletionTitle(single.name)
+                : constructionCompletionTitle(completed.length + " projects")}
+            </span>
+          </NotificationLink>
+        }
+      />
       {completed.length > 1 && (
         <Menu
           open={!!menu}
@@ -145,6 +129,6 @@ export default function FacilityCompletionNotice({
           ))}
         </Menu>
       )}
-    </section>
+    </>
   );
 }

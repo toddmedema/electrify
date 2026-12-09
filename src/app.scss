@@ -558,6 +558,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
 .snackbar {
   .MuiSnackbarContent-root {
     background-color: $bg_primary;
+    color: $font_color_primary;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     position: relative;
@@ -631,6 +632,14 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"])
     flex: 1 1 auto;
     min-width: 0;
     padding-block: 0;
+  }
+
+  .notificationDetail {
+    display: block;
+  }
+
+  .notificationDecision .MuiSnackbarContent-action .MuiButton-root {
+    white-space: nowrap;
   }
 
   .MuiSnackbarContent-action {

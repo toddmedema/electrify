@@ -3,7 +3,12 @@ import type { AppDispatch } from "../Store";
 import { connect } from "react-redux";
 import { tutorialChapterName } from "../TutorialCampaign";
 import { changeTutorialStep, reviewTutorialStep } from "../reducers/Tutorial";
-import { dialogClose, snackbarClose, snackbarDismiss } from "../reducers/UI";
+import {
+  BANKRUPTCY_NOTICE_GROUP,
+  dialogClose,
+  snackbarClose,
+  snackbarDismiss,
+} from "../reducers/UI";
 import {
   AppStateType,
   ScenarioType,
@@ -62,7 +67,8 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       dispatch((send, getState) => {
         const { snackbar, evidenceRunId } = getState().ui;
         if (!snackbar.open || snackbar.id !== id) return;
-        if (!snackbar.resumeSpeed) send(snackbarClose(id));
+        if (!snackbar.resumeSpeed && snackbar.group !== BANKRUPTCY_NOTICE_GROUP)
+          send(snackbarClose(id));
         if (getState().ui.evidenceRunId === evidenceRunId)
           snackbar.action?.(event);
       });

@@ -1,10 +1,11 @@
 import * as React from "react";
-import { Button, IconButton } from "@mui/material";
+import { Button, IconButton, SnackbarContent } from "@mui/material";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import type { SpeedType } from "../../Types";
 import { useAppDispatch } from "../../Store";
 import { setSpeed } from "../../reducers/Game";
 import AppIcon from "./AppIcon";
+import { useSwipeToDismiss } from "./SwipeDismiss";
 
 export function NotificationLink({
   label,
@@ -83,5 +84,64 @@ export function NotificationDismiss({
     >
       <AppIcon glyph={XIcon} weight="bold" fontSize="small" />
     </IconButton>
+  );
+}
+
+/** The same layout and dismissal controls for every card in the stack. */
+export function NotificationCard({
+  message,
+  controls,
+  onDismiss,
+  waitingLabel,
+  staysPaused,
+  resumeSpeed,
+  speedDisabled,
+  role = "alert",
+  label,
+  escapeOwned,
+  className,
+}: {
+  message: React.ReactNode;
+  controls?: React.ReactNode;
+  onDismiss: () => void;
+  waitingLabel?: string;
+  staysPaused?: boolean;
+  resumeSpeed?: Exclude<SpeedType, "PAUSED">;
+  speedDisabled?: boolean;
+  role?: "alert" | "status" | "region";
+  label?: string;
+  escapeOwned?: boolean;
+  className?: string;
+}) {
+  const content = React.useRef<HTMLDivElement>(null);
+  const swipe = useSwipeToDismiss(content, onDismiss, true);
+  return (
+    <SnackbarContent
+      ref={content}
+      className={className ? "snackbarContent " + className : "snackbarContent"}
+      role={role}
+      aria-label={label}
+      message={message}
+      {...swipe.handlers}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || escapeOwned)
+          return;
+        event.preventDefault();
+        onDismiss();
+      }}
+      action={
+        <>
+          {controls}
+          {resumeSpeed && (
+            <NotificationResume speed={resumeSpeed} disabled={speedDisabled} />
+          )}
+          <NotificationDismiss
+            onDismiss={onDismiss}
+            waitingLabel={waitingLabel}
+            staysPaused={staysPaused || !!resumeSpeed}
+          />
+        </>
+      }
+    />
   );
 }

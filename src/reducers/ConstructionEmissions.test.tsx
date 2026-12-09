@@ -157,7 +157,7 @@ describe("construction emissions", () => {
           snapshot.eventLog.filter(({ kind }) => kind === "CONSTRUCTION");
         const announced = () => {
           const snackbar = store.getState().ui.snackbar;
-          return snackbar.open && snackbar.message === message;
+          return snackbar.open && snackbar.message === "Wind complete";
         };
 
         // Toggling a facility uses the normal reforecast without a simulated argument.

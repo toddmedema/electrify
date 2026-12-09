@@ -1277,14 +1277,14 @@ async function verifyMonthlyBankruptcyResults(
   const players = [{ seat: p1, device: "101", id: "local-p1" }];
   if (withP2) players.push({ seat: p2, device: "202", id: "local-p2" });
   for (const { seat, device, id } of players) {
-    await seat
-      .getByRole("dialog", { name: "Low on cash", exact: true })
-      .getByRole("button", { name: "Go bankrupt", exact: true })
+    const warning = seat
+      .locator(".gameNotification [data-notification-front]")
+      .filter({ hasText: "Bankruptcy imminent" });
+    await warning
+      .getByRole("button", { name: "Dismiss notification", exact: true })
       .focus();
     await couch.input({ [device]: ["confirm"] });
-    await expect(seat.getByRole("dialog", { includeHidden: true })).toHaveCount(
-      0,
-    );
+    await expect(warning).toHaveCount(0);
     const cash = seat.locator(".gameBalance > .gameStatusValue");
     await expect(cash).toHaveAttribute("data-couch-player", id);
     await expect(cash).toHaveCSS("color", warningColor);

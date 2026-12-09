@@ -2,6 +2,7 @@ import reducer, {
   facilityPurchased,
   acknowledgeFacilityArrival,
   delta,
+  BANKRUPTCY_NOTICE_GROUP,
   snackbarOpen,
   snackbarClose,
   snackbarDismiss,
@@ -222,4 +223,34 @@ it("removes waiting run notices and rejects late publications from the old run",
   expect(nextRun.snackbar.open).toBe(false);
   expect(nextRun.snackbarQueue).toBeUndefined();
   expect(reducer(nextRun, receipt)).toBe(nextRun);
+});
+
+it("places bankruptcy in front of a stopped-clock notice without losing the other cards", () => {
+  const regular = reducer(
+    undefined,
+    openNotice("Solar complete", { routine: true }),
+  );
+  const paused = reducer(
+    regular,
+    openNotice("Storm arrived", { keepsSlot: true, group: "event-pause" }),
+  );
+  const bankruptcy = reducer(
+    paused,
+    openNotice("Bankruptcy imminent", {
+      group: BANKRUPTCY_NOTICE_GROUP,
+      actionLabel: "Raise rates 26%",
+      keepsSlot: true,
+      timeout: null,
+    }),
+  );
+  expect(bankruptcy.snackbar.message).toBe("Bankruptcy imminent");
+  expect(bankruptcy.snackbar.timeout).toBeNull();
+  expect(bankruptcy.snackbarQueue?.map(({ message }) => message)).toEqual([
+    "Storm arrived",
+    "Solar complete",
+  ]);
+  expect(
+    reducer(bankruptcy, snackbarDismiss(bankruptcy.snackbar.id!)).snackbar
+      .message,
+  ).toBe("Storm arrived");
 });

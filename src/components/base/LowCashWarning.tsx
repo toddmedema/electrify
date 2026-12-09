@@ -13,23 +13,33 @@ import {
   lowCashRateQuote,
 } from "../../helpers/LowCashRate";
 import { currencyForLocation } from "../../helpers/Currency";
-import { formatNumber, formatDecimalNumber } from "../../helpers/Format";
+import { formatDecimalNumber } from "../../helpers/Format";
 import { pendingScenarioChoice } from "../../helpers/ScenarioChoices";
 import {
   delta,
   forecastMonthClosingCashAtCustomerRate,
+  setSpeed,
 } from "../../reducers/Game";
-import { dialogClose, dialogOpen } from "../../reducers/UI";
-import { GameType } from "../../Types";
+import {
+  BANKRUPTCY_NOTICE_GROUP,
+  selectBankruptcyNotice,
+  snackbarDiscardGroup,
+  snackbarOpen,
+} from "../../reducers/UI";
+import { GameType, SpeedType } from "../../Types";
 import { hasVisibleEscapeOverlay } from "./VisibleEscapeOverlay";
 
 function selectWarningGame({ game, ui, user, card }: RootState) {
   const cash = currentTick(game)?.cash;
+  const active = selectBankruptcyNotice(ui);
+  if (active && game.multiplayer?.ending) return game;
   if (
     !game.inGame ||
-    cash === undefined ||
-    cash >= LOW_CASH_THRESHOLD ||
-    game.lowCashWarningMonth === game.date.monthsElapsed ||
+    !!game.multiplayer?.ending ||
+    (!active &&
+      (cash === undefined ||
+        cash >= LOW_CASH_THRESHOLD ||
+        game.lowCashWarningMonth === game.date.monthsElapsed)) ||
     (!NAV_CARDS.includes(card.name) && !card.name.startsWith("BUILD_")) ||
     ui.dialog.open ||
     ui.victory ||
@@ -52,6 +62,8 @@ type SolventForecast = {
 type WarningSession = {
   runId: number;
   forecast?: SolventForecast;
+  quotedGame?: GameType;
+  resumeSpeed?: SpeedType;
 };
 const sessions = new WeakMap<() => RootState, WarningSession>();
 
@@ -78,7 +90,12 @@ export const offerLowCashWarning =
   (dispatch, getState) => {
     const state = getState();
     const game = selectWarningGame(state);
-    if (!game || pendingScenarioChoice(game)) return;
+    if (!game) return;
+    if (game.multiplayer?.ending) {
+      dispatch(snackbarDiscardGroup(BANKRUPTCY_NOTICE_GROUP));
+      return;
+    }
+    if (pendingScenarioChoice(game)) return;
 
     const runId = state.ui.evidenceRunId ?? 0;
     let session = sessions.get(getState);
@@ -87,6 +104,17 @@ export const offerLowCashWarning =
       sessions.set(getState, session);
     }
     const month = game.date.monthsElapsed;
+    const active = selectBankruptcyNotice(state.ui);
+    const existing = !!active && game.lowCashWarningMonth === month;
+    if (existing && session.quotedGame === game && !afterModal) return;
+
+    const dismiss = () =>
+      dispatch(snackbarDiscardGroup(BANKRUPTCY_NOTICE_GROUP));
+    const cash = currentTick(game)?.cash;
+    if (cash === undefined || cash >= LOW_CASH_THRESHOLD) {
+      if (active) dismiss();
+      return;
+    }
     const previous = session.forecast;
     const reusable =
       !afterModal && previous && reusableForecast(previous, game);
@@ -102,6 +130,7 @@ export const offerLowCashWarning =
           closingCash: projectedCash,
         };
       }
+      if (active) dismiss();
       return;
     }
     session.forecast = undefined;
@@ -110,8 +139,18 @@ export const offerLowCashWarning =
     const rate = quote.dollarsPerkWh;
     const increase =
       rate !== null && game.dollarsPerkWh > 0
-        ? `+${formatNumber((rate / game.dollarsPerkWh - 1) * 100)}%`
+        ? (rate / game.dollarsPerkWh - 1) * 100
         : undefined;
+    const actionLabel =
+      rate === null
+        ? undefined
+        : increase === undefined
+          ? "Raise rates"
+          : increase < 0.01
+            ? "Raise rates <0.01%"
+            : "Raise rates " +
+              formatDecimalNumber(increase, { digits: 2, trim: true }) +
+              "%";
     const currency = currencyForLocation(game.location, game.startingYear);
     const price =
       rate === null
@@ -119,27 +158,72 @@ export const offerLowCashWarning =
         : currency.code === "USD"
           ? `${formatDecimalNumber(rate * 100, { digits: 2, trim: true })}¢/kWh`
           : `${currency.symbol}${formatDecimalNumber(rate * currency.unitsPerDollar, { digits: 8, trim: true })}/kWh`;
-    const message =
+    const detail =
       rate === null
-        ? `Rates can't prevent bankruptcy this month. ${quote.capped ? "Even the maximum rate won't cover your costs." : "Electricity revenue won't cover your costs."}`
-        : `Raise rates to ${price}${increase ? ` (${increase})` : ""} to avoid bankruptcy this month.`;
-    dispatch(delta({ lowCashWarningMonth: month }));
+        ? quote.capped
+          ? "Even the maximum rate won’t cover this month’s costs."
+          : "Electricity revenue won’t cover this month’s costs."
+        : "New rate " + price;
+
+    if (
+      existing &&
+      active.detail === detail &&
+      active.actionLabel === actionLabel
+    ) {
+      session.quotedGame = game;
+      return;
+    }
+
+    if (!existing) {
+      session.resumeSpeed = game.multiplayer ? undefined : game.speed;
+      if (!game.multiplayer) dispatch(setSpeed("PAUSED"));
+      dispatch(delta({ lowCashWarningMonth: month }));
+    }
+    const quotedGame = getState().game;
+    const resumeSpeed = session.resumeSpeed;
+    session.quotedGame = quotedGame;
+    const accept = () => {
+      const live = getState();
+      if (selectBankruptcyNotice(live.ui)?.action !== accept || rate === null)
+        return;
+      if (live.game !== quotedGame) {
+        // Co-op snapshots can replace the game object even if the quote is unchanged.
+        const latest = lowCashRateQuote(live.game);
+        if (
+          live.game.date.monthsElapsed !== month ||
+          live.game.dollarsPerkWh !== quotedGame.dollarsPerkWh ||
+          (currentTick(live.game)?.cash ?? Infinity) >= LOW_CASH_THRESHOLD ||
+          latest.projectedCash >= 0 ||
+          latest.dollarsPerkWh !== rate
+        ) {
+          dispatch(offerLowCashWarning(true));
+          return;
+        }
+      }
+      dispatch(delta({ dollarsPerkWh: rate }));
+      dismiss();
+      if (
+        resumeSpeed &&
+        resumeSpeed !== "PAUSED" &&
+        NAV_CARDS.includes(live.card.name) &&
+        !live.ui.facilityCompletionPause &&
+        !live.ui.snackbarQueue?.some((notice) => notice.keepsSlot) &&
+        (getState().ui.evidenceRunId ?? 0) === runId
+      )
+        dispatch(setSpeed(resumeSpeed));
+    };
     dispatch(
-      dialogOpen({
+      snackbarOpen({
         open: true,
-        title: rate !== null ? "Low on cash. Raise rates?" : "Low on cash",
-        message,
-        notCancellable: true,
-        actionLabel: rate !== null ? "Raise rates" : undefined,
-        action:
-          rate !== null
-            ? () => {
-                dispatch(delta({ dollarsPerkWh: rate }));
-                dispatch(dialogClose());
-              }
-            : undefined,
-        secondaryLabel: "Go bankrupt",
-        secondaryAction: () => dispatch(dialogClose()),
+        message: "Bankruptcy imminent",
+        detail,
+        group: BANKRUPTCY_NOTICE_GROUP,
+        runId,
+        keepsSlot: true,
+        timeout: null,
+        actionPlacement: "secondary",
+        actionLabel,
+        action: rate === null ? undefined : accept,
       }),
     );
   };

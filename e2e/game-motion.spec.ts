@@ -18,8 +18,10 @@ for (const theme of ["light"] as const) {
       const watchToasts = () => {
         if (
           document
-            .querySelector(".snackbarContent")
-            ?.textContent?.includes("Construction complete")
+            .querySelector(
+              ".snackbarContent:not(.constructionPause) .notificationLink",
+            )
+            ?.textContent?.includes(" complete")
         )
           document.documentElement.dataset.duplicateCompletionToast = "true";
       };

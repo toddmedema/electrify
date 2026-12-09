@@ -163,3 +163,38 @@ it("announces routine guidance politely", () => {
   expect(screen.getByRole("status")).toHaveTextContent("Event for Wind");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("keeps a decision in the front card until it is dismissed", () => {
+  jest.useFakeTimers();
+  const view = render(
+    <NoticeStack
+      notices={[
+        {
+          message: "Bankruptcy imminent",
+          detail: "New rate 5.04¢/kWh",
+          open: true,
+          group: "bankruptcy",
+          timeout: null,
+          actionLabel: "Raise rates 26%",
+          actionPlacement: "secondary",
+          keepsSlot: true,
+        },
+        notices[0],
+      ]}
+    />,
+  );
+  try {
+    act(() => jest.advanceTimersByTime(30_000));
+    expect(screen.getByRole("alert")).toHaveTextContent("Bankruptcy imminent");
+    expect(
+      screen.getByRole("button", { name: "Raise rates 26%" }),
+    ).toHaveAccessibleDescription("New rate 5.04¢/kWh");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(notices[0].message);
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
+});

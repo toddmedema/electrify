@@ -6,6 +6,7 @@ import type {
   MapFocusTarget,
 } from "./Types";
 import { startsAuthoredWildfire } from "./helpers/AuthoredWildfire";
+import { constructionCompletionTitle } from "./helpers/BuildConsequences";
 import { storyOutputMultiplier } from "./helpers/Story";
 import { navigate } from "./reducers/Card";
 import { openEvidence } from "./helpers/Evidence";
@@ -164,8 +165,14 @@ export function eventToastForUpdate(
   // Newest first, so a stable sort keeps the most recent of the most important on top
   const lead = [...candidates].sort((a, b) => rank(a) - rank(b))[0];
   const more = candidates.length - 1;
-  const text = lead.title || lead.message;
   const facilityId = completedFacilityId(lead);
+  const facility =
+    facilityId === undefined
+      ? undefined
+      : current.facilities.find(({ id }) => id === facilityId);
+  const text = facility
+    ? constructionCompletionTitle(facility.name)
+    : lead.title || lead.message;
   const mapFocus =
     facilityId === undefined
       ? weatherMapFocus(lead, previous.date.minute, current)

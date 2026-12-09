@@ -1,16 +1,12 @@
 import * as React from "react";
-import { SnackbarContent } from "@mui/material";
+import { Button } from "@mui/material";
 import type { PresentedSnackbar } from "../../Types";
-import {
-  NotificationDismiss,
-  NotificationLink,
-  NotificationResume,
-} from "./NotificationActions";
+import { NotificationCard, NotificationLink } from "./NotificationActions";
+import { BANKRUPTCY_NOTICE_GROUP } from "../../reducers/UI";
 import DeferredSnackbar from "./DeferredSnackbar";
 import FacilityCompletionNotice, {
   constructionYieldsToSnackbar,
 } from "./FacilityCompletionNotice";
-import { useSwipeToDismiss } from "./SwipeDismiss";
 
 interface Props {
   game: boolean;
@@ -34,46 +30,49 @@ function SnackbarCard({
 > & {
   waitingLabel?: string;
 }) {
-  const content = React.useRef<HTMLDivElement>(null);
-  const dismiss = () => dismissSnackbar(snackbar.id);
-  const swipe = useSwipeToDismiss(content, dismiss, true);
+  const detailId = React.useId();
+  const secondary = snackbar.actionPlacement === "secondary";
+  const activate = (event: React.MouseEvent<HTMLElement>) =>
+    closeSnackbar(snackbar.id, event);
   return (
-    <SnackbarContent
-      ref={content}
-      className="snackbarContent"
+    <NotificationCard
       role={snackbar.routine ? "status" : "alert"}
+      staysPaused={snackbar.keepsSlot}
+      resumeSpeed={snackbar.resumeSpeed}
+      speedDisabled={speedDisabled}
+      waitingLabel={waitingLabel}
+      onDismiss={() => dismissSnackbar(snackbar.id)}
+      className={secondary ? "notificationDecision" : undefined}
       message={
-        snackbar.actionLabel ? (
-          <NotificationLink
-            label={snackbar.actionLabel}
-            onClick={(event) => closeSnackbar(snackbar.id, event)}
-          >
+        snackbar.actionLabel && !secondary ? (
+          <NotificationLink label={snackbar.actionLabel} onClick={activate}>
             {snackbar.message}
           </NotificationLink>
         ) : (
-          <span>{snackbar.message}</span>
+          <>
+            {snackbar.detail ? (
+              <strong>{snackbar.message}</strong>
+            ) : (
+              <span>{snackbar.message}</span>
+            )}
+            {snackbar.detail && (
+              <span className="notificationDetail" id={detailId}>
+                {snackbar.detail}
+              </span>
+            )}
+          </>
         )
       }
-      {...swipe.handlers}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
-        event.preventDefault();
-        dismiss();
-      }}
-      action={
-        <>
-          {snackbar.resumeSpeed && (
-            <NotificationResume
-              speed={snackbar.resumeSpeed}
-              disabled={speedDisabled}
-            />
-          )}
-          <NotificationDismiss
-            onDismiss={dismiss}
-            waitingLabel={waitingLabel}
-            staysPaused={!!snackbar.resumeSpeed}
-          />
-        </>
+      controls={
+        secondary && snackbar.actionLabel ? (
+          <Button
+            variant="outlined"
+            onClick={activate}
+            aria-describedby={snackbar.detail ? detailId : undefined}
+          >
+            {snackbar.actionLabel}
+          </Button>
+        ) : undefined
       }
     />
   );
@@ -93,7 +92,9 @@ export default class GameNotification extends React.Component<Props> {
   private time = new Map<number, { remaining: number; enteredAt?: number }>();
 
   private remaining = ({ id, timeout }: PresentedSnackbar) =>
-    (id === undefined ? undefined : this.time.get(id)?.remaining) ?? timeout;
+    (id === undefined ? undefined : this.time.get(id)?.remaining) ??
+    timeout ??
+    0;
 
   private startTiming = (notice: PresentedSnackbar) => {
     const { id } = notice;
@@ -158,7 +159,8 @@ export default class GameNotification extends React.Component<Props> {
     } = this.props;
     const key = frontKey(this.props);
     const showConstruction = key === "construction";
-    const pausesPlay = showConstruction || !!snackbar.resumeSpeed;
+    const pinned =
+      showConstruction || !!snackbar.resumeSpeed || snackbar.timeout === null;
     const pauseWaiting = game && construction && !showConstruction;
     const waiting =
       (pending?.length ?? 0) +
@@ -171,16 +173,16 @@ export default class GameNotification extends React.Component<Props> {
     return (
       <DeferredSnackbar
         key={key ?? "closed"}
-        allowWorkspaceDialog={showConstruction}
+        allowWorkspaceDialog={
+          showConstruction || snackbar.group === BANKRUPTCY_NOTICE_GROUP
+        }
         overModal={snackbar.overModal}
         className={inWorkspace ? "snackbar gameNotification" : "snackbar"}
         anchorOrigin={{ vertical: "top", horizontal: "center" }}
         open={key !== undefined}
-        remainingTimeout={
-          pausesPlay ? undefined : () => this.remaining(snackbar)
-        }
+        remainingTimeout={pinned ? undefined : () => this.remaining(snackbar)}
         slotProps={
-          pausesPlay
+          pinned
             ? undefined
             : {
                 transition: {

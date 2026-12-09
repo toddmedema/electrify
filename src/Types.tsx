@@ -1892,9 +1892,12 @@ export interface DialogType {
 export interface SnackbarType {
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
+  actionPlacement?: "secondary";
   open: boolean;
   message: string;
-  timeout: number;
+  detail?: string;
+  /** Null keeps the notice available until it is dismissed or resolved. */
+  timeout: number | null;
   /** A notice tied to the current run is cleared when that run changes. */
   runId?: number;
   /** Feedback from the open dialog itself, which would otherwise wait for it to close. */

@@ -55,12 +55,11 @@ for (const theme of ["dark"] as const) {
     });
     await page.reload();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    const cashWarning = page.getByRole("dialog", {
-      name: "Low on cash. Raise rates?",
-      exact: true,
-    });
+    const cashWarning = page
+      .locator(".gameNotification [data-notification-front]")
+      .filter({ hasText: "Bankruptcy imminent" });
     await cashWarning
-      .getByRole("button", { name: "Go bankrupt", exact: true })
+      .getByRole("button", { name: "Dismiss notification", exact: true })
       .click();
     await expect(cashWarning).toBeHidden();
     const insights = page.locator(".insights:visible");

@@ -1,9 +1,8 @@
 import path from "path";
 import { expect, Page, test } from "./fixtures";
-import { expectDialogToFit } from "./dialog-layout";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
 
-const TITLE = "Low on cash. Raise rates?";
+const TITLE = "Bankruptcy imminent";
 
 async function prepareLowCash(page: Page, dollarsPerkWh = 0.04) {
   await page.goto("/?scenario=100");
@@ -27,33 +26,48 @@ for (const theme of ["dark"] as const) {
       localStorage.setItem("audioEnabled", "false");
     }, theme);
     await prepareLowCash(page);
-    const dialog = page.getByRole("dialog", { name: TITLE });
-    await expect(dialog).toBeVisible();
-    await expectDialogToFit(dialog);
-    const message = await dialog.locator(".MuiDialogContent-root").innerText();
-    await expect(dialog).toHaveAccessibleDescription(message);
-    expect(message).toMatch(
-      /Raise rates to [\d.]+¢\/kWh \(\+[\d.]+%\) to avoid bankruptcy this month\./,
+    const warning = page
+      .locator(".gameNotification [data-notification-front]")
+      .filter({ hasText: TITLE });
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole("dialog", { name: TITLE })).toHaveCount(0);
+    const button = warning.getByRole("button", {
+      name: /^Raise rates [\d.,]+%$/,
+    });
+    const detail = await warning.locator(".notificationDetail").innerText();
+    const rate = Number(detail.match(/New rate ([\d.]+)¢\/kWh/)![1]) / 100;
+    await expect(button).toHaveAccessibleDescription(detail);
+    await expect(button).toHaveClass(/MuiButton-outlined/);
+    const bounds = (await warning.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
     );
-    const rate = Number(message.match(/to ([\d.]+)¢\/kWh/)![1]) / 100;
-    for (const button of await dialog.getByRole("button").all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
+    const dismiss = warning.getByRole("button", {
+      name: "Dismiss notification",
+    });
+    const controls = await Promise.all([
+      button.boundingBox(),
+      dismiss.boundingBox(),
+    ]);
+    expect(controls[0]!.x + controls[0]!.width).toBeLessThanOrEqual(
+      controls[1]!.x,
+    );
+    for (const box of controls) {
+      expect(box!.height).toBeGreaterThanOrEqual(
         info.project.use.hasTouch ? 44 : 40,
       );
     }
-    // Neither dismissal nor speed shortcuts can bypass the decision.
-    await page.keyboard.press("Escape");
     await page.keyboard.press("2");
-    await expect(dialog).toBeVisible();
     await expect(
-      page.locator('button[aria-label="pause"]').first(),
+      page.getByRole("button", { name: "pause", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     if (
       process.env.REVIEW_SCREENSHOT_DIR &&
       info.project.name === "mobile-390px"
     ) {
       await page.mouse.move(0, 0);
-      await page.screenshot({
+      await warning.screenshot({
         path: path.join(
           process.env.REVIEW_SCREENSHOT_DIR,
           `low-cash-${info.project.name}-${theme}.png`,
@@ -61,17 +75,15 @@ for (const theme of ["dark"] as const) {
         animations: "disabled",
       });
     }
-    await dialog
-      .getByRole("button", { name: "Raise rates", exact: true })
-      .click();
-    await expect(dialog).not.toBeVisible();
+    await button.click();
+    await expect(warning).toHaveCount(0);
     const accepted = (await readSavedGame(page))!;
     expect(accepted.dollarsPerkWh).toBeCloseTo(rate, 10);
     expect(accepted.lowCashWarningMonth).toBe(0);
     await page.goto("/");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.locator("#appbar:visible")).toBeVisible();
-    await expect(dialog).not.toBeVisible();
+    await expect(warning).toHaveCount(0);
   });
 }
 
@@ -80,9 +92,7 @@ test("solvent low cash stays quiet and leaves guidance in Finance details", asyn
 }) => {
   await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
   await prepareLowCash(page, 0.5);
-  await expect(page.getByRole("dialog", { name: /Low on cash/ })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText(TITLE, { exact: true })).toHaveCount(0);
   await expect(page.locator(".gameNotification")).toHaveCount(0);
   await page
     .locator("#appbar:visible")

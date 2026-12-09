@@ -65,7 +65,9 @@ async function commissionPlants(page: Page, theme: "light" | "dark") {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   const host = page.locator(".gameNotification");
-  await expect(host).toContainText("Construction complete:");
+  await expect(
+    host.getByRole("button", { name: "Show on map", exact: true }),
+  ).toHaveAccessibleDescription(/ complete$/);
   await page.getByRole("button", { name: "pause", exact: true }).click();
   return host;
 }

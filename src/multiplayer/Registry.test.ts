@@ -3,7 +3,10 @@ import { store } from "../Store";
 import gameReducer, { setSpeed, tick, buildFacility } from "../reducers/Game";
 import cardReducer, { navigate } from "../reducers/Card";
 import uiReducer, {
+  BANKRUPTCY_NOTICE_GROUP,
   dialogOpen,
+  snackbarOpen,
+  snackbarClose,
   dialogClose,
   setFacilityDragActive,
 } from "../reducers/UI";
@@ -96,6 +99,21 @@ test("nested dialogs and reading cards keep the shared pause until every local b
   local.dispatch(navigate("FACILITIES"));
   expect(runtime.activity).toHaveBeenLastCalledWith(null);
   expect(local.getState().game.multiplayer!.clock!.selectedSpeed).toBe("ULTRA");
+});
+
+test("holds the shared clock until the bankruptcy card is dismissed", () => {
+  const { local, runtime } = fixture();
+  local.dispatch(
+    snackbarOpen({
+      group: BANKRUPTCY_NOTICE_GROUP,
+      message: "Bankruptcy imminent",
+      open: true,
+      timeout: null,
+    }),
+  );
+  expect(runtime.activity).toHaveBeenLastCalledWith("Bankruptcy imminent");
+  local.dispatch(snackbarClose());
+  expect(runtime.activity).toHaveBeenLastCalledWith(null);
 });
 
 test("opening the build menu does not pause the shared clock for anyone", () => {

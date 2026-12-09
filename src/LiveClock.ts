@@ -1,12 +1,13 @@
 import type { Middleware, MiddlewareAPI } from "@reduxjs/toolkit";
 import type { RunEffectDispatch } from "./RunEndEffects";
-import { facilityCompletionsSince, tick } from "./reducers/Game";
+import { facilityCompletionsSince, setSpeed, tick } from "./reducers/Game";
 import {
   dismissFacilityCompletionPause,
   snackbarOpen,
   snackbarDiscardGroup,
   setMapFocus,
   EVENT_PAUSE_GROUP,
+  selectBankruptcyNotice,
   showFacilityCompletionPause,
   showFastForwardBlackouts,
 } from "./reducers/UI";
@@ -15,6 +16,7 @@ import { TICK_MS } from "./Constants";
 import type { AppStateType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
 import { presentMonthEnd } from "./RunEndEffects";
+import { constructionCompletionTitle } from "./helpers/BuildConsequences";
 import { openEvidence } from "./helpers/Evidence";
 import { selectTutorialActions } from "./reducers/Tutorial";
 import {
@@ -98,9 +100,23 @@ export const liveClockMiddleware: Middleware<
 
   return (next) => (action) => {
     if (!tick.match(action)) {
+      if (
+        setSpeed.match(action) &&
+        action.payload !== "PAUSED" &&
+        selectBankruptcyNotice(api.getState().ui)
+      )
+        return action;
       const result = next(action);
-      clock.sync();
       const { game, ui } = api.getState();
+      if (
+        !game.multiplayer &&
+        game.speed !== "PAUSED" &&
+        selectBankruptcyNotice(ui)
+      ) {
+        api.dispatch(setSpeed("PAUSED"));
+        return result;
+      }
+      clock.sync();
       if (!isFastForward(game.speed)) groupingBlackouts = false;
       if (game.speed !== "PAUSED") {
         if (ui.facilityCompletionPause)
@@ -255,10 +271,17 @@ export const liveClockMiddleware: Middleware<
             }),
           );
         } else {
+          const facility = current.facilities.find(
+            ({ id }) => id === notice.facilityId,
+          );
+          if (!facility) return;
           api.dispatch(
             snackbarOpen({
               open: true,
-              message: notice.message,
+              message:
+                notice.kind === "construction"
+                  ? constructionCompletionTitle(facility.name)
+                  : notice.message,
               timeout: 0,
               runId: before.ui.evidenceRunId ?? 0,
               group:

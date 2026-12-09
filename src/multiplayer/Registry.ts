@@ -2,6 +2,7 @@ import type { Middleware } from "@reduxjs/toolkit";
 import type { AppStateType } from "../Types";
 import type { Command } from "./Types";
 import { isGameCommand } from "./Commands";
+import { selectBankruptcyNotice } from "../reducers/UI";
 
 interface Runtime {
   command: (command: Command) => void;
@@ -94,8 +95,9 @@ export const multiplayerMiddleware: Middleware<object, AppStateType> =
       runtime.command({ kind: "speed", speed: "PAUSED" });
     const result = next(action);
     const state = api.getState();
-    const reason =
-      state.ui.dialog.open || state.ui.victory
+    const reason = selectBankruptcyNotice(state.ui)
+      ? "Bankruptcy imminent"
+      : state.ui.dialog.open || state.ui.victory
         ? "Reading notification"
         : state.ui.facilityDragActive
           ? "Reordering facilities"

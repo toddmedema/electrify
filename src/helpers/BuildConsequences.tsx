@@ -21,3 +21,7 @@ export function buildStartedMessage(facility: FacilityShoppingType): string {
   }
   return `Started construction on ${formatWatts(facility.peakW)} ${facility.name}`;
 }
+
+export function constructionCompletionTitle(name: string) {
+  return name + " complete";
+}
