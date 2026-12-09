@@ -256,7 +256,9 @@ it.each(["mount", "enable"])(
   "keeps the full visible budget after %s in an unfocused window",
   (mode) => {
     jest.useFakeTimers();
-    const focus = jest.spyOn(document, "hasFocus").mockReturnValue(false);
+    const focus = jest
+      .spyOn(document, "hasFocus")
+      .mockReturnValue(mode === "enable");
     const budget = { remaining: () => 500, save: jest.fn(), expire: jest.fn() };
     const toast = (timed: boolean) => (
       <DeferredSnackbar
@@ -267,7 +269,13 @@ it.each(["mount", "enable"])(
     );
     const view = render(toast(mode === "mount"));
     try {
-      if (mode === "enable") view.rerender(toast(true));
+      if (mode === "enable") {
+        focus.mockReturnValue(false);
+        act(() => {
+          window.dispatchEvent(new Event("blur"));
+        });
+        view.rerender(toast(true));
+      }
       act(() => jest.advanceTimersByTime(2000));
       expect(budget.expire).not.toHaveBeenCalled();
       expect(budget.save).not.toHaveBeenCalled();

@@ -377,8 +377,6 @@ it("restores a rejected co-op swipe and preserves newer gestures and runs", asyn
     ),
   };
   try {
-    swipe();
-    expect(screen.getByRole("alert")).toBeVisible();
     registerMultiplayerRuntime(runtime);
     swipe();
     expect(runtime.submit).toHaveBeenLastCalledWith({
@@ -388,6 +386,10 @@ it("restores a rejected co-op swipe and preserves newer gestures and runs", asyn
     await act(async () => reject());
     expect(screen.getByRole("alert")).toBeVisible();
     expect(selectBankruptcyNotice(store.getState().ui)?.open).toBe(true);
+    registerMultiplayerRuntime(undefined);
+    swipe();
+    expect(screen.getByRole("alert")).toBeVisible();
+    registerMultiplayerRuntime(runtime);
     swipe();
     pointer("pointerdown", 8);
     pointer("pointermove", 34);
