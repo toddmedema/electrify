@@ -1817,14 +1817,28 @@ for (const theme of ["dark"] as const) {
     page,
   }) => {
     await startMap(page, theme);
+    const currentRate = 0.01;
     await editSavedGame(page, ({ game }) => {
+      // The bankruptcy decision is only shown when the running utility is insolvent.
+      game.dollarsPerkWh = currentRate;
+      game.rateFollowsInflation = false;
       for (const tick of game.timeline) tick.cash = 1;
     });
     await page.goto("/");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Keep current rates", exact: true })
+    const warning = page
+      .locator(".gameNotification")
+      .getByRole("alert")
+      .filter({ hasText: "Bankruptcy imminent" });
+    await warning
+      .getByRole("button", { name: "Dismiss notification", exact: true })
       .click();
+    await expect(warning).toBeHidden();
+    await expect(
+      page
+        .locator("#appbar:visible")
+        .getByRole("button", { name: "pause", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     const network = await openMap(page);
     const before = (await readSavedGame(page))!;
     const tile = territoryTileViews(before).find(
@@ -1845,7 +1859,9 @@ for (const theme of ["dark"] as const) {
       surface.getByRole("button", { name: /^Connect / }),
     ).toBeDisabled();
     await expect(surface.getByRole("status")).toContainText("more cash needed");
-    expect(currentTick((await readSavedGame(page))!)!.cash).toBe(1);
+    const after = (await readSavedGame(page))!;
+    expect(currentTick(after)!.cash).toBe(1);
+    expect(after.dollarsPerkWh).toBe(currentRate);
     await surface.locator(".tileWorkspaceHeading h3").press("Escape");
     await expect(surface).toHaveCount(0);
     await expect(target).toHaveAttribute("aria-pressed", "false");

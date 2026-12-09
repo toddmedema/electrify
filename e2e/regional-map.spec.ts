@@ -452,6 +452,10 @@ test("tapping a construction completion centers and highlights the facility with
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Reproduce the off-center plant position from the failed production run.
+  await page.addInitScript(() => {
+    Math.random = () => 2_517_077_528 / 2 ** 32;
+  });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
   const target = map.getByRole("button", {
