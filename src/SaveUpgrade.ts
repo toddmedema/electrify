@@ -187,6 +187,20 @@ const migrations: readonly Migration[] = [
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
   },
+  // 39 -> 40: Mission 7 explains Trade in Fleet before the import clock. Players already
+  // on that clock step or later keep their place, including a finished chapter.
+  (save) => {
+    const game = save.game;
+    if (!object(game) || game.scenarioId !== 112) return save;
+    const step = game.tutorialStep;
+    if (step === undefined || (typeof step === "number" && step < 0))
+      return save;
+    if (typeof step !== "number" || !Number.isInteger(step) || step > 5)
+      return game.tutorialCampaign === true ? null : save;
+    return step < 3
+      ? save
+      : { ...save, game: { ...game, tutorialStep: step + 1 } };
+  },
 ];
 
 /** Structure versions are independent of app releases and simulation compatibility. */

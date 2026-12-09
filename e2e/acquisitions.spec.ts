@@ -1385,12 +1385,7 @@ for (const theme of ["dark"] as const) {
     await expect(project).toHaveAccessibleName(/^Wind · /);
     const selected = network.locator(`[data-map-target="${tile.id}"]`);
     await expect(selected).toHaveAttribute("aria-pressed", "true");
-    for (const label of [
-      "Build cost",
-      "Due now",
-      "Estimated online",
-      "Expected output",
-    ]) {
+    for (const label of ["Due now", "Estimated online"]) {
       await expect(project.getByText(label, { exact: true })).toBeVisible();
     }
     for (const name of ["Close project", "Cash", "Loan", "Cancel"]) {

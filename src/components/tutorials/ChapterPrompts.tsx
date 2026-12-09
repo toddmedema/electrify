@@ -376,6 +376,13 @@ export const chapterPrompts: Record<
       <TutorialPrompt text="You can see how much power the agreement delivers in Fleet." />
     ),
   },
+  "trade.readTrade": {
+    target: ".fleetAgreements",
+    action: "Read Trade in Fleet",
+    content: (
+      <TutorialPrompt text="Trade lists power bought from neighboring utilities. Each row shows whether that supplier is delivering." />
+    ),
+  },
   "trade.importPower": {
     target: "#speedChangeButtons",
     action: "Run the clock until your grid imports power",

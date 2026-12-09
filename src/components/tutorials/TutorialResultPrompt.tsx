@@ -1,11 +1,7 @@
 import { connect } from "react-redux";
 import { MONTH_NAMES } from "../../Constants";
 import type { AppStateType } from "../../Types";
-import {
-  deriveExpandedSummary,
-  formatClockTime,
-  getDateFromMinute,
-} from "../../helpers/DateTime";
+import { deriveExpandedSummary } from "../../helpers/DateTime";
 import { currencyForLocation } from "../../helpers/Currency";
 import { currencyFormatters } from "../../helpers/Format";
 import TutorialPrompt from "./TutorialPrompt";
@@ -37,13 +33,6 @@ export default connect(
       };
     }
 
-    const firstSupply = game.tutorialForecastFirstSupply;
-    if (!firstSupply)
-      return { text: "Your grid supplied all of August’s demand." };
-
-    const date = getDateFromMinute(firstSupply.minute, game.startingYear);
-    return {
-      text: `Your grid supplied all of August’s demand. ${firstSupply.facilityName} first supplied power in ${MONTH_NAMES[date.monthNumber - 1]} ${date.year} at ${formatClockTime(date)}.`,
-    };
+    return { text: "Your grid supplied all of August’s demand." };
   },
 )(TutorialPrompt);

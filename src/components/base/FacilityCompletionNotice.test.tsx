@@ -3,7 +3,9 @@ import { Dialog } from "@mui/material";
 import { Provider } from "react-redux";
 import { render, screen, waitFor } from "@testing-library/react";
 import { store } from "../../Store";
+import { getFacilityTile } from "../../helpers/TerritoryTiles";
 import { createGame } from "../../testing/Simulator";
+import { territoryTileLabel } from "./TerritoryMapLayout";
 import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
 import {
   dialogClose,
@@ -31,6 +33,33 @@ function showNotice() {
 afterEach(() => {
   store.dispatch(dialogClose());
   store.dispatch(quit());
+});
+
+it("names a finished plant without its site", () => {
+  const game = createGame({ scenarioId: 116, seed: 123 });
+  const facility = game.facilities.find((entry) => getFacilityTile(entry));
+  expect(facility).toBeDefined();
+  const site = territoryTileLabel(getFacilityTile(facility!)!);
+  store.dispatch(quit());
+  store.dispatch(resume(game));
+  store.dispatch(loaded());
+  store.dispatch(setSpeed("PAUSED"));
+  const playing = store.getState().game;
+  store.dispatch(
+    showFacilityCompletionPause({
+      facilityIds: [facility!.id],
+      minute: playing.date.minute,
+      resumeSpeed: "NORMAL",
+    }),
+  );
+  render(
+    <Provider store={store}>
+      <FacilityCompletionNotice />
+    </Provider>,
+  );
+  const notice = screen.getByRole("region", { name: "Construction complete" });
+  expect(notice).toHaveTextContent(facility!.name);
+  expect(notice).not.toHaveTextContent(site);
 });
 
 it("shows construction complete over an open prompt and a selected tile", () => {

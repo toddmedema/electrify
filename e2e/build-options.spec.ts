@@ -238,7 +238,8 @@ test("ordinary starting hills offer general technologies and retain special-site
   await expect(project.getByText("Connected", { exact: true })).toBeVisible();
   await expect(
     project.getByText("Expected output", { exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(project.getByText("Build cost", { exact: true })).toHaveCount(0);
   await expect(
     project.getByRole("button", { name: "Loan", exact: true }),
   ).toBeEnabled();
@@ -288,9 +289,13 @@ for (const theme of ["dark"] as const) {
       page.getByRole("region", { name: "Build", exact: true }),
       "Biomass",
     );
+    await expect(project.getByText("Build cost", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(
-      project.getByText("Build cost", { exact: true }),
-    ).toBeVisible();
+      project.getByText("Expected output", { exact: true }),
+    ).toHaveCount(0);
+    await expect(project.getByText(/Greenhouse gases/)).toHaveCount(0);
     await expect(
       project.getByText("Estimated online", { exact: true }),
     ).toBeVisible();
@@ -921,17 +926,13 @@ for (const theme of ["light", "dark"] as const) {
       }
       await detailReview.click();
       const project = await selectOwnedProjectSite(page);
-      const output = project.locator(".projectOutput");
-      await expect(output).toContainText(
-        kind === "Generator" ? /inflow potential/ : /Stores .*h at full power/,
-      );
-      const details = project.locator(".projectCandidateScroll .projectFacts");
+      await expect(project.locator(".projectOutput")).toHaveCount(0);
+      await expect(
+        project.locator(".projectCandidateScroll .projectFacts"),
+      ).toHaveCount(0);
       await expect(project.locator(".projectQuoteTiming")).toContainText(
         "Estimated online",
       );
-      await expect(
-        details.getByText("Build cost", { exact: true }),
-      ).toBeVisible();
       const comparison = project.getByRole("table", {
         name: "Cash and loan comparison",
       });

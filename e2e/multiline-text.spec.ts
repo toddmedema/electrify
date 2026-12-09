@@ -180,25 +180,12 @@ for (const theme of ["dark"] as const) {
           expect(
             await details.evaluate((el) => el.scrollWidth - el.clientWidth),
           ).toBeLessThanOrEqual(1);
+          await expect(details.locator(".projectOutput")).toHaveCount(0);
           await expectTextToFit(
-            details.locator(".projectFacts dd, .projectLoanTerms"),
+            details.locator(
+              ".buildPaymentComparison th, .buildPaymentComparison td",
+            ),
           );
-          const output = details.locator(".projectOutput dd");
-          await expect(output).toContainText(
-            category === "Storage"
-              ? /Stores .*h at full power/
-              : name === "Solar"
-                ? /average output/
-                : /on demand/,
-          );
-          if (category === "Storage" && page.viewportSize()!.width < 600) {
-            const lines = await output.evaluate(
-              (el) =>
-                el.getBoundingClientRect().height /
-                parseFloat(getComputedStyle(el).lineHeight),
-            );
-            expect(lines).toBeGreaterThan(1);
-          }
           for (const button of await project
             .locator(".projectCandidateActions button")
             .all()) {

@@ -92,3 +92,7 @@ rating until that work finishes.
 Schema 39 inserts the Energy slider at the start of Mission 3. A checkpoint that
 has not ordered storage yet begins on that step. One that already moved on keeps
 the same objective, and a finished chapter stays finished.
+
+Schema 40 inserts Mission 7’s Trade explanation before the import-clock step.
+A save already on that clock step, on the following reorder step, or finished
+moves forward with it. Earlier steps stay put.
