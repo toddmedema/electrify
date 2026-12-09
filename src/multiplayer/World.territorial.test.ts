@@ -26,6 +26,7 @@ import {
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
+import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
@@ -42,7 +43,7 @@ import {
   stepWorld,
 } from "./World";
 
-beforeAll(() => loadSimData("SF"));
+beforeAll(() => ["SF", "Sacramento", "Fresno", "LA"].forEach(loadSimData));
 
 test("rejects an oversized territorial opening fleet before generating the board", () => {
   const opening = COOP_TEST_SPEC.customScenario!;
@@ -113,6 +114,47 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
   expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(
     world.grids.map((grid) => home(grid).id),
   );
+});
+
+test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
+  const spec = newMatchSpec({
+    ...COOP_TEST_SPEC,
+    customScenario: withRegionalStartingFleet({
+      ...COOP_TEST_SPEC.customScenario!,
+      startingYear: 2025,
+      seed: 61,
+    }),
+  });
+  const world = createWorld(spec, coopSeats(4), "california", "opening");
+  expect(world.grids.map(({ location }) => location.id)).toEqual([
+    "SF",
+    "Sacramento",
+    "Fresno",
+    "LA",
+  ]);
+  const dams = world.grids.flatMap((grid) =>
+    grid.facilities.flatMap(({ hydroSiteId, tileId }) => {
+      if (!hydroSiteId) return [];
+      expect(multiplayerTerritoryTile(grid, tileId)).toMatchObject({
+        siteKind: "hydro",
+        hydroSiteId,
+      });
+      return [hydroSiteId];
+    }),
+  );
+  expect(dams.length).toBeGreaterThan(1);
+  expect(new Set(dams).size).toBe(dams.length);
+  const board = multiplayerTerritoryTiles(world.grids[0]);
+  for (const grid of hydrateWorld(save(world)).grids) {
+    expect(multiplayerTerritoryTiles(grid)).toEqual(board);
+    expect(
+      multiplayerBuildAvailability(grid, {
+        name: "Solar",
+        fuel: "Sun",
+        peakW: 1e6,
+      }).remaining,
+    ).toBeGreaterThanOrEqual(2);
+  }
 });
 
 test("rejects retired Valley matches on creation and checkpoint restore", () => {

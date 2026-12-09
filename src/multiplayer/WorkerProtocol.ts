@@ -1,4 +1,8 @@
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
+import {
+  REGIONAL_MULTIPLAYER_VERSION,
+  regionalMultiplayerLocations,
+} from "../data/MultiplayerRegions";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
 import type { ReplicaBaseline, ReplicaRecord } from "./Replication";
 import type { AuthorityWindow } from "./SessionTransport";
@@ -19,7 +23,12 @@ export function newMatchSpec(spec: MatchSpec): MatchSpec {
   return spec.scenarioId === CUSTOM_SCENARIO_ID &&
     spec.customScenario &&
     !spec.customScenario.mod
-    ? { ...spec, territorialVersion: CURRENT_REGIONAL_MAP_VERSION }
+    ? {
+        ...spec,
+        territorialVersion: regionalMultiplayerLocations(spec.customScenario)
+          ? REGIONAL_MULTIPLAYER_VERSION
+          : CURRENT_REGIONAL_MAP_VERSION,
+      }
     : spec;
 }
 

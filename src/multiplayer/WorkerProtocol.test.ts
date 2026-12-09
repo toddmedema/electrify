@@ -8,8 +8,24 @@ type ScenarioMod = NonNullable<
   NonNullable<typeof COOP_TEST_SPEC.customScenario>["mod"]
 >;
 
-test("new custom launches use the sampled territorial board", () => {
-  expect(newMatchSpec(COOP_TEST_SPEC).territorialVersion).toBe(3);
+test("new custom launches use regional openings for eligible cities and fleets", () => {
+  expect(newMatchSpec(COOP_TEST_SPEC).territorialVersion).toBe(4);
+  const customScenario = COOP_TEST_SPEC.customScenario!;
+  expect(
+    newMatchSpec({
+      ...COOP_TEST_SPEC,
+      customScenario: { ...customScenario, locationId: "PIT" },
+    }).territorialVersion,
+  ).toBe(3);
+  expect(
+    newMatchSpec({
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...customScenario,
+        facilities: [{ name: "Pumped Hydro", peakWh: 1e9 }],
+      },
+    }).territorialVersion,
+  ).toBe(3);
 });
 
 test("authored and modded launches keep their own maps", () => {

@@ -501,7 +501,7 @@ interface NewGameAction {
   seed?: number; // Omitted in normal play; pin it to get a reproducible run (headless sim, bug repros)
   territorialStart?: Pick<
     TerritorialState,
-    "seatIndex" | "seatCount" | "version"
+    "seatIndex" | "seatCount" | "version" | "regionalOpeningSites"
   >;
 }
 
@@ -2053,12 +2053,14 @@ export const gameSlice = createSlice({
         state.timeline = reforecastDemand(state);
       }
       if (a.territorialStart) {
-        const { seatIndex, seatCount, version } = a.territorialStart;
+        const { seatIndex, seatCount, version, regionalOpeningSites } =
+          a.territorialStart;
         const { facilities, multiplayer } = createMultiplayerTerritory(
           state,
           seatIndex,
           seatCount,
           version,
+          regionalOpeningSites,
         );
         state.facilities = facilities;
         state.multiplayer = multiplayer;

@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { createHash, randomUUID } = require("node:crypto");
+const fs = require("node:fs");
 const { mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
@@ -10,7 +11,13 @@ const {
   buildCheckpointValidator,
 } = require("../../scripts/build-coop-checkpoint-validator");
 let checkpointValidatorPath, temporaryBuild;
-let createWorld, loadSimData, matchScenario, checkpointWorld, encodeWire;
+let createWorld,
+  loadSimData,
+  getSimLocation,
+  matchLocations,
+  checkpointWorld,
+  encodeWire;
+let newMatchSpec, defaultCustomScenario;
 
 before(async () => {
   if (process.env.ELECTRIFY_CHECKPOINT_VALIDATOR) {
@@ -30,11 +37,15 @@ before(async () => {
   require("../../scripts/testing/replication-runtime")();
   ({
     createWorld,
-    matchScenario,
+    matchLocations,
     checkpointWorld,
   } = require("../../src/multiplayer/World"));
   ({ encodeWire } = require("../../src/multiplayer/WireJson"));
-  ({ loadSimData } = require("../../src/testing/SimData"));
+  ({ loadSimData, getSimLocation } = require("../../src/testing/SimData"));
+  ({ newMatchSpec } = require("../../src/multiplayer/WorkerProtocol"));
+  ({
+    DEFAULT_CUSTOM_SCENARIO: defaultCustomScenario,
+  } = require("../../src/data/Scenarios"));
 });
 
 after(() => {
@@ -50,7 +61,7 @@ function encoded(value) {
   };
 }
 
-function fixture() {
+function fixture(spec = { scenarioId: 106, difficulty: "Employee" }) {
   const objects = new Map();
   let generation = 0;
   const bucket = {
@@ -99,12 +110,11 @@ function fixture() {
   const host = randomUUID();
   const guest = randomUUID();
   const roomId = randomUUID();
-  const spec = { scenarioId: 106, difficulty: "Employee" };
-  loadSimData(matchScenario(spec).location);
   const seats = [
     { id: host, name: "Host" },
     { id: guest, name: "Guest" },
   ];
+  matchLocations(spec, seats.length).forEach(loadSimData);
   const world = {
     ...checkpointWorld(createWorld(spec, seats, randomUUID(), randomUUID())),
     revision: 4,
@@ -151,6 +161,38 @@ test("publishes immutable checkpoints and repeats an exact authorized save", asy
     content: body.content,
     digest: body.digest,
   });
+});
+
+test("validates a regional checkpoint with the weather of each company", async (t) => {
+  const spec = newMatchSpec({
+    scenarioId: defaultCustomScenario.id,
+    difficulty: "Employee",
+    customScenario: {
+      ...defaultCustomScenario,
+      locationId: "Austin",
+      location: getSimLocation("Austin"),
+      seed: 61,
+    },
+  });
+  const { context, world, state } = fixture(spec);
+  assert.deepEqual(
+    world.grids.map(({ location }) => location.id),
+    ["Austin", "Houston"],
+  );
+  await handle("save/publish", context(), encoded(world));
+  assert.equal(state.head.revision, world.revision);
+
+  const existsSync = fs.existsSync;
+  t.mock.method(fs, "existsSync", (file) =>
+    typeof file === "string" && path.basename(file) === "Houston.bin"
+      ? false
+      : existsSync(file),
+  );
+  const { validateCheckpoint } = require(checkpointValidatorPath);
+  assert.throws(
+    () => validateCheckpoint(encodeWire(world)),
+    /No weather data for "Houston"/,
+  );
 });
 
 test("reserves bounded recovery uploads when ordinary checkpoint attempts run out", async (t) => {

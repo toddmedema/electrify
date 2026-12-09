@@ -54,6 +54,7 @@ import {
   standardCustomRate,
 } from "../../helpers/CustomSetup";
 import { getStartingCustomers } from "../../data/LocationProfiles";
+import { regionalMultiplayerLocations } from "../../data/MultiplayerRegions";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import { createCustomGameForecastWorker } from "../../helpers/CustomGameForecastClient";
 import { createCustomGameFleetWorker } from "../../helpers/CustomGameFleetClient";
@@ -695,6 +696,35 @@ export default function CustomGame(props: Props): React.JSX.Element {
       location: picked,
     });
   };
+  const players = props.coop?.players;
+  const gridLocations = players && regionalMultiplayerLocations(scenario);
+  const regionalGridNote = players && location && (
+    <Typography
+      component="p"
+      variant="body2"
+      color="textSecondary"
+      sx={{ mt: 1 }}
+    >
+      {gridLocations ? (
+        <>
+          Starting grids in{" "}
+          {new Intl.ListFormat("en").format(
+            gridLocations
+              .slice(0, Math.max(2, players.length))
+              .map(({ name }, index) => {
+                const city = name.split(",")[0];
+                return players.length >= 2
+                  ? `${city} (${players[index].name})`
+                  : city;
+              }),
+          )}
+          .
+        </>
+      ) : (
+        <>Each player starts a grid in {location.name.split(",")[0]}.</>
+      )}
+    </Typography>
+  );
 
   const startAction = props.coop ? (
     <CoopStartButton
@@ -728,14 +758,17 @@ export default function CustomGame(props: Props): React.JSX.Element {
         )}
         <fieldset className="coopFieldset" disabled={guest}>
           {!local && (
-            <LocationPicker
-              showHeading={false}
-              locations={selectableLocations}
-              value={location}
-              loading={citiesLoading}
-              isLocationUnavailable={isLocationUnavailable}
-              onChange={chooseLocation}
-            />
+            <>
+              <LocationPicker
+                showHeading={false}
+                locations={selectableLocations}
+                value={location}
+                loading={citiesLoading}
+                isLocationUnavailable={isLocationUnavailable}
+                onChange={chooseLocation}
+              />
+              {regionalGridNote}
+            </>
           )}
           <div
             className={
@@ -774,6 +807,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             isUnavailable={isLocationUnavailable}
                             onChange={chooseLocation}
                           />
+                          {regionalGridNote}
                         </TableCell>
                       </TableRow>
                       {difficultyRow}

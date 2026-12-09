@@ -617,6 +617,48 @@ test("focus skips a guest who is still exiting after a quick second kick", async
   expect(campaign.errors).toEqual([]);
 });
 
+test(
+  "regional co-op starts in Austin and Houston and can jump to either city",
+  { tag: ["@mobile", "@territorial"] },
+  async ({ newIsolatedContext }, info) => {
+    const campaign = new V2Campaign(newIsolatedContext);
+    const width = info.project.use.viewport?.width ?? 1280;
+    const [host, guest] = await campaign.addPlayers([width, width]);
+    const invite = await campaign.create(host);
+    const city = host.getByRole("combobox", { name: "Search playable cities" });
+    await city.fill("Austin");
+    await host.getByRole("option", { name: "Austin, TX", exact: true }).click();
+    await campaign.join(host, [guest], invite);
+    await expect(
+      guest.getByText(
+        "Starting grids in Austin (SolarSam) and Houston (WindyWren).",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await campaign.start(host);
+    expect((await projection(host))!.game!.location.id).toBe("Austin");
+    expect((await projection(guest))!.game!.location.id).toBe("Houston");
+    const map = territorialMap(host);
+    const jump = map.getByRole("combobox", { name: "Go to city" });
+    await expect(jump).toBeVisible();
+    await reviewScreenshot(
+      territorialMap(width < 600 ? guest : host).locator(".territoryMap"),
+      {
+        path: info.outputPath(`texas-${width}.png`),
+        animations: "disabled",
+      },
+    );
+    for (const city of ["Houston", "Austin"]) {
+      await jump.selectOption({ label: city });
+      const capital = map.getByRole("button", {
+        name: new RegExp(`^Inspect .*${city}`),
+      });
+      await expect(capital).toBeInViewport({ ratio: 0.9 });
+    }
+    expect(campaign.errors).toEqual([]);
+  },
+);
+
 for (const count of [2, 4]) {
   test(
     `V2 ${count} players share a territorial map and build on their own land`,

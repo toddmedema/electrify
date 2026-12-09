@@ -1,4 +1,10 @@
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
+import {
+  REGIONAL_MULTIPLAYER_VERSION,
+  multiplayerOpeningSite,
+  regionalMultiplayerLocations,
+  type RegionalOpeningPlot,
+} from "../data/MultiplayerRegions";
 import { upgradeSave } from "../SaveUpgrade";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
@@ -36,6 +42,8 @@ import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
 import { summarizeHistory } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
+import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
+import { resolveStartingHydroSites } from "../data/HydroSites";
 import { storyHash } from "../data/WorldEvents";
 import {
   isRetiredUtilityLogo,
@@ -251,12 +259,14 @@ function commandResult(before: GameType, after: GameType): GameType {
 export function matchScenario(spec: MatchSpec): {
   scenario: ScenarioType;
   location: LocationType;
+  regionalLocations?: readonly LocationType[];
 } {
   const scenario =
     spec && typeof spec === "object"
       ? getScenario(spec.scenarioId, spec.customScenario)
       : undefined;
   const location = getScenarioLocation(scenario);
+  const regional = spec?.territorialVersion === REGIONAL_MULTIPLAYER_VERSION;
   if (
     !scenario ||
     scenario.id !== spec.scenarioId ||
@@ -266,7 +276,8 @@ export function matchScenario(spec: MatchSpec): {
     !supportsCoopScenario(scenario) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
-      ((spec.territorialVersion !== 1 &&
+      ((!regional &&
+        spec.territorialVersion !== 1 &&
         spec.territorialVersion !== 2 &&
         spec.territorialVersion !== CURRENT_REGIONAL_MAP_VERSION) ||
         !validCoopCustomScenario(spec.customScenario))) ||
@@ -275,7 +286,17 @@ export function matchScenario(spec: MatchSpec): {
     !isValidLocation(location)
   )
     throw new Error("Choose a scenario or custom game to play together");
-  return { scenario, location };
+  const regionalLocations = regional
+    ? regionalMultiplayerLocations(scenario)
+    : undefined;
+  if (regional && !regionalLocations)
+    throw new Error("This setup does not have a regional starting grid");
+  return { scenario, location, regionalLocations };
+}
+
+export function matchLocations(spec: MatchSpec, seatCount: number) {
+  const { location, regionalLocations } = matchScenario(spec);
+  return regionalLocations?.slice(0, seatCount) ?? [location];
 }
 
 export function createWorld(
@@ -295,11 +316,50 @@ export function createWorld(
   seats = seats.map((seat) => ({ ...seat }));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
-  const { scenario, location } = matchScenario(spec);
+  const { scenario, location, regionalLocations } = matchScenario(spec);
   const { territorialVersion } = spec;
   const territorial = territorialVersion !== undefined;
-  // Every company plays the scenario as authored, on one seed, so weather and stories match.
+  // Share the scenario clock and setup while each regional city uses its own local conditions.
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
+  const customers =
+    scenario.startingCustomers || getStartingCustomers(location);
+  const locations = seats.map(
+    (_, index) => regionalLocations?.[index] ?? location,
+  );
+  const capacityW =
+    regionalLocations && scenario.startingFleetSource === "regional"
+      ? scenario.facilities.reduce(
+          (total, plant) => total + (plant.peakW ?? 0),
+          0,
+        )
+      : 0;
+  const occupiedHydro = new Set<string>();
+  const regionalOpening =
+    regionalLocations &&
+    locations.map((city, index) => {
+      const fleet =
+        index > 0 && capacityW > 0
+          ? regionalStartingFleet(
+              city,
+              scenario.startingYear,
+              capacityW,
+              "custom",
+              occupiedHydro,
+            )
+          : scenario.facilities;
+      const hydro = resolveStartingHydroSites(city, fleet);
+      hydro.forEach((id) => {
+        if (id) occupiedHydro.add(id);
+      });
+      return {
+        fleet,
+        plots: fleet.map<RegionalOpeningPlot>((plant, slot) => ({
+          kind: multiplayerOpeningSite(plant),
+          ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
+        })),
+      };
+    });
+  const regionalOpeningSites = regionalOpening?.map(({ plots }) => plots);
   const grids = seats.map((seat, index) => {
     let game = reducer(undefined, start(scenario.id));
     game = reducer(
@@ -313,10 +373,10 @@ export function createWorld(
     game = reducer(
       game,
       initGame({
-        facilities: scenario.facilities,
+        facilities: regionalOpening?.[index].fleet ?? scenario.facilities,
         cash: scenario.cash,
-        customers: scenario.startingCustomers || getStartingCustomers(location),
-        location,
+        customers,
+        location: locations[index],
         seed,
         territorialStart:
           territorialVersion !== undefined
@@ -324,6 +384,7 @@ export function createWorld(
                 seatIndex: index,
                 seatCount: seats.length,
                 version: territorialVersion,
+                regionalOpeningSites,
               }
             : undefined,
       }),
@@ -422,7 +483,7 @@ export function createWorld(
         return {
           id: seat.id,
           name: seat.name,
-          locationId: location.id,
+          locationId: locations[seats.indexOf(seat)].id,
           corridor,
         };
       });
@@ -1093,7 +1154,7 @@ function validShape(world: World) {
 
 /** Every grid plays the match's scenario for its seat; companies still playing share a clock. */
 function validGridHeaders(world: World) {
-  const { scenario, location } = matchScenario(world.spec);
+  const { scenario, location, regionalLocations } = matchScenario(world.spec);
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])
     ?.date?.minute;
   return world.grids.every(
@@ -1104,7 +1165,8 @@ function validGridHeaders(world: World) {
       JSON.stringify(g.customScenario) ===
         JSON.stringify(world.spec.customScenario) &&
       g.startingYear === scenario.startingYear &&
-      JSON.stringify(g.location) === JSON.stringify(location) &&
+      JSON.stringify(g.location) ===
+        JSON.stringify(regionalLocations?.[i] ?? location) &&
       g.multiplayer.seat === world.seats[i].id &&
       g.seed === world.grids[0].seed &&
       !!g.timeline?.length &&
