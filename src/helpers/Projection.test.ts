@@ -333,5 +333,5 @@ it("reuses the planning forecast as a public utility crosses the Finance cash th
     timeline: game.timeline.map((t) => ({ ...t, cash: t.cash - 1 })),
   };
   expect(currentTick(spent)!.cash).toBeLessThan(LOW_CASH_THRESHOLD);
-  expect(selectProjection(spent, currentTick(spent)!)).toBe(planning);
+  expect(selectProjection(spent, currentTick(spent)!) === planning).toBe(true);
 });
