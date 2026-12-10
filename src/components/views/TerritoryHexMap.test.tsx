@@ -776,6 +776,21 @@ it("swaps the project dead end for a connect-first hint on distant unclaimed bui
   );
 });
 
+it("explains the size limit on an empty site that supports the selected technology", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  const site = territoryTileViews(game).find(
+    (view) =>
+      !view.reserved && !view.tile.city && view.tile.terrain === "mountain",
+  )!;
+  const project = { ...solarProject, peakW: 40e6 };
+  expect(projectSiteHoverReason(game, site, project)).toBe(
+    "Solar is too large for this site. Up to 25MW here.",
+  );
+  expect(
+    projectSiteHoverReason(game, { ...site, reserved: true }, project),
+  ).toBe("Unavailable for this project");
+});
+
 it.each([
   {
     project: solarProject,

@@ -23,6 +23,29 @@ it("labels ordinary inventory separately from a selected technology's terrain al
   expect(menu.startsWith(selected)).toBe(true);
 });
 
+it("keeps the selected tile name legible in the closed field", () => {
+  const game = createGame({ scenarioId: 116, seed: 12 });
+  const tile = getTerritoryTiles(game).find(
+    (candidate) =>
+      candidate.territoryId === "champlain" &&
+      candidate.terrain === "plains" &&
+      !candidate.city &&
+      !facilityOnTile(game, candidate.id),
+  )!;
+  render(
+    <TerritoryBuildDestination
+      game={game}
+      value="champlain"
+      tileId={tile.id}
+      onChange={jest.fn()}
+      onTileChange={jest.fn()}
+    />,
+  );
+  const field = screen.getByRole("combobox", { name: "Build tile" });
+  expect(field).toHaveTextContent(/^Plains site(?: \d+)?$/);
+  expect(field).toHaveAccessibleDescription(/solar 150MW, wind 300MW/);
+});
+
 it("offers free physical sites with terrain and power labels, excluding cities and occupied tiles", () => {
   const game = createGame({ scenarioId: 116, seed: 12 });
   const onTileChange = jest.fn();

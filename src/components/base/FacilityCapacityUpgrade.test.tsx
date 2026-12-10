@@ -142,11 +142,10 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   const capped = cloneDeep(view.game);
   capped.facilities[0].peakW = 6e9;
   view.rerender(capped);
+  expect(screen.getByText("Already at Oil's 6GW limit.")).toBeVisible();
+  expect(offer).toHaveAccessibleDescription("Already at Oil's 6GW limit.");
   await userEvent.tab();
   expect(offer).toHaveFocus();
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Already at Oil's 6GW limit.",
-  );
   await userEvent.keyboard("{Enter}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
