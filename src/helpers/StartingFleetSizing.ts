@@ -4,13 +4,13 @@ import { TickPresentFutureType } from "../Types";
 import { summarizeYearOneOutlook } from "./CustomGameForecast";
 
 /** A model allowance, not a claim about a utility's contracted reserve margin. */
-const SUPPLY_MARGIN = 0.05;
+export const STARTING_FLEET_SUPPLY_MARGIN = 0.05;
 
 /** The demand an opening fleet is held to: the scenario's own, plus the allowance. */
 const withSupplyMargin = (scenario: ScenarioType): ScenarioType => ({
   ...scenario,
   startingDemandScale:
-    (scenario.startingDemandScale || 1) * (1 + SUPPLY_MARGIN),
+    (scenario.startingDemandScale || 1) * (1 + STARTING_FLEET_SUPPLY_MARGIN),
 });
 
 /**

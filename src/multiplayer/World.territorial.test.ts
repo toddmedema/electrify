@@ -405,14 +405,17 @@ test.each([
       jest.spyOn(startingForecast, "forecastCustomGameYearOne"),
       jest.spyOn(startingForecast, "forecastCustomGameTimeline"),
     ];
-    const restored = hydrateWorld(save(world));
-    const calls = forecasts.map((forecast) => forecast.mock.calls.length);
-    // Restored before asserting, so a failure here cannot leak into the next case.
-    forecasts.forEach((forecast) => forecast.mockRestore());
-    expect(restored.grids.map(multiplayerOwnedTileIds)).toEqual(
-      world.grids.map(multiplayerOwnedTileIds),
-    );
-    expect(calls).toEqual([0, 0]);
+    try {
+      const restored = hydrateWorld(save(world));
+      expect(restored.grids.map(multiplayerOwnedTileIds)).toEqual(
+        world.grids.map(multiplayerOwnedTileIds),
+      );
+      expect(forecasts.map((forecast) => forecast.mock.calls.length)).toEqual([
+        0, 0,
+      ]);
+    } finally {
+      forecasts.forEach((forecast) => forecast.mockRestore());
+    }
   },
 );
 

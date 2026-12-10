@@ -508,10 +508,12 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
     />,
   );
 
-  const start = screen.getByRole("button", { name: "Start for everyone" });
+  const start = screen.getByText("Start for everyone", { selector: "button" });
   expect(start).toBeDisabled();
   expect(onScenarioChange.mock.calls).toEqual([[undefined]]);
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove Coal" })[0]);
+  fireEvent.click(
+    screen.getAllByLabelText("Remove Coal", { selector: "button" })[0],
+  );
   await waitFor(() =>
     expect(onScenarioChange.mock.lastCall?.[0]?.facilities).toHaveLength(
       COOP_CUSTOM_FACILITY_LIMIT,

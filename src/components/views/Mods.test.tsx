@@ -502,7 +502,7 @@ async function openDifficultyReport() {
 
 test("the author report resolves setup and timeline for the inspected difficulty", async () => {
   const dialog = await openDifficultyReport();
-  await userEvent.click(within(dialog).getByText("Resolved setup"));
+  fireEvent.click(within(dialog).getByText("Resolved setup"));
   const resolvedSetup = within(dialog).getByLabelText("Resolved setup");
   expect(resolvedSetup).toBeVisible();
   expect(resolvedSetup).toHaveTextContent(
@@ -510,14 +510,12 @@ test("the author report resolves setup and timeline for the inspected difficulty
   );
   expect(resolvedSetup).toHaveTextContent("Expert (CEO)");
   const timelineTitle = "Complete event and decision timeline";
-  await userEvent.click(within(dialog).getByText(timelineTitle));
+  fireEvent.click(within(dialog).getByText(timelineTitle));
   const timeline = within(dialog).getByLabelText(timelineTitle);
   expect(timeline).toBeVisible();
   expect(timeline).toHaveTextContent("Active for 5 months");
   expect(timeline).toHaveTextContent("Natural Gas fuel price: 120% of normal");
-  await userEvent.click(
-    within(dialog).getByText("Beginner", { selector: "button" }),
-  );
+  fireEvent.click(within(dialog).getByText("Beginner", { selector: "button" }));
   expect(timeline).toHaveTextContent("Active for 1 month");
   expect(timeline).toHaveTextContent("Natural Gas fuel price: 80% of normal");
   expect(timeline).not.toHaveTextContent("120% of normal");

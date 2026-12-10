@@ -27,12 +27,13 @@ export interface RegionalOpeningPlot {
   label?: string;
 }
 
-export function regionalFleetsForPeers(scenario: ScenarioType) {
+export function regionalFleetsForPeers(
+  scenario: ScenarioType,
+  siteForPlant = multiplayerOpeningSite,
+) {
   return (
     scenario.startingFleetSource === "regional" ||
-    scenario.facilities.some(
-      (plant) => multiplayerOpeningSite(plant) !== "land",
-    )
+    scenario.facilities.some((plant) => siteForPlant(plant) !== "land")
   );
 }
 

@@ -560,7 +560,7 @@ export function createMultiplayerTerritory(
     openingFleet.map((facility) => {
       const slot = remainingPlots.findIndex(
         ({ kind, hydroSiteId, label }) =>
-          (label !== undefined
+          (label
             ? facility.name === label
             : kind ===
               (regionalPlots
