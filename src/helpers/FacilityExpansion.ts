@@ -32,6 +32,8 @@ import {
   territoryTilePowerLimit,
   tileFitsFacility,
 } from "./TerritoryTiles";
+import { formatWattHours, formatWatts } from "./Format";
+import { sizeCeilingLabel } from "./SiteLimitCopy";
 
 // Pumped hydro reaches twelve base years at the 1 TWh input cap. Scenario modifiers
 // can multiply that duration by ten; difficulty can only shorten it.
@@ -115,6 +117,30 @@ export function validCancelFacilityExpansionAction(
   );
 }
 
+/** Resolve the active board and convert its remaining power into addable capacity. */
+export function facilityExpansionSite(
+  game: GameType,
+  facility: FacilityOperatingType,
+) {
+  const tile = game.multiplayer?.territorial
+    ? multiplayerTerritoryTile(game, facility.tileId)
+    : hasTerritoryNetwork(game)
+      ? getTerritoryTile(facility.tileId)
+      : undefined;
+  if (!tile) return undefined;
+  const size = facility.peakWh ?? facility.peakW;
+  const wattsPerSize = isStorage(facility)
+    ? storagePowerW(facility.name, 1)
+    : 1;
+  const maxSize =
+    wattsPerSize > 0
+      ? size +
+        (territoryTilePowerLimit(tile, facility) - facility.peakW) /
+          wattsPerSize
+      : undefined;
+  return { tile, maxSize };
+}
+
 /** Canonical current-era target less current-era equivalent; no historic purchase-price credit. */
 export function facilityExpansionQuote(
   game: GameType,
@@ -183,26 +209,33 @@ export function facilityExpansionQuote(
   const small = quoteAt(Math.min(currentSize, 1e6));
   if (!small)
     return unavailable("This technology is unavailable for expansion.");
-  const tile = game.multiplayer?.territorial
-    ? multiplayerTerritoryTile(game, facility.tileId)
-    : hasTerritoryNetwork(game) && facility.tileId
-      ? getTerritoryTile(facility.tileId)
-      : undefined;
+  const site = facilityExpansionSite(game, facility);
+  const tile = site?.tile;
   if ((game.multiplayer?.territorial || hasTerritoryNetwork(game)) && !tile)
     return unavailable("This plant has no expandable building tile.");
-  const wattsPerSize = isStorage(small) ? small.peakW / small.peakWh : 1;
   const maxSize = Math.min(
     isStorage(small) ? small.maxPeakWh : small.maxPeakW,
-    tile
-      ? currentSize +
-          (territoryTilePowerLimit(tile, small) - facility.peakW) / wattsPerSize
-      : Infinity,
+    site?.maxSize ?? Infinity,
   );
-  if (targetSize > maxSize)
+  if (targetSize > maxSize) {
+    const technologyLimit = isStorage(facility)
+      ? storageMaxPeakWh(facility.name, game.date.year)
+      : generatorMaxPeakW(
+          game,
+          facility.name,
+          getHydroSite(facility.hydroSiteId ?? "")?.maxPeakW,
+        );
     return unavailable(
-      "This capacity exceeds the technology or site limit.",
+      `That size is above ${sizeCeilingLabel({
+        name: facility.name,
+        technologyLimit,
+        siteLimit: site?.maxSize,
+        terrain: tile?.terrain,
+        format: isStorage(facility) ? formatWattHours : formatWatts,
+      })}.`,
       maxSize,
     );
+  }
   const current = quoteAt(currentSize);
   const target = quoteAt(targetSize);
   if (!current || !target)

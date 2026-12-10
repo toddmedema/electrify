@@ -764,7 +764,7 @@ it.each(["Solar", "Wind"])(
 );
 
 it.each([
-  ["Hydro", "parcel-7:site-0", "Use site maximum"],
+  ["Hydro", "parcel-7:site-0", "Use max size for Hydro"],
   ["Geothermal", "parcel-3:site-0", "Use max size"],
 ] as const)(
   "offers an owned %s site's exact maximum even when an oversized project has no quote",

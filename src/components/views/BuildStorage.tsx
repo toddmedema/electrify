@@ -14,8 +14,15 @@ import {
 import type { DateType, TerritoryId, TerritoryTileId } from "../../Types";
 import {
   getTerritoryTile,
+  getTerritoryTiles,
+  territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
+import { storageMaxPeakWh } from "../../data/FacilityCapacity";
+import {
+  catalogueLimitWatts,
+  sizeContextLine,
+} from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import { GameBuildCompleteContext } from "../base/GameWorkspaceContext";
 import * as React from "react";
@@ -162,7 +169,9 @@ export function StorageBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeWh <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWattHours(maxSizeWh)}`
+      : sizeBuildable
+        ? undefined
+        : "Lower storage capacity to select a site."
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
@@ -218,12 +227,36 @@ export function StorageBuildItem(
     );
   }
 
-  const siteMaxPower = props.territoryAvailability
-    ? (maxSizeWh * storage.peakW) / storage.peakWh
+  const selectedTile = props.tileId ? tile : undefined;
+  const hours = storage.peakW > 0 ? storage.peakWh / storage.peakW : 0;
+  const technologyLimit = storageMaxPeakWh(storage.name, props.game.date.year);
+  const siteWattsLimits =
+    props.territoryAvailability?.openLimitW ??
+    (hasTerritoryNetwork(props.game)
+      ? catalogueLimitWatts(getTerritoryTiles(props.game), storage)
+      : []);
+  const siteLimits = siteWattsLimits.map((watts) => watts * hours);
+  const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
+  const siteWatts = selectedTile
+    ? territoryTilePowerLimit(selectedTile, storage)
     : undefined;
-  const siteMaxPowerLabel =
-    siteMaxPower !== undefined && Number.isFinite(siteMaxPower)
-      ? `${formatWatts(siteMaxPower)} max power`
+  const sizeContext =
+    props.territoryAvailability || siteLimits.length > 0
+      ? sizeContextLine({
+          shown: selectedTile
+            ? maxSizeWh
+            : floorToTwoSignificantDigits(
+                Math.min(technologyLimit, bestSite || technologyLimit),
+              ),
+          technologyLimit,
+          siteLimits: selectedTile ? [] : siteLimits,
+          terrain: selectedTile?.terrain,
+          siteLimit:
+            siteWatts !== undefined && hours > 0
+              ? siteWatts * hours
+              : undefined,
+          format: formatWattHours,
+        })
       : undefined;
 
   const comparison = props.previewComparison?.markers;
@@ -310,20 +343,7 @@ export function StorageBuildItem(
           </Button>
         )
       }
-      context={
-        props.territoryAvailability
-          ? props.tileId
-            ? props.lockedTile
-              ? siteMaxPowerLabel
-              : [
-                  "One building slot",
-                  siteMaxPowerLabel && `${siteMaxPowerLabel} per project`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-            : siteMaxPowerLabel && `${siteMaxPowerLabel} per project`
-          : undefined
-      }
+      context={sizeContext}
       summary={
         !props.preview && (
           <Typography

@@ -18,6 +18,7 @@ import {
   territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import { formatWatts } from "../../helpers/Format";
+import { ordinarySiteLimitList } from "../../helpers/SiteLimitCopy";
 import type {
   FacilityShoppingType,
   GameType,
@@ -55,14 +56,18 @@ const SITE_NAMES: Record<TerritorySiteKind, string> = {
   geothermal: "geothermal",
 };
 
-/** Human-readable terrain and site identity; internal tile IDs stay out of player copy. */
-export function territoryBuildTileName(
-  tileId: TerritoryTileId,
+type BuildTile = NonNullable<ReturnType<typeof getTerritoryTile>>;
+
+function sitePowerLimits(tile: BuildTile) {
+  if (isGeneralBuildingLand(tile)) return ordinarySiteLimitList(tile.terrain);
+  const limit = territoryTilePowerLimit(tile);
+  return limit > 0 ? formatWatts(limit) : undefined;
+}
+
+function buildTileIdentity(
+  tile: BuildTile,
   game?: Pick<GameType, "facilities">,
-  facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): string {
-  const tile = getTerritoryTile(tileId);
-  if (!tile || tile.city) return "Building site";
   const peers = getTerritoryTiles(game).filter(
     (other) =>
       !other.city &&
@@ -75,14 +80,27 @@ export function territoryBuildTileName(
     peers.length > 1
       ? ` ${peers.findIndex((other) => other.id === tile.id) + 1}`
       : "";
-  const ordinary = isGeneralBuildingLand(tile);
-  const site = ordinary
-    ? "general construction"
-    : tile.terrain === "ocean"
+  const place = `${terrain} site${number}`;
+  const special =
+    tile.terrain === "ocean"
       ? "offshore wind"
-      : SITE_NAMES[tile.siteKind];
-  const limit = ` · ${formatWatts(territoryTilePowerLimit(tile, facility))} max${ordinary && !facility ? "; varies by technology" : ""}`;
-  return `${terrain} site${number} · ${site}${limit}`;
+      : tile.siteKind && !isGeneralBuildingLand(tile)
+        ? SITE_NAMES[tile.siteKind]
+        : undefined;
+  return special ? `${place} · ${special}` : place;
+}
+
+/** Human-readable terrain and site identity; internal tile IDs stay out of player copy. */
+export function territoryBuildTileName(
+  tileId: TerritoryTileId,
+  game?: Pick<GameType, "facilities">,
+  facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
+): string {
+  const tile = getTerritoryTile(tileId);
+  if (!tile || tile.city) return "Building site";
+  const site = buildTileIdentity(tile, game);
+  const limits = facility ? undefined : sitePowerLimits(tile);
+  return limits ? `${site} · ${limits}` : site;
 }
 
 export default function TerritoryBuildDestination({
@@ -113,9 +131,9 @@ export default function TerritoryBuildDestination({
       (!tile.hydroSiteId ||
         !game.commissionedHydroSiteIds?.includes(tile.hydroSiteId)),
   );
-  const validTileId = freeTiles.some((tile) => tile.id === tileId)
-    ? tileId
-    : undefined;
+  const selectedTile = freeTiles.find((tile) => tile.id === tileId);
+  const validTileId = selectedTile?.id;
+  const selectedLimits = selectedTile && sitePowerLimits(selectedTile);
   React.useEffect(() => {
     if (tileId !== undefined && validTileId === undefined)
       onTileChange(undefined);
@@ -164,6 +182,16 @@ export default function TerritoryBuildDestination({
           value={validTileId ?? ""}
           displayEmpty
           notched
+          SelectDisplayProps={{
+            "aria-describedby": selectedLimits
+              ? `${id}-tile-limits`
+              : undefined,
+          }}
+          renderValue={() =>
+            selectedTile
+              ? buildTileIdentity(selectedTile, game)
+              : "Choose a free tile automatically"
+          }
           onChange={(event) =>
             onTileChange(
               event.target.value
@@ -184,9 +212,18 @@ export default function TerritoryBuildDestination({
           ))}
         </Select>
       </FormControl>
+      {selectedLimits && (
+        <Typography
+          id={`${id}-tile-limits`}
+          variant="caption"
+          color="textSecondary"
+        >
+          Site limit · {selectedLimits}
+        </Typography>
+      )}
       <Typography variant="caption" color="textSecondary">
-        One project per tile. Cities have no building slot. All owned facilities
-        serve your company power pool.
+        A technology can be smaller than the site's limit. Each tile holds one
+        project.
       </Typography>
     </div>
   );

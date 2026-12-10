@@ -617,6 +617,9 @@ it("shows researched terrain effects before purchase, with speed labelled separa
   });
   expect(effects).toHaveTextContent("−5% wind speed");
   expect(effects).toHaveTextContent("+5% build cost");
+  expect(surface()).toHaveTextContent(
+    "Site limit · solar 75MW, wind 200MW, other plants and storage 600MW",
+  );
   expect(surface()).not.toHaveTextContent(
     /MW max|Build a generator or storage|general construction/,
   );
@@ -641,6 +644,14 @@ it("explains an unowned tile instead of offering a disabled connection", () => {
   expect(
     within(surface()).queryByRole("button", { name: /Connect/ }),
   ).not.toBeInTheDocument();
+});
+
+it("shows the municipal plant capacity without a vacant site limit", () => {
+  const id = "parcel-0:site-1";
+  show(ready(), undefined, 1, id);
+  inspect(id);
+  expect(surface()).toHaveTextContent("Capacity55MW");
+  expect(surface()).not.toHaveTextContent("Site limit");
 });
 
 it("starts construction on exactly the inspected tile and keeps building locked", () => {
@@ -1163,7 +1174,7 @@ it("allows a generator upgrade in the phone site review", async () => {
 });
 
 it.each([
-  ["Hydro", "parcel-7:site-0", "Use site maximum"],
+  ["Hydro", "parcel-7:site-0", "Use max size for Hydro"],
   ["Geothermal", "parcel-3:site-0", "Use max size"],
 ] as const)(
   "retains an inspected owned %s site when its oversized rail preview chooses the exact site maximum",

@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { readSavedGame } from "./save-fixture";
 import {
   openMapProjectCatalogue,
+  panToTerritoryMapTile,
   returnToTerritoryMap,
   selectTerritoryMapTile,
   setMapProjectCapacity,
@@ -11,6 +12,7 @@ import {
   waitForTileConnection,
 } from "./layout";
 import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
+import { territoryTileViews } from "../src/helpers/TerritoryMapState";
 import { currentTick } from "../src/helpers/GameSelectors";
 import { reviewScreenshot } from "./review-screenshot";
 import { loadSimData } from "../src/testing/SimData";
@@ -56,6 +58,40 @@ test("keeps project actions reachable on a short landscape display", async ({
     await expect(
       surface.getByRole("button", { name, exact: true }),
     ).toBeInViewport({ ratio: 1 });
+});
+
+test("explains a rejected Solar site on hover or tap", async ({
+  page,
+  isMobile,
+}) => {
+  const map = await start(page, "dark");
+  const game = (await readSavedGame(page))!;
+  const mountain = territoryTileViews(game).find(
+    ({ tile, reserved, connectable }) =>
+      tile.terrain === "mountain" && !reserved && connectable,
+  )!.tile;
+  const catalogue = await openMapProjectCatalogue(page, map);
+  await setMapProjectCapacity(catalogue, false, "12");
+  await catalogue
+    .getByRole("button", { name: /^(Choose sites|Select site) for Solar$/ })
+    .click();
+  const planner = page.locator(".tileWorkspaceProject:visible");
+  await expect(
+    planner.getByRole("heading", { name: "Solar · 40MW" }),
+  ).toBeVisible();
+
+  const target = await panToTerritoryMapTile(page, mountain, map);
+  await target.focus();
+  const tooltip = map.locator(".territoryMapTooltip");
+  const reason = "Solar is too large for this site. Up to 25MW here.";
+  await expect(target).toHaveAccessibleName(new RegExp("Up to 25MW here"));
+  await target.evaluate((element) => element.blur());
+  await expect(tooltip).toBeHidden();
+  if (isMobile) await target.tap();
+  else await target.hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(reason);
+  await expect(planner.getByText("Choose a highlighted site.")).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] as const) {

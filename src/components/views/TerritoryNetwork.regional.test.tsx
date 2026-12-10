@@ -67,6 +67,7 @@ it("restores the vacant connected site inspector after closing Build", async () 
   expect(
     within(site).getByRole("button", { name: "Build here" }),
   ).toBeVisible();
+  expect(site).not.toHaveTextContent("Site limit");
   fireEvent.click(within(site).getByRole("button", { name: "Build here" }));
   const build = await screen.findByRole("region", { name: "Build" });
   expect(build).toBeVisible();
