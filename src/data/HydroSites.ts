@@ -227,7 +227,8 @@ export function getHydroAvailability(
   peakW: number,
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  territorySites?: ReadonlySet<string>,
+  /** The only sites on offer, each with the largest plant it may take here. */
+  territorySites?: ReadonlyMap<string, number>,
 ) {
   const inventory = resolveHydroInventory(
     state.location,
@@ -261,7 +262,12 @@ export function getHydroAvailability(
         ?.map((id) => HYDRO_SITES[id])
         .filter(Boolean) || [];
   const allowedSites = territorySites
-    ? sites.filter((site) => territorySites.has(site.id))
+    ? sites.flatMap((site) => {
+        const limit = territorySites.get(site.id);
+        return limit === undefined
+          ? []
+          : [{ ...site, maxPeakW: Math.min(site.maxPeakW, limit) }];
+      })
     : sites;
   const remaining = allowedSites
     .filter(

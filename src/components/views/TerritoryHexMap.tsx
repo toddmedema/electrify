@@ -175,7 +175,8 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
           a.siteKind === b.siteKind &&
           a.maxPeakW === b.maxPeakW &&
           a.startingAssetId === b.startingAssetId &&
-          a.hydroSiteId === b.hydroSiteId))
+          a.hydroSiteId === b.hydroSiteId &&
+          a.inheritedDam?.hydroSiteId === b.inheritedDam?.hydroSiteId))
   );
 }
 

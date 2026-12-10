@@ -27,7 +27,10 @@ import {
   type RegionalMapVersion,
 } from "../data/RegionalGeography";
 import { territoryCoordinateHash } from "../data/Territories";
-import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
+import type {
+  InheritedDam,
+  TerritoryTileDefinition,
+} from "../data/TerritoryTiles";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import {
   HEX_NEIGHBORS,
@@ -54,6 +57,8 @@ export interface TerritorialState {
   startingTileIds: FrontierTerritoryId[];
   homeTileId: FrontierTerritoryId;
   claims: { tileId: FrontierTerritoryId; minute: number; price: number }[];
+  /** Starting grids only: the plots of the dams that were traded for cash. */
+  inheritedDams?: (InheritedDam & { tileId: FrontierTerritoryId })[];
 }
 
 type BoardTile = TerritoryTileDefinition & {
@@ -358,6 +363,19 @@ export function createMultiplayerTerritory(
   const tileForFacility = new Map(
     openingFleet.map(({ id }, slot) => [id, startingTileIds[slot + 1]]),
   );
+  const inheritedDams = game.multiplayer.buildingStartingGrid
+    ? openingFleet.flatMap((plant) =>
+        isConventionalHydro(plant) && plant.hydroSiteId
+          ? [
+              {
+                tileId: tileForFacility.get(plant.id)!,
+                hydroSiteId: plant.hydroSiteId,
+                maxPeakW: plant.peakW,
+              },
+            ]
+          : [],
+      )
+    : [];
   return {
     ...game,
     facilities: game.facilities.map((facility) => ({
@@ -374,6 +392,7 @@ export function createMultiplayerTerritory(
         startingTileIds,
         homeTileId: board.homes[seatIndex],
         claims: [],
+        ...(inheritedDams.length > 0 && { inheritedDams }),
       },
     },
   };
@@ -393,14 +412,37 @@ function territories(game: GameType) {
   return board.map;
 }
 
-export function multiplayerTerritoryTile(game: GameType, id: unknown) {
-  return typeof id === "string"
-    ? territories(game)?.byId.get(id as FrontierTerritoryId)
+const damTiles = new WeakMap<InheritedDam, BoardTile>();
+
+/** During setup a traded dam's plot also offers that dam back. */
+function withInheritedDam(game: GameType, tile: BoardTile): BoardTile {
+  const dam = game.multiplayer?.buildingStartingGrid
+    ? game.multiplayer.territorial?.inheritedDams?.find(
+        ({ tileId }) => tileId === tile.id,
+      )
     : undefined;
+  if (!dam || tile.city) return tile;
+  let marked = damTiles.get(dam);
+  if (!marked) {
+    const { hydroSiteId, maxPeakW } = dam;
+    marked = { ...tile, inheritedDam: { hydroSiteId, maxPeakW } };
+    damTiles.set(dam, marked);
+  }
+  return marked;
+}
+
+export function multiplayerTerritoryTile(game: GameType, id: unknown) {
+  const tile =
+    typeof id === "string"
+      ? territories(game)?.byId.get(id as FrontierTerritoryId)
+      : undefined;
+  return tile && withInheritedDam(game, tile);
 }
 
 export function multiplayerTerritoryTiles(game: GameType) {
-  return [...(territories(game)?.byId.values() ?? [])];
+  return [...(territories(game)?.byId.values() ?? [])].map((tile) =>
+    withInheritedDam(game, tile),
+  );
 }
 
 export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
@@ -479,19 +521,18 @@ export function multiplayerHydroAvailability(
   const own = multiplayerOwnedTileIds(game).filter(
     (id) => tileId === undefined || tileId === id,
   );
-  const sites = own.flatMap((id) => {
-    const siteId = multiplayerTerritoryTile(game, id)?.hydroSiteId;
-    return siteId && !game.facilities.some((facility) => facility.tileId === id)
-      ? [siteId]
-      : [];
-  });
-  return getHydroAvailability(
-    game,
-    peakW,
-    undefined,
-    undefined,
-    new Set(sites),
-  );
+  const sites = new Map<string, number>();
+  const offer = (siteId: string, limit: number) =>
+    sites.set(siteId, Math.max(limit, sites.get(siteId) ?? 0));
+  for (const id of own) {
+    const tile = multiplayerTerritoryTile(game, id);
+    if (!tile || game.facilities.some((facility) => facility.tileId === id))
+      continue;
+    const { inheritedDam, hydroSiteId } = tile;
+    if (inheritedDam) offer(inheritedDam.hydroSiteId, inheritedDam.maxPeakW);
+    if (hydroSiteId) offer(hydroSiteId, Infinity);
+  }
+  return getHydroAvailability(game, peakW, undefined, undefined, sites);
 }
 
 type SiteFacility = Pick<
@@ -528,7 +569,15 @@ export function multiplayerBuildAvailability(
       (!isConventionalHydro(facility) ||
         multiplayerHydroAvailability(game, 1, tile.id).status === "available"),
   );
-  const selected = available.find((tile) => tileFitsFacility(tile, facility));
+  // A dam takes the tightest of its old plots; anything else leaves those plots free.
+  const hydro = isConventionalHydro(facility);
+  const preference = ({ inheritedDam }: TerritoryTileDefinition) =>
+    hydro
+      ? (inheritedDam?.maxPeakW ?? Number.MAX_VALUE)
+      : Number(!!inheritedDam);
+  const selected = available
+    .filter((tile) => tileFitsFacility(tile, facility))
+    .sort((a, b) => preference(a) - preference(b))[0];
   const maxPeakW = Math.max(
     0,
     ...available.map((tile) => territoryTilePowerLimit(tile, facility)),
