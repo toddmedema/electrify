@@ -372,8 +372,10 @@ export function GeneratorBuildItem(
     ? maxSizeW <= 0
       ? "No suitable sites currently available."
       : sizeBuildable
-        ? `Maximum size per site: ${formatWatts(maxSizeW)}`
-        : `Reduce Power to ${formatWatts(maxSizeW)} or less to fit a site.`
+        ? undefined
+        : generator.fuel === "Hydro"
+          ? `Reduce Power to ${formatWatts(maxSizeW)} or less to fit a site.`
+          : "Lower Power to select a site."
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;

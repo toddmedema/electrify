@@ -169,7 +169,9 @@ export function StorageBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeWh <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWattHours(maxSizeWh)}`
+      : sizeBuildable
+        ? undefined
+        : "Lower storage capacity to select a site."
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
