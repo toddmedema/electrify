@@ -46,7 +46,10 @@ interface WeatherSeriesType {
 
 const weatherSeries = new Map<string, WeatherSeriesType>();
 
-// Two runs can stay warm, each with its city and separate watershed.
+// A four-company regional match steps four cities, each with its own watershed, in turn.
+const WARM_SERIES_PER_SEED = 8;
+
+// Two runs can stay warm, each with that many series.
 const projections = new SeedProjections(
   () => new Map<WeatherSeriesType, RawWeatherType[]>(),
 );
@@ -55,7 +58,8 @@ function projectedWeather(series: WeatherSeriesType, seed: number) {
   let rows = regions.get(series);
   if (!rows) {
     rows = series.recordedRows.slice();
-    if (regions.size === 2) regions.delete(regions.keys().next().value!);
+    if (regions.size === WARM_SERIES_PER_SEED)
+      regions.delete(regions.keys().next().value!);
     regions.set(series, rows);
   }
   return rows;

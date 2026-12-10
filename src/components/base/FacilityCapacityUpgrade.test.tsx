@@ -26,6 +26,15 @@ import type {
 } from "../../helpers/RequestFacilityExpansion";
 import FacilityCapacityUpgrade from "./FacilityCapacityUpgrade";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
+import { multiplayerTerritoryTiles } from "../../helpers/MultiplayerTerritory";
+import {
+  getTerritoryTile,
+  territoryTilePowerLimit,
+  tileSupportsFacilityTechnology,
+} from "../../helpers/TerritoryTiles";
+import { createWorld } from "../../multiplayer/World";
+import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
+import { getDateFromMinute } from "../../helpers/DateTime";
 
 function ready(storage = false) {
   let game = createGame({ scenarioId: storage ? 100 : 104, seed: 818 });
@@ -142,11 +151,10 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   const capped = cloneDeep(view.game);
   capped.facilities[0].peakW = 6e9;
   view.rerender(capped);
+  expect(screen.getByText("Already at Oil's 6GW limit.")).toBeVisible();
+  expect(offer).toHaveAccessibleDescription("Already at Oil's 6GW limit.");
   await userEvent.tab();
   expect(offer).toHaveFocus();
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "This capacity exceeds the technology or site limit.",
-  );
   await userEvent.keyboard("{Enter}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
@@ -222,6 +230,70 @@ it("opens directly from its facility action and offers only larger build-slider 
   expect(loan).toBeEnabled();
   expect(dialog).not.toHaveTextContent("Choose a larger capacity");
   expect(view.onExpand).not.toHaveBeenCalled();
+});
+
+it("uses the multiplayer board to explain a solar expansion ceiling", () => {
+  const view = show();
+  const { grids } = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "expansion",
+    "board",
+  );
+  const game = cloneDeep(grids[0]);
+  const solar = game.facilities.find(({ name }) => name === "Solar")!;
+  const site = multiplayerTerritoryTiles(game).find((tile) => {
+    const generic = getTerritoryTile(tile.id);
+    return (
+      tileSupportsFacilityTechnology(tile, solar) &&
+      generic &&
+      tileSupportsFacilityTechnology(generic, solar) &&
+      territoryTilePowerLimit(generic, solar) !==
+        territoryTilePowerLimit(tile, solar)
+    );
+  })!;
+  const limit = territoryTilePowerLimit(site, solar);
+  game.facilities = [
+    { ...solar, id: view.facility.id, peakW: limit, tileId: site.id },
+  ];
+  const quote = facilityExpansionQuote(game, view.facility.id, limit + 1e6);
+  if (quote.status !== "unavailable") throw new Error("Expected a site limit");
+  expect(quote.maxSize).toBe(limit);
+  view.rerender(game);
+  const upgrade = screen.getByRole("button", { name: "Upgrade capacity" });
+  expect(upgrade).toHaveAccessibleDescription(
+    quote.reason.replace("That size is above", "Already at"),
+  );
+  expect(upgrade).toHaveAttribute("aria-disabled", "true");
+});
+
+it("quotes and displays the remaining capacity of inherited storage", () => {
+  const view = show(true);
+  if (!isStorage(view.facility)) throw new Error("Expected a Battery");
+  const game = createGame({ scenarioId: 116, seed: 818 });
+  game.date = getDateFromMinute(0, 2025);
+  const facility = {
+    ...view.facility,
+    peakW: 400e6,
+    peakWh: 500e6,
+    tileId: "valley-electric:site-3" as const,
+  };
+  game.facilities = [facility];
+  view.rerender(game);
+  const reason = "Already at the 500MWh limit on this mountain.";
+  const upgrade = screen.getByRole("button", { name: "Upgrade capacity" });
+  expect({
+    quote: facilityExpansionQuote(game, facility.id, 510e6),
+    described: screen.queryByText(reason)?.id,
+  }).toMatchObject({
+    quote: {
+      status: "unavailable",
+      maxSize: 500e6,
+      reason: "That size is above the 500MWh limit on this mountain.",
+    },
+    described: upgrade.getAttribute("aria-describedby"),
+  });
+  expect(upgrade).toHaveAccessibleDescription(reason);
 });
 
 it("distinguishes a plant just below its limit from the proposed capacity", () => {

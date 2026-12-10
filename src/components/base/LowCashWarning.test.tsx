@@ -1,6 +1,15 @@
 import * as React from "react";
 import { Provider } from "react-redux";
-import { render, act, screen, waitFor } from "@testing-library/react";
+import {
+  render,
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import GameNotification from "./GameNotification";
+import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
+import { SWIPE_DISMISS_EXIT_MS } from "./SwipeDismiss";
 import { store } from "../../Store";
 import { createGame } from "../../testing/Simulator";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -324,4 +333,90 @@ it("quotes a local major-unit price while accepting the original USD rate", () =
     store.getState().game.dollarsPerkWh,
     10,
   );
+});
+
+it("restores a rejected co-op swipe and preserves newer gestures and runs", async () => {
+  const game = { ...store.getState().game, multiplayer: { seat: "host" } };
+  store.dispatch(multiplayerSnapshot(game, true));
+  store.dispatch(offerLowCashWarning());
+  const dispatchers = mapDispatchToProps(store.dispatch);
+  const card = () => (
+    <GameNotification
+      game
+      snackbar={notice()}
+      speedDisabled={false}
+      {...dispatchers}
+    />
+  );
+  const view = render(card());
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(
+      screen.getByRole("alert"),
+      Object.assign(new Event(type, { bubbles: true }), {
+        pointerId: 1,
+        button: 0,
+        clientX,
+        clientY: 8,
+      }),
+    );
+  const swipe = () => {
+    pointer("pointerdown", 8);
+    pointer("pointerup", 98);
+    act(() => jest.advanceTimersByTime(SWIPE_DISMISS_EXIT_MS));
+  };
+  let reject!: () => void;
+  const runtime = {
+    command: jest.fn(),
+    activity: jest.fn(),
+    leave: jest.fn(),
+    submit: jest.fn(
+      () =>
+        new Promise<void>((_, fail) => {
+          reject = () => fail(new Error("Pause declined"));
+        }),
+    ),
+  };
+  try {
+    registerMultiplayerRuntime(runtime);
+    swipe();
+    expect(runtime.submit).toHaveBeenLastCalledWith({
+      kind: "speed",
+      speed: "PAUSED",
+    });
+    await act(async () => reject());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(selectBankruptcyNotice(store.getState().ui)?.open).toBe(true);
+    registerMultiplayerRuntime(undefined);
+    swipe();
+    expect(screen.getByRole("alert")).toBeVisible();
+    registerMultiplayerRuntime(runtime);
+    swipe();
+    pointer("pointerdown", 8);
+    pointer("pointermove", 34);
+    await act(async () => reject());
+    expect(screen.getByRole("alert")).toHaveStyle({
+      transform: "translateX(26px)",
+    });
+    pointer("pointercancel", 34);
+    swipe();
+    act(() => {
+      store.dispatch(multiplayerSnapshot({ ...game }, true));
+      store.dispatch(offerLowCashWarning());
+    });
+    view.rerender(card());
+    pointer("pointerdown", 8);
+    pointer("pointermove", 30);
+    await act(async () => reject());
+    expect(screen.getByRole("alert")).toHaveStyle({
+      transform: "translateX(22px)",
+    });
+    pointer("pointercancel", 30);
+    runtime.submit.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      swipe();
+    });
+    expect(selectBankruptcyNotice(store.getState().ui)).toBeUndefined();
+  } finally {
+    registerMultiplayerRuntime(undefined);
+  }
 });

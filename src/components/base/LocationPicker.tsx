@@ -22,7 +22,7 @@ import {
   subscribeInterfaceScale,
 } from "../../InterfaceScale";
 import { useControllerInput } from "../../desktop/InputPresentation";
-import { WORLD_LAND_PATH } from "./WorldLand";
+import { WORLD_LAND_PATH } from "../../data/WorldLand";
 import {
   clampViewport,
   clusterLocations,

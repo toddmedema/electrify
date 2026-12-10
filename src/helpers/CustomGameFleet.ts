@@ -10,10 +10,14 @@ import {
 import { getScenarioLocation } from "./Locations";
 import { roundToSignificantDigits } from "./Math";
 import { startingFacilityQuote } from "./StartingFacilities";
-import { sizeStartingFleet } from "./StartingFleetSizing";
+import {
+  missingStartingBackupW,
+  sizeStartingFleet,
+} from "./StartingFleetSizing";
 import {
   FuelNameType,
   GameType,
+  LocationType,
   ScenarioFacilityType,
   ScenarioType,
 } from "../Types";
@@ -37,27 +41,25 @@ const RESERVE_PLANTS = [
   "Oil",
 ];
 
+/**
+ * Backup for a fleet that keeps its plants, so only the gap is filled. A peaker comes first: a
+ * slow-starting plant added for a few hours is not warm when they arrive.
+ */
+const BACKUP_PLANTS = ["Natural Gas Peaker", ...RESERVE_PLANTS];
+
 /** The seed and difficulty setup is sized at: the hardest, so every easier one is covered too. */
 const FLEET_DIFFICULTY = DATA_CENTER_DIFFICULTY;
 
 /**
- * The local grid's blend of plants, sized so the first year is served in the real model: the
- * same regional capacity mix and forecast-driven sizing as the data-center setup, applied to
- * a custom game's location, era and customers. Runs only after simulation data is loaded,
- * normally inside a worker.
+ * Only what initGame resolves starting facilities against, so nothing is offered that would be
+ * silently dropped on the way into the game (no solar before 1982, no batteries before 2008).
  */
-export function sizeCustomGameFleet(
+function startingState(
   scenario: ScenarioType,
-  seed: number,
-): ScenarioFacilityType[] {
-  const location = getScenarioLocation(scenario);
-  if (!location) throw new Error("The custom setup has no playable location");
-  const customers =
-    scenario.startingCustomers || getStartingCustomers(location);
+  location: LocationType,
+): GameType {
   const { startingYear } = scenario;
-  // Only what initGame resolves starting facilities against, so nothing is offered that would be
-  // silently dropped on the way into the game (no solar before 1982, no batteries before 2008).
-  const state = {
+  return {
     date: getDateFromMinute(0, startingYear),
     startingYear,
     difficulty: FLEET_DIFFICULTY,
@@ -69,16 +71,15 @@ export function sizeCustomGameFleet(
     customScenario: scenario,
     location,
   } as unknown as GameType;
-  const available = withRegionalStartingFleet(scenario).facilities.flatMap(
-    (facility): ScenarioFacilityType[] => {
-      const quote = startingFacilityQuote(state, facility);
-      return quote ? [{ ...facility, name: quote.name }] : [];
-    },
-  );
-  const reserveName = RESERVE_PLANTS.find((name) =>
+}
+
+/** The one firm plant, of the first kind the era offers, that covers a shortfall. */
+function reservePlantFor(state: GameType, preference: readonly string[]) {
+  const { location, startingYear } = state;
+  const reserveName = preference.find((name) =>
     startingFacilityQuote(state, { name, peakW: 1000000 }),
   );
-  const reserve = (shortfallW: number): ScenarioFacilityType => {
+  return (shortfallW: number): ScenarioFacilityType => {
     const fuel = startingFacilityQuote(state, {
       name: reserveName,
       peakW: 1000000,
@@ -99,11 +100,35 @@ export function sizeCustomGameFleet(
       ).ageYears,
     };
   };
+}
+
+/**
+ * The local grid's blend of plants, sized so the first year is served in the real model: the
+ * same regional capacity mix and forecast-driven sizing as the data-center setup, applied to
+ * a custom game's location, era and customers. Runs only after simulation data is loaded,
+ * normally inside a worker.
+ */
+export function sizeCustomGameFleet(
+  scenario: ScenarioType,
+  seed: number,
+): ScenarioFacilityType[] {
+  const location = getScenarioLocation(scenario);
+  if (!location) throw new Error("The custom setup has no playable location");
+  const customers =
+    scenario.startingCustomers || getStartingCustomers(location);
+  const { startingYear } = scenario;
+  const state = startingState(scenario, location);
+  const available = withRegionalStartingFleet(scenario).facilities.flatMap(
+    (facility): ScenarioFacilityType[] => {
+      const quote = startingFacilityQuote(state, facility);
+      return quote ? [{ ...facility, name: quote.name }] : [];
+    },
+  );
   return sizeStartingFleet(
     { ...scenario, startingCustomers: customers, facilities: available },
     (candidate) =>
       forecastCustomGameTimeline(candidate, FLEET_DIFFICULTY, seed),
-    reserve,
+    reservePlantFor(state, RESERVE_PLANTS),
     (facilities) => allocateCalibratedFleet(facilities, location, startingYear),
   ).map((facility) => ({
     ...facility,
@@ -112,4 +137,36 @@ export function sizeCustomGameFleet(
       ? {}
       : { peakW: roundToSignificantDigits(facility.peakW || 0, 2) }),
   }));
+}
+
+/** A fleet's plants plus this much backup, within the location's limits. */
+export function withStartingBackup(
+  scenario: ScenarioType,
+  backupW: number,
+): ScenarioFacilityType[] {
+  const location = getScenarioLocation(scenario);
+  if (!location) throw new Error("The custom setup has no playable location");
+  const reserve = reservePlantFor(
+    startingState(scenario, location),
+    BACKUP_PLANTS,
+  );
+  return allocateCalibratedFleet(
+    [...scenario.facilities, reserve(backupW)],
+    location,
+    scenario.startingYear,
+  );
+}
+
+/**
+ * Holds a fleet that was not sized in its own city, such as another company's in a regional
+ * co-op match, to the same first-year check as a sized one. The forecast does not see terrain
+ * on the shared board, which can still leave a small gap.
+ */
+export function startingBackupW(scenario: ScenarioType, seed: number): number {
+  return missingStartingBackupW(
+    scenario,
+    (candidate) =>
+      forecastCustomGameTimeline(candidate, FLEET_DIFFICULTY, seed),
+    (backupW) => withStartingBackup(scenario, backupW),
+  );
 }

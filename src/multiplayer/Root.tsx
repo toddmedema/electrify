@@ -138,6 +138,7 @@ export default function MultiplayerRoot() {
       host ? app.ui.coop?.custom : browse?.custom,
       host ? app.ui.coop?.modScenario : current.scenarioSnapshot,
     );
+    if (host) next.buildStartingGrid = app.ui.coop?.buildStartingGrid;
     if (JSON.stringify(next) !== JSON.stringify(app.ui.coop))
       store.dispatch(uiDelta({ coop: next }));
     if (view) return;

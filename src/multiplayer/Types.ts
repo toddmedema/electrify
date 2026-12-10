@@ -4,6 +4,7 @@ import type {
   DifficultyType,
   FrontierTerritoryId,
   GameType,
+  LocationType,
   ScenarioType,
   SpeedType,
 } from "../Types";
@@ -18,8 +19,11 @@ export interface MatchSpec {
   scenarioId: number;
   difficulty: DifficultyType;
   customScenario?: ScenarioType;
+  buildStartingGrid?: boolean;
   /** New launches stamp the world rules. Old checkpoints keep their opening layout. */
   territorialVersion?: TerritorialState["version"];
+  /** The host's chosen anchor, followed by the other cities in company order. */
+  regionalLocations?: readonly LocationType[];
 }
 export interface BorderConnection {
   a: FrontierTerritoryId;
@@ -66,6 +70,7 @@ export interface Edge {
 export type Command =
   | { kind: "pause" }
   | { kind: "ready" }
+  | { kind: "unready" }
   | { kind: "speed"; speed: SpeedType }
   | { kind: "activity"; reason: string | null }
   | { kind: "action"; name: string; payload: unknown }
@@ -100,6 +105,8 @@ export interface World {
   paused: boolean;
   reason: string;
   ready: string[];
+  /** Host wall-clock deadline for the current opening readiness window. */
+  startingGridDeadline?: number;
   sequences: Record<string, number>;
   receipts: Record<string, { sequence: number; error?: string }>;
   pricePerMWh: number;

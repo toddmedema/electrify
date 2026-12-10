@@ -11,15 +11,39 @@ import TerritoryBuildDestination, {
 } from "./TerritoryBuildDestination";
 
 it("labels ordinary inventory separately from a selected technology's terrain allowance", () => {
-  expect(territoryBuildTileName("champlain:site-12")).toContain(
-    "1GW max; varies by technology",
+  const menu = territoryBuildTileName("champlain:site-12");
+  expect(menu).toContain(
+    "solar 150MW, wind 300MW, other plants and storage 1GW",
   );
-  expect(
-    territoryBuildTileName("champlain:site-12", undefined, { fuel: "Sun" }),
-  ).toContain("150MW max");
-  expect(
-    territoryBuildTileName("champlain:site-12", undefined, { fuel: "Wind" }),
-  ).toContain("300MW max");
+  expect(menu).not.toContain("varies by technology");
+  const selected = territoryBuildTileName("champlain:site-12", undefined, {
+    fuel: "Sun",
+  });
+  expect(selected).not.toMatch(/MW/);
+  expect(menu.startsWith(selected)).toBe(true);
+});
+
+it("keeps the selected tile name legible in the closed field", () => {
+  const game = createGame({ scenarioId: 116, seed: 12 });
+  const tile = getTerritoryTiles(game).find(
+    (candidate) =>
+      candidate.territoryId === "champlain" &&
+      candidate.terrain === "plains" &&
+      !candidate.city &&
+      !facilityOnTile(game, candidate.id),
+  )!;
+  render(
+    <TerritoryBuildDestination
+      game={game}
+      value="champlain"
+      tileId={tile.id}
+      onChange={jest.fn()}
+      onTileChange={jest.fn()}
+    />,
+  );
+  const field = screen.getByRole("combobox", { name: "Build tile" });
+  expect(field).toHaveTextContent(/^Plains site(?: \d+)?$/);
+  expect(field).toHaveAccessibleDescription(/solar 150MW, wind 300MW/);
 });
 
 it("offers free physical sites with terrain and power labels, excluding cities and occupied tiles", () => {
@@ -50,7 +74,7 @@ it("offers free physical sites with terrain and power labels, excluding cities a
   for (const tile of free) {
     const offered = options.find((option) => option.dataset.value === tile.id);
     expect(offered).toHaveTextContent(territoryBuildTileName(tile.id, game));
-    expect(offered).toHaveTextContent(/site.*max/);
+    expect(offered).toHaveTextContent(/MW/);
     expect(offered).not.toHaveTextContent(tile.id);
   }
   fireEvent.click(

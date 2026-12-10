@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useUnlockedDifficulty } from "../../achievements/useAchievements";
 import { achievementJournal } from "../../achievements/Journal";
 import {
@@ -105,12 +106,12 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       if (d.difficulty && !difficultyAllowed(d.difficulty)) return;
       dispatch(uiDelta({ previewDifficulty: d.difficulty }));
     },
-    onScenarioChange: (custom) => {
+    onScenarioChange: (custom, buildStartingGrid) => {
       const coop = store.getState().ui.coop;
       if (coop?.role === "host" && !coop.local)
-        dispatch(uiDelta({ coop: { ...coop, custom } }));
+        dispatch(uiDelta({ coop: { ...coop, custom, buildStartingGrid } }));
     },
-    onStart: (setup: ScenarioType) => {
+    onStart: (setup: ScenarioType, buildStartingGrid) => {
       const scenario = withoutMod(setup);
       const role = coopRole();
       if (role) {
@@ -120,6 +121,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             scenarioId: CUSTOM_SCENARIO_ID,
             difficulty: selectedDifficulty(),
             customScenario: scenario,
+            ...(buildStartingGrid && { buildStartingGrid: true }),
           });
         }
         return;
@@ -133,23 +135,38 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   };
 };
 
+function LocalCustomGameView({
+  scenario,
+  ...props
+}: SetupProps & DispatchProps) {
+  const [buildStartingGrid, setBuildStartingGrid] = useState(false);
+  return (
+    <ScreenPage
+      id="listCard"
+      title="Co-op game"
+      onBack={props.onBack}
+      trailing={<CoopSavesButton coop={props.coop} />}
+    >
+      <div className="scrollable">
+        <div ref={setSetupRosterSlot} className="couchSetupRoster" />
+        {props.coop?.localSetupReady && scenario && (
+          <CustomGame
+            {...props}
+            scenario={scenario}
+            startingGrid={{
+              checked: buildStartingGrid,
+              onChange: setBuildStartingGrid,
+            }}
+          />
+        )}
+      </div>
+    </ScreenPage>
+  );
+}
+
 function CustomGameView({ scenario, ...props }: SetupProps & DispatchProps) {
   if (props.coop?.local)
-    return (
-      <ScreenPage
-        id="listCard"
-        title="Co-op game"
-        onBack={props.onBack}
-        trailing={<CoopSavesButton coop={props.coop} />}
-      >
-        <div className="scrollable">
-          <div ref={setSetupRosterSlot} className="couchSetupRoster" />
-          {props.coop.localSetupReady && scenario && (
-            <CustomGame {...props} scenario={scenario} />
-          )}
-        </div>
-      </ScreenPage>
-    );
+    return <LocalCustomGameView {...props} scenario={scenario} />;
   if (scenario) return <CustomGame {...props} scenario={scenario} />;
   return (
     <ScreenPage

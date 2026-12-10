@@ -155,7 +155,7 @@ import ChartSupplyDemandRanges, {
 } from "../base/ChartSupplyDemandRanges";
 import ChartMonthlySpareCapacity from "../base/ChartMonthlySpareCapacity";
 import { ToolScrollMemory } from "../base/GameToolMemory";
-import InsightsFinances from "./InsightsFinances";
+import InsightsFinances, { financeCashSnapshot } from "./InsightsFinances";
 import "./InsightsControls.scss";
 
 // Matched by target rather than step number, which shifts whenever a tutorial step is edited.
@@ -861,6 +861,11 @@ export default class Insights extends React.Component<Props, State> {
       nextProps.activeCard !== this.props.activeCard ||
       nextProps.game.date.monthsElapsed !==
         this.props.game.date.monthsElapsed ||
+      (financeCashSnapshot(nextProps.game) !==
+        financeCashSnapshot(this.props.game) &&
+        this.displayedLayers(nextProps.game.scenarioId).includes(
+          "financeDetails",
+        )) ||
       (!nextProps.live &&
         this.state.layers.includes("powerExchange") &&
         (nextProps.game.date.minute !== this.props.game.date.minute ||
@@ -1058,6 +1063,16 @@ export default class Insights extends React.Component<Props, State> {
       );
     });
     this.pendingLayerEvidence = { request, frame };
+  }
+
+  private displayedLayers(scenarioId: number): InsightLayerId[] {
+    return withRequiredLayers(
+      this.state.temporaryLayer &&
+        !this.state.layers.includes(this.state.temporaryLayer)
+        ? [...this.state.layers, this.state.temporaryLayer]
+        : this.state.layers,
+      scenarioId,
+    );
   }
 
   private setLayers(
@@ -1359,7 +1374,8 @@ export default class Insights extends React.Component<Props, State> {
       (layer.availability === "storage" && projection.hasStorage) ||
       (layer.availability === "hydro" && projection.hasHydro) ||
       (layer.availability === "transmission" &&
-        transmissionAvailable(this.props.game.location) &&
+        (this.props.game.multiplayer ||
+          transmissionAvailable(this.props.game.location)) &&
         !!this.props.game.transmission?.lines.some(
           ({ yearsToBuildLeft }) => yearsToBuildLeft <= 0,
         ))
@@ -2481,13 +2497,7 @@ export default class Insights extends React.Component<Props, State> {
       animateMs: this.state.viewportAnimationMs,
       onEaseChange: this.handleEaseChange,
     };
-    const visible = withRequiredLayers(
-      this.state.temporaryLayer &&
-        !this.state.layers.includes(this.state.temporaryLayer)
-        ? [...this.state.layers, this.state.temporaryLayer]
-        : this.state.layers,
-      game.scenarioId,
-    ).filter((id) => {
+    const visible = this.displayedLayers(game.scenarioId).filter((id) => {
       const definition = INSIGHT_LAYERS.find((layer) => layer.id === id);
       return !!definition && this.available(definition, projection);
     });

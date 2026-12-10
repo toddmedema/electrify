@@ -1,5 +1,20 @@
-import { render, screen, within } from "@testing-library/react";
-import { LOCATIONS } from "../../Constants";
+import { act, render, screen, within } from "@testing-library/react";
+import cloneDeep from "lodash.clonedeep";
+import {
+  lowCashRateQuote,
+  LOW_CASH_THRESHOLD,
+} from "../../helpers/LowCashRate";
+import { selectProjection } from "../../helpers/Projection";
+import gameReducer, {
+  delta,
+  forecastMonthClosingCashAtCustomerRate,
+  tickState,
+  tickStatePhases,
+} from "../../reducers/Game";
+import * as Outlook from "../base/OutlookForecast";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { packProjection, projectionDecoder } from "../base/ProjectionTransport";
+import { LOCATIONS, TICK_MINUTES } from "../../Constants";
 import { EMPTY_HISTORY } from "../../helpers/DateTime";
 import { formatForecastMoney } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -85,24 +100,146 @@ describe("InsightsFinances", () => {
   });
 });
 
-it("keeps cash-buffer guidance in Finance details while the low balance can cover costs", () => {
+const flushForecast = () => act(() => jest.runAllTimers());
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it("shows a cash buffer at zero only with an eligible, current Finance row", () => {
   const candidate = game(2020, 1, []);
   currentTick(candidate)!.cash = 90_000;
-  const currentMonth = row(2020, 1, 1_000_000);
-  const finances = (cash: number, projectionCurrent = true) => (
+  const month = row(2020, 1, 1_000_000);
+  const compute = jest.spyOn(Outlook, "computeOutlook").mockReturnValue(0);
+  const finances = (
+    projectionCurrent: boolean,
+    projected: MonthlyHistoryType[],
+  ) => (
     <InsightsFinances
       game={candidate}
-      projected={[{ ...currentMonth, cash }]}
+      projected={projected}
       projectionCurrent={projectionCurrent}
       selectedFacilityId={null}
     />
   );
-  const { rerender } = render(finances(10_000));
+  const view = render(finances(false, [month]));
+  flushForecast();
+  expect(compute).not.toHaveBeenCalled();
+  view.rerender(finances(true, []));
+  flushForecast();
+  expect(compute).not.toHaveBeenCalled();
+  view.rerender(finances(true, [month]));
+  expect(compute).not.toHaveBeenCalled();
+  flushForecast();
+  expect(compute).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
-
-  rerender(finances(10_000, false));
+  view.rerender(finances(false, [month]));
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+});
 
-  rerender(finances(-1));
+it("uses settled month-end cash for guidance while preserving the Finance ledger", () => {
+  const candidate = createGame({ scenarioId: 100, seed: 123 });
+  candidate.dollarsPerkWh = 0.001;
+  candidate.rateFollowsInflation = false;
+  while (candidate.date.minute < MINUTES_PER_MONTH - TICK_MINUTES)
+    tickState(candidate);
+  const now = currentTick(candidate)!;
+  now.cash = 1;
+  const closed = cloneDeep(candidate);
+  tickState(closed);
+  const actual = closed.monthlyHistory[0].cash;
+  expect(actual).toBeLessThan(0);
+  expect(
+    forecastMonthClosingCashAtCustomerRate(candidate, candidate.dollarsPerkWh),
+  ).toBe(actual);
+  const planning = selectProjection(candidate, now);
+  const { transport } = packProjection(planning);
+  const forecast = projectionDecoder(transport, candidate, now)(Infinity)!;
+  expect(forecast.financeProjected[0].cash).toBe(now.cash);
+  const finances = (current: typeof forecast) => (
+    <InsightsFinances
+      {...current}
+      game={candidate}
+      projected={current.financeProjected}
+      selectedFacilityId={null}
+    />
+  );
+  const view = render(finances(forecast));
+  flushForecast();
+  expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+  const quote = lowCashRateQuote(candidate);
+  expect(quote.projectedCash).toBe(actual);
+  expect(quote.dollarsPerkWh).not.toBeNull();
+  const solvent = gameReducer(
+    candidate,
+    delta({ dollarsPerkWh: quote.dollarsPerkWh! }),
+  );
+  expect(currentTick(solvent)!.cash).toBeLessThan(LOW_CASH_THRESHOLD);
+  const control = selectProjection(solvent, currentTick(solvent)!);
+  const final = cloneDeep(solvent);
+  tickState(final);
+  expect(final.monthlyHistory[0].cash).toBeGreaterThanOrEqual(0);
+  view.rerender(
+    <InsightsFinances
+      {...control}
+      game={solvent}
+      projected={control.financeProjected}
+      selectedFacilityId={null}
+    />,
+  );
+  flushForecast();
+  expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
+});
+
+it("withdraws solvent guidance after a live peer import leaves the ending frame unchanged", () => {
+  const source = createGame({ scenarioId: 100, seed: 123 });
+  source.dollarsPerkWh = 0.0511;
+  source.rateFollowsInflation = false;
+  source.multiplayer = { seat: "buyer", pricePerMWh: 500 };
+  while (source.date.minute < MINUTES_PER_MONTH - 3 * TICK_MINUTES)
+    tickState(source);
+  for (const facility of source.facilities) facility.paused = true;
+  currentTick(source)!.cash = 20_000;
+  const settled = (importedW: number) => {
+    const game = cloneDeep(source);
+    const step = tickStatePhases(game);
+    const plan = step.next();
+    if (plan.done) throw Error("Expected a peer dispatch plan");
+    expect(plan.value.shortageW).toBeGreaterThanOrEqual(importedW);
+    expect(
+      step.next({ importedW, exportedW: 0, importEmissionsKgPerMWh: 0 }).done,
+    ).toBe(true);
+    game.monthlyHistory = source.monthlyHistory;
+    game.location = source.location;
+    return game;
+  };
+  const noTrade = settled(0);
+  const purchase = settled(10e6);
+  expect(noTrade.timeline.at(-1)!.cash).toBe(purchase.timeline.at(-1)!.cash);
+  expect(currentTick(purchase)!.cash).toBeLessThan(currentTick(noTrade)!.cash);
+  expect(
+    forecastMonthClosingCashAtCustomerRate(noTrade, noTrade.dollarsPerkWh),
+  ).toBeGreaterThanOrEqual(0);
+  expect(
+    forecastMonthClosingCashAtCustomerRate(purchase, purchase.dollarsPerkWh),
+  ).toBeLessThan(0);
+  const finances = (game: GameType) => {
+    const planning = selectProjection(game, currentTick(game)!);
+    return (
+      <InsightsFinances
+        {...planning}
+        game={game}
+        projected={planning.financeProjected}
+        selectedFacilityId={null}
+      />
+    );
+  };
+  const view = render(finances(noTrade));
+  flushForecast();
+  expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
+  view.rerender(finances(purchase));
+  expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+  flushForecast();
   expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
 });

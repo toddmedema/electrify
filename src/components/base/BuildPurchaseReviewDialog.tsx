@@ -64,7 +64,9 @@ export default function BuildPurchaseReviewDialog({
   territoryId?: TerritoryId;
   tileId?: TerritoryTileId;
 }) {
-  const gameKey = purchase.open && game ? signature(game) : undefined;
+  const startingGrid = !!game?.multiplayer?.buildingStartingGrid;
+  const gameKey =
+    purchase.open && game && !startingGrid ? signature(game) : undefined;
   const runScope = game?.runIdentity ?? game?.location ?? game?.monthlyHistory;
   // Keep ordinary ticks steady; planning changes and imported runs refresh the estimate.
   const snapshot = React.useMemo(
@@ -134,10 +136,18 @@ export default function BuildPurchaseReviewDialog({
     <PurchaseReviewDialog
       {...purchase}
       comparePayments
+      cashOnly={startingGrid || purchase.cashOnly}
+      cashButtonLabel={startingGrid ? "Build now" : purchase.cashButtonLabel}
+      onlineInMonths={startingGrid ? undefined : purchase.onlineInMonths}
       extraFacts={
-        game
-          ? [...(purchase.extraFacts ?? []), ...impactFacts]
-          : purchase.extraFacts
+        startingGrid
+          ? [
+              ...(purchase.extraFacts ?? []),
+              { concept: "time", label: "Online", value: "Immediately" },
+            ]
+          : game
+            ? [...(purchase.extraFacts ?? []), ...impactFacts]
+            : purchase.extraFacts
       }
       afterFacts={
         <>

@@ -1,4 +1,5 @@
 import { getDateFromMinute } from "../helpers/DateTime";
+import * as math from "../helpers/Math";
 import { LocationType, RawWeatherType } from "../Types";
 import {
   getRawSolarIrradianceWM2,
@@ -502,6 +503,21 @@ describe("getWeather", () => {
       expect(julySpread).toBeGreaterThan(0.5 * expected(7));
       expect(julySpread).toBeLessThan(2 * expected(7));
       expect(januarySpread).toBeGreaterThan(3 * julySpread);
+    });
+  });
+
+  describe("projection cache", () => {
+    it("keeps every city and watershed of a four-company match warm", () => {
+      // A regional co-op board steps four cities, each with its own watershed, in turn.
+      const ids = Array.from({ length: 8 }, (_, index) => `Region${index}`);
+      ids.forEach((id) => initWeatherFromRows(id, fixtureRows(), true));
+      const date = dateAt(monthIndex(FIXTURE_YEARS + 3, 7), 14);
+      const readAll = () => ids.map((id) => getWeather(date, SEED, 0, id));
+      const first = readAll();
+      const draws = jest.spyOn(math, "normalAt");
+      expect(readAll()).toEqual(first);
+      expect(draws).toHaveBeenCalledTimes(0);
+      draws.mockRestore();
     });
   });
 

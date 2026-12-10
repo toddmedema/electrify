@@ -365,7 +365,9 @@ export default function ExpandedFacilityDetails({
             <DialogContentText>
               {underConstruction
                 ? "Canceling frees this site."
-                : "Selling won't free this site."}
+                : game.multiplayer?.buildingStartingGrid
+                  ? "Selling frees this site."
+                  : "Selling won't free this site."}
             </DialogContentText>
           )}
           {repowering ? (

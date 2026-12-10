@@ -264,6 +264,10 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(world.spec.customScenario?.locationId).toBe("Helsinki");
   expect(world.spec.difficulty).toBe("Manager");
   const [first, second] = world.grids;
+  expect([first.location.id, second.location.id]).toEqual([
+    "Helsinki",
+    "Tallinn",
+  ]);
   expect([first.date.minute, second.date.minute]).toEqual([0, 0]);
   const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
   const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
@@ -279,9 +283,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(firstDay?.customers).toBe(secondDay?.customers);
   expect(first.seed).toBe(world.spec.customScenario?.seed);
   expect(first.seed).toBe(second.seed);
-  const installedFleet = (grid: typeof first) =>
-    grid.facilities.map(({ name, peakW, peakWh }) => ({ name, peakW, peakWh }));
-  expect(installedFleet(first)).toEqual(installedFleet(second));
+  expect(first.facilities.length).toBeGreaterThan(0);
+  expect(second.facilities.length).toBeGreaterThan(0);
   for (const { page: seat } of couch.seats.values()) {
     await expect(seat.locator(".gameWorkspace")).toBeVisible();
     await expect(
@@ -302,18 +305,10 @@ test("TV controllers join, pick separate logos and start in a different region",
   ).toHaveCount(0);
 });
 
-async function startCouch<Actor extends Page | Frame>(
+async function openCouchSetup<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
-  options: {
-    seed?: number;
-    useDefaultFleet?: boolean;
-    durationMonths?: number;
-  } = {},
 ) {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  if (!options.useDefaultFleet)
-    await useShortfallFixture(page, options.seed, options.durationMonths);
   await page.goto("/");
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
   const setup = localSetup(page);
@@ -327,9 +322,35 @@ async function startCouch<Actor extends Page | Frame>(
   await expect(
     page.getByRole("heading", { name: "Co-op game", exact: true }),
   ).toBeVisible();
+}
+
+async function startCouch<Actor extends Page | Frame>(
+  page: Page,
+  couch: CouchFixture<Actor>,
+  options: {
+    seed?: number;
+    useDefaultFleet?: boolean;
+    durationMonths?: number;
+    buildStartingGrid?: boolean;
+  } = {},
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  if (!options.useDefaultFleet)
+    await useShortfallFixture(page, options.seed, options.durationMonths);
+  await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
-  await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
-  await startCoop(page).click();
+  const checkbox = page.getByRole("checkbox", {
+    name: "Build your starting grid",
+  });
+  if (options.buildStartingGrid) {
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+  }
+  const start = options.buildStartingGrid
+    ? page.getByRole("button", { name: "Build starting grids", exact: true })
+    : startCoop(page);
+  await expect(start).toBeEnabled({ timeout: 30000 });
+  await start.click();
   // The fixture publishes seat actors before navigating them. The open reply follows both
   // navigations and attachments; map size alone is not readiness.
   await expect
@@ -340,6 +361,70 @@ async function startCouch<Actor extends Page | Frame>(
     await expect(seat.locator("#appbar:visible")).toBeVisible();
   }
 }
+
+test("TV local co-op keeps its starting-grid choice when a controller reconnects", async ({
+  context,
+  page,
+}, info) => {
+  const couch = await createCouchFixture(context, page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCouchSetup(page, couch);
+  const checkbox = page.getByRole("checkbox", {
+    name: "Build your starting grid",
+  });
+  await expect(checkbox).toBeVisible();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+
+  await couch.setConnected({ "202": false });
+  await expect(checkbox).toHaveCount(0);
+  await couch.setConnected({ "202": true });
+  await expect(checkbox).toBeVisible();
+  const step = "starting-grid choice survives controller reconnect";
+  await test.step(step, async () => {
+    expect(await checkbox.isChecked()).toBe(true);
+    await info.attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await expect(
+    page.getByRole("button", { name: "Build starting grids", exact: true }),
+  ).toBeVisible();
+});
+
+test("TV local co-op starts both empty grids together", async ({
+  context,
+  page,
+}) => {
+  const couch = await createCouchFixture(context, page);
+  await startCouch(page, couch, { buildStartingGrid: true });
+  const [first, second] = [...couch.seats.values()].map(({ page }) => page);
+  for (const seat of [first, second]) {
+    expect((await readCouchRoomView(seat))?.game?.facilities).toEqual([]);
+    await expect(
+      seat.getByRole("button", { name: "Ready to start", exact: true }),
+    ).toBeVisible();
+  }
+  const minute = (await readCouchRoomView(first))!.game!.date.minute;
+  await first
+    .getByRole("button", { name: "Ready to start", exact: true })
+    .click();
+  await expect(
+    first.getByRole("button", { name: "Keep building", exact: true }),
+  ).toBeVisible();
+  await expect(
+    second.getByRole("timer", { name: "Starting grid countdown" }),
+  ).toBeVisible();
+  expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
+  await second
+    .getByRole("button", { name: "Ready to start", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await readCouchRoomView(first))?.game?.date.minute)
+    .toBeGreaterThan(minute);
+});
 
 async function useShortfallFixture(
   page: Page,
@@ -1176,7 +1261,10 @@ test("TV couch intertie construction requires approval from both company owners"
   await expect.poll(() => couch.seats.size).toBe(0);
   const complete = couch.checkpoint()!;
   const edge = complete.edges[0];
-  expect(complete.spec.territorialVersion).toBe(3);
+  expect(complete.grids.map(({ location }) => location.id)).toEqual([
+    "SF",
+    "Sacramento",
+  ]);
   expect(edge).toMatchObject({ ratingW: 0, flowW: 0 });
   const lines = complete.grids.map(({ transmission }) =>
     transmission!.lines.find(

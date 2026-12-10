@@ -35,6 +35,8 @@ import { showFacilityCompletionPause, snackbarClose } from "./UI";
 import { multiplayerSnapshot } from "./GameActions";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { change as changeSettings } from "./Settings";
+import { mapDispatchToProps } from "../components/CompositorContainer";
+import { snackbarOpen } from "./UI";
 import { navigate } from "./Card";
 
 function richGame(scenarioId = 100): GameType {
@@ -548,6 +550,56 @@ describe("facility commissioning pauses", () => {
     expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
     expect(store.getState().game.speed).toBe("PAUSED");
   });
+
+  it.each([false, true])(
+    "activates a queued commissioning map action with sale %s",
+    (sale) => {
+      const game = richGame();
+      const built = buildFacilityWithDuration(
+        game,
+        quoteFor(game, "Wind", 20e6),
+        1 / TICKS_PER_YEAR,
+      );
+      const id = built.facilities.find(
+        ({ yearsToBuildLeft }) => yearsToBuildLeft > 0,
+      )!.id;
+      let now = 0;
+      jest.spyOn(performance, "now").mockImplementation(() => now);
+      store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
+      store.dispatch(resume(built));
+      store.dispatch(loaded());
+      store.dispatch(setSpeed("NORMAL"));
+      store.dispatch(
+        snackbarOpen({ open: true, message: "Earlier event", timeout: null }),
+      );
+      now += TICK_MS.NORMAL;
+      store.dispatch(tick());
+      jest.runOnlyPendingTimers();
+      expect(
+        store
+          .getState()
+          .ui.snackbarQueue?.some(
+            (notice) => notice.group === `commissioning:${id}`,
+          ),
+      ).toBe(true);
+      if (sale) store.dispatch(sellFacility(id));
+      store.dispatch(snackbarClose(store.getState().ui.snackbar.id));
+      const notice = store.getState().ui.snackbar;
+      expect(notice.group).toBe(`commissioning:${id}`);
+      store.dispatch(navigate("EVENTS"));
+      const before = store.getState();
+      mapDispatchToProps(store.dispatch).closeSnackbar(
+        notice.id,
+        {} as React.MouseEvent<HTMLElement>,
+      );
+      const after = store.getState();
+      expect(after.ui.snackbar.id).not.toBe(notice.id);
+      expect(after.card.name).toBe(sale ? "EVENTS" : "FACILITIES");
+      expect(after.ui.mapFocus).toEqual(
+        sale ? before.ui.mapFocus : { flashFacilityId: id },
+      );
+    },
+  );
 
   it("does not deliver queued solo construction news after the same grid moves to co-op", () => {
     const game = richGame();

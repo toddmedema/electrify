@@ -199,11 +199,14 @@ function startingHydroFleet(
   location: LocationType,
   capacityW: number,
   slotLimit?: number,
+  occupiedSites?: ReadonlySet<string>,
 ): StartingGenerator[] {
   if (capacityW === 0 || location.resources?.hydro === false) return [];
   const inventory = resolveHydroInventory(location);
   if (inventory?.status !== "researched") return [];
-  const offered = offeredHydroSiteIds(inventory);
+  const offered = offeredHydroSiteIds(inventory).filter(
+    (id) => !occupiedSites?.has(id),
+  );
   const sites =
     slotLimit === undefined
       ? offered
@@ -227,6 +230,7 @@ export function regionalStartingFleet(
   startingYear: number,
   capacityW: number,
   mode: "reported" | "custom" = "reported",
+  occupiedHydroSites?: ReadonlySet<string>,
 ): ScenarioFacilityType[] {
   const { shares } = getDataCenterPowerMix(location, startingYear);
   const playableShares = (
@@ -253,6 +257,7 @@ export function regionalStartingFleet(
     location,
     shares.Hydro ? Math.max(1, Math.round(capacityW * shares.Hydro)) : 0,
     hydroSlots,
+    occupiedHydroSites,
   );
   const remainingW = Math.max(
     0,

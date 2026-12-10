@@ -1778,6 +1778,8 @@ export interface GameType {
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {
     seat: string;
+    /** The shared opening build phase is still active. */
+    buildingStartingGrid?: true;
     /** Resolved marks for the shared roster. Published for rendering. */
     utilityLogos?: import("./data/UtilityLogos").UtilityLogoClaims;
     territorial?: import("./helpers/MultiplayerTerritory").TerritorialState;
@@ -1827,6 +1829,8 @@ export interface GameType {
       reason: string;
       readyRequired: boolean;
       ready: boolean;
+      readyCount?: number;
+      startingGridDeadline?: number;
       players: {
         id: string;
         name: string;
@@ -2168,6 +2172,9 @@ export interface CoopSelectionType {
   starting: boolean;
   /** The custom game the host is setting up, mirrored to guests. */
   custom?: ScenarioType;
+  buildStartingGrid?: boolean;
+  /** The host's regional assignments, or an empty roster if the anchor cannot host everyone. */
+  regionalLocations?: readonly LocationType[];
   /** A selected, validated community snapshot; separate from the Custom Game editor. */
   modScenario?: ScenarioType;
   /** Summary while the separate host scenario transfer is arriving. */

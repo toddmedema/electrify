@@ -21,6 +21,8 @@ import {
   selectProjection,
   topBarForecastEndMinute,
 } from "./Projection";
+import { currentTick } from "./GameSelectors";
+import { LOW_CASH_THRESHOLD } from "./LowCashRate";
 import { cashRunwayMonths } from "./MissionStatus";
 
 let generate: jest.SpyInstance;
@@ -319,4 +321,17 @@ test("an explicit key gives the same cached projection as the computed one", () 
   expect(selectProjection(game, now, projectionSignature(game))).toBe(
     projection,
   );
+});
+
+it("reuses the planning forecast as a public utility crosses the Finance cash threshold", () => {
+  const game = createGame({ scenarioId: 104, seed: 61 });
+  const now = currentTick(game)!;
+  now.cash = LOW_CASH_THRESHOLD;
+  const planning = selectProjection(game, now);
+  const spent = {
+    ...game,
+    timeline: game.timeline.map((t) => ({ ...t, cash: t.cash - 1 })),
+  };
+  expect(currentTick(spent)!.cash).toBeLessThan(LOW_CASH_THRESHOLD);
+  expect(selectProjection(spent, currentTick(spent)!) === planning).toBe(true);
 });

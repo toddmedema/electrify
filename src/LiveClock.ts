@@ -308,7 +308,9 @@ export const liveClockMiddleware: Middleware<
               routine: true,
               actionLabel: "Show on map",
               action: () => {
-                const { card } = api.getState();
+                const { card, game } = api.getState();
+                if (!game.facilities.some(({ id }) => id === notice.facilityId))
+                  return;
                 if (card.name !== "FACILITIES")
                   api.dispatch(navigate("FACILITIES"));
                 api.dispatch(

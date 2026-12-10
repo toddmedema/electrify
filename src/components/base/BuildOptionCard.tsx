@@ -34,7 +34,7 @@ interface BuildOptionCardContent {
   };
   /** Beside Review, such as Compare on a wide layout */
   headerActions?: React.ReactNode;
-  /** Under Review: Use max size or Use site maximum. Moves the context line into the header. */
+  /** Under Review: Use max size. Moves the context line into the header. */
   sizeAction?: React.ReactNode;
   /** Description directly beneath the card header */
   description?: string;
@@ -159,7 +159,9 @@ export default function BuildOptionCard(
   // Without metrics, or with a resize shortcut under Review, the context line moves up beside it
   const contextInHeader =
     !props.preview && (metrics === undefined || !!sizeAction);
-  const warningInHeader = !props.preview && !!sizeAction && !!props.warning;
+  // The size line names the cap. A warning explains the current project, so it stays in the body.
+  const warningInHeader =
+    !props.preview && !!sizeAction && !!props.warning && !context;
 
   return (
     <Card

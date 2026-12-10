@@ -1,5 +1,8 @@
 /** Co-op protocol timings shared by the renderer session and the host's simulation worker. */
 
+/** Time to finish a starting grid once at least one company is ready. */
+export const STARTING_GRID_COUNTDOWN_MS = 60_000;
+
 /** Shortest gap between published views while the clock runs. */
 export const VIEW_INTERVAL_MS = 200;
 /** Command receipts and clock changes publish sooner than ordinary ticks. */

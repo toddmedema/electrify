@@ -4,6 +4,7 @@ import "../Store";
 import {
   applyCommand,
   checkpointWorld,
+  matchLocations,
   matchScenario,
   restoreWorld,
   savedMatchSpec,
@@ -16,8 +17,9 @@ const { parse, stringify } = require("../../electron/steam-multiplayer.cjs");
 function advance(file: string, throughMonth: number) {
   expect(Number.isSafeInteger(throughMonth) && throughMonth > 0).toBe(true);
   const saved = parse(fs.readFileSync(file, "utf8"));
-  const { scenario, location } = matchScenario(savedMatchSpec(saved));
-  loadSimData(location);
+  const spec = savedMatchSpec(saved);
+  const { scenario } = matchScenario(spec);
+  matchLocations(spec, saved.seats.length).forEach(loadSimData);
   const world = restoreWorld(saved, saved.epoch);
   expect(throughMonth).toBeLessThanOrEqual(scenario.durationMonths);
   world.seats.forEach((seat) => {

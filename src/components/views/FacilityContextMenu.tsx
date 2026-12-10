@@ -427,7 +427,9 @@ export default function FacilityContextMenu(props: {
                 <DialogContentText>
                   {confirmation.key === "cancelConstruction"
                     ? "Canceling frees the hydro sites."
-                    : "Selling won't free the hydro sites."}
+                    : game.multiplayer?.buildingStartingGrid
+                      ? "Selling frees the hydro sites."
+                      : "Selling won't free the hydro sites."}
                 </DialogContentText>
               )}
             </>

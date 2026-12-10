@@ -17,18 +17,16 @@ import { isStorage } from "../../Types";
 import {
   generatorMaxPeakW,
   storageMaxPeakWh,
-  storagePowerW,
 } from "../../data/FacilityCapacity";
 import { getHydroSite } from "../../data/HydroSites";
 import {
-  getTerritoryTile,
   hasTerritoryNetwork,
-  territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
+  facilityExpansionSite,
   financeFacilityExpansionQuote,
 } from "../../helpers/FacilityExpansion";
 import {
@@ -38,6 +36,7 @@ import {
 import { getInflationIndex } from "../../data/Economy";
 import { currentCash } from "../../helpers/GameSelectors";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
+import { reachedCapacityReason } from "../../helpers/SiteLimitCopy";
 import {
   formatBuildMonths,
   formatWatts,
@@ -93,7 +92,8 @@ export default function FacilityCapacityUpgrade({
   const upgradeCapacity = (value: number) =>
     upgradeCapacityNumber.format(value / 1e6) + (storage ? " MWh" : " MW");
   // Closed inspectors need physical eligibility, not three complete economic catalogues per tick.
-  const tile = facility.tileId ? getTerritoryTile(facility.tileId) : undefined;
+  const site = facilityExpansionSite(game, facility);
+  const tile = site?.tile;
   const technologyMaximum = storage
     ? storageMaxPeakWh(facility.name, game.date.year)
     : generatorMaxPeakW(
@@ -101,23 +101,27 @@ export default function FacilityCapacityUpgrade({
         facility.name,
         getHydroSite(facility.hydroSiteId ?? "")?.maxPeakW,
       );
-  const wattsPerSize = storage ? storagePowerW(facility.name, 1) : 1;
   const physicalMaximum = Math.min(
     technologyMaximum,
-    tile
-      ? size +
-          (territoryTilePowerLimit(tile, facility) - facility.peakW) /
-            wattsPerSize
-      : Infinity,
+    site?.maxSize ?? Infinity,
   );
+  const capacityReason =
+    physicalMaximum <= size
+      ? reachedCapacityReason({
+          name: facility.name,
+          technologyLimit: technologyMaximum,
+          siteLimit: site?.maxSize,
+          terrain: tile?.terrain,
+          format: capacity,
+        })
+      : undefined;
+  const capacityReasonId = React.useId();
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
-    : hasTerritoryNetwork(game) &&
+    : (game.multiplayer?.territorial || hasTerritoryNetwork(game)) &&
         (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
-      : physicalMaximum <= size
-        ? "This capacity exceeds the technology or site limit."
-        : undefined;
+      : capacityReason;
   const expandOnMount =
     openOnMount &&
     !!onExpand &&
@@ -234,6 +238,7 @@ export default function FacilityCapacityUpgrade({
     availability?.status === "unavailable"
       ? availability.reason
       : physicalUnavailable;
+  const showCapacityReason = !!capacityReason && unavailable === capacityReason;
   const offer = !!onExpand && !unavailable;
   const changeTarget = (value: number) => {
     setTargetSize(value);
@@ -382,8 +387,10 @@ export default function FacilityCapacityUpgrade({
             <Tooltip
               describeChild
               title={
-                unavailable ??
-                "Add capacity while the existing facility keeps operating."
+                showCapacityReason
+                  ? null
+                  : (unavailable ??
+                    "Add capacity while the existing facility keeps operating.")
               }
               placement="top"
               arrow
@@ -393,6 +400,9 @@ export default function FacilityCapacityUpgrade({
                 variant="outlined"
                 startIcon={<ConceptIcon concept="build" decorative />}
                 aria-disabled={!offer || pending || undefined}
+                aria-describedby={
+                  showCapacityReason ? capacityReasonId : undefined
+                }
                 onClick={() => {
                   if (!offer || pending) return;
                   changeTarget(initialTarget);
@@ -404,6 +414,16 @@ export default function FacilityCapacityUpgrade({
             </Tooltip>
           )}
           {children}
+          {showOffer && showCapacityReason && (
+            <Typography
+              id={capacityReasonId}
+              variant="body2"
+              color="textSecondary"
+              className="facilityCapacityLimit"
+            >
+              {capacityReason}
+            </Typography>
+          )}
         </div>
       )}
       {open && (

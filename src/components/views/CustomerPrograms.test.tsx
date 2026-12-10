@@ -633,3 +633,31 @@ test("solar facts compare a same-size facility and distinguish annual energy fro
   );
   view.unmount();
 });
+
+test("programs wait for the clock while a starting grid is built", () => {
+  const game = createGame({ scenarioId: 106 });
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: {
+      game: {
+        ...game,
+        multiplayer: {
+          buildingStartingGrid: true,
+        } as (typeof game)["multiplayer"],
+      },
+    },
+  });
+  const view = render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Time-of-use tariff · Off" }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Turn on next month" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText("Available once the clock starts.")).toBeVisible();
+  view.unmount();
+});

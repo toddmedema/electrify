@@ -104,6 +104,31 @@ it("explains staged winterization without promising a full outage", async () => 
   expect(dialog).not.toHaveTextContent(/offline/i);
 });
 
+it("says dams sold from a starting grid free their sites", async () => {
+  const user = userEvent.setup({ delay: null });
+  const game = cloneDeep(createGame({ scenarioId: 108 }));
+  const hydro = game.facilities.find((f) => f.hydroSiteId)!;
+  game.facilities = [hydro];
+  game.multiplayer = {
+    buildingStartingGrid: true,
+  } as typeof game.multiplayer;
+  render(
+    <FacilityContextMenu
+      game={game}
+      target={{ ids: [hydro.id], top: 100, left: 100 }}
+      onClose={jest.fn()}
+      onSell={jest.fn()}
+      onTogglePause={jest.fn()}
+    />,
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Sell" }));
+  expect(
+    within(screen.getByRole("dialog")).getByText(
+      "Selling frees the hydro sites.",
+    ),
+  ).toBeInTheDocument();
+});
+
 it("bulk sale excludes retained assets", async () => {
   const user = userEvent.setup({ delay: null });
   const game = cloneDeep(createGame({ scenarioId: 100 }));

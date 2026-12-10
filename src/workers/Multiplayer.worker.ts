@@ -1,11 +1,10 @@
-import { loadSimulationData } from "../data/SimulationData";
+import { loadMultiplayerSimulationData } from "../multiplayer/SimulationData";
 import { installSimulationHooks } from "../achievements/SimulationHooks";
 import { TICK_MS } from "../Constants";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import {
   checkpointWorld,
   createWorld,
-  matchScenario,
   restoreWorld,
   savedMatchSpec,
   worldBlockers,
@@ -21,7 +20,7 @@ import {
   CONTROL_HEARTBEAT_TIMEOUT_MS,
   HOST_KEEPALIVE_MS,
 } from "../multiplayer/Timing";
-import type { MatchSpec, World } from "../multiplayer/Types";
+import type { World } from "../multiplayer/Types";
 import type {
   WorkerRequest,
   WorkerResponse,
@@ -83,6 +82,10 @@ let busy = false;
 let faulted: string | undefined;
 let lastControlHeartbeat = performance.now();
 let awaitingLocalClockCheck = false;
+const deferredStartingGridRequests: {
+  request: Extract<WorkerRequest, { kind: "command" | "checkpoint" }>;
+  receivedAt: number;
+}[] = [];
 const LOCAL_TICK_STALL_MS = 1000;
 let localTickDue = Infinity;
 let lastSave = 0;
@@ -93,11 +96,6 @@ let viewPending = false;
 let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
 const publication = new ViewPublication();
 const post = (event: WorkerResponse) => worker.postMessage(event);
-/** Every company plays the scenario's own location, so one weather series serves them all. */
-async function data(spec: MatchSpec) {
-  const { location } = matchScenario(spec);
-  await loadSimulationData(location);
-}
 function flushRecords() {
   clearTimeout(recordTimer);
   recordTimer = undefined;
@@ -308,7 +306,7 @@ function loop() {
   try {
     if (
       !local &&
-      !world.paused &&
+      (!world.paused || world.startingGridDeadline !== undefined) &&
       started - lastControlHeartbeat > CONTROL_HEARTBEAT_TIMEOUT_MS
     ) {
       replicated!.pause(
@@ -316,10 +314,17 @@ function loop() {
       );
       requestRecords(true);
     }
-    if (!world.paused) holdInterruptedLocalClock();
-    if (!awaitingLocalClockCheck && enforceAuthority(world)) replicated!.step();
-    requestRecords();
-    requestViews();
+    if (!world.paused || world.startingGridDeadline !== undefined)
+      holdInterruptedLocalClock();
+    let expired = false;
+    if (!awaitingLocalClockCheck && enforceAuthority(world)) {
+      expired =
+        world.startingGridDeadline !== undefined &&
+        replicated!.expireStartingGrid(Date.now());
+      if (!expired) replicated!.step();
+    }
+    requestRecords(expired);
+    requestViews({ urgent: expired });
     if (started - lastSave >= CHECKPOINT_INTERVAL_MS) {
       post({ kind: "checkpoint", world: checkpointWorld(world) });
       lastSave = started;
@@ -346,7 +351,7 @@ async function startMatch(
     installSimulationHooks(achievementHooks);
   }
   if (request.kind === "create") {
-    await data(request.spec);
+    await loadMultiplayerSimulationData(request.spec, request.seats.length);
     world = createWorld(
       request.spec,
       request.seats,
@@ -355,7 +360,10 @@ async function startMatch(
     );
   } else {
     const spec = savedMatchSpec(request.world);
-    await data(spec);
+    await loadMultiplayerSimulationData(
+      spec,
+      (request.world as World).seats?.length ?? 0,
+    );
     world = restoreWorld(request.world, request.epoch, request.seats);
   }
   replicated = new ReplicatedWorld(world);
@@ -402,11 +410,26 @@ async function startMatch(
 }
 /** Apply host requests in worker message order and publish the resulting command receipts.
  * Checkpoints follow previously accepted actions, with any requested pause applied before persistence. */
-function handle(request: WorkerRequest, running: World) {
+function handle(request: WorkerRequest, running: World, receivedAt?: number) {
   if (request.kind === "local-clock-ready" && awaitingLocalClockCheck) {
     awaitingLocalClockCheck = false;
     clearTimeout(timer);
     scheduleLoop(TICK_MS[running.speed]);
+    // A safety pause may have cancelled the countdown during the refresh.
+    // Earlier input must not supply the fresh consent that pause requires.
+    const allowReady =
+      running.startingGridDeadline !== undefined &&
+      !worldBlockers(running).length;
+    for (const deferred of deferredStartingGridRequests.splice(0)) {
+      const command = deferred.request;
+      handle(
+        command.kind === "command" && !allowReady
+          ? { ...command, allowReady: false }
+          : command,
+        running,
+        deferred.receivedAt,
+      );
+    }
   } else if (request.kind === "blockers") {
     const previousSpeed = running.speed;
     if (request.requireReady)
@@ -426,10 +449,29 @@ function handle(request: WorkerRequest, running: World) {
   } else if (request.kind === "command") {
     if (!replicationOpen || !enforceAuthority(running)) return;
     const previousSpeed = running.speed;
+    const now = receivedAt ?? Date.now();
+    if (running.startingGridDeadline !== undefined && receivedAt === undefined)
+      holdInterruptedLocalClock();
+    // Keep later commands in order while the shell checks focus and power.
+    if (
+      awaitingLocalClockCheck &&
+      (running.startingGridDeadline !== undefined ||
+        deferredStartingGridRequests.length)
+    ) {
+      deferredStartingGridRequests.push({ request, receivedAt: now });
+      return;
+    }
+    // Check the cutoff against input arrival, including time spent awaiting the shell.
+    if (
+      running.startingGridDeadline !== undefined &&
+      (receivedAt !== undefined || request.allowReady !== false)
+    )
+      replicated!.expireStartingGrid(now);
     const { error, recorded } = replicated!.command(
       request.sender,
       request.envelope,
-      request.allowReady,
+      request.allowReady !== false && !awaitingLocalClockCheck,
+      now,
     );
     requestRecords(true);
     if (!local && error && !recorded)
@@ -472,6 +514,10 @@ function handle(request: WorkerRequest, running: World) {
     if (request.matchId === running.matchId && request.epoch === running.epoch)
       sendBaseline(request.sender);
   } else if (request.kind === "checkpoint") {
+    if (deferredStartingGridRequests.length) {
+      deferredStartingGridRequests.push({ request, receivedAt: Date.now() });
+      return;
+    }
     if (request.pause) {
       replicated!.pause(
         request.suspended

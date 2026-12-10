@@ -195,7 +195,8 @@ export function getHydroAvailability(
   peakW: number,
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  territorySites?: ReadonlySet<string>,
+  /** The only sites on offer, each with the largest plant it may take here. */
+  territorySites?: ReadonlyMap<string, number>,
 ) {
   const inventory = resolveHydroInventory(
     state.location,
@@ -205,12 +206,19 @@ export function getHydroAvailability(
   state.facilities.forEach((f) => {
     if (isConventionalHydro(f) && f.hydroSiteId) used.add(f.hydroSiteId);
   });
-  const sites =
-    (inventory && offeredHydroSiteIds(inventory))
-      ?.map((id) => HYDRO_SITES[id])
-      .filter(Boolean) || [];
+  // A shared co-op board can put another city's dam on this company's land, so the land it
+  // holds, not its own city's inventory, names the sites it may use.
+  const offered = territorySites
+    ? [...territorySites.keys()]
+    : inventory && offeredHydroSiteIds(inventory);
+  const sites = offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
   const allowedSites = territorySites
-    ? sites.filter((site) => territorySites.has(site.id))
+    ? sites.flatMap((site) => {
+        const limit = territorySites.get(site.id);
+        return limit === undefined
+          ? []
+          : [{ ...site, maxPeakW: Math.min(site.maxPeakW, limit) }];
+      })
     : sites;
   const remaining = allowedSites
     .filter(
@@ -223,6 +231,9 @@ export function getHydroAvailability(
   const eligible = validHydroCapacity(peakW)
     ? remaining.filter((site) => site.maxPeakW >= peakW)
     : [];
+  // A dam on held co-op land came from an inventory that allows building it, whatever the
+  // company's own city lists.
+  const ownCityRules = !territorySites?.size;
   const status:
     | "available"
     | "prohibited"
@@ -230,10 +241,11 @@ export function getHydroAvailability(
     | "empty"
     | "exhausted"
     | "too-large" =
-    state.location.resources?.hydro === false ||
-    inventory?.newConstructionAllowed === false
+    ownCityRules &&
+    (state.location.resources?.hydro === false ||
+      inventory?.newConstructionAllowed === false)
       ? "prohibited"
-      : !inventory || inventory.status === "unresearched"
+      : ownCityRules && (!inventory || inventory.status === "unresearched")
         ? "unavailable"
         : !allowedSites.length
           ? "empty"
@@ -326,7 +338,11 @@ export function resolveStartingHydroSites(
     .forEach(({ facility, index }) => claim(facility, index));
   return assignments;
 }
-export function validHydroClaims(state: HydroState): boolean {
+export function validHydroClaims(
+  state: HydroState,
+  /** Dams on land a co-op company holds, which may come from another city's inventory. */
+  territorySites: Iterable<string> = [],
+): boolean {
   if (state.utilityExpansion) {
     const market = utilityMarketFor(state);
     if (
@@ -365,9 +381,10 @@ export function validHydroClaims(state: HydroState): boolean {
     state.location,
     getHydroInventoryKey(state),
   );
-  const ids = new Set(
-    inventory?.status === "researched" ? inventory.siteIds : [],
-  );
+  const ids = new Set([
+    ...(inventory?.status === "researched" ? inventory.siteIds : []),
+    ...territorySites,
+  ]);
   return validHydroClaimSet(state, ids);
 }
 

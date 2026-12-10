@@ -129,8 +129,14 @@ export function isSeatMessage(input: unknown): input is SeatMessage {
     Number(input.sequence) > 0 &&
     object(input.command) &&
     typeof input.command.kind === "string" &&
-    ["pause", "ready", "speed", "activity", "action", "rate"].includes(
-      input.command.kind,
-    )
+    [
+      "pause",
+      "ready",
+      "unready",
+      "speed",
+      "activity",
+      "action",
+      "rate",
+    ].includes(input.command.kind)
   );
 }

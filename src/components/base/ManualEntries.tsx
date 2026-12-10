@@ -1600,6 +1600,33 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           frees the site. Once commissioned, the dam uses that hydro site
           permanently.
         </p>
+        <section>
+          <h4>Site power limits</h4>
+          <p>
+            Your project must fit both the technology limit and the site limit.
+          </p>
+          <ul>
+            <li>
+              <strong>Solar</strong> — 150 MW on plains, 75 MW in forest, 100 MW
+              on hills, 25 MW on mountains.
+            </li>
+            <li>
+              <strong>Onshore and airborne wind</strong> — 300 MW on plains, 200
+              MW in forest, 450 MW on hills and mountains.
+            </li>
+            <li>
+              <strong>Other plants and storage</strong> — 1 GW on plains, 600 MW
+              in forest, 750 MW on hills, 400 MW on mountains.
+            </li>
+          </ul>
+          <p>
+            Named hydro, geothermal and offshore wind sites have their own
+            limits. For storage, multiply the site's power limit by the
+            technology's storage duration. A four-hour battery on a 400 MW
+            mountain site can store up to 1,600 MWh if the technology supports
+            that size.
+          </p>
+        </section>
       </div>
     ),
   },

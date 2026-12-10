@@ -267,6 +267,7 @@ import {
 } from "../helpers/Format";
 import { arrayMove, newSeed } from "../helpers/Math";
 import { buildStartedMessage } from "../helpers/BuildConsequences";
+import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { buildVictoryDebrief, fleetCapacity } from "../helpers/Debrief";
 import {
   buildStoryPeriodSnapshot,
@@ -471,10 +472,11 @@ interface NewGameAction {
   cash: number;
   customers: number;
   location: LocationType;
+  startingInterties?: ScenarioType["startingInterties"];
   seed?: number; // Omitted in normal play; pin it to get a reproducible run (headless sim, bug repros)
   territorialStart?: Pick<
     TerritorialState,
-    "seatIndex" | "seatCount" | "version"
+    "seatIndex" | "seatCount" | "version" | "regionalOpening"
   >;
 }
 
@@ -1964,31 +1966,33 @@ export const gameSlice = createSlice({
       ];
 
       if (state.transmission) {
-        state.transmission.lines = (scenario.startingInterties || []).map(
-          (corridorId, index) => {
-            const quote = effectiveCorridor(
-              corridorId,
-              accessContextForGame(state),
-            );
-            if (!quote)
-              throw new Error(`Invalid starting intertie: ${corridorId}`);
-            return {
-              id: index + 1,
-              corridorId,
-              name: quote.name,
-              capacityW: quote.capacityW,
-              buildCost: quote.buildCost,
-              annualOperatingCost: quote.annualOperatingCost,
-              yearsToBuildLeft: 0,
-              minuteCreated: 0,
-              financed: false,
-              loanAmountLeft: 0,
-              loanMonthlyPayment: 0,
-              interestRate: 0,
-              currentFlowW: 0,
-            };
-          },
-        );
+        state.transmission.lines = (
+          a.startingInterties ??
+          scenario.startingInterties ??
+          []
+        ).map((corridorId, index) => {
+          const quote = effectiveCorridor(
+            corridorId,
+            accessContextForGame(state),
+          );
+          if (!quote)
+            throw new Error(`Invalid starting intertie: ${corridorId}`);
+          return {
+            id: index + 1,
+            corridorId,
+            name: quote.name,
+            capacityW: quote.capacityW,
+            buildCost: quote.buildCost,
+            annualOperatingCost: quote.annualOperatingCost,
+            yearsToBuildLeft: 0,
+            minuteCreated: 0,
+            financed: false,
+            loanAmountLeft: 0,
+            loanMonthlyPayment: 0,
+            interestRate: 0,
+            currentFlowW: 0,
+          };
+        });
       }
 
       const market = utilityMarketFor(state);
@@ -2004,15 +2008,39 @@ export const gameSlice = createSlice({
         state.timeline = reforecastDemand(state);
       }
       if (a.territorialStart) {
-        const { seatIndex, seatCount, version } = a.territorialStart;
+        const { seatIndex, seatCount, version, regionalOpening } =
+          a.territorialStart;
         const { facilities, multiplayer } = createMultiplayerTerritory(
           state,
           seatIndex,
           seatCount,
           version,
+          regionalOpening,
         );
         state.facilities = facilities;
         state.multiplayer = multiplayer;
+      }
+      if (state.multiplayer?.buildingStartingGrid) {
+        // Keep the same territory and site mix while exchanging the inherited
+        // fleet for its opening build value.
+        const opening = state.timeline[0];
+        opening.customers = startingCustomers;
+        opening.customerRate = startingRate;
+        opening.cash = Math.round(
+          startingCash +
+            state.facilities.reduce(
+              (total, plant) =>
+                total +
+                plant.buildCost *
+                  getTerrainModifiers(state, plant.fuel, plant.tileId)
+                    .buildCost,
+              0,
+            ),
+        );
+        state.facilities = [];
+        if (state.transmission) state.transmission.lines = [];
+        state.commissionedHydroSiteIds = [];
+        refreshInterestRate(state, opening.cash, opening.cash);
       }
       desktopSimulationHooks()?.initialize(state);
       const rules = scenarioRules(scenario, state);
@@ -2033,14 +2061,7 @@ export const gameSlice = createSlice({
         state.timeline = reforecastWeatherAndPrices(state);
       }
       // Pre-roll a few frames once we have weather and demand info so generators and batteries start in a more accurate state
-      for (let i = 0; i < 4; i++) {
-        updateSupplyFacilitiesFinances(
-          state,
-          state.timeline[0],
-          state.timeline[0],
-          { simulated: true, preRoll: true },
-        );
-      }
+      preRollOpeningSupply(state);
       state.timeline = reforecastSupply(state);
       if (state.scenarioId === FINANCES_TUTORIAL_ID && !state.customScenario) {
         state.tutorialFinanceOpeningProfit = deriveExpandedSummary(
@@ -2901,11 +2922,20 @@ function applyBuildFacility(
     return false;
   }
   const existingIds = new Set(state.facilities.map(({ id }) => id));
-  logGameEvent(state, "BUILD", buildStartedMessage(built), {
-    importance: "NOTABLE",
-    actionTarget: { card: "FACILITIES", view: "FLEET" },
+  const instant = state.multiplayer?.buildingStartingGrid === true;
+  logGameEvent(
+    state,
+    "BUILD",
+    instant ? `${built.name} is online` : buildStartedMessage(built),
+    {
+      importance: "NOTABLE",
+      actionTarget: { card: "FACILITIES", view: "FLEET" },
+    },
+  );
+  state = buildFacilityHelper(state, built, {
+    financed: payload.financed,
+    instant,
   });
-  state = buildFacilityHelper(state, built, { financed: payload.financed });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
   if (placement || regionalTileId !== undefined)
@@ -3040,6 +3070,11 @@ function applySellFacility(state: GameType, id: number): boolean {
       siteId: sold.hydroSiteId,
       tileId: sold.tileId,
     });
+  // Before the opening clock starts, selling an instant build also releases its dam site.
+  if (state.multiplayer?.buildingStartingGrid && isConventionalHydro(sold))
+    state.commissionedHydroSiteIds = state.commissionedHydroSiteIds.filter(
+      (site) => site !== sold.hydroSiteId,
+    );
   endWeatherHazardsForFacility(state, id);
   // in one loop, refund cash from selling + remove from list
   state.facilities = state.facilities.filter((g: FacilityOperatingType) => {
@@ -4931,6 +4966,7 @@ function* supplyFacilitiesFinancesPhases(
       facility.paused = true;
   const noElapsed =
     (state.utilityExpansion ||
+      state.multiplayer?.buildingStartingGrid ||
       (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) ||
       state.transmission?.buyingRule === "SHORTAGES_AND_STORAGE") &&
     (preRoll || !advanceConstruction)
@@ -7327,6 +7363,44 @@ function generateTimeline(
   return state.timeline;
 }
 
+/** A plant that is already online opens at full output; storage and new construction open idle. */
+function openingOutput(
+  g: Pick<
+    FacilityShoppingType,
+    "peakW" | "peakWh" | "minimumStableOutput" | "tracksStarts"
+  >,
+  online: boolean,
+) {
+  const generator = g.peakWh === undefined;
+  const running = online && generator;
+  return {
+    currentW: running ? g.peakW : 0,
+    committed:
+      g.minimumStableOutput !== undefined && generator ? running : undefined,
+    generatingLastRealTick: g.tracksStarts && running,
+  };
+}
+
+function preRollOpeningSupply(state: GameType) {
+  for (let i = 0; i < 4; i++) {
+    updateSupplyFacilitiesFinances(
+      state,
+      state.timeline[0],
+      state.timeline[0],
+      { simulated: true, preRoll: true },
+    );
+  }
+}
+
+/** Setup is over: settle the finished fleet as initGame settles an inherited one. */
+export function openStartingGrid(state: GameType) {
+  // While the flag is still set, the pre-roll leaves cash, customers and stored energy alone.
+  preRollOpeningSupply(state);
+  delete state.multiplayer!.buildingStartingGrid;
+  state.timeline = reforecastSupply(state);
+  state.fuelCostSnapshot = currentFuelCosts(state);
+}
+
 /**
  * Edits the state in place to handle all of the one-off consequences of building
  * (not including reforecasting, which should be done once after multiple builds)
@@ -7337,12 +7411,14 @@ function buildFacilityHelper(
   {
     financed,
     newGame = false,
+    instant = false,
     initialAgeYears = 0,
     initialReservoirFraction = 0.5,
     hydroSiteId,
   }: {
     financed: boolean;
     newGame?: boolean;
+    instant?: boolean;
     initialAgeYears?: number;
     initialReservoirFraction?: number;
     hydroSiteId?: string;
@@ -7421,25 +7497,21 @@ function buildFacilityHelper(
       lifetimeExpenses: 0,
       lifetimeStarts: newGame ? startingFacilityStarts(g, initialAgeYears) : 0,
       id: nextFacilityId(state),
-      currentW: newGame && g.peakWh === undefined ? g.peakW : 0,
-      committed:
-        g.minimumStableOutput !== undefined && g.peakWh === undefined
-          ? newGame
-          : undefined,
-      generatingLastRealTick:
-        g.tracksStarts && newGame && g.peakWh === undefined,
-      yearsToBuildLeft: newGame ? 0 : g.yearsToBuild,
+      ...openingOutput(g, newGame || instant),
+      yearsToBuildLeft: newGame || instant ? 0 : g.yearsToBuild,
       // Resolved from the quote rather than recomputed later, so a standing plant keeps the
       // embodied emissions of the year it was actually built. The starting fleet was built
       // before the run opened and carries none: nothing of it is emitted on the player's watch.
-      constructionKgco2eTotal: newGame
-        ? 0
-        : (g.constructionKgco2ePerW || 0) * g.peakW +
-          (g.constructionKgco2ePerWh || 0) * (g.peakWh || 0),
+      constructionKgco2eTotal:
+        newGame || instant
+          ? 0
+          : (g.constructionKgco2ePerW || 0) * g.peakW +
+            (g.constructionKgco2ePerWh || 0) * (g.peakWh || 0),
       minuteCreated: state.date.minute,
-      minuteOperational: newGame
-        ? state.date.minute - initialAgeYears * DAYS_PER_YEAR * 24 * 60
-        : undefined,
+      minuteOperational:
+        newGame || instant
+          ? state.date.minute - initialAgeYears * DAYS_PER_YEAR * 24 * 60
+          : undefined,
     } as FacilityOperatingType;
     if (
       isConventionalHydro(facility) &&

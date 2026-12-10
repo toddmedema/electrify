@@ -742,6 +742,39 @@ function renderProjects(game: GameType, onBuild = jest.fn()) {
   );
 }
 
+const startingGrid = (game: GameType): GameType => ({
+  ...game,
+  multiplayer: { buildingStartingGrid: true } as GameType["multiplayer"],
+});
+
+it("offers no upgrades the host would refuse while a starting grid is built", () => {
+  const game = createGame({ scenarioId: 107 });
+  const plant = game.facilities.find(({ fuel }) => fuel === "Natural Gas")!;
+  plant.resilience = undefined;
+  game.facilities = [plant];
+  const offers = () => [
+    screen.queryByRole("button", { name: /Upgrade capacity/ }),
+    screen.queryByRole("button", { name: /cold-weather package/i }),
+  ];
+  const { rerenderGame } = renderFacilities(game, plant.id);
+  for (const offer of offers()) expect(offer).toBeInTheDocument();
+  rerenderGame(startingGrid(game));
+  expect(offers()).toEqual([null, null]);
+  rerenderGame(game);
+  for (const offer of offers()) expect(offer).toBeInTheDocument();
+});
+
+it("says a dam sold from a starting grid frees its site", () => {
+  const game = createGame({ scenarioId: 108 });
+  const hydro = game.facilities.find((f) => f.hydroSiteId)!;
+  game.facilities = [hydro];
+  renderFacilities(startingGrid(game), hydro.id);
+  fireEvent.click(screen.getByRole("button", { name: `Sell ${hydro.name}` }));
+  expect(
+    within(screen.getByRole("dialog")).getByText("Selling frees this site."),
+  ).toBeInTheDocument();
+});
+
 it("shows that a built facility is waiting for its grid connection", () => {
   const game = createGame({ scenarioId: 116 });
   const plant = game.facilities.find(({ name }) => name === "Wind")!;

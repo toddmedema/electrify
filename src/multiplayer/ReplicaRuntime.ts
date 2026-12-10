@@ -45,7 +45,7 @@ export class ReplicaRuntime {
   private viewDue = Infinity;
   constructor(
     private post: (response: ReplicaResponse) => void,
-    private loadData: (spec: MatchSpec) => Promise<void>,
+    private loadData: (spec: MatchSpec, seatCount: number) => Promise<void>,
     private now = () => performance.now(),
     private digest?: DigestFunction,
   ) {}
@@ -144,7 +144,7 @@ export class ReplicaRuntime {
     this.report();
     this.checkScenario(baseline, request.scenario);
     const spec = savedMatchSpec(baseline.world);
-    await this.loadData(spec);
+    await this.loadData(spec, baseline.world.seats.length);
     if (generation !== this.generation) return;
     this.replica.install(baseline);
     if (!this.replica.world.seats.some((seat) => seat.id === request.seat))

@@ -268,6 +268,7 @@ it("starts a fresh loader when retry occurs before the previous loader exits", (
 
 it("keeps toast results visible through page clicks while allowing timeout and explicit dismissal", () => {
   jest.useFakeTimers();
+  const focus = jest.spyOn(document, "hasFocus").mockReturnValue(true);
   const renderCard = jest
     .spyOn(
       Compositor.prototype as unknown as {
@@ -309,6 +310,7 @@ it("keeps toast results visible through page clicks while allowing timeout and e
     expect(dismissSnackbar).toHaveBeenCalledWith(1);
   } finally {
     view.unmount();
+    focus.mockRestore();
     renderCard.mockRestore();
     jest.useRealTimers();
   }

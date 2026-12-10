@@ -34,6 +34,7 @@ const WORLD_KEYS = new Set([
   "paused",
   "reason",
   "ready",
+  "startingGridDeadline",
   "sequences",
   "receipts",
   "pricePerMWh",

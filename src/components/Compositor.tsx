@@ -327,7 +327,7 @@ export type { TutorialStepChangeType } from "../Types";
 export interface DispatchProps {
   closeDialog: () => void;
   closeSnackbar: (id?: number, event?: React.MouseEvent<HTMLElement>) => void;
-  dismissSnackbar: (id?: number) => void;
+  dismissSnackbar: (id?: number, onRetained?: () => void) => void;
   onTutorialStep: (change: TutorialStepChangeType) => void;
   onTutorialReview: (step: number) => void;
 }

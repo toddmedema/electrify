@@ -1,4 +1,7 @@
-import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+import {
+  facilityBuildYears,
+  facilityConstructionReview,
+} from "../../helpers/FacilityConstructionReview";
 import { getTutorialStep } from "../../data/Scenarios";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
@@ -14,8 +17,15 @@ import {
 import type { DateType, TerritoryId, TerritoryTileId } from "../../Types";
 import {
   getTerritoryTile,
+  getTerritoryTiles,
+  territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
+import { storageMaxPeakWh } from "../../data/FacilityCapacity";
+import {
+  catalogueLimitWatts,
+  sizeContextLine,
+} from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import { GameBuildCompleteContext } from "../base/GameWorkspaceContext";
 import * as React from "react";
@@ -120,17 +130,25 @@ export function StorageBuildItem(
     storage.name === "Battery" ? "Lithium Battery" : storage.name;
   const units = useUnits();
   const [open, setOpen] = React.useState(false);
-  const reviewDate = useBuildReviewDate(props.game, storage.yearsToBuild, open);
-  const { downpayment } = purchaseTerms(
+  const reviewDate = useBuildReviewDate(
+    props.game,
+    facilityBuildYears(props.game, storage),
+    open,
+  );
+  const startingGrid = !!props.game?.multiplayer?.buildingStartingGrid;
+  const { amountDue: downpayment } = purchaseTerms(
     storage.buildCost,
-    true,
+    !startingGrid,
     props.interestRate,
   );
   const affordable = useBuildAffordability(cash, downpayment);
   const minimumAffordable = useBuildAffordability(
     cash,
-    purchaseTerms(props.minimumBuildCost ?? Infinity, true, props.interestRate)
-      .downpayment,
+    purchaseTerms(
+      props.minimumBuildCost ?? Infinity,
+      !startingGrid,
+      props.interestRate,
+    ).amountDue,
   );
   const sizeBuildable = props.storage.peakWh <= props.storage.maxPeakWh;
   const maxSizeWh = floorToTwoSignificantDigits(
@@ -162,7 +180,9 @@ export function StorageBuildItem(
   const secondaryText = canPlanConnection
     ? maxSizeWh <= 0
       ? "No suitable sites currently available."
-      : `Maximum size per site: ${formatWattHours(maxSizeWh)}`
+      : sizeBuildable
+        ? undefined
+        : "Lower storage capacity to select a site."
     : props.territoryAvailability && !props.territoryAvailability.buildable
       ? props.territoryAvailability.reason
       : generalAvailability.secondaryText;
@@ -185,7 +205,11 @@ export function StorageBuildItem(
       );
   const shortfall =
     !pickingSite && !affordable ? (
-      <BuildCashWarning cash={cash} downpayment={downpayment} />
+      <BuildCashWarning
+        cash={cash}
+        downpayment={downpayment}
+        cashOnly={startingGrid}
+      />
     ) : undefined;
   const buildSubtitle = (buildable && shortfall) || secondaryText;
   const offerAffordableSize = buildable && !!shortfall && minimumAffordable;
@@ -218,12 +242,36 @@ export function StorageBuildItem(
     );
   }
 
-  const siteMaxPower = props.territoryAvailability
-    ? (maxSizeWh * storage.peakW) / storage.peakWh
+  const selectedTile = props.tileId ? tile : undefined;
+  const hours = storage.peakW > 0 ? storage.peakWh / storage.peakW : 0;
+  const technologyLimit = storageMaxPeakWh(storage.name, props.game.date.year);
+  const siteWattsLimits =
+    props.territoryAvailability?.openLimitW ??
+    (hasTerritoryNetwork(props.game)
+      ? catalogueLimitWatts(getTerritoryTiles(props.game), storage)
+      : []);
+  const siteLimits = siteWattsLimits.map((watts) => watts * hours);
+  const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
+  const siteWatts = selectedTile
+    ? territoryTilePowerLimit(selectedTile, storage)
     : undefined;
-  const siteMaxPowerLabel =
-    siteMaxPower !== undefined && Number.isFinite(siteMaxPower)
-      ? `${formatWatts(siteMaxPower)} max power`
+  const sizeContext =
+    props.territoryAvailability || siteLimits.length > 0
+      ? sizeContextLine({
+          shown: selectedTile
+            ? maxSizeWh
+            : floorToTwoSignificantDigits(
+                Math.min(technologyLimit, bestSite || technologyLimit),
+              ),
+          technologyLimit,
+          siteLimits: selectedTile ? [] : siteLimits,
+          terrain: selectedTile?.terrain,
+          siteLimit:
+            siteWatts !== undefined && hours > 0
+              ? siteWatts * hours
+              : undefined,
+          format: formatWattHours,
+        })
       : undefined;
 
   const comparison = props.previewComparison?.markers;
@@ -251,8 +299,12 @@ export function StorageBuildItem(
         asDetailRow={props.preview}
         label="Build time"
         entry={MANUAL_ENTRY.HOW_TO_PLAY}
-        value={`${Math.round(storage.yearsToBuild * 12)} mo`}
-        comparison={comparison?.buildTime}
+        value={
+          startingGrid
+            ? "Instant"
+            : `${Math.round(storage.yearsToBuild * 12)} mo`
+        }
+        comparison={startingGrid ? undefined : comparison?.buildTime}
       />
       {props.preview && dischargePower}
       <BuildMetric
@@ -310,20 +362,7 @@ export function StorageBuildItem(
           </Button>
         )
       }
-      context={
-        props.territoryAvailability
-          ? props.tileId
-            ? props.lockedTile
-              ? siteMaxPowerLabel
-              : [
-                  "One building slot",
-                  siteMaxPowerLabel && `${siteMaxPowerLabel} per project`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-            : siteMaxPowerLabel && `${siteMaxPowerLabel} per project`
-          : undefined
-      }
+      context={sizeContext}
       summary={
         !props.preview && (
           <Typography
@@ -366,14 +405,16 @@ export function StorageBuildItem(
             value={`${formatNumber(storage.hourlyLoss * 100)}%`}
             entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
           />
-          <BuildDetailRow
-            label="Construction emissions"
-            value={`${formatLargeMassValueConcise(
-              (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
-              units,
-            )} ${largeMassUnit(units)}`}
-            entry={MANUAL_ENTRY.EMISSIONS}
-          />
+          {!startingGrid && (
+            <BuildDetailRow
+              label="Construction emissions"
+              value={`${formatLargeMassValueConcise(
+                (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
+                units,
+              )} ${largeMassUnit(units)}`}
+              entry={MANUAL_ENTRY.EMISSIONS}
+            />
+          )}
         </BuildDetails>
       }
     >
@@ -401,7 +442,9 @@ export function StorageBuildItem(
         cashDisabled={!buildable}
         loanDisabled={!buildable}
         upkeepPerMonth={storage.annualOperatingCost / 12}
-        upkeepDetail="Plus charging and loan payments."
+        upkeepDetail={
+          startingGrid ? "Plus charging." : "Plus charging and loan payments."
+        }
         onlineInMonths={Math.round(storage.yearsToBuild * 12)}
         onPurchase={(financed) =>
           finishBuildReview(props.onBuild(financed, reviewDate), () => {
@@ -497,6 +540,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
+  const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
   const [sliderTick, setSliderTick] = useToolState<number>(
@@ -516,7 +560,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
-  const [sort, setSort] = useToolState<StorageSortKey>(
+  const [preferredSort, setSort] = useToolState<StorageSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
   );
@@ -558,7 +602,8 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     cash,
     storage.map(
       (candidate) =>
-        purchaseTerms(candidate.buildCost, true, game.interestRate).downpayment,
+        purchaseTerms(candidate.buildCost, !startingGrid, game.interestRate)
+          .amountDue,
     ),
   );
   const canReviewByName = new Map(
@@ -580,6 +625,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           affordability[index] === "1",
     ]),
   );
+  const sort =
+    startingGrid && preferredSort === "yearsToBuild"
+      ? "buildCost"
+      : preferredSort;
   storage.sort(
     (a, b) =>
       Number(canReviewByName.get(b.name)) -
@@ -609,7 +658,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           sliderMin={4}
           sliderMax={37}
           sort={sort}
-          sortOptions={sortOptions}
+          sortOptions={
+            startingGrid
+              ? sortOptions.filter(([key]) => key !== "yearsToBuild")
+              : sortOptions
+          }
           onSliderChange={(value) => {
             setSliderTick(value);
             setExactSizes({});
@@ -655,6 +708,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
                         quoteStorage(capacity).find(
                           (item) => item.name === g.name,
                         )!.buildCost,
+                      startingGrid,
                     )) ?? peakWh;
               revealResizedRow(
                 g.name === "Battery" ? "Lithium Battery" : g.name,

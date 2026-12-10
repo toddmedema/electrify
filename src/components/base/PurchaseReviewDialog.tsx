@@ -36,13 +36,21 @@ export function financingShortfallText(
 export function BuildCashWarning({
   cash,
   downpayment,
+  cashOnly = false,
 }: {
   cash: number;
   downpayment: number;
+  cashOnly?: boolean;
 }): React.JSX.Element {
   const currency = useCurrency();
+  const available = useBuildCash(cash);
   return (
-    <>{financingShortfallText(useBuildCash(cash), downpayment, currency)}</>
+    <>
+      {cashOnly
+        ? available < downpayment &&
+          `Need ${formatPurchasePrice(downpayment, currency)} cash · you have ${formatMoneyConcise(available, currency)}`
+        : financingShortfallText(available, downpayment, currency)}
+    </>
   );
 }
 

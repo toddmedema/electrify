@@ -1,3 +1,11 @@
+import { getCities } from "../data/Cities";
+import { getScenarioLocation } from "../helpers/Locations";
+import type { LocationType } from "../Types";
+import {
+  REGIONAL_MULTIPLAYER_VERSION,
+  regionalMultiplayerLocations,
+  validRegionalMultiplayerLocations,
+} from "../data/MultiplayerRegions";
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import { CUSTOM_SCENARIO_ID } from "../data/Scenarios";
 import type { ReplicaBaseline, ReplicaRecord } from "./Replication";
@@ -15,12 +23,46 @@ import type {
  * New custom launches use territorial rules. Authored scenarios and mods keep their own maps,
  * which also lets a resumed authored campaign restart. Checkpoint restores supply their saved spec.
  */
-export function newMatchSpec(spec: MatchSpec): MatchSpec {
-  return spec.scenarioId === CUSTOM_SCENARIO_ID &&
-    spec.customScenario &&
-    !spec.customScenario.mod
-    ? { ...spec, territorialVersion: CURRENT_REGIONAL_MAP_VERSION }
-    : spec;
+export function newMatchSpec(
+  spec: MatchSpec,
+  seatCount: number,
+  cities: readonly LocationType[] = getCities(),
+): MatchSpec {
+  if (
+    spec.scenarioId !== CUSTOM_SCENARIO_ID ||
+    !spec.customScenario ||
+    spec.customScenario.mod
+  )
+    return spec;
+  if (
+    spec.regionalLocations === undefined &&
+    (spec.territorialVersion === 1 ||
+      spec.territorialVersion === 2 ||
+      spec.territorialVersion === CURRENT_REGIONAL_MAP_VERSION)
+  )
+    return spec;
+  const location = getScenarioLocation(spec.customScenario);
+  if (
+    spec.territorialVersion === REGIONAL_MULTIPLAYER_VERSION &&
+    location &&
+    spec.regionalLocations?.length === seatCount &&
+    validRegionalMultiplayerLocations(spec.regionalLocations, location)
+  )
+    return spec;
+  const regionalLocations = regionalMultiplayerLocations(
+    location,
+    seatCount,
+    cities,
+  );
+  if (!regionalLocations)
+    throw new Error(
+      `Choose a location near enough cities for ${seatCount} players.`,
+    );
+  return {
+    ...spec,
+    territorialVersion: REGIONAL_MULTIPLAYER_VERSION,
+    regionalLocations,
+  };
 }
 
 /** Couch play projects every seat locally; online play projects only the host's company. */

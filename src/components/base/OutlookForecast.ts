@@ -11,6 +11,7 @@ import {
   ReservoirOutlookPoint,
 } from "../../helpers/HydroOutlook";
 import {
+  forecastMonthClosingCashAtCustomerRate,
   generateForecastTimeline,
   generateResourceForecast,
   previewCoalRepowerImpact,
@@ -208,6 +209,7 @@ export interface CoalRepowerImpactRequest {
 }
 
 export interface OutlookResults {
+  financeClosingCash: number | undefined;
   buildImpact: BuildImpactForecast | undefined;
   coalRepowerImpact: ReturnType<typeof previewCoalRepowerImpact>;
   build: BuildForecast | undefined;
@@ -240,6 +242,12 @@ export function computeOutlook<K extends OutlookKind>(
 ): OutlookResults[K] {
   const now = currentTick(game);
   if (!now) return undefined;
+  if (kind === "financeClosingCash") {
+    return forecastMonthClosingCashAtCustomerRate(
+      game,
+      game.dollarsPerkWh,
+    ) as OutlookResults[K];
+  }
   if (kind === "coalRepowerImpact") {
     return (repower &&
       previewCoalRepowerImpact(

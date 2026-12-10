@@ -168,9 +168,8 @@ test("an inherited gas steam plant submits exhaust only while generating", async
   });
 });
 
-test("the Hydro inspector keeps operation in view and reservoir help in Details", async ({
+test("the Hydro inspector keeps operation in view and reservoir help in Details @minimum-phone", async ({
   page,
-  isMobile,
 }, info) => {
   await start(page, "light");
   const game = (await readSavedGame(page))!;
@@ -203,6 +202,9 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details"
   const actions = inspector.getByRole("group", { name: "Facility actions" });
   const upgrade = actions.getByRole("button", { name: "Upgrade capacity" });
   await expect(upgrade).toBeDisabled();
+  const limit = "Already at the 36MW limit on this lake.";
+  await expect(actions.getByText(limit, { exact: true })).toBeVisible();
+  await expect(upgrade).toHaveAccessibleDescription(limit);
   await expect(
     actions.getByRole("button", { name: "Sell Hydro" }),
   ).toBeVisible();
@@ -216,13 +218,6 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details"
     path: info.outputPath("hydro-actions.png"),
     scale: "css",
   });
-  if (!isMobile) {
-    await page.mouse.move(1, 1);
-    await upgrade.hover();
-    await expect(page.getByRole("tooltip")).toHaveText(
-      "This capacity exceeds the technology or site limit.",
-    );
-  }
 });
 
 for (const theme of ["light", "dark"] as const) {

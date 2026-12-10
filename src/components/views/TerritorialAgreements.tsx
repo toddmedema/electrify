@@ -73,7 +73,8 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   const connecting = !!line && !peer.connected;
   const request = peer.connectionRequestedBy;
   const requestedHere = peer.connectionRequestedBySelf;
-  const canReview = !ceased && !line && !!peer.border;
+  const building = !!game.multiplayer?.buildingStartingGrid;
+  const canReview = !building && !ceased && !line && !!peer.border;
   const { connectionProposalRevision: proposalRevision } = peer;
   const activeReview = canReview && !requestedHere ? review : undefined;
   const reviewLabel =
@@ -138,7 +139,10 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         ? `${peer.name} must approve`
         : `${peer.name} proposed a connection`;
     if (peer.connected) return "Connected";
-    if (peer.border) return "Shared border";
+    if (peer.border)
+      return building
+        ? "Shared border. Connect once the clock starts."
+        : "Shared border";
     return "Expand to a shared border to connect.";
   }
 

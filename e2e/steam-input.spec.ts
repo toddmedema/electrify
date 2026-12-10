@@ -34,23 +34,26 @@ const glyphs: InputFrame["glyphs"] = {
   nextChart: { label: "Right stick click" },
 };
 
+function mockInputFrame(
+  action?: InputAction | InputAction[],
+  connection?: Pick<InputFrame, "connected" | "disconnected">,
+): InputFrame {
+  return {
+    connected: true,
+    glyphs,
+    actions: action ? (Array.isArray(action) ? action : [action]) : [],
+    ...connection,
+  };
+}
+
 async function input(
   page: Page,
   action?: InputAction | InputAction[],
   connection?: Pick<InputFrame, "connected" | "disconnected">,
 ) {
   await page.evaluate(
-    ({ action, connection, glyphs }) => {
-      window.dispatchEvent(
-        new CustomEvent("mockSteamInput", {
-          detail: {
-            connected: true,
-            glyphs,
-            actions: action ? (Array.isArray(action) ? action : [action]) : [],
-            ...connection,
-          },
-        }),
-      );
+    (detail) => {
+      window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
       // Await the post-dispatch frame in this browser call. A second round trip
       // can wait behind another expensive map paint on software-rendered CI.
       // Each journey still awaits the action's observable result: a frame alone
@@ -59,7 +62,7 @@ async function input(
         requestAnimationFrame(() => resolve()),
       );
     },
-    { action, connection, glyphs },
+    mockInputFrame(action, connection),
   );
 }
 
@@ -859,6 +862,24 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await expect(
     page.getByRole("region", { name: "Fleet", exact: true }),
   ).toBeVisible();
+  // A frontmost construction receipt can draw D-pad focus out of Fleet.
+  // Check the front as it is now, since the receipt can expire or be queued.
+  const constructionNotice = page
+    .locator("[data-notification-front]")
+    .filter({ hasText: /Construction started: solar plant/ });
+  const dismissed = await constructionNotice
+    .getByRole("button", { name: "Dismiss notification", exact: true })
+    .evaluateAll((buttons, detail) => {
+      const button = buttons[0];
+      if (!(button instanceof HTMLButtonElement)) return false;
+      button.focus();
+      if (document.activeElement !== button) return false;
+      window.dispatchEvent(new CustomEvent("mockSteamInput", { detail }));
+      return true;
+    }, mockInputFrame("confirm"));
+  if (dismissed)
+    await expect(constructionNotice).toHaveCount(0, { timeout: 3000 });
+
   const { rows, firstId } = await reorderFirstFleetRow(page);
   await input(page, "confirm");
   await expect(page.locator(".facilityRow.dragging")).toHaveCount(1);

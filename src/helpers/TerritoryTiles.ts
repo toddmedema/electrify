@@ -5,6 +5,7 @@ import {
 } from "../Types";
 import type { TerritorySiteKind } from "../data/Territories";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
+import { isConventionalHydro } from "../data/HydroSites";
 import { terrainBuildingPowerLimit } from "./TerritoryCapacity";
 import { terrainSuitsTechnology } from "./TechnologySiting";
 
@@ -47,6 +48,8 @@ export function tileSupportsFacilityTechnology(
   facility: SiteTechnology,
 ): boolean {
   if (tile.city) return false;
+  // A dam goes back where it stood, as the inherited one did, whatever the ground.
+  if (tile.inheritedDam && isConventionalHydro(facility)) return true;
   // The physical resource comes first: a named or general site label never overrides terrain.
   if (!terrainSuitsTechnology(tile.terrain, facility)) return false;
   if (tile.terrain === "ocean")
@@ -68,11 +71,14 @@ export function territoryTilePowerLimit(
   tile: TerritoryTileDefinition,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
 ): number {
-  return tile.city
-    ? 0
-    : isGeneralBuildingLand(tile)
-      ? terrainBuildingPowerLimit(tile.terrain, facility)
-      : tile.maxPeakW;
+  if (tile.city) return 0;
+  const limit = isGeneralBuildingLand(tile)
+    ? terrainBuildingPowerLimit(tile.terrain, facility)
+    : tile.maxPeakW;
+  const dam = facility && isConventionalHydro(facility) && tile.inheritedDam;
+  if (!dam) return limit;
+  // A plot with a named dam site of its own keeps that allowance too.
+  return tile.hydroSiteId ? Math.max(limit, dam.maxPeakW) : dam.maxPeakW;
 }
 /** Technology eligibility and one-site power limits are separate from ownership/occupancy. */
 export function tileFitsFacility(

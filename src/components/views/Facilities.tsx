@@ -1236,11 +1236,15 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       this.props.territoryView ??
       (territorial || territoryNetwork ? "FACILITIES" : "FLEET");
     const showFleet = territoryView === "FLEET";
+    // The host refuses work that takes months until a starting grid's clock runs.
+    const buildingStartingGrid = !!game.multiplayer?.buildingStartingGrid;
+    const onRetrofit = buildingStartingGrid ? undefined : this.props.onRetrofit;
+    const onExpand = buildingStartingGrid ? undefined : this.props.onExpand;
     const facilityActions = {
       onSell: this.sellFacility,
       onTogglePause,
-      onRetrofit: this.props.onRetrofit,
-      onExpand: this.props.onExpand,
+      onRetrofit,
+      onExpand,
       onCancelExpansion: this.props.onCancelExpansion,
       onCancelRetrofit: this.props.onCancelRetrofit,
     };
@@ -1409,8 +1413,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                                 this.removedFacilityIds.delete(g.id);
                               }}
                               onTogglePause={onTogglePause}
-                              onRetrofit={this.props.onRetrofit}
-                              onExpand={this.props.onExpand}
+                              onRetrofit={onRetrofit}
+                              onExpand={onExpand}
                               onCancelExpansion={this.props.onCancelExpansion}
                               onCancelRetrofit={this.props.onCancelRetrofit}
                               onRowClick={this.onRowClick}
@@ -1526,7 +1530,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
             onMenuExited={this.restoreSelectionFocus}
             onSell={this.sellFacility}
             onTogglePause={onTogglePause}
-            onRetrofit={this.props.onRetrofit}
+            onRetrofit={onRetrofit}
             onCancelRetrofit={this.props.onCancelRetrofit}
           />
         </>
