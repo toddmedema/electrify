@@ -1879,13 +1879,24 @@ test("online companies build their own starting grids @mobile @territorial", asy
     )
     .toBe(0);
   expect((await projection(host))?.game?.date.minute).toBe(opening.date.minute);
+  const countdown = (page: Page) =>
+    page.getByRole("timer", { name: "Starting grid countdown" });
+  const keepBuilding = host.getByRole("button", {
+    name: "Keep building",
+    exact: true,
+  });
   await complete(host).click();
-  await expect(
-    host.getByRole("button", { name: "Keep building", exact: true }),
-  ).toBeVisible();
+  await expect(keepBuilding).toBeVisible();
+  for (const page of [host, guest])
+    await expect(countdown(page)).toHaveText(/^Game starts in (?:60|59|58)s$/);
+  await keepBuilding.click();
+  for (const page of [host, guest])
+    await expect(countdown(page)).toHaveCount(0);
   expect((await projection(guest))?.game?.date.minute).toBe(
     opening.date.minute,
   );
+  await complete(host).click();
+  await expect(countdown(guest)).toBeVisible();
   await complete(guest).click();
   await expect
     .poll(async () => (await projection(host))?.game?.date.minute)
