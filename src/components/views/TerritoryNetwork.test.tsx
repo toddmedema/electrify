@@ -646,6 +646,14 @@ it("explains an unowned tile instead of offering a disabled connection", () => {
   ).not.toBeInTheDocument();
 });
 
+it("shows the municipal plant capacity without a vacant site limit", () => {
+  const id = "parcel-0:site-1";
+  show(ready(), undefined, 1, id);
+  inspect(id);
+  expect(surface()).toHaveTextContent("Capacity55MW");
+  expect(surface()).not.toHaveTextContent("Site limit");
+});
+
 it("starts construction on exactly the inspected tile and keeps building locked", () => {
   setControllerInput();
   const game = ready();
