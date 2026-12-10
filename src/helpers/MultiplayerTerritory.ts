@@ -789,25 +789,34 @@ export function multiplayerBuildAvailability(
       ? [tile]
       : [];
   });
-  const available = compatible.filter(
-    (tile) =>
-      !occupied.has(tile.id) &&
-      (!isConventionalHydro(facility) ||
-        multiplayerHydroAvailability(game, 1, tile.id).status === "available"),
-  );
-  // A dam takes the tightest of its old plots; anything else leaves those plots free.
   const hydro = isConventionalHydro(facility);
+  const available = compatible.flatMap((tile) => {
+    if (occupied.has(tile.id)) return [];
+    const sites = hydro
+      ? multiplayerHydroAvailability(game, facility.peakW, tile.id)
+      : undefined;
+    if (sites && !sites.largest) return [];
+    // A legacy plot can have two dam sites. Only the remaining offers count.
+    const limit = Math.min(
+      territoryTilePowerLimit(tile, facility),
+      sites?.largest?.maxPeakW ?? Infinity,
+    );
+    const fits =
+      (!sites || sites.status === "available") &&
+      tileFitsFacility(tile, facility);
+    return [{ tile, limit, fits }];
+  });
+  // A dam takes the tightest of its old plots; anything else leaves those plots free.
   const preference = ({ inheritedDam }: TerritoryTileDefinition) =>
     hydro
       ? (inheritedDam?.maxPeakW ?? Number.MAX_VALUE)
       : Number(!!inheritedDam);
   const selected = available
-    .filter((tile) => tileFitsFacility(tile, facility))
-    .sort((a, b) => preference(a) - preference(b))[0];
-  const openLimitW = available.flatMap((tile) => {
-    const limit = territoryTilePowerLimit(tile, facility);
-    return limit > 0 ? [limit] : [];
-  });
+    .filter(({ fits }) => fits)
+    .sort((a, b) => preference(a.tile) - preference(b.tile))[0]?.tile;
+  const openLimitW = available.flatMap(({ limit }) =>
+    limit > 0 ? [limit] : [],
+  );
   const maxPeakW = openLimitW.reduce(
     (limit, value) => Math.max(limit, value),
     0,
