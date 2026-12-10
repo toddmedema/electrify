@@ -517,6 +517,35 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
   );
 });
 
+it("shows no pending outlook for a starting grid that needs facilities removed", () => {
+  render(
+    <CustomGame
+      game={createGame({ scenarioId: 100 })}
+      scenario={{
+        ...DEFAULT_CUSTOM_SCENARIO,
+        facilities: Array.from(
+          { length: COOP_CUSTOM_FACILITY_LIMIT + 1 },
+          () => ({ name: "Coal", peakW: 100_000_000 }),
+        ),
+      }}
+      coop={readyCoopHost}
+      onBack={jest.fn()}
+      onDelta={jest.fn()}
+      onStart={jest.fn()}
+      onScenarioChange={jest.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Build your starting grid" }),
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Remove facilities to start.",
+  );
+  expect(
+    screen.queryByRole("region", { name: "Year 1 outlook" }),
+  ).not.toBeInTheDocument();
+});
+
 it("re-quotes starting cash when the starting year changes", () => {
   jest.useFakeTimers();
   const onStart = jest.fn();

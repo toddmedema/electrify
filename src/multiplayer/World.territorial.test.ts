@@ -501,6 +501,88 @@ test("opens empty grids, spends the opening budget instantly, and keeps regular 
   ).toBeUndefined();
 });
 
+test.each([
+  ["mixed", COOP_TEST_SPEC.customScenario!.facilities],
+  [
+    "baseload",
+    [
+      { name: "Coal", fuel: "Coal" as const, peakW: 100e6 },
+      { name: "Nuclear", fuel: "Uranium" as const, peakW: 100e6 },
+      { name: "Natural Gas Peaker", fuel: "Natural Gas" as const, peakW: 50e6 },
+    ],
+  ],
+])(
+  "opens a finished %s starting grid already running, like the fleet it replaces",
+  (_label, facilities) => {
+    const spec = newMatchSpec({
+      ...COOP_TEST_SPEC,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, facilities },
+    });
+    const seats = coopSeats(2);
+    const standard = createWorld(spec, seats, "warm-start", "opening");
+    const world = createWorld(
+      { ...spec, buildStartingGrid: true },
+      seats,
+      "warm-start",
+      "opening",
+    );
+    // Each company rebuilds what it would have inherited, on the same sites.
+    standard.grids.forEach((inherited, i) => {
+      for (const plant of [...inherited.facilities].sort(
+        (a, b) => a.id - b.id,
+      )) {
+        const grid = world.grids[i];
+        const quote = getBuildFacilityQuote(
+          grid,
+          selectProject(plant),
+          undefined,
+          plant.tileId,
+        )!;
+        expect(
+          action(world, seats[i].id, "buildFacility", {
+            facility: selectProject(quote),
+            tileId: plant.tileId,
+            financed: false,
+            reviewKey: facilityConstructionReview(
+              grid,
+              quote,
+              false,
+              plant.tileId,
+            ).key,
+          }),
+        ).toBeUndefined();
+      }
+    });
+    // Pausing and resuming during setup must not leave a plant cold.
+    for (const { id } of world.grids[0].facilities) {
+      for (let i = 0; i < 2; i++)
+        expect(
+          action(world, seats[0].id, "togglePauseFacility", id),
+        ).toBeUndefined();
+    }
+    const cash = world.grids.map((grid) => currentTick(grid)!.cash);
+    for (const match of [standard, world])
+      for (const { id } of seats)
+        expect(send(match, id, { kind: "ready" })).toBeUndefined();
+    expect(world.grids.map((grid) => currentTick(grid)!.cash)).toEqual(cash);
+
+    const shortfalls = (match: World) =>
+      match.grids.map((grid) => {
+        const now = currentTick(grid)!;
+        return Math.round(Math.max(0, now.demandW - now.supplyW) / 1e6);
+      });
+    for (let tick = 0; tick < 4; tick++) {
+      stepWorld(standard);
+      stepWorld(world);
+      expect(shortfalls(world)).toEqual(shortfalls(standard));
+    }
+    for (const grid of world.grids)
+      expect(grid.facilities.map((plant) => plant.lifetimeStarts)).toEqual(
+        grid.facilities.map(() => 0),
+      );
+  },
+);
+
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
   const quote = multiplayerClaimQuote(roomView(world, seat).game!, tileId);
   expect(quote).toBeDefined();
