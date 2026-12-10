@@ -515,6 +515,14 @@ test.each([
     // One company readies and the countdown ends setup for everyone.
     1,
   ],
+  [
+    "hydro",
+    [
+      { name: "Hydro", fuel: "Hydro" as const, peakW: 80e6 },
+      { name: "Natural Gas CC", fuel: "Natural Gas" as const, peakW: 100e6 },
+    ],
+    2,
+  ],
 ])(
   "opens a finished %s starting grid already running, like the fleet it replaces",
   (_label, facilities, readied) => {
@@ -536,6 +544,9 @@ test.each([
         (a, b) => a.id - b.id,
       )) {
         const grid = world.grids[i];
+        expect(
+          multiplayerBuildAvailability(grid, plant, plant.tileId),
+        ).toMatchObject({ buildable: true });
         const quote = getBuildFacilityQuote(
           grid,
           selectProject(plant),
@@ -608,6 +619,112 @@ test.each([
       );
   },
 );
+
+test("lets a starting grid put its inherited dams back on their own plots", () => {
+  const spec = newMatchSpec({
+    ...COOP_TEST_SPEC,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario!,
+      facilities: [
+        // Both smaller than their sites, so the plot's own limit is what applies.
+        { name: "Hydro", fuel: "Hydro" as const, peakW: 45e6 },
+        { name: "Hydro", fuel: "Hydro" as const, peakW: 75e6 },
+      ],
+    },
+  });
+  // Four companies include dams that stood on geothermal and ocean ground.
+  const seats = coopSeats(4);
+  const standard = createWorld(spec, seats, "dams", "opening");
+  const world = createWorld(
+    { ...spec, buildStartingGrid: true },
+    seats,
+    "dams",
+    "opening",
+  );
+  const sites = (match: World) =>
+    match.grids.map((grid) =>
+      grid.facilities
+        .map(({ tileId, hydroSiteId, peakW }) => ({
+          tileId,
+          hydroSiteId,
+          peakW,
+        }))
+        .sort((a, b) => a.peakW - b.peakW),
+    );
+  const solar = (i: number) =>
+    GENERATORS(world.grids[i], 1e6, [], []).find(
+      ({ name }) => name === "Solar",
+    )!;
+  const rebuild = (
+    i: number,
+    dam: (typeof standard.grids)[0]["facilities"][0],
+  ) => {
+    const grid = world.grids[i];
+    const quote = getBuildFacilityQuote(
+      grid,
+      selectProject(dam),
+      undefined,
+      dam.tileId,
+    )!;
+    // The plot offers the old dam's size and no more.
+    expect(quote.maxPeakW).toBe(dam.peakW);
+    return action(world, seats[i].id, "buildFacility", {
+      facility: selectProject(quote),
+      tileId: dam.tileId,
+      financed: false,
+      reviewKey: facilityConstructionReview(grid, quote, false, dam.tileId).key,
+    });
+  };
+
+  standard.grids.forEach((inherited, i) => {
+    const grid = world.grids[i];
+    // Other builds leave the dam plots free while ordinary land remains.
+    expect(inherited.facilities.map(({ tileId }) => tileId)).not.toContain(
+      multiplayerBuildAvailability(grid, solar(i)).tileId,
+    );
+    for (const dam of inherited.facilities) {
+      // A bigger dam would be new construction.
+      expect(
+        multiplayerBuildAvailability(
+          grid,
+          { ...dam, peakW: dam.peakW + 1e6 },
+          dam.tileId,
+        ).buildable,
+      ).toBe(false);
+      expect(multiplayerBuildAvailability(grid, dam, dam.tileId)).toMatchObject(
+        { buildable: true },
+      );
+      expect(rebuild(i, dam)).toBeUndefined();
+    }
+  });
+  expect(sites(world)).toEqual(sites(standard));
+
+  const dam = standard.grids[0].facilities[0];
+  const built = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === dam.tileId)!;
+  expect(
+    action(world, seats[0].id, "sellFacility", built().id),
+  ).toBeUndefined();
+  expect(rebuild(0, dam)).toBeUndefined();
+  expect(sites(restoreWorld(save(world), "again"))).toEqual(sites(standard));
+
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  expect(
+    action(world, seats[0].id, "sellFacility", built().id),
+  ).toBeUndefined();
+  // Once the clock runs a sold dam stays sold, and its plot is as the map drew it.
+  expect(
+    multiplayerBuildAvailability(world.grids[0], dam, dam.tileId).buildable,
+  ).toBe(false);
+  expect(multiplayerTerritoryTile(world.grids[0], dam.tileId)).toEqual(
+    multiplayerTerritoryTile(standard.grids[0], dam.tileId),
+  );
+  // The other companies keep theirs through a save.
+  expect(sites(restoreWorld(save(world), "running")).slice(1)).toEqual(
+    sites(standard).slice(1),
+  );
+});
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
   const quote = multiplayerClaimQuote(roomView(world, seat).game!, tileId);
