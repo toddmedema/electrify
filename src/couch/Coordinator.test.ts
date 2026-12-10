@@ -22,7 +22,12 @@ import { CouchCoordinator } from "./Coordinator";
 import { CouchClient } from "./Client";
 import type { CouchSummary, SeatEvent } from "./Protocol";
 
-beforeAll(() => loadSimData("SF"));
+jest.mock("../data/Cities", () => ({
+  ...jest.requireActual("../data/Cities"),
+  getCities: () => jest.requireActual("../testing/SimData").simCities(),
+}));
+
+beforeAll(() => ["SF", "Sacramento", "Fresno", "LA"].forEach(loadSimData));
 afterEach(() => {
   jest.clearAllTimers();
   jest.useRealTimers();

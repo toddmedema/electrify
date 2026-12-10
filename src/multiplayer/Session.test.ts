@@ -299,7 +299,12 @@ const flushReplica = async () => {
   for (let n = 0; n < 30; n++) await Promise.resolve();
 };
 Object.assign(globalThis, { TextEncoder });
-beforeAll(() => loadSimData("SF"));
+jest.mock("../data/Cities", () => ({
+  ...jest.requireActual("../data/Cities"),
+  getCities: () => jest.requireActual("../testing/SimData").simCities(),
+}));
+
+beforeAll(() => ["SF", "Sacramento"].forEach(loadSimData));
 beforeEach(() => {
   jest.useFakeTimers();
   let id = 0;
@@ -1071,7 +1076,14 @@ test("a host can leave the interruption only after a confirmed epoch replaces it
   expect(f.posts).toContainEqual(
     expect.objectContaining({
       kind: "create",
-      spec: { ...COOP_TEST_SPEC, territorialVersion: 4 },
+      spec: expect.objectContaining({
+        ...COOP_TEST_SPEC,
+        territorialVersion: 4,
+        regionalLocations: [
+          expect.objectContaining({ id: "SF" }),
+          expect.objectContaining({ id: "Sacramento" }),
+        ],
+      }),
     }),
   );
   expect(f.session.getSnapshot().view?.epoch).toBe("epoch");
@@ -2735,7 +2747,7 @@ test.each([
 test("the host builds the exact project site selected through a public session", async () => {
   loadSimData("SF");
   const world = createWorld(
-    newMatchSpec(COOP_TEST_SPEC),
+    newMatchSpec(COOP_TEST_SPEC, 2),
     [
       { id: host, name: "Host" },
       { id: guest, name: "Guest" },

@@ -1547,6 +1547,7 @@ export class MultiplayerSession {
           scenarioId: browse.scenarioId,
           difficulty: browse.difficulty,
           custom: browse.custom,
+          regionalLocations: browse.regionalLocations,
           mod: browse.mod,
           scenarioSnapshot: this.state.scenarioSnapshot,
         });
@@ -1619,6 +1620,9 @@ export class MultiplayerSession {
           ? this.resumeBlocker()
           : this.rosterError(seats, requiredSeats);
       if (rosterError) throw new Error(rosterError);
+      const startSpec = world
+        ? world.spec
+        : newMatchSpec((choice as { spec: MatchSpec }).spec, seats.length);
       if (!recovery) {
         await this.request({
           kind: "lock",
@@ -1803,9 +1807,7 @@ export class MultiplayerSession {
         if (!receivedView) rollback(error);
         else this.stopHost(error);
       };
-      this.matchSpec = world
-        ? world.spec
-        : (choice as { spec: MatchSpec }).spec;
+      this.matchSpec = startSpec;
       this.post(
         world
           ? {
@@ -1818,7 +1820,7 @@ export class MultiplayerSession {
             }
           : {
               kind: "create",
-              spec: newMatchSpec((choice as { spec: MatchSpec }).spec),
+              spec: startSpec,
               seats,
               matchId: crypto.randomUUID(),
               epoch,

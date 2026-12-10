@@ -618,37 +618,65 @@ test("focus skips a guest who is still exiting after a quick second kick", async
 });
 
 test(
-  "regional co-op starts in Austin and Houston and can jump to either city",
+  "regional co-op rejects an isolated city and starts in Helsinki and Tallinn",
   { tag: ["@mobile", "@territorial"] },
   async ({ newIsolatedContext }, info) => {
     const campaign = new V2Campaign(newIsolatedContext);
     const width = info.project.use.viewport?.width ?? 1280;
-    const [host, guest] = await campaign.addPlayers([width, width]);
+    const [host, guest] = await campaign.addPlayers([width, width], {
+      beforeLoad: async (page) => {
+        if (campaign.players.indexOf(page) === 1)
+          await page.route("**/data/weather/index.json", (route) =>
+            route.abort(),
+          );
+      },
+    });
     const invite = await campaign.create(host);
     const city = host.getByRole("combobox", { name: "Search playable cities" });
-    await city.fill("Austin");
-    await host.getByRole("option", { name: "Austin, TX", exact: true }).click();
     await campaign.join(host, [guest], invite);
+    await city.fill("Reykjavik");
+    await host
+      .getByRole("option", { name: "Reykjavik, Iceland", exact: true })
+      .click();
+    await expect(
+      host.getByText(
+        "Choose a location with enough nearby cities for 2 players.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await expect(
       guest.getByText(
-        "Starting grids in Austin (SolarSam) and Houston (WindyWren).",
+        "The host needs to choose a location with enough nearby cities for 2 players.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      guest.getByRole("button", { name: "I'm ready" }),
+    ).toBeDisabled();
+    await city.fill("Helsinki");
+    await host
+      .getByRole("option", { name: "Helsinki, Finland", exact: true })
+      .click();
+    await expect(
+      guest.getByText(
+        "Starting grids in Helsinki (SolarSam) and Tallinn (WindyWren).",
         { exact: true },
       ),
     ).toBeVisible();
     await campaign.start(host);
-    expect((await projection(host))!.game!.location.id).toBe("Austin");
-    expect((await projection(guest))!.game!.location.id).toBe("Houston");
+    expect((await projection(host))!.game!.location.id).toBe("Helsinki");
+    expect((await projection(guest))!.game!.location.id).toBe("Tallinn");
     const map = territorialMap(host);
     const jump = map.getByRole("combobox", { name: "Go to city" });
     await expect(jump).toBeVisible();
     await reviewScreenshot(
       territorialMap(width < 600 ? guest : host).locator(".territoryMap"),
       {
-        path: info.outputPath(`texas-${width}.png`),
+        path: info.outputPath(`helsinki-tallinn-${width}.png`),
         animations: "disabled",
       },
     );
-    for (const city of ["Houston", "Austin"]) {
+    for (const city of ["Tallinn", "Helsinki"]) {
       await jump.selectOption({ label: city });
       const capital = map.getByRole("button", {
         name: new RegExp(`^Inspect .*${city}`),
@@ -1010,7 +1038,10 @@ test(
     await leaveMatch(guest);
     await leaveMatch(host);
     const saved = await campaign.fixture.checkpoint();
-    expect(saved?.spec.territorialVersion).toBe(3);
+    expect(saved?.grids.map(({ location }) => location.id)).toEqual([
+      "SF",
+      "Sacramento",
+    ]);
     expect(
       saved?.grids.find((grid) => grid.multiplayer?.seat === hostId)
         ?.multiplayer?.territorial?.claims.length,

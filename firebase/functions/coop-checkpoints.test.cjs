@@ -164,16 +164,20 @@ test("publishes immutable checkpoints and repeats an exact authorized save", asy
 });
 
 test("validates a regional checkpoint with the weather of each company", async (t) => {
-  const spec = newMatchSpec({
-    scenarioId: defaultCustomScenario.id,
-    difficulty: "Employee",
-    customScenario: {
-      ...defaultCustomScenario,
-      locationId: "Austin",
-      location: getSimLocation("Austin"),
-      seed: 61,
+  const spec = newMatchSpec(
+    {
+      scenarioId: defaultCustomScenario.id,
+      difficulty: "Employee",
+      customScenario: {
+        ...defaultCustomScenario,
+        locationId: "Austin",
+        location: getSimLocation("Austin"),
+        seed: 61,
+      },
     },
-  });
+    2,
+    [getSimLocation("Austin"), getSimLocation("Houston")],
+  );
   const { context, world, state } = fixture(spec);
   assert.deepEqual(
     world.grids.map(({ location }) => location.id),

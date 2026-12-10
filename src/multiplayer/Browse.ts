@@ -1,8 +1,9 @@
 import { COOP_CUSTOM_FACILITY_LIMIT, DIFFICULTY_IDS } from "../Constants";
 import { CUSTOM_SCENARIO_ID, getScenario } from "../data/Scenarios";
+import { validRegionalMultiplayerLocations } from "../data/MultiplayerRegions";
 import { storyHash } from "../data/WorldEvents";
 import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
-import type { DifficultyType, ScenarioType } from "../Types";
+import type { DifficultyType, LocationType, ScenarioType } from "../Types";
 import type { MatchSpec } from "./Types";
 import { supportsCoopScenario } from "./ScenarioAvailability";
 import {
@@ -35,6 +36,7 @@ export interface BrowseState {
   difficulty: DifficultyType;
   /** The custom game being set up. */
   custom?: ScenarioType;
+  regionalLocations?: readonly LocationType[];
   /** Community selection facts only; its frozen snapshot has a separate bounded transfer. */
   mod?: ModBrowseSummary;
 }
@@ -76,7 +78,15 @@ export function selectionKey(browse: BrowseState): string {
   const spec = browseSpec(browse);
   if (!spec) return "";
   const custom = spec.customScenario
-    ? (storyHash(JSON.stringify(spec.customScenario)) >>> 0).toString(36)
+    ? (
+        storyHash(
+          JSON.stringify(
+            browse.regionalLocations === undefined
+              ? spec.customScenario
+              : [spec.customScenario, browse.regionalLocations],
+          ),
+        ) >>> 0
+      ).toString(36)
     : "";
   return `${spec.scenarioId}|${spec.difficulty}|${custom}`;
 }
@@ -124,6 +134,7 @@ export function validBrowseState(value: unknown): value is BrowseState {
           "scenarioId",
           "difficulty",
           "custom",
+          "regionalLocations",
           "mod",
         ].includes(key),
     )
@@ -133,6 +144,7 @@ export function validBrowseState(value: unknown): value is BrowseState {
     browse.scenarioId === undefined
       ? undefined
       : getScenario(browse.scenarioId);
+  const location = getScenarioLocation(browse.custom);
   return (
     typeof browse.session === "string" &&
     browse.session.length > 0 &&
@@ -147,6 +159,15 @@ export function validBrowseState(value: unknown): value is BrowseState {
         !!selected &&
         supportsCoopScenario(selected))) &&
     (browse.custom === undefined || validCoopCustomScenario(browse.custom)) &&
+    (browse.regionalLocations === undefined ||
+      (browse.card === "CUSTOM_GAME" &&
+        !!location &&
+        Array.isArray(browse.regionalLocations) &&
+        (browse.regionalLocations.length === 0 ||
+          validRegionalMultiplayerLocations(
+            browse.regionalLocations,
+            location,
+          )))) &&
     (browse.mod === undefined ||
       (browse.card === "MODS" &&
         browse.custom === undefined &&

@@ -2,7 +2,8 @@ import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
 import {
   REGIONAL_MULTIPLAYER_VERSION,
   multiplayerOpeningSite,
-  regionalMultiplayerLocations,
+  regionalFleetsForPeers,
+  validRegionalMultiplayerLocations,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
 import { upgradeSave } from "../SaveUpgrade";
@@ -44,6 +45,7 @@ import { summarizeHistory } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
 import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
+import { storagePowerW } from "../data/FacilityCapacity";
 import { storyHash } from "../data/WorldEvents";
 import {
   isRetiredUtilityLogo,
@@ -286,17 +288,21 @@ export function matchScenario(spec: MatchSpec): {
     !isValidLocation(location)
   )
     throw new Error("Choose a scenario or custom game to play together");
-  const regionalLocations = regional
-    ? regionalMultiplayerLocations(scenario)
-    : undefined;
-  if (regional && !regionalLocations)
-    throw new Error("This setup does not have a regional starting grid");
+  const regionalLocations = spec.regionalLocations;
+  if (
+    regional
+      ? !validRegionalMultiplayerLocations(regionalLocations, location)
+      : regionalLocations !== undefined
+  )
+    throw new Error("The starting cities do not form a multiplayer region");
   return { scenario, location, regionalLocations };
 }
 
 export function matchLocations(spec: MatchSpec, seatCount: number) {
   const { location, regionalLocations } = matchScenario(spec);
-  return regionalLocations?.slice(0, seatCount) ?? [location];
+  if (regionalLocations && regionalLocations.length !== seatCount)
+    throw new Error("The region needs one starting city per company");
+  return regionalLocations ?? [location];
 }
 
 export function createWorld(
@@ -323,13 +329,18 @@ export function createWorld(
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
   const customers =
     scenario.startingCustomers || getStartingCustomers(location);
-  const locations = seats.map(
-    (_, index) => regionalLocations?.[index] ?? location,
-  );
+  if (regionalLocations && regionalLocations.length !== seats.length)
+    throw new Error("The region needs one starting city per company");
+  const locations = regionalLocations ?? seats.map(() => location);
   const capacityW =
-    regionalLocations && scenario.startingFleetSource === "regional"
+    regionalLocations && regionalFleetsForPeers(scenario)
       ? scenario.facilities.reduce(
-          (total, plant) => total + (plant.peakW ?? 0),
+          (total, plant) =>
+            total +
+            (plant.peakW ??
+              (plant.name === "Pumped Hydro" && plant.peakWh
+                ? storagePowerW("Pumped Hydro", plant.peakWh)
+                : 0)),
           0,
         )
       : 0;
@@ -356,10 +367,14 @@ export function createWorld(
         plots: fleet.map<RegionalOpeningPlot>((plant, slot) => ({
           kind: multiplayerOpeningSite(plant),
           ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
+          ...(plant.label !== undefined && { label: plant.label }),
         })),
       };
     });
-  const regionalOpeningSites = regionalOpening?.map(({ plots }) => plots);
+  const opening = regionalOpening && {
+    locations: [...locations],
+    plots: regionalOpening.map(({ plots }) => plots),
+  };
   const grids = seats.map((seat, index) => {
     let game = reducer(undefined, start(scenario.id));
     game = reducer(
@@ -377,6 +392,7 @@ export function createWorld(
         cash: scenario.cash,
         customers,
         location: locations[index],
+        startingInterties: regionalLocations && index > 0 ? [] : undefined,
         seed,
         territorialStart:
           territorialVersion !== undefined
@@ -384,7 +400,7 @@ export function createWorld(
                 seatIndex: index,
                 seatCount: seats.length,
                 version: territorialVersion,
-                regionalOpeningSites,
+                regionalOpening: opening,
               }
             : undefined,
       }),
@@ -1155,6 +1171,8 @@ function validShape(world: World) {
 /** Every grid plays the match's scenario for its seat; companies still playing share a clock. */
 function validGridHeaders(world: World) {
   const { scenario, location, regionalLocations } = matchScenario(world.spec);
+  if (regionalLocations && regionalLocations.length !== world.grids.length)
+    return false;
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])
     ?.date?.minute;
   return world.grids.every(

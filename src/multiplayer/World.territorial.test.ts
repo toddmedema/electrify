@@ -28,7 +28,7 @@ import {
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { getSimLocation, loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
 import { modPackage } from "../testing/ModFixtures";
@@ -83,15 +83,19 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
   const location = getSimLocation("Austin")!;
   loadSimData(location);
   loadSimData("Houston");
-  const spec = newMatchSpec({
-    ...COOP_TEST_SPEC,
-    customScenario: {
-      ...COOP_TEST_SPEC.customScenario!,
-      locationId: location.id,
-      location,
-      seed: 61,
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: location.id,
+        location,
+        seed: 61,
+      },
     },
-  });
+    2,
+    [location, getSimLocation("Houston")!],
+  );
   const world = createWorld(spec, coopSeats(2), "texas", "opening");
   const [austin, houston] = world.grids;
   expect(world.grids.map((grid) => grid.location.id)).toEqual([
@@ -117,14 +121,18 @@ test("an Austin co-op match opens separate Austin and Houston grids on one regio
 });
 
 test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
-  const spec = newMatchSpec({
-    ...COOP_TEST_SPEC,
-    customScenario: withRegionalStartingFleet({
-      ...COOP_TEST_SPEC.customScenario!,
-      startingYear: 2025,
-      seed: 61,
-    }),
-  });
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: withRegionalStartingFleet({
+        ...COOP_TEST_SPEC.customScenario!,
+        startingYear: 2025,
+        seed: 61,
+      }),
+    },
+    4,
+    simCities(),
+  );
   const world = createWorld(spec, coopSeats(4), "california", "opening");
   expect(world.grids.map(({ location }) => location.id)).toEqual([
     "SF",
@@ -155,6 +163,38 @@ test("four California cities inherit unique dams on the shared map and resume wi
       }).remaining,
     ).toBeGreaterThanOrEqual(2);
   }
+});
+
+test("regional starts site labeled storage and offshore wind on compatible inherited plots", () => {
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingYear: 2025,
+        seed: 61,
+        facilities: [
+          { name: "Pumped Hydro", peakWh: 1e9, label: "Local storage" },
+          { name: "Offshore Wind", peakW: 20e6, label: "Coastal wind" },
+        ],
+      },
+    },
+    2,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(2), "labeled-fleet", "opening");
+  const grid = world.grids[0];
+  const tile = (name: string) =>
+    multiplayerTerritoryTile(
+      grid,
+      grid.facilities.find((plant) => plant.name === name)?.tileId,
+    );
+  expect(tile("Local storage")?.terrain).toMatch(/hills|mountain/);
+  expect(tile("Coastal wind")).toMatchObject({
+    terrain: "ocean",
+    siteKind: "wind",
+  });
+  expect(() => hydrateWorld(save(world))).not.toThrow();
 });
 
 test("rejects retired Valley matches on creation and checkpoint restore", () => {
@@ -298,7 +338,12 @@ test("loads both published territorial board versions and preserves the sampled 
     expect(multiplayerTerritoryTiles(hydrateWorld(previous).grids[3])).toEqual(
       multiplayerTerritoryTiles(v2.grids[3]),
     );
-    const v3 = createWorld(newMatchSpec(spec), seats, "pit-3", "epoch");
+    const v3 = createWorld(
+      { ...spec, territorialVersion: 3 },
+      seats,
+      "pit-3",
+      "epoch",
+    );
     expect(v3.spec.territorialVersion).toBe(3);
     expect(multiplayerTerritoryTiles(v3.grids[0])).not.toEqual(
       multiplayerTerritoryTiles(v2.grids[0]),
@@ -315,7 +360,7 @@ test("shared maps scale with the roster and leave five rings beyond every compan
   let smallerBoardSize = 0;
   for (const seats of [2, 3, 4]) {
     const world = createWorld(
-      newMatchSpec(COOP_TEST_SPEC),
+      newMatchSpec(COOP_TEST_SPEC, seats, simCities()),
       coopSeats(seats),
       "territorial-SF",
       "opening",

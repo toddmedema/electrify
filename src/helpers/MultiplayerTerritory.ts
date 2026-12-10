@@ -4,6 +4,7 @@ import {
   type FacilityShoppingType,
   type FrontierTerritoryId,
   type GameType,
+  type LocationType,
   type TerrainType,
   type TerritoryTileId,
 } from "../Types";
@@ -29,8 +30,8 @@ import {
 } from "../data/RegionalGeography";
 import {
   REGIONAL_MULTIPLAYER_VERSION,
+  multiplayerOpeningSite,
   regionalMultiplayerAnchors,
-  regionalMultiplayerLocations,
   type MultiplayerOpeningSite,
   type RegionalOpeningPlot,
 } from "../data/MultiplayerRegions";
@@ -55,6 +56,11 @@ type OpeningSite = MultiplayerOpeningSite;
 type TerritorialMapVersion =
   RegionalMapVersion | typeof REGIONAL_MULTIPLAYER_VERSION;
 
+export interface RegionalOpening {
+  locations: LocationType[];
+  plots: RegionalOpeningPlot[][];
+}
+
 export interface TerritorialState {
   version: TerritorialMapVersion;
   seatIndex: number;
@@ -62,7 +68,7 @@ export interface TerritorialState {
   /** Compact opening plant requirements. The running fleet does not alter the common board. */
   openingSites: OpeningSite[];
   /** Regional boards may give each city a different inherited fleet. */
-  regionalOpeningSites?: RegionalOpeningPlot[][];
+  regionalOpening?: RegionalOpening;
   startingTileIds: FrontierTerritoryId[];
   homeTileId: FrontierTerritoryId;
   claims: { tileId: FrontierTerritoryId; minute: number; price: number }[];
@@ -72,6 +78,8 @@ type BoardTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
   territoryId: FrontierTerritoryId;
   groundClimate?: RegionalGroundClimate;
+  /** Regional grids can buy transmission rights across water. */
+  waterRightOfWay?: boolean;
 };
 type BoardGame = Pick<
   GameType,
@@ -115,7 +123,7 @@ const cachedBoards = new WeakMap<
   { key: string; board: Board }
 >();
 const boardsByOpening = new WeakMap<
-  OpeningSite[] | RegionalOpeningPlot[][],
+  OpeningSite[] | RegionalOpening,
   { version: TerritorialMapVersion; map: Board }
 >();
 
@@ -124,18 +132,19 @@ function boardFor(
   seatCount: number,
   openingSites: readonly OpeningSite[],
   version: TerritorialMapVersion,
-  regionalOpeningSites?: RegionalOpeningPlot[][],
+  regionalOpening?: RegionalOpening,
 ): Board {
   const regional = version === REGIONAL_MULTIPLAYER_VERSION;
-  const cities = regional
-    ? regionalMultiplayerLocations(game.customScenario)
-    : undefined;
-  if (regional && (!cities || regionalOpeningSites?.length !== seatCount))
+  if (
+    regional &&
+    (regionalOpening?.locations.length !== seatCount ||
+      regionalOpening.plots.length !== seatCount)
+  )
     throw new Error("Invalid regional opening");
-  const locations = regional ? cities!.slice(0, seatCount) : [game.location];
+  const locations = regionalOpening?.locations ?? [game.location];
   const location = locations[0];
   const fleets =
-    regionalOpeningSites ??
+    regionalOpening?.plots ??
     Array<RegionalOpeningPlot[]>(seatCount).fill(
       openingSites.map((kind) => ({ kind })),
     );
@@ -144,7 +153,7 @@ function boardFor(
     game.startingYear,
     game.seed,
     seatCount,
-    regionalOpeningSites ?? openingSites,
+    regionalOpening ?? openingSites,
     version,
   ]);
   const cached = cachedBoards.get(location);
@@ -164,7 +173,11 @@ function boardFor(
   const plotCount =
     Math.max(...fleets.map((sites) => sites.length)) + OPENING_EMPTY_PLOTS;
   const radius = Math.max(
-    REGIONAL_MAP_RADIUS + 1,
+    REGIONAL_MAP_RADIUS +
+      (regional &&
+      fleets.some((fleet) => fleet.some(({ kind }) => kind === "offshore"))
+        ? 3
+        : 1),
     3 + Math.ceil(Math.sqrt(plotCount + 1)),
   );
   const anchorDistance = Math.max(3, radius - 4);
@@ -228,6 +241,7 @@ function boardFor(
       siteKind: offshore ? "wind" : "general",
       maxPeakW: offshore ? COMPACT_SITE_LIMIT_W : 0,
       ...(regional ? { groundClimate: geographies[area].groundClimate } : {}),
+      ...(regional && wet(cell.terrain) ? { waterRightOfWay: true } : {}),
     };
   };
   const byId = new Map<FrontierTerritoryId, BoardTile>(
@@ -245,7 +259,7 @@ function boardFor(
 
   const namedHydro = new Set<FrontierTerritoryId>();
   const sitedHydro = new Set(
-    regionalOpeningSites?.flatMap((plots) =>
+    regionalOpening?.plots.flatMap((plots) =>
       plots.flatMap(({ hydroSiteId }) => (hydroSiteId ? [hydroSiteId] : [])),
     ),
   );
@@ -316,10 +330,14 @@ function boardFor(
   });
 
   locations.forEach((location, area) => {
+    const inherited =
+      regionalOpening?.plots[area].filter(({ kind }) => kind === "geothermal")
+        .length ?? 0;
     const geothermal =
       (getViableLocationCount(location, "Geothermal") ?? 0) *
-      (regional ? 1 : seatCount);
-    if (!geothermal) return;
+        (regional ? 1 : seatCount) -
+      inherited;
+    if (geothermal <= 0) return;
     cells
       .filter(
         (cell) =>
@@ -346,6 +364,7 @@ function boardFor(
   });
 
   const starts = homes.map(({ id }) => [id]);
+  const access = homes.map((): FrontierTerritoryId[] => []);
   // Grow all openings together. Favor compact neighborhoods and leave neutral border cells when
   // the terrain permits. The spare plots are assigned before inherited special facilities, so
   // every company can build immediately even with a very specialized opening fleet.
@@ -365,7 +384,9 @@ function boardFor(
       const owned = starts[seat];
       const candidates = [
         ...new Set(
-          owned.filter(Boolean).flatMap((id) => neighbors(byCell.get(id)!)),
+          [...owned, ...access[seat]]
+            .filter(Boolean)
+            .flatMap((id) => neighbors(byCell.get(id)!)),
         ),
       ]
         .filter((id) => !used.has(id) && !(hydroSiteId && namedHydro.has(id)))
@@ -380,7 +401,13 @@ function boardFor(
             ? tile.terrain === "ocean"
             : kind === "hydro"
               ? tile.terrain === "river" || tile.terrain === "lake"
-              : tile.siteKind === "geothermal";
+              : kind === "pumpedHydro"
+                ? tile.terrain === "hills" || tile.terrain === "mountain"
+                : tile.siteKind === "geothermal" ||
+                  (regional &&
+                    terrainSuitsTechnology(tile.terrain, {
+                      fuel: "Geothermal",
+                    }));
       const cost = (tile: BoardTile) =>
         distance(tile, home) +
         (native(tile) ? 0 : wet(tile.terrain) ? 12 : 5) +
@@ -390,10 +417,37 @@ function boardFor(
         )
           ? 10
           : 0);
-      const plot = candidates.sort(
+      let plot = candidates.sort(
         (a, b) => cost(a) - cost(b) || rank(a) - rank(b),
       )[0];
       if (!plot) throw new Error("No space for a connected opening territory");
+      if (regional && kind === "offshore" && !native(plot)) {
+        const visited = new Set([
+          ...used.keys(),
+          ...namedHydro,
+          ...candidates.map(({ id }) => id),
+        ]);
+        const queue = candidates.map((tile) => ({
+          tile,
+          path: [] as FrontierTerritoryId[],
+        }));
+        for (const next of queue) {
+          if (native(next.tile)) {
+            plot = next.tile;
+            for (const id of next.path) {
+              used.set(id, seat);
+              access[seat].push(id);
+            }
+            break;
+          }
+          for (const id of neighbors(next.tile)) {
+            const tile = byId.get(id);
+            if (!tile || visited.has(id)) continue;
+            visited.add(id);
+            queue.push({ tile, path: [...next.path, next.tile.id] });
+          }
+        }
+      }
       used.set(plot.id, seat);
       owned[slot + 1] = plot.id;
       if (hydroSiteId) {
@@ -404,6 +458,31 @@ function boardFor(
           siteKind: "hydro",
           hydroSiteId,
           maxPeakW: HYDRO_SITES[hydroSiteId].maxPeakW,
+        });
+      }
+      if (kind === "pumpedHydro" && !native(plot)) {
+        byId.set(plot.id, {
+          ...byCell.get(plot.id)!,
+          groundClimate: plot.groundClimate,
+          terrain: "hills",
+          territoryId: plot.id,
+          siteKind: "general",
+          maxPeakW: 0,
+        });
+      }
+      if (regional && (kind === "geothermal" || kind === "offshore")) {
+        byId.set(plot.id, {
+          ...byCell.get(plot.id)!,
+          groundClimate: plot.groundClimate,
+          terrain:
+            kind === "offshore"
+              ? "ocean"
+              : native(plot)
+                ? plot.terrain
+                : "hills",
+          territoryId: plot.id,
+          siteKind: kind === "offshore" ? "wind" : "geothermal",
+          maxPeakW: COMPACT_SITE_LIMIT_W,
         });
       }
       if (kind === "land" && !native(plot)) {
@@ -420,6 +499,7 @@ function boardFor(
       }
     }
   }
+  starts.forEach((owned, seat) => owned.push(...access[seat]));
 
   // Extra companies get more common frontier. Append it after siting headquarters, the
   // inherited fleet and named resources so saved companies retain their exact opening layout.
@@ -440,7 +520,7 @@ export function createMultiplayerTerritory(
   seatIndex: number,
   seatCount: number,
   version: TerritorialMapVersion,
-  regionalOpeningSites?: RegionalOpeningPlot[][],
+  regionalOpening?: RegionalOpening,
 ): GameType {
   if (
     !game.multiplayer ||
@@ -454,7 +534,7 @@ export function createMultiplayerTerritory(
     throw new Error("Invalid company placement");
   }
   const openingFleet = [...game.facilities].sort((a, b) => a.id - b.id);
-  const regionalPlots = regionalOpeningSites?.[seatIndex];
+  const regionalPlots = regionalOpening?.plots[seatIndex];
   const openingSites =
     regionalPlots?.map(({ kind }) => kind) ?? openingFleet.map(openingSite);
   const board = boardFor(
@@ -462,19 +542,25 @@ export function createMultiplayerTerritory(
     seatCount,
     openingSites,
     version,
-    regionalOpeningSites,
+    regionalOpening,
   );
   const startingTileIds = [...board.starts[seatIndex]];
   const remainingPlots = openingSites.map((kind, slot) => ({
     kind,
     id: startingTileIds[slot + 1],
     hydroSiteId: regionalPlots?.[slot].hydroSiteId,
+    label: regionalPlots?.[slot].label,
   }));
   const tileForFacility = new Map(
     openingFleet.map((facility) => {
       const slot = remainingPlots.findIndex(
-        ({ kind, hydroSiteId }) =>
-          kind === openingSite(facility) &&
+        ({ kind, hydroSiteId, label }) =>
+          (label !== undefined
+            ? facility.name === label
+            : kind ===
+              (regionalPlots
+                ? multiplayerOpeningSite(facility)
+                : openingSite(facility))) &&
           (!regionalPlots || hydroSiteId === facility.hydroSiteId),
       );
       if (slot === -1) throw new Error("Missing regional opening plot");
@@ -494,7 +580,7 @@ export function createMultiplayerTerritory(
         seatIndex,
         seatCount,
         openingSites,
-        ...(regionalOpeningSites ? { regionalOpeningSites } : {}),
+        ...(regionalOpening ? { regionalOpening } : {}),
         startingTileIds,
         homeTileId: board.homes[seatIndex],
         claims: [],
@@ -506,7 +592,7 @@ export function createMultiplayerTerritory(
 function territories(game: GameType) {
   const state = game.multiplayer?.territorial;
   if (!state) return undefined;
-  const openings = state.regionalOpeningSites ?? state.openingSites;
+  const openings = state.regionalOpening ?? state.openingSites;
   let board = boardsByOpening.get(openings);
   if (!board || board.version !== state.version) {
     board = {
@@ -516,7 +602,7 @@ function territories(game: GameType) {
         state.seatCount,
         state.openingSites,
         state.version,
-        state.regionalOpeningSites,
+        state.regionalOpening,
       ),
     };
     boardsByOpening.set(openings, board);
@@ -541,10 +627,13 @@ export function multiplayerOwnedTileIds(game: GameType): FrontierTerritoryId[] {
     : [];
 }
 
-export function multiplayerTerritoryClaimable(tile: TerritoryTileDefinition) {
+export function multiplayerTerritoryClaimable(
+  tile: TerritoryTileDefinition & Pick<BoardTile, "waterRightOfWay">,
+) {
   return (
     !tile.city &&
-    (!wet(tile.terrain) ||
+    (tile.waterRightOfWay ||
+      !wet(tile.terrain) ||
       (tile.terrain === "ocean"
         ? tile.siteKind === "wind"
         : !!tile.hydroSiteId))

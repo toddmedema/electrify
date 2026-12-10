@@ -1,7 +1,7 @@
 import "../Store";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { createGame } from "../testing/Simulator";
-import { getSimLocation } from "../testing/SimData";
+import { getSimLocation, simCities } from "../testing/SimData";
 import { createWorld } from "./World";
 import { newMatchSpec } from "./WorkerProtocol";
 
@@ -28,41 +28,87 @@ test("starts a two-company region anywhere nearby playable cities can connect", 
     "Helsinki",
     "Tallinn",
   ]);
+  expect(newMatchSpec(spec, 2, [])).toBe(spec);
 });
 
-test("new custom launches use regional openings for eligible cities and fleets", () => {
-  expect(newMatchSpec(COOP_TEST_SPEC).territorialVersion).toBe(4);
-  const customScenario = COOP_TEST_SPEC.customScenario!;
-  expect(
-    newMatchSpec({
-      ...COOP_TEST_SPEC,
-      customScenario: { ...customScenario, locationId: "PIT" },
-    }).territorialVersion,
-  ).toBe(3);
-  expect(
-    newMatchSpec({
+test.each([
+  "PIT",
+  "Berlin",
+  "Tokyo",
+  "Nairobi",
+  "Sydney",
+  "SaoPaulo",
+  "Jakarta",
+  "Palermo",
+  "Hobart",
+])("%s can form a region from the shipped catalogue", (id) => {
+  const location = getSimLocation(id)!;
+  const spec = newMatchSpec(
+    {
       ...COOP_TEST_SPEC,
       customScenario: {
-        ...customScenario,
-        facilities: [{ name: "Pumped Hydro", peakWh: 1e9 }],
+        ...COOP_TEST_SPEC.customScenario!,
+        location,
+        locationId: id,
       },
-    }).territorialVersion,
-  ).toBe(3);
+    },
+    2,
+    simCities(),
+  );
+  expect(spec.territorialVersion).toBe(4);
+  expect(spec.regionalLocations).toHaveLength(2);
+  expect(spec.regionalLocations?.[0].id).toBe(id);
 });
 
-test("authored and modded launches keep their own maps", () => {
-  const modded = newMatchSpec({
+test("requires the available connected cities to cover the whole roster", () => {
+  const location = getSimLocation("Helsinki")!;
+  const spec = {
     ...COOP_TEST_SPEC,
     customScenario: {
       ...COOP_TEST_SPEC.customScenario!,
-      mod: {} as ScenarioMod,
+      location,
+      locationId: location.id,
     },
-  });
+  };
+  const catalogue = [
+    location,
+    getSimLocation("Tallinn")!,
+    getSimLocation("Reykjavik")!,
+  ];
+  expect(() => newMatchSpec(spec, 3, catalogue)).toThrow(/3 players/);
+  const iceland = getSimLocation("Reykjavik")!;
+  expect(() =>
+    newMatchSpec(
+      {
+        ...spec,
+        customScenario: {
+          ...spec.customScenario,
+          location: iceland,
+          locationId: iceland.id,
+        },
+      },
+      2,
+      simCities(),
+    ),
+  ).toThrow(/2 players/);
+});
+
+test("authored and modded launches keep their own maps", () => {
+  const modded = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        mod: {} as ScenarioMod,
+      },
+    },
+    2,
+  );
   expect(modded.territorialVersion).toBeUndefined();
 
   // Restarting a resumed authored campaign launches its saved spec again.
   createGame({ scenarioId: 104 });
-  const authored = newMatchSpec({ scenarioId: 104, difficulty: "Employee" });
+  const authored = newMatchSpec({ scenarioId: 104, difficulty: "Employee" }, 2);
   expect(authored.territorialVersion).toBeUndefined();
   expect(() =>
     createWorld(authored, coopSeats(2), "authored-restart", "opening"),

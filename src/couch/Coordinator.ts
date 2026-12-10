@@ -152,11 +152,12 @@ export class CouchCoordinator {
     matchId: string = crypto.randomUUID(),
     epoch: string = crypto.randomUUID(),
   ) {
+    const matchSpec = newMatchSpec(spec, seats.length);
     this.prepare(seats);
     this.post({
       kind: "create",
       local: true,
-      spec: newMatchSpec(spec),
+      spec: matchSpec,
       seats: this.roster,
       matchId,
       epoch,
