@@ -35,8 +35,10 @@ export function newMatchSpec(
   )
     return spec;
   if (
-    spec.territorialVersion === CURRENT_REGIONAL_MAP_VERSION &&
-    spec.regionalLocations === undefined
+    spec.regionalLocations === undefined &&
+    (spec.territorialVersion === 1 ||
+      spec.territorialVersion === 2 ||
+      spec.territorialVersion === CURRENT_REGIONAL_MAP_VERSION)
   )
     return spec;
   const location = getScenarioLocation(spec.customScenario);

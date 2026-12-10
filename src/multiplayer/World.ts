@@ -446,13 +446,14 @@ export function createWorld(
       facilities,
     };
   });
-  let backupW =
-    pinnedBackupW ??
-    seats.map((_, index) =>
-      hostServesFirstYear && index > 0 && localScenarios
-        ? startingBackupW(localScenarios[index], seed)
-        : 0,
+  let backupW = seats.map((_, index) => {
+    // Only guests with a generated local mix can have a reserve, including on restore.
+    if (index === 0 || capacityW === 0 || !localScenarios) return 0;
+    return (
+      pinnedBackupW?.[index] ??
+      (hostServesFirstYear ? startingBackupW(localScenarios[index], seed) : 0)
     );
+  });
 
   const buildGrids = () => {
     const fleets = localScenarios?.map((local, index) =>
