@@ -227,6 +227,10 @@ const RIDGE_ELECTRIC: UtilityCompetitorType = {
 /**
  * Small town utilities with one plant each. Their listing is the town's connection and the plant
  * at its 2005 book value. They carry no debt, network charge or contracts.
+ *
+ * Listings keep the hand-made board's 2005 land prices: a residential town's connection was $32M
+ * and an industrial town's $12M, plus $3M for the plant's parcel. The plant adds its book value
+ * at 15 years old: $23.6M for a 55 MW gas peaker and $11.2M for a 30 MW oil plant.
  */
 function municipal(
   id: string,
@@ -279,7 +283,7 @@ const VALLEY_COMPETITORS: UtilityCompetitorType[] = [
       fuel: "Natural Gas",
       peakW: 55e6,
     },
-    38e6,
+    58.6e6,
   ),
   municipal(
     "waterbury-light-power",
@@ -289,7 +293,7 @@ const VALLEY_COMPETITORS: UtilityCompetitorType[] = [
     -72.7562,
     "industrial",
     { assetId: "scenario-116-waterbury-oil", fuel: "Oil", peakW: 30e6 },
-    18e6,
+    26.2e6,
   ),
   municipal(
     "bristol-power",
@@ -304,7 +308,7 @@ const VALLEY_COMPETITORS: UtilityCompetitorType[] = [
       fuel: "Natural Gas",
       peakW: 55e6,
     },
-    38e6,
+    58.6e6,
   ),
   municipal(
     "middlebury-municipal-light",
@@ -314,7 +318,7 @@ const VALLEY_COMPETITORS: UtilityCompetitorType[] = [
     -73.1673,
     "industrial",
     { assetId: "scenario-116-middlebury-oil", fuel: "Oil", peakW: 30e6 },
-    18e6,
+    26.2e6,
   ),
 ];
 

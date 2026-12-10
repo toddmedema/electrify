@@ -96,3 +96,14 @@ the same objective, and a finished chapter stays finished.
 Schema 41 inserts Mission 7’s Trade explanation before the import-clock step.
 A save already on that clock step, on the following reorder step, or finished
 moves forward with it. Earlier steps stay put.
+
+Schema 42 moves Across the Valley and the map tutorials from the retired hand-made
+board to the regional board of their location. The old board record, facility lot
+placements and per-tick territory readings are dropped; the regional board places
+the fleet again. Valley Electric and Ridge Electric purchases keep their receipts,
+contracts and debt, with loans renamed to `acquisition-*`. A town lot bought on the
+old board (Vergennes, Waterbury, Bristol or Middlebury) becomes an acquisition of
+that town's utility on the date it connected, valued and financed at today's
+listing. Every other lot, and a dam on a retired hydro lot, is refunded to cash, so
+net worth is unchanged. Customers from cities that aren't utilities on the regional
+board don't carry over. Co-op saves are unchanged.

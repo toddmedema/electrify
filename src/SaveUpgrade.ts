@@ -2,6 +2,7 @@ import { migrateSingleOfficialGoal } from "./helpers/ObjectiveRules";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
 import type { BuyingRuleType, SellingRuleType, GameType } from "./Types";
 import { isRetiredUtilityLogo } from "./data/UtilityLogos";
+import { migrateRetiredBoard } from "./helpers/RetiredBoardMigration";
 
 type DecodedSave = Record<string, unknown>;
 type Migration = (save: DecodedSave) => DecodedSave | null;
@@ -221,6 +222,20 @@ const migrations: readonly Migration[] = [
     return step < 3
       ? save
       : { ...save, game: { ...game, tutorialStep: step + 1 } };
+  },
+  // 41 -> 42: Across the Valley and the map tutorials move from the hand-made board to the
+  // regional board of their location. Acquisitions, contracts and debt carry over; town lots
+  // become acquisitions of the town's utility, and other lots are refunded. Co-op is unchanged.
+  (save) => {
+    const game = save.game;
+    if (
+      !object(game) ||
+      game.multiplayer !== undefined ||
+      game.territoryNetwork === undefined
+    )
+      return save;
+    const migrated = migrateRetiredBoard(game);
+    return migrated && { ...save, game: migrated };
   },
 ];
 
