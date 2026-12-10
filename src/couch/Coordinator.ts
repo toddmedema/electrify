@@ -187,6 +187,7 @@ export class CouchCoordinator {
       generation,
       send,
       delivery: 0,
+      pendingSequence: previous?.pendingSequence,
     });
     if (previous && this.state.phase === "playing")
       this.requireReady(`${this.name(seatId)}: Game view restored`);
@@ -269,6 +270,7 @@ export class CouchCoordinator {
       this.inputGates.size > 0 ||
       !route ||
       route.failed ||
+      route.delivery === 0 ||
       !view ||
       !this.active(seatId)
     )
@@ -321,7 +323,12 @@ export class CouchCoordinator {
       return true;
     }
     const view = this.views.get(seatId);
-    if (!view || input.matchId !== view.matchId || input.epoch !== view.epoch)
+    if (
+      route.delivery === 0 ||
+      !view ||
+      input.matchId !== view.matchId ||
+      input.epoch !== view.epoch
+    )
       return false;
     // A retry of already submitted work may settle its receipt across a barrier, but no new
     // company operation can enter while a global surface owns input.
@@ -372,7 +379,14 @@ export class CouchCoordinator {
   }
   private publish(id: string, view: RoomView) {
     const route = this.routes.get(id);
-    if (!route || route.failed) return;
+    // A new renderer seeds its sequence from the first view. Wait for any
+    // predecessor command so that sequence cannot acknowledge a different action.
+    if (
+      !route ||
+      route.failed ||
+      (route.delivery === 0 && route.pendingSequence !== undefined)
+    )
+      return;
     // At most one posted view and one replacement. Receipt state lives in the authoritative view.
     if (route.outstanding !== undefined) {
       route.latest = view;
@@ -541,8 +555,9 @@ export class CouchCoordinator {
         if (id === "local-p1") this.options.onAccountView?.(view);
         const route = this.routes.get(id);
         if (
-          route?.pendingSequence &&
-          view.lastSequence >= route.pendingSequence
+          route?.pendingSequence !== undefined &&
+          (view.lastSequence >= route.pendingSequence ||
+            view.receipt?.sequence === route.pendingSequence)
         )
           route.pendingSequence = undefined;
         this.presentSeat(id, view, canPace, previous);
