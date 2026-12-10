@@ -568,6 +568,7 @@ export default function TerritoryHexMap({
   const activation = React.useRef<{
     tileKey: TerritoryMapTileKey;
     quoteKey?: string;
+    touch: boolean;
   }>();
   const tooltip = React.useRef<HTMLDivElement>(null);
   const tooltipAnchor = React.useRef<{
@@ -1265,12 +1266,13 @@ export default function TerritoryHexMap({
     }
     onSelect(territoryMapTileKey(tile), true);
   };
-  const rememberActivation = (key?: TerritoryMapTileKey) => {
+  const rememberActivation = (key?: TerritoryMapTileKey, touch = false) => {
     const tile = key && byKey.get(key)?.tile;
     const quote = tile && purchaseQuotes?.get(tile.id);
     activation.current = key
       ? {
           tileKey: key,
+          touch,
           quoteKey:
             quote &&
             quote.price <= availableCash &&
@@ -1597,8 +1599,8 @@ export default function TerritoryHexMap({
           clearHover();
           const id = middle ? undefined : pointerTile(event);
           if (middle) event.preventDefault();
-          rememberActivation(id);
           const { pointerId, pointerType, clientX, clientY } = event;
+          rememberActivation(id, pointerType === "touch");
           pointers.current.set(
             pointerId,
             pointerType === "touch" ? { clientX, clientY } : null,
@@ -1735,7 +1737,8 @@ export default function TerritoryHexMap({
           }
           if (event.detail === 0) return;
           const id = pointerTile(event);
-          if (activation.current?.tileKey !== id) {
+          const started = activation.current;
+          if (started?.tileKey !== id) {
             activation.current = undefined;
             event.preventDefault();
             event.stopPropagation();
@@ -1745,8 +1748,8 @@ export default function TerritoryHexMap({
             event.preventDefault();
             event.stopPropagation();
             activateTile(id, true);
-            // A rejected site tap leaves the planner open. Show the same reason
-            // that a mouse or keyboard user gets from the tile.
+            // A touch tap can arrive as a mouse click, so use the pointerdown
+            // input when showing a rejected site's reason.
             const view = byKey.get(id);
             const target = pointerTarget(event);
             if (
@@ -1757,8 +1760,7 @@ export default function TerritoryHexMap({
               !view.connection &&
               !view.facility &&
               !view.tile.city &&
-              event.nativeEvent instanceof PointerEvent &&
-              event.nativeEvent.pointerType === "touch"
+              started?.touch
             )
               showTooltip({
                 source: target,

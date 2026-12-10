@@ -1179,7 +1179,9 @@ function TileNetwork(props: Props) {
             ))}
           {!network ? (
             <div className="multiplayerTileDetails">
-              <TileSiteLimit tile={tile} occupied={!!view.facility} />
+              {territorial && (
+                <TileSiteLimit tile={tile} occupied={!!view.facility} />
+              )}
               {tile.city && view.owned && tick && (
                 <div className="tileCityMetrics">
                   <div>
@@ -1265,7 +1267,7 @@ function TileNetwork(props: Props) {
               ) : null}
               {!view.owned && !tile.city && (
                 <>
-                  <TileSiteLimit tile={tile} occupied={false} />
+                  <TileSiteLimit tile={tile} occupied={!!view.facility} />
                   <TileTerrainModifiers terrain={tile.terrain} />
                 </>
               )}

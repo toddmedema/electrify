@@ -17,18 +17,16 @@ import { isStorage } from "../../Types";
 import {
   generatorMaxPeakW,
   storageMaxPeakWh,
-  storagePowerW,
 } from "../../data/FacilityCapacity";
 import { getHydroSite } from "../../data/HydroSites";
 import {
-  getTerritoryTile,
   hasTerritoryNetwork,
-  territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
+  facilityExpansionSite,
   financeFacilityExpansionQuote,
 } from "../../helpers/FacilityExpansion";
 import {
@@ -94,7 +92,8 @@ export default function FacilityCapacityUpgrade({
   const upgradeCapacity = (value: number) =>
     upgradeCapacityNumber.format(value / 1e6) + (storage ? " MWh" : " MW");
   // Closed inspectors need physical eligibility, not three complete economic catalogues per tick.
-  const tile = facility.tileId ? getTerritoryTile(facility.tileId) : undefined;
+  const site = facilityExpansionSite(game, facility);
+  const tile = site?.tile;
   const technologyMaximum = storage
     ? storageMaxPeakWh(facility.name, game.date.year)
     : generatorMaxPeakW(
@@ -102,25 +101,16 @@ export default function FacilityCapacityUpgrade({
         facility.name,
         getHydroSite(facility.hydroSiteId ?? "")?.maxPeakW,
       );
-  const wattsPerSize = storage ? storagePowerW(facility.name, 1) : 1;
   const physicalMaximum = Math.min(
     technologyMaximum,
-    tile
-      ? size +
-          (territoryTilePowerLimit(tile, facility) - facility.peakW) /
-            wattsPerSize
-      : Infinity,
+    site?.maxSize ?? Infinity,
   );
-  const siteAllowance =
-    tile && wattsPerSize > 0
-      ? territoryTilePowerLimit(tile, facility) / wattsPerSize
-      : undefined;
   const capacityReason =
     physicalMaximum <= size
       ? reachedCapacityReason({
           name: facility.name,
           technologyLimit: technologyMaximum,
-          siteLimit: siteAllowance,
+          siteLimit: site?.maxSize,
           terrain: tile?.terrain,
           format: capacity,
         })
@@ -128,7 +118,7 @@ export default function FacilityCapacityUpgrade({
   const capacityReasonId = React.useId();
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
-    : hasTerritoryNetwork(game) &&
+    : (game.multiplayer?.territorial || hasTerritoryNetwork(game)) &&
         (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
       : capacityReason;
