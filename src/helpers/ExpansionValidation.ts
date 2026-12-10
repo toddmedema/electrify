@@ -254,6 +254,8 @@ export function validUtilityExpansion(game: GameType): boolean {
       return false;
     loanIds.add(loan.id);
   }
+  const hasAssumedDebt = (targetId: string) =>
+    marketCompetitor(market, targetId)!.assumedDebt > 0;
   if (
     state.acquisitions.some(
       (receipt) =>
@@ -261,7 +263,7 @@ export function validUtilityExpansion(game: GameType): boolean {
           !loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
         (!receipt.financed &&
           loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
-        marketCompetitor(market, receipt.targetId)!.assumedDebt > 0 !==
+        hasAssumedDebt(receipt.targetId) !==
           loanIds.has(`acquisition-${receipt.targetId}-assumed`),
     )
   )

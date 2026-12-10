@@ -7,15 +7,6 @@ import {
   utilityAcquisitions,
 } from "./Expansion";
 
-/** Read a scenario's market with a game's receipts, whether or not the scenario is built in. */
-const withScenarioMarket = <T extends object>(
-  game: T,
-  scenario: ScenarioType,
-) => ({
-  ...game,
-  scenarioId: scenario.id,
-  customScenario: scenario,
-});
 import { formatCount, formatNumber, formatForecastNumber } from "./Format";
 import {
   DifficultyType,
@@ -54,6 +45,16 @@ import {
   reissueObjectiveProgress,
   keepObjectiveEvidence,
 } from "./ScenarioObjectives";
+
+/** Read a scenario's market with a game's receipts, whether or not the scenario is built in. */
+const withScenarioMarket = <T extends object>(
+  game: T,
+  scenario: ScenarioType,
+) => ({
+  ...game,
+  scenarioId: scenario.id,
+  customScenario: scenario,
+});
 export { objectiveDefinition } from "./ScenarioObjectives";
 
 export const absoluteMonth = (year: number, month: number): number =>

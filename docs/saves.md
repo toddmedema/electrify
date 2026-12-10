@@ -106,4 +106,8 @@ old board (Vergennes, Waterbury, Bristol or Middlebury) becomes an acquisition o
 that town's utility on the date it connected, valued and financed at today's
 listing. Every other lot, and a dam on a retired hydro lot, is refunded to cash, so
 net worth is unchanged. Customers from cities that aren't utilities on the regional
-board don't carry over. Co-op saves are unchanged.
+board don't carry over. Recorded goal evidence is rebound to the current goals,
+which name towns by their utilities, and to the new retention baseline, even for a
+run kept going after its final month. A Valley mod saved before markets were
+scenario data inherits its base scenario's market, its ownership goal is renamed
+the same way, and its digests are reissued. Co-op saves are unchanged.
