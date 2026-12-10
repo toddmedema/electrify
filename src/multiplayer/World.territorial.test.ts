@@ -499,12 +499,15 @@ test("the placed Brussels fleet serves year one and funds the same regional star
   expect(hydrateWorld(save(world)).grids.map(multiplayerOwnedTileIds)).toEqual(
     world.grids.map(multiplayerOwnedTileIds),
   );
-  const opening = createWorld(
-    { ...spec, buildStartingGrid: true },
-    world.seats,
-    world.matchId,
-    world.epoch,
-  );
+  let opening!: World;
+  expect(() => {
+    opening = createWorld(
+      { ...spec, buildStartingGrid: true },
+      world.seats,
+      world.matchId,
+      world.epoch,
+    );
+  }).not.toThrow();
   const regionalOpening = (grid: GameType) =>
     grid.multiplayer!.territorial!.regionalOpening;
   expect(opening.grids.map(regionalOpening)).toEqual(
