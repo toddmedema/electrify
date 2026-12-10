@@ -343,13 +343,21 @@ export function territoryTileInventory(
   game: TileGame,
   id: unknown,
   facility?: Pick<FacilityShoppingType, "fuel" | "peakWh">,
-): { remaining: number; total: number; maxPeakW: number } {
+): {
+  remaining: number;
+  total: number;
+  maxPeakW: number;
+  openLimitW: readonly number[];
+} {
   const tile = getTerritoryTile(id);
-  if (!tile || tile.city) return { remaining: 0, total: 0, maxPeakW: 0 };
+  if (!tile || tile.city)
+    return { remaining: 0, total: 0, maxPeakW: 0, openLimitW: [] as number[] };
+  const limit = territoryTilePowerLimit(tile, facility);
   return {
     remaining: tileReserved(game, tile) ? 0 : 1,
     total: 1,
-    maxPeakW: territoryTilePowerLimit(tile, facility),
+    maxPeakW: limit,
+    openLimitW: limit > 0 ? [limit] : [],
   };
 }
 export function availableTerritoryTiles(
@@ -384,13 +392,15 @@ export function territoryFacilityInventory(
 ) {
   const compatible = technologyTiles(game, facility, id);
   const free = compatible.filter((tile) => !tileReserved(game, tile));
+  const openLimitW = free.flatMap((tile) => {
+    const limit = territoryTilePowerLimit(tile, facility);
+    return limit > 0 ? [limit] : [];
+  });
   return {
     total: compatible.length,
     remaining: free.length,
-    maxPeakW: free.reduce(
-      (limit, tile) => Math.max(limit, territoryTilePowerLimit(tile, facility)),
-      0,
-    ),
+    maxPeakW: openLimitW.reduce((limit, value) => Math.max(limit, value), 0),
+    openLimitW,
     available: free.filter((tile) => tileFitsFacility(tile, facility)),
   };
 }

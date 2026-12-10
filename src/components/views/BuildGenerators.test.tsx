@@ -37,6 +37,7 @@ import { isStorage, type EvidenceRequestType } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
   availableTerritoryTiles,
+  ownedTerritoryTiles,
   territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import * as TerritoryTileData from "../../data/TerritoryTiles";
@@ -51,6 +52,61 @@ jest.mock(
   "../base/ManualLink",
   () => (props: { children?: React.ReactNode }) => <>{props.children}</>,
 );
+
+it("describes the map limit when the starting territory has no open plains", () => {
+  const game = createGame({ scenarioId: 116, seed: 611 });
+  game.timeline[0].cash = 1e12;
+  game.facilities.push(
+    ...ownedTerritoryTiles(game)
+      .filter((site) => site.terrain === "plains" && !site.city)
+      .map(({ id }, index) => ({
+        ...game.facilities[0],
+        id: 1000 + index,
+        tileId: id,
+      })),
+  );
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+      onPickSite={jest.fn()}
+    />,
+  );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((item) => item.getAttribute("data-build-option") === name)!;
+  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(wToSliderTick(60e6)) },
+  });
+  expect(card("Biomass")).toHaveTextContent("Lower Power to select a site.");
+});
+
+it("explains whether technology or the site sets the build limit", () => {
+  const game = createGame({ scenarioId: 116, seed: 611 });
+  game.timeline[0].cash = 1e12;
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  const card = (name: string) =>
+    screen
+      .getAllByRole("listitem")
+      .find((item) => item.getAttribute("data-build-option") === name)!;
+  expect(card("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(card("Solar").textContent).toMatch(
+    /Up to 150MW · depends on site|150MW site limit/,
+  );
+  expect(card("Solar")).not.toHaveTextContent("One building slot");
+  expect(card("Hydro")).not.toHaveTextContent("technology limit");
+  expect(screen.getByText(/A technology can be smaller/)).toBeInTheDocument();
+});
 
 it("uses the map-selected physical tile for the generator review and purchase", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
@@ -78,7 +134,7 @@ it("uses the map-selected physical tile for the generator review and purchase", 
   );
   expect(
     screen.getByRole("combobox", { name: "Build tile" }),
-  ).toHaveTextContent(territoryBuildTileName(tile.id, game));
+  ).toHaveTextContent(territoryBuildTileName(tile.id, game, wind));
   const solarCard = screen
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("data-build-option") === "Solar")!;
@@ -163,7 +219,9 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
       onBuildGenerator={onBuild}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Use site maximum" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("max", "-5");
   expect(slider).toHaveAttribute("aria-valuetext", "500kW");
@@ -204,7 +262,9 @@ it("discards an early site shortcut at the later minimum and hides sites below i
   };
   moveTo(1895);
   const { unmount: unmountEarly } = render(catalog());
-  fireEvent.click(screen.getByRole("button", { name: "Use site maximum" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
   unmountEarly();
   moveTo(1942);
   game.scenarioId = 120;
@@ -232,10 +292,10 @@ it("discards an early site shortcut at the later minimum and hides sites below i
     (_text, element) => element?.getAttribute("data-build-option") === "Hydro",
   );
   expect(
-    within(hydro).queryByRole("button", { name: "Use site maximum" }),
+    within(hydro).queryByRole("button", { name: "Use max size for Hydro" }),
   ).toBeNull();
   expect(
-    within(hydro).queryByRole("button", { name: "Use max size" }),
+    within(hydro).queryByRole("button", { name: "Use max size for Hydro" }),
   ).toBeNull();
   expect(
     within(hydro).getByRole("button", { name: "Review purchase of Hydro" }),
@@ -1240,7 +1300,9 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
   const game = createGame({ scenarioId: 103 });
   const callbacks = { onBack: jest.fn(), onBuildGenerator: jest.fn() };
   const view = render(<BuildGenerators game={game} {...callbacks} />);
-  fireEvent.click(screen.getByRole("button", { name: "Use site maximum" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
   const help = screen.getByRole("region", { name: "About Hydro" });
   expect(help).toHaveTextContent("Each plant uses a whole site");
   fireEvent.click(
@@ -1253,7 +1315,9 @@ it("remembers dismissal of Hydro help when reopening the build screen", () => {
   ).toBeInTheDocument();
   view.unmount();
   render(<BuildGenerators game={game} {...callbacks} />);
-  fireEvent.click(screen.getByRole("button", { name: "Use site maximum" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
   expect(screen.queryByRole("region", { name: "About Hydro" })).toBeNull();
   localStorage.removeItem("hydroPrimerSeen");
 });
@@ -1284,10 +1348,12 @@ it("quotes a Hydro site maximum and updates the shared slider", () => {
   expect(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   ).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Use site maximum" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use max size for Hydro" }),
+  );
   expect(slider).not.toHaveAttribute("aria-valuenow", before!);
   expect(
-    screen.queryByRole("button", { name: "Use site maximum" }),
+    screen.queryByRole("button", { name: "Use max size for Hydro" }),
   ).not.toBeInTheDocument();
   expect(
     screen.getByText(new RegExp("Site: " + HYDRO_SITES[site.id].name)),

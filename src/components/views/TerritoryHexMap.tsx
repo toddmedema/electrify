@@ -33,6 +33,11 @@ import {
   type ProjectSelection,
   type ReadyProjectSite,
 } from "../../helpers/ProjectBuild";
+import {
+  projectPlacementNote,
+  projectSiteSizeIssue,
+  supportingSizeLimit,
+} from "../../helpers/SiteLimitCopy";
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -151,6 +156,16 @@ export function projectSiteHoverReason(
   view: TerritoryTileView,
   project?: ProjectSelection,
 ): string {
+  if (
+    project &&
+    (hasTerritoryNetwork(game) || game.multiplayer?.territorial) &&
+    !view.reserved &&
+    !view.connection &&
+    (view.owned || !view.ownerKey)
+  ) {
+    const sizeIssue = projectSiteSizeIssue(view.tile, project);
+    if (sizeIssue) return sizeIssue;
+  }
   return project &&
     hasTerritoryNetwork(game) &&
     !view.owned &&
@@ -554,6 +569,7 @@ export default function TerritoryHexMap({
   const activation = React.useRef<{
     tileKey: TerritoryMapTileKey;
     quoteKey?: string;
+    touch: boolean;
   }>();
   const tooltip = React.useRef<HTMLDivElement>(null);
   const tooltipAnchor = React.useRef<{
@@ -1010,6 +1026,19 @@ export default function TerritoryHexMap({
     renderedTiles,
     syncControllerHover,
   ]);
+  const siteLimitsApply =
+    !!game.multiplayer?.territorial || hasTerritoryNetwork(game);
+  const placementCatalogue = React.useMemo(
+    () =>
+      project && siteLimitsApply
+        ? supportingSizeLimit(
+            views.map((view) => view.tile),
+            project,
+            game,
+          )
+        : 0,
+    [project, views, game, siteLimitsApply],
+  );
   const renderedViews = React.useMemo(
     () =>
       renderedTiles.map((tile) => ({
@@ -1238,12 +1267,13 @@ export default function TerritoryHexMap({
     }
     onSelect(territoryMapTileKey(tile), true);
   };
-  const rememberActivation = (key?: TerritoryMapTileKey) => {
+  const rememberActivation = (key?: TerritoryMapTileKey, touch = false) => {
     const tile = key && byKey.get(key)?.tile;
     const quote = tile && purchaseQuotes?.get(tile.id);
     activation.current = key
       ? {
           tileKey: key,
+          touch,
           quoteKey:
             quote &&
             quote.price <= availableCash &&
@@ -1570,8 +1600,8 @@ export default function TerritoryHexMap({
           clearHover();
           const id = middle ? undefined : pointerTile(event);
           if (middle) event.preventDefault();
-          rememberActivation(id);
           const { pointerId, pointerType, clientX, clientY } = event;
+          rememberActivation(id, pointerType === "touch");
           pointers.current.set(
             pointerId,
             pointerType === "touch" ? { clientX, clientY } : null,
@@ -1708,7 +1738,8 @@ export default function TerritoryHexMap({
           }
           if (event.detail === 0) return;
           const id = pointerTile(event);
-          if (activation.current?.tileKey !== id) {
+          const started = activation.current;
+          if (started?.tileKey !== id) {
             activation.current = undefined;
             event.preventDefault();
             event.stopPropagation();
@@ -1718,6 +1749,25 @@ export default function TerritoryHexMap({
             event.preventDefault();
             event.stopPropagation();
             activateTile(id, true);
+            // A touch tap can arrive as a mouse click, so use the pointerdown
+            // input when showing a rejected site's reason.
+            const view = byKey.get(id);
+            const target = pointerTarget(event);
+            if (
+              target &&
+              showingProjectSites &&
+              !projectSites?.has(id) &&
+              view &&
+              !view.connection &&
+              !view.facility &&
+              !view.tile.city &&
+              started?.touch
+            )
+              showTooltip({
+                source: target,
+                clientX: event.clientX,
+                clientY: event.clientY,
+              });
           } else if (dismissInspectionOnBlank) {
             onCloseInspection?.();
           }
@@ -1906,8 +1956,12 @@ export default function TerritoryHexMap({
               Math.abs(outputFactor - 1) >= 0.005
                 ? formatTerrainPercent(outputFactor)
                 : undefined;
+            const siteNote =
+              project && projectSite
+                ? projectPlacementNote(tile, project, placementCatalogue)
+                : undefined;
             const projectLabel = projectSite
-              ? `Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
