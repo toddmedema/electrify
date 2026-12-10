@@ -547,7 +547,7 @@ it("shows no pending outlook for a starting grid that needs facilities removed",
   ).not.toBeInTheDocument();
 
   const remove = screen.getAllByRole("button", { name: "Remove Coal" })[0];
-  remove.focus();
+  act(() => remove.focus());
   fireEvent.click(remove);
 
   expect(

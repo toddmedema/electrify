@@ -218,7 +218,7 @@ it("offers a financed project as soon as starting-grid cash pricing ends", () =>
   const { game, update, onProject } = show(undefined, (game) => {
     delete game.territoryNetwork;
     game.multiplayer = { seat: "host", buildingStartingGrid: true };
-    const solar = projectCatalogue(game, 2e6, false).find(
+    const solar = projectCatalogue(game, 20e6, false).find(
       ({ name }) => name === "Solar",
     )!;
     currentTick(game)!.cash = solar.buildCost / 2;
