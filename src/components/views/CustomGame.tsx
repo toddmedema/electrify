@@ -119,7 +119,9 @@ export interface DispatchProps {
   ) => void;
 }
 
-export interface Props extends StateProps, DispatchProps {}
+export interface Props extends StateProps, DispatchProps {
+  startingGrid?: { checked: boolean; onChange: (checked: boolean) => void };
+}
 
 // Only the floor is a real constraint: the recorded weather begins in WEATHER_STARTING_YEAR and
 // the fuel prices in 1975, and a year before that has nothing to project forwards from. Forwards
@@ -332,7 +334,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const [buildOwnGrid, setBuildOwnGrid] = React.useState(false);
   const buildStartingGrid = guest
     ? !!props.coop?.buildStartingGrid
-    : coop && buildOwnGrid;
+    : coop && (props.startingGrid?.checked ?? buildOwnGrid);
+  const setStartingGrid = props.startingGrid?.onChange ?? setBuildOwnGrid;
   const startingGridDetailsId = React.useId();
   const host = props.coop?.role === "host";
   const atCoopFacilityLimit =
@@ -1112,7 +1115,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         checked={buildStartingGrid}
                         disabled={guest || props.coop?.starting}
                         onChange={(event) =>
-                          setBuildOwnGrid(event.target.checked)
+                          setStartingGrid(event.target.checked)
                         }
                         slotProps={{
                           input: {
