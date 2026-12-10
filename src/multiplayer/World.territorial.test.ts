@@ -7,7 +7,12 @@ import {
   TICKS_PER_YEAR,
 } from "../Constants";
 import cloneDeep from "lodash.clonedeep";
-import type { FacilityUpgradeType, FrontierTerritoryId } from "../Types";
+import type {
+  FacilityUpgradeType,
+  FrontierTerritoryId,
+  GameType,
+  ScenarioFacilityType,
+} from "../Types";
 import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
@@ -201,6 +206,84 @@ test("regional starts site labeled storage and offshore wind on compatible inher
     siteKind: "wind",
   });
   expect(() => hydrateWorld(save(world))).not.toThrow();
+});
+
+test.each<[string, ScenarioFacilityType, string]>([
+  ["Solar", { name: "Solar", peakW: 20e6, label: "" }, "land"],
+  ["Geothermal", { fuel: "Geothermal", peakW: 20e6 }, "geothermal"],
+])(
+  "assigns an opening plot to %s from its installed technology",
+  (name, plant, kind) => {
+    const spec = newMatchSpec(
+      {
+        ...COOP_TEST_SPEC,
+        customScenario: {
+          ...COOP_TEST_SPEC.customScenario!,
+          startingYear: 2025,
+          seed: 61,
+          facilities: [plant],
+        },
+      },
+      2,
+      simCities(),
+    );
+    const world = createWorld(spec, coopSeats(2), "resolved-plot", "opening");
+    const [grid] = world.grids;
+    const [facility] = grid.facilities;
+    expect(facility.name).toBe(name);
+    expect(grid.multiplayer!.territorial!.openingSites).toEqual([kind]);
+    expect(multiplayerTerritoryTile(grid, facility.tileId)).toBeDefined();
+    expect(hydrateWorld(save(world)).grids[0].facilities[0].tileId).toBe(
+      facility.tileId,
+    );
+  },
+);
+
+test("the guest's local fleet uses the host's full storage discharge capacity", () => {
+  const open = (
+    facilities: ScenarioFacilityType[],
+    startingFleetSource: "regional" | "manual",
+  ) =>
+    createWorld(
+      newMatchSpec(
+        {
+          ...COOP_TEST_SPEC,
+          customScenario: {
+            ...COOP_TEST_SPEC.customScenario!,
+            startingYear: 2025,
+            startingCustomers: 500_000,
+            startingFleetSource,
+            seed: 61,
+            facilities,
+          },
+        },
+        2,
+        simCities(),
+      ),
+      coopSeats(2),
+      "storage-budget",
+      "opening",
+    );
+  const world = open(
+    [
+      { name: "Pumped Hydro", peakWh: 40e6 },
+      { name: "Battery", peakWh: 400e6 },
+    ],
+    "manual",
+  );
+  expect(world.grids[0].facilities.map(({ peakW }) => peakW)).toEqual([
+    4e6, 100e6,
+  ]);
+  const equivalent = open(
+    [
+      { name: "Natural Gas Peaker", peakW: 4e6 },
+      { name: "Natural Gas Peaker", peakW: 100e6 },
+    ],
+    "regional",
+  );
+  const fleet = (grid: GameType) =>
+    grid.facilities.map(({ name, peakW }) => [name, peakW]);
+  expect(fleet(world.grids[1])).toEqual(fleet(equivalent.grids[1]));
 });
 
 /**

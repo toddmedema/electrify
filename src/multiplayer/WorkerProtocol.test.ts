@@ -93,6 +93,21 @@ test("requires the available connected cities to cover the whole roster", () => 
   ).toThrow(/2 players/);
 });
 
+test("a legacy custom match can restart without nearby cities", () => {
+  const location = getSimLocation("Reykjavik")!;
+  const spec = {
+    ...COOP_TEST_SPEC,
+    territorialVersion: 3 as const,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario!,
+      location,
+      locationId: location.id,
+    },
+  };
+
+  expect(newMatchSpec(spec, 2, [location])).toEqual(spec);
+});
+
 test("authored and modded launches keep their own maps", () => {
   const modded = newMatchSpec(
     {
