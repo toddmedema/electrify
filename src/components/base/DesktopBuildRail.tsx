@@ -289,7 +289,7 @@ export default function DesktopBuildRail({
   const previewId = React.useId();
   const previewHintId = React.useId();
   const sizingId = React.useId();
-  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const options = React.useMemo<FacilityShoppingType[]>(
     () =>
       withTerritoryCatalogueLimits(game, [

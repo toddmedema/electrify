@@ -313,6 +313,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
   const nextFacilityKey = React.useRef(0);
   const removedKey = React.useRef<string>();
+  const focusAfterRemoval = React.useRef<{ target: HTMLElement | null }>();
+  const startingGridCheckbox = React.useRef<HTMLInputElement>(null);
   const facilityKey = (facility: ScenarioFacilityType) => {
     let key = facilityKeys.current.get(facility);
     if (key === undefined) {
@@ -485,6 +487,14 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
 
   const forecastInvalid = unavailable.length > 0 || !!hydroSetup.error;
+  const facilitiesHidden =
+    local || (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
+  React.useLayoutEffect(() => {
+    const pending = focusAfterRemoval.current;
+    if (!pending) return;
+    focusAfterRemoval.current = undefined;
+    (facilitiesHidden ? startingGridCheckbox.current : pending.target)?.focus();
+  });
   const forecastLocation = getScenarioLocation(scenario);
   // While the grid is being sized the fleet on screen is about to be replaced, so there is
   // nothing worth forecasting or starting yet.
@@ -681,10 +691,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
     );
     const position = row ? activeRows.indexOf(row) : -1;
     const neighbor = activeRows[position + 1] ?? activeRows[position - 1];
-    const next = neighbor
-      ? neighbor.querySelector<HTMLButtonElement>("button")
-      : document.getElementById("addFacilityName");
-    next?.focus();
+    focusAfterRemoval.current = {
+      target: neighbor
+        ? neighbor.querySelector<HTMLButtonElement>("button")
+        : document.getElementById("addFacilityName"),
+    };
     change({
       startingFleetSource: "manual",
       facilities: scenario.facilities.filter(
@@ -1045,7 +1056,10 @@ export default function CustomGame(props: Props): React.JSX.Element {
                           setBuildOwnGrid(event.target.checked)
                         }
                         slotProps={{
-                          input: { "aria-describedby": startingGridDetailsId },
+                          input: {
+                            ref: startingGridCheckbox,
+                            "aria-describedby": startingGridDetailsId,
+                          },
                         }}
                       />
                     }
@@ -1070,12 +1084,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
 
             <section
               className="customSetupFacilities"
-              hidden={
-                local ||
-                (buildStartingGrid &&
-                  !forecastInvalid &&
-                  !overCoopFacilityLimit)
-              }
+              hidden={facilitiesHidden}
               aria-labelledby="custom-setup-facilities-heading"
             >
               <Typography

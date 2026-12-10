@@ -385,14 +385,16 @@ export function StorageBuildItem(
             value={`${formatNumber(storage.hourlyLoss * 100)}%`}
             entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
           />
-          <BuildDetailRow
-            label="Construction emissions"
-            value={`${formatLargeMassValueConcise(
-              (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
-              units,
-            )} ${largeMassUnit(units)}`}
-            entry={MANUAL_ENTRY.EMISSIONS}
-          />
+          {!startingGrid && (
+            <BuildDetailRow
+              label="Construction emissions"
+              value={`${formatLargeMassValueConcise(
+                (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
+                units,
+              )} ${largeMassUnit(units)}`}
+              entry={MANUAL_ENTRY.EMISSIONS}
+            />
+          )}
         </BuildDetails>
       }
     >
