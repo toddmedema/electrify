@@ -286,6 +286,35 @@ test("the guest's local fleet uses the host's full storage discharge capacity", 
   expect(fleet(world.grids[1])).toEqual(fleet(equivalent.grids[1]));
 });
 
+test("a portable manual fleet cannot restore a regional opening reserve", () => {
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingFleetSource: "manual",
+        facilities: [
+          { name: "Natural Gas Peaker", fuel: "Natural Gas", peakW: 20e6 },
+        ],
+      },
+    },
+    2,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(2), "portable-fleet", "opening");
+  const backup = (grid: GameType) =>
+    grid.multiplayer!.territorial!.regionalOpening!.backupW;
+  expect(hydrateWorld(save(world)).grids.map(backup)).toEqual([
+    [0, 0],
+    [0, 0],
+  ]);
+  const checkpoint = save(world);
+  for (const grid of checkpoint.grids) backup(grid)[1] = 10e6;
+  expect(() => hydrateWorld(checkpoint)).toThrow(
+    /invalid grids or connections/,
+  );
+});
+
 /**
  * Claim the shortest open route from a company's land to a tile `goal` accepts, using the real
  * claim rule at every step.
