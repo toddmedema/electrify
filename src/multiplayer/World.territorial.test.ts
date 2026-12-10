@@ -416,6 +416,56 @@ test.each([
   },
 );
 
+test("the placed Brussels fleet serves year one and restores its final backup", () => {
+  const location = getSimLocation("Amsterdam")!;
+  loadSimData(location);
+  const setup = {
+    ...COOP_TEST_SPEC.customScenario!,
+    startingYear: 2020,
+    startingCustomers: 500_000,
+    startingFleetSource: "regional" as const,
+    location,
+    locationId: location.id,
+    seed: 61,
+  };
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...setup,
+        facilities: sizeCustomGameFleet(setup, setup.seed),
+      },
+    },
+    4,
+    simCities(),
+  );
+  spec.regionalLocations!.forEach(loadSimData);
+  const world = createWorld(spec, coopSeats(4), "placed-year-one", "opening");
+  expect(
+    world.grids.map((grid) => {
+      const { cash, customers } = grid.timeline[0];
+      const timeline = generateNewTimeline(
+        grid,
+        cash,
+        customers,
+        TICKS_PER_YEAR,
+      );
+      return [
+        grid.location.id,
+        startingForecast.summarizeYearOneOutlook(timeline).worstShortfallW,
+      ];
+    }),
+  ).toEqual([
+    ["Amsterdam", 0],
+    ["Rotterdam", 0],
+    ["Brussels", 0],
+    ["Cologne", 0],
+  ]);
+  expect(hydrateWorld(save(world)).grids.map(multiplayerOwnedTileIds)).toEqual(
+    world.grids.map(multiplayerOwnedTileIds),
+  );
+});
+
 // Los Angeles and San Francisco list different dams. Warsaw has no dam list of its own.
 test.each([
   ["LA", "SF"],
