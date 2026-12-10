@@ -37,6 +37,7 @@ import { isStorage, type EvidenceRequestType } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
   availableTerritoryTiles,
+  ownedTerritoryTiles,
   territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import * as TerritoryTileData from "../../data/TerritoryTiles";
@@ -52,9 +53,18 @@ jest.mock(
   () => (props: { children?: React.ReactNode }) => <>{props.children}</>,
 );
 
-it("names the site limit while choosing a site on the map", () => {
+it("describes the map limit when the starting territory has no open plains", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.timeline[0].cash = 1e12;
+  game.facilities.push(
+    ...ownedTerritoryTiles(game)
+      .filter((site) => site.terrain === "plains" && !site.city)
+      .map(({ id }, index) => ({
+        ...game.facilities[0],
+        id: 1000 + index,
+        tileId: id,
+      })),
+  );
   render(
     <BuildGenerators
       game={game}
@@ -68,9 +78,7 @@ it("names the site limit while choosing a site on the map", () => {
       .getAllByRole("listitem")
       .find((item) => item.getAttribute("data-build-option") === name)!;
   expect(card("Biomass")).toHaveTextContent("50MW technology limit");
-  expect(card("Solar").textContent).toMatch(
-    /Up to 150MW · best open site|150MW on open sites/,
-  );
+  expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
 });
 
 it("explains whether technology or the best open site sets the build limit", () => {
@@ -122,7 +130,7 @@ it("uses the map-selected physical tile for the generator review and purchase", 
   );
   expect(
     screen.getByRole("combobox", { name: "Build tile" }),
-  ).toHaveTextContent(territoryBuildTileName(tile.id, game));
+  ).toHaveTextContent(territoryBuildTileName(tile.id, game, wind));
   const solarCard = screen
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("data-build-option") === "Solar")!;
