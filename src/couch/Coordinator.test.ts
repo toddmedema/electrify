@@ -22,7 +22,12 @@ import { CouchCoordinator } from "./Coordinator";
 import { CouchClient } from "./Client";
 import type { CouchSummary, SeatEvent } from "./Protocol";
 
-beforeAll(() => loadSimData("SF"));
+jest.mock("../data/Cities", () => ({
+  ...jest.requireActual("../data/Cities"),
+  getCities: () => jest.requireActual("../testing/SimData").simCities(),
+}));
+
+beforeAll(() => ["SF", "Sacramento", "Fresno", "LA"].forEach(loadSimData));
 afterEach(() => {
   jest.clearAllTimers();
   jest.useRealTimers();
@@ -467,7 +472,12 @@ it("paces routine four-seat views across paints and delivers a pause immediately
     f.publish();
   };
   try {
-    expect(f.world().spec.territorialVersion).toBe(3);
+    expect(f.world().grids.map(({ location }) => location.id)).toEqual([
+      "SF",
+      "Sacramento",
+      "Fresno",
+      "LA",
+    ]);
     await Promise.all(
       f.clients.map((client) =>
         client.submit({ kind: "speed", speed: "ULTRA" }),

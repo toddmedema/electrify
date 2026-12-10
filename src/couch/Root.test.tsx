@@ -27,7 +27,7 @@ import {
 import { createWorld, roomView } from "../multiplayer/World";
 import { store } from "../Store";
 import { COOP_TEST_SPEC } from "../testing/MultiplayerFixtures";
-import { loadSimData } from "../testing/SimData";
+import { loadSimData, simCities } from "../testing/SimData";
 import { couchPlatformActive, couchPlatformMatch } from "./Platform";
 import CouchRoot from "./Root";
 import { setSetupRosterSlot } from "./SetupRosterSlot";
@@ -36,6 +36,12 @@ import { delta as uiDelta } from "../reducers/UI";
 jest.mock("../AudioContext", () => ({
   ...jest.requireActual("../AudioContext"),
   getAudioContext: jest.fn(),
+}));
+jest.mock("../data/Cities", () => ({
+  ...jest.requireActual("../data/Cities"),
+  getCities: () => jest.requireActual("../testing/SimData").simCities(),
+  initCities: () =>
+    Promise.resolve(jest.requireActual("../testing/SimData").simCities()),
 }));
 jest.mock("../Desktop", () => ({
   ...jest.requireActual("../Desktop"),
@@ -186,7 +192,7 @@ let baseline: ReturnType<typeof createWorld>;
 beforeAll(() => {
   loadSimData("SF");
   baseline = createWorld(
-    newMatchSpec(COOP_TEST_SPEC),
+    newMatchSpec(COOP_TEST_SPEC, 2, simCities()),
     [
       { id: "local-p1", name: "P1 Utility" },
       { id: "local-p2", name: "P2 Utility" },

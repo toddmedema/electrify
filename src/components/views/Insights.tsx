@@ -1374,7 +1374,8 @@ export default class Insights extends React.Component<Props, State> {
       (layer.availability === "storage" && projection.hasStorage) ||
       (layer.availability === "hydro" && projection.hasHydro) ||
       (layer.availability === "transmission" &&
-        transmissionAvailable(this.props.game.location) &&
+        (this.props.game.multiplayer ||
+          transmissionAvailable(this.props.game.location)) &&
         !!this.props.game.transmission?.lines.some(
           ({ yearsToBuildLeft }) => yearsToBuildLeft <= 0,
         ))

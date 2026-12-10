@@ -4,7 +4,7 @@ const { loadSimData } = require("../../src/testing/SimData");
 const { decodeWire, encodeWire } = require("../../src/multiplayer/WireJson");
 const {
   hydrateWorld,
-  matchScenario,
+  matchLocations,
   RULES,
   savedMatchSpec,
 } = require("../../src/multiplayer/World");
@@ -26,8 +26,7 @@ function validateCheckpoint(json) {
   if (input?.rules !== RULES || input?.gameSchema !== SAVE_SCHEMA_VERSION)
     throw new Error("Incompatible multiplayer checkpoint");
   const spec = savedMatchSpec(input);
-  const { location } = matchScenario(spec);
-  loadSimData(location);
+  matchLocations(spec, input.seats?.length ?? 0).forEach(loadSimData);
   hydrateWorld(input);
   const { matchId, epoch, revision, schema, gameSchema, rules, seats } = input;
   const scenarioDigest = createHash("sha256")
