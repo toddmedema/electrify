@@ -305,19 +305,10 @@ test("TV controllers join, pick separate logos and start in a different region",
   ).toHaveCount(0);
 });
 
-async function startCouch<Actor extends Page | Frame>(
+async function openCouchSetup<Actor extends Page | Frame>(
   page: Page,
   couch: CouchFixture<Actor>,
-  options: {
-    seed?: number;
-    useDefaultFleet?: boolean;
-    durationMonths?: number;
-    buildStartingGrid?: boolean;
-  } = {},
 ) {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  if (!options.useDefaultFleet)
-    await useShortfallFixture(page, options.seed, options.durationMonths);
   await page.goto("/");
   await page.getByRole("button", { name: "Local Co-op", exact: true }).click();
   const setup = localSetup(page);
@@ -331,6 +322,22 @@ async function startCouch<Actor extends Page | Frame>(
   await expect(
     page.getByRole("heading", { name: "Co-op game", exact: true }),
   ).toBeVisible();
+}
+
+async function startCouch<Actor extends Page | Frame>(
+  page: Page,
+  couch: CouchFixture<Actor>,
+  options: {
+    seed?: number;
+    useDefaultFleet?: boolean;
+    durationMonths?: number;
+    buildStartingGrid?: boolean;
+  } = {},
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  if (!options.useDefaultFleet)
+    await useShortfallFixture(page, options.seed, options.durationMonths);
+  await openCouchSetup(page, couch);
   const openReplies = await couch.settledNativeRequests("open");
   const checkbox = page.getByRole("checkbox", {
     name: "Build your starting grid",
@@ -354,6 +361,38 @@ async function startCouch<Actor extends Page | Frame>(
     await expect(seat.locator("#appbar:visible")).toBeVisible();
   }
 }
+
+test("TV local co-op keeps its starting-grid choice when a controller reconnects", async ({
+  context,
+  page,
+}, info) => {
+  const couch = await createCouchFixture(context, page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCouchSetup(page, couch);
+  const checkbox = page.getByRole("checkbox", {
+    name: "Build your starting grid",
+  });
+  await expect(checkbox).toBeVisible();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+
+  await couch.setConnected({ "202": false });
+  await expect(checkbox).toHaveCount(0);
+  await couch.setConnected({ "202": true });
+  await expect(checkbox).toBeVisible();
+  const step = "starting-grid choice survives controller reconnect";
+  await test.step(step, async () => {
+    expect(await checkbox.isChecked()).toBe(true);
+    await info.attach(`repair-proof:${step}`, {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await expect(
+    page.getByRole("button", { name: "Build starting grids", exact: true }),
+  ).toBeVisible();
+});
 
 test("TV local co-op starts both empty grids together", async ({
   context,
