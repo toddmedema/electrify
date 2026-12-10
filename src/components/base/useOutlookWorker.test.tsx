@@ -157,3 +157,23 @@ it.each(["startup", "runtime", "reply"])(
     expect(view.result.current).toEqual([{ fraction: 0.5 }]);
   },
 );
+
+it("hides a superseded cash balance immediately and ignores its delayed reply", () => {
+  const view = renderHook(
+    ({ key }) =>
+      useOutlookWorker("financeClosingCash", key, game(1), "current"),
+    { initialProps: { key: "before trade" } },
+  );
+  flush();
+  reply(0, 500);
+  expect(view.result.current).toBe(500);
+  view.rerender({ key: "pending sale" });
+  expect(view.result.current).toBeUndefined();
+  flush();
+  view.rerender({ key: "after peer trade" });
+  flush();
+  reply(1, 200);
+  expect(view.result.current).toBeUndefined();
+  reply(2, -100);
+  expect(view.result.current).toBe(-100);
+});
