@@ -242,7 +242,6 @@ function remainingNamedDams(
     | "customScenario"
     | "commissionedHydroSiteIds"
     | "utilityExpansion"
-    | "territoryNetwork"
   >,
   facilities: readonly FacilityOperatingType[],
 ): HydroSite[] {
@@ -266,7 +265,6 @@ function layoutFor(
     | "commissionedHydroSiteIds"
     | "retiredRegionalDams"
     | "utilityExpansion"
-    | "territoryNetwork"
   >,
   geography: RegionalGeography,
   facilities: readonly FacilityOperatingType[],

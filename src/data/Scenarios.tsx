@@ -143,6 +143,7 @@ const hasImportedFromAgreement = ({ game }: AppStateType) => {
 export const SCENARIOS: ScenarioType[] = [
   {
     id: 0,
+    guidedMap: true,
     name: "Mission 1: Electricity",
     icon: "solar",
     summary: "Meet your grid",
@@ -255,6 +256,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 1,
+    guidedMap: true,
     name: "Mission 2: Generators",
     icon: "natural gas peaker",
     summary: "Build a generator",
@@ -321,6 +323,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 2,
+    guidedMap: true,
     name: "Mission 3: Storage",
     icon: "pumped hydro",
     authoredStartingDispatch: true,
@@ -353,6 +356,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: FINANCES_TUTORIAL_ID,
+    guidedMap: true,
     name: "Mission 4: Finances",
     icon: "tutorial-finances",
     summary: "Read the books",
@@ -433,6 +437,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 3,
+    guidedMap: true,
     name: "Mission 5: Pricing",
     icon: "tutorial-pricing",
     summary: "Grow your customers",
@@ -491,6 +496,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: FORECASTING_TUTORIAL_ID,
+    guidedMap: true,
     name: "Mission 6: Forecasting",
     icon: "tutorial-forecasting",
     summary: "See what's coming",

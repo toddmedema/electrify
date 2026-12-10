@@ -21,25 +21,8 @@ import type {
   TerritoryTileId,
 } from "../Types";
 import { isStorage } from "../Types";
-import {
-  tilePurchaseQuote,
-  tilePurchaseQuotes,
-  territoryBuildAvailability,
-} from "./Territories";
-import {
-  getTerritoryTile,
-  ownsTerritoryTile,
-  tileFitsFacility,
-  territoryTileInventory,
-  getTerritoryTiles,
-  hasTerritoryNetwork,
-  territoryTilePowerLimit,
-  tileSupportsFacilityTechnology,
-} from "./TerritoryTiles";
-import {
-  pendingTileConnections,
-  tileConnectionStatus,
-} from "./TerritoryConnections";
+import type { TileConnection } from "./TerritoryConnections";
+import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import { currentTick } from "./GameSelectors";
 import { facilityConstructionReview } from "./FacilityConstructionReview";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
@@ -79,68 +62,20 @@ export function projectCatalogue(
   return withTerritoryCatalogueLimits(game, options);
 }
 
-/** Catalogue-only ceilings leave canonical economics and retained-facility expansion quotes intact. */
-export function withTerritoryCatalogueLimits(
-  game: GameType,
-  options: GeneratorShoppingType[],
-): GeneratorShoppingType[];
-export function withTerritoryCatalogueLimits(
-  game: GameType,
-  options: StorageShoppingType[],
-): StorageShoppingType[];
-export function withTerritoryCatalogueLimits(
-  game: GameType,
-  options: FacilityShoppingType[],
-): FacilityShoppingType[];
-export function withTerritoryCatalogueLimits(
-  game: GameType,
-  options: FacilityShoppingType[],
-): FacilityShoppingType[] {
-  if (!hasTerritoryNetwork(game)) return options;
-  const tiles = getTerritoryTiles(game);
-  return options.map((facility) => {
-    // A technology preview must offer a size that can fit a map tile. A selected site's
-    // quote applies its own (possibly lower) allowance, ownership and vacancy afterward.
-    const maxPowerW = Math.max(
-      0,
-      ...tiles
-        .filter((tile) => tileSupportsFacilityTechnology(tile, facility))
-        .map((tile) => territoryTilePowerLimit(tile, facility)),
-    );
-    return isStorage(facility)
-      ? {
-          ...facility,
-          maxPeakWh: Math.min(
-            facility.maxPeakWh,
-            (maxPowerW * facility.peakWh) / facility.peakW,
-          ),
-        }
-      : {
-          ...facility,
-          // The ordinary catalogue only knows owned hydro sites. Planning can connect a new site.
-          maxPeakW:
-            facility.fuel === "Hydro"
-              ? maxPowerW
-              : Math.min(facility.maxPeakW, maxPowerW),
-        };
-  });
+/** A connection bought together with a project. Solo boards connect tiles separately. */
+export interface ProjectConnection {
+  price: number;
+  connectionMinute: number;
+  buildMonths: number;
+  quoteKey: string;
 }
 
-/** Price the proposed facility as if its connection were already available. */
-export function withProjectSiteOwnership(
-  game: GameType,
-  { tileId, price }: { tileId: TerritoryTileId; price: number },
-): GameType {
-  return {
-    ...game,
-    territoryNetwork: {
-      ...game.territoryNetwork!,
-      tilePurchases: [
-        ...(game.territoryNetwork?.tilePurchases ?? []),
-        { tileId, minute: game.date.minute, price },
-      ],
-    },
-  };
+/** Catalogue-only ceilings leave canonical economics and retained-facility expansion quotes intact. */
+export function withTerritoryCatalogueLimits<T>(
+  _game: GameType,
+  options: T,
+): T {
+  return options;
 }
 
 /** A quote-only projection uses the same ownership and named-site validators as the command.
@@ -149,85 +84,45 @@ export function projectSiteQuote(
   game: GameType,
   project: ProjectSelection,
   tileId: TerritoryTileId,
-  connections?: ReturnType<typeof tilePurchaseQuotes>,
-) {
-  if (!hasTerritoryNetwork(game)) {
-    const territorial = game.multiplayer?.territorial;
-    const tile = territorial
-      ? multiplayerTerritoryTile(game, tileId)
-      : regionalProjectSite(regionalMapViews(game), project, tileId);
-    const facility =
-      tile &&
-      getBuildFacilityQuote(
-        game,
-        project,
-        undefined,
-        territorial ? tileId : undefined,
-      );
-    if (!tile || !facility || facility.viableLocationsRemaining === 0)
-      return { reason: "This technology or size is unavailable at this site." };
-    if (territorial) {
-      const availability = multiplayerBuildAvailability(game, facility, tileId);
-      if (!availability.buildable) return { reason: availability.reason };
+):
+  | {
+      reason: string;
+      pendingConnection?: TileConnection;
+      facility?: undefined;
     }
-    return {
-      facility,
-      tile,
-      owned: true,
-      connection: undefined,
-      connectionCost: 0,
-    };
-  }
-  const tile = getTerritoryTile(tileId);
-  if (!tile) return { reason: "Choose a discovered site." };
-  if (
-    !tileFitsFacility(tile, project) ||
-    !territoryTileInventory(game, tileId).remaining
-  )
-    return {
-      reason: "No sites available",
-    };
-  const pending = pendingTileConnections(game).get(tileId);
-  if (pending)
-    return {
-      pendingConnection: pending,
-      reason: tileConnectionStatus(pending, game),
-    };
-  const owned = ownsTerritoryTile(game, tile);
-  const connection = owned
-    ? undefined
-    : connections
-      ? connections.get(tileId)
-      : tilePurchaseQuote(game, tileId);
-  if (!owned && !connection)
-    return {
-      reason: "Connect an adjacent site first, or choose a highlighted site.",
-    };
-  const projected = connection
-    ? withProjectSiteOwnership(game, connection)
-    : game;
-  const facility = getBuildFacilityQuote(
-    projected,
-    project,
-    tile.territoryId,
-    tileId,
-  );
-  if (!facility)
+  | {
+      facility: FacilityShoppingType;
+      tile: TerritoryTileDefinition;
+      owned: boolean;
+      connection: ProjectConnection | undefined;
+      connectionCost: number;
+      reason?: undefined;
+    } {
+  const territorial = game.multiplayer?.territorial;
+  const tile = territorial
+    ? multiplayerTerritoryTile(game, tileId)
+    : regionalProjectSite(regionalMapViews(game), project, tileId);
+  const facility =
+    tile &&
+    getBuildFacilityQuote(
+      game,
+      project,
+      undefined,
+      territorial ? tileId : undefined,
+    );
+  if (!tile || !facility || facility.viableLocationsRemaining === 0)
     return { reason: "This technology or size is unavailable at this site." };
-  const availability = territoryBuildAvailability(
-    projected,
-    facility,
-    tile.territoryId,
-    tileId,
-  );
-  if (!availability.buildable)
-    return { reason: availability.reason ?? "This site is unavailable." };
+  if (territorial) {
+    const availability = multiplayerBuildAvailability(game, facility, tileId);
+    if (!availability.buildable)
+      return { reason: availability.reason ?? "This site is unavailable." };
+  }
   return {
     facility,
     tile,
-    owned,
-    connection,
-    connectionCost: connection?.price ?? 0,
+    owned: true,
+    connection: undefined,
+    connectionCost: 0,
   };
 }
 export type ProjectSiteQuote = ReturnType<typeof projectSiteQuote>;
@@ -243,10 +138,7 @@ export function projectMapSites(
   views: readonly TerritoryTileView[],
 ) {
   const territorial = !!game.multiplayer?.territorial;
-  const network = hasTerritoryNetwork(game);
-  const regional = !territorial && !network;
-  const connections = network ? tilePurchaseQuotes(game, views) : undefined;
-  if (regional) {
+  if (!territorial) {
     const facility = getBuildFacilityQuote(game, project);
     if (!facility || facility.viableLocationsRemaining === 0)
       return new Map<TerritoryMapTileKey, ReadyProjectSite>();
@@ -257,7 +149,7 @@ export function projectMapSites(
           facility,
           tile,
           owned: true,
-          connection: undefined,
+          connection: undefined as ProjectConnection | undefined,
           connectionCost: 0,
         },
       ]),
@@ -265,10 +157,9 @@ export function projectMapSites(
   }
   return new Map(
     views.flatMap(({ tile, owned, connectable, reserved }) => {
-      if ((!owned && !(network && connectable)) || (territorial && reserved))
-        return [];
+      if (!owned || reserved) return [];
       const key = territoryMapTileKey(tile);
-      const quote = projectSiteQuote(game, project, tile.id, connections);
+      const quote = projectSiteQuote(game, project, tile.id);
       return quote.facility && territoryMapTileKey(quote.tile) === key
         ? [[key, quote] as const]
         : [];

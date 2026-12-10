@@ -25,7 +25,6 @@ export const STORAGE_TUTORIAL_STEPS = [
     id: "storage.setEnergy",
     card: "FACILITIES",
     phase: "STORAGE_ENERGY",
-    reservedBuildSite: TUTORIAL_BATTERY.site,
     advanceOnAction: (action) =>
       tutorialStorageEnergyChanged.match(action) &&
       action.payload === TUTORIAL_BATTERY.size,

@@ -157,3 +157,47 @@ export function utilityMarketFixedSetup(
       }
     : undefined;
 }
+
+function sameDefinition(value: unknown, expected: unknown): boolean {
+  if (value === expected) return true;
+  if (
+    !value ||
+    !expected ||
+    typeof value !== "object" ||
+    typeof expected !== "object" ||
+    Array.isArray(value) !== Array.isArray(expected)
+  )
+    return false;
+  const actual = value as Record<string, unknown>;
+  const reference = expected as Record<string, unknown>;
+  return (
+    Object.keys(actual).length === Object.keys(reference).length &&
+    Object.keys(reference).every((key) =>
+      sameDefinition(actual[key], reference[key]),
+    )
+  );
+}
+
+/**
+ * A mod based on a market scenario carries that market unchanged, with the opening, location and
+ * fleet its dated portfolios were written for. A mod of any other base carries no market.
+ */
+export function validInheritedUtilityMarket(
+  base: ScenarioType | undefined,
+  parameters: Record<string, unknown>,
+  scenario?: Pick<
+    ScenarioType,
+    "utilityMarket" | "location" | "locationId" | "facilities"
+  >,
+): boolean {
+  const fixed = base && utilityMarketFixedSetup(base);
+  if (!fixed) return scenario?.utilityMarket === undefined;
+  return (
+    Object.entries(fixed).every(([key, expected]) => parameters[key] === expected) &&
+    (!scenario ||
+      (sameDefinition(scenario.utilityMarket, base.utilityMarket) &&
+        scenario.locationId === base.locationId &&
+        sameDefinition(scenario.location, base.location) &&
+        sameDefinition(scenario.facilities, base.facilities)))
+  );
+}

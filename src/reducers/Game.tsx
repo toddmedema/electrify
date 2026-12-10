@@ -8,7 +8,6 @@ import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import {
   projectReview,
   type ProjectSelection,
-  withProjectSiteOwnership,
 } from "../helpers/ProjectBuild";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
@@ -345,11 +344,7 @@ import {
   authoredWildfireAnnouncement,
   authoredWildfireContacts,
 } from "../helpers/AuthoredWildfire";
-import {
-  advanceTerritoryWeather,
-  FIRE_REPAIR_MINUTES,
-  wildfireContacts,
-} from "../helpers/TerritoryWildfire";
+import { FIRE_REPAIR_MINUTES } from "../helpers/TerritoryWildfire";
 import {
   getHydroConditions,
   HYDRO_DEADPOOL_FRACTION,
@@ -1050,9 +1045,10 @@ function recordWildfireDamage(
   state: GameType,
   constructionYearsElapsed = 0,
 ): boolean {
+  // Only a scenario that authors a wildfire has one; the regional board has no random fires.
   const contacts = authoredWildfire(state)
     ? authoredWildfireContacts(state, constructionYearsElapsed)
-    : wildfireContacts(state, constructionYearsElapsed);
+    : [];
   if (!contacts.length) return false;
   const startsMinute = state.date.minute;
   const damage = contacts.map(
@@ -1104,7 +1100,7 @@ function updateTerritoryWeather(state: GameType) {
   const authored = authoredWildfire(state);
   const weather = authored
     ? advanceAuthoredWildfire(state)
-    : advanceTerritoryWeather(state);
+    : state.territoryWeather;
   if (!weather) return;
   state.territoryWeather = weather;
   const fire = weather.fires.at(-1);
