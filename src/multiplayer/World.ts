@@ -391,7 +391,7 @@ export function createWorld(
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
   const { scenario, location, regionalLocations } = matchScenario(spec);
-  const { territorialVersion } = spec;
+  const { territorialVersion, buildStartingGrid = false } = spec;
   const territorial = territorialVersion !== undefined;
   // Share the scenario clock and setup while each regional city uses its own local conditions.
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
@@ -400,7 +400,7 @@ export function createWorld(
   if (regionalLocations && regionalLocations.length !== seats.length)
     throw new Error("The region needs one starting city per company");
   const locations = regionalLocations ?? seats.map(() => location);
-  const startGrid = (index: number) =>
+  const startGrid = (index: number, buildingStartingGrid = false) =>
     reducer(
       reducer(undefined, start(scenario.id)),
       delta({
@@ -408,7 +408,7 @@ export function createWorld(
         difficulty: spec.difficulty,
         multiplayer: {
           seat: seats[index].id,
-          ...(spec.buildStartingGrid && { buildingStartingGrid: true }),
+          ...(buildingStartingGrid && { buildingStartingGrid: true }),
         },
       }),
     );
@@ -417,9 +417,10 @@ export function createWorld(
     index: number,
     fleet: ScenarioFacilityType[],
     territorialStart?: Parameters<typeof initGame>[0]["territorialStart"],
+    buildingStartingGrid = false,
   ) =>
     reducer(
-      startGrid(index),
+      startGrid(index, buildingStartingGrid),
       initGame({
         facilities: fleet,
         cash: scenario.cash,
@@ -503,7 +504,7 @@ export function createWorld(
     );
   });
 
-  const buildGrids = () => {
+  const buildGrids = (buildingStartingGrid: boolean) => {
     const fleets = localScenarios?.map((local, index) =>
       backupW[index]
         ? withStartingBackup(local, backupW[index])
@@ -533,6 +534,7 @@ export function createWorld(
               version: territorialVersion,
               regionalOpening: opening,
             },
+        buildingStartingGrid,
       );
       const result = cloneGrid(game);
       // Keep explicitly authored existing assets; player links replace optional outside markets.
@@ -551,7 +553,8 @@ export function createWorld(
     });
   };
 
-  let grids = buildGrids();
+  // Size and check the placed regional fleets before exchanging them for construction cash.
+  let grids = buildGrids(buildStartingGrid && !hostServesFirstYear);
   if (hostServesFirstYear) {
     // A plot can change wind, solar and storage dispatch. Check the real opening, including
     // after a backup changes the shared board. Restores use the saved backup and skip this pass.
@@ -580,8 +583,9 @@ export function createWorld(
           "We couldn't prepare a reliable starting grid for this location.",
         );
       backupW = backupW.map((watts, index) => watts + neededBackupW[index]);
-      grids = buildGrids();
+      grids = buildGrids(false);
     }
+    if (buildStartingGrid) grids = buildGrids(true);
   }
   const budgets = grids.map(
     (g) =>
