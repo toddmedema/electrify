@@ -64,6 +64,7 @@ import {
   tileConnectionStatus,
 } from "../../helpers/TerritoryConnections";
 import { terrainModifiers } from "../../helpers/TerrainModifiers";
+import { tileSiteLimitLabel } from "../../helpers/SiteLimitCopy";
 import { customerMarketSizeAt } from "../../helpers/Customers";
 import { cityCustomerCount } from "../../helpers/CityProfiles";
 import {
@@ -1178,6 +1179,7 @@ function TileNetwork(props: Props) {
             ))}
           {!network ? (
             <div className="multiplayerTileDetails">
+              <TileSiteLimit tile={tile} occupied={!!view.facility} />
               {tile.city && view.owned && tick && (
                 <div className="tileCityMetrics">
                   <div>
@@ -1218,6 +1220,7 @@ function TileNetwork(props: Props) {
             </div>
           ) : building ? (
             <>
+              <TileSiteLimit tile={tile} occupied={false} />
               <TileTerrainModifiers terrain={tile.terrain} />
               {buildAllowed && !desktopRail && (
                 <Button variant="contained" onClick={() => startProject(view)}>
@@ -1261,7 +1264,10 @@ function TileNetwork(props: Props) {
                 </div>
               ) : null}
               {!view.owned && !tile.city && (
-                <TileTerrainModifiers terrain={tile.terrain} />
+                <>
+                  <TileSiteLimit tile={tile} occupied={false} />
+                  <TileTerrainModifiers terrain={tile.terrain} />
+                </>
               )}
               {view.acquisitionId && props.onAcquire ? (
                 <div className="tilePurchaseSummary">
@@ -1373,6 +1379,23 @@ function CityDemand({
         xAxis="hour"
       />
     </section>
+  );
+}
+
+function TileSiteLimit({
+  tile,
+  occupied,
+}: {
+  tile: TerritoryTileView["tile"];
+  occupied: boolean;
+}) {
+  if (occupied) return null;
+  const label = tileSiteLimitLabel(tile);
+  if (!label) return null;
+  return (
+    <Typography variant="body2" className="tileSiteLimit">
+      {label}
+    </Typography>
   );
 }
 

@@ -85,6 +85,8 @@ export function territoryBuildAvailability(
   remaining: number;
   total: number;
   maxPeakW: number;
+  /** Vacant compatible sites, before the technology ceiling. Empty when none are free. */
+  openLimitW?: readonly number[];
   tileId?: import("../Types").TerritoryTileId;
 } {
   if (!hasTerritoryNetwork(game))
@@ -99,9 +101,9 @@ export function territoryBuildAvailability(
     tileId === undefined
       ? territoryFacilityInventory(game, facility, id)
       : undefined;
-  const { remaining, total, maxPeakW } =
+  const { remaining, total, maxPeakW, openLimitW } =
     automatic ?? territoryTileInventory(game, tileId, facility);
-  const inventory = { remaining, total, maxPeakW };
+  const inventory = { remaining, total, maxPeakW, openLimitW };
   const requested = tileId === undefined ? undefined : getTerritoryTile(tileId);
   const reject = (reason: string) => ({
     buildable: false,
@@ -152,6 +154,7 @@ export function territoryBuildAvailability(
     remaining: tileId === undefined ? free.length : inventory.remaining,
     total: inventory.total,
     maxPeakW: territoryTilePowerLimit(selected, facility),
+    openLimitW,
     tileId: selected.id,
   };
 }

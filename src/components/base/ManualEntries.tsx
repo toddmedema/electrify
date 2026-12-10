@@ -1600,6 +1600,19 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           frees the site. Once commissioned, the dam uses that hydro site
           permanently.
         </p>
+        <p>
+          The smaller limit applies: the technology's own maximum, or the
+          site's. A smaller plant still fills the site. Solar allows 150 MW on
+          plains, 75 MW in forest, 100 MW on hills, and 25 MW on mountains.
+          Wind, including airborne wind, allows 300 MW on plains, 200 MW in
+          forest, and 450 MW on hills and mountains. Other plants and storage
+          allow 1 GW on plains, 600 MW in forest, 750 MW on hills, and 400 MW on
+          mountains. Storage keeps its usual duration, so a 400 MW mountain site
+          holds 1,600 MWh in a four-hour battery, 4,000 MWh in pumped hydro, or
+          40,000 MWh in an iron-air battery, when the technology allows it.
+          Named hydro and geothermal sites, and offshore wind, keep their own
+          limits.
+        </p>
       </div>
     ),
   },

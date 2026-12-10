@@ -32,6 +32,8 @@ import {
   territoryTilePowerLimit,
   tileFitsFacility,
 } from "./TerritoryTiles";
+import { formatWattHours, formatWatts } from "./Format";
+import { sizeCeilingLabel } from "./SiteLimitCopy";
 
 // Pumped hydro reaches twelve base years at the 1 TWh input cap. Scenario modifiers
 // can multiply that duration by ten; difficulty can only shorten it.
@@ -198,11 +200,29 @@ export function facilityExpansionQuote(
           (territoryTilePowerLimit(tile, small) - facility.peakW) / wattsPerSize
       : Infinity,
   );
-  if (targetSize > maxSize)
+  if (targetSize > maxSize) {
+    const technologyLimit = isStorage(facility)
+      ? storageMaxPeakWh(facility.name, game.date.year)
+      : generatorMaxPeakW(
+          game,
+          facility.name,
+          getHydroSite(facility.hydroSiteId ?? "")?.maxPeakW,
+        );
+    const siteLimit =
+      tile && wattsPerSize > 0
+        ? territoryTilePowerLimit(tile, small) / wattsPerSize
+        : undefined;
     return unavailable(
-      "This capacity exceeds the technology or site limit.",
+      `That size is above ${sizeCeilingLabel({
+        name: facility.name,
+        technologyLimit,
+        siteLimit,
+        terrain: tile?.terrain,
+        format: isStorage(facility) ? formatWattHours : formatWatts,
+      })}.`,
       maxSize,
     );
+  }
   const current = quoteAt(currentSize);
   const target = quoteAt(targetSize);
   if (!current || !target)

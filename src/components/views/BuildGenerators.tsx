@@ -20,8 +20,15 @@ import {
 import type { TerritoryId, TerritoryTileId } from "../../Types";
 import {
   getTerritoryTile,
+  getTerritoryTiles,
+  territoryTilePowerLimit,
   tileSupportsFacilityTechnology,
 } from "../../helpers/TerritoryTiles";
+import { generatorMaxPeakW } from "../../data/FacilityCapacity";
+import {
+  catalogueLimitWatts,
+  sizeContextLine,
+} from "../../helpers/SiteLimitCopy";
 import { useMoney } from "../base/CurrencyContext";
 import {
   GameBuildCompleteContext,
@@ -547,9 +554,10 @@ export function GeneratorBuildItem(
     props.onUseSiteMaximum && (
       <Button
         size="small"
+        aria-label={`Use max size for ${generator.name}`}
         onClick={() => props.onUseSiteMaximum?.(siteMaximum.maxPeakW)}
       >
-        Use site maximum
+        Use max size
       </Button>
     );
   const useMaxSizeAction = (offerMaxSize || offerAffordableSize) &&
@@ -569,15 +577,35 @@ export function GeneratorBuildItem(
   const sizeAction = offerAffordableSize
     ? useMaxSizeAction
     : useSiteMaximumAction || useMaxSizeAction;
-  const context = props.territoryAvailability
-    ? props.tileId
-      ? props.lockedTile
-        ? `${formatWatts(maxSizeW)} max`
-        : `One building slot · ${formatWatts(maxSizeW)} max per project`
-      : `${formatWatts(maxSizeW)} max per project`
-    : props.preview
-      ? undefined
-      : role;
+  const selectedTile = props.tileId ? tile : undefined;
+  const technologyLimit = props.game
+    ? generatorMaxPeakW(props.game, generator.name)
+    : generator.maxPeakW;
+  const openLimits =
+    props.territoryAvailability?.openLimitW ??
+    (props.game && hasTerritoryNetwork(props.game)
+      ? catalogueLimitWatts(getTerritoryTiles(props.game), generator)
+      : []);
+  const bestOpen = openLimits.reduce((best, limit) => Math.max(best, limit), 0);
+  const sizeContext =
+    generator.fuel !== "Hydro" &&
+    (props.territoryAvailability || openLimits.length > 0)
+      ? sizeContextLine({
+          shown: selectedTile
+            ? maxSizeW
+            : floorToTwoSignificantDigits(
+                Math.min(technologyLimit, bestOpen || technologyLimit),
+              ),
+          technologyLimit,
+          openLimits: selectedTile ? [] : openLimits,
+          terrain: selectedTile?.terrain,
+          siteLimit: selectedTile
+            ? territoryTilePowerLimit(selectedTile, generator)
+            : undefined,
+          format: formatWatts,
+        })
+      : undefined;
+  const context = sizeContext ?? (props.preview ? undefined : role);
   const description = [roleHint, generator.description]
     .filter(Boolean)
     .join(" ");

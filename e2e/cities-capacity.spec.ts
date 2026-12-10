@@ -220,7 +220,7 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details"
     await page.mouse.move(1, 1);
     await upgrade.hover();
     await expect(page.getByRole("tooltip")).toHaveText(
-      "This capacity exceeds the technology or site limit.",
+      "Already at the 36MW limit on this lake.",
     );
   }
 });

@@ -38,6 +38,7 @@ import {
 import { getInflationIndex } from "../../data/Economy";
 import { currentCash } from "../../helpers/GameSelectors";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
+import { reachedCapacityReason } from "../../helpers/SiteLimitCopy";
 import {
   formatBuildMonths,
   formatWatts,
@@ -110,13 +111,23 @@ export default function FacilityCapacityUpgrade({
             wattsPerSize
       : Infinity,
   );
+  const siteAllowance =
+    tile && wattsPerSize > 0
+      ? territoryTilePowerLimit(tile, facility) / wattsPerSize
+      : undefined;
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
     : hasTerritoryNetwork(game) &&
         (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
       : physicalMaximum <= size
-        ? "This capacity exceeds the technology or site limit."
+        ? reachedCapacityReason({
+            name: facility.name,
+            technologyLimit: technologyMaximum,
+            siteLimit: siteAllowance,
+            terrain: tile?.terrain,
+            format: capacity,
+          })
         : undefined;
   const expandOnMount =
     openOnMount &&

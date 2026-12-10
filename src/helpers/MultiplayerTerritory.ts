@@ -510,6 +510,7 @@ export function multiplayerBuildAvailability(
   remaining: number;
   total: number;
   maxPeakW: number;
+  openLimitW?: readonly number[];
 } {
   const own = new Set(multiplayerOwnedTileIds(game));
   const occupied = new Set(game.facilities.map((plant) => plant.tileId));
@@ -529,9 +530,13 @@ export function multiplayerBuildAvailability(
         multiplayerHydroAvailability(game, 1, tile.id).status === "available"),
   );
   const selected = available.find((tile) => tileFitsFacility(tile, facility));
-  const maxPeakW = Math.max(
+  const openLimitW = available.flatMap((tile) => {
+    const limit = territoryTilePowerLimit(tile, facility);
+    return limit > 0 ? [limit] : [];
+  });
+  const maxPeakW = openLimitW.reduce(
+    (limit, value) => Math.max(limit, value),
     0,
-    ...available.map((tile) => territoryTilePowerLimit(tile, facility)),
   );
   const reason = selected
     ? undefined
@@ -547,6 +552,7 @@ export function multiplayerBuildAvailability(
     remaining: available.length,
     total: compatible.length,
     maxPeakW,
+    openLimitW,
   };
 }
 

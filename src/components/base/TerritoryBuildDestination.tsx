@@ -18,6 +18,7 @@ import {
   territoryTilePowerLimit,
 } from "../../helpers/TerritoryTiles";
 import { formatWatts } from "../../helpers/Format";
+import { ordinarySiteLimitList } from "../../helpers/SiteLimitCopy";
 import type {
   FacilityShoppingType,
   GameType,
@@ -75,14 +76,19 @@ export function territoryBuildTileName(
     peers.length > 1
       ? ` ${peers.findIndex((other) => other.id === tile.id) + 1}`
       : "";
-  const ordinary = isGeneralBuildingLand(tile);
-  const site = ordinary
-    ? "general construction"
-    : tile.terrain === "ocean"
-      ? "offshore wind"
-      : SITE_NAMES[tile.siteKind];
-  const limit = ` · ${formatWatts(territoryTilePowerLimit(tile, facility))} max${ordinary && !facility ? "; varies by technology" : ""}`;
-  return `${terrain} site${number} · ${site}${limit}`;
+  const place = `${terrain} site${number}`;
+  if (isGeneralBuildingLand(tile)) {
+    if (facility) return place;
+    const limits = ordinarySiteLimitList(tile.terrain);
+    return limits ? `${place} · ${limits}` : place;
+  }
+  const site =
+    tile.terrain === "ocean" ? "offshore wind" : SITE_NAMES[tile.siteKind];
+  if (facility) return `${place} · ${site}`;
+  const limit = territoryTilePowerLimit(tile);
+  return limit > 0
+    ? `${place} · ${site} · ${formatWatts(limit)}`
+    : `${place} · ${site}`;
 }
 
 export default function TerritoryBuildDestination({
@@ -185,8 +191,9 @@ export default function TerritoryBuildDestination({
         </Select>
       </FormControl>
       <Typography variant="caption" color="textSecondary">
-        One project per tile. Cities have no building slot. All owned facilities
-        serve your company power pool.
+        One project per tile. Cities have no building slot. A technology can be
+        smaller than the listed site limit. All owned facilities serve your
+        company power pool.
       </Typography>
     </div>
   );

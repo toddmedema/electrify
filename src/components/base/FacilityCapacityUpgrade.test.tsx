@@ -145,7 +145,7 @@ it("explains unavailable upgrades on hover and focus without opening a review", 
   await userEvent.tab();
   expect(offer).toHaveFocus();
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "This capacity exceeds the technology or site limit.",
+    "Already at Oil's 6GW limit.",
   );
   await userEvent.keyboard("{Enter}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

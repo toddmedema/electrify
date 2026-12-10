@@ -33,6 +33,10 @@ import {
   type ProjectSelection,
   type ReadyProjectSite,
 } from "../../helpers/ProjectBuild";
+import {
+  projectPlacementNote,
+  supportingSizeLimit,
+} from "../../helpers/SiteLimitCopy";
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
 import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
@@ -991,6 +995,19 @@ export default function TerritoryHexMap({
     renderedTiles,
     syncControllerHover,
   ]);
+  const siteLimitsApply =
+    !!game.multiplayer?.territorial || hasTerritoryNetwork(game);
+  const placementCatalogue = React.useMemo(
+    () =>
+      project && siteLimitsApply
+        ? supportingSizeLimit(
+            views.map((view) => view.tile),
+            project,
+            game,
+          )
+        : 0,
+    [project, views, game, siteLimitsApply],
+  );
   const renderedViews = React.useMemo(
     () =>
       renderedTiles.map((tile) => ({
@@ -1860,8 +1877,12 @@ export default function TerritoryHexMap({
               Math.abs(outputFactor - 1) >= 0.005
                 ? formatTerrainPercent(outputFactor)
                 : undefined;
+            const siteNote =
+              project && projectSite
+                ? projectPlacementNote(tile, project, placementCatalogue)
+                : undefined;
             const projectLabel = projectSite
-              ? `Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${regional && !territorial ? "Available site" : projectSite.owned ? "Already connected" : "Connection included"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
