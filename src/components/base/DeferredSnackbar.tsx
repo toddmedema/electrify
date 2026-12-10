@@ -32,7 +32,9 @@ function useDisplayTime(open: boolean, displayTime?: DisplayTime) {
   const remaining = React.useRef<number>();
   const [hovered, setHovered] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
-  const [windowBlurred, setWindowBlurred] = React.useState(false);
+  const [windowBlurred, setWindowBlurred] = React.useState(
+    () => !document.hasFocus(),
+  );
   const timed = displayTime !== undefined;
 
   React.useLayoutEffect(() => {
@@ -43,8 +45,9 @@ function useDisplayTime(open: boolean, displayTime?: DisplayTime) {
     setHovered(false);
     setFocused(false);
   }, [open]);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!timed) return;
+    setWindowBlurred(!document.hasFocus());
     const blur = () => setWindowBlurred(true);
     const focus = () => setWindowBlurred(false);
     window.addEventListener("blur", blur);
@@ -57,7 +60,15 @@ function useDisplayTime(open: boolean, displayTime?: DisplayTime) {
 
   React.useLayoutEffect(() => {
     const budget = timing.current;
-    if (!open || !budget || hovered || focused || windowBlurred) return;
+    if (
+      !open ||
+      !budget ||
+      hovered ||
+      focused ||
+      windowBlurred ||
+      !document.hasFocus()
+    )
+      return;
     const duration = remaining.current ?? budget.remaining();
     const startedAt = performance.now();
     const timer = window.setTimeout(() => timing.current?.expire(), duration);

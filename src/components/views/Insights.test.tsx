@@ -12,6 +12,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import cloneDeep from "lodash.clonedeep";
+import * as Outlook from "../base/OutlookForecast";
+import { currentTick } from "../../helpers/GameSelectors";
+import { projectionSignature } from "../../helpers/Projection";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { Provider } from "react-redux";
@@ -2715,3 +2718,55 @@ it("binds finance table and chart metadata to the game's local currency", async 
   expect(thisYear).toHaveTextContent("€");
   expect(thisYear).not.toHaveTextContent("$");
 });
+
+it.each(["evidence", "tutorial"] as const)(
+  "refreshes low-cash advice through the connected %s Finance layer",
+  (route) => {
+    jest.useFakeTimers();
+    localStorage.clear();
+    localStorage.setItem("insightsLayers", JSON.stringify(["cash"]));
+    const game = createGame({
+      scenarioId: route === "tutorial" ? 4 : 100,
+      seed: 123,
+    });
+    currentTick(game)!.cash = 1000;
+    const store = configureStore({
+      reducer: { card: cardReducer, game: gameReducer, ui: uiReducer },
+      preloadedState: { game },
+    });
+    store.dispatch(navigate("INSIGHTS"));
+    if (route === "evidence") store.dispatch(requestEvidence("finances"));
+    const closing = jest
+      .spyOn(Outlook, "computeOutlook")
+      .mockImplementation((_kind, state) => currentTick(state)!.cash - 500);
+    const view = renderUI(
+      <Provider store={store}>
+        <InsightsContainer />
+      </Provider>,
+    );
+    try {
+      act(() => jest.runAllTimers());
+      expect(screen.getByRole("region", { name: "Cash buffer" })).toBeVisible();
+      expect(JSON.parse(localStorage.getItem("insightsLayers")!)).not.toContain(
+        "financeDetails",
+      );
+      const before = store.getState().game;
+      const timeline = before.timeline.map((tick, index) =>
+        index === 0 ? { ...tick, cash: 1 } : tick,
+      );
+      act(() => {
+        store.dispatch(GameModule.delta({ timeline }));
+      });
+      const after = store.getState().game;
+      expect(currentTick(after)!.cash).toBe(1);
+      expect(projectionSignature(after)).toBe(projectionSignature(before));
+      expect(screen.queryByRole("region", { name: "Cash buffer" })).toBeNull();
+      act(() => jest.runAllTimers());
+      expect(closing).toHaveBeenCalledWith("financeClosingCash", after);
+    } finally {
+      view.unmount();
+      closing.mockRestore();
+      localStorage.clear();
+    }
+  },
+);

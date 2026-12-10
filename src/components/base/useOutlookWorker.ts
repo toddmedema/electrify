@@ -15,16 +15,19 @@ export function useOutlookWorker<K extends OutlookKind>(
   kind: K,
   key: string | undefined,
   game: GameType,
+  freshness: "retain" | "current" = "retain",
 ): OutlookResults[K] {
   // Imported saves carry new run/location objects even when their seed and month agree.
   const scope = game.runIdentity ?? game.location ?? game.monthlyHistory;
   const [settled, setSettled] = React.useState<{
     scope: unknown;
+    key: string;
     month: number;
     result: OutlookResults[K];
   }>();
   const latest = React.useRef<{
     requestId: number;
+    key: string;
     game: GameType;
     scope: unknown;
   }>();
@@ -35,17 +38,17 @@ export function useOutlookWorker<K extends OutlookKind>(
   const cancel = React.useRef<() => void>();
   const supported = typeof Worker !== "undefined";
   const fallback = useAfterPaintValue(
-    !supported ? key : undefined,
+    !supported && freshness === "retain" ? key : undefined,
     () => computeOutlook(kind, game),
     scope,
   );
 
   React.useEffect(() => {
-    if (!supported || key === undefined) {
+    if ((!supported && freshness === "retain") || key === undefined) {
       latest.current = undefined;
       return;
     }
-    latest.current = { requestId: ++nextId.current, game, scope };
+    latest.current = { requestId: ++nextId.current, key, game, scope };
     const publish = (
       request: NonNullable<typeof latest.current>,
       result: OutlookResults[K],
@@ -54,6 +57,7 @@ export function useOutlookWorker<K extends OutlookKind>(
       latest.current = undefined;
       setSettled({
         scope: request.scope,
+        key: request.key,
         month: request.game.date.monthsElapsed,
         result,
       });
@@ -74,7 +78,7 @@ export function useOutlookWorker<K extends OutlookKind>(
     const dispatch = () => {
       const request = latest.current;
       if (!request || inFlight.current !== undefined) return;
-      if (failed.current) {
+      if (!supported || failed.current) {
         onFailure();
         return;
       }
@@ -112,7 +116,7 @@ export function useOutlookWorker<K extends OutlookKind>(
     return () => cancel.current?.();
     // Keep the snapshot from the first render that saw these inputs, as the synchronous
     // month-keyed computation did. Ordinary ticks never enqueue another forecast.
-  }, [kind, key, scope, supported]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, key, scope, supported, freshness]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(
     () => () => {
@@ -127,8 +131,10 @@ export function useOutlookWorker<K extends OutlookKind>(
   );
 
   if (key === undefined) return undefined;
-  if (!supported) return fallback;
-  return settled?.scope === scope && settled.month <= game.date.monthsElapsed
+  if (!supported && freshness === "retain") return fallback;
+  return settled?.scope === scope &&
+    settled.month <= game.date.monthsElapsed &&
+    (freshness === "retain" || settled.key === key)
     ? settled.result
     : undefined;
 }

@@ -59,18 +59,30 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     closeDialog(): void {
       dispatch(dialogClose());
     },
-    dismissSnackbar(id): void {
+    dismissSnackbar(id, onRetained): void {
       if (id === undefined) return;
       void dispatch(async (send, getState) => {
         const { game, ui } = getState();
         if (selectBankruptcyNotice(ui)?.id === id) {
           if (game.multiplayer) {
             const runtime = multiplayerRuntime();
-            if (!runtime) return;
+            if (!runtime) {
+              onRetained?.();
+              return;
+            }
+            const restoreCurrentNotice = () => {
+              const current = getState().ui;
+              if (
+                current.evidenceRunId === ui.evidenceRunId &&
+                selectBankruptcyNotice(current)?.id === id
+              )
+                onRetained?.();
+            };
             try {
               await runtime.submit({ kind: "speed", speed: "PAUSED" });
             } catch {
-              // Keep the activity hold so the player can retry.
+              // Keep the activity hold and restore the retained card for retry.
+              restoreCurrentNotice();
               return;
             }
             const current = getState().ui;
@@ -78,8 +90,10 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
               multiplayerRuntime() !== runtime ||
               current.evidenceRunId !== ui.evidenceRunId ||
               selectBankruptcyNotice(current)?.id !== id
-            )
+            ) {
+              restoreCurrentNotice();
               return;
+            }
           } else send(keepClockPaused());
         }
         send(snackbarDismiss(id));

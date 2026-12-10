@@ -96,7 +96,7 @@ test("solvent low cash stays quiet and leaves guidance in Finance details", asyn
   await expect(page.locator(".gameNotification")).toHaveCount(0);
   await page
     .locator("#appbar:visible")
-    .getByRole("button", { name: /Monthly profit forecast/ })
+    .getByRole("button", { name: /^Next month profit forecast / })
     .click();
   const advice = page.getByRole("region", { name: "Cash buffer" });
   await expect(advice).toBeVisible();
