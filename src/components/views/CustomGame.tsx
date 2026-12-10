@@ -1372,9 +1372,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   disabled={
                     guest || fleetSizing || !adding || sizes.length === 0
                   }
-                  onChange={(e: SelectChangeEvent<number>) =>
-                    setAddSize(Number(e.target.value))
-                  }
+                  onChange={(e) => setAddSize(Number(e.target.value))}
                 >
                   {sizes.map((size: number) => {
                     return (

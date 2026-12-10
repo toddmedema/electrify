@@ -246,7 +246,7 @@ export function getHydroAvailability(
   // A shared co-op board can put another city's dam on this company's land, so the land it
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
-    ? [...territorySites]
+    ? [...territorySites.keys()]
     : inventory && offeredHydroSiteIds(inventory);
   const sites = frontier
     ? availableTerritorySpecialSites(
