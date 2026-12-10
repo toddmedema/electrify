@@ -176,12 +176,18 @@ for (const difficulty of difficulties)
             action.type === "build" && action.month < result.months.length,
         ).length,
       );
-      expect(result.finalUtilityExpansion?.acquisitions.length).toBe(
-        fixture.portfolio === "standalone"
-          ? 0
-          : fixture.portfolio === "both"
-            ? 2
-            : 1,
+      // Every scheduled purchase completes: the regional utilities and, for prepared
+      // portfolios, the towns that complete the ownership goal.
+      expect(
+        (result.finalUtilityExpansion?.acquisitions ?? [])
+          .map(({ targetId }) => targetId)
+          .sort(),
+      ).toEqual(
+        scheduledActions
+          .flatMap((action) =>
+            action.type === "acquire" ? [action.targetId] : [],
+          )
+          .sort(),
       );
       const mustComplete = ["firm", "mixed", "both"].includes(
         fixture.portfolio,
