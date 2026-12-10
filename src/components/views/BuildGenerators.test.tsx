@@ -79,6 +79,10 @@ it("describes the map limit when the starting territory has no open plains", () 
       .find((item) => item.getAttribute("data-build-option") === name)!;
   expect(card("Biomass")).toHaveTextContent("50MW technology limit");
   expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(wToSliderTick(60e6)) },
+  });
+  expect(card("Biomass")).toHaveTextContent("Lower Power to select a site.");
 });
 
 it("explains whether technology or the site sets the build limit", () => {

@@ -45,6 +45,28 @@ it("exposes the selected energy capacity on the project picker slider", () => {
   expect(slider).toHaveAttribute("aria-valuetext", "200MWh");
 });
 
+it("explains how to resize a battery whose technology limits its capacity", () => {
+  const game = createGame({ scenarioId: 116, seed: 611 });
+  game.date.year = 2010;
+  render(
+    <BuildStorage
+      game={game}
+      onBack={jest.fn()}
+      onBuildStorage={jest.fn()}
+      onPickSite={jest.fn()}
+    />,
+  );
+  const card = screen.getByRole("listitem");
+  expect(card).toHaveTextContent("50MWh technology limit");
+  expect(card).toHaveTextContent("Lower storage capacity to select a site.");
+  expect(card).not.toHaveTextContent("Maximum size per site");
+  expect(
+    within(card).getByRole("button", {
+      name: "Use max size for Lithium Battery",
+    }),
+  ).toBeEnabled();
+});
+
 it.each([false, true])(
   "prices and builds the same physical tile when selected automatically: %p",
   (automatic) => {
