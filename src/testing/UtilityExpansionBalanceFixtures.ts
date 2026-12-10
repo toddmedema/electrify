@@ -1,9 +1,14 @@
-import { UTILITY_AREAS, UTILITY_TARGETS } from "../data/UtilityExpansion";
+import { ACROSS_THE_VALLEY_MARKET, BURLINGTON } from "../data/UtilityExpansion";
 import { getMarketRate } from "../helpers/Customers";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import type { UtilityTargetId } from "../Types";
 import { loadSimData } from "./SimData";
 import type { ScheduledSimActionType } from "./Simulator";
+
+/** Across the Valley's two regional utilities, the companies that carry debt and contracts. */
+export const REGIONAL_TARGETS = ACROSS_THE_VALLEY_MARKET.competitors.filter(
+  ({ id }) => id === "valley-electric" || id === "ridge-electric",
+);
 
 export type ExpansionPortfolio =
   "standalone" | "unprepared" | "firm" | "mixed" | "both";
@@ -14,7 +19,7 @@ export interface ExpansionBalanceCase {
   portfolio: ExpansionPortfolio;
 }
 export const EXPANSION_BALANCE_CASES: readonly ExpansionBalanceCase[] = [
-  ...UTILITY_TARGETS.flatMap((target) => [
+  ...REGIONAL_TARGETS.flatMap((target) => [
     {
       id: `${target.id}-standalone`,
       targetId: target.id,
@@ -49,8 +54,8 @@ export function expansionBalanceActions(
   fixture: ExpansionBalanceCase,
   seed: number,
 ): ScheduledSimActionType[] {
-  loadSimData(UTILITY_AREAS.champlain.location);
-  const target = UTILITY_TARGETS.find(({ id }) => id === fixture.targetId)!;
+  loadSimData(BURLINGTON);
+  const target = REGIONAL_TARGETS.find(({ id }) => id === fixture.targetId)!;
   const actions: ScheduledSimActionType[] = [
     ...Array.from({ length: 19 }, (_, index): ScheduledSimActionType => ({
       month: (index + 1) * 12,
@@ -164,52 +169,41 @@ export function expansionBalanceActions(
         },
       },
     );
+  // Each purchase needs company land bordering the seller, wired before the purchase month.
+  if (fixture.portfolio !== "standalone")
+    actions.push({
+      month: purchaseMonth - 6,
+      type: "connect",
+      targetId: target.id,
+    });
+  if (fixture.portfolio === "both")
+    actions.push({ month: 102, type: "connect", targetId: "ridge-electric" });
   if (prepared && fixture.portfolio !== "standalone") {
     actions.push(
-      { month: 100, type: "tile", tileId: "green-uplands:site-2" },
-      { month: 100, type: "tile", tileId: "green-uplands:site-5" },
-      { month: 110, type: "acquire", targetId: "parcel-1", financed: false },
+      { month: 104, type: "connect", targetId: "vergennes-electric" },
+      {
+        month: 110,
+        type: "acquire",
+        targetId: "vergennes-electric",
+        financed: false,
+      },
       ...(fixture.portfolio === "both"
         ? []
         : [
             {
+              month: 108,
+              type: "connect" as const,
+              targetId: "middlebury-municipal-light",
+            },
+            {
               month: 114,
               type: "acquire" as const,
-              targetId: "parcel-11" as const,
+              targetId: "middlebury-municipal-light",
               financed: false,
             },
           ]),
     );
   }
-  // New capacity is sited where the expanded company needs it. The home fleet remains
-  // responsible for Champlain; the acquired territory receives its own replacement plants.
-  // Split wind projects at the authored 150 MW site limit instead of bypassing site budgets.
-  const territorialActions = actions.flatMap(
-    (action): ScheduledSimActionType[] => {
-      if (action.type !== "build") return [action];
-      const territoryId =
-        fixture.portfolio === "both" &&
-        (action.month === 108 || action.month === 168)
-          ? "ridge-electric"
-          : action.month < purchaseMonth ||
-              action.month === reserveBuildMonth ||
-              (cashValleyMixed && action.month === 156)
-            ? "champlain"
-            : fixture.targetId;
-      const build = action.build;
-      if (build.peakW === undefined)
-        return [{ ...action, build: { ...build, territoryId } }];
-      const peakW = build.peakW;
-      const projects = build.name === "Wind" ? Math.ceil(peakW / 150e6) : 1;
-      return Array.from({ length: projects }, () => ({
-        ...action,
-        build: {
-          ...build,
-          peakW: peakW / projects,
-          territoryId,
-        },
-      }));
-    },
-  );
-  return territorialActions.sort((left, right) => left.month - right.month);
+  // The regional board has one company, so every new plant is built on home land.
+  return actions.sort((left, right) => left.month - right.month);
 }

@@ -4,13 +4,13 @@ import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { DIFFICULTY_IDS } from "../Constants";
 import { acquisitionAssets, utilityAcquisitions } from "../helpers/Expansion";
 import { facilityCashBack } from "../helpers/Financials";
-import { UTILITY_TARGETS } from "../data/UtilityExpansion";
 import { DifficultyType } from "../Types";
 import { expectNoViolations } from "./SimulationTestHelpers";
 import { createGame, runSimulation } from "./Simulator";
 import {
   EXPANSION_BALANCE_CASES,
   expansionBalanceActions,
+  REGIONAL_TARGETS,
 } from "./UtilityExpansionBalanceFixtures";
 
 jest.setTimeout(180000);
@@ -61,7 +61,7 @@ it.each(DIFFICULTY_IDS)(
       (sum, asset) => sum + facilityCashBack(asset, 0),
       0,
     );
-    const purchased = UTILITY_TARGETS.map((target) => {
+    const purchased = REGIONAL_TARGETS.map((target) => {
       const assets = acquisitionAssets(game, target.id)!;
       expect(assets).toHaveLength(3);
       const residual = assets.reduce(
@@ -112,7 +112,6 @@ for (const difficulty of difficulties)
       }
       const acquisitions = utilityAcquisitions({
         utilityExpansion: result.finalUtilityExpansion,
-        territoryNetwork: result.finalTerritoryNetwork,
       });
       evidence.push({
         difficulty,

@@ -4,7 +4,12 @@ import {
   expansionBalanceActions,
 } from "./UtilityExpansionBalanceFixtures";
 import { expectNoViolations } from "./SimulationTestHelpers";
-import { runSimulation, type ScheduledSimActionType } from "./Simulator";
+import {
+  createGame,
+  runSimulation,
+  type ScheduledSimActionType,
+} from "./Simulator";
+import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 
 jest.setTimeout(180000);
 
@@ -14,12 +19,14 @@ it.each(DIFFICULTY_IDS)(
     const fixture = EXPANSION_BALANCE_CASES.find(
       ({ id }) => id === "valley-electric-firm-loan",
     )!;
+    const [site] = [
+      ...regionalConnectionQuotes(
+        createGame({ scenarioId: 116, seed: 12345, difficulty }),
+      ).values(),
+    ].sort((a, b) => a.price - b.price);
     const actions: ScheduledSimActionType[] = [
       ...expansionBalanceActions(fixture, 12345),
-      {
-        month: 0,
-        type: "land",
-      },
+      { month: 0, type: "tile", tileId: site.tileId },
       {
         month: 48,
         type: "build",
@@ -27,7 +34,7 @@ it.each(DIFFICULTY_IDS)(
           name: "Wind",
           peakW: 100e6,
           financed: true,
-          territoryId: "green-uplands",
+          tileId: site.tileId,
         },
       },
     ];
@@ -44,9 +51,10 @@ it.each(DIFFICULTY_IDS)(
     expect(result.builds).toHaveLength(
       actions.filter((action) => action.type === "build").length,
     );
-    expect(result.finalUtilityExpansion!.acquisitions).toHaveLength(1);
+    // Valley Electric and the two towns.
+    expect(result.finalUtilityExpansion!.acquisitions).toHaveLength(3);
     const wind = result.finalFacilities.find(
-      (facility) => facility.territoryId === "green-uplands",
+      (facility) => facility.tileId === site.tileId,
     );
     expect(wind).toMatchObject({
       fuel: "Wind",

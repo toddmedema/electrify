@@ -117,6 +117,7 @@ function validModSetup(scenario: ScenarioType): boolean {
       "facilities",
       "hydroInventoryKey",
       "eventScenarioIds",
+      "utilityMarket",
       "mod",
     ])
   )

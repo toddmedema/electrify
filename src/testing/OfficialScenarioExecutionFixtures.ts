@@ -1,4 +1,4 @@
-import { landPurchaseQuote, tilePurchaseQuote } from "../helpers/Territories";
+import { regionalConnectionQuote } from "../helpers/RegionalConnections";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { acceptPowerAgreement } from "../reducers/GameActions";
 import cloneDeep from "lodash.clonedeep";
@@ -24,7 +24,6 @@ import gameReducer, {
 import {
   chooseScenarioResponse,
   acquireUtility,
-  acquireLand,
   acquireTile,
   schedulePolicy,
 } from "../reducers/GameActions";
@@ -38,6 +37,7 @@ import {
 import {
   createGame,
   type InitialBuildType,
+  competitorRoute,
   type ScheduledSimActionType,
   type SimOptionsType,
 } from "./Simulator";
@@ -88,19 +88,17 @@ function applyScheduled(
   action: ScheduledSimActionType,
 ): GameType {
   switch (action.type) {
-    case "land": {
-      const quote = landPurchaseQuote(game, action.territoryId);
-      if (!quote) throw new Error("No land available");
-      return officialCommand(
+    case "connect": {
+      const route = competitorRoute(game, action.targetId);
+      if (!route) throw new Error(`No land route to ${action.targetId}`);
+      return route.reduce(
+        (state, tileId) =>
+          applyScheduled(state, { ...action, type: "tile", tileId }),
         game,
-        acquireLand({
-          territoryId: quote.territoryId,
-          quoteKey: quote.quoteKey,
-        }),
       );
     }
     case "tile": {
-      const quote = tilePurchaseQuote(game, action.tileId);
+      const quote = regionalConnectionQuote(game, action.tileId);
       if (!quote) throw new Error(`Unavailable site: ${action.tileId}`);
       return officialCommand(
         game,

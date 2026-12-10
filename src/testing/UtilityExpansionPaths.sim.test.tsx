@@ -8,7 +8,6 @@ import {
   packProjection,
   projectionDecoder,
 } from "../components/base/ProjectionTransport";
-import { UTILITY_TARGETS } from "../data/UtilityExpansion";
 import { currentTick } from "../helpers/GameSelectors";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { selectProjection } from "../helpers/Projection";
@@ -23,6 +22,7 @@ import { runSimulation, type ScheduledSimActionType } from "./Simulator";
 import {
   EXPANSION_BALANCE_CASES,
   expansionBalanceActions,
+  REGIONAL_TARGETS,
 } from "./UtilityExpansionBalanceFixtures";
 
 jest.setTimeout(180000);
@@ -50,7 +50,7 @@ function verifyWorker(game: GameType, label: string) {
   expect(JSON.stringify(game.utilityExpansion)).toBe(before);
 }
 
-it.each(UTILITY_TARGETS)(
+it.each(REGIONAL_TARGETS)(
   "$name stays identical through reached saves, worker forecasts and a repeated seeded campaign",
   (target) => {
     const fixture = EXPANSION_BALANCE_CASES.find(

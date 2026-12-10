@@ -7,6 +7,7 @@ import {
   type FacilityOperatingType,
   type GameType,
   type UtilityNetworkAsset,
+  type UtilityMarketType,
   type UtilityTargetId,
 } from "../Types";
 import { TICK_MINUTES, LOAN_MONTHS } from "../Constants";
@@ -31,6 +32,8 @@ import {
   utilityMarketFor,
 } from "./UtilityMarket";
 import { getScenario } from "../data/Scenarios";
+import { getScenarioLocation } from "./Locations";
+import { canonicalRuleJson } from "./RuleIdentity";
 import { validTerritoryNetwork } from "./TerritoryValidation";
 
 const nonnegative = (value: unknown): value is number =>
@@ -104,6 +107,22 @@ function validAcquiredFacilityExpansion(
   );
 }
 
+/**
+ * The dated seller portfolios and contracts were written for the market scenario's own opening:
+ * its year, home demand and location stay fixed for the run. Customer pools and equipment change.
+ */
+function validMarketHeader(game: GameType, market: UtilityMarketType): boolean {
+  const scenario = game.customScenario ?? getScenario(game.scenarioId);
+  return (
+    // Agreement and contract dates count from the market's opening year.
+    game.startingYear === market.priceYear &&
+    game.startingDemandScale === market.home.demandScale &&
+    game.demandShapeExponent === market.home.demandShapeExponent &&
+    canonicalRuleJson(game.location) ===
+      canonicalRuleJson(getScenarioLocation(scenario))
+  );
+}
+
 /** Current saves contain one company and one bounded, receipt-owned acquisition ledger. */
 export function validUtilityExpansion(game: GameType): boolean {
   if (obsoleteAreaState(game)) return false;
@@ -129,8 +148,7 @@ export function validUtilityExpansion(game: GameType): boolean {
     state.acquisitions.length > market.competitors.length ||
     state.networkAssets.length !== state.acquisitions.length ||
     state.loans.length > market.competitors.length * 2 ||
-    // Agreement and contract dates count from the market's opening year.
-    game.startingYear !== market.priceYear
+    !validMarketHeader(game, market)
   )
     return false;
   if (!validTerritoryNetwork(game)) return false;
@@ -242,7 +260,7 @@ export function validUtilityExpansion(game: GameType): boolean {
           !loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
         (!receipt.financed &&
           loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
-        (marketCompetitor(market, receipt.targetId)!.assumedDebt > 0) !==
+        marketCompetitor(market, receipt.targetId)!.assumedDebt > 0 !==
           loanIds.has(`acquisition-${receipt.targetId}-assumed`),
     )
   )

@@ -193,14 +193,19 @@ function sameDefinition(value: unknown, expected: unknown): boolean {
 
 /**
  * A mod based on a market scenario carries that market unchanged, with the opening, location and
- * fleet its dated portfolios were written for. A mod of any other base carries no market.
+ * fleet its dated portfolios were written for, and keeps the interties its inherited contracts
+ * deliver through. A mod of any other base carries no market.
  */
 export function validInheritedUtilityMarket(
   base: ScenarioType | undefined,
   parameters: Record<string, unknown>,
   scenario?: Pick<
     ScenarioType,
-    "utilityMarket" | "location" | "locationId" | "facilities"
+    | "utilityMarket"
+    | "location"
+    | "locationId"
+    | "facilities"
+    | "intertiesEnabled"
   >,
 ): boolean {
   const fixed = base && utilityMarketFixedSetup(base);
@@ -211,6 +216,7 @@ export function validInheritedUtilityMarket(
     ) &&
     (!scenario ||
       (sameDefinition(scenario.utilityMarket, base.utilityMarket) &&
+        scenario.intertiesEnabled !== false &&
         scenario.locationId === base.locationId &&
         sameDefinition(scenario.location, base.location) &&
         sameDefinition(scenario.facilities, base.facilities)))

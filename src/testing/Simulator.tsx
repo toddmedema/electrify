@@ -1,11 +1,15 @@
-import { tilePurchaseQuote, landPurchaseQuote } from "../helpers/Territories";
+import { regionalConnectionQuote } from "../helpers/RegionalConnections";
+import {
+  regionalMapViews,
+  regionalTileCoordinates,
+} from "../helpers/RegionalMap";
+import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import { powerAgreementQuote } from "../helpers/PowerAgreements";
 import { getTotalDebt } from "../helpers/Financials";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import {
   chooseScenarioResponse,
   acquireUtility,
-  acquireLand,
   acquireTile,
   acceptPowerAgreement,
 } from "../reducers/GameActions";
@@ -73,6 +77,8 @@ export type StrategyType = "none" | "keepUp";
 
 interface InitialBuildBaseType {
   territoryId?: import("../Types").TerritoryId;
+  /** A vacant, wired regional site; omitted, the board places the plant. */
+  tileId?: import("../Types").TerritoryTileId;
   name: string;
   financed: boolean;
   priority?: "default" | "reserve";
@@ -82,11 +88,8 @@ export type InitialBuildType = InitialBuildBaseType &
   ({ peakW: number; peakWh?: never } | { peakWh: number; peakW?: never });
 
 export type ScheduledSimActionType =
-  | {
-      month: number;
-      type: "land";
-      territoryId?: import("../Types").LandTerritoryId;
-    }
+  /** Wire the shortest land route from company property to a competitor's border. */
+  | { month: number; type: "connect"; targetId: import("../Types").UtilityId }
   | { month: number; type: "tile"; tileId: import("../Types").TerritoryTileId }
   | { month: number; type: "agreement"; blockId: string }
   | {
@@ -203,7 +206,7 @@ export interface SimResultType {
   months: MonthlyHistoryType[]; // Oldest first, unlike game.monthlyHistory which is newest first
   finalFacilities: FacilityOperatingType[];
   finalUtilityExpansion?: GameType["utilityExpansion"];
-  finalTerritoryNetwork?: GameType["territoryNetwork"];
+  finalRegionalConnections?: GameType["regionalConnections"];
   finalDebt: number;
   finalTransmissionLines: NonNullable<GameType["transmission"]>["lines"];
   finalCash: number;
@@ -229,6 +232,76 @@ export interface SimResultType {
   objectiveResults: import("../data/ScenarioObjectives").ObjectiveResult[];
   // Aggregate hail and extreme-cold impact over the run (zeroed when disabled or never fired).
   weatherHazardImpact: import("../helpers/Hazards").WeatherHazardImpactSummaryType;
+}
+
+const hexKey = (q: number, r: number) => `${q},${r}`;
+
+/**
+ * The fewest new connections that put company land beside one of a competitor's tiles, in
+ * purchase order. Empty when the company already borders it; undefined when no route exists.
+ */
+export function competitorRoute(
+  game: GameType,
+  targetId: string,
+): import("../Types").TerritoryTileId[] | undefined {
+  const views = regionalMapViews(game);
+  const byKey = new Map(
+    views.map((view) => [hexKey(view.tile.q, view.tile.r), view]),
+  );
+  const borders = (q: number, r: number) =>
+    HEX_NEIGHBORS.some(
+      ([dq, dr]) =>
+        byKey.get(hexKey(q + dq, r + dr))?.acquisitionId === targetId,
+    );
+  const water = new Set(["ocean", "lake", "river"]);
+  const open = (view: (typeof views)[number]) =>
+    !view.owned &&
+    !view.reserved &&
+    !view.tile.city &&
+    !water.has(view.tile.terrain) &&
+    !!regionalTileCoordinates(view.tile.id);
+  const owned = views.filter(({ owned }) => owned);
+  if (owned.some(({ tile }) => borders(tile.q, tile.r))) return [];
+  const previous = new Map<string, string | null>(
+    owned.map(({ tile }) => [hexKey(tile.q, tile.r), null]),
+  );
+  let frontier = owned.map(({ tile }) => tile);
+  while (frontier.length) {
+    const next: typeof frontier = [];
+    for (const tile of frontier)
+      for (const [dq, dr] of HEX_NEIGHBORS) {
+        const key = hexKey(tile.q + dq, tile.r + dr);
+        const view = byKey.get(key);
+        if (!view || previous.has(key) || !open(view)) continue;
+        previous.set(key, hexKey(tile.q, tile.r));
+        if (borders(view.tile.q, view.tile.r)) {
+          const route: import("../Types").TerritoryTileId[] = [];
+          // Owned tiles start the search with no predecessor, so the walk stops at them.
+          for (let at = key; previous.get(at) !== null; at = previous.get(at)!)
+            route.unshift(byKey.get(at)!.tile.id);
+          return route;
+        }
+        next.push(view.tile);
+      }
+    frontier = next;
+  }
+  return undefined;
+}
+
+function connectTile(
+  state: GameType,
+  tileId: import("../Types").TerritoryTileId,
+  month: number,
+): GameType {
+  const quote = regionalConnectionQuote(state, tileId);
+  if (!quote) throw new Error(`No connection to ${tileId} in month ${month}`);
+  const updated = gameReducer(
+    state,
+    acquireTile({ tileId, quoteKey: quote.quoteKey }),
+  );
+  if (updated === state)
+    throw new Error(`Connection rejected: ${tileId} in month ${month}`);
+  return cloneDeep(updated);
 }
 
 const DEFAULT_SEED = 12345;
@@ -515,43 +588,19 @@ export function runSimulation(options: SimOptionsType): SimResultType {
       .forEach((action) => {
         const previousIds = new Set(state.facilities.map(({ id }) => id));
         switch (action.type) {
-          case "land": {
-            const quote = landPurchaseQuote(state, action.territoryId);
-            if (!quote) throw new Error("No land available");
-            state = cloneDeep(
-              gameReducer(
-                state,
-                acquireLand({
-                  territoryId: quote.territoryId,
-                  quoteKey: quote.quoteKey,
-                }),
-              ),
-            );
-            if (
-              !state.territoryNetwork?.tilePurchases?.some(
-                ({ tileId }) => tileId === quote.tileId,
-              )
-            )
-              throw new Error("Land purchase rejected");
+          case "connect": {
+            const route = competitorRoute(state, action.targetId);
+            if (!route)
+              throw new Error(
+                `No land route to ${action.targetId} in month ${month}`,
+              );
+            for (const tileId of route)
+              state = connectTile(state, tileId, month);
             break;
           }
-          case "tile": {
-            const quote = tilePurchaseQuote(state, action.tileId);
-            if (!quote)
-              throw new Error(
-                `No connection to ${action.tileId} in month ${month}`,
-              );
-            const updated = gameReducer(
-              state,
-              acquireTile({ tileId: action.tileId, quoteKey: quote.quoteKey }),
-            );
-            if (updated === state)
-              throw new Error(
-                `Connection rejected: ${action.tileId} in month ${month}`,
-              );
-            state = cloneDeep(updated);
+          case "tile":
+            state = connectTile(state, action.tileId, month);
             break;
-          }
           case "agreement": {
             const quote = powerAgreementQuote(state, action.blockId);
             if (!quote)
@@ -617,6 +666,9 @@ export function runSimulation(options: SimOptionsType): SimResultType {
                     facility,
                     financed: action.build.financed,
                     territoryId: action.build.territoryId,
+                    ...(action.build.tileId !== undefined
+                      ? { tileId: action.build.tileId }
+                      : {}),
                   }),
                 ),
                 action.build.priority,
@@ -871,7 +923,7 @@ export function runSimulation(options: SimOptionsType): SimResultType {
     months: [...state.monthlyHistory].reverse(), // Game stores newest first
     finalFacilities: state.facilities as FacilityOperatingType[],
     finalUtilityExpansion: state.utilityExpansion,
-    finalTerritoryNetwork: state.territoryNetwork,
+    finalRegionalConnections: state.regionalConnections,
     ...(state.utilityExpansion
       ? {
           companyMetrics,
