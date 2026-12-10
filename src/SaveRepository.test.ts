@@ -17,6 +17,7 @@ import {
 import { acquireUtility } from "./reducers/GameActions";
 import { acquisitionQuote } from "./helpers/Expansion";
 import { copyOfficialGame } from "./testing/OfficialScenarioExecutionFixtures";
+import { buyCompetitorRoutes } from "./testing/AcquisitionFixtures";
 import { savedRunResult, parseSavedRunResult } from "./SaveModel";
 
 // v8 creates Node-realm objects. Re-home containers in jsdom without JSON, retaining
@@ -228,6 +229,8 @@ describe("SaveRepository", () => {
     let terminal: VictoryType | undefined;
     jest.useFakeTimers();
     try {
+      // Buying Valley needs wired company land on its border.
+      game = buyCompetitorRoutes(game, ["valley-electric"]);
       while (game.date.monthsElapsed < 25) tickState(game);
       const quote = acquisitionQuote(game, "valley-electric")!;
       expect(quote).toBeDefined();

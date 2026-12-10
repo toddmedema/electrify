@@ -8,7 +8,10 @@ import {
 } from "./Expansion";
 
 /** Read a scenario's market with a game's receipts, whether or not the scenario is built in. */
-const withScenarioMarket = <T extends object>(game: T, scenario: ScenarioType) => ({
+const withScenarioMarket = <T extends object>(
+  game: T,
+  scenario: ScenarioType,
+) => ({
   ...game,
   scenarioId: scenario.id,
   customScenario: scenario,
@@ -48,6 +51,7 @@ import {
   validObjectiveProgress,
   objectiveMonthObservation,
   rebaseObjectiveRetention,
+  reissueObjectiveProgress,
   keepObjectiveEvidence,
 } from "./ScenarioObjectives";
 export { objectiveDefinition } from "./ScenarioObjectives";
@@ -480,9 +484,7 @@ function historyObjectiveResults(
     seed: options.seed ?? scenario.seed ?? 0,
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,
-    ...(!!scenario.utilityMarket
-      ? { retentionAtDeadlineOnly: true }
-      : {}),
+    ...(!!scenario.utilityMarket ? { retentionAtDeadlineOnly: true } : {}),
     completedMonths: options.completedMonths,
     marketSize: options.marketSize,
   };
@@ -568,6 +570,25 @@ export function rebaseGameRetentionBaseline(
     objectiveContextForGame(game, scenario),
     baseline,
   );
+}
+
+/**
+ * A save migration that recasts the acquisition ledger, or the objectives that count it, rebinds
+ * the recorded evidence to the current definitions and retention baseline, even after the scored
+ * term has ended. Returns false when the evidence can't be rebound.
+ */
+export function reissueMigratedObjectiveProgress(game: GameType): boolean {
+  const scenario = getScenario(game.scenarioId, game.customScenario);
+  if (!scenario || !game.objectiveProgress) return true;
+  const progress = reissueObjectiveProgress(
+    game.objectiveProgress,
+    scenarioObjectiveDefinitions(scenario, game),
+    objectiveContextForGame(game, scenario),
+    objectiveRetentionBaseline(game, scenario),
+  );
+  if (!progress) return false;
+  game.objectiveProgress = progress;
+  return true;
 }
 
 const resultCache = new WeakMap<

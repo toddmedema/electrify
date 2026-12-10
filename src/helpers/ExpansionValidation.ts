@@ -116,8 +116,9 @@ function validMarketHeader(game: GameType, market: UtilityMarketType): boolean {
   return (
     // Agreement and contract dates count from the market's opening year.
     game.startingYear === market.priceYear &&
-    game.startingDemandScale === market.home.demandScale &&
-    game.demandShapeExponent === market.home.demandShapeExponent &&
+    !!scenario &&
+    game.startingDemandScale === (scenario.startingDemandScale ?? 1) &&
+    game.demandShapeExponent === scenario.demandShapeExponent &&
     canonicalRuleJson(game.location) ===
       canonicalRuleJson(getScenarioLocation(scenario))
   );

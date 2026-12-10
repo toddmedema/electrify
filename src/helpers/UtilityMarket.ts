@@ -206,6 +206,7 @@ export function validInheritedUtilityMarket(
     | "locationId"
     | "facilities"
     | "intertiesEnabled"
+    | "demandShapeExponent"
   >,
 ): boolean {
   const fixed = base && utilityMarketFixedSetup(base);
@@ -217,6 +218,7 @@ export function validInheritedUtilityMarket(
     (!scenario ||
       (sameDefinition(scenario.utilityMarket, base.utilityMarket) &&
         scenario.intertiesEnabled !== false &&
+        scenario.demandShapeExponent === base.demandShapeExponent &&
         scenario.locationId === base.locationId &&
         sameDefinition(scenario.location, base.location) &&
         sameDefinition(scenario.facilities, base.facilities)))

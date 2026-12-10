@@ -243,6 +243,40 @@ export function rebaseObjectiveRetention(
   retentionBaseline: number,
 ): ObjectiveProgress {
   if (progress.retentionBaseline === retentionBaseline) return progress;
+  return withRetentionBaseline(
+    progress,
+    objectives,
+    context,
+    retentionBaseline,
+  );
+}
+
+/**
+ * A trusted save migration that rewrote the objective definitions rebinds the recorded monthly
+ * facts to them. Returns null when an entry has no surviving definition.
+ */
+export function reissueObjectiveProgress(
+  progress: ObjectiveProgress,
+  objectives: readonly CompiledRuleObjective[],
+  context: ObjectiveContext,
+  retentionBaseline: number,
+): ObjectiveProgress | null {
+  const ids = new Set(objectives.map(({ id }) => id));
+  if (!progress.entries.every(({ id }) => ids.has(id))) return null;
+  return withRetentionBaseline(
+    { ...progress, rulesDigest: context.rulesDigest },
+    objectives,
+    context,
+    retentionBaseline,
+  );
+}
+
+function withRetentionBaseline(
+  progress: ObjectiveProgress,
+  objectives: readonly CompiledRuleObjective[],
+  context: ObjectiveContext,
+  retentionBaseline: number,
+): ObjectiveProgress {
   const definitions = new Map(
     objectives.map((objective) => [objective.id, objective]),
   );

@@ -2,14 +2,22 @@ import { TICKS_PER_MONTH } from "./Constants";
 import { parseSave, serializeSave } from "./SaveGame";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import { upgradeSave } from "./SaveUpgrade";
-import { getTimeFromTimeline } from "./helpers/DateTime";
+import { getTimeFromTimeline, MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { acquisitionQuote, expansionNetWorth } from "./helpers/Expansion";
 import { facilityCashBack } from "./helpers/Financials";
 import { currentTick } from "./helpers/GameSelectors";
 import reducer, { tickState } from "./reducers/Game";
 import { acquireUtility } from "./reducers/GameActions";
 import { createGame } from "./testing/Simulator";
-import type { GameType, SaveGameType } from "./Types";
+import type { GameType, SaveGameType, ScenarioType } from "./Types";
+import { getScenario } from "./data/Scenarios";
+import {
+  objectiveContextForGame,
+  scenarioObjectiveDefinitions,
+} from "./helpers/ObjectiveRules";
+import { reissueObjectiveProgress } from "./helpers/ScenarioObjectives";
+import { modRuntimeDigest, modSetupDigest } from "./helpers/ScenarioMod";
+import { modScenario } from "./mods/ModScenario";
 
 /** The hand-made board's record, which current types no longer describe. */
 type RetiredGame = GameType & {
@@ -50,11 +58,50 @@ function bookValue(game: GameType & { territoryNetwork?: unknown }) {
   );
 }
 
+/** The ownership goal as the hand-made board named it: towns by their lots. */
+const RETIRED_TARGETS: Readonly<Record<string, string>> = {
+  "vergennes-electric": "parcel-1",
+  "waterbury-light-power": "parcel-5",
+  "bristol-power": "parcel-9",
+  "middlebury-municipal-light": "parcel-11",
+};
+function retiredObjectives(scenario: ScenarioType, game: GameType) {
+  return scenarioObjectiveDefinitions(scenario, game).map((objective) =>
+    objective.metric === "utilityOwnership"
+      ? {
+          ...objective,
+          targets: objective.targets.map((id) => RETIRED_TARGETS[id] ?? id),
+        }
+      : objective,
+  );
+}
+/** Digest the recorded evidence as the hand-made board's goal did. */
+function retiredEvidence(game: RetiredGame, scenario: ScenarioType) {
+  const objectives = retiredObjectives(scenario, game);
+  const context = objectiveContextForGame(game, {
+    ...scenario,
+    ...(scenario.mod
+      ? {
+          mod: {
+            ...scenario.mod,
+            rules: { ...scenario.mod.rules, objectives },
+          },
+        }
+      : { utilityMarket: { ...scenario.utilityMarket!, objectives } }),
+  });
+  game.objectiveProgress = reissueObjectiveProgress(
+    game.objectiveProgress!,
+    objectives,
+    context,
+    game.objectiveProgress!.retentionBaseline,
+  )!;
+}
+
 /**
  * A Valley run as the hand-made board saved it: Valley Electric bought with the old loan IDs,
  * Vergennes bought on credit through its town lot, an ordinary lot and placed plants.
  */
-function retiredValleySave() {
+function retiredValleySave(monthsAfterPurchase = 2) {
   const game = advance(createGame({ scenarioId: 116, seed: 61 }), 3);
   currentTick(game)!.cash = 2e9;
   const quote = acquisitionQuote(game, "valley-electric")!;
@@ -70,7 +117,7 @@ function retiredValleySave() {
     ),
   );
   expect(bought.utilityExpansion!.acquisitions).toHaveLength(1);
-  const raw = retiredSave(advance(bought, 2));
+  const raw = retiredSave(advance(bought, monthsAfterPurchase));
   const old = raw.game;
   // Bought this month, so no recorded month close predates the town's acquisition.
   const minute = old.date.minute;
@@ -112,6 +159,7 @@ function retiredValleySave() {
     ...tick,
     territories: {},
   }));
+  retiredEvidence(old, getScenario(116)!);
   return raw;
 }
 
@@ -148,6 +196,75 @@ it("moves a Valley run onto the regional board with its acquisitions, debt and n
       id: `acquisition-${loan.targetId}-${loan.kind}`,
     });
   expect(bookValue(game)).toBeCloseTo(before, 0);
+});
+
+it("moves a Valley run kept going after its final month", () => {
+  // Bought in month 3; 237 more months reach the 240-month term's end.
+  const raw = retiredValleySave(237);
+  expect(raw.game.date.monthsElapsed).toBe(240);
+  // The town was bought within the term, so it joins the scored retention baseline.
+  const network = raw.game.territoryNetwork as {
+    tilePurchases: { minute: number }[];
+  };
+  for (const receipt of network.tilePurchases)
+    receipt.minute -= MINUTES_PER_MONTH;
+  for (const loan of raw.game.utilityExpansion!.loans)
+    if (loan.targetId === "parcel-1") loan.minuteCreated -= MINUTES_PER_MONTH;
+  const before = bookValue(raw.game);
+  const game = parseSave(json(raw))!.game;
+  expect(game).toBeDefined();
+  expect(
+    game.utilityExpansion!.acquisitions.map((receipt) => receipt.targetId),
+  ).toEqual(["valley-electric", "vergennes-electric"]);
+  expect(bookValue(game)).toBeCloseTo(before, 0);
+  expect(parseSave(json(serializeSave(game)))).not.toBeNull();
+});
+
+it("moves a Valley mod saved before markets were data onto its base's market", () => {
+  const scenario = modScenario({
+    schemaVersion: 1,
+    gameApi: 1,
+    id: "community-valley",
+    title: "Community Valley",
+    creator: "Planner",
+    version: "1",
+    description: "Keep the regional utility supplied.",
+    baseScenarioId: 116,
+    seed: 61,
+    scenario: { cash: 1e9, dollarsPerkWh: 0.105 },
+  });
+  const game = advance(
+    createGame({ scenarioId: 999, scenario, seed: 61, difficulty: "Employee" }),
+    2,
+  );
+  const raw = retiredSave(game);
+  raw.schemaVersion = RETIRED_BOARD_SCHEMA;
+  delete raw.game.regionalMapVersion;
+  raw.game.territoryNetwork = { version: 3, tilePurchases: [] };
+  const custom = raw.game.customScenario!;
+  retiredEvidence(raw.game, custom);
+  delete custom.utilityMarket;
+  custom.mod!.rules.objectives = retiredObjectives(custom, raw.game);
+  custom.mod!.setupDigest = modSetupDigest(custom);
+  custom.mod!.runtimeDigest = modRuntimeDigest(custom.mod!);
+
+  const migrated = parseSave(json(raw))!.game;
+  expect(migrated).toBeDefined();
+  expect(migrated.customScenario!.utilityMarket).toEqual(
+    getScenario(116)!.utilityMarket,
+  );
+  expect(
+    migrated.customScenario!.mod!.rules.objectives.find(
+      ({ metric }) => metric === "utilityOwnership",
+    ),
+  ).toMatchObject({
+    targets: getScenario(116)!.utilityMarket!.competitors.map(({ id }) => id),
+  });
+  expect(migrated.objectiveProgress!.entries.map(({ id }) => id)).toEqual(
+    game.objectiveProgress!.entries.map(({ id }) => id),
+  );
+  expect(parseSave(json(serializeSave(migrated)))).not.toBeNull();
+  expect(() => advance(migrated, 1)).not.toThrow();
 });
 
 it("refunds a dam on a retired hydro lot at its book value", () => {

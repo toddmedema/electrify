@@ -2,6 +2,7 @@ import { LOAN_MONTHS, TICK_MINUTES } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
 import type {
   AcquisitionLoan,
+  ScenarioType,
   FacilityOperatingType,
   GameType,
   UtilityExpansionState,
@@ -22,7 +23,9 @@ import {
   loanBalanceAfterTicks,
   maxLoanAmount,
 } from "./Financials";
-import { rebaseGameRetentionBaseline } from "./ObjectiveRules";
+import { reissueMigratedObjectiveProgress } from "./ObjectiveRules";
+import { modRuntimeDigest, modSetupDigest } from "./ScenarioMod";
+import { getScenario } from "../data/Scenarios";
 import { marketCompetitor, utilityMarketFor } from "./UtilityMarket";
 
 /** A town utility on the retired board: its city lot, and the competitor that now serves it. */
@@ -45,6 +48,45 @@ interface RetiredTileReceipt {
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
+
+/** The retired board's town utilities by lot, as the old ownership goal named them. */
+const RETIRED_TOWNS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(RETIRED_TOWN_LOTS).map(([lot, id]) => [lot.split(":")[0], id]),
+);
+
+/**
+ * A mod saved before markets were data carries its base scenario's rules but not its market. It
+ * inherits the market now, its ownership goal names the towns' utilities instead of their lots,
+ * and its digests are reissued. Anything else is returned unchanged; null for a shape it can't read.
+ */
+function withInheritedMarket(scenario: unknown): unknown {
+  if (
+    !record(scenario) ||
+    scenario.utilityMarket !== undefined ||
+    !record(scenario.mod)
+  )
+    return scenario;
+  const mod = scenario.mod as unknown as NonNullable<ScenarioType["mod"]>;
+  const base = getScenario(mod.parameters?.baseScenarioId);
+  if (!base?.utilityMarket) return scenario;
+  if (!record(mod.rules) || !Array.isArray(mod.rules.objectives)) return null;
+  const objectives = mod.rules.objectives.map((objective) =>
+    objective.metric === "utilityOwnership" && Array.isArray(objective.targets)
+      ? {
+          ...objective,
+          targets: objective.targets.map((id) => RETIRED_TOWNS[id] ?? id),
+        }
+      : objective,
+  );
+  const inherited = {
+    ...(scenario as unknown as ScenarioType),
+    utilityMarket: base.utilityMarket,
+    mod: { ...mod, rules: { ...mod.rules, objectives } },
+  };
+  inherited.mod.setupDigest = modSetupDigest(inherited);
+  inherited.mod.runtimeDigest = modRuntimeDigest(inherited.mod);
+  return inherited;
+}
 
 /**
  * Moves a solo run from the retired hand-made board onto the regional board. Town lots become
@@ -77,7 +119,11 @@ export function migrateRetiredBoard(
   )
     return null;
   const minute = game.date.minute;
-  const old = game as unknown as GameType;
+  const customScenario = withInheritedMarket(game.customScenario);
+  if (customScenario === null) return null;
+  const source =
+    customScenario === game.customScenario ? game : { ...game, customScenario };
+  const old = source as unknown as GameType;
   const timeline = old.timeline.map((tick) => {
     if (!record(tick)) return tick;
     const { territories: _territories, ...rest } = tick;
@@ -101,7 +147,7 @@ export function migrateRetiredBoard(
     }
     facilities.push(rest as FacilityOperatingType);
   }
-  const { territoryNetwork: _network, ...rest } = game;
+  const { territoryNetwork: _network, ...rest } = source;
   const next = {
     ...rest,
     regionalMapVersion: 3,
@@ -216,8 +262,9 @@ export function migrateRetiredBoard(
       ...asset,
       retentionLowWatermark: Math.min(asset.retentionLowWatermark, retained),
     }));
-    // Ownership goals count the same towns; retention now measures the company's utilities only.
-    rebaseGameRetentionBaseline(next, expansionRetentionBaseline(next));
+    // Ownership goals count the same towns, now named by their utilities; retention measures the
+    // company's utilities only. A run kept going after its final month is rebound too.
+    if (!reissueMigratedObjectiveProgress(next)) return null;
     refund += before - expansionNetWorth(next, minute);
   }
   next.timeline = next.timeline.map((tick) =>
