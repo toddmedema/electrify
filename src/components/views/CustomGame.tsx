@@ -56,6 +56,10 @@ import {
   standardCustomRate,
 } from "../../helpers/CustomSetup";
 import { getStartingCustomers } from "../../data/LocationProfiles";
+import {
+  regionalFleetsForPeers,
+  regionalMultiplayerLocations,
+} from "../../data/MultiplayerRegions";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import { createCustomGameForecastWorker } from "../../helpers/CustomGameForecastClient";
 import { createCustomGameFleetWorker } from "../../helpers/CustomGameFleetClient";
@@ -464,6 +468,20 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
   const isLocationUnavailable = useOfflineWeather(selectableLocations, current);
   const weatherUnavailable = !!current && !!isLocationUnavailable?.(current);
+  const players = props.coop?.players;
+  const gridCount = Math.max(2, players?.length ?? 0);
+  const plannedLocations = React.useMemo(
+    () =>
+      coop && !guest
+        ? regionalMultiplayerLocations(current, gridCount, cities)
+        : undefined,
+    [coop, guest, current, gridCount, cities],
+  );
+  const guestLocations = props.coop?.regionalLocations;
+  const gridLocations = guest ? guestLocations : plannedLocations;
+  const regionBlocked =
+    coop &&
+    (guest ? guestLocations?.length === 0 : citiesLoading || !plannedLocations);
 
   // Retained plants use the selected year's technology limits and their actual capacities.
   // Conventional Hydro is checked against individual sites above.
@@ -538,12 +556,13 @@ export default function CustomGame(props: Props): React.JSX.Element {
       setFleetStale(false);
     }
   }, [fleet, fleetSizing, local]);
-  const startDisabled =
+  const setupBlocked =
     fleetSizing ||
     forecastInvalid ||
     weatherUnavailable ||
     overCoopFacilityLimit ||
     (local && !scenario.facilities.length);
+  const startDisabled = setupBlocked || regionBlocked;
   const startGame = () => {
     if (guest || startDisabled) return;
     const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
@@ -556,7 +575,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   React.useEffect(() => {
     if (!guest)
       onScenarioChange?.(
-        startDisabled || fleetStale
+        setupBlocked || fleetStale || (coop && citiesLoading)
           ? undefined
           : { ...scenario, seed: scenario.seed ?? previewSeed.current },
         ...(buildStartingGrid ? [true] : []),
@@ -565,7 +584,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
     buildStartingGrid,
     fleetStale,
     guest,
-    startDisabled,
+    setupBlocked,
+    coop,
+    citiesLoading,
     scenario,
     onScenarioChange,
   ]);
@@ -727,6 +748,40 @@ export default function CustomGame(props: Props): React.JSX.Element {
       location: picked,
     });
   };
+  const regionalGridNote = players &&
+    location &&
+    (guest ? guestLocations !== undefined : !citiesLoading) && (
+      <Typography
+        component="p"
+        variant="body2"
+        color="textSecondary"
+        role="status"
+        sx={{ mt: 1 }}
+      >
+        {gridLocations?.length ? (
+          <>
+            Starting grids in{" "}
+            {new Intl.ListFormat("en").format(
+              gridLocations.map(({ name }, index) => {
+                const city = name.split(",")[0];
+                return players.length >= 2 && players[index]
+                  ? `${city} (${players[index].name})`
+                  : city;
+              }),
+            )}
+            .
+            {scenario.startingFleetSource === "manual" &&
+              regionalFleetsForPeers(scenario) &&
+              " Other cities inherit their local generation mix."}
+          </>
+        ) : (
+          <>
+            {guest ? "The host needs to choose" : "Choose"} a location with
+            enough nearby cities for {gridCount} players.
+          </>
+        )}
+      </Typography>
+    );
 
   const startAction = props.coop ? (
     <CoopStartButton
@@ -761,14 +816,17 @@ export default function CustomGame(props: Props): React.JSX.Element {
         )}
         <fieldset className="coopFieldset" disabled={guest}>
           {!local && (
-            <LocationPicker
-              showHeading={false}
-              locations={selectableLocations}
-              value={location}
-              loading={citiesLoading}
-              isLocationUnavailable={isLocationUnavailable}
-              onChange={chooseLocation}
-            />
+            <>
+              <LocationPicker
+                showHeading={false}
+                locations={selectableLocations}
+                value={location}
+                loading={citiesLoading}
+                isLocationUnavailable={isLocationUnavailable}
+                onChange={chooseLocation}
+              />
+              {regionalGridNote}
+            </>
           )}
           <div
             className={
@@ -807,6 +865,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                             isUnavailable={isLocationUnavailable}
                             onChange={chooseLocation}
                           />
+                          {regionalGridNote}
                         </TableCell>
                       </TableRow>
                       {difficultyRow}
@@ -1349,7 +1408,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
               <Typography role="status">Sizing the starting grid…</Typography>
             )}
             {local &&
-              (fleet.status === "error" || (!fleetSizing && startDisabled)) && (
+              (fleet.status === "error" || (!fleetSizing && setupBlocked)) && (
                 <>
                   <Typography role="alert">
                     Couldn’t prepare the starting grid. Try again or choose a

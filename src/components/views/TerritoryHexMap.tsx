@@ -38,6 +38,7 @@ import { getSunriseSunset, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import type { RendererState } from "../base/territory-3d/TerritoryCanvas3D";
 import useTerritoryCamera, { PAN_OVERSCAN } from "./useTerritoryCamera";
+import { REGIONAL_MULTIPLAYER_VERSION } from "../../data/MultiplayerRegions";
 import { readMapWeather } from "../base/territory-3d/MapWeather";
 import WeatherAtmosphere from "../base/territory-3d/WeatherAtmosphere";
 import { useAppDispatch, useAppSelector } from "../../Store";
@@ -502,6 +503,11 @@ export default function TerritoryHexMap({
     views.find(({ owned }) => owned)?.tile ??
     tiles[0];
   const homeKey = homeTile && territoryMapTileKey(homeTile);
+  const regionalMultiplayer =
+    game.multiplayer?.territorial?.version === REGIONAL_MULTIPLAYER_VERSION;
+  const capitalTiles = regionalMultiplayer
+    ? tiles.filter(({ city }) => city)
+    : [];
   const [rovingId, setRovingId] = React.useState(
     () => activeSelected ?? homeKey,
   );
@@ -686,10 +692,9 @@ export default function TerritoryHexMap({
       closeBuyMode();
       return;
     }
-    const openingZoom = Math.max(minZoom, 1 - legacy * LEGACY_ZOOM_STEP);
     const bounds = views.reduce(
       (bounds, { tile, owned, operatingFacility }) => {
-        if (!owned) return bounds;
+        if (regionalMultiplayer ? !tile.city : !owned) return bounds;
         // At handover the city and surviving sites form the inherited grid. Frame
         // the same grid when opening a mid-term save, without chasing new work.
         if (
@@ -711,6 +716,17 @@ export default function TerritoryHexMap({
       },
       { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity },
     );
+    const fitRegion =
+      regionalMultiplayer && Number.isFinite(bounds.minX)
+        ? Math.min(
+            size.width / (bounds.maxX - bounds.minX + 2 * HEX_WIDTH),
+            size.height / (bounds.maxY - bounds.minY + 2 * HEX_HEIGHT),
+          ) / baseScale
+        : 1;
+    const openingZoom = Math.max(
+      minZoom,
+      Math.min(fitRegion, 1 - legacy * LEGACY_ZOOM_STEP),
+    );
     const center = Number.isFinite(bounds.minX)
       ? {
           x: (bounds.minX + bounds.maxX) / 2,
@@ -718,8 +734,9 @@ export default function TerritoryHexMap({
         }
       : focus;
     const halfScale = 2 * baseScale * openingZoom;
-    const rangeX = Math.max(0, size.width / halfScale - HEX_WIDTH);
-    const rangeY = Math.max(0, size.height / halfScale - HEX_WIDTH);
+    const homeMargin = regionalMultiplayer ? HEX_WIDTH / 2 : HEX_WIDTH;
+    const rangeX = Math.max(0, size.width / halfScale - homeMargin);
+    const rangeY = Math.max(0, size.height / halfScale - homeMargin);
     // Keep the capital visible while widening toward the established grid.
     // Frame once per run or generation. New purchases and resize keep the player's camera.
     setCamera(
@@ -740,6 +757,7 @@ export default function TerritoryHexMap({
     sceneId,
     legacyGeneration,
     legacyTermStart,
+    regionalMultiplayer,
     homeTile,
     minZoom,
     motion.allowed,
@@ -1397,6 +1415,33 @@ export default function TerritoryHexMap({
         showNames={showNames}
         onNamesChange={setShowNames}
       />
+      {regionalMultiplayer && (
+        <select
+          className="territoryMapControl territoryMapCitySelect"
+          aria-label="Go to city"
+          value=""
+          onChange={(event) => {
+            const city = capitalTiles.find(
+              (tile) => territoryMapTileKey(tile) === event.target.value,
+            );
+            if (!city) return;
+            clearHover();
+            closeBuyMode();
+            onDeselect?.();
+            setRovingId(territoryMapTileKey(city));
+            setCamera(hexCenter(city), motion.allowed);
+          }}
+        >
+          <option value="" disabled>
+            Go to city
+          </option>
+          {capitalTiles.map((tile) => (
+            <option key={tile.id} value={territoryMapTileKey(tile)}>
+              {tile.city?.name}
+            </option>
+          ))}
+        </select>
+      )}
       <>
         <Tooltip
           title={

@@ -1,11 +1,10 @@
-import { loadSimulationData } from "../data/SimulationData";
+import { loadMultiplayerSimulationData } from "../multiplayer/SimulationData";
 import { installSimulationHooks } from "../achievements/SimulationHooks";
 import { TICK_MS } from "../Constants";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import {
   checkpointWorld,
   createWorld,
-  matchScenario,
   restoreWorld,
   savedMatchSpec,
   worldBlockers,
@@ -21,7 +20,7 @@ import {
   CONTROL_HEARTBEAT_TIMEOUT_MS,
   HOST_KEEPALIVE_MS,
 } from "../multiplayer/Timing";
-import type { MatchSpec, World } from "../multiplayer/Types";
+import type { World } from "../multiplayer/Types";
 import type {
   WorkerRequest,
   WorkerResponse,
@@ -97,11 +96,6 @@ let viewPending = false;
 let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
 const publication = new ViewPublication();
 const post = (event: WorkerResponse) => worker.postMessage(event);
-/** Every company plays the scenario's own location, so one weather series serves them all. */
-async function data(spec: MatchSpec) {
-  const { location } = matchScenario(spec);
-  await loadSimulationData(location);
-}
 function flushRecords() {
   clearTimeout(recordTimer);
   recordTimer = undefined;
@@ -357,7 +351,7 @@ async function startMatch(
     installSimulationHooks(achievementHooks);
   }
   if (request.kind === "create") {
-    await data(request.spec);
+    await loadMultiplayerSimulationData(request.spec, request.seats.length);
     world = createWorld(
       request.spec,
       request.seats,
@@ -366,7 +360,10 @@ async function startMatch(
     );
   } else {
     const spec = savedMatchSpec(request.world);
-    await data(spec);
+    await loadMultiplayerSimulationData(
+      spec,
+      (request.world as World).seats?.length ?? 0,
+    );
     world = restoreWorld(request.world, request.epoch, request.seats);
   }
   replicated = new ReplicatedWorld(world);

@@ -4,7 +4,39 @@ import { TickPresentFutureType } from "../Types";
 import { summarizeYearOneOutlook } from "./CustomGameForecast";
 
 /** A model allowance, not a claim about a utility's contracted reserve margin. */
-const SUPPLY_MARGIN = 0.05;
+export const STARTING_FLEET_SUPPLY_MARGIN = 0.05;
+
+/** The demand an opening fleet is held to: the scenario's own, plus the allowance. */
+const withSupplyMargin = (scenario: ScenarioType): ScenarioType => ({
+  ...scenario,
+  startingDemandScale:
+    (scenario.startingDemandScale || 1) * (1 + STARTING_FLEET_SUPPLY_MARGIN),
+});
+
+/**
+ * The firm backup a fleet's first year is missing, for a fleet that was not sized where it will
+ * run. Best effort: a few additions cover plant rounding.
+ */
+export function missingStartingBackupW(
+  scenario: ScenarioType,
+  forecast: (scenario: ScenarioType) => readonly TickPresentFutureType[],
+  withBackup: (backupW: number) => ScenarioFacilityType[],
+): number {
+  const shortfall = (candidate: ScenarioType) =>
+    summarizeYearOneOutlook(forecast(candidate)).worstShortfallW;
+  let backupW = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    // Also at the demand itself: slow plants can be ready for the margin and not for it.
+    const candidate = backupW
+      ? { ...scenario, facilities: withBackup(backupW) }
+      : scenario;
+    const missing =
+      shortfall(withSupplyMargin(candidate)) || shortfall(candidate);
+    if (missing === 0) break;
+    backupW += Math.ceil(missing);
+  }
+  return backupW;
+}
 
 /**
  * Finds the smallest opening fleet, in the real weather and dispatch model, that serves every
@@ -28,9 +60,7 @@ export function sizeStartingFleet(
 ): ScenarioFacilityType[] {
   const baseFacilities = [...scenario.facilities];
   const sized = (factor: number): ScenarioType => ({
-    ...scenario,
-    startingDemandScale:
-      (scenario.startingDemandScale || 1) * (1 + SUPPLY_MARGIN),
+    ...withSupplyMargin(scenario),
     facilities: prepareFleet(
       baseFacilities.map((facility) => ({
         ...facility,

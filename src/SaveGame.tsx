@@ -283,7 +283,11 @@ export function serializeSave(game: GameType): SaveGameType {
  * rather than reading storage itself so that the same checks cover an imported file, where a
  * malformed facility would otherwise crash the sim mid-tick.
  */
-export function parseSave(raw: unknown): SaveGameType | null {
+export function parseSave(
+  raw: unknown,
+  /** Co-op only: dams on the company's land, checked against the match's own board. */
+  territorySites?: Iterable<string>,
+): SaveGameType | null {
   raw = upgradeSave(decodeSave(raw));
   if (typeof raw !== "object" || raw === null) {
     return null;
@@ -813,7 +817,7 @@ export function parseSave(raw: unknown): SaveGameType | null {
       (game.regionalMapVersion !== undefined &&
         authoredWildfire(game as GameType)) ||
       !validGameTerritoryWeather(game.territoryWeather, game as GameType) ||
-      !validHydroClaims(game as GameType) ||
+      !validHydroClaims(game as GameType, territorySites) ||
       !game.facilities.every((facility) =>
         validFacilityExpansion(facility, game as GameType),
       ) ||

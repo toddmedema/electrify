@@ -4,11 +4,22 @@ import {
   TICK_MINUTES,
   TICKS_PER_DAY,
   YEARS_PER_TICK,
+  TICKS_PER_YEAR,
 } from "../Constants";
-import type { FacilityUpgradeType, FrontierTerritoryId } from "../Types";
+import cloneDeep from "lodash.clonedeep";
+import type {
+  FacilityUpgradeType,
+  FrontierTerritoryId,
+  GameType,
+  ScenarioFacilityType,
+} from "../Types";
 import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
+import { resolveHydroInventory } from "../data/HydroSites";
+import * as startingForecast from "../helpers/CustomGameForecast";
+import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
+import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { selectProject } from "../helpers/ProjectBuild";
@@ -27,8 +38,9 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
+import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
-import { loadSimData } from "../testing/SimData";
+import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
 import { STARTING_GRID_COUNTDOWN_MS } from "./Timing";
@@ -45,7 +57,7 @@ import {
   stepWorld,
 } from "./World";
 
-beforeAll(() => loadSimData("SF"));
+beforeAll(() => ["SF", "Sacramento", "Fresno", "LA"].forEach(loadSimData));
 
 test("rejects an oversized territorial opening fleet before generating the board", () => {
   const opening = COOP_TEST_SPEC.customScenario!;
@@ -80,6 +92,508 @@ function create(count = 2) {
 function save(world: World): World {
   return JSON.parse(JSON.stringify(checkpointWorld(world)));
 }
+
+test("an Austin co-op match opens separate Austin and Houston grids on one regional board", () => {
+  const location = getSimLocation("Austin")!;
+  loadSimData(location);
+  loadSimData("Houston");
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: location.id,
+        location,
+        seed: 61,
+      },
+    },
+    2,
+    [location, getSimLocation("Houston")!],
+  );
+  const world = createWorld(spec, coopSeats(2), "texas", "opening");
+  const [austin, houston] = world.grids;
+  expect(world.grids.map((grid) => grid.location.id)).toEqual([
+    "Austin",
+    "Houston",
+  ]);
+  const board = multiplayerTerritoryTiles(austin);
+  expect(multiplayerTerritoryTiles(houston)).toEqual(board);
+  const home = (grid: typeof austin) =>
+    board.find(({ id }) => id === grid.multiplayer!.territorial!.homeTileId)!;
+  expect(world.grids.map((grid) => home(grid).city?.name)).toEqual([
+    "Austin",
+    "Houston",
+  ]);
+  expect(home(houston).q + home(houston).r / 2).toBeGreaterThan(
+    home(austin).q + home(austin).r / 2,
+  );
+  expect(currentTick(austin)?.demandW).not.toBe(currentTick(houston)?.demandW);
+  expect(austin.multiplayer!.peers![0].locationId).toBe("Houston");
+  expect(hydrateWorld(save(world)).grids.map((grid) => home(grid).id)).toEqual(
+    world.grids.map((grid) => home(grid).id),
+  );
+});
+
+test("four California cities inherit unique dams on the shared map and resume with those sites", () => {
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: withRegionalStartingFleet({
+        ...COOP_TEST_SPEC.customScenario!,
+        startingYear: 2025,
+        seed: 61,
+      }),
+    },
+    4,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(4), "california", "opening");
+  expect(world.grids.map(({ location }) => location.id)).toEqual([
+    "SF",
+    "Sacramento",
+    "Fresno",
+    "LA",
+  ]);
+  const dams = world.grids.flatMap((grid) =>
+    grid.facilities.flatMap(({ hydroSiteId, tileId }) => {
+      if (!hydroSiteId) return [];
+      expect(multiplayerTerritoryTile(grid, tileId)).toMatchObject({
+        siteKind: "hydro",
+        hydroSiteId,
+      });
+      return [hydroSiteId];
+    }),
+  );
+  expect(dams.length).toBeGreaterThan(1);
+  expect(new Set(dams).size).toBe(dams.length);
+  const board = multiplayerTerritoryTiles(world.grids[0]);
+  for (const grid of hydrateWorld(save(world)).grids) {
+    expect(multiplayerTerritoryTiles(grid)).toEqual(board);
+    expect(
+      multiplayerBuildAvailability(grid, {
+        name: "Solar",
+        fuel: "Sun",
+        peakW: 1e6,
+      }).remaining,
+    ).toBeGreaterThanOrEqual(2);
+  }
+});
+
+test("regional starts site labeled storage and offshore wind on compatible inherited plots", () => {
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingYear: 2025,
+        seed: 61,
+        facilities: [
+          { name: "Pumped Hydro", peakWh: 1e9, label: "Local storage" },
+          { name: "Offshore Wind", peakW: 20e6, label: "Coastal wind" },
+        ],
+      },
+    },
+    2,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(2), "labeled-fleet", "opening");
+  const grid = world.grids[0];
+  const tile = (name: string) =>
+    multiplayerTerritoryTile(
+      grid,
+      grid.facilities.find((plant) => plant.name === name)?.tileId,
+    );
+  expect(tile("Local storage")?.terrain).toMatch(/hills|mountain/);
+  expect(tile("Coastal wind")).toMatchObject({
+    terrain: "ocean",
+    siteKind: "wind",
+  });
+  expect(() => hydrateWorld(save(world))).not.toThrow();
+});
+
+test.each<[string, ScenarioFacilityType, string]>([
+  ["Solar", { name: "Solar", peakW: 20e6, label: "" }, "land"],
+  ["Geothermal", { fuel: "Geothermal", peakW: 20e6 }, "geothermal"],
+])(
+  "assigns an opening plot to %s from its installed technology",
+  (name, plant, kind) => {
+    const spec = newMatchSpec(
+      {
+        ...COOP_TEST_SPEC,
+        customScenario: {
+          ...COOP_TEST_SPEC.customScenario!,
+          startingYear: 2025,
+          seed: 61,
+          facilities: [plant],
+        },
+      },
+      2,
+      simCities(),
+    );
+    const world = createWorld(spec, coopSeats(2), "resolved-plot", "opening");
+    const [grid] = world.grids;
+    const [facility] = grid.facilities;
+    expect(facility.name).toBe(name);
+    expect(grid.multiplayer!.territorial!.openingSites).toEqual([kind]);
+    expect(multiplayerTerritoryTile(grid, facility.tileId)).toBeDefined();
+    expect(hydrateWorld(save(world)).grids[0].facilities[0].tileId).toBe(
+      facility.tileId,
+    );
+  },
+);
+
+test("the guest's local fleet uses the host's full storage discharge capacity", () => {
+  const open = (
+    facilities: ScenarioFacilityType[],
+    startingFleetSource: "regional" | "manual",
+  ) =>
+    createWorld(
+      newMatchSpec(
+        {
+          ...COOP_TEST_SPEC,
+          customScenario: {
+            ...COOP_TEST_SPEC.customScenario!,
+            startingYear: 2025,
+            startingCustomers: 500_000,
+            startingFleetSource,
+            seed: 61,
+            facilities,
+          },
+        },
+        2,
+        simCities(),
+      ),
+      coopSeats(2),
+      "storage-budget",
+      "opening",
+    );
+  const world = open(
+    [
+      { name: "Pumped Hydro", peakWh: 40e6 },
+      { name: "Battery", peakWh: 400e6 },
+    ],
+    "manual",
+  );
+  expect(world.grids[0].facilities.map(({ peakW }) => peakW)).toEqual([
+    4e6, 100e6,
+  ]);
+  const equivalent = open(
+    [
+      { name: "Natural Gas Peaker", peakW: 4e6 },
+      { name: "Natural Gas Peaker", peakW: 100e6 },
+    ],
+    "regional",
+  );
+  const fleet = (grid: GameType) =>
+    grid.facilities.map(({ name, peakW }) => [name, peakW]);
+  expect(fleet(world.grids[1])).toEqual(fleet(equivalent.grids[1]));
+});
+
+test("a portable manual fleet cannot restore a regional opening reserve", () => {
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingFleetSource: "manual",
+        facilities: [
+          { name: "Natural Gas Peaker", fuel: "Natural Gas", peakW: 20e6 },
+        ],
+      },
+    },
+    2,
+    simCities(),
+  );
+  const world = createWorld(spec, coopSeats(2), "portable-fleet", "opening");
+  const backup = (grid: GameType) =>
+    grid.multiplayer!.territorial!.regionalOpening!.backupW;
+  expect(hydrateWorld(save(world)).grids.map(backup)).toEqual([
+    [0, 0],
+    [0, 0],
+  ]);
+  const checkpoint = save(world);
+  for (const grid of checkpoint.grids) backup(grid)[1] = 10e6;
+  expect(() => hydrateWorld(checkpoint)).toThrow(
+    /invalid grids or connections/,
+  );
+});
+
+/**
+ * Claim the shortest open route from a company's land to a tile `goal` accepts, using the real
+ * claim rule at every step.
+ */
+function claimUntil(
+  world: World,
+  seat: string,
+  goal: (tile: ReturnType<typeof multiplayerTerritoryTiles>[number]) => boolean,
+) {
+  const view = roomView(world, seat).game!;
+  const board = multiplayerTerritoryTiles(view);
+  const territorial = view.multiplayer!.territorial!;
+  const owned = new Set(multiplayerOwnedTileIds(view));
+  const queue = board
+    .filter((tile) => owned.has(tile.id))
+    .map((tile) => ({ tile, path: [] as FrontierTerritoryId[] }));
+  const seen = new Set(owned);
+  for (const { tile, path } of queue) {
+    if (goal(tile)) {
+      for (const id of path) claim(world, seat, id);
+      return tile;
+    }
+    const reached = {
+      ...view,
+      multiplayer: {
+        ...view.multiplayer!,
+        territorial: {
+          ...territorial,
+          claims: path.map((tileId) => ({ tileId, price: 1, minute: 0 })),
+        },
+      },
+    };
+    for (const next of board) {
+      if (
+        seen.has(next.id as FrontierTerritoryId) ||
+        territoryHexDistance(tile, next) !== 1 ||
+        !multiplayerClaimQuote(reached, next.id)
+      )
+        continue;
+      seen.add(next.id as FrontierTerritoryId);
+      queue.push({
+        tile: next,
+        path: [...path, next.id as FrontierTerritoryId],
+      });
+    }
+  }
+  throw new Error("Fixture company cannot reach the goal");
+}
+
+// Both setups serve the host's first year. A hand-built one with storage also gives the other
+// cities their own local mix.
+test.each([
+  [
+    "auto-sized",
+    () => {
+      const setup = {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingCustomers: 1_000_000,
+        startingFleetSource: "regional" as const,
+        seed: 61,
+      };
+      return { ...setup, facilities: sizeCustomGameFleet(setup, setup.seed) };
+    },
+  ],
+  [
+    "hand-built",
+    () => ({
+      ...COOP_TEST_SPEC.customScenario!,
+      startingFleetSource: "manual" as const,
+      seed: 61,
+      facilities: [
+        {
+          name: "Natural Gas Peaker",
+          fuel: "Natural Gas" as const,
+          peakW: 75e6,
+        },
+        { name: "Pumped Hydro", peakWh: 40e6 },
+      ],
+    }),
+  ],
+])(
+  "every company can serve its first year when the host's fleet is %s",
+  (_setup, customScenario) => {
+    const world = createWorld(
+      newMatchSpec(
+        { ...COOP_TEST_SPEC, customScenario: customScenario() },
+        4,
+        simCities(),
+      ),
+      coopSeats(4),
+      "california-demand",
+      "opening",
+    );
+    expect(
+      world.grids.map((grid) => {
+        const { cash, customers } = grid.timeline[0];
+        const year = generateNewTimeline(
+          cloneDeep(grid),
+          cash,
+          customers,
+          TICKS_PER_YEAR,
+        );
+        return [
+          grid.location.id,
+          startingForecast.summarizeYearOneOutlook(year).worstShortfallW,
+        ];
+      }),
+    ).toEqual([
+      ["SF", 0],
+      ["Sacramento", 0],
+      ["Fresno", 0],
+      ["LA", 0],
+    ]);
+    // A restore rebuilds the saved opening. Forecasting it again would let a later balance
+    // change lay out a different one and reject the save.
+    const forecasts = [
+      jest.spyOn(startingForecast, "forecastCustomGameYearOne"),
+      jest.spyOn(startingForecast, "forecastCustomGameTimeline"),
+    ];
+    try {
+      const restored = hydrateWorld(save(world));
+      expect(restored.grids.map(multiplayerOwnedTileIds)).toEqual(
+        world.grids.map(multiplayerOwnedTileIds),
+      );
+      expect(forecasts.map((forecast) => forecast.mock.calls.length)).toEqual([
+        0, 0,
+      ]);
+    } finally {
+      forecasts.forEach((forecast) => forecast.mockRestore());
+    }
+  },
+);
+
+test("the placed Brussels fleet serves year one and funds the same regional starting grid on restore", () => {
+  const location = getSimLocation("Amsterdam")!;
+  loadSimData(location);
+  const setup = {
+    ...COOP_TEST_SPEC.customScenario!,
+    startingYear: 2020,
+    startingCustomers: 500_000,
+    startingFleetSource: "regional" as const,
+    location,
+    locationId: location.id,
+    seed: 61,
+  };
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...setup,
+        facilities: sizeCustomGameFleet(setup, setup.seed),
+      },
+    },
+    4,
+    simCities(),
+  );
+  spec.regionalLocations!.forEach(loadSimData);
+  const world = createWorld(spec, coopSeats(4), "placed-year-one", "opening");
+  expect(
+    world.grids.map((grid) => {
+      const { cash, customers } = grid.timeline[0];
+      const timeline = generateNewTimeline(
+        grid,
+        cash,
+        customers,
+        TICKS_PER_YEAR,
+      );
+      return [
+        grid.location.id,
+        startingForecast.summarizeYearOneOutlook(timeline).worstShortfallW,
+      ];
+    }),
+  ).toEqual([
+    ["Amsterdam", 0],
+    ["Rotterdam", 0],
+    ["Brussels", 0],
+    ["Cologne", 0],
+  ]);
+  expect(hydrateWorld(save(world)).grids.map(multiplayerOwnedTileIds)).toEqual(
+    world.grids.map(multiplayerOwnedTileIds),
+  );
+  const opening = createWorld(
+    { ...spec, buildStartingGrid: true },
+    world.seats,
+    world.matchId,
+    world.epoch,
+  );
+  const regionalOpening = (grid: GameType) =>
+    grid.multiplayer!.territorial!.regionalOpening;
+  expect(opening.grids.map(regionalOpening)).toEqual(
+    world.grids.map(regionalOpening),
+  );
+  expect(opening.grids.map(multiplayerOwnedTileIds)).toEqual(
+    world.grids.map(multiplayerOwnedTileIds),
+  );
+  expect(opening.grids.map(({ facilities }) => facilities)).toEqual([
+    [],
+    [],
+    [],
+    [],
+  ]);
+  expect(opening.grids.map((grid) => currentTick(grid)!.cash)).toEqual(
+    world.grids.map((grid) =>
+      Math.round(
+        setup.cash +
+          grid.facilities.reduce(
+            (total, plant) =>
+              total +
+              plant.buildCost *
+                getTerrainModifiers(grid, plant.fuel, plant.tileId).buildCost,
+            0,
+          ),
+      ),
+    ),
+  );
+  const restoredOpening = hydrateWorld(save(opening));
+  expect(restoredOpening.grids.map(regionalOpening)).toEqual(
+    opening.grids.map(regionalOpening),
+  );
+});
+
+// Los Angeles and San Francisco list different dams. Warsaw has no dam list of its own.
+test.each([
+  ["LA", "SF"],
+  ["Krakow", "Warsaw"],
+])(
+  "a company from %s's neighbor %s can build and restore a dam it claims",
+  (hostId, guestId) => {
+    const [location, neighbor] = [hostId, guestId].map((id) => {
+      loadSimData(id);
+      return getSimLocation(id)!;
+    });
+    const world = createWorld(
+      newMatchSpec(
+        {
+          ...COOP_TEST_SPEC,
+          customScenario: {
+            ...COOP_TEST_SPEC.customScenario!,
+            locationId: location.id,
+            location,
+            seed: 61,
+          },
+        },
+        2,
+        [location, neighbor],
+      ),
+      coopSeats(2),
+      "shared-dams",
+      "opening",
+    );
+    const local = new Set(
+      resolveHydroInventory(world.grids[1].location)?.siteIds,
+    );
+    const dam = claimUntil(
+      world,
+      "1",
+      (tile) => !!tile.hydroSiteId && !local.has(tile.hydroSiteId),
+    );
+    const hydro = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+    expect(
+      multiplayerBuildAvailability(roomView(world, "1").game!, hydro, dam.id),
+    ).toMatchObject({ buildable: true });
+    expect(
+      action(world, "1", "buildFacility", {
+        facility: hydro,
+        financed: false,
+        tileId: dam.id,
+      }),
+    ).toBeUndefined();
+    expect(
+      restoreWorld(save(world), "restored").grids[1].facilities.find(
+        ({ tileId }) => tileId === dam.id,
+      ),
+    ).toMatchObject({ hydroSiteId: dam.hydroSiteId });
+  },
+);
 
 test("rejects retired Valley matches on creation and checkpoint restore", () => {
   const valley = { scenarioId: 116, difficulty: "Employee" as const };
@@ -222,7 +736,12 @@ test("loads both published territorial board versions and preserves the sampled 
     expect(multiplayerTerritoryTiles(hydrateWorld(previous).grids[3])).toEqual(
       multiplayerTerritoryTiles(v2.grids[3]),
     );
-    const v3 = createWorld(newMatchSpec(spec), seats, "pit-3", "epoch");
+    const v3 = createWorld(
+      { ...spec, territorialVersion: 3 },
+      seats,
+      "pit-3",
+      "epoch",
+    );
     expect(v3.spec.territorialVersion).toBe(3);
     expect(multiplayerTerritoryTiles(v3.grids[0])).not.toEqual(
       multiplayerTerritoryTiles(v2.grids[0]),
@@ -239,7 +758,7 @@ test("shared maps scale with the roster and leave five rings beyond every compan
   let smallerBoardSize = 0;
   for (const seats of [2, 3, 4]) {
     const world = createWorld(
-      newMatchSpec(COOP_TEST_SPEC),
+      newMatchSpec(COOP_TEST_SPEC, seats, simCities()),
       coopSeats(seats),
       "territorial-SF",
       "opening",
@@ -368,7 +887,7 @@ test.each([
 );
 
 test("opens empty grids, spends the opening budget instantly, and keeps regular builds after everyone is ready", () => {
-  const spec = newMatchSpec(COOP_TEST_SPEC);
+  const spec: MatchSpec = { ...COOP_TEST_SPEC, territorialVersion: 3 };
   const seats = coopSeats(2);
   const standard = createWorld(spec, seats, "starting-grids", "opening");
   const world = createWorld(
@@ -526,10 +1045,11 @@ test.each([
 ])(
   "opens a finished %s starting grid already running, like the fleet it replaces",
   (_label, facilities, readied) => {
-    const spec = newMatchSpec({
+    const spec: MatchSpec = {
       ...COOP_TEST_SPEC,
+      territorialVersion: 3,
       customScenario: { ...COOP_TEST_SPEC.customScenario!, facilities },
-    });
+    };
     const seats = coopSeats(2);
     const standard = createWorld(spec, seats, "warm-start", "opening");
     const world = createWorld(
@@ -621,8 +1141,9 @@ test.each([
 );
 
 test("lets a starting grid put its inherited dams back on their own plots", () => {
-  const spec = newMatchSpec({
+  const spec: MatchSpec = {
     ...COOP_TEST_SPEC,
+    territorialVersion: 3,
     customScenario: {
       ...COOP_TEST_SPEC.customScenario!,
       facilities: [
@@ -631,7 +1152,7 @@ test("lets a starting grid put its inherited dams back on their own plots", () =
         { name: "Hydro", fuel: "Hydro" as const, peakW: 75e6 },
       ],
     },
-  });
+  };
   // Four companies include dams that stood on geothermal and ocean ground.
   const seats = coopSeats(4);
   const standard = createWorld(spec, seats, "dams", "opening");

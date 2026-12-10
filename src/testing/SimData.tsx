@@ -2,6 +2,7 @@ import { weatherLocationIds } from "../helpers/WeatherLocations";
 import * as fs from "fs";
 import * as path from "path";
 import { LOCATIONS } from "../Constants";
+import type { CityType } from "../data/Cities";
 import {
   DataCenterCustomerSources,
   parseDataCenterCustomerSources,
@@ -60,6 +61,17 @@ export function getSimLocation(id: LocationIdType): LocationType | undefined {
 
 export function simLocationIds(): string[] {
   return Object.keys({ ...LOCATIONS, ...downloadedLocations() });
+}
+
+/** The same shipped city catalogue used by custom setup. */
+export function simCities(): CityType[] {
+  return Object.values({ ...LOCATIONS, ...downloadedLocations() })
+    .map((city): LocationType => ({
+      ...LOCATIONS[city.id],
+      ...city,
+      resources: city.resources ?? LOCATIONS[city.id]?.resources,
+    }))
+    .filter((city): city is CityType => !!city.region);
 }
 
 /** Whether the separately generated weather assets needed for a headless run are present. */

@@ -60,6 +60,7 @@ test("a replacement couch seat cannot reuse the sequence of a command held for c
     coordinator.start(
       {
         ...COOP_TEST_SPEC,
+        territorialVersion: 3,
         customScenario: { ...COOP_TEST_SPEC.customScenario!, seed: 188 },
         buildStartingGrid: true,
       },

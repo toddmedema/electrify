@@ -1520,7 +1520,9 @@ export class MultiplayerSession {
   /** Starts the host's chosen scenario for the lobby, or resumes the last multiplayer save. */
   async start(
     choice:
-      { spec: MatchSpec } | { saved: true; id?: string } | { recovery: true },
+      | { spec: MatchSpec; restart?: true }
+      | { saved: true; id?: string }
+      | { recovery: true },
   ) {
     const recovery = "recovery" in choice;
     if (recovery && !this.canRecover())
@@ -1548,6 +1550,7 @@ export class MultiplayerSession {
           difficulty: browse.difficulty,
           custom: browse.custom,
           buildStartingGrid: browse.buildStartingGrid,
+          regionalLocations: browse.regionalLocations,
           mod: browse.mod,
           scenarioSnapshot: this.state.scenarioSnapshot,
         });
@@ -1620,6 +1623,12 @@ export class MultiplayerSession {
           ? this.resumeBlocker()
           : this.rosterError(seats, requiredSeats);
       if (rosterError) throw new Error(rosterError);
+      const startSpec =
+        "spec" in choice
+          ? choice.restart && choice.spec.territorialVersion === undefined
+            ? choice.spec
+            : newMatchSpec(choice.spec, seats.length)
+          : world!.spec;
       if (!recovery) {
         await this.request({
           kind: "lock",
@@ -1804,9 +1813,7 @@ export class MultiplayerSession {
         if (!receivedView) rollback(error);
         else this.stopHost(error);
       };
-      this.matchSpec = world
-        ? world.spec
-        : (choice as { spec: MatchSpec }).spec;
+      this.matchSpec = startSpec;
       this.post(
         world
           ? {
@@ -1819,7 +1826,7 @@ export class MultiplayerSession {
             }
           : {
               kind: "create",
-              spec: newMatchSpec((choice as { spec: MatchSpec }).spec),
+              spec: startSpec,
               seats,
               matchId: crypto.randomUUID(),
               epoch,
@@ -2324,7 +2331,7 @@ export class MultiplayerSession {
     const spec = this.matchSpec;
     if (!this.isHost() || !spec) return;
     await this.backToLobby();
-    await this.start({ spec });
+    await this.start({ spec, restart: true });
   }
   private endLocalMatch() {
     this.stopReplica();

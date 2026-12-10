@@ -5,6 +5,7 @@ import {
   isInaccessible,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../../data/Scenarios";
 import { getFuelEscalation } from "../../data/FuelPrices";
@@ -447,7 +448,7 @@ const readyCoopHost: CoopSelectionType = {
   starting: false,
 };
 
-it("allows a co-op host to reach the facility limit and prevents another addition", () => {
+it("allows a co-op host to reach the facility limit and prevents another addition", async () => {
   const onScenarioChange = jest.fn();
   render(
     <CustomGame
@@ -472,17 +473,21 @@ it("allows a co-op host to reach the facility limit and prevents another additio
   const add = screen.getByRole("button", { name: "Add facility" });
   expect(add).toBeEnabled();
   fireEvent.click(add);
-  expect(onScenarioChange.mock.lastCall?.[0].facilities).toHaveLength(
-    COOP_CUSTOM_FACILITY_LIMIT,
+  await waitFor(() =>
+    expect(onScenarioChange.mock.lastCall?.[0]?.facilities).toHaveLength(
+      COOP_CUSTOM_FACILITY_LIMIT,
+    ),
   );
   expect(add).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: "Start for everyone" }),
-  ).toBeEnabled();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Start for everyone" }),
+    ).toBeEnabled(),
+  );
   expect(screen.getByText(/co-op games support up to/i)).toBeVisible();
 });
 
-it("lets a host repair an oversized recalled fleet before sharing or starting it", () => {
+it("lets a host repair an oversized recalled fleet before sharing or starting it", async () => {
   const onStart = jest.fn();
   const onScenarioChange = jest.fn();
   render(
@@ -503,14 +508,18 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
     />,
   );
 
-  const start = screen.getByRole("button", { name: "Start for everyone" });
+  const start = screen.getByText("Start for everyone", { selector: "button" });
   expect(start).toBeDisabled();
   expect(onScenarioChange.mock.calls).toEqual([[undefined]]);
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove Coal" })[0]);
-  expect(onScenarioChange.mock.lastCall?.[0].facilities).toHaveLength(
-    COOP_CUSTOM_FACILITY_LIMIT,
+  fireEvent.click(
+    screen.getAllByLabelText("Remove Coal", { selector: "button" })[0],
   );
-  expect(start).toBeEnabled();
+  await waitFor(() =>
+    expect(onScenarioChange.mock.lastCall?.[0]?.facilities).toHaveLength(
+      COOP_CUSTOM_FACILITY_LIMIT,
+    ),
+  );
+  await waitFor(() => expect(start).toBeEnabled());
   fireEvent.click(start);
   expect(onStart.mock.lastCall?.[0].facilities).toHaveLength(
     COOP_CUSTOM_FACILITY_LIMIT,
@@ -700,7 +709,7 @@ it("sizes a starting grid for the setup it opens with", () => {
   );
 });
 
-it("only shares a custom setup once the starting grid has settled", () => {
+it("only shares a custom setup once the starting grid has settled", async () => {
   jest.useFakeTimers();
   const onScenarioChange = jest.fn();
   render(
@@ -727,8 +736,10 @@ it("only shares a custom setup once the starting grid has settled", () => {
 
   expect(onScenarioChange.mock.calls).toEqual([[undefined]]);
   answerFleet();
-  expect(onScenarioChange).toHaveBeenLastCalledWith(
-    expect.objectContaining({ facilities: SIZED.facilities, seed: 4242 }),
+  await waitFor(() =>
+    expect(onScenarioChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ facilities: SIZED.facilities, seed: 4242 }),
+    ),
   );
 
   // The customers slider is hidden in co-op, so change the era to re-settle the grid.

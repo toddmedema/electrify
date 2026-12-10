@@ -4,6 +4,7 @@ import type {
   DifficultyType,
   FrontierTerritoryId,
   GameType,
+  LocationType,
   ScenarioType,
   SpeedType,
 } from "../Types";
@@ -21,6 +22,8 @@ export interface MatchSpec {
   buildStartingGrid?: boolean;
   /** New launches stamp the world rules. Old checkpoints keep their opening layout. */
   territorialVersion?: TerritorialState["version"];
+  /** The host's chosen anchor, followed by the other cities in company order. */
+  regionalLocations?: readonly LocationType[];
 }
 export interface BorderConnection {
   a: FrontierTerritoryId;
