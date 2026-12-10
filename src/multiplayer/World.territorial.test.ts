@@ -1250,6 +1250,84 @@ test("lets a starting grid put its inherited dams back on their own plots", () =
   );
 });
 
+test("automatic Hydro placement skips a named site already rebuilt on another legacy plot", () => {
+  const small = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+  const large = { ...small, peakW: 10e6 };
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: true,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: "SF",
+        seed: 1,
+        startingYear: 2020,
+        cash: 10e9,
+        facilities: [
+          { ...small, hydroSiteId: "dutch-flat-us" },
+          ...Array(5).fill(small),
+        ],
+      },
+    },
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  );
+  const oldDam = "frontier:-2:-3";
+  const mixed = "frontier:-3:-3";
+  const alternative = "frontier:-1:-5";
+  const opening = world.grids[0];
+  expect(multiplayerTerritoryTile(opening, mixed)).toMatchObject({
+    hydroSiteId: "dutch-flat-us",
+    inheritedDam: { hydroSiteId: "beardsley-us", maxPeakW: small.peakW },
+    maxPeakW: 20e6,
+  });
+  const rebuild = getBuildFacilityQuote(opening, small, undefined, oldDam)!;
+  expect(
+    action(world, "0", "buildFacility", {
+      facility: small,
+      tileId: oldDam,
+      financed: false,
+      reviewKey: facilityConstructionReview(opening, rebuild, false, oldDam)
+        .key,
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities).toEqual([
+    expect.objectContaining({ tileId: oldDam, hydroSiteId: "dutch-flat-us" }),
+  ]);
+
+  const grid = world.grids[0];
+  expect(multiplayerBuildAvailability(grid, small, mixed).buildable).toBe(true);
+  expect(getBuildFacilityQuote(grid, large)?.peakW).toBe(large.peakW);
+  const quote = getBuildFacilityQuote(grid, large, undefined, alternative)!;
+  expect(quote.peakW).toBe(large.peakW);
+  const inventory = multiplayerBuildAvailability(grid, large, mixed);
+  const result = action(world, "0", "buildFacility", {
+    facility: large,
+    financed: false,
+    reviewKey: facilityConstructionReview(grid, quote, false, alternative).key,
+  });
+  expect({ inventory, result }).toMatchObject({
+    inventory: {
+      buildable: false,
+      remaining: 1,
+      openLimitW: [small.peakW],
+      maxPeakW: small.peakW,
+    },
+    result: undefined,
+  });
+  expect(
+    restoreWorld(save(world), "restored").grids[0].facilities,
+  ).toContainEqual(
+    expect.objectContaining({
+      tileId: alternative,
+      hydroSiteId: "cresta-us",
+      peakW: large.peakW,
+    }),
+  );
+});
+
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
   const quote = multiplayerClaimQuote(roomView(world, seat).game!, tileId);
   expect(quote).toBeDefined();
