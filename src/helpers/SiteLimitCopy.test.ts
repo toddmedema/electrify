@@ -28,15 +28,15 @@ function tile(
 }
 
 describe("size context", () => {
-  it("names the best open site when ordinary land varies and the technology is larger", () => {
+  it("names the site limit when ordinary land varies and the technology is larger", () => {
     expect(
       sizeContextLine({
         shown: 150e6,
         technologyLimit: 2e9,
-        openLimits: [25e6, 150e6, 75e6],
+        siteLimits: [25e6, 150e6, 75e6],
         format,
       }),
-    ).toBe("Up to 150MW · best open site");
+    ).toBe("Up to 150MW · depends on site");
   });
 
   it("names the technology when every open site can hold it", () => {
@@ -44,7 +44,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 50e6,
         technologyLimit: 50e6,
-        openLimits: [400e6, 1000e6],
+        siteLimits: [400e6, 1000e6],
         format,
       }),
     ).toBe("50MW technology limit");
@@ -55,7 +55,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 500e6,
         technologyLimit: 500e6,
-        openLimits: [400e6, 1000e6],
+        siteLimits: [400e6, 1000e6],
         format,
       }),
     ).toBe("500MW technology limit · smaller on some sites");
@@ -63,7 +63,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 1.6e9,
         technologyLimit: 1.7e9,
-        openLimits: [1.6e9, 4e9],
+        siteLimits: [1.6e9, 4e9],
         format,
       }),
     ).toBe("1.6GW technology limit");
@@ -74,10 +74,10 @@ describe("size context", () => {
       sizeContextLine({
         shown: 150e6,
         technologyLimit: 2e9,
-        openLimits: [150e6, 150e6],
+        siteLimits: [150e6, 150e6],
         format,
       }),
-    ).toBe("150MW on open sites");
+    ).toBe("150MW site limit");
   });
 
   it("names the selected land when it is the tighter cap", () => {
@@ -85,7 +85,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 25e6,
         technologyLimit: 2e9,
-        openLimits: [],
+        siteLimits: [],
         terrain: "mountain",
         siteLimit: 25e6,
         format,
@@ -95,7 +95,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 75e6,
         technologyLimit: 2e9,
-        openLimits: [],
+        siteLimits: [],
         terrain: "forest",
         siteLimit: 75e6,
         format,
@@ -108,7 +108,7 @@ describe("size context", () => {
       sizeContextLine({
         shown: 50e6,
         technologyLimit: 50e6,
-        openLimits: [],
+        siteLimits: [],
         terrain: "plains",
         siteLimit: 1000e6,
         format,

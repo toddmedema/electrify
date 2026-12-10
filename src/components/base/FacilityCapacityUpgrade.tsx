@@ -115,20 +115,23 @@ export default function FacilityCapacityUpgrade({
     tile && wattsPerSize > 0
       ? territoryTilePowerLimit(tile, facility) / wattsPerSize
       : undefined;
+  const capacityReason =
+    physicalMaximum <= size
+      ? reachedCapacityReason({
+          name: facility.name,
+          technologyLimit: technologyMaximum,
+          siteLimit: siteAllowance,
+          terrain: tile?.terrain,
+          format: capacity,
+        })
+      : undefined;
+  const capacityReasonId = React.useId();
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
     : hasTerritoryNetwork(game) &&
         (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
-      : physicalMaximum <= size
-        ? reachedCapacityReason({
-            name: facility.name,
-            technologyLimit: technologyMaximum,
-            siteLimit: siteAllowance,
-            terrain: tile?.terrain,
-            format: capacity,
-          })
-        : undefined;
+      : capacityReason;
   const expandOnMount =
     openOnMount &&
     !!onExpand &&
@@ -245,6 +248,7 @@ export default function FacilityCapacityUpgrade({
     availability?.status === "unavailable"
       ? availability.reason
       : physicalUnavailable;
+  const showCapacityReason = !!capacityReason && unavailable === capacityReason;
   const offer = !!onExpand && !unavailable;
   const changeTarget = (value: number) => {
     setTargetSize(value);
@@ -393,8 +397,10 @@ export default function FacilityCapacityUpgrade({
             <Tooltip
               describeChild
               title={
-                unavailable ??
-                "Add capacity while the existing facility keeps operating."
+                showCapacityReason
+                  ? null
+                  : (unavailable ??
+                    "Add capacity while the existing facility keeps operating.")
               }
               placement="top"
               arrow
@@ -404,6 +410,9 @@ export default function FacilityCapacityUpgrade({
                 variant="outlined"
                 startIcon={<ConceptIcon concept="build" decorative />}
                 aria-disabled={!offer || pending || undefined}
+                aria-describedby={
+                  showCapacityReason ? capacityReasonId : undefined
+                }
                 onClick={() => {
                   if (!offer || pending) return;
                   changeTarget(initialTarget);
@@ -415,6 +424,16 @@ export default function FacilityCapacityUpgrade({
             </Tooltip>
           )}
           {children}
+          {showOffer && showCapacityReason && (
+            <Typography
+              id={capacityReasonId}
+              variant="body2"
+              color="textSecondary"
+              className="facilityCapacityLimit"
+            >
+              {capacityReason}
+            </Typography>
+          )}
         </div>
       )}
       {open && (

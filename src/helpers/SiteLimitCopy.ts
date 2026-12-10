@@ -101,7 +101,7 @@ export function tileSiteLimitLabel(
 export function sizeContextLine(input: {
   shown: number;
   technologyLimit: number;
-  openLimits: readonly number[];
+  siteLimits: readonly number[];
   terrain?: TerrainType;
   siteLimit?: number;
   format: (value: number) => string;
@@ -115,7 +115,7 @@ export function sizeContextLine(input: {
       ? `${text} ${terrainSizePhrase(input.terrain)}`
       : `${text} technology limit`;
   }
-  const limits = input.openLimits.filter(
+  const limits = input.siteLimits.filter(
     (limit) => limit > 0 && Number.isFinite(limit),
   );
   if (!limits.length) return undefined;
@@ -125,11 +125,11 @@ export function sizeContextLine(input: {
   // Compare with the offered size. Flooring can make a mountain site fit the number shown.
   if (tightest < shown) {
     return best <= technologyLimit
-      ? `Up to ${text} · best open site`
+      ? `Up to ${text} · depends on site`
       : `${text} technology limit · smaller on some sites`;
   }
   if (shown < best) return `${text} technology limit`;
-  return `${text} on open sites`;
+  return `${text} site limit`;
 }
 
 /** "the 25MW limit on this mountain" or "Solar's 2GW limit", whichever stops the plant. */
@@ -168,6 +168,20 @@ function technologyLimit(project: SizedProject, game: CapacityGame): number {
 function limitInUnit(watts: number, project: SizedProject): number {
   if (project.peakWh === undefined || !(project.peakW > 0)) return watts;
   return (watts * project.peakWh) / project.peakW;
+}
+
+export function projectSiteSizeIssue(
+  tile: TerritoryTileDefinition,
+  project: SizedProject,
+): string | undefined {
+  if (!tileSupportsFacilityTechnology(tile, project)) return undefined;
+  const watts = territoryTilePowerLimit(tile, project);
+  if (!(watts > 0 && project.peakW > watts)) return undefined;
+  const format = project.peakWh === undefined ? formatWatts : formatWattHours;
+  const limit = format(
+    floorToTwoSignificantDigits(limitInUnit(watts, project)),
+  );
+  return `${project.name} is too large for this site. Up to ${limit} here.`;
 }
 
 /** The roomiest supporting tile, after the technology ceiling, in the project's size unit. */

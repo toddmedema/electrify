@@ -81,7 +81,7 @@ it("describes the map limit when the starting territory has no open plains", () 
   expect(card("Solar")).toHaveTextContent("Up to 150MW · depends on site");
 });
 
-it("explains whether technology or the best open site sets the build limit", () => {
+it("explains whether technology or the site sets the build limit", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.timeline[0].cash = 1e12;
   render(
@@ -97,7 +97,7 @@ it("explains whether technology or the best open site sets the build limit", () 
       .find((item) => item.getAttribute("data-build-option") === name)!;
   expect(card("Biomass")).toHaveTextContent("50MW technology limit");
   expect(card("Solar").textContent).toMatch(
-    /Up to 150MW · best open site|150MW on open sites/,
+    /Up to 150MW · depends on site|150MW site limit/,
   );
   expect(card("Solar")).not.toHaveTextContent("One building slot");
   expect(card("Hydro")).not.toHaveTextContent("technology limit");

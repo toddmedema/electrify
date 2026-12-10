@@ -581,23 +581,23 @@ export function GeneratorBuildItem(
   const technologyLimit = props.game
     ? generatorMaxPeakW(props.game, generator.name)
     : generator.maxPeakW;
-  const openLimits =
+  const siteLimits =
     props.territoryAvailability?.openLimitW ??
     (props.game && hasTerritoryNetwork(props.game)
       ? catalogueLimitWatts(getTerritoryTiles(props.game), generator)
       : []);
-  const bestOpen = openLimits.reduce((best, limit) => Math.max(best, limit), 0);
+  const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
   const sizeContext =
     generator.fuel !== "Hydro" &&
-    (props.territoryAvailability || openLimits.length > 0)
+    (props.territoryAvailability || siteLimits.length > 0)
       ? sizeContextLine({
           shown: selectedTile
             ? maxSizeW
             : floorToTwoSignificantDigits(
-                Math.min(technologyLimit, bestOpen || technologyLimit),
+                Math.min(technologyLimit, bestSite || technologyLimit),
               ),
           technologyLimit,
-          openLimits: selectedTile ? [] : openLimits,
+          siteLimits: selectedTile ? [] : siteLimits,
           terrain: selectedTile?.terrain,
           siteLimit: selectedTile
             ? territoryTilePowerLimit(selectedTile, generator)

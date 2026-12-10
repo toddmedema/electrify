@@ -35,6 +35,7 @@ import {
 } from "../../helpers/ProjectBuild";
 import {
   projectPlacementNote,
+  projectSiteSizeIssue,
   supportingSizeLimit,
 } from "../../helpers/SiteLimitCopy";
 import { TUTORIAL_MAP_FOCUS } from "../../data/TutorialMap";
@@ -154,6 +155,16 @@ export function projectSiteHoverReason(
   view: TerritoryTileView,
   project?: ProjectSelection,
 ): string {
+  if (
+    project &&
+    (hasTerritoryNetwork(game) || game.multiplayer?.territorial) &&
+    !view.reserved &&
+    !view.connection &&
+    (view.owned || !view.ownerKey)
+  ) {
+    const sizeIssue = projectSiteSizeIssue(view.tile, project);
+    if (sizeIssue) return sizeIssue;
+  }
   return project &&
     hasTerritoryNetwork(game) &&
     !view.owned &&
@@ -1689,6 +1700,26 @@ export default function TerritoryHexMap({
             event.preventDefault();
             event.stopPropagation();
             activateTile(id, true);
+            // A rejected site tap leaves the planner open. Show the same reason
+            // that a mouse or keyboard user gets from the tile.
+            const view = byKey.get(id);
+            const target = pointerTarget(event);
+            if (
+              target &&
+              showingProjectSites &&
+              !projectSites?.has(id) &&
+              view &&
+              !view.connection &&
+              !view.facility &&
+              !view.tile.city &&
+              event.nativeEvent instanceof PointerEvent &&
+              event.nativeEvent.pointerType === "touch"
+            )
+              showTooltip({
+                source: target,
+                clientX: event.clientX,
+                clientY: event.clientY,
+              });
           } else if (dismissInspectionOnBlank) {
             onCloseInspection?.();
           }

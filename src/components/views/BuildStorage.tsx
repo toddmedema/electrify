@@ -228,26 +228,26 @@ export function StorageBuildItem(
   const selectedTile = props.tileId ? tile : undefined;
   const hours = storage.peakW > 0 ? storage.peakWh / storage.peakW : 0;
   const technologyLimit = storageMaxPeakWh(storage.name, props.game.date.year);
-  const openWatts =
+  const siteWattsLimits =
     props.territoryAvailability?.openLimitW ??
     (hasTerritoryNetwork(props.game)
       ? catalogueLimitWatts(getTerritoryTiles(props.game), storage)
       : []);
-  const openLimits = openWatts.map((watts) => watts * hours);
-  const bestOpen = openLimits.reduce((best, limit) => Math.max(best, limit), 0);
+  const siteLimits = siteWattsLimits.map((watts) => watts * hours);
+  const bestSite = siteLimits.reduce((best, limit) => Math.max(best, limit), 0);
   const siteWatts = selectedTile
     ? territoryTilePowerLimit(selectedTile, storage)
     : undefined;
   const sizeContext =
-    props.territoryAvailability || openLimits.length > 0
+    props.territoryAvailability || siteLimits.length > 0
       ? sizeContextLine({
           shown: selectedTile
             ? maxSizeWh
             : floorToTwoSignificantDigits(
-                Math.min(technologyLimit, bestOpen || technologyLimit),
+                Math.min(technologyLimit, bestSite || technologyLimit),
               ),
           technologyLimit,
-          openLimits: selectedTile ? [] : openLimits,
+          siteLimits: selectedTile ? [] : siteLimits,
           terrain: selectedTile?.terrain,
           siteLimit:
             siteWatts !== undefined && hours > 0
