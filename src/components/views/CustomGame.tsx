@@ -11,6 +11,8 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Select,
@@ -109,12 +111,17 @@ export interface StateProps {
 export interface DispatchProps {
   onBack: () => void;
   onDelta: (delta: Partial<GameType>) => void;
-  onStart: (scenario: ScenarioType) => void;
+  onStart: (scenario: ScenarioType, buildStartingGrid?: boolean) => void;
   /** A co-op host shares each change to the setup, including its preview seed. */
-  onScenarioChange?: (scenario: ScenarioType | undefined) => void;
+  onScenarioChange?: (
+    scenario?: ScenarioType,
+    buildStartingGrid?: boolean,
+  ) => void;
 }
 
-export interface Props extends StateProps, DispatchProps {}
+export interface Props extends StateProps, DispatchProps {
+  startingGrid?: { checked: boolean; onChange: (checked: boolean) => void };
+}
 
 // Only the floor is a real constraint: the recorded weather begins in WEATHER_STARTING_YEAR and
 // the fuel prices in 1975, and a year before that has nothing to project forwards from. Forwards
@@ -312,6 +319,8 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
   const nextFacilityKey = React.useRef(0);
   const removedKey = React.useRef<string>();
+  const focusAfterRemoval = React.useRef<{ target: HTMLElement | null }>();
+  const startingGridCheckbox = React.useRef<HTMLInputElement>(null);
   const facilityKey = (facility: ScenarioFacilityType) => {
     let key = facilityKeys.current.get(facility);
     if (key === undefined) {
@@ -322,6 +331,12 @@ export default function CustomGame(props: Props): React.JSX.Element {
   };
   const previewSeed = React.useRef(scenario.seed ?? newSeed());
   const guest = props.coop?.role === "guest";
+  const [buildOwnGrid, setBuildOwnGrid] = React.useState(false);
+  const buildStartingGrid = guest
+    ? !!props.coop?.buildStartingGrid
+    : coop && (props.startingGrid?.checked ?? buildOwnGrid);
+  const setStartingGrid = props.startingGrid?.onChange ?? setBuildOwnGrid;
+  const startingGridDetailsId = React.useId();
   const host = props.coop?.role === "host";
   const atCoopFacilityLimit =
     host && scenario.facilities.length >= COOP_CUSTOM_FACILITY_LIMIT;
@@ -493,6 +508,14 @@ export default function CustomGame(props: Props): React.JSX.Element {
   );
 
   const forecastInvalid = unavailable.length > 0 || !!hydroSetup.error;
+  const facilitiesHidden =
+    local || (buildStartingGrid && !forecastInvalid && !overCoopFacilityLimit);
+  React.useLayoutEffect(() => {
+    const pending = focusAfterRemoval.current;
+    if (!pending) return;
+    focusAfterRemoval.current = undefined;
+    (facilitiesHidden ? startingGridCheckbox.current : pending.target)?.focus();
+  });
   const forecastLocation = getScenarioLocation(scenario);
   // While the grid is being sized the fleet on screen is about to be replaced, so there is
   // nothing worth forecasting or starting yet.
@@ -545,7 +568,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
   const startDisabled = setupBlocked || regionBlocked;
   const startGame = () => {
     if (guest || startDisabled) return;
-    onStart({ ...scenario, seed: scenario.seed ?? previewSeed.current });
+    const setup = { ...scenario, seed: scenario.seed ?? previewSeed.current };
+    if (buildStartingGrid) onStart(setup, true);
+    else onStart(setup);
   };
   const addBlocked =
     guest || fleetSizing || atCoopFacilityLimit || !adding || !selectedSize;
@@ -556,8 +581,10 @@ export default function CustomGame(props: Props): React.JSX.Element {
         setupBlocked || fleetStale || (coop && citiesLoading)
           ? undefined
           : { ...scenario, seed: scenario.seed ?? previewSeed.current },
+        ...(buildStartingGrid ? [true] : []),
       );
   }, [
+    buildStartingGrid,
     fleetStale,
     guest,
     setupBlocked,
@@ -568,6 +595,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
   ]);
   const forecast = useWorkerRequest(
     local ||
+      buildStartingGrid ||
       forecastInvalid ||
       weatherUnavailable ||
       !forecastLocation ||
@@ -687,10 +715,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
     );
     const position = row ? activeRows.indexOf(row) : -1;
     const neighbor = activeRows[position + 1] ?? activeRows[position - 1];
-    const next = neighbor
-      ? neighbor.querySelector<HTMLButtonElement>("button")
-      : document.getElementById("addFacilityName");
-    next?.focus();
+    focusAfterRemoval.current = {
+      target: neighbor
+        ? neighbor.querySelector<HTMLButtonElement>("button")
+        : document.getElementById("addFacilityName"),
+    };
     change({
       startingFleetSource: "manual",
       facilities: scenario.facilities.filter(
@@ -761,6 +790,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     <CoopStartButton
       coop={props.coop}
       disabled={startDisabled}
+      startLabel={buildStartingGrid ? "Build starting grids" : undefined}
       onStart={startGame}
     />
   ) : (
@@ -1075,11 +1105,48 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   </TableRow>
                 </TableBody>
               </Table>
+              {coop && (
+                <div style={{ padding: "8px" }}>
+                  <FormControlLabel
+                    sx={{ m: 0, minHeight: 44 }}
+                    label="Build your starting grid"
+                    control={
+                      <Checkbox
+                        checked={buildStartingGrid}
+                        disabled={guest || props.coop?.starting}
+                        onChange={(event) =>
+                          setStartingGrid(event.target.checked)
+                        }
+                        slotProps={{
+                          input: {
+                            ref: startingGridCheckbox,
+                            "aria-describedby": startingGridDetailsId,
+                          },
+                        }}
+                      />
+                    }
+                  />
+                  <Typography
+                    id={startingGridDetailsId}
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    Start with no facilities. Each company gets its usual cash
+                    plus the build value of its fleet. Pay cash to open
+                    facilities instantly, then start the clock together.
+                  </Typography>
+                  {buildStartingGrid && fleetSizing && (
+                    <Typography role="status" variant="body2">
+                      Calculating the starting budget…
+                    </Typography>
+                  )}
+                </div>
+              )}
             </section>
 
             <section
               className="customSetupFacilities"
-              hidden={local}
+              hidden={facilitiesHidden}
               aria-labelledby="custom-setup-facilities-heading"
             >
               <Typography
@@ -1131,88 +1198,92 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Typography>
               )}
 
-              <section
-                className={`customSetupOutlook customSetupOutlook-${outlook.status}${
-                  outlook.status === "ready"
-                    ? outlook.outlook.worstShortfallW > 0
-                      ? " customSetupOutlook-deficit"
-                      : " customSetupOutlook-covered"
-                    : ""
-                }`}
-                aria-labelledby="custom-setup-outlook-heading"
-                aria-busy={outlook.status === "loading"}
-              >
-                <Typography
-                  id="custom-setup-outlook-heading"
-                  variant="subtitle2"
-                  component="h3"
+              {!buildStartingGrid && (
+                <section
+                  className={`customSetupOutlook customSetupOutlook-${outlook.status}${
+                    outlook.status === "ready"
+                      ? outlook.outlook.worstShortfallW > 0
+                        ? " customSetupOutlook-deficit"
+                        : " customSetupOutlook-covered"
+                      : ""
+                  }`}
+                  aria-labelledby="custom-setup-outlook-heading"
+                  aria-busy={outlook.status === "loading"}
                 >
-                  Year 1 outlook
-                </Typography>
-                <div role="status" aria-live="polite" aria-atomic="true">
-                  {outlook.status === "loading" && (
-                    <Typography variant="body2">
-                      {fleetSizing
-                        ? "Sizing the starting grid to local demand…"
-                        : "Calculating Year 1 outlook…"}
-                    </Typography>
-                  )}
-                  {outlook.status === "invalid" && (
-                    <Typography variant="body2">
-                      Fix the facility issue to calculate an outlook.
-                    </Typography>
-                  )}
-                  {outlook.status === "error" && (
-                    <Typography variant="body2">
-                      Year 1 outlook unavailable.
-                    </Typography>
-                  )}
-                  {outlook.status === "ready" && (
-                    <>
-                      <div className="customSetupOutlookState">
-                        {outlook.outlook.worstShortfallW > 0 ? (
-                          <ConceptIcon
-                            concept="danger"
-                            fontSize="small"
-                            color="inherit"
-                            decorative
-                          />
-                        ) : (
-                          <AppIcon
-                            glyph={CheckCircleIcon}
-                            fontSize="small"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <strong>
-                          {outlook.outlook.worstShortfallW > 0
-                            ? "Deficit forecast"
-                            : "Demand covered"}
-                        </strong>
-                      </div>
-                      <div className="customSetupOutlookMetrics">
-                        <div>
-                          <strong>{demandServedLabel(outlook.outlook)}</strong>
-                          <span>annual demand served</span>
-                        </div>
-                        <div>
+                  <Typography
+                    id="custom-setup-outlook-heading"
+                    variant="subtitle2"
+                    component="h3"
+                  >
+                    Year 1 outlook
+                  </Typography>
+                  <div role="status" aria-live="polite" aria-atomic="true">
+                    {outlook.status === "loading" && (
+                      <Typography variant="body2">
+                        {fleetSizing
+                          ? "Sizing the starting grid to local demand…"
+                          : "Calculating Year 1 outlook…"}
+                      </Typography>
+                    )}
+                    {outlook.status === "invalid" && (
+                      <Typography variant="body2">
+                        Fix the facility issue to calculate an outlook.
+                      </Typography>
+                    )}
+                    {outlook.status === "error" && (
+                      <Typography variant="body2">
+                        Year 1 outlook unavailable.
+                      </Typography>
+                    )}
+                    {outlook.status === "ready" && (
+                      <>
+                        <div className="customSetupOutlookState">
+                          {outlook.outlook.worstShortfallW > 0 ? (
+                            <ConceptIcon
+                              concept="danger"
+                              fontSize="small"
+                              color="inherit"
+                              decorative
+                            />
+                          ) : (
+                            <AppIcon
+                              glyph={CheckCircleIcon}
+                              fontSize="small"
+                              aria-hidden="true"
+                            />
+                          )}
                           <strong>
                             {outlook.outlook.worstShortfallW > 0
-                              ? `Up to ${formatForecastWatts(outlook.outlook.worstShortfallW)} short`
-                              : "No forecast shortfall"}
+                              ? "Deficit forecast"
+                              : "Demand covered"}
                           </strong>
                         </div>
-                      </div>
-                      <Typography
-                        variant="caption"
-                        className="customSetupOutlookAssumption"
-                      >
-                        Includes reserve. Assumes the same plants and rate.
-                      </Typography>
-                    </>
-                  )}
-                </div>
-              </section>
+                        <div className="customSetupOutlookMetrics">
+                          <div>
+                            <strong>
+                              {demandServedLabel(outlook.outlook)}
+                            </strong>
+                            <span>annual demand served</span>
+                          </div>
+                          <div>
+                            <strong>
+                              {outlook.outlook.worstShortfallW > 0
+                                ? `Up to ${formatForecastWatts(outlook.outlook.worstShortfallW)} short`
+                                : "No forecast shortfall"}
+                            </strong>
+                          </div>
+                        </div>
+                        <Typography
+                          variant="caption"
+                          className="customSetupOutlookAssumption"
+                        >
+                          Includes reserve. Assumes the same plants and rate.
+                        </Typography>
+                      </>
+                    )}
+                  </div>
+                </section>
+              )}
 
               <TransitionGroup
                 component={null}
@@ -1304,9 +1375,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
                   disabled={
                     guest || fleetSizing || !adding || sizes.length === 0
                   }
-                  onChange={(e: SelectChangeEvent<number>) =>
-                    setAddSize(Number(e.target.value))
-                  }
+                  onChange={(e) => setAddSize(Number(e.target.value))}
                 >
                   {sizes.map((size: number) => {
                     return (

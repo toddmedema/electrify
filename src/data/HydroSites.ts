@@ -227,7 +227,8 @@ export function getHydroAvailability(
   peakW: number,
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  territorySites?: ReadonlySet<string>,
+  /** The only sites on offer, each with the largest plant it may take here. */
+  territorySites?: ReadonlyMap<string, number>,
 ) {
   const inventory = resolveHydroInventory(
     state.location,
@@ -245,7 +246,7 @@ export function getHydroAvailability(
   // A shared co-op board can put another city's dam on this company's land, so the land it
   // holds, not its own city's inventory, names the sites it may use.
   const offered = territorySites
-    ? [...territorySites]
+    ? [...territorySites.keys()]
     : inventory && offeredHydroSiteIds(inventory);
   const sites = frontier
     ? availableTerritorySpecialSites(
@@ -264,7 +265,12 @@ export function getHydroAvailability(
         )
     : offered?.map((id) => HYDRO_SITES[id]).filter(Boolean) || [];
   const allowedSites = territorySites
-    ? sites.filter((site) => territorySites.has(site.id))
+    ? sites.flatMap((site) => {
+        const limit = territorySites.get(site.id);
+        return limit === undefined
+          ? []
+          : [{ ...site, maxPeakW: Math.min(site.maxPeakW, limit) }];
+      })
     : sites;
   const remaining = allowedSites
     .filter(

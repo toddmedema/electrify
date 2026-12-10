@@ -36,18 +36,21 @@ import {
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
 } from "../helpers/MultiplayerTerritory";
+import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { territoryHexDistance } from "../helpers/TerritoryTiles";
 import { withRegionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData, simCities } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
+import { STARTING_GRID_COUNTDOWN_MS } from "./Timing";
 import { modPackage } from "../testing/ModFixtures";
 import { modScenario } from "../mods/ModScenario";
 import {
   applyCommand,
   checkpointWorld,
   createWorld,
+  expireStartingGrid,
   hydrateWorld,
   restoreWorld,
   roomView,
@@ -448,7 +451,7 @@ test.each([
   },
 );
 
-test("the placed Brussels fleet serves year one and restores its final backup", () => {
+test("the placed Brussels fleet serves year one and funds the same regional starting grid on restore", () => {
   const location = getSimLocation("Amsterdam")!;
   loadSimData(location);
   const setup = {
@@ -495,6 +498,47 @@ test("the placed Brussels fleet serves year one and restores its final backup", 
   ]);
   expect(hydrateWorld(save(world)).grids.map(multiplayerOwnedTileIds)).toEqual(
     world.grids.map(multiplayerOwnedTileIds),
+  );
+  let opening!: World;
+  expect(() => {
+    opening = createWorld(
+      { ...spec, buildStartingGrid: true },
+      world.seats,
+      world.matchId,
+      world.epoch,
+    );
+  }).not.toThrow();
+  const regionalOpening = (grid: GameType) =>
+    grid.multiplayer!.territorial!.regionalOpening;
+  expect(opening.grids.map(regionalOpening)).toEqual(
+    world.grids.map(regionalOpening),
+  );
+  expect(opening.grids.map(multiplayerOwnedTileIds)).toEqual(
+    world.grids.map(multiplayerOwnedTileIds),
+  );
+  expect(opening.grids.map(({ facilities }) => facilities)).toEqual([
+    [],
+    [],
+    [],
+    [],
+  ]);
+  expect(opening.grids.map((grid) => currentTick(grid)!.cash)).toEqual(
+    world.grids.map((grid) =>
+      Math.round(
+        setup.cash +
+          grid.facilities.reduce(
+            (total, plant) =>
+              total +
+              plant.buildCost *
+                getTerrainModifiers(grid, plant.fuel, plant.tileId).buildCost,
+            0,
+          ),
+      ),
+    ),
+  );
+  const restoredOpening = hydrateWorld(save(opening));
+  expect(restoredOpening.grids.map(regionalOpening)).toEqual(
+    opening.grids.map(regionalOpening),
   );
 });
 
@@ -844,6 +888,445 @@ test.each([
     expect(() => hydrateWorld(tampered)).toThrow(/invalid grids/i);
   },
 );
+
+test("opens empty grids, spends the opening budget instantly, and keeps regular builds after everyone is ready", () => {
+  const spec: MatchSpec = { ...COOP_TEST_SPEC, territorialVersion: 3 };
+  const seats = coopSeats(2);
+  const standard = createWorld(spec, seats, "starting-grids", "opening");
+  const world = createWorld(
+    { ...spec, buildStartingGrid: true },
+    seats,
+    "starting-grids",
+    "opening",
+  );
+  expect(world.grids.map(({ facilities }) => facilities)).toEqual([[], []]);
+  const [company, guest] = seats;
+  const [grid] = world.grids;
+  const minute = grid.date.minute;
+  const budgets = standard.grids.map((game) =>
+    Math.round(
+      spec.customScenario!.cash +
+        game.facilities.reduce(
+          (total, plant) =>
+            total +
+            plant.buildCost *
+              getTerrainModifiers(game, plant.fuel, plant.tileId).buildCost,
+          0,
+        ),
+    ),
+  );
+  expect(world.grids.map((game) => currentTick(game)!.cash)).toEqual(budgets);
+  expect(currentTick(grid)!.customers).toBe(
+    spec.customScenario!.startingCustomers,
+  );
+  expect(multiplayerOwnedTileIds(grid)).toEqual(
+    multiplayerOwnedTileIds(standard.grids[0]),
+  );
+  const quote = GENERATORS(grid, 20e6, [], []).find(
+    ({ name }) => name === "Solar",
+  )!;
+  const site = multiplayerBuildAvailability(grid, quote).tileId;
+  expect(site).toBeDefined();
+  const build = (financed: boolean) => ({
+    facility: selectProject(quote),
+    tileId: site,
+    financed,
+    reviewKey: facilityConstructionReview(grid, quote, financed, site).key,
+  });
+  expect(action(world, company.id, "buildFacility", build(true))).toMatch(
+    /pay cash/i,
+  );
+  expect(
+    action(world, company.id, "buildFacility", build(false)),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities[0]).toMatchObject({
+    minuteOperational: minute,
+    yearsToBuildLeft: 0,
+    loanAmountLeft: 0,
+  });
+  expect(currentTick(world.grids[0])!.cash).toBe(budgets[0] - quote.buildCost);
+  expect(currentTick(world.grids[1])!.cash).toBe(budgets[1]);
+  expect(world.grids[1].facilities).toEqual([]);
+  const invalid = save(world);
+  invalid.ready = seats.map(({ id }) => id);
+  expect(() => hydrateWorld(invalid)).toThrow();
+  const restored = restoreWorld(save(world), "restored");
+  expect(restored.grids[0].facilities).toEqual(world.grids[0].facilities);
+  expect(
+    roomView(restored, company.id).game?.multiplayer?.buildingStartingGrid,
+  ).toBe(true);
+
+  expect(
+    send(restored, company.id, { kind: "speed", speed: "FAST" }),
+  ).toBeUndefined();
+  expect(restored.ready).toEqual([]);
+  expect(send(restored, company.id, { kind: "ready" })).toBeUndefined();
+  expect(
+    action(
+      restored,
+      company.id,
+      "sellFacility",
+      restored.grids[0].facilities[0].id,
+    ),
+  ).toMatch(/keep building/i);
+  stepWorld(restored);
+  expect(restored.grids[0].date.minute).toBe(minute);
+  expect(send(restored, company.id, { kind: "pause" })).toBeUndefined();
+  expect(send(restored, guest.id, { kind: "ready" })).toBeUndefined();
+  expect(restored.speed).toBe("PAUSED");
+  expect(send(restored, company.id, { kind: "ready" })).toBeUndefined();
+  expect(restored.speed).toBe("NORMAL");
+  expect(
+    roomView(restored, company.id).game?.multiplayer?.buildingStartingGrid,
+  ).toBeUndefined();
+  const guestSite = multiplayerBuildAvailability(
+    restored.grids[1],
+    quote,
+  ).tileId;
+  const guestQuote = getBuildFacilityQuote(
+    restored.grids[1],
+    selectProject(quote),
+    undefined,
+    guestSite,
+  )!;
+  expect(
+    action(restored, guest.id, "buildFacility", {
+      facility: selectProject(guestQuote),
+      tileId: guestSite,
+      financed: false,
+      reviewKey: facilityConstructionReview(
+        world.grids[1],
+        guestQuote,
+        false,
+        guestSite,
+      ).key,
+    }),
+  ).toMatch(/terms changed/i);
+  expect(restored.grids[1].facilities).toEqual([]);
+  expect(currentTick(restored.grids[1])!.cash).toBe(budgets[1]);
+  expect(
+    action(restored, guest.id, "buildFacility", {
+      ...build(false),
+      tileId: guestSite,
+      reviewKey: facilityConstructionReview(
+        restored.grids[1],
+        guestQuote,
+        false,
+        guestSite,
+      ).key,
+    }),
+  ).toBeUndefined();
+  expect(restored.grids[1].facilities[0].yearsToBuildLeft).toBeGreaterThan(0);
+  stepWorld(restored);
+  expect(restored.grids[0].date.minute).toBe(minute + TICK_MINUTES);
+  expect(
+    restoreWorld(save(restored), "again").grids[0].multiplayer
+      ?.buildingStartingGrid,
+  ).toBeUndefined();
+});
+
+test.each([
+  ["mixed", COOP_TEST_SPEC.customScenario!.facilities, 2],
+  [
+    "baseload",
+    [
+      { name: "Coal", fuel: "Coal" as const, peakW: 100e6 },
+      { name: "Nuclear", fuel: "Uranium" as const, peakW: 100e6 },
+      { name: "Natural Gas Peaker", fuel: "Natural Gas" as const, peakW: 50e6 },
+    ],
+    // One company readies and the countdown ends setup for everyone.
+    1,
+  ],
+  [
+    "hydro",
+    [
+      { name: "Hydro", fuel: "Hydro" as const, peakW: 80e6 },
+      { name: "Natural Gas CC", fuel: "Natural Gas" as const, peakW: 100e6 },
+    ],
+    2,
+  ],
+])(
+  "opens a finished %s starting grid already running, like the fleet it replaces",
+  (_label, facilities, readied) => {
+    const spec: MatchSpec = {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      customScenario: { ...COOP_TEST_SPEC.customScenario!, facilities },
+    };
+    const seats = coopSeats(2);
+    const standard = createWorld(spec, seats, "warm-start", "opening");
+    const world = createWorld(
+      { ...spec, buildStartingGrid: true },
+      seats,
+      "warm-start",
+      "opening",
+    );
+    // Each company rebuilds what it would have inherited, on the same sites.
+    standard.grids.forEach((inherited, i) => {
+      for (const plant of [...inherited.facilities].sort(
+        (a, b) => a.id - b.id,
+      )) {
+        const grid = world.grids[i];
+        expect(
+          multiplayerBuildAvailability(grid, plant, plant.tileId),
+        ).toMatchObject({ buildable: true });
+        const quote = getBuildFacilityQuote(
+          grid,
+          selectProject(plant),
+          undefined,
+          plant.tileId,
+        )!;
+        expect(
+          action(world, seats[i].id, "buildFacility", {
+            facility: selectProject(quote),
+            tileId: plant.tileId,
+            financed: false,
+            reviewKey: facilityConstructionReview(
+              grid,
+              quote,
+              false,
+              plant.tileId,
+            ).key,
+          }),
+        ).toBeUndefined();
+      }
+    });
+    // New builds join the top of the dispatch order; match the inherited one.
+    standard.grids.forEach((inherited, i) => {
+      inherited.facilities.forEach((plant, spot) => {
+        const from = world.grids[i].facilities.findIndex(
+          ({ name }) => name === plant.name,
+        );
+        if (from !== spot)
+          action(world, seats[i].id, "reprioritizeFacility", {
+            spotInList: from,
+            delta: spot - from,
+          });
+      });
+      expect(world.grids[i].facilities.map(({ name }) => name)).toEqual(
+        inherited.facilities.map(({ name }) => name),
+      );
+    });
+    const cash = world.grids.map((grid) => currentTick(grid)!.cash);
+    for (const { id } of seats)
+      expect(send(standard, id, { kind: "ready" })).toBeUndefined();
+    for (const { id } of seats.slice(0, readied))
+      expect(send(world, id, { kind: "ready" })).toBeUndefined();
+    expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS);
+    expect(world.grids[0].multiplayer?.buildingStartingGrid).toBeUndefined();
+    expect(world.grids.map((grid) => currentTick(grid)!.cash)).toEqual(cash);
+    const output = (match: World) =>
+      match.grids.map((grid) =>
+        Object.fromEntries(
+          grid.facilities.map((plant) => [
+            plant.name,
+            [Math.round(plant.currentW / 1e5), plant.committed],
+          ]),
+        ),
+      );
+    expect(output(world)).toEqual(output(standard));
+
+    const shortfalls = (match: World) =>
+      match.grids.map((grid) => {
+        const now = currentTick(grid)!;
+        return Math.round(Math.max(0, now.demandW - now.supplyW) / 1e6);
+      });
+    for (let tick = 0; tick < 4; tick++) {
+      stepWorld(standard);
+      stepWorld(world);
+      expect(shortfalls(world)).toEqual(shortfalls(standard));
+    }
+    for (const grid of world.grids)
+      expect(grid.facilities.map((plant) => plant.lifetimeStarts)).toEqual(
+        grid.facilities.map(() => 0),
+      );
+  },
+);
+
+test("lets a starting grid put its inherited dams back on their own plots", () => {
+  const spec: MatchSpec = {
+    ...COOP_TEST_SPEC,
+    territorialVersion: 3,
+    customScenario: {
+      ...COOP_TEST_SPEC.customScenario!,
+      facilities: [
+        // Both smaller than their sites, so the plot's own limit is what applies.
+        { name: "Hydro", fuel: "Hydro" as const, peakW: 45e6 },
+        { name: "Hydro", fuel: "Hydro" as const, peakW: 75e6 },
+      ],
+    },
+  };
+  // Four companies include dams that stood on geothermal and ocean ground.
+  const seats = coopSeats(4);
+  const standard = createWorld(spec, seats, "dams", "opening");
+  const world = createWorld(
+    { ...spec, buildStartingGrid: true },
+    seats,
+    "dams",
+    "opening",
+  );
+  const sites = (match: World) =>
+    match.grids.map((grid) =>
+      grid.facilities
+        .map(({ tileId, hydroSiteId, peakW }) => ({
+          tileId,
+          hydroSiteId,
+          peakW,
+        }))
+        .sort((a, b) => a.peakW - b.peakW),
+    );
+  const solar = (i: number) =>
+    GENERATORS(world.grids[i], 1e6, [], []).find(
+      ({ name }) => name === "Solar",
+    )!;
+  const rebuild = (
+    i: number,
+    dam: (typeof standard.grids)[0]["facilities"][0],
+  ) => {
+    const grid = world.grids[i];
+    const quote = getBuildFacilityQuote(
+      grid,
+      selectProject(dam),
+      undefined,
+      dam.tileId,
+    )!;
+    // The plot offers the old dam's size and no more.
+    expect(quote.maxPeakW).toBe(dam.peakW);
+    return action(world, seats[i].id, "buildFacility", {
+      facility: selectProject(quote),
+      tileId: dam.tileId,
+      financed: false,
+      reviewKey: facilityConstructionReview(grid, quote, false, dam.tileId).key,
+    });
+  };
+
+  standard.grids.forEach((inherited, i) => {
+    const grid = world.grids[i];
+    // Other builds leave the dam plots free while ordinary land remains.
+    expect(inherited.facilities.map(({ tileId }) => tileId)).not.toContain(
+      multiplayerBuildAvailability(grid, solar(i)).tileId,
+    );
+    for (const dam of inherited.facilities) {
+      // A bigger dam would be new construction.
+      expect(
+        multiplayerBuildAvailability(
+          grid,
+          { ...dam, peakW: dam.peakW + 1e6 },
+          dam.tileId,
+        ).buildable,
+      ).toBe(false);
+      expect(multiplayerBuildAvailability(grid, dam, dam.tileId)).toMatchObject(
+        { buildable: true },
+      );
+      expect(rebuild(i, dam)).toBeUndefined();
+    }
+  });
+  expect(sites(world)).toEqual(sites(standard));
+
+  const dam = standard.grids[0].facilities[0];
+  const built = () =>
+    world.grids[0].facilities.find(({ tileId }) => tileId === dam.tileId)!;
+  expect(
+    action(world, seats[0].id, "sellFacility", built().id),
+  ).toBeUndefined();
+  expect(rebuild(0, dam)).toBeUndefined();
+  expect(sites(restoreWorld(save(world), "again"))).toEqual(sites(standard));
+
+  for (const { id } of seats)
+    expect(send(world, id, { kind: "ready" })).toBeUndefined();
+  expect(
+    action(world, seats[0].id, "sellFacility", built().id),
+  ).toBeUndefined();
+  // Once the clock runs a sold dam stays sold, and its plot is as the map drew it.
+  expect(
+    multiplayerBuildAvailability(world.grids[0], dam, dam.tileId).buildable,
+  ).toBe(false);
+  expect(multiplayerTerritoryTile(world.grids[0], dam.tileId)).toEqual(
+    multiplayerTerritoryTile(standard.grids[0], dam.tileId),
+  );
+  // The other companies keep theirs through a save.
+  expect(sites(restoreWorld(save(world), "running")).slice(1)).toEqual(
+    sites(standard).slice(1),
+  );
+});
+
+test("automatic Hydro placement skips a named site already rebuilt on another legacy plot", () => {
+  const small = { name: "Hydro", fuel: "Hydro" as const, peakW: 1e6 };
+  const large = { ...small, peakW: 10e6 };
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: true,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        locationId: "SF",
+        seed: 1,
+        startingYear: 2020,
+        cash: 10e9,
+        facilities: [
+          { ...small, hydroSiteId: "dutch-flat-us" },
+          ...Array(5).fill(small),
+        ],
+      },
+    },
+    coopSeats(4),
+    "hydro-placement",
+    "opening",
+  );
+  const oldDam = "frontier:-2:-3";
+  const mixed = "frontier:-3:-3";
+  const alternative = "frontier:-1:-5";
+  const opening = world.grids[0];
+  expect(multiplayerTerritoryTile(opening, mixed)).toMatchObject({
+    hydroSiteId: "dutch-flat-us",
+    inheritedDam: { hydroSiteId: "beardsley-us", maxPeakW: small.peakW },
+    maxPeakW: 20e6,
+  });
+  const rebuild = getBuildFacilityQuote(opening, small, undefined, oldDam)!;
+  expect(
+    action(world, "0", "buildFacility", {
+      facility: small,
+      tileId: oldDam,
+      financed: false,
+      reviewKey: facilityConstructionReview(opening, rebuild, false, oldDam)
+        .key,
+    }),
+  ).toBeUndefined();
+  expect(world.grids[0].facilities).toEqual([
+    expect.objectContaining({ tileId: oldDam, hydroSiteId: "dutch-flat-us" }),
+  ]);
+
+  const grid = world.grids[0];
+  expect(multiplayerBuildAvailability(grid, small, mixed).buildable).toBe(true);
+  expect(getBuildFacilityQuote(grid, large)?.peakW).toBe(large.peakW);
+  const quote = getBuildFacilityQuote(grid, large, undefined, alternative)!;
+  expect(quote.peakW).toBe(large.peakW);
+  const inventory = multiplayerBuildAvailability(grid, large, mixed);
+  const result = action(world, "0", "buildFacility", {
+    facility: large,
+    financed: false,
+    reviewKey: facilityConstructionReview(grid, quote, false, alternative).key,
+  });
+  expect({ inventory, result }).toMatchObject({
+    inventory: {
+      buildable: false,
+      remaining: 1,
+      openLimitW: [small.peakW],
+      maxPeakW: small.peakW,
+    },
+    result: undefined,
+  });
+  expect(
+    restoreWorld(save(world), "restored").grids[0].facilities,
+  ).toContainEqual(
+    expect.objectContaining({
+      tileId: alternative,
+      hydroSiteId: "cresta-us",
+      peakW: large.peakW,
+    }),
+  );
+});
 
 function claim(world: World, seat: string, tileId: FrontierTerritoryId) {
   const quote = multiplayerClaimQuote(roomView(world, seat).game!, tileId);

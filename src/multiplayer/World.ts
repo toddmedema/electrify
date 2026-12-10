@@ -11,6 +11,7 @@ import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
 import { supportsCoopScenario } from "./ScenarioAvailability";
 import { validCoopCustomScenario } from "./Browse";
+import { STARTING_GRID_COUNTDOWN_MS } from "./Timing";
 import {
   MULTIPLAYER_LINK_BUDGET_FRACTION,
   MULTIPLAYER_LINK_BUILD_COST_PER_W,
@@ -88,6 +89,7 @@ import reducer, {
   gameSlice,
   generateNewTimeline,
   initGame,
+  openStartingGrid,
   start,
   tickStatePhases,
 } from "../reducers/Game";
@@ -146,20 +148,58 @@ const COMMAND_ACTIONS = { ...gameActions, ...gameSlice.actions };
 const commandAction = (name: GameCommandName, payload: unknown) =>
   (COMMAND_ACTIONS[name] as (payload: unknown) => UnknownAction)(payload);
 
-function markReady(world: World, sender: string, allowReady: boolean) {
+function finishReadiness(world: World) {
+  world.readyRequired = false;
+  world.ready = [];
+  delete world.startingGridDeadline;
+  for (const grid of world.grids)
+    if (grid.multiplayer!.buildingStartingGrid) openStartingGrid(grid);
+}
+
+function markReady(
+  world: World,
+  sender: string,
+  allowReady: boolean,
+  now: number,
+) {
   if (!allowReady) return "Wait for every player to reconnect";
   if (matchComplete(world)) return "This match is complete";
   if (!world.ready.includes(sender)) world.ready.push(sender);
-  if (activeSeats(world).every((seat) => world.ready.includes(seat.id))) {
-    world.readyRequired = false;
-    world.ready = [];
-  }
+  if (activeSeats(world).every((seat) => world.ready.includes(seat.id)))
+    finishReadiness(world);
+  else if (world.grids[0].multiplayer?.buildingStartingGrid)
+    world.startingGridDeadline ??= now + STARTING_GRID_COUNTDOWN_MS;
+}
+
+function withdrawStartingGridReady(world: World, sender: string, now: number) {
+  const startedCountdown = world.ready[0] === sender;
+  world.ready = world.ready.filter((id) => id !== sender);
+  if (!world.ready.length) delete world.startingGridDeadline;
+  else if (startedCountdown)
+    world.startingGridDeadline = now + STARTING_GRID_COUNTDOWN_MS;
+}
+
+/** End opening construction at the host's cutoff, independently of simulation speed. */
+export function expireStartingGrid(world: World, now: number): boolean {
+  if (
+    world.startingGridDeadline === undefined ||
+    now < world.startingGridDeadline
+  )
+    return false;
+  for (const { id } of world.seats)
+    if (world.selectedSpeeds[id] === "PAUSED")
+      world.selectedSpeeds[id] = "NORMAL";
+  finishReadiness(world);
+  world.revision++;
+  syncClock(world);
+  return true;
 }
 
 /** A safety stop needs fresh consent; ordinary player pauses preserve everyone's choice. */
 export function pauseWorld(world: World, reason: string) {
   world.readyRequired = true;
   world.ready = [];
+  delete world.startingGridDeadline;
   world.reason = reason;
   syncClock(world);
 }
@@ -228,6 +268,7 @@ function cloneGrid(game: GameType): GameType {
 }
 function commandResult(before: GameType, after: GameType): GameType {
   const result = cloneGrid(after);
+  if (before.multiplayer?.buildingStartingGrid) return result;
   const recorded = currentTick(before),
     updated = currentTick(result);
   // A build/slider reforecast estimates future human supply as zero. Keep the completed
@@ -297,6 +338,10 @@ export function matchScenario(spec: MatchSpec): {
       (!validScenarioMod(scenario.mod, scenario) ||
         scenario.mod.parameters.difficulty !== spec.difficulty)) ||
     !supportsCoopScenario(scenario) ||
+    (spec.buildStartingGrid !== undefined &&
+      (typeof spec.buildStartingGrid !== "boolean" ||
+        scenario.id !== CUSTOM_SCENARIO_ID ||
+        !!scenario.mod)) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
       ((!regional &&
@@ -346,7 +391,7 @@ export function createWorld(
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
   const { scenario, location, regionalLocations } = matchScenario(spec);
-  const { territorialVersion } = spec;
+  const { territorialVersion, buildStartingGrid = false } = spec;
   const territorial = territorialVersion !== undefined;
   // Share the scenario clock and setup while each regional city uses its own local conditions.
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
@@ -355,13 +400,16 @@ export function createWorld(
   if (regionalLocations && regionalLocations.length !== seats.length)
     throw new Error("The region needs one starting city per company");
   const locations = regionalLocations ?? seats.map(() => location);
-  const startGrid = (index: number) =>
+  const startGrid = (index: number, buildingStartingGrid = false) =>
     reducer(
       reducer(undefined, start(scenario.id)),
       delta({
         customScenario: spec.customScenario,
         difficulty: spec.difficulty,
-        multiplayer: { seat: seats[index].id },
+        multiplayer: {
+          seat: seats[index].id,
+          ...(buildingStartingGrid && { buildingStartingGrid: true }),
+        },
       }),
     );
 
@@ -369,9 +417,10 @@ export function createWorld(
     index: number,
     fleet: ScenarioFacilityType[],
     territorialStart?: Parameters<typeof initGame>[0]["territorialStart"],
+    buildingStartingGrid = false,
   ) =>
     reducer(
-      startGrid(index),
+      startGrid(index, buildingStartingGrid),
       initGame({
         facilities: fleet,
         cash: scenario.cash,
@@ -455,7 +504,7 @@ export function createWorld(
     );
   });
 
-  const buildGrids = () => {
+  const buildGrids = (buildingStartingGrid: boolean) => {
     const fleets = localScenarios?.map((local, index) =>
       backupW[index]
         ? withStartingBackup(local, backupW[index])
@@ -485,6 +534,7 @@ export function createWorld(
               version: territorialVersion,
               regionalOpening: opening,
             },
+        buildingStartingGrid,
       );
       const result = cloneGrid(game);
       // Keep explicitly authored existing assets; player links replace optional outside markets.
@@ -503,7 +553,8 @@ export function createWorld(
     });
   };
 
-  let grids = buildGrids();
+  // Size and check the placed regional fleets before exchanging them for construction cash.
+  let grids = buildGrids(buildStartingGrid && !hostServesFirstYear);
   if (hostServesFirstYear) {
     // A plot can change wind, solar and storage dispatch. Check the real opening, including
     // after a backup changes the shared board. Restores use the saved backup and skip this pass.
@@ -532,8 +583,9 @@ export function createWorld(
           "We couldn't prepare a reliable starting grid for this location.",
         );
       backupW = backupW.map((watts, index) => watts + neededBackupW[index]);
-      grids = buildGrids();
+      grids = buildGrids(false);
     }
+    if (buildStartingGrid) grids = buildGrids(true);
   }
   const budgets = grids.map(
     (g) =>
@@ -636,7 +688,7 @@ export function createWorld(
     speed: "PAUSED",
     readyRequired: true,
     paused: true,
-    reason: "Paused",
+    reason: spec.buildStartingGrid ? "Building starting grids" : "Paused",
     ready: [],
     sequences: {},
     receipts: {},
@@ -650,9 +702,10 @@ export function applyCommand(
   sender: string,
   envelope: CommandEnvelope,
   allowReady = true,
+  now = 0,
 ): string | undefined {
   const previous = world.sequences[sender] || 0;
-  const error = applyCommandOnce(world, sender, envelope, allowReady);
+  const error = applyCommandOnce(world, sender, envelope, allowReady, now);
   syncClock(world);
   if ((world.sequences[sender] || 0) > previous)
     world.receipts[sender] = { sequence: envelope.sequence, error };
@@ -663,6 +716,7 @@ function applyCommandOnce(
   sender: string,
   envelope: CommandEnvelope,
   allowReady: boolean,
+  now: number,
 ): string | undefined {
   const index = world.seats.findIndex((s) => s.id === sender);
   if (
@@ -685,13 +739,17 @@ function applyCommandOnce(
   world.revision++;
   const command = envelope.command;
   if (!command || typeof command !== "object") return "Invalid command";
+  const game = world.grids[index];
+  const building = !!game.multiplayer?.buildingStartingGrid;
   if (command.kind === "speed" || command.kind === "pause") {
     const speed = command.kind === "pause" ? "PAUSED" : command.speed;
     if (!validSpeed(speed)) return "Choose a valid game speed";
-    if (world.readyRequired && speed !== "PAUSED") {
-      const error = markReady(world, sender, allowReady);
+    if (world.readyRequired && speed !== "PAUSED" && !building) {
+      const error = markReady(world, sender, allowReady, now);
       if (error) return error;
     }
+    if (speed === "PAUSED" && building)
+      withdrawStartingGridReady(world, sender, now);
     world.selectedSpeeds[sender] = speed;
     return;
   }
@@ -703,14 +761,21 @@ function applyCommandOnce(
     return;
   }
   if (command.kind === "ready") {
-    const error = markReady(world, sender, allowReady);
+    const error = markReady(world, sender, allowReady, now);
     if (!error && world.selectedSpeeds[sender] === "PAUSED")
       world.selectedSpeeds[sender] = "NORMAL";
     return error;
   }
+  if (command.kind === "unready") {
+    if (!building) return "The starting grid phase has ended";
+    withdrawStartingGridReady(world, sender, now);
+    world.selectedSpeeds[sender] = "PAUSED";
+    return;
+  }
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
-  const game = world.grids[index];
+  if (building && world.ready.includes(sender))
+    return "Choose Keep building to make more changes";
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
@@ -725,6 +790,13 @@ function applyCommandOnce(
           },
         }
       : game;
+    if (
+      world.spec.buildStartingGrid &&
+      name === "buildFacility" &&
+      typeof (command.payload as { reviewKey?: unknown } | null)?.reviewKey !==
+        "string"
+    )
+      return "Review this project before building";
     const validation = validateGameCommand(quotingGame, name, command.payload);
     if ("error" in validation) return validation.error;
     if (
@@ -1165,6 +1237,10 @@ function buildRoomView(
       reason: world.reason,
       readyRequired: world.readyRequired,
       ready: world.ready.includes(seatId),
+      ...(game.multiplayer!.buildingStartingGrid && {
+        readyCount: world.ready.length,
+        startingGridDeadline: world.startingGridDeadline,
+      }),
       // Retired companies no longer hold the clock, so they leave the speed control.
       players: activeSeats(world).map((seat) => ({
         id: seat.id,
@@ -1288,11 +1364,39 @@ function validGridHeaders(world: World) {
   const { scenario, location, regionalLocations } = matchScenario(world.spec);
   if (regionalLocations && regionalLocations.length !== world.grids.length)
     return false;
+  const building = world.grids[0]?.multiplayer?.buildingStartingGrid;
+  if (
+    building !== undefined &&
+    (building !== true ||
+      !world.spec.buildStartingGrid ||
+      !world.readyRequired ||
+      !world.paused ||
+      world.speed !== "PAUSED" ||
+      Object.keys(world.outcomes).length ||
+      !Array.isArray(world.ready) ||
+      world.ready.length >= world.seats.length ||
+      new Set(world.ready).size !== world.ready.length ||
+      world.ready.some((id) => !world.seats.some((seat) => seat.id === id)))
+  )
+    return false;
+  const deadline = world.startingGridDeadline;
+  if (
+    deadline !== undefined &&
+    (!building ||
+      !world.ready.length ||
+      !Number.isSafeInteger(deadline) ||
+      deadline < STARTING_GRID_COUNTDOWN_MS)
+  )
+    return false;
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])
     ?.date?.minute;
   return world.grids.every(
     (g, i) =>
       !!g?.multiplayer &&
+      g.multiplayer.buildingStartingGrid === building &&
+      (!building ||
+        g.date?.minute ===
+          ((scenario.startingMonth ?? 1) - 1) * MINUTES_PER_MONTH) &&
       g.scenarioId === world.spec.scenarioId &&
       g.difficulty === world.spec.difficulty &&
       JSON.stringify(g.customScenario) ===
@@ -1644,7 +1748,12 @@ export function restoreWorld(
   result.selectedSpeeds = Object.fromEntries(
     result.seats.map((seat) => [seat.id, "PAUSED"]),
   );
-  pauseWorld(result, "Paused");
+  pauseWorld(
+    result,
+    result.grids[0].multiplayer?.buildingStartingGrid
+      ? "Building starting grids"
+      : "Paused",
+  );
   result.sequences = {};
   result.receipts = {};
   return result;

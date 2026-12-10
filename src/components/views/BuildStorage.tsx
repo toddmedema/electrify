@@ -1,4 +1,7 @@
-import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+import {
+  facilityBuildYears,
+  facilityConstructionReview,
+} from "../../helpers/FacilityConstructionReview";
 import { getTutorialStep } from "../../data/Scenarios";
 import type { TutorialBuildGuide } from "../../data/TutorialMap";
 import TerritoryBuildDestination, {
@@ -127,17 +130,25 @@ export function StorageBuildItem(
     storage.name === "Battery" ? "Lithium Battery" : storage.name;
   const units = useUnits();
   const [open, setOpen] = React.useState(false);
-  const reviewDate = useBuildReviewDate(props.game, storage.yearsToBuild, open);
-  const { downpayment } = purchaseTerms(
+  const reviewDate = useBuildReviewDate(
+    props.game,
+    facilityBuildYears(props.game, storage),
+    open,
+  );
+  const startingGrid = !!props.game?.multiplayer?.buildingStartingGrid;
+  const { amountDue: downpayment } = purchaseTerms(
     storage.buildCost,
-    true,
+    !startingGrid,
     props.interestRate,
   );
   const affordable = useBuildAffordability(cash, downpayment);
   const minimumAffordable = useBuildAffordability(
     cash,
-    purchaseTerms(props.minimumBuildCost ?? Infinity, true, props.interestRate)
-      .downpayment,
+    purchaseTerms(
+      props.minimumBuildCost ?? Infinity,
+      !startingGrid,
+      props.interestRate,
+    ).amountDue,
   );
   const sizeBuildable = props.storage.peakWh <= props.storage.maxPeakWh;
   const maxSizeWh = floorToTwoSignificantDigits(
@@ -194,7 +205,11 @@ export function StorageBuildItem(
       );
   const shortfall =
     !pickingSite && !affordable ? (
-      <BuildCashWarning cash={cash} downpayment={downpayment} />
+      <BuildCashWarning
+        cash={cash}
+        downpayment={downpayment}
+        cashOnly={startingGrid}
+      />
     ) : undefined;
   const buildSubtitle = (buildable && shortfall) || secondaryText;
   const offerAffordableSize = buildable && !!shortfall && minimumAffordable;
@@ -284,8 +299,12 @@ export function StorageBuildItem(
         asDetailRow={props.preview}
         label="Build time"
         entry={MANUAL_ENTRY.HOW_TO_PLAY}
-        value={`${Math.round(storage.yearsToBuild * 12)} mo`}
-        comparison={comparison?.buildTime}
+        value={
+          startingGrid
+            ? "Instant"
+            : `${Math.round(storage.yearsToBuild * 12)} mo`
+        }
+        comparison={startingGrid ? undefined : comparison?.buildTime}
       />
       {props.preview && dischargePower}
       <BuildMetric
@@ -386,14 +405,16 @@ export function StorageBuildItem(
             value={`${formatNumber(storage.hourlyLoss * 100)}%`}
             entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
           />
-          <BuildDetailRow
-            label="Construction emissions"
-            value={`${formatLargeMassValueConcise(
-              (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
-              units,
-            )} ${largeMassUnit(units)}`}
-            entry={MANUAL_ENTRY.EMISSIONS}
-          />
+          {!startingGrid && (
+            <BuildDetailRow
+              label="Construction emissions"
+              value={`${formatLargeMassValueConcise(
+                (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
+                units,
+              )} ${largeMassUnit(units)}`}
+              entry={MANUAL_ENTRY.EMISSIONS}
+            />
+          )}
         </BuildDetails>
       }
     >
@@ -421,7 +442,9 @@ export function StorageBuildItem(
         cashDisabled={!buildable}
         loanDisabled={!buildable}
         upkeepPerMonth={storage.annualOperatingCost / 12}
-        upkeepDetail="Plus charging and loan payments."
+        upkeepDetail={
+          startingGrid ? "Plus charging." : "Plus charging and loan payments."
+        }
         onlineInMonths={Math.round(storage.yearsToBuild * 12)}
         onPurchase={(financed) =>
           finishBuildReview(props.onBuild(financed, reviewDate), () => {
@@ -517,6 +540,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
   const memoryKey = onPickSite ? "project.storage" : "storage";
   const now = getTimeFromTimeline(game.date.minute, game.timeline);
   const readCash = useBuildCashReader(now?.cash ?? 0);
+  const startingGrid = !!game.multiplayer?.buildingStartingGrid;
   const listRef = useToolScroll<HTMLUListElement>(`${memoryKey}.scroll`);
   const revealResizedRow = useBuildRowReveal(listRef);
   const [sliderTick, setSliderTick] = useToolState<number>(
@@ -536,7 +560,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     `${memoryKey}.exactSizes`,
     {},
   );
-  const [sort, setSort] = useToolState<StorageSortKey>(
+  const [preferredSort, setSort] = useToolState<StorageSortKey>(
     `${memoryKey}.sort`,
     "buildCost",
   );
@@ -578,7 +602,8 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
     cash,
     storage.map(
       (candidate) =>
-        purchaseTerms(candidate.buildCost, true, game.interestRate).downpayment,
+        purchaseTerms(candidate.buildCost, !startingGrid, game.interestRate)
+          .amountDue,
     ),
   );
   const canReviewByName = new Map(
@@ -600,6 +625,10 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           affordability[index] === "1",
     ]),
   );
+  const sort =
+    startingGrid && preferredSort === "yearsToBuild"
+      ? "buildCost"
+      : preferredSort;
   storage.sort(
     (a, b) =>
       Number(canReviewByName.get(b.name)) -
@@ -629,7 +658,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
           sliderMin={4}
           sliderMax={37}
           sort={sort}
-          sortOptions={sortOptions}
+          sortOptions={
+            startingGrid
+              ? sortOptions.filter(([key]) => key !== "yearsToBuild")
+              : sortOptions
+          }
           onSliderChange={(value) => {
             setSliderTick(value);
             setExactSizes({});
@@ -675,6 +708,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
                         quoteStorage(capacity).find(
                           (item) => item.name === g.name,
                         )!.buildCost,
+                      startingGrid,
                     )) ?? peakWh;
               revealResizedRow(
                 g.name === "Battery" ? "Lithium Battery" : g.name,

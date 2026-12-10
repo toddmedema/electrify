@@ -1647,7 +1647,7 @@ describe("weather hardening in the purchase dialog", () => {
     expect(quote.resilience.trackerHailDamageFactor).toBeGreaterThan(0);
   });
 
-  function gasItem(cash: number, onBuild = jest.fn()) {
+  function gasItem(cash: number, onBuild = jest.fn(), startingGrid = false) {
     const game = coldGame();
     const quote = GENERATORS(game, 419000000, [], []).find(
       (candidate) => candidate.name === "Natural Gas Peaker",
@@ -1656,6 +1656,16 @@ describe("weather hardening in the purchase dialog", () => {
       <GeneratorBuildItem
         cash={cash}
         date={game.date}
+        game={
+          startingGrid
+            ? {
+                ...game,
+                multiplayer: {
+                  buildingStartingGrid: true,
+                } as typeof game.multiplayer,
+              }
+            : undefined
+        }
         interestRate={game.interestRate}
         generator={quote}
         location={game.location}
@@ -1675,6 +1685,25 @@ describe("weather hardening in the purchase dialog", () => {
       onBuild,
     };
   }
+
+  it("explains an unaffordable package without a loan in a starting grid", () => {
+    const game = coldGame();
+    const quote = GENERATORS(game, 419000000, [], []).find(
+      (candidate) => candidate.name === "Natural Gas Peaker",
+    )!;
+    const plain = withResilienceOptions(quote, game, {}).buildCost;
+    gasItem((plain + quote.buildCost) / 2, jest.fn(), true);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Review purchase of Natural Gas Peaker",
+      }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        "Uncheck to afford the build cost.",
+      ),
+    ).toHaveClass("resilienceBuildOptionWarning");
+  });
 
   it("keeps the card buyable when only the default package is unaffordable", () => {
     const game = coldGame();

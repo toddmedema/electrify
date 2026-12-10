@@ -56,7 +56,9 @@ export const purchaseFacility =
         snackbarOpen({
           message: connectionQuoteKey
             ? `Connection and ${facility.name} construction started.`
-            : buildConsequenceMessage(facility),
+            : initial.game.multiplayer?.buildingStartingGrid
+              ? `${facility.name} is online`
+              : buildConsequenceMessage(facility),
           open: true,
           timeout: 8000,
           actionLabel: "Events",

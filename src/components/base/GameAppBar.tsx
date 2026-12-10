@@ -354,6 +354,7 @@ export function GameAppBar(props: Props) {
       hasConstructionPause,
       clock,
       multiplayer?.seat,
+      multiplayer?.buildingStartingGrid,
     ],
   );
   // A window narrowed below desktop width loses the ULTRA button, so it can't stay the selected
@@ -596,6 +597,20 @@ export function GameAppBar(props: Props) {
           data-save-state={props.saveState}
           data-active-save-id={props.activeSave?.id}
         />
+      )}
+      {multiplayer?.buildingStartingGrid && (
+        <Typography
+          component="p"
+          variant="body2"
+          sx={{ px: 2, py: 0.5 }}
+          role="status"
+        >
+          {clock?.ready
+            ? "Waiting for the other companies."
+            : clock?.startingGridDeadline !== undefined
+              ? "Finish your grid before the countdown ends."
+              : "Pay cash to build instantly. The first ready company starts a 60-second countdown."}
+        </Typography>
       )}
       {!singleRow && statusRow}
       {game.customScenario?.mod && (

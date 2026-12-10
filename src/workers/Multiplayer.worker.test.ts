@@ -25,6 +25,13 @@ jest.mock("../helpers/ScenarioChoices", () => ({
   ...jest.requireActual("../helpers/ScenarioChoices"),
   pendingScenarioChoice: jest.fn(),
 }));
+// These worlds are stubs; opening a real fleet is covered by World.territorial.test.
+jest.mock("../reducers/Game", () => ({
+  ...jest.requireActual("../reducers/Game"),
+  openStartingGrid: (grid: World["grids"][number]) => {
+    delete grid.multiplayer!.buildingStartingGrid;
+  },
+}));
 jest.mock("../multiplayer/World", () => {
   const blockers = new WeakMap<World, string[]>();
   const roomView = jest.fn((_world: World, _seatId: string) => ({}));
@@ -33,6 +40,8 @@ jest.mock("../multiplayer/World", () => {
     matchLocations: jest.fn(() => [{ id: "SF" }]),
     restoreWorld: jest.fn(),
     savedMatchSpec: jest.requireActual("../multiplayer/World").savedMatchSpec,
+    expireStartingGrid: jest.requireActual("../multiplayer/World")
+      .expireStartingGrid,
     applyCommand: jest.fn(),
     stepWorld: jest.fn(),
     roomView,
@@ -173,6 +182,157 @@ test("the host worker schedules every tick at the shared speed and reschedules s
     jest.useRealTimers();
   }
 });
+
+async function withCouchStartingGrid(
+  run: (fixture: {
+    world: World;
+    send: (data: WorkerRequest) => Promise<void>;
+    messages: () => WorkerResponse[];
+  }) => void | Promise<void>,
+) {
+  jest.useFakeTimers();
+  const scope = globalThis as unknown as Worker;
+  const previousMessage = scope.onmessage;
+  const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
+  const { createWorld, applyCommand } = jest.requireMock(
+    "../multiplayer/World",
+  );
+  const actualWorld = jest.requireActual<typeof import("../multiplayer/World")>(
+    "../multiplayer/World",
+  );
+  const seats = [
+    { id: "host", name: "Host" },
+    { id: "guest", name: "Guest" },
+  ];
+  const world = {
+    matchId: "match",
+    epoch: "epoch",
+    revision: 0,
+    speed: "PAUSED",
+    paused: true,
+    readyRequired: true,
+    ready: [],
+    seats,
+    grids: seats.map(({ id }) => ({
+      date: { minute: 0 },
+      multiplayer: { seat: id, buildingStartingGrid: true },
+    })),
+    outcomes: {},
+    selectedSpeeds: { host: "PAUSED", guest: "PAUSED" },
+    activities: {},
+    sequences: {},
+    receipts: {},
+  } as unknown as World;
+  createWorld.mockReturnValue(world);
+  applyCommand.mockImplementation(actualWorld.applyCommand);
+  try {
+    require("./Multiplayer.worker");
+    const send = async (data: WorkerRequest) =>
+      scope.onmessage!({ data } as MessageEvent<WorkerRequest>);
+    await send({
+      kind: "create",
+      local: true,
+      spec: {
+        scenarioId: 999,
+        difficulty: "Employee",
+        buildStartingGrid: true,
+      },
+      seats,
+      matchId: world.matchId,
+      epoch: world.epoch,
+    });
+    await send({ kind: "views-applied" });
+    await send({
+      kind: "command",
+      sender: "host",
+      envelope: {
+        matchId: world.matchId,
+        epoch: world.epoch,
+        sequence: 1,
+        command: { kind: "ready" },
+      },
+    });
+    await send({ kind: "views-applied" });
+    await run({
+      world,
+      send,
+      messages: () => post.mock.calls.map(([event]) => event),
+    });
+  } finally {
+    jest.clearAllTimers();
+    post.mockRestore();
+    scope.onmessage = previousMessage;
+    jest.useRealTimers();
+  }
+}
+
+test("a local couch worker starts both clocks from timer", () =>
+  withCouchStartingGrid(({ world }) => {
+    expect(world.ready).toEqual(["host"]);
+    jest.advanceTimersByTime(59_999);
+    expect(world.speed).toBe("PAUSED");
+    jest.advanceTimersByTime(1);
+    expect(world.speed).toBe("NORMAL");
+    expect(
+      world.grids.every(
+        ({ multiplayer }) => !multiplayer?.buildingStartingGrid,
+      ),
+    ).toBe(true);
+  }));
+
+test.each([
+  {
+    timing: "at the cutoff",
+    inputOffset: 0,
+    expectedError: "The starting grid phase has ended",
+    expectedSpeed: "NORMAL",
+    stillBuilding: false,
+  },
+  {
+    timing: "before the cutoff",
+    inputOffset: -1,
+    expectedError: undefined,
+    expectedSpeed: "PAUSED",
+    stillBuilding: true,
+  },
+])(
+  "a local couch worker defers Keep building $timing during clock refresh",
+  ({ inputOffset, expectedError, expectedSpeed, stillBuilding }) =>
+    withCouchStartingGrid(async ({ world, send, messages }) => {
+      expect(world.ready).toEqual(["host"]);
+      const deadline = world.startingGridDeadline!;
+      // Resume into the queued input before the overdue tick callback runs.
+      jest.setSystemTime(deadline + inputOffset);
+      await send({
+        kind: "command",
+        sender: "host",
+        envelope: {
+          matchId: world.matchId,
+          epoch: world.epoch,
+          sequence: 2,
+          command: { kind: "unready" },
+        },
+      });
+      expect(messages()).toContainEqual({ kind: "local-clock-interrupted" });
+      expect(world.ready).toEqual(["host"]);
+      expect(world.startingGridDeadline).toBe(deadline);
+      expect(world.receipts.host.sequence).toBe(1);
+
+      jest.setSystemTime(deadline + 1000);
+      await send({ kind: "local-clock-ready" });
+      expect(world.receipts.host).toEqual({
+        sequence: 2,
+        error: expectedError,
+      });
+      expect(world.startingGridDeadline).toBeUndefined();
+      expect(world.speed).toBe(expectedSpeed);
+      expect(
+        world.grids.map(
+          ({ multiplayer }) => !!multiplayer?.buildingStartingGrid,
+        ),
+      ).toEqual([stillBuilding, stillBuilding]);
+    }),
+);
 
 test("idle paused couch workers publish only changed views and checkpoints", async () => {
   jest.useFakeTimers();

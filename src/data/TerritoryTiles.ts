@@ -27,6 +27,11 @@ type TileBase = {
   r: number;
   terrain: TerrainType;
 };
+/** A dam a starting grid traded for cash, which setup may put back on its old plot. */
+export interface InheritedDam {
+  hydroSiteId: string;
+  maxPeakW: number;
+}
 export type TerritoryTileDefinition = TileBase &
   (
     | {
@@ -35,6 +40,7 @@ export type TerritoryTileDefinition = TileBase &
         maxPeakW?: never;
         startingAssetId?: never;
         hydroSiteId?: never;
+        inheritedDam?: never;
       }
     | {
         city?: never;
@@ -42,6 +48,7 @@ export type TerritoryTileDefinition = TileBase &
         maxPeakW: number;
         startingAssetId?: string;
         hydroSiteId?: string;
+        inheritedDam?: InheritedDam;
       }
   );
 

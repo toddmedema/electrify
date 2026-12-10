@@ -137,3 +137,31 @@ it("submits the proposal opened for review after the host withdraws and replaces
     },
   });
 });
+
+it("waits for the clock before offering a connection from a starting grid", () => {
+  const original = opening.multiplayer!.peers![0];
+  render(
+    view({
+      ...opening,
+      transmission: { ...opening.transmission!, lines: [] },
+      multiplayer: {
+        ...opening.multiplayer!,
+        buildingStartingGrid: true,
+        peers: [
+          {
+            ...original,
+            border: { here: "frontier:1:0", there: "frontier:2:0" },
+          },
+        ],
+      },
+    }),
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: `Review connection with ${original.name}`,
+    }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText("Shared border. Connect once the clock starts."),
+  ).toBeVisible();
+});

@@ -445,6 +445,32 @@ it("shows lithium and iron-air efficiency before opening details", () => {
   expect(screen.getByRole("dialog")).toHaveAccessibleName(/Lithium Battery/);
 });
 
+it.each([false, true])(
+  "only shows storage construction emissions for regular builds (starting grid: %s)",
+  (startingGrid) => {
+    const state = game();
+    state.date.year = 2020;
+    if (startingGrid)
+      state.multiplayer = { seat: "host", buildingStartingGrid: true };
+    render(
+      <BuildStorage
+        game={state}
+        onBack={jest.fn()}
+        onBuildStorage={jest.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show Lithium Battery details" }),
+    );
+    const details = within(
+      screen.getByRole("table", { name: "storage properties" }),
+    );
+    expect(
+      details.queryAllByRole("row", { name: /Construction emissions/ }),
+    ).toHaveLength(startingGrid ? 0 : 1);
+  },
+);
+
 it("locks storage to its activated tile without destination pickers", () => {
   const game = createGame({ scenarioId: 116, seed: 611 });
   game.date.year = 2020;

@@ -1549,6 +1549,7 @@ export class MultiplayerSession {
           scenarioId: browse.scenarioId,
           difficulty: browse.difficulty,
           custom: browse.custom,
+          buildStartingGrid: browse.buildStartingGrid,
           regionalLocations: browse.regionalLocations,
           mod: browse.mod,
           scenarioSnapshot: this.state.scenarioSnapshot,

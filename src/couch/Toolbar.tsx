@@ -24,7 +24,7 @@ type SharedClock = Pick<
   | "complete"
 >;
 
-function pauseHolders(clock: SharedClock) {
+function pauseHolders(clock: SharedClock, buildingStartingGrid?: true) {
   if (clock.speed !== "PAUSED") return [];
   const systemReasons = clock.complete
     ? ["Match complete"]
@@ -51,8 +51,13 @@ function pauseHolders(clock: SharedClock) {
       reasons.push(`Choosing a response for ${player.pendingChoice}`);
     if (player.pauseReason) reasons.push(player.pauseReason);
     if (clock.readyRequired && !clock.ready.includes(player.id))
-      reasons.push("Select a running speed to resume");
-    if (player.selectedSpeed === "PAUSED") reasons.push("Selected pause");
+      reasons.push(
+        buildingStartingGrid
+          ? "Choose Ready to start"
+          : "Select a running speed to resume",
+      );
+    if (!buildingStartingGrid && player.selectedSpeed === "PAUSED")
+      reasons.push("Selected pause");
     if (reasons.length)
       holders.push({
         label: `P${index + 1}`,
@@ -103,7 +108,7 @@ export default function CouchToolbar({
   onEvidence,
 }: CouchToolbarProps) {
   const statusStyle = { "--couch-status-scale": statusScale } as CSSProperties;
-  const pauses = pauseHolders(clock);
+  const pauses = pauseHolders(clock, game.multiplayer?.buildingStartingGrid);
   const speedSetters = clock.players.flatMap((player, index) =>
     !player.retired && player.selectedSpeed === clock.speed
       ? [{ label: `P${index + 1}`, seatId: player.id }]

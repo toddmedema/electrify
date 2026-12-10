@@ -1,5 +1,11 @@
 import * as React from "react";
-import { ToggleButton, ToggleButtonGroup } from "@mui/material";
+import {
+  Button,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
 import { TooltipGroup } from "./ThemedTooltip";
 import { useTheme } from "@mui/material/styles";
 import { couchPlayerColor } from "../../couch/PlayerColor";
@@ -7,6 +13,8 @@ import AppIcon from "./AppIcon";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { TICK_MS } from "../../Constants";
 import { GameType, SpeedType } from "../../Types";
+import { multiplayerRuntime } from "../../multiplayer/Registry";
+import { STARTING_GRID_COUNTDOWN_MS } from "../../multiplayer/Timing";
 import "./SpeedControls.scss";
 
 export interface SpeedOptionsProps {
@@ -28,8 +36,11 @@ export interface MultiplayerSpeedOptionsProps {
   }[];
   selfId: string;
   reason?: string;
+  buildingStartingGrid?: boolean;
   readyRequired?: boolean;
   ready?: boolean;
+  readyCount?: number;
+  startingGridDeadline?: number;
 }
 
 /** Labels follow the real clock instead of drifting from its tick intervals. */
@@ -99,7 +110,11 @@ export function sharedClockSpeedProps(
   multiplayer: GameType["multiplayer"],
 ): MultiplayerSpeedOptionsProps | undefined {
   return multiplayer?.clock
-    ? { ...multiplayer.clock, selfId: multiplayer.seat }
+    ? {
+        ...multiplayer.clock,
+        selfId: multiplayer.seat,
+        buildingStartingGrid: multiplayer.buildingStartingGrid,
+      }
     : undefined;
 }
 
@@ -310,12 +325,72 @@ function speedOptions(
   );
 }
 
+function StartingGridCountdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(interval);
+  }, []);
+  const seconds = Math.ceil(
+    Math.min(STARTING_GRID_COUNTDOWN_MS, Math.max(0, deadline - now)) / 1000,
+  );
+  return (
+    <Typography
+      variant="caption"
+      role="timer"
+      aria-label="Starting grid countdown"
+      sx={{ whiteSpace: "nowrap" }}
+    >
+      Game starts in {seconds}s
+    </Typography>
+  );
+}
+
 function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   const id = React.useId();
   const playerColor = couchPlayerColor(
     props.multiplayer?.selfId,
     useTheme().palette.mode,
   );
+  if (props.multiplayer?.buildingStartingGrid) {
+    const ready = !!props.multiplayer.ready;
+    return (
+      <Stack sx={{ alignItems: "center" }}>
+        <Button
+          variant={ready ? "outlined" : "contained"}
+          size="small"
+          sx={{
+            minHeight: 40,
+            whiteSpace: "nowrap",
+            "@media (pointer: coarse)": { minHeight: 44 },
+          }}
+          disabled={props.disabled}
+          onClick={() =>
+            multiplayerRuntime()?.command({ kind: ready ? "unready" : "ready" })
+          }
+        >
+          {ready ? "Keep building" : "Ready to start"}
+        </Button>
+        {props.multiplayer.startingGridDeadline !== undefined ? (
+          <StartingGridCountdown
+            key={props.multiplayer.startingGridDeadline}
+            deadline={props.multiplayer.startingGridDeadline}
+          />
+        ) : (
+          ready && (
+            <Typography
+              variant="caption"
+              role="status"
+              sx={{ whiteSpace: "nowrap" }}
+            >
+              {props.multiplayer.readyCount} of{" "}
+              {props.multiplayer.players.length} ready
+            </Typography>
+          )
+        )}
+      </Stack>
+    );
+  }
   return speedOptions(props, `${id}-clock`, playerColor);
 }
 

@@ -130,7 +130,11 @@ function catalogueSites(
         facility.name,
         {
           minimumDue: buildable
-            ? purchaseTerms(cost, true, game.interestRate).downpayment
+            ? purchaseTerms(
+                cost,
+                !game.multiplayer?.buildingStartingGrid,
+                game.interestRate,
+              ).amountDue
             : Infinity,
           reason: buildable
             ? undefined
@@ -285,7 +289,7 @@ export default function DesktopBuildRail({
   const previewId = React.useId();
   const previewHintId = React.useId();
   const sizingId = React.useId();
-  const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
+  const pricingKey = `${signature(game)}|${game.interestRate}|${!!game.multiplayer?.buildingStartingGrid}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const options = React.useMemo<FacilityShoppingType[]>(
     () =>
       withTerritoryCatalogueLimits(game, [
@@ -647,6 +651,9 @@ export default function DesktopBuildRail({
     siteAvailability?.remaining === 0 ? siteAvailability.reason : undefined;
   const quotedSiteIssue =
     !quote?.facility && (unavailableSiteReason ?? quote?.reason);
+  const paymentShare = game.multiplayer?.buildingStartingGrid
+    ? 1
+    : DOWNPAYMENT_PERCENT;
   const previewSiteIssue = !option
     ? undefined
     : quotedSiteIssue
@@ -655,9 +662,7 @@ export default function DesktopBuildRail({
           sizeControlLabel(isStorage(option)),
         )
       : quote?.facility
-        ? quote.connectionCost +
-            quote.facility.buildCost * DOWNPAYMENT_PERCENT >
-          cash
+        ? quote.connectionCost + quote.facility.buildCost * paymentShare > cash
           ? "Not enough cash."
           : undefined
         : disabledReason(option);
@@ -674,7 +679,7 @@ export default function DesktopBuildRail({
         const peerQuote = siteQuotes.get(item.name);
         return peerQuote?.facility &&
           peerQuote.connectionCost +
-            peerQuote.facility.buildCost * DOWNPAYMENT_PERCENT <=
+            peerQuote.facility.buildCost * paymentShare <=
             cash
           ? [peerQuote.facility]
           : [];
