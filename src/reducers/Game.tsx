@@ -1,7 +1,3 @@
-import {
-  hasCompactTutorialMap,
-  tutorialStartingTile,
-} from "../data/TutorialMap";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
   regionalMapViews,
@@ -25,10 +21,6 @@ import {
 } from "../helpers/FacilityExpansion";
 import { pooledPeerExportEmissions } from "../helpers/PeerExportEmissions";
 import {
-  getTerritoryTile,
-  assignTerritoryTiles,
-} from "../helpers/TerritoryTiles";
-import {
   createMultiplayerTerritory,
   type TerritorialState,
   multiplayerBuildAvailability,
@@ -36,20 +28,10 @@ import {
   multiplayerHydroAvailability,
 } from "../helpers/MultiplayerTerritory";
 import {
-  hasTerritoryNetwork,
-  territoryBuildAvailability,
-  purchaseLand,
-  purchaseTile,
-  tilePurchaseQuote,
-  transferTerritorySites,
-  energizeTileCustomers,
-} from "../helpers/Territories";
-import {
   AWAITING_TILE_CONNECTION,
   facilityBuildConnectionMinute,
   pendingTileConnections,
 } from "../helpers/TerritoryConnections";
-import { isTerritoryId } from "../data/Territories";
 import type { TerritoryId } from "../Types";
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
 import { currencyForLocation } from "../helpers/Currency";
@@ -80,19 +62,14 @@ import {
   type CombinedUtilityDemandProfile,
 } from "../helpers/CombinedUtilityDemand";
 import {
-  isTutorialMapGame,
-  isUtilityExpansionGame,
+  networkAnnualOM,
   ownedUtilityConnection,
-} from "../helpers/ExpansionContext";
+  utilityMarketFor,
+} from "../helpers/UtilityMarket";
 import { areaBaselineDemand } from "../helpers/AreaDemand";
-import {
-  UTILITY_CONTRACT_END_YEAR,
-  utilityNetworkAnnualOM,
-} from "../data/UtilityExpansion";
 import {
   acquireUtility,
   acceptPowerAgreement,
-  acquireLand,
   acquireTile,
 } from "./GameActions";
 import {
@@ -1705,7 +1682,6 @@ export const gameSlice = createSlice({
       }
     },
     initGame: (state, action: PayloadAction<NewGameAction>) => {
-      delete state.territoryNetwork;
       delete state.regionalConnections;
       delete state.retiredRegionalDams;
       delete state.regionalMapVersion;
@@ -2019,31 +1995,10 @@ export const gameSlice = createSlice({
         );
       }
 
-      const utilityExpansion = isUtilityExpansionGame(state);
-      const tutorialMap = isTutorialMapGame(state);
-      if (
-        !state.multiplayer &&
-        !utilityExpansion &&
-        !tutorialMap &&
-        !authoredWildfire(state)
-      )
+      const market = utilityMarketFor(state);
+      if (!state.multiplayer && !authoredWildfire(state))
         state.regionalMapVersion = CURRENT_REGIONAL_MAP_VERSION;
-      if (utilityExpansion || tutorialMap) {
-        const tutorialStarter =
-          tutorialMap && hasCompactTutorialMap(scenario.id);
-        state.territoryNetwork = {
-          version: 3,
-          ...(tutorialStarter ? { tutorialStarter: true } : {}),
-          tilePurchases: [],
-        };
-        state.facilities.forEach((facility) => {
-          facility.territoryId = "champlain";
-          if (tutorialStarter) facility.tileId = tutorialStartingTile(facility);
-        });
-        if (!assignTerritoryTiles(state))
-          throw new Error("Invalid starting tile placement");
-      }
-      if (utilityExpansion) {
+      if (market) {
         state.utilityExpansion = {
           networkAssets: [],
           loans: [],
@@ -2401,20 +2356,6 @@ export const gameSlice = createSlice({
       if (acceptAgreement(state, action.payload))
         state.timeline = reforecastSupply(state, { simulated: true });
     });
-    builder.addCase(acquireLand, (state, action) => {
-      if (!purchaseLand(state, action.payload)) return;
-      refreshInterestRate(
-        state,
-        getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
-      );
-      rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
-      state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-      state.timeline = reforecastSupply(state, {
-        simulated: true,
-        preserveCurrentFrame: true,
-      });
-      logGameEvent(state, "BUILD", "Acquired territory");
-    });
     builder.addCase(acquireTile, (state, action) => {
       const territorial = state.multiplayer?.territorial;
       if (territorial) {
@@ -2438,29 +2379,14 @@ export const gameSlice = createSlice({
         logGameEvent(state, "BUILD", "Claimed land tile");
         return;
       }
-      if (!hasTerritoryNetwork(state)) {
-        // Every other map extends its own regional grid, one priced tile at a time.
-        if (!purchaseRegionalConnection(state, action.payload)) return;
-        refreshInterestRate(
-          state,
-          getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
-        );
-        state.timeline = reforecastSupply(state, { simulated: true });
-        logGameEvent(state, "BUILD", "Connected map tile");
-        return;
-      }
-      if (!purchaseTile(state, action.payload)) return;
+      // A solo company extends its regional grid one priced tile at a time.
+      if (!purchaseRegionalConnection(state, action.payload)) return;
       refreshInterestRate(
         state,
         getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
       );
-      rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
-      state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-      state.timeline = reforecastSupply(state, {
-        simulated: true,
-        preserveCurrentFrame: true,
-      });
-      logGameEvent(state, "BUILD", "Acquired land tile");
+      state.timeline = reforecastSupply(state, { simulated: true });
+      logGameEvent(state, "BUILD", "Connected map tile");
     });
     builder.addCase(acquireUtility, (state, action) => {
       applyAcquireUtility(state, action.payload);
@@ -2531,69 +2457,22 @@ export default gameSlice.reducer;
 
 /** Calendar-owned notices; cap changes themselves remain a pure dated entitlement lookup. */
 export function recordExpansionMilestones(state: GameType): void {
-  if (!isUtilityExpansionGame(state) || state.date.monthNumber !== 1) return;
-  if (state.date.year === 2013 && ownedUtility(state, "valley-electric"))
-    logGameEvent(
-      state,
-      "WORLD_EVENT",
-      "Valley's nuclear purchase will drop from 160 to 80 MW in January 2017. Prepare to replace 76 MW of deliverable supply.",
-      {
-        title: "Valley supply reduction ahead",
-        importance: "NOTABLE",
-        reportedKey: "scenario-116-valley-supply-reminder-2013",
-        actionTarget: { card: "FACILITIES", view: "FLEET" },
-      },
-    );
-  if (state.date.year === 2017 && ownedUtility(state, "valley-electric"))
-    logGameEvent(
-      state,
-      "WORLD_EVENT",
-      "Valley's nuclear purchase is down to 80 MW, or 76 MW deliverable.",
-      {
-        title: "Valley nuclear purchase reduced",
-        importance: "CRITICAL",
-        reportedKey: "scenario-116-valley-supply-reduction-2017",
-        actionTarget: { card: "FACILITIES", view: "FLEET" },
-      },
-    );
-  if (state.date.year === 2016)
-    logGameEvent(
-      state,
-      "WORLD_EVENT",
-      "On 1 Jan 2020, 100 MW of nuclear supply will end. Québec and Ridge coverage will also fall; sign replacements or build new supply.",
-      {
-        title: "Legacy power contracts change in 2020",
-        importance: "NOTABLE",
-        reportedKey: "scenario-116-contract-reminder-2016",
-        actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
-      },
-    );
-  if (state.date.year === 2020)
-    logGameEvent(
-      state,
-      "WORLD_EVENT",
-      "Champlain’s 100 MW nuclear trade has ended. Inherited Québec coverage is now 60 MW; Ridge’s inherited firm coverage is 20 MW if acquired.",
-      {
-        title: "Legacy power purchases reduced",
-        importance: "CRITICAL",
-        reportedKey: "scenario-116-contract-change-2020",
-        actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
-      },
-    );
-  if (state.date.year === UTILITY_CONTRACT_END_YEAR)
-    logGameEvent(
-      state,
-      "WORLD_EVENT",
-      "Your remaining inherited power purchases have ended. Signed replacement trades can deliver through their end dates.",
-      {
-        title: "Inherited power purchases ended",
-        importance: "CRITICAL",
-        reportedKey: "scenario-116-contract-expiry",
-        actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
-      },
-    );
+  const market = utilityMarketFor(state);
+  if (!market || !state.utilityExpansion || state.date.monthNumber !== 1)
+    return;
+  for (const notice of market.notices ?? [])
+    if (
+      state.date.year === notice.year &&
+      (notice.ownedUtilityId === undefined ||
+        ownedUtility(state, notice.ownedUtilityId))
+    )
+      logGameEvent(state, "WORLD_EVENT", notice.text, {
+        title: notice.title,
+        importance: notice.importance,
+        reportedKey: notice.reportedKey,
+        actionTarget: notice.actionTarget,
+      });
 }
-
 export function applyAcquireUtility(
   state: GameType,
   payload: unknown,
@@ -2700,9 +2579,7 @@ export function previewFacilityBuild(
   const existingIds = new Set(snapshot.facilities.map(({ id }) => id));
   const placement = snapshot.multiplayer?.territorial
     ? multiplayerBuildAvailability(snapshot, facility, tileId)
-    : hasTerritoryNetwork(snapshot)
-      ? territoryBuildAvailability(snapshot, facility, territoryId, tileId)
-      : undefined;
+    : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
   if (placement) {
     const priced = getMatchingBuildFacilityQuote(
@@ -2738,8 +2615,8 @@ export function previewFacilityBuild(
   );
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
-  if (hasTerritoryNetwork(snapshot)) added.territoryId = territoryId;
   if (placement) added.tileId = placement.tileId;
+  else if (tileId && regionalTileCoordinates(tileId)) added.tileId = tileId;
   const year = TICKS_PER_YEAR * TICK_MINUTES;
   const step = TICK_MINUTES;
   let commissionedMinute: number | undefined;
@@ -2934,39 +2811,19 @@ function applyBuildFacility(
   )
     return false;
   const project = payload.facility;
-  const territoryId = payload.territoryId ?? "champlain";
+  const territoryId = "champlain";
   if (
-    payload.territoryId !== undefined &&
-    (!hasTerritoryNetwork(state) || !isTerritoryId(payload.territoryId))
+    (payload.territoryId !== undefined && payload.territoryId !== "champlain") ||
+    payload.connectionQuoteKey !== undefined
   )
     return false;
   const territorial = state.multiplayer?.territorial;
   const regionalTileId =
-    payload.tileId !== undefined && !hasTerritoryNetwork(state) && !territorial
-      ? payload.tileId
-      : undefined;
-  const connection =
-    !territorial && payload.connectionQuoteKey !== undefined && payload.tileId
-      ? tilePurchaseQuote(state, payload.tileId)
-      : undefined;
-  if (
-    payload.connectionQuoteKey !== undefined &&
-    (!connection || connection.quoteKey !== payload.connectionQuoteKey)
-  )
-    return false;
-  const placementGame = connection
-    ? withProjectSiteOwnership(state, connection)
-    : state;
+    payload.tileId !== undefined && !territorial ? payload.tileId : undefined;
+  const placementGame = state;
   const placement = territorial
     ? multiplayerBuildAvailability(state, project, payload.tileId)
-    : hasTerritoryNetwork(state)
-      ? territoryBuildAvailability(
-          placementGame,
-          project,
-          territoryId,
-          payload.tileId,
-        )
-      : undefined;
+    : undefined;
   if (placement && !placement.buildable) return false;
   const requested = getMatchingBuildFacilityQuote(
     placementGame,
@@ -3018,7 +2875,7 @@ function applyBuildFacility(
   );
   // The dialog's quote can be stale by the time an action lands (or an import can be
   // malformed). Never let a purchase drive cash below zero merely because the UI once enabled it.
-  if (!now || now.cash < amountDue + (connection?.price ?? 0)) {
+  if (!now || now.cash < amountDue) {
     return false;
   }
   const viableLocationsRemaining = getViableLocationsRemaining(
@@ -3029,30 +2886,13 @@ function applyBuildFacility(
   // Recheck current state instead of trusting the shopping-card snapshot in the action. It keeps
   // a stale dialog action from claiming one more site after the last one was used.
   if (
-    !(hasTerritoryNetwork(state) && built.name === "Geothermal") &&
     !hydro &&
     viableLocationsRemaining !== undefined &&
     viableLocationsRemaining <= 0
   ) {
     return false;
   }
-  if (connection) {
-    const tile = getTerritoryTile(connection.tileId)!;
-    const review = projectReview(
-      state,
-      {
-        facility: built,
-        tile,
-        connection,
-      },
-      payload.financed,
-    );
-    if (
-      payload.reviewKey !== review.buildKey ||
-      !transferTerritorySites(state, { ...connection, customers: 0 })
-    )
-      return false;
-  } else if (
+  if (
     payload.reviewKey !== undefined &&
     payload.reviewKey !==
       facilityConstructionReview(
@@ -3072,11 +2912,10 @@ function applyBuildFacility(
   state = buildFacilityHelper(state, built, { financed: payload.financed });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
-  if (hasTerritoryNetwork(state)) added.territoryId = territoryId;
   if (placement || regionalTileId !== undefined)
     added.tileId = placement?.tileId ?? regionalTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
-  if (payload.financed || connection) refreshInterestRate(state, now.cash);
+  if (payload.financed) refreshInterestRate(state, now.cash);
   if (isMaterialCapacityDecision(state, added.peakW)) {
     recordMeaningfulDecision(state, {
       lever: `asset-build:${added.id}`,
@@ -3317,7 +3156,7 @@ function applyBuildTransmissionLine(
   state: GameType,
   payload: Partial<BuildTransmissionLineAction>,
 ): boolean {
-  if (hasTerritoryNetwork(state)) return false;
+  if (utilityMarketFor(state)) return false;
   if (typeof payload.corridorId !== "string") return false;
   const corridor = corridorsForGame(state).find(
     ({ id }) => id === payload.corridorId,
@@ -3387,7 +3226,7 @@ function applyBuildTransmissionLine(
 }
 
 function applyCancelTransmissionLine(state: GameType, id: number): boolean {
-  if (hasTerritoryNetwork(state)) return false;
+  if (utilityMarketFor(state)) return false;
   const line = state.transmission?.lines.find((item) => item.id === id);
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   if (
@@ -3414,7 +3253,7 @@ function applyTogglePauseTransmissionLine(
   state: GameType,
   id: number,
 ): boolean {
-  if (hasTerritoryNetwork(state)) return false;
+  if (utilityMarketFor(state)) return false;
   const line = state.transmission?.lines.find((item) => item.id === id);
   if (
     !line ||
@@ -4129,7 +3968,6 @@ function tickWorkingState(state: GameType): GameType {
     eventLog: [...state.eventLog],
     reportedEventKeys: [...state.reportedEventKeys],
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
-    territoryNetwork: state.territoryNetwork,
     ...(state.campaign && {
       campaign: {
         ...state.campaign,
@@ -4304,17 +4142,6 @@ export function* tickStatePhases(
       live,
     });
     const rollingOver = completedMonthCount(state) < state.date.monthsElapsed;
-    if (!rollingOver) {
-      const customers = connectTileCustomers(state);
-      if (customers) {
-        now.customers += customers;
-        state.timeline = reforecastDemand(state, 1, [], [], undefined, true);
-        state.timeline = reforecastSupply(state, {
-          simulated: true,
-          preserveCurrentFrame: true,
-        });
-      }
-    }
     desktopSimulationHooks()?.tick(state, now);
     logWeatherRepairsCompleted(state);
     if (fireHit)
@@ -4405,7 +4232,6 @@ export function* tickStatePhases(
         ),
       );
       recordGameObjectiveMonth(state, history[0]);
-      const connectedCustomers = connectTileCustomers(state);
       // Reprice the company's credit off the year that just closed, before the forecast is built
       // against it. Operating results reprice monthly; new borrowing reprices immediately.
       refreshInterestRate(state, cash, now.netWorth);
@@ -4448,7 +4274,7 @@ export function* tickStatePhases(
       state.timeline = generateNewTimeline(
         state,
         cash + openingRuleTransactions(state),
-        customers + connectedCustomers,
+        customers,
       );
       resolveAutomaticScenarioChoices(state);
       logFuelPriceMoves(state, storyPriceFuels);
@@ -4881,57 +4707,6 @@ function reforecastWeatherAndPrices(
   });
 }
 
-function connectTileCustomers(state: GameType): number {
-  const customers = energizeTileCustomers(state);
-  if (customers)
-    rebaseGameRetentionBaseline(state, expansionRetentionBaseline(state));
-  return customers;
-}
-
-/** Within a month activation follows settlement. At rollover it precedes the opening frame. */
-function connectionsBeforeForecastFrame(minute: number): number {
-  return minute % MINUTES_PER_MONTH === 0 ? minute : minute - 1;
-}
-
-/** Replay each receipt on the private demand or dispatch ledger, at its actual minute even
- * when the forecast samples every hour. Keep the story and weather clock anchored at the start. */
-function replayTileConnections(
-  state: GameType,
-  minutes: readonly number[],
-  representedTransportationW?: number,
-) {
-  let next = 0;
-  let market = state;
-  return {
-    get market() {
-      return market;
-    },
-    through(minute: number) {
-      let customers = 0;
-      while (next < minutes.length && minutes[next] <= minute) {
-        const connectionMinute = minutes[next++];
-        advanceGamePolicies(
-          market,
-          Math.floor((connectionMinute - 1) / MINUTES_PER_MONTH),
-          representedTransportationW,
-        );
-        const connected = {
-          ...state,
-          date: getDateFromMinute(connectionMinute, state.startingYear),
-        };
-        const added = connectTileCustomers(connected);
-        if (!added) continue;
-        market = connected;
-        state.customerMarketSize = market.customerMarketSize;
-        state.policies = market.policies;
-        state.objectiveProgress = market.objectiveProgress;
-        customers += added;
-      }
-      return customers;
-    },
-  };
-}
-
 function reforecastDemand(
   state: GameType,
   tickScale = 1,
@@ -4939,30 +4714,16 @@ function reforecastDemand(
   initialCharging: TickPresentFutureType["deferredCharging"] = [],
   representedTransportationW?: number,
   preserveCurrentFrame = false,
-  connectionMinutes: readonly number[] = [],
 ): TickPresentFutureType[] {
   const projection = {
     ...state,
     policies: cloneDeep(state.policies),
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
   };
-  // Property receipts are fixed. Refresh the seeded city mix only when a town is energized.
-  let profile = projection.utilityExpansion
+  // Ownership receipts are fixed for the forecast, so the seeded company mix is too.
+  const profile = projection.utilityExpansion
     ? combinedUtilityDemandProfile(projection)
     : undefined;
-  const connections = connectionMinutes.length
-    ? replayTileConnections(
-        projection,
-        connectionMinutes,
-        representedTransportationW,
-      )
-    : undefined;
-  const connectThrough = (minute: number) => {
-    const added = connections?.through(minute) ?? 0;
-    if (connections && added && projection.utilityExpansion)
-      profile = combinedUtilityDemandProfile(connections.market);
-    return added;
-  };
   let prev = {
     ...state.timeline[0],
     deferredResidential: initialDeferred,
@@ -4974,10 +4735,7 @@ function reforecastDemand(
       !(preserveCurrentFrame && t.minute === state.date.minute)
     ) {
       const date = getDateFromMinute(t.minute, state.startingYear);
-      const openingCustomers = connections
-        ? connectThrough(connectionsBeforeForecastFrame(t.minute))
-        : 0;
-      const market = connections?.market ?? projection;
+      const market = projection;
       advanceGamePolicies(
         market,
         date.monthsElapsed,
@@ -4995,14 +4753,11 @@ function reforecastDemand(
         date,
         market,
         projection,
-        openingCustomers
-          ? { ...prev, customers: prev.customers + openingCustomers }
-          : prev,
+        prev,
         t,
         tickScale,
         profile,
       );
-      if (connections) t.customers += connectThrough(t.minute);
       prev = t;
       return t;
     }
@@ -5172,7 +4927,7 @@ function* supplyFacilitiesFinancesPhases(
   }: SettlementOptions,
 ): Generator<PeerPlan, TickPresentFutureType, PeerSettlement | undefined> {
   // Recorded physical summaries remain history; every newly settled frame uses the pool.
-  if (hasTerritoryNetwork(state)) delete now.territories;
+  delete now.territories;
   const { facilities } = state;
   // Compare each settled/forecast tick, not the rollover clock that may already be next month.
   for (const facility of facilities)
@@ -5444,7 +5199,7 @@ function* supplyFacilitiesFinancesPhases(
   storageHeadroom.clear();
   facilities.forEach((g: FacilityOperatingType, i: number) => {
     if (
-      (!peerSettlement || hasTerritoryNetwork(state)) &&
+      !peerSettlement &&
       g.peakWh &&
       g.currentWh < g.peakWh &&
       g.yearsToBuildLeft === 0 &&
@@ -5488,7 +5243,7 @@ function* supplyFacilitiesFinancesPhases(
     (sum, offer) => sum + offer.capacityW,
     0,
   );
-  const agreementStorageDemandW = hasTerritoryNetwork(state)
+  const agreementStorageDemandW = state.utilityExpansion
     ? [...chargeRequests.values()].reduce((sum, watts) => sum + watts, 0)
     : 0;
   let entitlementDeliveredW = Math.min(
@@ -5973,8 +5728,7 @@ function* supplyFacilitiesFinancesPhases(
   };
   if (
     peerSettlement &&
-    (transmission.buyingRule === "SHORTAGES_AND_STORAGE" ||
-      hasTerritoryNetwork(state))
+    transmission.buyingRule === "SHORTAGES_AND_STORAGE"
   )
     chargeStorage(Math.max(0, supply - charge - now.demandW));
   let peer: PeerSettlement | undefined;
@@ -6835,9 +6589,13 @@ function* supplyFacilitiesFinancesPhases(
       }
       expensesInterest += interest;
     }
-    const annualNetworkOM = utilityNetworkAnnualOM(
+    const market = utilityMarketFor(state);
+    const annualNetworkOM = !market
+      ? 0
+      : networkAnnualOM(
+      market,
       [
-        "champlain",
+        market.home.id,
         ...state.utilityExpansion.acquisitions
           .filter((receipt) => receipt.minute <= now.minute)
           .map((receipt) => receipt.targetId),
@@ -7077,7 +6835,6 @@ interface SupplyForecastOptions {
   observe?: ForecastObserver;
   preserveCurrentFrame?: boolean;
   excludedAgreementId?: string;
-  connectionMinutes?: readonly number[];
 }
 
 function supplyForecastPass(
@@ -7090,7 +6847,6 @@ function supplyForecastPass(
     observe,
     preserveCurrentFrame = false,
     excludedAgreementId,
-    connectionMinutes = [],
   }: SupplyForecastOptions & { withoutMinimumStableOutput?: boolean },
 ): TickPresentFutureType[] {
   // updateSupplyFacilitiesFinances ramps generators, charges batteries and pays down loans by
@@ -7102,24 +6858,9 @@ function supplyForecastPass(
     ...state,
     policies: cloneDeep(state.policies),
     utilityExpansion: copyUtilityExpansionForDispatch(state.utilityExpansion),
-    territoryNetwork: state.territoryNetwork,
     commissionedHydroSiteIds: [...state.commissionedHydroSiteIds],
     facilities: cloneDeep(state.facilities),
     transmission: copyTransmissionForForecast(state.transmission),
-  };
-  const connections = connectionMinutes.length
-    ? replayTileConnections(newState, connectionMinutes)
-    : undefined;
-  if (connections) scratch = { ...scratch };
-  const connectThrough = (minute: number) => {
-    const added = connections?.through(minute) ?? 0;
-    if (connections && added) {
-      scratch.customerMarketDate = connections.market.date;
-      scratch.retentionBaseline = expansionRetentionBaseline(
-        connections.market,
-      );
-    }
-    return added;
   };
   if (withoutMinimumStableOutput) {
     newState.facilities.forEach((facility) => {
@@ -7138,13 +6879,7 @@ function supplyForecastPass(
       t.minute >= state.date.minute &&
       !(preserveCurrentFrame && t.minute === state.date.minute)
     ) {
-      const openingCustomers = connections
-        ? connectThrough(connectionsBeforeForecastFrame(t.minute))
-        : 0;
-      advanceGamePolicies(
-        connections?.market ?? newState,
-        Math.floor(t.minute / MINUTES_PER_MONTH),
-      );
+      advanceGamePolicies(newState, Math.floor(t.minute / MINUTES_PER_MONTH));
       const repowerEmissions = advanceForecastConversions(
         newState,
         t.minute,
@@ -7155,9 +6890,7 @@ function supplyForecastPass(
       copyCommitmentMetadata(sourceTick, t);
       t = updateSupplyFacilitiesFinances(
         newState,
-        openingCustomers
-          ? { ...prev, customers: prev.customers + openingCustomers }
-          : prev,
+        prev,
         t,
         {
           simulated,
@@ -7171,7 +6904,6 @@ function supplyForecastPass(
           scratch,
         },
       );
-      if (connections) t.customers += connectThrough(t.minute);
       // The current tick already happened. Reforecast its supply against the player's action,
       // but keep the transaction and customer balance that caused this reforecast. Otherwise
       // rebuilding from the previous tick erases a purchase refund (and, symmetrically, a cost).
@@ -7432,7 +7164,7 @@ export function generateForecastTimeline(
   stepMinutes = TICK_MINUTES,
   observe?: ForecastObserver,
   excludedAgreementId?: string,
-  { estimateHistory = false } = {},
+  _options: { estimateHistory?: boolean } = {},
 ): TickPresentFutureType[] {
   return generateTimeline(
     state,
@@ -7443,7 +7175,6 @@ export function generateForecastTimeline(
     true,
     observe,
     excludedAgreementId,
-    !estimateHistory,
   );
 }
 
@@ -7456,7 +7187,6 @@ function generateTimeline(
   forecastWeather: boolean,
   observe?: ForecastObserver,
   excludedAgreementId?: string,
-  includePendingConnections = false,
 ): TickPresentFutureType[] {
   // Forecasts only read the live state. Snapshot a draft once so the horizon does not repeatedly
   // traverse Immer proxies for location, events, history and other shared inputs. `current`, not
@@ -7568,14 +7298,6 @@ function generateTimeline(
   const previousDemandTick = readOnlyState.timeline.findLast(
     (tick) => tick.minute < state.date.minute,
   );
-  const lastMinute = state.date.minute + (ticks - 1) * stepMinutes;
-  const pendingMinutes = new Set<number>();
-  if (includePendingConnections) {
-    for (const { connectionMinute } of pendingTileConnections(state).values()) {
-      if (connectionMinute <= lastMinute) pendingMinutes.add(connectionMinute);
-    }
-  }
-  const connectionMinutes = [...pendingMinutes].sort((a, b) => a - b);
   state.timeline = reforecastWeatherAndPrices(state, forecastWeather);
   state.timeline = reforecastDemand(
     state,
@@ -7595,7 +7317,6 @@ function generateTimeline(
         ) / readOnlyState.timeline.length
       : 0,
     false,
-    connectionMinutes,
   );
   const batteryCarry =
     previousDemandTick?.customerBatteryWh ??
@@ -7611,7 +7332,6 @@ function generateTimeline(
     stepMinutes,
     observe,
     excludedAgreementId,
-    connectionMinutes,
   });
   return state.timeline;
 }
@@ -7775,7 +7495,6 @@ function getNetWorth(
   game?: Pick<
     GameType,
     | "utilityExpansion"
-    | "territoryNetwork"
     | "multiplayer"
     | "regionalConnections"
   >,
@@ -7797,10 +7516,6 @@ function getNetWorth(
     netWorth +
     (game
       ? expansionNetWorth(game, currentMinute) +
-        (game.territoryNetwork?.tilePurchases?.reduce(
-          (sum, receipt) => sum + receipt.price,
-          0,
-        ) ?? 0) +
         (game.multiplayer?.territorial?.claims.reduce(
           (sum, receipt) => sum + receipt.price,
           0,

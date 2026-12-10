@@ -1,0 +1,159 @@
+import type {
+  GameType,
+  ScenarioType,
+  UtilityAreaType,
+  UtilityCompetitorType,
+  UtilityEntitlementType,
+  UtilityId,
+  UtilityMarketType,
+} from "../Types";
+import { CUSTOM_SCENARIO_ID, getScenario } from "../data/Scenarios";
+
+/**
+ * A scenario declares its neighboring utilities and contracts as data. Every acquisition,
+ * contract and agreement rule reads them through this module, so no scenario is special-cased.
+ */
+export function scenarioUtilityMarket(
+  scenario: Pick<ScenarioType, "utilityMarket"> | undefined,
+): UtilityMarketType | undefined {
+  return scenario?.utilityMarket;
+}
+
+/** A mod's snapshot carries the market it inherited; other custom games have none. */
+export function utilityMarketFor(
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+): UtilityMarketType | undefined {
+  if (game.customScenario)
+    return game.scenarioId === game.customScenario.id
+      ? game.customScenario.utilityMarket
+      : undefined;
+  return game.scenarioId === CUSTOM_SCENARIO_ID
+    ? undefined
+    : getScenario(game.scenarioId)?.utilityMarket;
+}
+
+export const hasUtilityMarket = (
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+) => !!utilityMarketFor(game);
+
+export function marketUtilities(
+  market: UtilityMarketType,
+): readonly UtilityAreaType[] {
+  return [market.home, ...market.competitors];
+}
+
+export function marketUtility(
+  market: UtilityMarketType | undefined,
+  id: unknown,
+): UtilityAreaType | undefined {
+  return market && typeof id === "string"
+    ? marketUtilities(market).find((utility) => utility.id === id)
+    : undefined;
+}
+
+export function marketCompetitor(
+  market: UtilityMarketType | undefined,
+  id: unknown,
+): UtilityCompetitorType | undefined {
+  return typeof id === "string"
+    ? market?.competitors.find((competitor) => competitor.id === id)
+    : undefined;
+}
+
+/** A contract reduced to nothing ends at its reduction; others run to the market's end. */
+export function entitlementEndYear(
+  market: Pick<UtilityMarketType, "contractEndYear">,
+  source: UtilityEntitlementType,
+) {
+  return source.reducedNominalW === 0 && source.reductionYear !== undefined
+    ? source.reductionYear
+    : market.contractEndYear;
+}
+
+export function entitlementCapacityAt(
+  market: Pick<UtilityMarketType, "contractEndYear">,
+  source: UtilityEntitlementType,
+  year: number,
+) {
+  if (year >= entitlementEndYear(market, source)) return 0;
+  return source.reductionYear !== undefined && year >= source.reductionYear
+    ? (source.reducedNominalW ?? source.nominalW)
+    : source.nominalW;
+}
+
+/** Dates own caps, so a late acquisition cannot restart a seller's expired supply. */
+export function entitlementsAt(
+  market: UtilityMarketType,
+  utilityId: UtilityId,
+  year: number,
+): UtilityEntitlementType[] {
+  if (year >= market.contractEndYear) return [];
+  return (marketUtility(market, utilityId)?.entitlements ?? [])
+    .filter((source) => !source.balancing)
+    .map((source) => ({
+      ...source,
+      nominalW: entitlementCapacityAt(market, source, year),
+    }));
+}
+
+/** Routine maintenance and renewal in price-year dollars; callers index them to inflation. */
+export function networkAnnualOM(
+  market: UtilityMarketType,
+  utilities: readonly UtilityId[],
+  customers: number,
+): number {
+  const owned = utilities.flatMap((id) => {
+    const utility = marketUtility(market, id);
+    return utility ? [utility] : [];
+  });
+  const base = owned.reduce((sum, utility) => sum + utility.annualNetworkOM, 0);
+  const accounts = owned.reduce((sum, utility) => sum + utility.customers, 0);
+  // The inherited network remains in service when customers leave. Growth adds operating work.
+  return accounts > 0 ? base * Math.max(1, customers / accounts) : 0;
+}
+
+/** The utility whose inherited contract interface uses this corridor. */
+export function inheritedUtilityForCorridor(
+  market: UtilityMarketType | undefined,
+  corridorId: string,
+): UtilityId | undefined {
+  return market
+    ? marketUtilities(market).find((utility) => utility.corridorId === corridorId)
+        ?.id
+    : undefined;
+}
+
+/** Ownership survives independently of the physical connection's current readings. */
+export function ownedUtilityConnection(
+  game: Pick<GameType, "utilityExpansion" | "scenarioId" | "customScenario">,
+  corridorId: string,
+): boolean {
+  const market = utilityMarketFor(game);
+  const target = market?.competitors.find(
+    (competitor) => competitor.tieCorridorId === corridorId,
+  );
+  return (
+    !!target &&
+    !!game.utilityExpansion?.acquisitions.some(
+      (receipt) => receipt.targetId === target.id,
+    )
+  );
+}
+
+/** A mod keeps its base market's opening so the dated seller portfolios stay consistent. */
+export function utilityMarketFixedSetup(
+  scenario: Pick<
+    ScenarioType,
+    "startingYear" | "durationMonths" | "utilityMarket"
+  >,
+) {
+  const market = scenario.utilityMarket;
+  return market
+    ? {
+        startingYear: scenario.startingYear,
+        durationMonths: scenario.durationMonths,
+        startingCustomers: market.home.customers,
+        startingDemandScale: market.home.demandScale,
+      }
+    : undefined;
+}
