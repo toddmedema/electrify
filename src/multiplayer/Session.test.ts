@@ -8,8 +8,13 @@ import { ReplicaRuntime } from "./ReplicaRuntime";
 import type { ReplicaRequest, ReplicaResponse } from "./ReplicaProtocol";
 import type { ReplicaBaseline } from "./Replication";
 import { ReplicatedWorld } from "./Replication";
-import { applyCommand, createWorld } from "./World";
-import { loadSimData } from "../testing/SimData";
+import {
+  applyCommand,
+  checkpointWorld,
+  createWorld,
+  hydrateWorld,
+} from "./World";
+import { getSimLocation, loadSimData } from "../testing/SimData";
 import { modScenario } from "../mods/ModScenario";
 import { modBrowseSummary } from "./ModBrowse";
 import { selectionKey, validBrowseState } from "./Browse";
@@ -2583,6 +2588,65 @@ test("a host restarts the finished match with the same configuration and players
   expect(f.session.getSnapshot().view).toBeDefined();
   f.session.dispose();
 });
+
+test.each([undefined, 1, 2, 3] as const)(
+  "a resumed custom match can restart its legacy map version %s without nearby cities",
+  async (territorialVersion) => {
+    const location = getSimLocation("Reykjavik")!;
+    loadSimData(location);
+    const spec = {
+      ...COOP_TEST_SPEC,
+      territorialVersion,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        location,
+        locationId: location.id,
+        seed: 61,
+        facilities: [{ name: "Solar", fuel: "Sun" as const, peakW: 50e6 }],
+      },
+    };
+    const seats = [
+      { id: host, name: "Host" },
+      { id: guest, name: "Guest" },
+    ];
+    const saved = checkpointWorld(
+      createWorld(spec, seats, "legacy", "opening"),
+    );
+    const restored = hydrateWorld(JSON.parse(JSON.stringify(saved)));
+    const f = fixture(true);
+    try {
+      await f.session.initialize();
+      f.checkpoint(restored);
+      await f.session.prepareResume(saved.matchId, "Legacy custom game");
+      f.event({
+        kind: "state",
+        state: {
+          ...f.session.getSnapshot().lobby,
+          members: seats,
+          connected: [guest],
+        },
+      });
+      await f.session.start({ saved: true, id: saved.matchId });
+      expect(f.posts.findLast(({ kind }) => kind === "restore")).toBeDefined();
+      await f.session.restart();
+      const restarted = f.posts.findLast(
+        (request) => request.kind === "create",
+      );
+      expect(restarted?.spec).toEqual(restored.spec);
+      const recreated = createWorld(
+        restarted!.spec,
+        restarted!.seats,
+        "restart",
+        "opening",
+      );
+      expect(
+        recreated.grids.map((grid) => grid.multiplayer?.territorial),
+      ).toEqual(restored.grids.map((grid) => grid.multiplayer?.territorial));
+    } finally {
+      f.session.dispose();
+    }
+  },
+);
 
 test("a guest cannot restart a match", async () => {
   const f = fixture(false);
