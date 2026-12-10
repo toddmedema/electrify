@@ -85,6 +85,18 @@ for (const count of [2, 3, 4]) {
     }));
 }
 
+test("a local checkpoint accepts an active starting grid countdown", () =>
+  fixture(async ({ store }) => {
+    const checkpoint = world(2, {
+      outcomes: {},
+      readyRequired: true,
+      ready: ["local-p1"],
+      startingGridDeadline: 1_800_000_000_000,
+    });
+    const saved = await store.save(checkpoint);
+    assert.deepEqual(await store.select(saved.id), checkpoint);
+  }));
+
 test("a retired company mark stays readable without hiding the rest of the library", () =>
   fixture(async ({ store, directory }) => {
     const retired = world();

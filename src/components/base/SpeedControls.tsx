@@ -14,6 +14,7 @@ import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { TICK_MS } from "../../Constants";
 import { GameType, SpeedType } from "../../Types";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
+import { STARTING_GRID_COUNTDOWN_MS } from "../../multiplayer/Timing";
 import "./SpeedControls.scss";
 
 export interface SpeedOptionsProps {
@@ -39,6 +40,7 @@ export interface MultiplayerSpeedOptionsProps {
   readyRequired?: boolean;
   ready?: boolean;
   readyCount?: number;
+  startingGridDeadline?: number;
 }
 
 /** Labels follow the real clock instead of drifting from its tick intervals. */
@@ -323,6 +325,27 @@ function speedOptions(
   );
 }
 
+function StartingGridCountdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(interval);
+  }, []);
+  const seconds = Math.ceil(
+    Math.min(STARTING_GRID_COUNTDOWN_MS, Math.max(0, deadline - now)) / 1000,
+  );
+  return (
+    <Typography
+      variant="caption"
+      role="timer"
+      aria-label="Starting grid countdown"
+      sx={{ whiteSpace: "nowrap" }}
+    >
+      Game starts in {seconds}s
+    </Typography>
+  );
+}
+
 function MultiplayerSpeedControls(props: SpeedOptionsProps) {
   const id = React.useId();
   const playerColor = couchPlayerColor(
@@ -342,22 +365,28 @@ function MultiplayerSpeedControls(props: SpeedOptionsProps) {
             "@media (pointer: coarse)": { minHeight: 44 },
           }}
           disabled={props.disabled}
-          onClick={() => {
-            if (ready) props.onSpeedChange("PAUSED");
-            else multiplayerRuntime()?.command({ kind: "ready" });
-          }}
+          onClick={() =>
+            multiplayerRuntime()?.command({ kind: ready ? "unready" : "ready" })
+          }
         >
           {ready ? "Keep building" : "Ready to start"}
         </Button>
-        {ready && (
-          <Typography
-            variant="caption"
-            role="status"
-            sx={{ whiteSpace: "nowrap" }}
-          >
-            {props.multiplayer.readyCount} of {props.multiplayer.players.length}{" "}
-            ready
-          </Typography>
+        {props.multiplayer.startingGridDeadline !== undefined ? (
+          <StartingGridCountdown
+            key={props.multiplayer.startingGridDeadline}
+            deadline={props.multiplayer.startingGridDeadline}
+          />
+        ) : (
+          ready && (
+            <Typography
+              variant="caption"
+              role="status"
+              sx={{ whiteSpace: "nowrap" }}
+            >
+              {props.multiplayer.readyCount} of{" "}
+              {props.multiplayer.players.length} ready
+            </Typography>
+          )
         )}
       </Stack>
     );

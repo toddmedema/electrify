@@ -67,6 +67,7 @@ export interface Edge {
 export type Command =
   | { kind: "pause" }
   | { kind: "ready" }
+  | { kind: "unready" }
   | { kind: "speed"; speed: SpeedType }
   | { kind: "activity"; reason: string | null }
   | { kind: "action"; name: string; payload: unknown }
@@ -101,6 +102,8 @@ export interface World {
   paused: boolean;
   reason: string;
   ready: string[];
+  /** Host wall-clock deadline for the current opening readiness window. */
+  startingGridDeadline?: number;
   sequences: Record<string, number>;
   receipts: Record<string, { sequence: number; error?: string }>;
   pricePerMWh: number;

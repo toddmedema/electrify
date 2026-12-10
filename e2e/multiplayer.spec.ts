@@ -1889,6 +1889,9 @@ test("online companies build their own starting grids @mobile @territorial", asy
   await expect(keepBuilding).toBeVisible();
   for (const page of [host, guest])
     await expect(countdown(page)).toHaveText(/^Game starts in (?:60|59|58)s$/);
+  await reviewScreenshot(guest.locator("#appbar"), {
+    path: testInfo.outputPath("starting-grid-countdown.png"),
+  });
   await keepBuilding.click();
   for (const page of [host, guest])
     await expect(countdown(page)).toHaveCount(0);

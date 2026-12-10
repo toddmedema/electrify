@@ -4,6 +4,7 @@ import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
 import { supportsCoopScenario } from "./ScenarioAvailability";
 import { validCoopCustomScenario } from "./Browse";
+import { STARTING_GRID_COUNTDOWN_MS } from "./Timing";
 import {
   MULTIPLAYER_LINK_BUDGET_FRACTION,
   MULTIPLAYER_LINK_BUILD_COST_PER_W,
@@ -115,22 +116,57 @@ const COMMAND_ACTIONS = { ...gameActions, ...gameSlice.actions };
 const commandAction = (name: GameCommandName, payload: unknown) =>
   (COMMAND_ACTIONS[name] as (payload: unknown) => UnknownAction)(payload);
 
-function markReady(world: World, sender: string, allowReady: boolean) {
+function finishReadiness(world: World) {
+  world.readyRequired = false;
+  world.ready = [];
+  delete world.startingGridDeadline;
+  for (const grid of world.grids) delete grid.multiplayer!.buildingStartingGrid;
+}
+
+function markReady(
+  world: World,
+  sender: string,
+  allowReady: boolean,
+  now: number,
+) {
   if (!allowReady) return "Wait for every player to reconnect";
   if (matchComplete(world)) return "This match is complete";
   if (!world.ready.includes(sender)) world.ready.push(sender);
-  if (activeSeats(world).every((seat) => world.ready.includes(seat.id))) {
-    world.readyRequired = false;
-    world.ready = [];
-    for (const grid of world.grids)
-      delete grid.multiplayer!.buildingStartingGrid;
-  }
+  if (activeSeats(world).every((seat) => world.ready.includes(seat.id)))
+    finishReadiness(world);
+  else if (world.grids[0].multiplayer?.buildingStartingGrid)
+    world.startingGridDeadline ??= now + STARTING_GRID_COUNTDOWN_MS;
+}
+
+function withdrawStartingGridReady(world: World, sender: string, now: number) {
+  const startedCountdown = world.ready[0] === sender;
+  world.ready = world.ready.filter((id) => id !== sender);
+  if (!world.ready.length) delete world.startingGridDeadline;
+  else if (startedCountdown)
+    world.startingGridDeadline = now + STARTING_GRID_COUNTDOWN_MS;
+}
+
+/** End opening construction at the host's cutoff, independently of simulation speed. */
+export function expireStartingGrid(world: World, now: number): boolean {
+  if (
+    world.startingGridDeadline === undefined ||
+    now < world.startingGridDeadline
+  )
+    return false;
+  for (const { id } of world.seats)
+    if (world.selectedSpeeds[id] === "PAUSED")
+      world.selectedSpeeds[id] = "NORMAL";
+  finishReadiness(world);
+  world.revision++;
+  syncClock(world);
+  return true;
 }
 
 /** A safety stop needs fresh consent; ordinary player pauses preserve everyone's choice. */
 export function pauseWorld(world: World, reason: string) {
   world.readyRequired = true;
   world.ready = [];
+  delete world.startingGridDeadline;
   world.reason = reason;
   syncClock(world);
 }
@@ -468,9 +504,10 @@ export function applyCommand(
   sender: string,
   envelope: CommandEnvelope,
   allowReady = true,
+  now = 0,
 ): string | undefined {
   const previous = world.sequences[sender] || 0;
-  const error = applyCommandOnce(world, sender, envelope, allowReady);
+  const error = applyCommandOnce(world, sender, envelope, allowReady, now);
   syncClock(world);
   if ((world.sequences[sender] || 0) > previous)
     world.receipts[sender] = { sequence: envelope.sequence, error };
@@ -481,6 +518,7 @@ function applyCommandOnce(
   sender: string,
   envelope: CommandEnvelope,
   allowReady: boolean,
+  now: number,
 ): string | undefined {
   const index = world.seats.findIndex((s) => s.id === sender);
   if (
@@ -509,11 +547,11 @@ function applyCommandOnce(
     const speed = command.kind === "pause" ? "PAUSED" : command.speed;
     if (!validSpeed(speed)) return "Choose a valid game speed";
     if (world.readyRequired && speed !== "PAUSED" && !building) {
-      const error = markReady(world, sender, allowReady);
+      const error = markReady(world, sender, allowReady, now);
       if (error) return error;
     }
     if (speed === "PAUSED" && building)
-      world.ready = world.ready.filter((id) => id !== sender);
+      withdrawStartingGridReady(world, sender, now);
     world.selectedSpeeds[sender] = speed;
     return;
   }
@@ -525,10 +563,16 @@ function applyCommandOnce(
     return;
   }
   if (command.kind === "ready") {
-    const error = markReady(world, sender, allowReady);
+    const error = markReady(world, sender, allowReady, now);
     if (!error && world.selectedSpeeds[sender] === "PAUSED")
       world.selectedSpeeds[sender] = "NORMAL";
     return error;
+  }
+  if (command.kind === "unready") {
+    if (!building) return "The starting grid phase has ended";
+    withdrawStartingGridReady(world, sender, now);
+    world.selectedSpeeds[sender] = "PAUSED";
+    return;
   }
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
@@ -997,6 +1041,7 @@ function buildRoomView(
       ready: world.ready.includes(seatId),
       ...(game.multiplayer!.buildingStartingGrid && {
         readyCount: world.ready.length,
+        startingGridDeadline: world.startingGridDeadline,
       }),
       // Retired companies no longer hold the clock, so they leave the speed control.
       players: activeSeats(world).map((seat) => ({
@@ -1132,6 +1177,15 @@ function validGridHeaders(world: World) {
       world.ready.length >= world.seats.length ||
       new Set(world.ready).size !== world.ready.length ||
       world.ready.some((id) => !world.seats.some((seat) => seat.id === id)))
+  )
+    return false;
+  const deadline = world.startingGridDeadline;
+  if (
+    deadline !== undefined &&
+    (!building ||
+      !world.ready.length ||
+      !Number.isSafeInteger(deadline) ||
+      deadline < STARTING_GRID_COUNTDOWN_MS)
   )
     return false;
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])

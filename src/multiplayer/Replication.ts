@@ -3,6 +3,7 @@ import type { CommandEnvelope, World } from "./Types";
 import {
   applyCommand,
   checkpointWorld,
+  expireStartingGrid,
   hydrateWorld,
   pauseWorld,
   RULES,
@@ -17,9 +18,11 @@ export type ReplicaRecord =
       seat: string;
       envelope: CommandEnvelope;
       allowReady: boolean;
+      now?: number;
       error?: string;
       revision: number;
     }
+  | { t: "starting-grid-expired"; now: number; revision: number }
   | { t: "step"; n: number; revision: number }
   | { t: "pause"; reason: string }
   | { t: "blockers"; reasons: string[] }
@@ -62,9 +65,12 @@ export function validReplicaRecord(value: unknown): value is ReplicaRecord {
         typeof value.envelope.epoch === "string" &&
         integer(value.envelope.sequence, 1) &&
         typeof value.allowReady === "boolean" &&
+        (value.now === undefined || integer(value.now, 0)) &&
         (value.error === undefined || typeof value.error === "string") &&
         integer(value.revision, 1)
       );
+    case "starting-grid-expired":
+      return integer(value.now, 0) && integer(value.revision, 1);
     case "step":
       return (
         integer(value.n, 1) && value.n <= 10000 && integer(value.revision, 1)
@@ -94,6 +100,7 @@ export function applyRecord(world: World, record: ReplicaRecord): void {
         record.seat,
         record.envelope,
         record.allowReady,
+        record.now,
       );
       if (
         (world.sequences[record.seat] || 0) !== previous + 1 ||
@@ -103,6 +110,15 @@ export function applyRecord(world: World, record: ReplicaRecord): void {
         throw new ReplicaMismatch("Command result differs from the host");
       break;
     }
+    case "starting-grid-expired":
+      if (
+        !expireStartingGrid(world, record.now) ||
+        world.revision !== record.revision
+      )
+        throw new ReplicaMismatch(
+          "Starting grid countdown differs from the host",
+        );
+      break;
     case "step":
       for (let n = 0; n < record.n; n++) {
         const revision = world.revision;
@@ -151,11 +167,20 @@ export class ReplicatedWorld {
   appendedAt(index: number): number | undefined {
     return this.times.find((entry) => entry.index === index)?.time;
   }
-  command(seat: string, envelope: CommandEnvelope, allowReady = true) {
+  command(seat: string, envelope: CommandEnvelope, allowReady = true, now = 0) {
     if (this.terminal)
       throw new ReplicaMismatch("The replicated world has stopped");
     const previous = this.world.sequences?.[seat] || 0;
-    const error = applyCommand(this.world, seat, envelope, allowReady);
+    const openingTime = this.world.grids?.[0]?.multiplayer?.buildingStartingGrid
+      ? now
+      : undefined;
+    const error = applyCommand(
+      this.world,
+      seat,
+      envelope,
+      allowReady,
+      openingTime,
+    );
     const recorded = (this.world.sequences?.[seat] || 0) > previous;
     if (recorded)
       this.append({
@@ -163,10 +188,22 @@ export class ReplicatedWorld {
         seat,
         envelope: cloneDeep(envelope),
         allowReady,
+        ...(openingTime !== undefined && { now: openingTime }),
         error,
         revision: this.world.revision,
       });
     return { error, recorded };
+  }
+  expireStartingGrid(now: number) {
+    if (this.terminal)
+      throw new ReplicaMismatch("The replicated world has stopped");
+    if (!expireStartingGrid(this.world, now)) return false;
+    this.append({
+      t: "starting-grid-expired",
+      now,
+      revision: this.world.revision,
+    });
+    return true;
   }
   step(): boolean {
     if (this.terminal)

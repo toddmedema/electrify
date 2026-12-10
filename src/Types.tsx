@@ -1735,6 +1735,7 @@ export interface GameType {
       readyRequired: boolean;
       ready: boolean;
       readyCount?: number;
+      startingGridDeadline?: number;
       players: {
         id: string;
         name: string;

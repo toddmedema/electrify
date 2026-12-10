@@ -372,6 +372,9 @@ test("TV local co-op starts both empty grids together", async ({
   await expect(
     first.getByRole("button", { name: "Keep building", exact: true }),
   ).toBeVisible();
+  await expect(
+    second.getByRole("timer", { name: "Starting grid countdown" }),
+  ).toBeVisible();
   expect((await readCouchRoomView(second))?.game?.date.minute).toBe(minute);
   await second
     .getByRole("button", { name: "Ready to start", exact: true })

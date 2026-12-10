@@ -33,6 +33,8 @@ jest.mock("../multiplayer/World", () => {
     matchScenario: jest.fn(() => ({ location: { id: "SF" } })),
     restoreWorld: jest.fn(),
     savedMatchSpec: jest.requireActual("../multiplayer/World").savedMatchSpec,
+    expireStartingGrid: jest.requireActual("../multiplayer/World")
+      .expireStartingGrid,
     applyCommand: jest.fn(),
     stepWorld: jest.fn(),
     roomView,
@@ -170,6 +172,88 @@ test("the host worker schedules every tick at the shared speed and reschedules s
     post.mockRestore();
     scope.onmessage = previousMessage;
     globalThis.fetch = previousFetch;
+    jest.useRealTimers();
+  }
+});
+
+test("a local couch worker starts both clocks after 60 seconds with a player still building", async () => {
+  jest.useFakeTimers();
+  const scope = globalThis as unknown as Worker;
+  const previousMessage = scope.onmessage;
+  const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
+  const { createWorld, applyCommand } = jest.requireMock(
+    "../multiplayer/World",
+  );
+  const actualWorld = jest.requireActual<typeof import("../multiplayer/World")>(
+    "../multiplayer/World",
+  );
+  const seats = [
+    { id: "host", name: "Host" },
+    { id: "guest", name: "Guest" },
+  ];
+  const world = {
+    matchId: "match",
+    epoch: "epoch",
+    revision: 0,
+    speed: "PAUSED",
+    paused: true,
+    readyRequired: true,
+    ready: [],
+    seats,
+    grids: seats.map(({ id }) => ({
+      date: { minute: 0 },
+      multiplayer: { seat: id, buildingStartingGrid: true },
+    })),
+    outcomes: {},
+    selectedSpeeds: { host: "PAUSED", guest: "PAUSED" },
+    activities: {},
+    sequences: {},
+    receipts: {},
+  } as unknown as World;
+  createWorld.mockReturnValue(world);
+  applyCommand.mockImplementation(actualWorld.applyCommand);
+  try {
+    require("./Multiplayer.worker");
+    const send = async (data: WorkerRequest) =>
+      scope.onmessage!({ data } as MessageEvent<WorkerRequest>);
+    await send({
+      kind: "create",
+      local: true,
+      spec: {
+        scenarioId: 999,
+        difficulty: "Employee",
+        buildStartingGrid: true,
+      },
+      seats,
+      matchId: world.matchId,
+      epoch: world.epoch,
+    });
+    await send({ kind: "views-applied" });
+    await send({
+      kind: "command",
+      sender: "host",
+      envelope: {
+        matchId: world.matchId,
+        epoch: world.epoch,
+        sequence: 1,
+        command: { kind: "ready" },
+      },
+    });
+    await send({ kind: "views-applied" });
+    expect(world.ready).toEqual(["host"]);
+    jest.advanceTimersByTime(59_999);
+    expect(world.speed).toBe("PAUSED");
+    jest.advanceTimersByTime(1);
+    expect(world.speed).toBe("NORMAL");
+    expect(
+      world.grids.every(
+        ({ multiplayer }) => !multiplayer?.buildingStartingGrid,
+      ),
+    ).toBe(true);
+  } finally {
+    jest.clearAllTimers();
+    post.mockRestore();
+    scope.onmessage = previousMessage;
     jest.useRealTimers();
   }
 });

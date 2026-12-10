@@ -308,7 +308,7 @@ function loop() {
   try {
     if (
       !local &&
-      !world.paused &&
+      (!world.paused || world.startingGridDeadline !== undefined) &&
       started - lastControlHeartbeat > CONTROL_HEARTBEAT_TIMEOUT_MS
     ) {
       replicated!.pause(
@@ -316,10 +316,17 @@ function loop() {
       );
       requestRecords(true);
     }
-    if (!world.paused) holdInterruptedLocalClock();
-    if (!awaitingLocalClockCheck && enforceAuthority(world)) replicated!.step();
-    requestRecords();
-    requestViews();
+    if (!world.paused || world.startingGridDeadline !== undefined)
+      holdInterruptedLocalClock();
+    let expired = false;
+    if (!awaitingLocalClockCheck && enforceAuthority(world)) {
+      expired =
+        world.startingGridDeadline !== undefined &&
+        replicated!.expireStartingGrid(Date.now());
+      if (!expired) replicated!.step();
+    }
+    requestRecords(expired);
+    requestViews({ urgent: expired });
     if (started - lastSave >= CHECKPOINT_INTERVAL_MS) {
       post({ kind: "checkpoint", world: checkpointWorld(world) });
       lastSave = started;
@@ -426,10 +433,19 @@ function handle(request: WorkerRequest, running: World) {
   } else if (request.kind === "command") {
     if (!replicationOpen || !enforceAuthority(running)) return;
     const previousSpeed = running.speed;
+    const now = Date.now();
+    // Check the same cutoff before applying a purchase or withdrawing Ready.
+    // An input can reach the worker before its overdue timer callback.
+    if (running.startingGridDeadline !== undefined) {
+      holdInterruptedLocalClock();
+      if (!awaitingLocalClockCheck && request.allowReady !== false)
+        replicated!.expireStartingGrid(now);
+    }
     const { error, recorded } = replicated!.command(
       request.sender,
       request.envelope,
-      request.allowReady,
+      request.allowReady !== false && !awaitingLocalClockCheck,
+      now,
     );
     requestRecords(true);
     if (!local && error && !recorded)

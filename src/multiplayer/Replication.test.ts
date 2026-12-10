@@ -8,6 +8,8 @@ import {
   checkpointWorld,
   createWorld,
   hydrateWorld,
+  restoreWorld,
+  roomView,
   worldBlockers,
 } from "./World";
 import type { Command, CommandEnvelope } from "./Types";
@@ -80,6 +82,76 @@ test("accepted and sequence-consuming rejected commands replay; retries and enve
   expect(replica.applied).toBe(host.index);
   expect(await worldDigest(canonicalWorldBytes(replica.world), digest)).toBe(
     await worldDigest(canonicalWorldBytes(host.world), digest),
+  );
+});
+
+test("the host resets the starting grid cutoff on withdrawal and replays expiry without player input", () => {
+  const host = new ReplicatedWorld(
+    createWorld(
+      { ...COOP_TEST_SPEC, buildStartingGrid: true },
+      coopSeats(3),
+      "match",
+      "epoch",
+    ),
+  );
+  const replica = bootstrap(host);
+  const send = (seat: string, action: Command, now: number) =>
+    host.command(seat, envelope(host, seat, action), true, now);
+  const deadline = () =>
+    roomView(host.world, "2").game?.multiplayer?.clock?.startingGridDeadline;
+
+  send("0", { kind: "ready" }, 100_000);
+  expect(deadline()).toBe(160_000);
+  send("0", { kind: "unready" }, 110_000);
+  expect(deadline()).toBeUndefined();
+  expect(host.expireStartingGrid(160_000)).toBe(false);
+
+  send("0", { kind: "ready" }, 200_000);
+  send("1", { kind: "ready" }, 210_000);
+  expect(deadline()).toBe(260_000);
+  send("1", { kind: "unready" }, 215_000);
+  expect(deadline()).toBe(260_000);
+  send("1", { kind: "ready" }, 219_000);
+  send("0", { kind: "unready" }, 220_000);
+  expect(deadline()).toBe(280_000);
+  replay(host, replica);
+  expect(replica.world.startingGridDeadline).toBe(280_000);
+  expect(host.world.speed).toBe("PAUSED");
+
+  const ongoing = parse(stringify(checkpointWorld(host.world)));
+  expect(hydrateWorld(ongoing).startingGridDeadline).toBe(280_000);
+  expect(() =>
+    hydrateWorld({ ...ongoing, startingGridDeadline: -1 }),
+  ).toThrow();
+  const restored = restoreWorld(ongoing, "resumed");
+  expect(restored.startingGridDeadline).toBeUndefined();
+  expect(restored.ready).toEqual([]);
+  expect(restored.grids[0].multiplayer?.buildingStartingGrid).toBe(true);
+
+  expect(host.expireStartingGrid(279_999)).toBe(false);
+  expect(() =>
+    applyRecord(replica.world, {
+      t: "starting-grid-expired",
+      now: 279_999,
+      revision: replica.world.revision + 1,
+    }),
+  ).toThrow("Starting grid countdown differs from the host");
+  expect(host.expireStartingGrid(280_000)).toBe(true);
+  expect(host.expireStartingGrid(280_001)).toBe(false);
+  expect(deadline()).toBeUndefined();
+  expect(
+    host.world.grids.every(
+      ({ multiplayer }) => !multiplayer?.buildingStartingGrid,
+    ),
+  ).toBe(true);
+  expect(send("1", { kind: "unready" }, 280_001).error).toBe(
+    "The starting grid phase has ended",
+  );
+  expect(host.world.speed).toBe("NORMAL");
+  expect(host.step()).toBe(true);
+  replay(host, replica);
+  expect(canonicalWorldBytes(replica.world)).toEqual(
+    canonicalWorldBytes(host.world),
   );
 });
 

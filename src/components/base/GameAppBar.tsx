@@ -606,8 +606,10 @@ export function GameAppBar(props: Props) {
           role="status"
         >
           {clock?.ready
-            ? "Waiting for the other companies to start."
-            : "Build facilities with cash. They open instantly until everyone is ready."}
+            ? "Waiting for the other companies."
+            : clock?.startingGridDeadline !== undefined
+              ? "Finish your grid before the countdown ends."
+              : "Pay cash to build instantly. The first ready company starts a 60-second countdown."}
         </Typography>
       )}
       {!singleRow && statusRow}

@@ -64,6 +64,7 @@ function command(value: unknown, epoch: string) {
   switch (data.kind) {
     case "pause":
     case "ready":
+    case "unready":
       return exact(data, ["kind"]);
     case "speed":
       return (
