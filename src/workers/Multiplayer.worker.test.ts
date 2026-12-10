@@ -183,11 +183,13 @@ test("the host worker schedules every tick at the shared speed and reschedules s
   }
 });
 
-test.each([
-  ["from timer", undefined],
-  ["with an overdue Keep building input", 0],
-  ["unless Keep building arrived before the cutoff", -1],
-])("a local couch worker starts both clocks %s", async (_case, inputOffset) => {
+async function withCouchStartingGrid(
+  run: (fixture: {
+    world: World;
+    send: (data: WorkerRequest) => Promise<void>;
+    messages: () => WorkerResponse[];
+  }) => void | Promise<void>,
+) {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
@@ -251,12 +253,53 @@ test.each([
       },
     });
     await send({ kind: "views-applied" });
+    await run({
+      world,
+      send,
+      messages: () => post.mock.calls.map(([event]) => event),
+    });
+  } finally {
+    jest.clearAllTimers();
+    post.mockRestore();
+    scope.onmessage = previousMessage;
+    jest.useRealTimers();
+  }
+}
+
+test("a local couch worker starts both clocks from timer", () =>
+  withCouchStartingGrid(({ world }) => {
     expect(world.ready).toEqual(["host"]);
-    if (inputOffset === undefined) {
-      jest.advanceTimersByTime(59_999);
-      expect(world.speed).toBe("PAUSED");
-      jest.advanceTimersByTime(1);
-    } else {
+    jest.advanceTimersByTime(59_999);
+    expect(world.speed).toBe("PAUSED");
+    jest.advanceTimersByTime(1);
+    expect(world.speed).toBe("NORMAL");
+    expect(
+      world.grids.every(
+        ({ multiplayer }) => !multiplayer?.buildingStartingGrid,
+      ),
+    ).toBe(true);
+  }));
+
+test.each([
+  {
+    timing: "at the cutoff",
+    inputOffset: 0,
+    expectedError: "The starting grid phase has ended",
+    expectedSpeed: "NORMAL",
+    stillBuilding: false,
+  },
+  {
+    timing: "before the cutoff",
+    inputOffset: -1,
+    expectedError: undefined,
+    expectedSpeed: "PAUSED",
+    stillBuilding: true,
+  },
+])(
+  "a local couch worker defers Keep building $timing during clock refresh",
+  ({ inputOffset, expectedError, expectedSpeed, stillBuilding }) =>
+    withCouchStartingGrid(async ({ world, send, messages }) => {
+      expect(world.ready).toEqual(["host"]);
       const deadline = world.startingGridDeadline!;
       // Resume into the queued input before the overdue tick callback runs.
       jest.setSystemTime(deadline + inputOffset);
@@ -270,7 +313,7 @@ test.each([
           command: { kind: "unready" },
         },
       });
-      expect(post).toHaveBeenCalledWith({ kind: "local-clock-interrupted" });
+      expect(messages()).toContainEqual({ kind: "local-clock-interrupted" });
       expect(world.ready).toEqual(["host"]);
       expect(world.startingGridDeadline).toBe(deadline);
       expect(world.receipts.host.sequence).toBe(1);
@@ -279,29 +322,17 @@ test.each([
       await send({ kind: "local-clock-ready" });
       expect(world.receipts.host).toEqual({
         sequence: 2,
-        error:
-          inputOffset === 0 ? "The starting grid phase has ended" : undefined,
+        error: expectedError,
       });
       expect(world.startingGridDeadline).toBeUndefined();
-      if (inputOffset < 0) {
-        expect(world.speed).toBe("PAUSED");
-        expect(world.grids[0].multiplayer?.buildingStartingGrid).toBe(true);
-        return;
-      }
-    }
-    expect(world.speed).toBe("NORMAL");
-    expect(
-      world.grids.every(
-        ({ multiplayer }) => !multiplayer?.buildingStartingGrid,
-      ),
-    ).toBe(true);
-  } finally {
-    jest.clearAllTimers();
-    post.mockRestore();
-    scope.onmessage = previousMessage;
-    jest.useRealTimers();
-  }
-});
+      expect(world.speed).toBe(expectedSpeed);
+      expect(
+        world.grids.map(
+          ({ multiplayer }) => !!multiplayer?.buildingStartingGrid,
+        ),
+      ).toEqual([stillBuilding, stillBuilding]);
+    }),
+);
 
 test("idle paused couch workers publish only changed views and checkpoints", async () => {
   jest.useFakeTimers();

@@ -443,14 +443,9 @@ it.each([false, true])(
     const details = within(
       screen.getByRole("table", { name: "storage properties" }),
     );
-    if (startingGrid)
-      expect(
-        details.queryByRole("row", { name: /Construction emissions/ }),
-      ).not.toBeInTheDocument();
-    else
-      expect(
-        details.getByRole("row", { name: /Construction emissions/ }),
-      ).toBeVisible();
+    expect(
+      details.queryAllByRole("row", { name: /Construction emissions/ }),
+    ).toHaveLength(startingGrid ? 0 : 1);
   },
 );
 
