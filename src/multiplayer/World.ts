@@ -43,6 +43,11 @@ import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
 import { summarizeHistory } from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
+import { forecastCustomGameYearOne } from "../helpers/CustomGameForecast";
+import {
+  startingBackupW,
+  withStartingBackup,
+} from "../helpers/CustomGameFleet";
 import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
 import { storagePowerW } from "../data/FacilityCapacity";
@@ -61,6 +66,7 @@ import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
   multiplayerOwnedTileIds,
+  multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
 import reducer, {
   basePeerTradePrice,
@@ -310,6 +316,8 @@ export function createWorld(
   seats: Seat[],
   matchId: string,
   epoch: string,
+  /** A saved match's own backup per company, so rebuilding its opening forecasts nothing. */
+  savedBackupW?: unknown,
 ): World {
   if (
     seats.length < 2 ||
@@ -344,11 +352,24 @@ export function createWorld(
           0,
         )
       : 0;
+  const pinnedBackupW =
+    Array.isArray(savedBackupW) &&
+    savedBackupW.length === seats.length &&
+    savedBackupW.every((w) => Number.isSafeInteger(w) && w >= 0)
+      ? (savedBackupW as number[])
+      : undefined;
+  // Other cities take the host's capacity in their own blend. When that capacity serves the
+  // host's first year, they get whatever backup their weather and demand still need.
+  const hostServesFirstYear =
+    !pinnedBackupW &&
+    capacityW > 0 &&
+    forecastCustomGameYearOne(scenario, spec.difficulty, seed)
+      .worstShortfallW === 0;
   const occupiedHydro = new Set<string>();
   const regionalOpening =
     regionalLocations &&
     locations.map((city, index) => {
-      const fleet =
+      let fleet =
         index > 0 && capacityW > 0
           ? regionalStartingFleet(
               city,
@@ -358,12 +379,28 @@ export function createWorld(
               occupiedHydro,
             )
           : scenario.facilities;
+      let backupW = 0;
+      if (index > 0 && capacityW > 0) {
+        const local = {
+          ...scenario,
+          locationId: city.id,
+          location: city,
+          startingCustomers: customers,
+          startingInterties: [],
+          facilities: fleet,
+        };
+        backupW =
+          pinnedBackupW?.[index] ??
+          (hostServesFirstYear ? startingBackupW(local, seed) : 0);
+        if (backupW) fleet = withStartingBackup(local, backupW);
+      }
       const hydro = resolveStartingHydroSites(city, fleet);
       hydro.forEach((id) => {
         if (id) occupiedHydro.add(id);
       });
       return {
         fleet,
+        backupW,
         plots: fleet.map<RegionalOpeningPlot>((plant, slot) => ({
           kind: multiplayerOpeningSite(plant),
           ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
@@ -374,6 +411,7 @@ export function createWorld(
   const opening = regionalOpening && {
     locations: [...locations],
     plots: regionalOpening.map(({ plots }) => plots),
+    backupW: regionalOpening.map(({ backupW }) => backupW),
   };
   const grids = seats.map((seat, index) => {
     let game = reducer(undefined, start(scenario.id));
@@ -1264,6 +1302,10 @@ function validGrid(world: World, initial: World, i: number) {
     : [];
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
+  // Read from the full grid: the single-player copy below drops its place on the shared board.
+  const territorySites = multiplayerOwnedTileIds(g).flatMap(
+    (id) => multiplayerTerritoryTile(g, id)?.hydroSiteId ?? [],
+  );
   return (
     !!parseSave(
       serializeSave({
@@ -1283,6 +1325,7 @@ function validGrid(world: World, initial: World, i: number) {
             }
           : undefined,
       }),
+      territorySites,
     ) &&
     g.multiplayer?.peers?.length === world.seats.length - 1 &&
     g.transmission?.lines.length === lineCount &&
@@ -1491,6 +1534,7 @@ export function hydrateWorld(value: unknown): World {
     world.seats,
     world.matchId,
     world.epoch,
+    world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
   if (
     !validTerritorialOwnership(world, initial) ||

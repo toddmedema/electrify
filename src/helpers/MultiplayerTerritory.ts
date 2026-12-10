@@ -59,6 +59,11 @@ type TerritorialMapVersion =
 export interface RegionalOpening {
   locations: LocationType[];
   plots: RegionalOpeningPlot[][];
+  /**
+   * Backup watts added to each company's generated fleet, in company order. Saved so a restore
+   * rebuilds the same opening without forecasting it again.
+   */
+  backupW: number[];
 }
 
 export interface TerritorialState {

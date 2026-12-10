@@ -12,7 +12,7 @@ import { isStorage } from "../Types";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
 import { storagePowerW } from "../data/FacilityCapacity";
 import { resolveHydroInventory } from "../data/HydroSites";
-import { summarizeYearOneOutlook } from "../helpers/CustomGameForecast";
+import * as startingForecast from "../helpers/CustomGameForecast";
 import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
 import { generateNewTimeline } from "../reducers/Game";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
@@ -307,7 +307,7 @@ test.each([
         );
         return [
           grid.location.id,
-          summarizeYearOneOutlook(year).worstShortfallW,
+          startingForecast.summarizeYearOneOutlook(year).worstShortfallW,
         ];
       }),
     ).toEqual([
@@ -316,9 +316,20 @@ test.each([
       ["Fresno", 0],
       ["LA", 0],
     ]);
-    expect(
-      hydrateWorld(save(world)).grids.map(multiplayerOwnedTileIds),
-    ).toEqual(world.grids.map(multiplayerOwnedTileIds));
+    // A restore rebuilds the saved opening. Forecasting it again would let a later balance
+    // change lay out a different one and reject the save.
+    const forecasts = [
+      jest.spyOn(startingForecast, "forecastCustomGameYearOne"),
+      jest.spyOn(startingForecast, "forecastCustomGameTimeline"),
+    ];
+    const restored = hydrateWorld(save(world));
+    const calls = forecasts.map((forecast) => forecast.mock.calls.length);
+    // Restored before asserting, so a failure here cannot leak into the next case.
+    forecasts.forEach((forecast) => forecast.mockRestore());
+    expect(restored.grids.map(multiplayerOwnedTileIds)).toEqual(
+      world.grids.map(multiplayerOwnedTileIds),
+    );
+    expect(calls).toEqual([0, 0]);
   },
 );
 
