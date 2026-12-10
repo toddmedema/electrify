@@ -162,6 +162,6 @@ it("waits for the clock before offering a connection from a starting grid", () =
     }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByText("Shared border. Connect after everyone starts."),
+    screen.getByText("Shared border. Connect once the clock starts."),
   ).toBeVisible();
 });

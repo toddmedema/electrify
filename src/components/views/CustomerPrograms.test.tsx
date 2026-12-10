@@ -658,8 +658,6 @@ test("programs wait for the clock while a starting grid is built", () => {
   expect(
     screen.queryByRole("button", { name: "Turn on next month" }),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByText("Available after everyone starts the clock."),
-  ).toBeVisible();
+  expect(screen.getByText("Available once the clock starts.")).toBeVisible();
   view.unmount();
 });

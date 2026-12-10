@@ -25,6 +25,13 @@ jest.mock("../helpers/ScenarioChoices", () => ({
   ...jest.requireActual("../helpers/ScenarioChoices"),
   pendingScenarioChoice: jest.fn(),
 }));
+// These worlds are stubs; opening a real fleet is covered by World.territorial.test.
+jest.mock("../reducers/Game", () => ({
+  ...jest.requireActual("../reducers/Game"),
+  openStartingGrid: (grid: World["grids"][number]) => {
+    delete grid.multiplayer!.buildingStartingGrid;
+  },
+}));
 jest.mock("../multiplayer/World", () => {
   const blockers = new WeakMap<World, string[]>();
   const roomView = jest.fn((_world: World, _seatId: string) => ({}));

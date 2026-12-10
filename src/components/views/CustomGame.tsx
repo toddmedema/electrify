@@ -1127,88 +1127,92 @@ export default function CustomGame(props: Props): React.JSX.Element {
                 </Typography>
               )}
 
-              <section
-                className={`customSetupOutlook customSetupOutlook-${outlook.status}${
-                  outlook.status === "ready"
-                    ? outlook.outlook.worstShortfallW > 0
-                      ? " customSetupOutlook-deficit"
-                      : " customSetupOutlook-covered"
-                    : ""
-                }`}
-                aria-labelledby="custom-setup-outlook-heading"
-                aria-busy={outlook.status === "loading"}
-              >
-                <Typography
-                  id="custom-setup-outlook-heading"
-                  variant="subtitle2"
-                  component="h3"
+              {!buildStartingGrid && (
+                <section
+                  className={`customSetupOutlook customSetupOutlook-${outlook.status}${
+                    outlook.status === "ready"
+                      ? outlook.outlook.worstShortfallW > 0
+                        ? " customSetupOutlook-deficit"
+                        : " customSetupOutlook-covered"
+                      : ""
+                  }`}
+                  aria-labelledby="custom-setup-outlook-heading"
+                  aria-busy={outlook.status === "loading"}
                 >
-                  Year 1 outlook
-                </Typography>
-                <div role="status" aria-live="polite" aria-atomic="true">
-                  {outlook.status === "loading" && (
-                    <Typography variant="body2">
-                      {fleetSizing
-                        ? "Sizing the starting grid to local demand…"
-                        : "Calculating Year 1 outlook…"}
-                    </Typography>
-                  )}
-                  {outlook.status === "invalid" && (
-                    <Typography variant="body2">
-                      Fix the facility issue to calculate an outlook.
-                    </Typography>
-                  )}
-                  {outlook.status === "error" && (
-                    <Typography variant="body2">
-                      Year 1 outlook unavailable.
-                    </Typography>
-                  )}
-                  {outlook.status === "ready" && (
-                    <>
-                      <div className="customSetupOutlookState">
-                        {outlook.outlook.worstShortfallW > 0 ? (
-                          <ConceptIcon
-                            concept="danger"
-                            fontSize="small"
-                            color="inherit"
-                            decorative
-                          />
-                        ) : (
-                          <AppIcon
-                            glyph={CheckCircleIcon}
-                            fontSize="small"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <strong>
-                          {outlook.outlook.worstShortfallW > 0
-                            ? "Deficit forecast"
-                            : "Demand covered"}
-                        </strong>
-                      </div>
-                      <div className="customSetupOutlookMetrics">
-                        <div>
-                          <strong>{demandServedLabel(outlook.outlook)}</strong>
-                          <span>annual demand served</span>
-                        </div>
-                        <div>
+                  <Typography
+                    id="custom-setup-outlook-heading"
+                    variant="subtitle2"
+                    component="h3"
+                  >
+                    Year 1 outlook
+                  </Typography>
+                  <div role="status" aria-live="polite" aria-atomic="true">
+                    {outlook.status === "loading" && (
+                      <Typography variant="body2">
+                        {fleetSizing
+                          ? "Sizing the starting grid to local demand…"
+                          : "Calculating Year 1 outlook…"}
+                      </Typography>
+                    )}
+                    {outlook.status === "invalid" && (
+                      <Typography variant="body2">
+                        Fix the facility issue to calculate an outlook.
+                      </Typography>
+                    )}
+                    {outlook.status === "error" && (
+                      <Typography variant="body2">
+                        Year 1 outlook unavailable.
+                      </Typography>
+                    )}
+                    {outlook.status === "ready" && (
+                      <>
+                        <div className="customSetupOutlookState">
+                          {outlook.outlook.worstShortfallW > 0 ? (
+                            <ConceptIcon
+                              concept="danger"
+                              fontSize="small"
+                              color="inherit"
+                              decorative
+                            />
+                          ) : (
+                            <AppIcon
+                              glyph={CheckCircleIcon}
+                              fontSize="small"
+                              aria-hidden="true"
+                            />
+                          )}
                           <strong>
                             {outlook.outlook.worstShortfallW > 0
-                              ? `Up to ${formatForecastWatts(outlook.outlook.worstShortfallW)} short`
-                              : "No forecast shortfall"}
+                              ? "Deficit forecast"
+                              : "Demand covered"}
                           </strong>
                         </div>
-                      </div>
-                      <Typography
-                        variant="caption"
-                        className="customSetupOutlookAssumption"
-                      >
-                        Includes reserve. Assumes the same plants and rate.
-                      </Typography>
-                    </>
-                  )}
-                </div>
-              </section>
+                        <div className="customSetupOutlookMetrics">
+                          <div>
+                            <strong>
+                              {demandServedLabel(outlook.outlook)}
+                            </strong>
+                            <span>annual demand served</span>
+                          </div>
+                          <div>
+                            <strong>
+                              {outlook.outlook.worstShortfallW > 0
+                                ? `Up to ${formatForecastWatts(outlook.outlook.worstShortfallW)} short`
+                                : "No forecast shortfall"}
+                            </strong>
+                          </div>
+                        </div>
+                        <Typography
+                          variant="caption"
+                          className="customSetupOutlookAssumption"
+                        >
+                          Includes reserve. Assumes the same plants and rate.
+                        </Typography>
+                      </>
+                    )}
+                  </div>
+                </section>
+              )}
 
               <TransitionGroup
                 component={null}

@@ -59,6 +59,7 @@ import reducer, {
   delta,
   gameSlice,
   initGame,
+  openStartingGrid,
   start,
   tickStatePhases,
 } from "../reducers/Game";
@@ -120,7 +121,8 @@ function finishReadiness(world: World) {
   world.readyRequired = false;
   world.ready = [];
   delete world.startingGridDeadline;
-  for (const grid of world.grids) delete grid.multiplayer!.buildingStartingGrid;
+  for (const grid of world.grids)
+    if (grid.multiplayer!.buildingStartingGrid) openStartingGrid(grid);
 }
 
 function markReady(

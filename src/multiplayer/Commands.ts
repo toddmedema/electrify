@@ -327,6 +327,6 @@ export function validateGameCommand(
   payload: unknown,
 ): Validation {
   if (game.multiplayer?.buildingStartingGrid && AFTER_START.has(name))
-    return { error: "Available after everyone starts the clock" };
+    return { error: "Available once the clock starts" };
   return GAME_COMMAND_VALIDATORS[name](game, payload);
 }

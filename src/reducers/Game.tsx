@@ -2105,14 +2105,7 @@ export const gameSlice = createSlice({
         state.timeline = reforecastWeatherAndPrices(state);
       }
       // Pre-roll a few frames once we have weather and demand info so generators and batteries start in a more accurate state
-      for (let i = 0; i < 4; i++) {
-        updateSupplyFacilitiesFinances(
-          state,
-          state.timeline[0],
-          state.timeline[0],
-          { simulated: true, preRoll: true },
-        );
-      }
+      preRollOpeningSupply(state);
       state.timeline = reforecastSupply(state);
       if (state.scenarioId === FINANCES_TUTORIAL_ID && !state.customScenario) {
         state.tutorialFinanceOpeningProfit = deriveExpandedSummary(
@@ -7654,6 +7647,44 @@ function generateTimeline(
   return state.timeline;
 }
 
+/** A plant that is already online opens at full output; storage and new construction open idle. */
+function openingOutput(
+  g: Pick<
+    FacilityShoppingType,
+    "peakW" | "peakWh" | "minimumStableOutput" | "tracksStarts"
+  >,
+  online: boolean,
+) {
+  const generator = g.peakWh === undefined;
+  const running = online && generator;
+  return {
+    currentW: running ? g.peakW : 0,
+    committed:
+      g.minimumStableOutput !== undefined && generator ? running : undefined,
+    generatingLastRealTick: g.tracksStarts && running,
+  };
+}
+
+function preRollOpeningSupply(state: GameType) {
+  for (let i = 0; i < 4; i++) {
+    updateSupplyFacilitiesFinances(
+      state,
+      state.timeline[0],
+      state.timeline[0],
+      { simulated: true, preRoll: true },
+    );
+  }
+}
+
+/** Setup is over: settle the finished fleet as initGame settles an inherited one. */
+export function openStartingGrid(state: GameType) {
+  // While the flag is still set, the pre-roll leaves cash, customers and stored energy alone.
+  preRollOpeningSupply(state);
+  delete state.multiplayer!.buildingStartingGrid;
+  state.timeline = reforecastSupply(state);
+  state.fuelCostSnapshot = currentFuelCosts(state);
+}
+
 /**
  * Edits the state in place to handle all of the one-off consequences of building
  * (not including reforecasting, which should be done once after multiple builds)
@@ -7750,13 +7781,7 @@ function buildFacilityHelper(
       lifetimeExpenses: 0,
       lifetimeStarts: newGame ? startingFacilityStarts(g, initialAgeYears) : 0,
       id: nextFacilityId(state),
-      currentW: newGame && g.peakWh === undefined ? g.peakW : 0,
-      committed:
-        g.minimumStableOutput !== undefined && g.peakWh === undefined
-          ? newGame
-          : undefined,
-      generatingLastRealTick:
-        g.tracksStarts && newGame && g.peakWh === undefined,
+      ...openingOutput(g, newGame || instant),
       yearsToBuildLeft: newGame || instant ? 0 : g.yearsToBuild,
       // Resolved from the quote rather than recomputed later, so a standing plant keeps the
       // embodied emissions of the year it was actually built. The starting fleet was built

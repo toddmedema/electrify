@@ -760,6 +760,8 @@ it("offers no upgrades the host would refuse while a starting grid is built", ()
   for (const offer of offers()) expect(offer).toBeInTheDocument();
   rerenderGame(startingGrid(game));
   expect(offers()).toEqual([null, null]);
+  rerenderGame(game);
+  for (const offer of offers()) expect(offer).toBeInTheDocument();
 });
 
 it("says a dam sold from a starting grid frees its site", () => {

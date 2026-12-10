@@ -525,11 +525,12 @@ export function GeneratorBuildItem(
   const anySelected = resilienceOptions.some(
     (option) => resilienceSelection[option.upgrade],
   );
+  const upfront = startingGrid ? "build cost" : "downpayment";
   const affordabilityWarning =
     anySelected && !quoteCanBuild && canBuild
       ? resilienceOptions.length > 1
-        ? "Uncheck options to afford the downpayment."
-        : "Uncheck to afford the downpayment."
+        ? `Uncheck options to afford the ${upfront}.`
+        : `Uncheck to afford the ${upfront}.`
       : undefined;
 
   const compareAction = props.onCompare && canBuild && (

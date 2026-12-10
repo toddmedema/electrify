@@ -951,6 +951,11 @@ export function ProgramsScreen({
       {selected && (
         <div className="customerProgramsActions">
           <Button onClick={() => setSelected(undefined)}>Back</Button>
+          {game.multiplayer?.buildingStartingGrid && (
+            <Typography variant="body2" color="textSecondary">
+              Available once the clock starts.
+            </Typography>
+          )}
           {policy && operating && current!.pending && (
             <Button
               onClick={() => {
@@ -983,51 +988,55 @@ export function ProgramsScreen({
                 Turn off next month
               </Button>
             )}
-          {!complete && (!operating || !unchanged) && (
-            <Button
-              variant="contained"
-              disabled={
-                // Undoing a scheduled change needs no estimate.
-                (!cancelling && (unchanged || !result)) ||
-                effective >= end ||
-                (policy &&
-                  tier === "On" &&
-                  !canStartPolicy(game, policy, effective))
-              }
-              onClick={() => {
-                if (cancelling)
-                  dispatch(cancelPolicy({ id: policy!, ...current!.pending! }));
-                else
-                  dispatch(
-                    schedulePolicy({
-                      id: policy!,
-                      tier,
-                      month: effective,
-                      ...(operating ? { startHour } : {}),
-                    }),
-                  );
-                setSelected(undefined);
-              }}
-            >
-              {operating
-                ? tier === "Off"
-                  ? "Turn off next month"
-                  : planned !== "Off"
-                    ? "Update next month"
-                    : "Turn on next month"
-                : current!.pending
-                  ? current!.pending.tier === "Off"
-                    ? "Cancel scheduled pause"
-                    : current!.adoption > 0
-                      ? "Cancel scheduled resume"
-                      : "Cancel scheduled start"
-                  : tier === "Off"
-                    ? "Pause new installations next month"
-                    : current!.adoption > 0
-                      ? "Resume build-out next month"
-                      : "Start next month"}
-            </Button>
-          )}
+          {!game.multiplayer?.buildingStartingGrid &&
+            !complete &&
+            (!operating || !unchanged) && (
+              <Button
+                variant="contained"
+                disabled={
+                  // Undoing a scheduled change needs no estimate.
+                  (!cancelling && (unchanged || !result)) ||
+                  effective >= end ||
+                  (policy &&
+                    tier === "On" &&
+                    !canStartPolicy(game, policy, effective))
+                }
+                onClick={() => {
+                  if (cancelling)
+                    dispatch(
+                      cancelPolicy({ id: policy!, ...current!.pending! }),
+                    );
+                  else
+                    dispatch(
+                      schedulePolicy({
+                        id: policy!,
+                        tier,
+                        month: effective,
+                        ...(operating ? { startHour } : {}),
+                      }),
+                    );
+                  setSelected(undefined);
+                }}
+              >
+                {operating
+                  ? tier === "Off"
+                    ? "Turn off next month"
+                    : planned !== "Off"
+                      ? "Update next month"
+                      : "Turn on next month"
+                  : current!.pending
+                    ? current!.pending.tier === "Off"
+                      ? "Cancel scheduled pause"
+                      : current!.adoption > 0
+                        ? "Cancel scheduled resume"
+                        : "Cancel scheduled start"
+                    : tier === "Off"
+                      ? "Pause new installations next month"
+                      : current!.adoption > 0
+                        ? "Resume build-out next month"
+                        : "Start next month"}
+              </Button>
+            )}
         </div>
       )}
     </>

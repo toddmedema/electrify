@@ -31,12 +31,14 @@ import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { loadSimData } from "../testing/SimData";
 import type { Command, MatchSpec, World } from "./Types";
 import { newMatchSpec } from "./WorkerProtocol";
+import { STARTING_GRID_COUNTDOWN_MS } from "./Timing";
 import { modPackage } from "../testing/ModFixtures";
 import { modScenario } from "../mods/ModScenario";
 import {
   applyCommand,
   checkpointWorld,
   createWorld,
+  expireStartingGrid,
   hydrateWorld,
   restoreWorld,
   roomView,
@@ -502,7 +504,7 @@ test("opens empty grids, spends the opening budget instantly, and keeps regular 
 });
 
 test.each([
-  ["mixed", COOP_TEST_SPEC.customScenario!.facilities],
+  ["mixed", COOP_TEST_SPEC.customScenario!.facilities, 2],
   [
     "baseload",
     [
@@ -510,10 +512,12 @@ test.each([
       { name: "Nuclear", fuel: "Uranium" as const, peakW: 100e6 },
       { name: "Natural Gas Peaker", fuel: "Natural Gas" as const, peakW: 50e6 },
     ],
+    // One company readies and the countdown ends setup for everyone.
+    1,
   ],
 ])(
   "opens a finished %s starting grid already running, like the fleet it replaces",
-  (_label, facilities) => {
+  (_label, facilities, readied) => {
     const spec = newMatchSpec({
       ...COOP_TEST_SPEC,
       customScenario: { ...COOP_TEST_SPEC.customScenario!, facilities },
@@ -553,18 +557,40 @@ test.each([
         ).toBeUndefined();
       }
     });
-    // Pausing and resuming during setup must not leave a plant cold.
-    for (const { id } of world.grids[0].facilities) {
-      for (let i = 0; i < 2; i++)
-        expect(
-          action(world, seats[0].id, "togglePauseFacility", id),
-        ).toBeUndefined();
-    }
+    // New builds join the top of the dispatch order; match the inherited one.
+    standard.grids.forEach((inherited, i) => {
+      inherited.facilities.forEach((plant, spot) => {
+        const from = world.grids[i].facilities.findIndex(
+          ({ name }) => name === plant.name,
+        );
+        if (from !== spot)
+          action(world, seats[i].id, "reprioritizeFacility", {
+            spotInList: from,
+            delta: spot - from,
+          });
+      });
+      expect(world.grids[i].facilities.map(({ name }) => name)).toEqual(
+        inherited.facilities.map(({ name }) => name),
+      );
+    });
     const cash = world.grids.map((grid) => currentTick(grid)!.cash);
-    for (const match of [standard, world])
-      for (const { id } of seats)
-        expect(send(match, id, { kind: "ready" })).toBeUndefined();
+    for (const { id } of seats)
+      expect(send(standard, id, { kind: "ready" })).toBeUndefined();
+    for (const { id } of seats.slice(0, readied))
+      expect(send(world, id, { kind: "ready" })).toBeUndefined();
+    expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS);
+    expect(world.grids[0].multiplayer?.buildingStartingGrid).toBeUndefined();
     expect(world.grids.map((grid) => currentTick(grid)!.cash)).toEqual(cash);
+    const output = (match: World) =>
+      match.grids.map((grid) =>
+        Object.fromEntries(
+          grid.facilities.map((plant) => [
+            plant.name,
+            [Math.round(plant.currentW / 1e5), plant.committed],
+          ]),
+        ),
+      );
+    expect(output(world)).toEqual(output(standard));
 
     const shortfalls = (match: World) =>
       match.grids.map((grid) => {
