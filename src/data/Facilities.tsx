@@ -4,8 +4,6 @@ import {
   storageMaxPeakWh,
   storagePowerW,
 } from "./FacilityCapacity";
-import { availableTerritorySpecialSites } from "./Territories";
-import { isUtilityExpansionGame } from "../helpers/ExpansionContext";
 import {
   multiplayerBuildAvailability,
   multiplayerHydroAvailability,
@@ -66,8 +64,6 @@ import {
 import { pow } from "../helpers/Pow";
 import { exp, log10 } from "../helpers/Libm";
 import {
-  availableTerritoryTiles,
-  hasTerritoryNetwork,
 } from "../helpers/TerritoryTiles";
 import {
   getTerrainModifiers,
@@ -400,20 +396,15 @@ export function GENERATORS(
       };
   }
   const hydroLocationsRemaining = hydroAvailability.remaining.length;
-  const frontierGeothermal =
-    state.utilityExpansion && isUtilityExpansionGame(state)
-      ? availableTerritorySpecialSites(
-          state,
-          "geothermal",
-          territoryId,
-          state.date.minute,
-        ).length
-      : undefined;
-  const geothermalLocations =
-    frontierGeothermal ?? getViableLocationCount(state.location, "Geothermal");
-  const geothermalLocationsRemaining =
-    frontierGeothermal ??
-    getViableLocationsRemaining(state.location, state.facilities, "Geothermal");
+  const geothermalLocations = getViableLocationCount(
+    state.location,
+    "Geothermal",
+  );
+  const geothermalLocationsRemaining = getViableLocationsRemaining(
+    state.location,
+    state.facilities,
+    "Geothermal",
+  );
   const enhancedGeothermalCostPerW = Math.max(
     3,
     5.5 * pow(3 / 5.5, (year - 2028) / 7),
@@ -922,9 +913,7 @@ export function GENERATORS(
       tileId ??
       (state.multiplayer?.territorial
         ? multiplayerBuildAvailability(state, g).tileId
-        : hasTerritoryNetwork(state) && state.utilityExpansion
-          ? availableTerritoryTiles(state, g, territoryId ?? "champlain")[0]?.id
-          : undefined);
+        : undefined);
     const terrain = getTerrainModifiers(state, g.fuel, selectedTileId);
     if (g.fuel === "Wind" && terrain.onshoreWindSpeed !== 1) {
       g.capacityFactor = getWindCapacityFactor(
@@ -995,7 +984,7 @@ export function GENERATORS(
     // researched offshore technology in map games so an inland tile can explain its siting.
     return (
       g.available ||
-      (hasTerritoryNetwork(state) &&
+      (!!state.multiplayer?.territorial &&
         g.fuel === "Offshore Wind" &&
         year > 1991) ||
       (g.name === "Hydro" && year > 1882) ||
@@ -1145,9 +1134,7 @@ export function STORAGE(
       tileId ??
       (state.multiplayer?.territorial
         ? multiplayerBuildAvailability(state, g).tileId
-        : territoryId && hasTerritoryNetwork(state)
-          ? availableTerritoryTiles(state, g, territoryId)[0]?.id
-          : undefined);
+        : undefined);
     const terrain = getTerrainModifiers(state, undefined, selectedTileId);
     g.buildCost *= terrain.buildCost;
     g.annualOperatingCost *= difficulty.expensesOM * inflation;

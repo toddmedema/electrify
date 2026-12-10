@@ -26,12 +26,7 @@ import {
   loanBalanceAfterTicks,
   purchaseTerms,
 } from "./Financials";
-import {
-  getTerritoryTile,
-  hasTerritoryNetwork,
-  territoryTilePowerLimit,
-  tileFitsFacility,
-} from "./TerritoryTiles";
+import { territoryTilePowerLimit, tileFitsFacility } from "./TerritoryTiles";
 
 // Pumped hydro reaches twelve base years at the 1 TWh input cap. Scenario modifiers
 // can multiply that duration by ten; difficulty can only shorten it.
@@ -185,10 +180,8 @@ export function facilityExpansionQuote(
     return unavailable("This technology is unavailable for expansion.");
   const tile = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, facility.tileId)
-    : hasTerritoryNetwork(game) && facility.tileId
-      ? getTerritoryTile(facility.tileId)
-      : undefined;
-  if ((game.multiplayer?.territorial || hasTerritoryNetwork(game)) && !tile)
+    : undefined;
+  if (game.multiplayer?.territorial && !tile)
     return unavailable("This plant has no expandable building tile.");
   const wattsPerSize = isStorage(small) ? small.peakW / small.peakWh : 1;
   const maxSize = Math.min(
@@ -385,16 +378,7 @@ export function validExpandedFacilityCapacity(
     (hydro && (!hydroSite || !validHydroCapacity(targetPeakW)))
   )
     return false;
-  if (!hasTerritoryNetwork(game)) return true;
-  const tile = facility.tileId && getTerritoryTile(facility.tileId);
-  return (
-    !!tile &&
-    tileFitsFacility(tile, {
-      ...facility,
-      peakW: targetPeakW,
-      peakWh: targetPeakWh,
-    })
-  );
+  return true;
 }
 
 function validFacilityExpansionLoan(

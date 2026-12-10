@@ -1,9 +1,8 @@
-import { isUtilityExpansionScenario } from "../helpers/ExpansionContext";
 import type { ScenarioType } from "../Types";
 
-/** Co-op supports ordinary grids. The Valley's acquisition board is single-player. */
+/** Co-op supports ordinary grids. Acquisitions and inherited contracts are single-player. */
 export function supportsCoopScenario(
-  scenario: Pick<ScenarioType, "id" | "mod" | "tutorialSteps">,
+  scenario: Pick<ScenarioType, "tutorialSteps" | "utilityMarket">,
 ): boolean {
-  return !scenario.tutorialSteps && !isUtilityExpansionScenario(scenario);
+  return !scenario.tutorialSteps && !scenario.utilityMarket;
 }

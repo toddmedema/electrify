@@ -27,11 +27,7 @@ import {
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
 } from "../helpers/MultiplayerTerritory";
-import {
-  AWAITING_TILE_CONNECTION,
-  facilityBuildConnectionMinute,
-  pendingTileConnections,
-} from "../helpers/TerritoryConnections";
+import { pendingTileConnections } from "../helpers/TerritoryConnections";
 import type { TerritoryId } from "../Types";
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
 import { currencyForLocation } from "../helpers/Currency";
@@ -5068,12 +5064,7 @@ function* supplyFacilitiesFinancesPhases(
         f.yearsToBuildLeft - YEARS_PER_TICK * tickScale,
       );
       if (f.yearsToBuildLeft === 0) {
-        const connects = facilityBuildConnectionMinute(state, f);
-        if (connects !== undefined && connects > settlementEndMinute) {
-          f.yearsToBuildLeft = AWAITING_TILE_CONNECTION;
-          return;
-        }
-        f.minuteOperational = Math.max(now.minute, connects ?? now.minute);
+        f.minuteOperational = now.minute;
         if (
           isConventionalHydro(f) &&
           f.hydroSiteId &&
@@ -6984,7 +6975,7 @@ function supplyForecastPass(
       copyCommitmentMetadata(t, settled);
       t = settled;
     }
-    observe?.(connections?.market ?? newState, t);
+    observe?.(newState, t);
     prev = t;
     return t;
   });

@@ -29,7 +29,7 @@ import {
   topBarForecastEndMinute,
   type ProjectionScope,
 } from "./Projection";
-import { isUtilityExpansionGame } from "./ExpansionContext";
+import { utilityMarketFor } from "./UtilityMarket";
 import { MONTHS } from "../Constants";
 import { utilityServiceGap } from "./UtilityPlanning";
 import { legacyCompletedMonths, legacyMonthOffset } from "./LegacyCampaign";
@@ -357,7 +357,7 @@ export function selectMissionRisk(
     ? cashRunwayMonths(game, projectionKey, "top-bar")
     : undefined;
   const gap =
-    hasForecast && isUtilityExpansionGame(game) && now
+    hasForecast && !!utilityMarketFor(game) && now
       ? utilityServiceGap(
           game,
           selectProjection(game, now, projectionKey, "top-bar"),

@@ -851,12 +851,6 @@ export function parseSave(raw: unknown): SaveGameType | null {
   )
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
-  if (game.territoryNetwork?.version === 3) {
-    if (
-      transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
-    )
-      return null;
-  }
   const locationCorridors = game.location
     ? corridorsForLocation(game.location)
     : [];

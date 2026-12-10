@@ -1,6 +1,5 @@
 import { migrateSingleOfficialGoal } from "./helpers/ObjectiveRules";
 import { isLegacyCampaignScenario } from "./data/LegacyCampaign";
-import { EXPANSION_SCENARIO_ID } from "./data/UtilityExpansion";
 import type { BuyingRuleType, SellingRuleType, GameType } from "./Types";
 import { isRetiredUtilityLogo } from "./data/UtilityLogos";
 
@@ -240,6 +239,8 @@ export function upgradeSave(raw: unknown): DecodedSave | null {
     version > SAVE_SCHEMA_VERSION
   )
     return null;
+  // Across the Valley (116) saves before schema 35 predate its retained acquisition ledger.
+  const EXPANSION_SCENARIO_ID = 116;
   if (version < 35 && object(raw.game)) {
     const { scenarioId, customScenario, territoryNetwork, utilityExpansion } =
       raw.game;

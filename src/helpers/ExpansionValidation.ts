@@ -1,4 +1,3 @@
-import { landCustomerMarket } from "./TerritoryCustomers";
 import {
   MAX_FACILITY_EXPANSION_COST,
   validExpandedFacilityCapacity,
@@ -13,23 +12,13 @@ import {
 import { TICK_MINUTES, LOAN_MONTHS } from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
 import {
-  MUNICIPAL_UTILITIES,
-  municipalUtility,
-} from "../data/MunicipalUtilities";
-import {
-  UTILITY_AREAS,
-  UTILITY_TARGETS,
-  INHERITED_COLD_PACKAGE_COST_2005,
-} from "../data/UtilityExpansion";
-import {
+  acquiredCustomerMarket,
   acquisitionAssets,
-  municipalPlantAsset,
   regionalAcquisitionValuation,
   sellerCustomers,
   expansionRetentionBaseline,
 } from "./Expansion";
 import {
-  facilityCashBack,
   getMonthlyPayment,
   loanBalanceAfterTicks,
   maxLoanAmount,
@@ -37,10 +26,11 @@ import {
 import { getDateFromMinute, getTimeFromTimeline } from "./DateTime";
 import { customerMarketSizeAt } from "./Customers";
 import {
-  isUtilityExpansionGame,
-  validUtilityExpansionSetup,
-  validUtilityExpansionHeader,
-} from "./ExpansionContext";
+  marketCompetitor,
+  marketUtility,
+  utilityMarketFor,
+} from "./UtilityMarket";
+import { getScenario } from "../data/Scenarios";
 import { validTerritoryNetwork } from "./TerritoryValidation";
 
 const nonnegative = (value: unknown): value is number =>
@@ -118,7 +108,8 @@ function validAcquiredFacilityExpansion(
 export function validUtilityExpansion(game: GameType): boolean {
   if (obsoleteAreaState(game)) return false;
   const state = game.utilityExpansion;
-  if (!isUtilityExpansionGame(game))
+  const market = utilityMarketFor(game);
+  if (!market)
     return (
       state === undefined &&
       game.facilities.every(
@@ -135,12 +126,11 @@ export function validUtilityExpansion(game: GameType): boolean {
     !Array.isArray(state.networkAssets) ||
     !Array.isArray(state.acquisitions) ||
     !Array.isArray(state.loans) ||
-    state.acquisitions.length > 2 ||
+    state.acquisitions.length > market.competitors.length ||
     state.networkAssets.length !== state.acquisitions.length ||
-    state.loans.length >
-      UTILITY_TARGETS.length * 2 + MUNICIPAL_UTILITIES.length ||
-    !validUtilityExpansionHeader(game) ||
-    (game.customScenario && !validUtilityExpansionSetup(game.customScenario))
+    state.loans.length > market.competitors.length * 2 ||
+    // Agreement and contract dates count from the market's opening year.
+    game.startingYear !== market.priceYear
   )
     return false;
   if (!validTerritoryNetwork(game)) return false;
@@ -148,26 +138,23 @@ export function validUtilityExpansion(game: GameType): boolean {
   for (const receipt of state.acquisitions) {
     if (
       !record(receipt) ||
-      !UTILITY_TARGETS.some((target) => target.id === receipt.targetId) ||
+      !marketCompetitor(market, receipt.targetId) ||
       targets.has(receipt.targetId) ||
       !minute(receipt.minute, game.date.minute) ||
       typeof receipt.financed !== "boolean" ||
       !nonnegative(receipt.transferredCustomers) ||
       !close(
         receipt.transferredCustomers,
-        sellerCustomers(receipt.targetId, receipt.minute),
+        sellerCustomers(
+          marketCompetitor(market, receipt.targetId)!,
+          receipt.minute,
+        ),
       )
     )
       return false;
     targets.add(receipt.targetId);
   }
-  const pool =
-    UTILITY_AREAS.champlain.addressablePool +
-    landCustomerMarket(game) +
-    state.acquisitions.reduce(
-      (sum, receipt) => sum + UTILITY_AREAS[receipt.targetId].addressablePool,
-      0,
-    );
+  const pool = acquiredCustomerMarket(market, state.acquisitions);
   const current = getTimeFromTimeline(game.date.minute, game.timeline);
   if (
     !close(game.customerMarketSize, pool) ||
@@ -205,7 +192,7 @@ export function validUtilityExpansion(game: GameType): boolean {
       !record(loan) ||
       typeof loan.targetId !== "string" ||
       !["assumed", "purchase"].includes(loan.kind) ||
-      loan.id !== `scenario-116-${loan.targetId}-${loan.kind}` ||
+      loan.id !== `acquisition-${loan.targetId}-${loan.kind}` ||
       loanIds.has(loan.id) ||
       !minute(loan.minuteCreated, game.date.minute) ||
       ![
@@ -236,56 +223,27 @@ export function validUtilityExpansion(game: GameType): boolean {
       Math.max(1, loan.principal) * 1e-7
     )
       return false;
-    const municipal = municipalUtility(loan.targetId);
-    if (municipal) {
-      const purchases =
-        game.territoryNetwork?.tilePurchases?.filter(
-          ({ tileId, minute }) =>
-            minute === loan.minuteCreated &&
-            (tileId === municipal.city.id ||
-              tileId === municipal.plant?.tileId),
-        ) ?? [];
-      const totalPrice = purchases.reduce((sum, site) => sum + site.price, 0);
-      // A retained save can already own one of the sites at the same tick.
-      const last = purchases.at(-1);
-      const prices = [totalPrice, last?.price ?? 0];
-      if (
-        municipal.plant &&
-        purchases.some(({ tileId }) => tileId === municipal.plant?.tileId)
-      ) {
-        const atPurchase = {
-          ...game,
-          date: getDateFromMinute(loan.minuteCreated, game.startingYear),
-        };
-        const asset = municipalPlantAsset(atPurchase, municipal.plant);
-        if (asset) {
-          const plantPrice = facilityCashBack(asset, loan.minuteCreated);
-          prices.push(totalPrice + plantPrice);
-          if (last?.tileId === municipal.plant.tileId)
-            prices.push(last.price + plantPrice);
-        }
-      }
-      if (
-        loan.kind !== "purchase" ||
-        !purchases.length ||
-        !prices.some((price) => close(loan.principal, maxLoanAmount(price)))
-      )
-        return false;
-    } else {
-      const target = UTILITY_TARGETS.find(({ id }) => id === loan.targetId);
-      const receipt = state.acquisitions.find(
-        ({ targetId }) => targetId === loan.targetId,
-      );
-      if (!target || receipt?.minute !== loan.minuteCreated) return false;
-    }
+    const target = marketCompetitor(market, loan.targetId);
+    const receipt = state.acquisitions.find(
+      ({ targetId }) => targetId === loan.targetId,
+    );
+    if (
+      !target ||
+      receipt?.minute !== loan.minuteCreated ||
+      (loan.kind === "assumed" && !(target.assumedDebt > 0))
+    )
+      return false;
     loanIds.add(loan.id);
   }
   if (
     state.acquisitions.some(
       (receipt) =>
-        receipt.financed !==
-          loanIds.has(`scenario-116-${receipt.targetId}-purchase`) ||
-        !loanIds.has(`scenario-116-${receipt.targetId}-assumed`),
+        (receipt.financed &&
+          !loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
+        (!receipt.financed &&
+          loanIds.has(`acquisition-${receipt.targetId}-purchase`)) ||
+        (marketCompetitor(market, receipt.targetId)!.assumedDebt > 0) !==
+          loanIds.has(`acquisition-${receipt.targetId}-assumed`),
     )
   )
     return false;
@@ -295,7 +253,7 @@ export function validUtilityExpansion(game: GameType): boolean {
   >();
   for (const receipt of state.acquisitions) {
     const inherited = acquisitionAssets(
-      { ...game, date: getDateFromMinute(receipt.minute, 2005) },
+      { ...game, date: getDateFromMinute(receipt.minute, game.startingYear) },
       receipt.targetId,
     );
     if (!inherited) return false;
@@ -304,6 +262,11 @@ export function validUtilityExpansion(game: GameType): boolean {
         expectedAssets.set(asset.startingAssetId, asset);
     });
   }
+  const homeAssets = new Set(
+    getScenario(game.scenarioId, game.customScenario)?.facilities.flatMap(
+      ({ assetId }) => (assetId ? [assetId] : []),
+    ),
+  );
   const assetIds = new Set<string>();
   for (const facility of game.facilities) {
     const id = facility.startingAssetId;
@@ -311,19 +274,18 @@ export function validUtilityExpansion(game: GameType): boolean {
       if (facility.acquiredExpansion !== undefined) return false;
       continue;
     }
-    const definition = Object.values(UTILITY_AREAS).find((portfolio) =>
-      portfolio.facilities.some((asset) => asset.assetId === id),
+    const seller = market.competitors.find((competitor) =>
+      competitor.facilities.some((asset) => asset.assetId === id),
     );
     if (
-      !definition ||
-      (definition.id !== "champlain" && !targets.has(definition.id)) ||
+      (seller ? !targets.has(seller.id) : !homeAssets.has(id)) ||
       assetIds.has(id)
     )
       return false;
     assetIds.add(id);
     const expected = expectedAssets.get(id);
     if (facility.acquiredExpansion !== undefined && !expected) return false;
-    const packageCost = INHERITED_COLD_PACKAGE_COST_2005[id];
+    const packageCost = market.coldPackageCosts?.[id];
     if (
       packageCost !== undefined &&
       (isStorage(facility) ||
@@ -356,14 +318,12 @@ export function validUtilityExpansion(game: GameType): boolean {
     // Readings before a player decision retain their recorded delivery. Today's pause and
     // signed receipts cannot retroactively change it; canonical owned interfaces bound history.
     const capacity = [
-      "champlain",
+      market.home.id,
       ...state.acquisitions
         .filter((receipt) => receipt.minute <= tick.minute)
         .map((receipt) => receipt.targetId),
     ].reduce(
-      (sum, id) =>
-        sum +
-        UTILITY_AREAS[id as import("../Types").UtilityId].sourceInterfaceW,
+      (sum, id) => sum + (marketUtility(market, id)?.sourceInterfaceW ?? 0),
       0,
     );
     return (
@@ -380,19 +340,25 @@ function validNetworkValue(
   game: GameType,
   network: UtilityNetworkAsset,
 ): boolean {
-  const target = UTILITY_TARGETS.find(
-    (target) => target.id === network.targetId,
-  );
-  if (!target) return false;
-  const date = getDateFromMinute(network.activatedMinute, 2005);
+  const market = utilityMarketFor(game);
+  const target = marketCompetitor(market, network.targetId);
+  if (!market || !target) return false;
+  const date = getDateFromMinute(network.activatedMinute, game.startingYear);
   const assumed = game.utilityExpansion?.loans.find(
     (loan) => loan.targetId === network.targetId && loan.kind === "assumed",
   );
-  if (!assumed || !nonnegative(assumed.principal) || assumed.principal <= 0)
+  if (
+    target.assumedDebt > 0 &&
+    (!assumed || !nonnegative(assumed.principal) || assumed.principal <= 0)
+  )
     return false;
-  const index = assumed.principal / target.assumedDebt;
-  if (hasEconomy() && !close(index, getInflationIndex(date, 2005, game.seed)))
-    return false;
+  const economyIndex = hasEconomy()
+    ? getInflationIndex(date, market.priceYear, game.seed)
+    : undefined;
+  const index = assumed
+    ? assumed.principal / target.assumedDebt
+    : (economyIndex ?? 1);
+  if (economyIndex !== undefined && !close(index, economyIndex)) return false;
   const purchase = game.utilityExpansion?.loans.find(
     (loan) => loan.targetId === network.targetId && loan.kind === "purchase",
   );
