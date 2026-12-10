@@ -535,15 +535,25 @@ it("shows no pending outlook for a starting grid that needs facilities removed",
       onScenarioChange={jest.fn()}
     />,
   );
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Build your starting grid" }),
-  );
+  const startingGrid = screen.getByRole("checkbox", {
+    name: "Build your starting grid",
+  });
+  fireEvent.click(startingGrid);
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Remove facilities to start.",
   );
   expect(
     screen.queryByRole("region", { name: "Year 1 outlook" }),
   ).not.toBeInTheDocument();
+
+  const remove = screen.getAllByRole("button", { name: "Remove Coal" })[0];
+  remove.focus();
+  fireEvent.click(remove);
+
+  expect(
+    screen.queryByRole("region", { name: "Facilities" }),
+  ).not.toBeInTheDocument();
+  expect(startingGrid).toHaveFocus();
 });
 
 it("re-quotes starting cash when the starting year changes", () => {

@@ -183,7 +183,11 @@ test("the host worker schedules every tick at the shared speed and reschedules s
   }
 });
 
-test("a local couch worker starts both clocks after 60 seconds with a player still building", async () => {
+test.each([
+  ["from timer", undefined],
+  ["with an overdue Keep building input", 0],
+  ["unless Keep building arrived before the cutoff", -1],
+])("a local couch worker starts both clocks %s", async (_case, inputOffset) => {
   jest.useFakeTimers();
   const scope = globalThis as unknown as Worker;
   const previousMessage = scope.onmessage;
@@ -248,9 +252,43 @@ test("a local couch worker starts both clocks after 60 seconds with a player sti
     });
     await send({ kind: "views-applied" });
     expect(world.ready).toEqual(["host"]);
-    jest.advanceTimersByTime(59_999);
-    expect(world.speed).toBe("PAUSED");
-    jest.advanceTimersByTime(1);
+    if (inputOffset === undefined) {
+      jest.advanceTimersByTime(59_999);
+      expect(world.speed).toBe("PAUSED");
+      jest.advanceTimersByTime(1);
+    } else {
+      const deadline = world.startingGridDeadline!;
+      // Resume into the queued input before the overdue tick callback runs.
+      jest.setSystemTime(deadline + inputOffset);
+      await send({
+        kind: "command",
+        sender: "host",
+        envelope: {
+          matchId: world.matchId,
+          epoch: world.epoch,
+          sequence: 2,
+          command: { kind: "unready" },
+        },
+      });
+      expect(post).toHaveBeenCalledWith({ kind: "local-clock-interrupted" });
+      expect(world.ready).toEqual(["host"]);
+      expect(world.startingGridDeadline).toBe(deadline);
+      expect(world.receipts.host.sequence).toBe(1);
+
+      jest.setSystemTime(deadline + 1000);
+      await send({ kind: "local-clock-ready" });
+      expect(world.receipts.host).toEqual({
+        sequence: 2,
+        error:
+          inputOffset === 0 ? "The starting grid phase has ended" : undefined,
+      });
+      expect(world.startingGridDeadline).toBeUndefined();
+      if (inputOffset < 0) {
+        expect(world.speed).toBe("PAUSED");
+        expect(world.grids[0].multiplayer?.buildingStartingGrid).toBe(true);
+        return;
+      }
+    }
     expect(world.speed).toBe("NORMAL");
     expect(
       world.grids.every(

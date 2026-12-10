@@ -214,6 +214,30 @@ it("keeps a fixed icon order and fades technologies the company cannot afford", 
   expect(wind()).toHaveAttribute("aria-disabled", "false");
 });
 
+it("offers a financed project as soon as starting-grid cash pricing ends", () => {
+  const { game, update, onProject } = show(undefined, (game) => {
+    delete game.territoryNetwork;
+    game.multiplayer = { seat: "host", buildingStartingGrid: true };
+    const solar = projectCatalogue(game, 2e6, false).find(
+      ({ name }) => name === "Solar",
+    )!;
+    currentTick(game)!.cash = solar.buildCost / 2;
+  });
+  const solar = screen.getByRole("button", { name: "Choose sites for Solar" });
+  expect(solar).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(solar);
+  expect(onProject).not.toHaveBeenCalled();
+
+  delete game.multiplayer!.buildingStartingGrid;
+  update();
+
+  expect(solar).toHaveAttribute("aria-disabled", "false");
+  fireEvent.click(solar);
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Solar" }),
+  );
+});
+
 it("identifies an oversized technology and enables it after lowering its size in Generators", () => {
   const { onProject } = show();
   const power = screen.getByRole("button", { name: /^Generators:/ });
