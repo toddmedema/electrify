@@ -1,4 +1,11 @@
 import { CURRENT_REGIONAL_MAP_VERSION } from "../data/RegionalGeography";
+import {
+  REGIONAL_MULTIPLAYER_VERSION,
+  multiplayerOpeningSite,
+  regionalFleetsForPeers,
+  validRegionalMultiplayerLocations,
+  type RegionalOpeningPlot,
+} from "../data/MultiplayerRegions";
 import { upgradeSave } from "../SaveUpgrade";
 import { currencyForLocation } from "../helpers/Currency";
 import { formatMoneyFull } from "../helpers/Format";
@@ -21,7 +28,12 @@ import {
   validCommitmentMetadata,
 } from "../helpers/Commitment";
 import cloneDeep from "lodash.clonedeep";
-import { DIFFICULTY_IDS, TICK_MINUTES, TICK_MS } from "../Constants";
+import {
+  DIFFICULTY_IDS,
+  TICK_MINUTES,
+  TICK_MS,
+  TICKS_PER_YEAR,
+} from "../Constants";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   GameCommandName,
@@ -34,8 +46,24 @@ import { getScenarioLocation, isValidLocation } from "../helpers/Locations";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { validScenarioMod } from "../helpers/ScenarioMod";
-import { summarizeHistory } from "../helpers/DateTime";
+import {
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+  summarizeHistory,
+} from "../helpers/DateTime";
 import { publicRateCap } from "../helpers/Customers";
+import {
+  forecastCustomGameYearOne,
+  summarizeYearOneOutlook,
+} from "../helpers/CustomGameForecast";
+import {
+  startingBackupW,
+  withStartingBackup,
+} from "../helpers/CustomGameFleet";
+import { regionalStartingFleet } from "../helpers/RegionalStartingFleet";
+import { resolveStartingHydroSites } from "../data/HydroSites";
+import { startingFacilityQuote } from "../helpers/StartingFacilities";
+import { STARTING_FLEET_SUPPLY_MARGIN } from "../helpers/StartingFleetSizing";
 import { storyHash } from "../data/WorldEvents";
 import {
   isRetiredUtilityLogo,
@@ -51,12 +79,14 @@ import { purchaseTerms } from "../helpers/Financials";
 import {
   multiplayerBorderConnection,
   multiplayerOwnedTileIds,
+  multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
 import reducer, {
   basePeerTradePrice,
   buildTransmissionLine,
   delta,
   gameSlice,
+  generateNewTimeline,
   initGame,
   start,
   tickStatePhases,
@@ -84,6 +114,7 @@ import type {
   GameType,
   LocationType,
   PeerPlan,
+  ScenarioFacilityType,
   ScenarioType,
   SpeedType,
 } from "../Types";
@@ -251,12 +282,14 @@ function commandResult(before: GameType, after: GameType): GameType {
 export function matchScenario(spec: MatchSpec): {
   scenario: ScenarioType;
   location: LocationType;
+  regionalLocations?: readonly LocationType[];
 } {
   const scenario =
     spec && typeof spec === "object"
       ? getScenario(spec.scenarioId, spec.customScenario)
       : undefined;
   const location = getScenarioLocation(scenario);
+  const regional = spec?.territorialVersion === REGIONAL_MULTIPLAYER_VERSION;
   if (
     !scenario ||
     scenario.id !== spec.scenarioId ||
@@ -266,7 +299,8 @@ export function matchScenario(spec: MatchSpec): {
     !supportsCoopScenario(scenario) ||
     (scenario.id === CUSTOM_SCENARIO_ID && scenario.rules !== undefined) ||
     (spec.territorialVersion !== undefined &&
-      ((spec.territorialVersion !== 1 &&
+      ((!regional &&
+        spec.territorialVersion !== 1 &&
         spec.territorialVersion !== 2 &&
         spec.territorialVersion !== CURRENT_REGIONAL_MAP_VERSION) ||
         !validCoopCustomScenario(spec.customScenario))) ||
@@ -275,7 +309,21 @@ export function matchScenario(spec: MatchSpec): {
     !isValidLocation(location)
   )
     throw new Error("Choose a scenario or custom game to play together");
-  return { scenario, location };
+  const regionalLocations = spec.regionalLocations;
+  if (
+    regional
+      ? !validRegionalMultiplayerLocations(regionalLocations, location)
+      : regionalLocations !== undefined
+  )
+    throw new Error("The starting cities do not form a multiplayer region");
+  return { scenario, location, regionalLocations };
+}
+
+export function matchLocations(spec: MatchSpec, seatCount: number) {
+  const { location, regionalLocations } = matchScenario(spec);
+  if (regionalLocations && regionalLocations.length !== seatCount)
+    throw new Error("The region needs one starting city per company");
+  return regionalLocations ?? [location];
 }
 
 export function createWorld(
@@ -283,6 +331,8 @@ export function createWorld(
   seats: Seat[],
   matchId: string,
   epoch: string,
+  /** A saved match's own backup per company, so rebuilding its opening forecasts nothing. */
+  savedBackupW?: unknown,
 ): World {
   if (
     seats.length < 2 ||
@@ -295,54 +345,196 @@ export function createWorld(
   seats = seats.map((seat) => ({ ...seat }));
   // A running match owns its selection; later library edits cannot replace its snapshot.
   spec = cloneDeep(spec);
-  const { scenario, location } = matchScenario(spec);
+  const { scenario, location, regionalLocations } = matchScenario(spec);
   const { territorialVersion } = spec;
   const territorial = territorialVersion !== undefined;
-  // Every company plays the scenario as authored, on one seed, so weather and stories match.
+  // Share the scenario clock and setup while each regional city uses its own local conditions.
   const seed = scenario.seed ?? storyHash(matchId) >>> 0;
-  const grids = seats.map((seat, index) => {
-    let game = reducer(undefined, start(scenario.id));
-    game = reducer(
-      game,
+  const customers =
+    scenario.startingCustomers || getStartingCustomers(location);
+  if (regionalLocations && regionalLocations.length !== seats.length)
+    throw new Error("The region needs one starting city per company");
+  const locations = regionalLocations ?? seats.map(() => location);
+  const startGrid = (index: number) =>
+    reducer(
+      reducer(undefined, start(scenario.id)),
       delta({
         customScenario: spec.customScenario,
         difficulty: spec.difficulty,
-        multiplayer: { seat: seat.id },
+        multiplayer: { seat: seats[index].id },
       }),
     );
-    game = reducer(
-      game,
+
+  const initializeGrid = (
+    index: number,
+    fleet: ScenarioFacilityType[],
+    territorialStart?: Parameters<typeof initGame>[0]["territorialStart"],
+  ) =>
+    reducer(
+      startGrid(index),
       initGame({
-        facilities: scenario.facilities,
+        facilities: fleet,
         cash: scenario.cash,
-        customers: scenario.startingCustomers || getStartingCustomers(location),
-        location,
+        customers,
+        location: locations[index],
+        startingInterties: regionalLocations && index > 0 ? [] : undefined,
         seed,
-        territorialStart:
-          territorialVersion !== undefined
-            ? {
-                seatIndex: index,
-                seatCount: seats.length,
-                version: territorialVersion,
-              }
-            : undefined,
+        territorialStart,
       }),
     );
-    const result = cloneGrid(game);
-    // Keep explicitly authored existing assets; player links replace optional outside markets.
-    result.transmission = {
-      ...result.transmission,
-      buyingRule: "SHORTAGES",
-      sellingRule: "PROFITABLE",
-      lines: (result.transmission?.lines || []).filter((line) =>
-        scenario.startingInterties?.includes(line.corridorId),
-      ),
+
+  const quoteStates = regionalLocations?.map((city, index) => ({
+    ...startGrid(index),
+    date: getDateFromMinute(
+      ((scenario.startingMonth ?? 1) - 1) * MINUTES_PER_MONTH,
+      scenario.startingYear,
+    ),
+    startingYear: scenario.startingYear,
+    feePerKgCO2e: scenario.feePerKgCO2e,
+    location: city,
+    seed,
+  }));
+  const openingSite = (plant: ScenarioFacilityType, index: number) =>
+    multiplayerOpeningSite(
+      plant.name || !quoteStates
+        ? plant
+        : (startingFacilityQuote(quoteStates[index], plant) ?? plant),
+    );
+  const useLocalMix =
+    regionalLocations &&
+    regionalFleetsForPeers(scenario, (plant) => openingSite(plant, 0));
+  const capacityW = useLocalMix
+    ? initializeGrid(0, scenario.facilities).facilities.reduce(
+        (total, plant) => total + plant.peakW,
+        0,
+      )
+    : 0;
+  const pinnedBackupW =
+    Array.isArray(savedBackupW) &&
+    savedBackupW.length === seats.length &&
+    savedBackupW.every((w) => Number.isSafeInteger(w) && w >= 0)
+      ? (savedBackupW as number[])
+      : undefined;
+  // Other cities take the host's capacity in their own blend. When that capacity serves the
+  // host's first year, they get whatever backup their weather and demand still need.
+  const hostServesFirstYear =
+    !pinnedBackupW &&
+    capacityW > 0 &&
+    forecastCustomGameYearOne(scenario, spec.difficulty, seed)
+      .worstShortfallW === 0;
+  const occupiedHydro = new Set<string>();
+  const localScenarios = regionalLocations?.map((city, index) => {
+    const facilities =
+      index > 0 && capacityW > 0
+        ? regionalStartingFleet(
+            city,
+            scenario.startingYear,
+            capacityW,
+            "custom",
+            occupiedHydro,
+          )
+        : scenario.facilities;
+    resolveStartingHydroSites(city, facilities).forEach((id) => {
+      if (id) occupiedHydro.add(id);
+    });
+    return {
+      ...scenario,
+      locationId: city.id,
+      location: city,
+      startingCustomers: customers,
+      startingInterties: [],
+      facilities,
     };
-    result.inGame = true;
-    result.speed = "NORMAL";
-    result.runIdentity = undefined;
-    return result;
   });
+  let backupW = seats.map((_, index) => {
+    // Only guests with a generated local mix can have a reserve, including on restore.
+    if (index === 0 || capacityW === 0 || !localScenarios) return 0;
+    return (
+      pinnedBackupW?.[index] ??
+      (hostServesFirstYear ? startingBackupW(localScenarios[index], seed) : 0)
+    );
+  });
+
+  const buildGrids = () => {
+    const fleets = localScenarios?.map((local, index) =>
+      backupW[index]
+        ? withStartingBackup(local, backupW[index])
+        : local.facilities,
+    );
+    const opening = fleets && {
+      locations: [...locations],
+      backupW,
+      plots: fleets.map((fleet, index) => {
+        const hydro = resolveStartingHydroSites(locations[index], fleet);
+        return fleet.map<RegionalOpeningPlot>((plant, slot) => ({
+          kind: openingSite(plant, index),
+          ...(hydro[slot] && { hydroSiteId: hydro[slot] }),
+          ...(plant.label !== undefined && { label: plant.label }),
+        }));
+      }),
+    };
+    return seats.map((_, index) => {
+      const game = initializeGrid(
+        index,
+        fleets?.[index] ?? scenario.facilities,
+        territorialVersion === undefined
+          ? undefined
+          : {
+              seatIndex: index,
+              seatCount: seats.length,
+              version: territorialVersion,
+              regionalOpening: opening,
+            },
+      );
+      const result = cloneGrid(game);
+      // Keep explicitly authored existing assets; player links replace optional outside markets.
+      result.transmission = {
+        ...result.transmission,
+        buyingRule: "SHORTAGES",
+        sellingRule: "PROFITABLE",
+        lines: (result.transmission?.lines || []).filter((line) =>
+          scenario.startingInterties?.includes(line.corridorId),
+        ),
+      };
+      result.inGame = true;
+      result.speed = "NORMAL";
+      result.runIdentity = undefined;
+      return result;
+    });
+  };
+
+  let grids = buildGrids();
+  if (hostServesFirstYear) {
+    // A plot can change wind, solar and storage dispatch. Check the real opening, including
+    // after a backup changes the shared board. Restores use the saved backup and skip this pass.
+    for (let correction = 0; ; correction++) {
+      const neededBackupW = grids.map((grid, index) => {
+        if (index === 0) return 0;
+        const { cash, customers } = grid.timeline[0];
+        const timeline = generateNewTimeline(
+          grid,
+          cash,
+          customers,
+          TICKS_PER_YEAR,
+        );
+        const { worstShortfallW } = summarizeYearOneOutlook(timeline);
+        if (worstShortfallW === 0) return 0;
+        const peakDemandW = Math.max(...timeline.map(({ demandW }) => demandW));
+        // A small shortfall can persist until more capacity starts earlier. Size from the
+        // same five percent demand allowance as the pre-placement fleet sizing check.
+        return Math.ceil(
+          Math.max(worstShortfallW, peakDemandW * STARTING_FLEET_SUPPLY_MARGIN),
+        );
+      });
+      if (neededBackupW.every((watts) => watts === 0)) break;
+      if (correction === 4)
+        throw new Error(
+          "We couldn't prepare a reliable starting grid for this location.",
+        );
+      backupW = backupW.map((watts, index) => watts + neededBackupW[index]);
+      grids = buildGrids();
+    }
+  }
   const budgets = grids.map(
     (g) =>
       Math.max(...g.timeline.map((t) => t.demandW)) *
@@ -422,7 +614,7 @@ export function createWorld(
         return {
           id: seat.id,
           name: seat.name,
-          locationId: location.id,
+          locationId: locations[seats.indexOf(seat)].id,
           corridor,
         };
       });
@@ -1093,7 +1285,9 @@ function validShape(world: World) {
 
 /** Every grid plays the match's scenario for its seat; companies still playing share a clock. */
 function validGridHeaders(world: World) {
-  const { scenario, location } = matchScenario(world.spec);
+  const { scenario, location, regionalLocations } = matchScenario(world.spec);
+  if (regionalLocations && regionalLocations.length !== world.grids.length)
+    return false;
   const clock = world.grids.find((g, i) => !world.outcomes?.[world.seats[i].id])
     ?.date?.minute;
   return world.grids.every(
@@ -1104,7 +1298,8 @@ function validGridHeaders(world: World) {
       JSON.stringify(g.customScenario) ===
         JSON.stringify(world.spec.customScenario) &&
       g.startingYear === scenario.startingYear &&
-      JSON.stringify(g.location) === JSON.stringify(location) &&
+      JSON.stringify(g.location) ===
+        JSON.stringify(regionalLocations?.[i] ?? location) &&
       g.multiplayer.seat === world.seats[i].id &&
       g.seed === world.grids[0].seed &&
       !!g.timeline?.length &&
@@ -1184,6 +1379,10 @@ function validGrid(world: World, initial: World, i: number) {
     : [];
   const lineCount =
     expectedConnections.length + constructedPeerCorridors.length;
+  // Read from the full grid: the single-player copy below drops its place on the shared board.
+  const territorySites = multiplayerOwnedTileIds(g).flatMap(
+    (id) => multiplayerTerritoryTile(g, id)?.hydroSiteId ?? [],
+  );
   return (
     !!parseSave(
       serializeSave({
@@ -1203,6 +1402,7 @@ function validGrid(world: World, initial: World, i: number) {
             }
           : undefined,
       }),
+      territorySites,
     ) &&
     g.multiplayer?.peers?.length === world.seats.length - 1 &&
     g.transmission?.lines.length === lineCount &&
@@ -1411,6 +1611,7 @@ export function hydrateWorld(value: unknown): World {
     world.seats,
     world.matchId,
     world.epoch,
+    world.grids[0].multiplayer?.territorial?.regionalOpening?.backupW,
   );
   if (
     !validTerritorialOwnership(world, initial) ||

@@ -30,7 +30,7 @@ jest.mock("../multiplayer/World", () => {
   const roomView = jest.fn((_world: World, _seatId: string) => ({}));
   return {
     createWorld: jest.fn(),
-    matchScenario: jest.fn(() => ({ location: { id: "SF" } })),
+    matchLocations: jest.fn(() => [{ id: "SF" }]),
     restoreWorld: jest.fn(),
     savedMatchSpec: jest.requireActual("../multiplayer/World").savedMatchSpec,
     applyCommand: jest.fn(),
@@ -277,7 +277,7 @@ test("a fresh worker loads the saved match's location before validating and rest
   const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
   const { restoreWorld } = jest.requireMock("../multiplayer/World");
   const { initWeather } = jest.requireMock("../data/Weather");
-  const { matchScenario } = jest.requireMock("../multiplayer/World");
+  const { matchLocations } = jest.requireMock("../multiplayer/World");
   const spec = { scenarioId: 101, difficulty: "Employee" as const };
   const saved = {
     schema: 3,
@@ -306,7 +306,7 @@ test("a fresh worker loads the saved match's location before validating and rest
     arrayBuffer: async () => new ArrayBuffer(0),
   });
   restoreWorld.mockImplementation((world: World) => {
-    expect(matchScenario).toHaveBeenCalledWith(spec);
+    expect(matchLocations).toHaveBeenCalledWith(spec, 2);
     expect(initWeather).toHaveBeenCalledWith(
       { id: "SF" },
       expect.any(Function),
@@ -346,7 +346,7 @@ test.each([
     const previousMessage = scope.onmessage;
     const previousFetch = globalThis.fetch;
     const post = jest.spyOn(scope, "postMessage").mockImplementation(() => {});
-    const { restoreWorld, matchScenario } = jest.requireMock(
+    const { restoreWorld, matchLocations } = jest.requireMock(
       "../multiplayer/World",
     );
     const { initWeather } = jest.requireMock("../data/Weather");
@@ -360,7 +360,7 @@ test.each([
       await scope.onmessage!({
         data: { kind: "restore", local: true, world: saved, epoch: "future" },
       } as MessageEvent<WorkerRequest>);
-      expect(matchScenario).not.toHaveBeenCalled();
+      expect(matchLocations).not.toHaveBeenCalled();
       expect(initWeather).not.toHaveBeenCalled();
       expect(globalThis.fetch).not.toHaveBeenCalled();
       expect(restoreWorld).not.toHaveBeenCalled();

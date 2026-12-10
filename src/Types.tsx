@@ -2073,6 +2073,8 @@ export interface CoopSelectionType {
   starting: boolean;
   /** The custom game the host is setting up, mirrored to guests. */
   custom?: ScenarioType;
+  /** The host's regional assignments, or an empty roster if the anchor cannot host everyone. */
+  regionalLocations?: readonly LocationType[];
   /** A selected, validated community snapshot; separate from the Custom Game editor. */
   modScenario?: ScenarioType;
   /** Summary while the separate host scenario transfer is arriving. */

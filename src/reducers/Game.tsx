@@ -498,10 +498,11 @@ interface NewGameAction {
   cash: number;
   customers: number;
   location: LocationType;
+  startingInterties?: ScenarioType["startingInterties"];
   seed?: number; // Omitted in normal play; pin it to get a reproducible run (headless sim, bug repros)
   territorialStart?: Pick<
     TerritorialState,
-    "seatIndex" | "seatCount" | "version"
+    "seatIndex" | "seatCount" | "version" | "regionalOpening"
   >;
 }
 
@@ -1992,31 +1993,33 @@ export const gameSlice = createSlice({
       ];
 
       if (state.transmission) {
-        state.transmission.lines = (scenario.startingInterties || []).map(
-          (corridorId, index) => {
-            const quote = effectiveCorridor(
-              corridorId,
-              accessContextForGame(state),
-            );
-            if (!quote)
-              throw new Error(`Invalid starting intertie: ${corridorId}`);
-            return {
-              id: index + 1,
-              corridorId,
-              name: quote.name,
-              capacityW: quote.capacityW,
-              buildCost: quote.buildCost,
-              annualOperatingCost: quote.annualOperatingCost,
-              yearsToBuildLeft: 0,
-              minuteCreated: 0,
-              financed: false,
-              loanAmountLeft: 0,
-              loanMonthlyPayment: 0,
-              interestRate: 0,
-              currentFlowW: 0,
-            };
-          },
-        );
+        state.transmission.lines = (
+          a.startingInterties ??
+          scenario.startingInterties ??
+          []
+        ).map((corridorId, index) => {
+          const quote = effectiveCorridor(
+            corridorId,
+            accessContextForGame(state),
+          );
+          if (!quote)
+            throw new Error(`Invalid starting intertie: ${corridorId}`);
+          return {
+            id: index + 1,
+            corridorId,
+            name: quote.name,
+            capacityW: quote.capacityW,
+            buildCost: quote.buildCost,
+            annualOperatingCost: quote.annualOperatingCost,
+            yearsToBuildLeft: 0,
+            minuteCreated: 0,
+            financed: false,
+            loanAmountLeft: 0,
+            loanMonthlyPayment: 0,
+            interestRate: 0,
+            currentFlowW: 0,
+          };
+        });
       }
 
       const utilityExpansion = isUtilityExpansionGame(state);
@@ -2053,12 +2056,14 @@ export const gameSlice = createSlice({
         state.timeline = reforecastDemand(state);
       }
       if (a.territorialStart) {
-        const { seatIndex, seatCount, version } = a.territorialStart;
+        const { seatIndex, seatCount, version, regionalOpening } =
+          a.territorialStart;
         const { facilities, multiplayer } = createMultiplayerTerritory(
           state,
           seatIndex,
           seatCount,
           version,
+          regionalOpening,
         );
         state.facilities = facilities;
         state.multiplayer = multiplayer;

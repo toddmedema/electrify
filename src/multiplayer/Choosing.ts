@@ -1,5 +1,8 @@
 import { DIFFICULTY_LABELS } from "../Constants";
 import { getScenario } from "../data/Scenarios";
+import { getCities } from "../data/Cities";
+import { regionalMultiplayerLocations } from "../data/MultiplayerRegions";
+import { getScenarioLocation } from "../helpers/Locations";
 import type { AppStateType, CoopSelectionType, ScenarioType } from "../Types";
 import {
   BROWSE_CARDS,
@@ -67,6 +70,7 @@ export function coopSelection(
     ),
     starting: !view && (busy || browse?.phase === "playing"),
     custom,
+    regionalLocations: host ? undefined : browse?.regionalLocations,
     modScenario: host ? modScenario : session.scenarioSnapshot,
     modSummary: browse?.mod,
     receivingScenario,
@@ -86,6 +90,7 @@ export function hostSelection(
   const card = state.card.name;
   if (!isBrowseCard(card)) return undefined;
   const snapshot = card === "MODS" ? state.ui.coop?.modScenario : undefined;
+  const custom = card === "CUSTOM_GAME" ? state.ui.coop?.custom : undefined;
   return {
     phase: "browsing",
     card,
@@ -96,6 +101,13 @@ export function hostSelection(
       card === "NEW_GAME_DETAILS" ? state.ui.scenarioPreview : undefined,
     // Playing together never locks a difficulty behind a single player's progress.
     difficulty: state.ui.previewDifficulty ?? state.game.difficulty,
-    custom: card === "CUSTOM_GAME" ? state.ui.coop?.custom : undefined,
+    custom,
+    regionalLocations: custom
+      ? (regionalMultiplayerLocations(
+          getScenarioLocation(custom),
+          Math.max(2, state.ui.coop?.players.length ?? 0),
+          getCities(),
+        ) ?? [])
+      : undefined,
   };
 }

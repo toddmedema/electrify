@@ -264,6 +264,10 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(world.spec.customScenario?.locationId).toBe("Helsinki");
   expect(world.spec.difficulty).toBe("Manager");
   const [first, second] = world.grids;
+  expect([first.location.id, second.location.id]).toEqual([
+    "Helsinki",
+    "Tallinn",
+  ]);
   expect([first.date.minute, second.date.minute]).toEqual([0, 0]);
   const firstDay = getTimeFromTimeline(first.date.minute, first.timeline);
   const secondDay = getTimeFromTimeline(second.date.minute, second.timeline);
@@ -279,9 +283,8 @@ test("TV controllers join, pick separate logos and start in a different region",
   expect(firstDay?.customers).toBe(secondDay?.customers);
   expect(first.seed).toBe(world.spec.customScenario?.seed);
   expect(first.seed).toBe(second.seed);
-  const installedFleet = (grid: typeof first) =>
-    grid.facilities.map(({ name, peakW, peakWh }) => ({ name, peakW, peakWh }));
-  expect(installedFleet(first)).toEqual(installedFleet(second));
+  expect(first.facilities.length).toBeGreaterThan(0);
+  expect(second.facilities.length).toBeGreaterThan(0);
   for (const { page: seat } of couch.seats.values()) {
     await expect(seat.locator(".gameWorkspace")).toBeVisible();
     await expect(
@@ -1176,7 +1179,10 @@ test("TV couch intertie construction requires approval from both company owners"
   await expect.poll(() => couch.seats.size).toBe(0);
   const complete = couch.checkpoint()!;
   const edge = complete.edges[0];
-  expect(complete.spec.territorialVersion).toBe(3);
+  expect(complete.grids.map(({ location }) => location.id)).toEqual([
+    "SF",
+    "Sacramento",
+  ]);
   expect(edge).toMatchObject({ ratingW: 0, flowW: 0 });
   const lines = complete.grids.map(({ transmission }) =>
     transmission!.lines.find(
