@@ -1,7 +1,15 @@
-import { makeMapStateToProps, selectOngoing } from "./EventLogContainer";
+import { act, render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import * as Globals from "../../Globals";
+import { store } from "../../Store";
+import { loaded, quit, resume } from "../../reducers/Game";
+import EventLogContainer, {
+  makeMapStateToProps,
+  selectOngoing,
+} from "./EventLogContainer";
 import { createNextState as produce } from "@reduxjs/toolkit";
 import { getScenario } from "../../data/Scenarios";
-import { initialUI } from "../../reducers/UI";
+import { initialUI, requestEvidence } from "../../reducers/UI";
 import { TICK_MINUTES } from "../../Constants";
 import { createGame } from "../../testing/Simulator";
 import { AppStateType } from "../../Types";
@@ -167,4 +175,31 @@ test("scheduled data-center connections appear and update when the schedule chan
       .filter((event) => event.key.startsWith("load:"))
       .map((event) => event.key),
   ).toEqual(["load:phase-two"]);
+});
+
+test("keeps the narrow history fallback focusable after acknowledging a missing event", () => {
+  const layout = jest.spyOn(Globals, "isPaneLayout").mockReturnValue(false);
+  store.dispatch(resume(createGame({ scenarioId: 100, seed: 123 })));
+  store.dispatch(loaded());
+  const view = render(
+    <Provider store={store}>
+      <EventLogContainer />
+    </Provider>,
+  );
+  try {
+    const fallback = screen.getByRole("region", { name: "Event history" });
+    expect(fallback).not.toHaveFocus();
+    expect(fallback).toHaveAttribute("tabindex", "-1");
+    act(() => {
+      store.dispatch(requestEvidence({ card: "EVENTS", eventId: 987654321 }));
+    });
+    expect(store.getState().ui.evidenceRequest).toBeUndefined();
+    const history = screen.getByRole("region", { name: "Event history" });
+    expect(history).toHaveAttribute("tabindex", "-1");
+    expect(history).toHaveFocus();
+  } finally {
+    view.unmount();
+    store.dispatch(quit());
+    layout.mockRestore();
+  }
 });

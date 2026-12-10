@@ -61,12 +61,15 @@ for (const theme of ["light", "dark"] as const) {
       "rgba(0, 0, 0, 0)",
     );
     await openFleet(page);
+    const history = page
+      .locator(".eventLog:not([inert] *)")
+      .getByRole("region", { name: "Event history", exact: true });
     await openPane(
-      page.locator(".eventLog"),
+      history,
       page.getByRole("button", { name: "Events", exact: true }),
     );
     await expect(
-      page.getByRole("button", {
+      history.getByRole("button", {
         name: "Filter event history, World events, Projects",
       }),
     ).toBeVisible();
@@ -195,13 +198,21 @@ test("fast-forward groups repeat blackouts and keeps their history inspectable",
   const historyHeading = history.getByRole("heading", {
     name: "Event history",
   });
-  const summaryClearance = async () => {
-    const target = await summaryHeading.boundingBox();
-    const header = await historyHeading.locator("..").boundingBox();
-    if (!target || !header)
-      throw new Error("Both history headings must be rendered");
-    return target.y - (header.y + header.height);
-  };
+  const summaryClearance = () =>
+    summaryHeading.or(historyHeading.locator("..")).evaluateAll((elements) => {
+      const header = elements.find((element) => element.matches("header"));
+      const target = elements.find((element) => element !== header);
+      if (
+        elements.length !== 2 ||
+        !target?.getClientRects().length ||
+        !header?.getClientRects().length
+      ) {
+        throw new Error("Both history headings must be rendered");
+      }
+      const targetTop = target.getBoundingClientRect().top;
+      const headerBottom = header.getBoundingClientRect().bottom;
+      return targetTop - headerBottom;
+    });
   await history.evaluate((element) => {
     for (let pane = element.parentElement; pane; pane = pane.parentElement) {
       if (/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) {

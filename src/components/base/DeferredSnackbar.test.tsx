@@ -251,3 +251,46 @@ it("keeps a clock notice available beside a tile and yields to a blocking dialog
   view.rerender(tree(false));
   expect(await screen.findByText("Construction complete")).toBeVisible();
 });
+
+it.each(["mount", "enable"])(
+  "keeps the full visible budget after %s in an unfocused window",
+  (mode) => {
+    jest.useFakeTimers();
+    const focus = jest
+      .spyOn(document, "hasFocus")
+      .mockReturnValue(mode === "enable");
+    const budget = { remaining: () => 500, save: jest.fn(), expire: jest.fn() };
+    const toast = (timed: boolean) => (
+      <DeferredSnackbar
+        open
+        message="Completed"
+        displayTime={timed ? budget : undefined}
+      />
+    );
+    const view = render(toast(mode === "mount"));
+    try {
+      if (mode === "enable") {
+        focus.mockReturnValue(false);
+        act(() => {
+          window.dispatchEvent(new Event("blur"));
+        });
+        view.rerender(toast(true));
+      }
+      act(() => jest.advanceTimersByTime(2000));
+      expect(budget.expire).not.toHaveBeenCalled();
+      expect(budget.save).not.toHaveBeenCalled();
+      focus.mockReturnValue(true);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      act(() => jest.advanceTimersByTime(499));
+      expect(budget.expire).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(1));
+      expect(budget.expire).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      focus.mockRestore();
+      jest.useRealTimers();
+    }
+  },
+);

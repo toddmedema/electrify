@@ -1,6 +1,9 @@
 import * as React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { store } from "../../Store";
+import { focusEvidence } from "../../helpers/Evidence";
+import { requestEvidence } from "../../reducers/UI";
 import EventLog from "./EventLog";
 import * as Globals from "../../Globals";
 import { createGame } from "../../testing/Simulator";
@@ -496,6 +499,32 @@ describe("EventLog", () => {
     expect(row).toBeVisible();
     expect(screen.queryByText("Forecast updated.")).not.toBeInTheDocument();
     expect(localStorage.getItem("eventHistoryFilters")).toBe('["PROJECTS"]');
+  });
+
+  it("focuses the history region when the requested entry is gone", () => {
+    localStorage.setItem("eventHistoryFilters", '["PROJECTS"]');
+    const event = {
+      id: 8,
+      kind: "WORLD_EVENT" as const,
+      label: "May 2026",
+      message: "Forecast updated.",
+    };
+    const props = {
+      events: [event],
+      onOpen: jest.fn(),
+      onSelect: jest.fn(),
+      onEvidenceReady: (...args: Parameters<typeof focusEvidence>) =>
+        store.dispatch(focusEvidence(...args)),
+    };
+    const request = (eventId: number) => {
+      store.dispatch(requestEvidence({ card: "EVENTS", eventId }));
+      return store.getState().ui.evidenceRequest;
+    };
+    const view = render(<EventLog {...props} evidenceRequest={request(8)} />);
+    expect(screen.getByRole("listitem")).toHaveFocus();
+    view.rerender(<EventLog {...props} evidenceRequest={request(9)} />);
+    expect(store.getState().ui.evidenceRequest).toBeUndefined();
+    expect(screen.getByRole("region", { name: "Event history" })).toHaveFocus();
   });
 
   it("groups weather hazards with world events", async () => {

@@ -15,7 +15,7 @@ interface Props {
   construction?: boolean;
   speedDisabled: boolean;
   closeSnackbar: (id?: number, event?: React.MouseEvent<HTMLElement>) => void;
-  dismissSnackbar: (id?: number) => void;
+  dismissSnackbar: (id?: number, onRetained?: () => void) => void;
 }
 
 function SnackbarCard({
@@ -41,7 +41,7 @@ function SnackbarCard({
       resumeSpeed={snackbar.resumeSpeed}
       speedDisabled={speedDisabled}
       waitingLabel={waitingLabel}
-      onDismiss={() => dismissSnackbar(snackbar.id)}
+      onDismiss={(...args) => dismissSnackbar(snackbar.id, ...args)}
       className={secondary ? "notificationDecision" : undefined}
       message={
         snackbar.actionLabel && !secondary ? (

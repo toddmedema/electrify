@@ -103,7 +103,7 @@ export function NotificationCard({
 }: {
   message: React.ReactNode;
   controls?: React.ReactNode;
-  onDismiss: () => void;
+  onDismiss: (onRetained?: () => void) => void;
   waitingLabel?: string;
   staysPaused?: boolean;
   resumeSpeed?: Exclude<SpeedType, "PAUSED">;
@@ -136,7 +136,7 @@ export function NotificationCard({
             <NotificationResume speed={resumeSpeed} disabled={speedDisabled} />
           )}
           <NotificationDismiss
-            onDismiss={onDismiss}
+            onDismiss={() => onDismiss()}
             waitingLabel={waitingLabel}
             staysPaused={staysPaused || !!resumeSpeed}
           />

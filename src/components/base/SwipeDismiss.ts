@@ -65,11 +65,12 @@ export function resetSwipe(element: HTMLElement | null) {
  */
 export function useSwipeToDismiss<T extends HTMLElement>(
   ref: React.RefObject<T | null>,
-  onDismiss: () => void,
+  onDismiss: (onRetained?: () => void) => void,
   finishAcceptedSwipeOnUnmount = false,
 ) {
   const drag = React.useRef<Point & { pointerId: number }>();
   const exit = React.useRef<ReturnType<typeof setTimeout>>();
+  const gesture = React.useRef(0);
   const dismiss = React.useRef(onDismiss);
   dismiss.current = onDismiss;
   React.useEffect(
@@ -82,6 +83,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
     [finishAcceptedSwipeOnUnmount],
   );
   const reset = React.useCallback(() => {
+    gesture.current += 1;
     clearTimeout(exit.current);
     exit.current = undefined;
     drag.current = undefined;
@@ -96,6 +98,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
           (event.target as HTMLElement).closest("button, a")
         )
           return;
+        gesture.current += 1;
         drag.current = {
           x: event.clientX,
           y: event.clientY,
@@ -120,10 +123,15 @@ export function useSwipeToDismiss<T extends HTMLElement>(
           shouldDismissSwipe(start, end)
         ) {
           drag.current = undefined;
-          flingSwipe(event.currentTarget, start, end);
+          const card = event.currentTarget;
+          const acceptedGesture = gesture.current;
+          flingSwipe(card, start, end);
           exit.current = setTimeout(() => {
             exit.current = undefined;
-            dismiss.current();
+            dismiss.current(() => {
+              if (ref.current === card && gesture.current === acceptedGesture)
+                resetSwipe(card);
+            });
           }, SWIPE_DISMISS_EXIT_MS);
           return;
         }
@@ -135,7 +143,7 @@ export function useSwipeToDismiss<T extends HTMLElement>(
         resetSwipe(event.currentTarget);
       },
     }),
-    [],
+    [ref],
   );
   return { handlers, reset };
 }
