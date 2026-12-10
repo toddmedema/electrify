@@ -17,15 +17,11 @@ import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { MapFrame } from "./Types";
 
 const factories = { terrain: getTerrainModel, structure: getStructureModel };
-const rendererLoader =
-  (inlandOnly?: true): RendererLoader =>
-  async () => {
-    if (typeof WebGL2RenderingContext === "undefined")
-      throw new Error("WebGL2 unavailable");
-    return (canvas, onState) => new MapRenderer(canvas, onState, inlandOnly);
-  };
-const loadStandardRenderer = rendererLoader();
-const loadInlandRenderer = rendererLoader(true);
+const loadRenderer: RendererLoader = async () => {
+  if (typeof WebGL2RenderingContext === "undefined")
+    throw new Error("WebGL2 unavailable");
+  return (canvas, onState) => new MapRenderer(canvas, onState);
+};
 
 export interface SceneCamera {
   subscribe: (listener: () => void) => () => void;
@@ -36,12 +32,12 @@ export interface SceneCamera {
 export default function TerritoryScene3D({
   views,
   tiles,
-  authoredInland,
   location,
   cityGrowth,
   ownership,
   ownerPalette,
   peerColors,
+  competitorIds,
   selectedTile,
   highlightedTile,
   wires,
@@ -58,7 +54,6 @@ export default function TerritoryScene3D({
 }: {
   views: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
-  authoredInland?: true;
   location: LocationType;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
   ownership: readonly Pick<
@@ -67,6 +62,7 @@ export default function TerritoryScene3D({
   >[];
   ownerPalette: Readonly<Record<string, string>>;
   peerColors: Readonly<Record<string, string>>;
+  competitorIds?: readonly string[];
   selectedTile?: TerritoryTileDefinition;
   highlightedTile?: TerritoryTileDefinition;
   wires: readonly HexWire[];
@@ -95,14 +91,6 @@ export default function TerritoryScene3D({
   } = React.useSyncExternalStore(camera.subscribe, camera.getSnapshot);
   const frame = { ...viewport, cameraX, cameraY, scale: baseScale * zoom };
   const builder = React.useMemo(() => new SceneBuilder(factories), []);
-  // Check the whole board so an offscreen coast still gets the full shader.
-  const inlandOnly = React.useMemo(
-    () =>
-      authoredInland === true &&
-      tiles.length > 0 &&
-      tiles.every((tile) => tile.terrain !== "ocean"),
-    [authoredInland, tiles],
-  );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
     () =>
@@ -129,8 +117,9 @@ export default function TerritoryScene3D({
     ],
   );
   const ownershipBorder = React.useMemo(
-    () => buildOwnershipBorder(ownership, ownerPalette, peerColors),
-    [ownership, ownerPalette, peerColors],
+    () =>
+      buildOwnershipBorder(ownership, ownerPalette, peerColors, competitorIds),
+    [ownership, ownerPalette, peerColors, competitorIds],
   );
   const selectionBorder = React.useMemo(
     () => (selectedTile ? buildSelectionBorder(selectedTile) : undefined),
@@ -170,7 +159,7 @@ export default function TerritoryScene3D({
       instances={instances}
       frame={{ ...frame, lighting, lightingTransitionMs }}
       runKey={runKey}
-      loadRenderer={inlandOnly ? loadInlandRenderer : loadStandardRenderer}
+      loadRenderer={loadRenderer}
       onState={onState}
     />
   );

@@ -32,6 +32,7 @@ import { GameType, isStorage } from "../Types";
 import { validateGameCommand } from "../multiplayer/Commands";
 import { acquisitionQuote } from "./Expansion";
 import { modScenario } from "../mods/ModScenario";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
 
 function setup(scenarioId = 104) {
   const game = createGame({ scenarioId, seed: 818 });
@@ -64,6 +65,21 @@ function begin(
     ),
   );
 }
+
+it("records an expansion only for a plant bought from a competitor", () => {
+  const started = begin(setup());
+  const own = started.facilities[0];
+  const bought = cloneDeep(own);
+  bought.startingAssetId =
+    ACROSS_THE_VALLEY_MARKET.competitors[0].facilities[0].assetId;
+  const added = bought.expansionInProgress!.targetPeakW - bought.peakW;
+  for (const plant of [own, bought]) {
+    plant.expansionInProgress!.yearsToBuildLeft = 0;
+    completeFacilityExpansion(plant, ACROSS_THE_VALLEY_MARKET);
+  }
+  expect(bought.acquiredExpansion?.addedCapacityW).toBe(added);
+  expect(own.acquiredExpansion).toBeUndefined();
+});
 
 it("quotes only the current-era incremental build, keeping historical capital and cash accounting separate", () => {
   const game = setup();

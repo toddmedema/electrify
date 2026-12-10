@@ -19,6 +19,10 @@ import {
   formatForecastWatts,
 } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
+import {
+  marketCompetitor,
+  utilityMarketFor,
+} from "../../helpers/UtilityMarket";
 import PurchaseReviewDialog from "./PurchaseReviewDialog";
 import DecisionImpactPreview from "./DecisionImpactPreview";
 import { useBuildCash } from "./useBuildCash";
@@ -30,6 +34,39 @@ interface Props {
   targetId: string;
   onClose: () => void;
   onAcquire?: (payload: AcquireUtilityAction) => boolean | Promise<boolean>;
+}
+
+const megawatts = (watts: number) =>
+  formatNumber(watts / 1e6, { maximumFractionDigits: watts < 10e6 ? 1 : 0 });
+
+/** The first inherited trades to step down, so the buyer sees them without opening the schedule. */
+function firstReductions(
+  game: GameType,
+  offer: NonNullable<ReturnType<typeof utilityOffer>>,
+): { id: string; text: string }[] {
+  const entitlements =
+    marketCompetitor(utilityMarketFor(game), offer.targetId)?.entitlements ??
+    [];
+  const year = Math.min(
+    ...entitlements.flatMap((source) => source.reductionYear ?? []),
+  );
+  return entitlements
+    .filter((source) => source.reductionYear === year)
+    .map((source) => {
+      const purchase = `${source.name.replace(/ purchase$/, "")} purchase`;
+      const current = offer.contracts.find(({ id }) => id === source.id);
+      const before = source.nominalW * source.deliverability;
+      const after =
+        (source.reducedNominalW ?? source.nominalW) * source.deliverability;
+      return {
+        id: source.id,
+        text: !current?.deliverableW
+          ? `${offer.name}’s inherited ${purchase} has expired.`
+          : game.date.year >= year
+            ? `${offer.name}’s ${purchase} is now ${formatWatts(current.deliverableW)}, reduced in January ${year}.`
+            : `${offer.name}’s ${purchase} falls from ${megawatts(before)} to ${megawatts(after)} MW in January ${year}.`,
+      };
+    });
 }
 
 function marginText(marginW: number): string {
@@ -88,7 +125,6 @@ export default function AcquisitionReviewDialog({
         </Typography>
       </DecisionDialog>
     );
-  const municipal = offer.kind === "municipal" ? offer.territory : undefined;
   const customersBefore = now?.customers ?? 0;
   const customersAfter = customersBefore + offer.customers;
   const customerGrowth =
@@ -96,9 +132,7 @@ export default function AcquisitionReviewDialog({
       ? ` (+${formatPercent(offer.customers / customersBefore)})`
       : "";
   const unavailable = !quote || !onAcquire;
-  const valleyNuclear =
-    offer.targetId === "valley-electric" &&
-    offer.contracts.find(({ name }) => name === "Regional nuclear");
+  const cashMonthly = offer.cashMonthlyDebtService + offer.networkOMPerMonth;
 
   return (
     <PurchaseReviewDialog
@@ -116,9 +150,10 @@ export default function AcquisitionReviewDialog({
       loanDisabled={unavailable}
       paymentSummary={{
         cash: {
-          value: municipal
-            ? `${formatPurchasePrice(offer.cashDue)} now`
-            : `${formatPurchasePrice(offer.cashDue)} now + ${formatMoneyConcise(offer.cashMonthlyDebtService + offer.networkOMPerMonth)}/mo`,
+          value:
+            cashMonthly > 0
+              ? `${formatPurchasePrice(offer.cashDue)} now + ${formatMoneyConcise(cashMonthly)}/mo`
+              : `${formatPurchasePrice(offer.cashDue)} now`,
         },
         loan: {
           value: `${formatPurchasePrice(offer.financedCashDue)} now + ${formatMoneyConcise(offer.monthlyDebtService + offer.networkOMPerMonth)}/mo`,
@@ -183,11 +218,9 @@ export default function AcquisitionReviewDialog({
                   />
                 </>
               )}
-              {offer.kind === "regional" && (
-                <Typography component="h3" variant="subtitle2">
-                  Supply trades
-                </Typography>
-              )}
+              <Typography component="h3" variant="subtitle2">
+                Supply trades
+              </Typography>
               {!!offer.contracts.length ? (
                 <DecisionImpactPreview
                   label="Supply trades"
@@ -203,89 +236,64 @@ export default function AcquisitionReviewDialog({
                   No supply trades transfer.
                 </Typography>
               )}
-              {offer.targetId === "valley-electric" && (
-                <Typography variant="body2" color="textSecondary">
-                  {!valleyNuclear
-                    ? "Valley’s inherited nuclear purchase has expired."
-                    : game.date.year >= 2017
-                      ? `Valley’s nuclear purchase is now ${formatWatts(valleyNuclear.deliverableW)}, reduced in January 2017.`
-                      : "Valley’s nuclear purchase falls from 152 to 76 MW in January 2017."}
+              {firstReductions(game, offer).map(({ id, text }) => (
+                <Typography key={id} variant="body2" color="textSecondary">
+                  {text}
                 </Typography>
-              )}
+              ))}
             </div>
           </details>
           <details className="acquisitionDisclosure">
-            <summary>
-              {municipal ? "Price breakdown" : "Financing breakdown"}
-            </summary>
+            <summary>Financing breakdown</summary>
             <div>
               <DecisionImpactPreview
-                label={municipal ? "Price breakdown" : "Financing breakdown"}
-                facts={
-                  municipal
+                label="Financing breakdown"
+                facts={[
+                  {
+                    concept: "money",
+                    label: "Purchase price",
+                    value: formatPurchasePrice(offer.equityPrice),
+                  },
+                  ...(offer.fee > 0
                     ? [
-                        ...municipal.purchases.map(({ tileId, price }) => ({
+                        {
                           concept: "money" as const,
-                          label:
-                            tileId === municipal.utility.city.id
-                              ? `${municipal.utility.city.city?.name ?? "City"} service area`
-                              : "Plant site",
-                          value: formatPurchasePrice(price),
-                        })),
-                        ...(offer.kind === "municipal" && offer.plant
-                          ? [
-                              {
-                                concept: "money" as const,
-                                label: offer.plant.name,
-                                value: formatPurchasePrice(offer.plantPrice),
-                              },
-                            ]
-                          : []),
-                      ]
-                    : [
-                        {
-                          concept: "money",
-                          label: "Purchase price",
-                          value: formatPurchasePrice(offer.equityPrice),
-                        },
-                        {
-                          concept: "money",
                           label: "Transaction fee",
                           value: formatPurchasePrice(offer.fee),
                         },
+                      ]
+                    : []),
+                  ...(offer.assumedDebt > 0
+                    ? [
                         {
-                          concept: "finances",
+                          concept: "finances" as const,
                           label: "Inherited debt",
                           value: formatMoneyConcise(offer.assumedDebt),
                           detail: `5% over 20 years · ${formatMoneyConcise(offer.cashMonthlyDebtService)}/mo`,
                         },
-                        {
-                          concept: "finances",
-                          label: "New loan",
-                          value: formatMoneyConcise(offer.newLoan),
-                          detail: `${formatNumber(game.interestRate * 100)}% over ${LOAN_MONTHS / 12} years · ${formatMoneyConcise(offer.monthlyDebtService - offer.cashMonthlyDebtService)}/mo`,
-                        },
-                        {
-                          concept: "money",
-                          label: "Added utility operations",
-                          value: `${formatMoneyConcise(offer.networkOMPerMonth)}/mo`,
-                        },
                       ]
-                }
+                    : []),
+                  {
+                    concept: "finances",
+                    label: "New loan",
+                    value: formatMoneyConcise(offer.newLoan),
+                    detail: `${formatNumber(game.interestRate * 100)}% over ${LOAN_MONTHS / 12} years · ${formatMoneyConcise(offer.monthlyDebtService - offer.cashMonthlyDebtService)}/mo`,
+                  },
+                  {
+                    concept: "money",
+                    label: "Added utility operations",
+                    value: `${formatMoneyConcise(offer.networkOMPerMonth)}/mo`,
+                  },
+                ]}
               />
             </div>
           </details>
-          {offer.kind === "regional" && (
-            <details className="acquisitionDisclosure">
-              <summary>Supply &amp; operating changes</summary>
-              <div>
-                <UtilityContractSchedule
-                  game={game}
-                  targetId={offer.targetId}
-                />
-              </div>
-            </details>
-          )}
+          <details className="acquisitionDisclosure">
+            <summary>Supply &amp; operating changes</summary>
+            <div>
+              <UtilityContractSchedule game={game} targetId={offer.targetId} />
+            </div>
+          </details>
         </div>
       }
       onClose={onClose}

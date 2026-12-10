@@ -24,10 +24,9 @@ import {
   MINUTES_PER_MONTH,
 } from "../../helpers/DateTime";
 import { projectedShortfall } from "../../helpers/MissionStatus";
-import { isUtilityExpansionGame } from "../../helpers/ExpansionContext";
+import { hasUtilityMarket } from "../../helpers/UtilityMarket";
 import { utilityServiceGap } from "../../helpers/UtilityPlanning";
 import { monthMinute, topBarForecastEndMinute } from "../../helpers/Projection";
-import { hasTerritoryNetwork } from "../../helpers/Territories";
 import { getScenario } from "../../data/Scenarios";
 import { corridorsForLocation } from "../../data/AdjacentMarkets";
 import { focusInitialDialogAction } from "./dialogFocus";
@@ -110,7 +109,7 @@ export default function GridStatus({
   const { gap, forecast, updating } = useSupplyRisk(
     game,
     now,
-    isUtilityExpansionGame(game) && game.date.minute < forecastEnd,
+    hasUtilityMarket(game) && game.date.minute < forecastEnd,
   );
   const shortfall = projectedShortfall(game.timeline, game.date.minute);
   const ahead =
@@ -165,7 +164,6 @@ export default function GridStatus({
   };
   const stressed = health.state !== "stable";
   const storedWh = anchor && stressed ? readyStorage(game).storedWh : 0;
-  const territoryNetwork = hasTerritoryNetwork(game);
   const legacyInterties = !!(
     game.transmission?.lines.length &&
     (game.multiplayer || corridorsForLocation(game.location).length)
@@ -179,7 +177,7 @@ export default function GridStatus({
   const recentBlackouts = !!openBlackouts && health.state !== "blackout";
   const externalPowerAction =
     !tutorial &&
-    (territoryNetwork
+    (hasUtilityMarket(game)
       ? onNavigate && {
           label: "Open Trade",
           run: () => onNavigate("AGREEMENTS"),

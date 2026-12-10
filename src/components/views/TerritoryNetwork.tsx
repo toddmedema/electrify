@@ -15,20 +15,23 @@ import { MapProjectPanel, ProjectFocusHandoff } from "../base/MapPanelWindow";
 import RemovalCollapse from "../base/RemovalCollapse";
 import { Button, Typography, useMediaQuery } from "@mui/material";
 import { SIDE_TOOL_MIN_WIDTH } from "../../WorkspaceLayout";
-import { CUSTOMER_MARKET_MULTIPLIER } from "../../helpers/Customers";
 import {
   reviewTutorialStep,
   tutorialActionsForGame,
 } from "../../reducers/Tutorial";
-import { getTutorialStep } from "../../data/Scenarios";
-import { showsGuidedTutorialMap } from "../../data/TutorialMap";
+import { getScenario, getTutorialStep } from "../../data/Scenarios";
+import {
+  showsGuidedTutorialMap,
+  withinGuidedMap,
+} from "../../data/TutorialMap";
+import { tutorialGuideSite } from "../../helpers/TutorialGuide";
 import DesktopBuildRail from "../base/DesktopBuildRail";
 import { restoreToolTriggerFocus } from "../../FocusVisibility";
+import { sellerCustomers, utilityOffer } from "../../helpers/Expansion";
 import {
-  landTransferredCustomers,
-  unavailableTileConnectionReason,
-} from "../../helpers/Territories";
-import { utilityOffer } from "../../helpers/Expansion";
+  marketCompetitor,
+  utilityMarketFor,
+} from "../../helpers/UtilityMarket";
 import TileConnectionBuildStatus from "../base/TileConnectionBuildStatus";
 import { currentTick } from "../../helpers/GameSelectors";
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
@@ -43,14 +46,8 @@ import type {
   TerritoryTileId,
   UtilityAcquisitionId,
 } from "../../Types";
-import { UTILITY_AREAS } from "../../data/UtilityExpansion";
 import { TERRAIN_LABELS } from "../../data/TerrainLabels";
 import {
-  hasTerritoryNetwork,
-  tileFitsFacility,
-} from "../../helpers/TerritoryTiles";
-import {
-  territoryMapBoard,
   territoryMapTileKey,
   type TerritoryMapTileKey,
   type TerritoryTileView,
@@ -63,13 +60,9 @@ import {
   formatConnectionDuration,
   tileConnectionStatus,
 } from "../../helpers/TerritoryConnections";
-import { terrainModifiers } from "../../helpers/TerrainModifiers";
 import { tileSiteLimitLabel } from "../../helpers/SiteLimitCopy";
-import { customerMarketSizeAt } from "../../helpers/Customers";
-import { cityCustomerCount } from "../../helpers/CityProfiles";
 import {
   citySizeLabel,
-  formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
 import { cityDemandByType } from "../../helpers/CityDemand";
@@ -208,9 +201,8 @@ function TileNetwork(props: Props) {
     hideProject,
     returnToMap,
   } = panel ?? {};
-  const network = hasTerritoryNetwork(game);
   const territorial = !!game.multiplayer?.territorial;
-  const regional = !network && !territorial;
+  const regional = !territorial;
   const companyEnded = !!game.multiplayer?.ending;
   const [sources, setSources] = React.useState<DataCenterCustomerSources>();
   React.useEffect(() => {
@@ -236,9 +228,11 @@ function TileNetwork(props: Props) {
   const tutorialStep = tutorialActions && getTutorialStep(game);
   const tutorialUi = tutorialPresentation(tutorialStep);
   const openingTutorialBuild = tutorialStep?.phase === "OPEN_BUILD";
+  const compactLesson = !!getScenario(game.scenarioId, game.customScenario)
+    ?.guidedMap;
   const guidedMap = showsGuidedTutorialMap(
     game.tutorialStep,
-    !!game.territoryNetwork?.tutorialStarter,
+    compactLesson,
     !!tutorialStep,
   );
   const reviewedStep = useAppSelector(
@@ -263,7 +257,7 @@ function TileNetwork(props: Props) {
     reviewedStep === undefined &&
     !tutorialUi?.hideUi?.includes("facilityActions");
   const buildGuide =
-    reviewedStep === undefined && game.territoryNetwork?.tutorialStarter
+    reviewedStep === undefined && compactLesson
       ? tutorialStep?.buildGuide
       : undefined;
   const guidedBuildHidden = tutorialUi?.hideUi?.includes("build");
@@ -367,19 +361,18 @@ function TileNetwork(props: Props) {
   );
   const { hoveredFacilityId } = useFleetMapCue();
   const { formatMoneyConcise: money, formatPurchasePrice } = useMoney();
-  const { views, authoredInland } = React.useMemo(() => {
-    if (territorial)
-      return {
-        views: multiplayerTerritoryViews(game),
-        authoredInland: undefined,
-      };
-    if (!network)
-      return {
-        views: regionalMapViews(game, sources),
-        authoredInland: undefined,
-      };
-    return territoryMapBoard(game, guidedMap);
-  }, [game, guidedMap, network, sources, territorial]);
+  const views = React.useMemo(() => {
+    if (territorial) return multiplayerTerritoryViews(game);
+    const board = regionalMapViews(game, sources);
+    return guidedMap
+      ? board.filter(({ tile }) => withinGuidedMap(tile))
+      : board;
+  }, [game, guidedMap, sources, territorial]);
+  // The lesson's site comes from this seeded board, so it moves with the player's own city.
+  const guideSite = React.useMemo(
+    () => buildGuide && tutorialGuideSite(game, buildGuide, views),
+    [buildGuide, game, views],
+  );
   const view =
     inspected && (!panel?.open || tileWindow || planning)
       ? views.find(
@@ -391,7 +384,7 @@ function TileNetwork(props: Props) {
   const tile = view?.tile;
   const inspectionHidden = planning && !tileWindow;
   // Let the purchase dialog finish before moving focus to the updated inspector.
-  const inspectorOwner = review ? tile?.territoryId : view?.ownerKey;
+  const inspectorOwner = review ?? view?.ownerKey;
   const operatingFacility = view?.operatingFacility;
   const buildingFacility =
     operatingFacility && operatingFacility.yearsToBuildLeft > 0
@@ -409,75 +402,45 @@ function TileNetwork(props: Props) {
   const facilityStatus = view?.facility
     ? facilityMapStatus(view, game.date.minute)
     : undefined;
-  const utility = tile
-    ? Object.values(UTILITY_AREAS).find(({ id }) => id === tile.territoryId)
-    : undefined;
-  const acquisition = game.utilityExpansion?.acquisitions.find(
-    ({ targetId }) => targetId === tile?.territoryId,
-  );
+  const market = utilityMarketFor(game);
+  // A competitor's town, whether or not the company has bought it. The home city reports the
+  // company's own grid.
+  const town = marketCompetitor(market, view?.utilityId);
   const offer = view?.acquisitionId
     ? utilityOffer(game, view.acquisitionId)
     : undefined;
   const quote =
     tile && view?.connectable ? mapConnectionQuote(game, tile.id) : undefined;
-  const connectionBlocked =
-    network &&
-    tile &&
-    view &&
-    !view.owned &&
-    !view.ownerKey &&
-    !view.acquisitionId &&
-    !quote &&
-    !companyEnded
-      ? unavailableTileConnectionReason(game, tile.id)
-      : undefined;
   const tick = currentTick(game);
-  const openingCustomers =
-    tutorialActions &&
-    !game.utilityExpansion &&
-    tile?.territoryId === "champlain"
-      ? game.customerMarketSize / CUSTOMER_MARKET_MULTIPLIER
-      : utility?.customers;
-  const customers =
-    tile?.city && network
-      ? view?.owned && view.developed
-        ? (acquisition?.transferredCustomers ??
-          openingCustomers ??
-          landTransferredCustomers(game, tile.territoryId))
-        : ((quote && "customers" in quote ? quote.customers : undefined) ??
-          customerMarketSizeAt(
-            cityCustomerCount(tile.territoryId),
-            game.date.minute,
-          ))
-      : 0;
   const ownedCity = !!(view?.owned && view.developed);
-  const localTerritorialCity = territorial && !!(tile?.city && view?.owned);
-  const acquirableCity = !!(tile?.city && view?.acquisitionId && !ownedCity);
+  const companyCity = !!(tile?.city && view?.owned && !town);
+  const acquirableTown = !!(town && view?.acquisitionId);
+  const townCustomers = town
+    ? (game.utilityExpansion?.acquisitions.find(
+        ({ targetId }) => targetId === town.id,
+      )?.transferredCustomers ?? sellerCustomers(town, game.date.minute))
+    : 0;
   const cityTimeline = useCityDemandTimeline(
     game,
-    tile?.city && (network || regional)
-      ? network
-        ? tile.territoryId
-        : "champlain"
-      : undefined,
+    town?.id,
     ownedCity,
-    localTerritorialCity,
+    !!tile?.city && !town && (regional || companyCity),
   );
   const peakDemandW = React.useMemo(
     () =>
-      acquirableCity
+      acquirableTown
         ? cityTimeline.reduce(
             (peak, { demandByType }) =>
               Math.max(peak, sumCityDemand(demandByType)),
             0,
           )
         : 0,
-    [acquirableCity, cityTimeline],
+    [acquirableTown, cityTimeline],
   );
-  const demandW = acquirableCity
+  const townDemandW = acquirableTown
     ? peakDemandW
-    : tick && tile?.city && network
-      ? sumCityDemand(cityDemandByType(game, tick, tile.territoryId, ownedCity))
+    : town && tick
+      ? sumCityDemand(cityDemandByType(game, tick, town.id, ownedCity))
       : 0;
   const building = !!(
     view?.owned &&
@@ -490,26 +453,6 @@ function TileNetwork(props: Props) {
   );
   const canConnectHere =
     canBuyConnection && !view?.owned && !view?.acquisitionId && !companyEnded;
-  const canPlanHere = !!(
-    network &&
-    buildAllowed &&
-    tile &&
-    view &&
-    quote &&
-    !view.reserved &&
-    !view.facility &&
-    tileHasConstructionTechnology(tile)
-  );
-  const buildConnection =
-    buildAllowed &&
-    view?.owned &&
-    view.connection &&
-    !view.reserved &&
-    !view.facility &&
-    tile &&
-    tileHasConstructionTechnology(tile)
-      ? view.connection
-      : undefined;
   const clearInspection = React.useCallback(() => {
     soldMapFacility.current = undefined;
     setInspected(undefined);
@@ -548,22 +491,11 @@ function TileNetwork(props: Props) {
     const previous = focusAfterClose.current;
     if (inspected || !previous || !map.current) return;
     focusAfterClose.current = undefined;
-    const tile = findTileControl(map.current, previous);
-    const box = tile?.getBoundingClientRect();
-    const hit =
-      box &&
-      document.elementFromPoint?.(
-        box.left + box.width / 2,
-        box.top + box.height / 2,
-      );
-    const target =
-      regional || territorial || tile?.contains(hit ?? null)
-        ? tile
-        : map.current.querySelector<HTMLElement>(".territoryMapBuyToggle");
+    const target = findTileControl(map.current, previous);
     restoringFocus.current = true;
     target?.focus({ preventScroll: true });
     restoringFocus.current = false;
-  }, [inspected, regional, territorial]);
+  }, [inspected]);
   const blocksInspection =
     panel?.open && !tileWindow && (!planning || panel.projectBlocked);
   React.useEffect(() => {
@@ -696,13 +628,11 @@ function TileNetwork(props: Props) {
       projectMapSites(
         game,
         mapProject,
-        buildGuide
-          ? views.filter(({ tile }) => tile.id === buildGuide.site)
-          : views,
+        buildGuide ? views.filter(({ tile }) => tile.id === guideSite) : views,
       ),
     // The planning signature tracks changes that affect site pricing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [buildGuide, mapProject, projectPricingKey],
+    [buildGuide, guideSite, mapProject, projectPricingKey],
   );
   const siteConstructionMonths = React.useMemo(() => {
     if (!projectSites?.size) return undefined;
@@ -782,15 +712,6 @@ function TileNetwork(props: Props) {
       setRailFocusRequest((value) => value + 1);
     }
   };
-  const planAtSite = (key: TerritoryMapTileKey) => {
-    const site = views.find(({ tile }) => territoryMapTileKey(tile) === key);
-    if (!site?.connectable || projectBusy.current || pendingIds.size > 0)
-      return;
-    if (showBuildRail) {
-      setRailSite(site.tile.id);
-      setRailFocusRequest((value) => value + 1);
-    } else startProject(site);
-  };
   const title = tile
     ? (operatingFacility?.name ??
       (tile.city
@@ -828,14 +749,7 @@ function TileNetwork(props: Props) {
       (!buildGuide && siteId
         ? projectSiteQuote(game, selection, siteId)
         : undefined);
-    const pendingTile =
-      preferred?.pendingConnection &&
-      views.find(({ tile }) => tile.id === siteId)?.tile;
-    const preferredTile = preferred?.facility
-      ? preferred.tile
-      : pendingTile && tileFitsFacility(pendingTile, selection)
-        ? pendingTile
-        : undefined;
+    const preferredTile = preferred?.facility ? preferred.tile : undefined;
     const preferredKey = preferredTile && territoryMapTileKey(preferredTile);
     projectOrigin.current = {
       rail: fromRail,
@@ -848,15 +762,11 @@ function TileNetwork(props: Props) {
   return (
     <section
       ref={map}
-      className={`territoryNetwork${regional ? " regionalMapWorkspace" : territorial ? " multiplayerTerritoryMap" : ""}`}
+      className={`territoryNetwork ${territorial ? "multiplayerTerritoryMap" : "regionalMapWorkspace"}`}
       data-tile-inspection={view && !inspectionHidden ? "open" : undefined}
       data-desktop-build-rail={desktopRail || undefined}
       aria-label={
-        regional
-          ? "Regional map workspace"
-          : territorial
-            ? "Territorial map workspace"
-            : "Territory map workspace"
+        territorial ? "Territorial map workspace" : "Regional map workspace"
       }
     >
       {showBuildRail && views.length > 0 && (
@@ -885,7 +795,6 @@ function TileNetwork(props: Props) {
       )}
       {views.length > 0 && (
         <TerritoryHexMap
-          regional={!network}
           onCloseInspection={view ? closeTileWindow : undefined}
           onCloseProject={showingLiveProject ? dismissProject : undefined}
           inspectionWindow={
@@ -911,7 +820,7 @@ function TileNetwork(props: Props) {
                 }
               : undefined
           }
-          guidedSite={buildGuide?.site}
+          guidedSite={guideSite}
           guidedSitePrompt={guidedSitePrompt}
           projectWindOutput={projectWindOutput}
           onDeselect={
@@ -919,7 +828,6 @@ function TileNetwork(props: Props) {
           }
           game={game}
           views={views}
-          authoredInland={authoredInland}
           highlightedFacilityId={hoveredFacilityId}
           detailFacilityId={detailFacilityId}
           selected={selected}
@@ -962,11 +870,6 @@ function TileNetwork(props: Props) {
               }
             : undefined
         }
-        onPlan={
-          network && buildAllowed
-            ? () => menu && planAtSite(menu.key)
-            : undefined
-        }
         onExpand={() => menu && inspect(menu.key, true, "expand")}
         onAcquire={setReview}
       />
@@ -997,22 +900,10 @@ function TileNetwork(props: Props) {
                     if (!projectBusy.current) setProject(selection);
                   }}
                   onClose={dismissProject}
-                  onBuilt={({ tile, connection }, facilityId) => {
-                    const key = territoryMapTileKey(tile);
-                    if (regional && inspected === key)
+                  onBuilt={({ tile }, facilityId) => {
+                    if (regional && inspected === territoryMapTileKey(tile))
                       setInspectedFacilityId(facilityId);
-                    if (!connection) {
-                      closeProject();
-                      return;
-                    }
-                    clearProject();
-                    if (inspected) {
-                      setSelected(inspected);
-                      return;
-                    }
-                    lastTile.current = key;
-                    setSelected(key);
-                    setInspected(key);
+                    closeProject();
                   }}
                   onBusy={(busy) => {
                     projectBusy.current = busy;
@@ -1039,16 +930,18 @@ function TileNetwork(props: Props) {
           }
           focusKey={`${inspected}:${activation}:${inspectorOwner ?? "unowned"}:${operatingFacility?.id ?? (view.facility ? "facility" : "empty")}`}
           subtitle={
-            regional && !view.facility
-              ? tile.city || view.owned
-                ? undefined
-                : "Unconnected"
-              : !view.owned &&
-                (view.facility || view.ownerKey || territorial) && (
-                  <CouchPlayerText seatId={peerId}>
-                    {view.ownerName}
-                  </CouchPlayerText>
-                )
+            view.acquisitionId
+              ? view.ownerName
+              : regional && !view.facility
+                ? tile.city || view.owned
+                  ? undefined
+                  : "Unconnected"
+                : !view.owned &&
+                  (view.facility || view.ownerKey || territorial) && (
+                    <CouchPlayerText seatId={peerId}>
+                      {view.ownerName}
+                    </CouchPlayerText>
+                  )
           }
           wide={
             !!(tile.city || view.facility || (view.ownerKey && !view.owned))
@@ -1060,9 +953,6 @@ function TileNetwork(props: Props) {
           }
           onClose={() => closeTileWindow()}
         >
-          {connectionBlocked && (
-            <Typography variant="body2">{connectionBlocked}</Typography>
-          )}
           {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
               <Button
@@ -1083,15 +973,7 @@ function TileNetwork(props: Props) {
                   ? "Connecting…"
                   : `Connect (${formatPurchasePrice(quote.price)})`}
               </Button>
-              {canPlanHere && (
-                <Button
-                  disabled={pendingIds.size > 0}
-                  onClick={() => planAtSite(inspected)}
-                >
-                  Plan project here
-                </Button>
-              )}
-              {quote && "buildMonths" in quote && (
+              {quote.buildMonths !== undefined && (
                 <Typography variant="body2">
                   {formatConnectionDuration(quote.buildMonths)} to connect
                 </Typography>
@@ -1163,7 +1045,6 @@ function TileNetwork(props: Props) {
             </div>
           )}
           {view.connection &&
-            !(network && buildConnection) &&
             (view.facility ? (
               <TileConnectionBuildStatus
                 connection={view.connection}
@@ -1177,124 +1058,81 @@ function TileNetwork(props: Props) {
                 {tileConnectionStatus(view.connection, game)}
               </Typography>
             ))}
-          {!network ? (
-            <div className="multiplayerTileDetails">
-              {territorial && (
-                <TileSiteLimit tile={tile} occupied={!!view.facility} />
-              )}
-              {tile.city && view.owned && tick && (
-                <div className="tileCityMetrics">
-                  <div>
-                    <span>Grid customers</span>
-                    <strong>{formatCount(tick.customers)}</strong>
-                  </div>
-                  <div>
-                    <span>Grid demand</span>
-                    <strong>{formatWatts(tick.demandW)}</strong>
-                  </div>
+          <div className="multiplayerTileDetails">
+            {territorial && (
+              <TileSiteLimit tile={tile} occupied={!!view.facility} />
+            )}
+            {companyCity && tick && (
+              <div className="tileCityMetrics">
+                <div>
+                  <span>Grid customers</span>
+                  <strong>{formatCount(tick.customers)}</strong>
                 </div>
-              )}
-              {((regional && tile.city) || localTerritorialCity) && (
-                <CityDemand game={game} timeline={cityTimeline} />
-              )}
-              {building && buildAllowed && (
-                <Button variant="contained" onClick={() => startProject(view)}>
-                  Build here
-                </Button>
-              )}
-              {!view.owned && !view.ownerKey && !quote && !companyEnded && (
-                <Typography variant="body2">
-                  {unavailableMapConnectionReason(game, view)}
-                </Typography>
-              )}
-              {peer && (
+                <div>
+                  <span>Grid demand</span>
+                  <strong>{formatWatts(tick.demandW)}</strong>
+                </div>
+              </div>
+            )}
+            {town && tile.city && (
+              <div className="tileCityMetrics">
+                <div>
+                  <span>
+                    {ownedCity ? "Customers transferred" : "Customers"}
+                  </span>
+                  <strong>{formatCount(townCustomers)}</strong>
+                </div>
+                <div>
+                  <span>{ownedCity ? "Current demand" : "Peak demand"}</span>
+                  <strong>{formatWatts(townDemandW)}</strong>
+                </div>
+              </div>
+            )}
+            {view.acquisitionId && props.onAcquire && (
+              <div className="tilePurchaseSummary">
                 <Button
-                  onClick={() => {
-                    close();
-                    props.onAgreements?.(peer.id);
-                  }}
+                  variant="contained"
+                  startIcon={
+                    <ConceptIcon concept="buy" fontSize="small" decorative />
+                  }
+                  onClick={() => setReview(view.acquisitionId)}
                 >
-                  {peer.border && !peer.endpoints
-                    ? "Review connection"
-                    : "View connection"}
+                  {offer
+                    ? `Acquire (${formatPurchasePrice(offer.equityPrice)})`
+                    : "Acquire"}
                 </Button>
-              )}
-            </div>
-          ) : building ? (
-            <>
-              <TileSiteLimit tile={tile} occupied={false} />
-              <TileTerrainModifiers terrain={tile.terrain} />
-              {buildAllowed && !desktopRail && (
-                <Button variant="contained" onClick={() => startProject(view)}>
-                  Build here
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              {buildConnection ? (
-                <div className="tilePurchaseSummary">
-                  <TileConnectionBuildStatus
-                    connection={buildConnection}
-                    minute={game.date.minute}
-                    paused={game.speed === "PAUSED"}
-                  />
-                </div>
-              ) : null}
-              {tile.city ? (
-                <div className="tileCityMetrics">
-                  <div>
-                    <span>
-                      {!view.developed || !view.owned
-                        ? "Customers"
-                        : utility && !acquisition
-                          ? "Opening customers"
-                          : "Customers transferred"}
-                    </span>
-                    <strong>{formatCount(customers)}</strong>
-                  </div>
-                  <div>
-                    <span>
-                      {ownedCity
-                        ? "Current demand"
-                        : acquirableCity
-                          ? "Peak demand"
-                          : "Estimated demand"}
-                    </span>
-                    <strong>{formatWatts(demandW)}</strong>
-                  </div>
-                </div>
-              ) : null}
-              {!view.owned && !tile.city && (
-                <>
-                  <TileSiteLimit tile={tile} occupied={!!view.facility} />
-                  <TileTerrainModifiers terrain={tile.terrain} />
-                </>
-              )}
-              {view.acquisitionId && props.onAcquire ? (
-                <div className="tilePurchaseSummary">
-                  <Button
-                    variant="contained"
-                    startIcon={
-                      <ConceptIcon concept="buy" fontSize="small" decorative />
-                    }
-                    onClick={() => setReview(view.acquisitionId)}
-                  >
-                    {offer
-                      ? `Acquire (${formatPurchasePrice(offer.equityPrice)})`
-                      : "Acquire"}
-                  </Button>
-                </div>
-              ) : null}
-              {tile.city && (
-                <CityDemand
-                  game={game}
-                  timeline={cityTimeline}
-                  showHeading={!acquirableCity}
-                />
-              )}
-            </>
-          )}
+              </div>
+            )}
+            {tile.city && (regional || companyCity) && (
+              <CityDemand
+                game={game}
+                timeline={cityTimeline}
+                showHeading={!acquirableTown}
+              />
+            )}
+            {building && buildAllowed && (
+              <Button variant="contained" onClick={() => startProject(view)}>
+                Build here
+              </Button>
+            )}
+            {!view.owned && !view.ownerKey && !quote && !companyEnded && (
+              <Typography variant="body2">
+                {unavailableMapConnectionReason(game, view)}
+              </Typography>
+            )}
+            {peer && (
+              <Button
+                onClick={() => {
+                  close();
+                  props.onAgreements?.(peer.id);
+                }}
+              >
+                {peer.border && !peer.endpoints
+                  ? "Review connection"
+                  : "View connection"}
+              </Button>
+            )}
+          </div>
         </TileInspectionSurface>
       )}
       {review && props.onAcquire && (
@@ -1317,15 +1155,15 @@ function useCityDemandTimeline(
   game: Props["game"],
   territoryId: TerritoryId | undefined,
   owned: boolean,
-  localTerritorialCity: boolean,
+  companyDemand: boolean,
 ) {
   const runId = useAppSelector((state) => state.ui?.evidenceRunId);
-  const forecastKey = (territoryId || localTerritorialCity) && signature(game);
+  const forecastKey = (territoryId || companyDemand) && signature(game);
   const first = game.timeline[0]?.minute;
   const last = game.timeline.at(-1)?.minute;
   return React.useMemo(
     () =>
-      territoryId || localTerritorialCity
+      territoryId || companyDemand
         ? game.timeline.map((tick) => ({
             minute: tick.minute,
             demandByType: territoryId
@@ -1335,7 +1173,7 @@ function useCityDemandTimeline(
         : [],
     // The forecast signature and minute bounds track the chart inputs across live ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [forecastKey, runId, first, last, territoryId, owned, localTerritorialCity],
+    [forecastKey, runId, first, last, territoryId, owned, companyDemand],
   );
 }
 
@@ -1398,38 +1236,5 @@ function TileSiteLimit({
     <Typography variant="body2" className="tileSiteLimit">
       {label}
     </Typography>
-  );
-}
-
-function TileTerrainModifiers({
-  terrain,
-}: {
-  terrain: TerritoryTileView["tile"]["terrain"];
-}) {
-  const { onshoreWindSpeed, buildCost, buildTime } = terrainModifiers(
-    terrain,
-    "Wind",
-  );
-  const modifiers = [
-    {
-      label: "wind speed",
-      value: onshoreWindSpeed,
-      good: onshoreWindSpeed > 1,
-    },
-    { label: "build cost", value: buildCost, good: buildCost < 1 },
-    { label: "build time", value: buildTime, good: buildTime < 1 },
-  ].filter(({ value }) => value !== 1);
-  if (!modifiers.length) return null;
-  return (
-    <section aria-label="Terrain modifiers">
-      <ul className="tileTerrainModifiers">
-        {modifiers.map(({ label, value, good }) => (
-          <li key={label}>
-            <strong data-favorable={good}>{formatTerrainPercent(value)}</strong>{" "}
-            {label}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

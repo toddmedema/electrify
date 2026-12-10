@@ -19,10 +19,7 @@ import {
   storageMaxPeakWh,
 } from "../../data/FacilityCapacity";
 import { getHydroSite } from "../../data/HydroSites";
-import {
-  hasTerritoryNetwork,
-  tileSupportsFacilityTechnology,
-} from "../../helpers/TerritoryTiles";
+import { tileSupportsFacilityTechnology } from "../../helpers/TerritoryTiles";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -118,7 +115,7 @@ export default function FacilityCapacityUpgrade({
   const capacityReasonId = React.useId();
   const physicalUnavailable = facility.upgradeInProgress
     ? "Finish the existing retrofit first."
-    : (game.multiplayer?.territorial || hasTerritoryNetwork(game)) &&
+    : game.multiplayer?.territorial &&
         (!tile || !tileSupportsFacilityTechnology(tile, facility))
       ? "This plant has no expandable building tile."
       : capacityReason;

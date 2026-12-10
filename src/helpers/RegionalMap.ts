@@ -111,10 +111,7 @@ function towards(
 }
 
 /** Hexes ordered by distance from a point, then by a fixed sweep, for stable tie-breaking. */
-function nearestCells(
-  near: HexCoordinate,
-  maxRadius: number,
-): HexCoordinate[] {
+function nearestCells(near: HexCoordinate, maxRadius: number): HexCoordinate[] {
   const centre = { q: Math.round(near.q), r: Math.round(near.r) };
   return regionalHexes(maxRadius)
     .filter((cell) => hexRadius(cell) > 0)
@@ -126,7 +123,13 @@ function nearestCells(
         (cell.r - near.r) ** 2,
       ring: distance(cell, centre),
     }))
-    .sort((a, b) => a.ring - b.ring || a.key - b.key || a.cell.q - b.cell.q || a.cell.r - b.cell.r)
+    .sort(
+      (a, b) =>
+        a.ring - b.ring ||
+        a.key - b.key ||
+        a.cell.q - b.cell.q ||
+        a.cell.r - b.cell.r,
+    )
     .map(({ cell }) => cell);
 }
 
@@ -161,7 +164,8 @@ function placeCompetitors(
   const terrainAt = (cell: HexCoordinate) =>
     terrain.get(tileId(cell)) ?? geography.terrainAt(cell);
   const free = (cell: HexCoordinate) => !sites.has(tileId(cell));
-  const isLand = (cell: HexCoordinate) => land({ ...cell, terrain: terrainAt(cell) });
+  const isLand = (cell: HexCoordinate) =>
+    land({ ...cell, terrain: terrainAt(cell) });
   for (const competitor of competitors) {
     const target = towards(location, competitor.lat, competitor.long);
     const scale = Math.min(
@@ -510,7 +514,8 @@ function layoutFor(
       });
       // Wires route around a competitor's town and plants where they can.
       const open = inward.filter(
-        (cell) => !competitorSites.has(tileId(cell)) || acquiredSites.has(tileId(cell)),
+        (cell) =>
+          !competitorSites.has(tileId(cell)) || acquiredSites.has(tileId(cell)),
       );
       const next = open.length ? open : inward;
       current =
@@ -522,7 +527,8 @@ function layoutFor(
   // A plant on a bought tile is already wired by its receipt. Tracing a representative path
   // from it would hand over every tile along the way without paying for them.
   for (const id of placements.keys())
-    if (!bought.has(id) && !acquiredSites.has(id)) connectToCity(cells.get(id)!);
+    if (!bought.has(id) && !acquiredSites.has(id))
+      connectToCity(cells.get(id)!);
 
   // Keep space for the next projects, even when all current wires end at occupied sites.
   // Choose the nearest vacant land after placing the fleet to preserve plant positions.
@@ -585,17 +591,17 @@ function layoutFor(
               },
             }
           : {
-            ...base,
-            siteKind: freshwater(cell)
-              ? "hydro"
-              : cell.terrain === "ocean"
-                ? "wind"
-                : "general",
-            maxPeakW: facility?.peakW ?? 0,
-            ...(facility?.hydroSiteId
-              ? { hydroSiteId: facility.hydroSiteId }
-              : {}),
-          },
+              ...base,
+              siteKind: freshwater(cell)
+                ? "hydro"
+                : cell.terrain === "ocean"
+                  ? "wind"
+                  : "general",
+              maxPeakW: facility?.peakW ?? 0,
+              ...(facility?.hydroSiteId
+                ? { hydroSiteId: facility.hydroSiteId }
+                : {}),
+            },
     );
   }
   return {
@@ -713,6 +719,14 @@ export function regionalMapViews(
   const owns = ({ id }: RegionalTile) =>
     !competitorOwned(id) && (developed.has(id) || receipts.has(id));
   const fade = territoryFade(tiles.filter(owns));
+  const homeUtility = utilityMarketFor(game)?.home.id;
+  const cityUtility = ({ id, city }: TerritoryTileDefinition) => {
+    const utilityId =
+      city &&
+      (competitorSites.get(id as FrontierTerritoryId)?.competitor.id ??
+        homeUtility);
+    return utilityId ? { utilityId } : {};
+  };
   const views = tiles.map((tile): TerritoryTileView => {
     const bought = receipts.has(tile.id);
     const connection = pending.get(tile.id);
@@ -735,6 +749,7 @@ export function regionalMapViews(
         owned: false,
         developed: true,
         acquisitionId: seller.competitor.id,
+        ...cityUtility(tile),
         ...(asset
           ? {
               facility: {
@@ -759,6 +774,7 @@ export function regionalMapViews(
       ownerKey: owned ? "you" : undefined,
       owned,
       developed: wired,
+      ...cityUtility(tile),
       ...(connection ? { connection } : {}),
       facility,
       operatingFacility: facility,
@@ -856,7 +872,10 @@ export function validRegionalPlacements(game: GameType): boolean {
 /** Where each competitor's town and plants stand on this game's regional board. */
 export function regionalCompetitorSites(
   game: GameType,
-): ReadonlyMap<FrontierTerritoryId, { competitorId: string; assetId?: string }> {
+): ReadonlyMap<
+  FrontierTerritoryId,
+  { competitorId: string; assetId?: string }
+> {
   regionalMapViews(game);
   const sites = layouts.get(game.location)?.layout.competitorSites;
   return new Map(
@@ -879,7 +898,9 @@ export function bordersCompetitor(
   const views = regionalMapViews(game);
   const wired = new Set(
     views
-      .filter(({ owned, developed, connection }) => owned && developed && !connection)
+      .filter(
+        ({ owned, developed, connection }) => owned && developed && !connection,
+      )
       .map(({ tile }) => tileId(tile)),
   );
   return views.some(

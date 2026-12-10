@@ -7,10 +7,10 @@ import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
 import {
-  hasTerritoryNetwork,
-  facilityTerritoryId,
-} from "../../helpers/Territories";
-import { territoryName } from "../base/TerritoryBuildDestination";
+  assetSeller,
+  hasUtilityMarket,
+  utilityMarketFor,
+} from "../../helpers/UtilityMarket";
 import { isFirstTutorialGame } from "../../data/Scenarios";
 import {
   getInterfaceScale,
@@ -230,6 +230,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     )
   );
   const underConstruction = facility.yearsToBuildLeft > 0;
+  // Names the company an acquired plant came from.
+  const sellerName = assetSeller(
+    utilityMarketFor(game),
+    facility.startingAssetId,
+  )?.name;
   const waitingForGrid = facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
   const permanentlyShutdown = facilityPermanentlyShutdown(
     facility,
@@ -525,10 +530,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               aria-describedby={repowering ? repowerProgressId : undefined}
               aria-label={
                 `Inspect ${facility.name}` +
-                (hasTerritoryNetwork(game) &&
-                territoryName(facilityTerritoryId(facility))
-                  ? `, ${territoryName(facilityTerritoryId(facility))}`
-                  : "") +
+                (sellerName ? `, ${sellerName}` : "") +
                 (hazardStatus && !underConstruction
                   ? `, ${hazardStatusText(hazardStatus).spoken}`
                   : "") +
@@ -547,12 +549,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   name={
                     <>
                       <span className="facilityName">{facility.name}</span>
-                      {hasTerritoryNetwork(game) &&
-                        territoryName(facilityTerritoryId(facility)) && (
-                          <span className="facilityTerritoryLabel">
-                            {territoryName(facilityTerritoryId(facility))}
-                          </span>
-                        )}
+                      {sellerName && (
+                        <span className="facilityTerritoryLabel">
+                          {sellerName}
+                        </span>
+                      )}
                       {ready && (
                         <span className="facilityReadyLabel">Ready</span>
                       )}
@@ -1091,7 +1092,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       this.props.selectedFacilityId !== null &&
       (this.props.territoryView === "FACILITIES" ||
         (this.props.territoryView === undefined &&
-          (hasTerritoryNetwork(this.props.game) ||
+          (hasUtilityMarket(this.props.game) ||
             !!this.props.game.multiplayer?.territorial)))
     )
       this.props.onTerritoryView?.("FLEET");
@@ -1121,7 +1122,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     if (
       this.props.territoryView
         ? this.props.territoryView !== "FLEET"
-        : hasTerritoryNetwork(this.props.game) ||
+        : hasUtilityMarket(this.props.game) ||
           !!this.props.game.multiplayer?.territorial
     )
       return;
@@ -1230,11 +1231,11 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const selectionEnabled = this.mouseEnabled();
     const selectionMode = this.selectionModeActive();
     const facilitiesCount = game.facilities.length;
-    const territoryNetwork = hasTerritoryNetwork(game);
+    const utilityMarket = hasUtilityMarket(game);
     const territorial = !!game.multiplayer?.territorial;
     const territoryView =
       this.props.territoryView ??
-      (territorial || territoryNetwork ? "FACILITIES" : "FLEET");
+      (territorial || utilityMarket ? "FACILITIES" : "FLEET");
     const showFleet = territoryView === "FLEET";
     // The host refuses work that takes months until a starting grid's clock runs.
     const buildingStartingGrid = !!game.multiplayer?.buildingStartingGrid;
@@ -1293,7 +1294,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace">
               <div className="territoryAgreements">
-                {!territoryNetwork &&
+                {!utilityMarket &&
                   (intertiesAvailable ? (
                     <section>
                       <TradingControls
@@ -1312,8 +1313,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                       Interties are unavailable for this grid.
                     </Typography>
                   ))}
-                {territoryNetwork && <PowerAgreements game={game} />}
-                {!territoryNetwork && intertiesAvailable && (
+                {utilityMarket && <PowerAgreements game={game} />}
+                {!utilityMarket && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
                     projectsOnly
@@ -1464,7 +1465,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Choose Build to add a generator or storage.
                   </Typography>
                 )}
-                {territoryNetwork && game.transmission && (
+                {utilityMarket && game.transmission && (
                   <FleetAgreements
                     game={game}
                     onBeforeKeyboardDrag={this.collapseExpandedDetails}
@@ -1484,7 +1485,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {!territoryNetwork &&
+                  {!utilityMarket &&
                     intertiesAvailable &&
                     !!game.transmission?.lines.length && (
                       <RemovalCollapse

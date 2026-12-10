@@ -18,6 +18,7 @@ import {
   type FacilityExpansionLoanType,
   type FacilityOperatingType,
   type GameType,
+  type UtilityMarketType,
 } from "../Types";
 import {
   facilityLoanMonths,
@@ -29,6 +30,7 @@ import {
 import { territoryTilePowerLimit, tileFitsFacility } from "./TerritoryTiles";
 import { formatWattHours, formatWatts } from "./Format";
 import { sizeCeilingLabel } from "./SiteLimitCopy";
+import { assetSeller } from "./UtilityMarket";
 
 // Pumped hydro reaches twelve base years at the 1 TWh input cap. Scenario modifiers
 // can multiply that duration by ten; difficulty can only shorten it.
@@ -327,6 +329,7 @@ export function facilityExpansionRefund(
 
 /** Retain post-acquisition changes separately from the immutable purchase terms. */
 export function recordAcquiredExpansion(
+  market: UtilityMarketType | undefined,
   facility: FacilityOperatingType,
   addedCapacityW: number,
   investedCapital: number,
@@ -334,9 +337,7 @@ export function recordAcquiredExpansion(
   emitted: number,
 ): void {
   if (
-    !facility.startingAssetId ||
-    (facility.territoryId !== "valley-electric" &&
-      facility.territoryId !== "ridge-electric") ||
+    !assetSeller(market, facility.startingAssetId) ||
     (addedCapacityW === 0 && emitted === 0)
   )
     return;
@@ -353,10 +354,12 @@ export function recordAcquiredExpansion(
 /** Apply only extensive changes. Added investment shares the existing asset's depreciation age. */
 export function completeFacilityExpansion(
   facility: FacilityOperatingType,
+  market?: UtilityMarketType,
 ): void {
   const expansion = facility.expansionInProgress;
   if (!expansion || expansion.yearsToBuildLeft > 0) return;
   recordAcquiredExpansion(
+    market,
     facility,
     expansion.targetPeakW - facility.peakW,
     expansion.cost,

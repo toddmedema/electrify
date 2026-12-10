@@ -163,13 +163,13 @@ function flush(timestamp: number) {
   callbacks.clear();
   for (const callback of pending) callback(timestamp);
 }
-function setup(gl = mockContext(), inlandOnly?: true) {
+function setup(gl = mockContext()) {
   const canvas = document.createElement("canvas") as MapCanvas;
   jest
     .spyOn(canvas, "getContext")
     .mockReturnValue(gl as unknown as WebGL2RenderingContext);
   const state = jest.fn();
-  const renderer = new MapRenderer(canvas, state, inlandOnly);
+  const renderer = new MapRenderer(canvas, state);
   return { canvas, gl, state, renderer };
 }
 beforeEach(() => {
@@ -902,41 +902,13 @@ it("fails gracefully without WebGL2", () => {
   renderer.dispose();
 });
 
-it.each([
-  { mode: "inland", inlandOnly: true as const, attempts: 1 },
-  {
-    mode: "default ocean and flat fallback",
-    inlandOnly: undefined,
-    attempts: 2,
-  },
-])(
-  "releases every failed $mode shader and program",
-  ({ inlandOnly, attempts }) => {
-    const gl = mockContext();
-    gl.getShaderParameter.mockReturnValue(false);
-    const { renderer, state } = setup(gl, inlandOnly);
-    expect(state).toHaveBeenCalledWith("unavailable");
-    expect(gl.deleteShader).toHaveBeenCalledTimes(attempts);
-    expect(gl.deleteProgram).toHaveBeenCalledTimes(attempts);
-    renderer.dispose();
-  },
-);
-
-it("draws inland geometry without compiling an ocean program", () => {
+it("releases every failed ocean and flat fallback shader and program", () => {
   const gl = mockContext();
-  const sources = new Map<unknown, string>();
-  (gl.shaderSource as jest.Mock).mockImplementation(
-    (shader: unknown, source: string) => sources.set(shader, source),
-  );
-  (gl.getShaderParameter as jest.Mock).mockImplementation(
-    (shader: unknown) => !sources.get(shader)?.includes("shoreDistance"),
-  );
-  const { renderer, state } = setup(gl, true);
-  renderer.update(scene(), frame);
-  flush(0);
-  expect(state).toHaveBeenLastCalledWith("ready");
-  expect(renderer.diagnostics().triangles).toBeGreaterThan(0);
-  expect(gl.deleteProgram).not.toHaveBeenCalled();
+  gl.getShaderParameter.mockReturnValue(false);
+  const { renderer, state } = setup(gl);
+  expect(state).toHaveBeenCalledWith("unavailable");
+  expect(gl.deleteShader).toHaveBeenCalledTimes(2);
+  expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
   renderer.dispose();
 });
 

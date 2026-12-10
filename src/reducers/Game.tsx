@@ -5,10 +5,7 @@ import {
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
-import {
-  projectReview,
-  type ProjectSelection,
-} from "../helpers/ProjectBuild";
+import { type ProjectSelection } from "../helpers/ProjectBuild";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
   facilityExpansionQuote,
@@ -26,7 +23,6 @@ import {
   multiplayerClaimQuote,
   multiplayerHydroAvailability,
 } from "../helpers/MultiplayerTerritory";
-import { pendingTileConnections } from "../helpers/TerritoryConnections";
 import type { TerritoryId } from "../Types";
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
 import { currencyForLocation } from "../helpers/Currency";
@@ -2826,7 +2822,8 @@ function applyBuildFacility(
   const project = payload.facility;
   const territoryId = "champlain";
   if (
-    (payload.territoryId !== undefined && payload.territoryId !== "champlain") ||
+    (payload.territoryId !== undefined &&
+      payload.territoryId !== "champlain") ||
     payload.connectionQuoteKey !== undefined
   )
     return false;
@@ -3027,7 +3024,14 @@ function applyCancelFacilityExpansion(
   now.cash += refund;
   // Cancellation unwinds the investment. Already emitted construction carbon remains.
   const emitted = expansion.constructionKgco2eEmitted ?? 0;
-  recordAcquiredExpansion(facility, 0, 0, emitted, emitted);
+  recordAcquiredExpansion(
+    utilityMarketFor(state),
+    facility,
+    0,
+    0,
+    emitted,
+    emitted,
+  );
   facility.constructionKgco2eTotal =
     (facility.constructionKgco2eTotal ?? 0) + emitted;
   facility.constructionKgco2eEmitted =
@@ -5177,7 +5181,7 @@ function* supplyFacilitiesFinancesPhases(
     if (expansion.yearsToBuildLeft > 0) return;
     const previousCapacityW = facility.peakW;
     const previousSize = facility.peakWh ?? facility.peakW;
-    completeFacilityExpansion(facility);
+    completeFacilityExpansion(facility, utilityMarketFor(state));
     if (
       realSettlement &&
       isMaterialCapacityDecision(state, facility.peakW - previousCapacityW)
@@ -5749,10 +5753,7 @@ function* supplyFacilitiesFinancesPhases(
       remaining -= draw;
     }
   };
-  if (
-    peerSettlement &&
-    transmission.buyingRule === "SHORTAGES_AND_STORAGE"
-  )
+  if (peerSettlement && transmission.buyingRule === "SHORTAGES_AND_STORAGE")
     chargeStorage(Math.max(0, supply - charge - now.demandW));
   let peer: PeerSettlement | undefined;
   if (peerSettlement) {
@@ -6616,15 +6617,15 @@ function* supplyFacilitiesFinancesPhases(
     const annualNetworkOM = !market
       ? 0
       : networkAnnualOM(
-      market,
-      [
-        market.home.id,
-        ...state.utilityExpansion.acquisitions
-          .filter((receipt) => receipt.minute <= now.minute)
-          .map((receipt) => receipt.targetId),
-      ],
-      prev.customers,
-    );
+          market,
+          [
+            market.home.id,
+            ...state.utilityExpansion.acquisitions
+              .filter((receipt) => receipt.minute <= now.minute)
+              .map((receipt) => receipt.targetId),
+          ],
+          prev.customers,
+        );
     expensesOM +=
       (annualNetworkOM * costIndexNow * difficulty.expensesOM) /
       (12 * ticksPerMonth);
@@ -6911,22 +6912,17 @@ function supplyForecastPass(
       );
       t = { ...t };
       copyCommitmentMetadata(sourceTick, t);
-      t = updateSupplyFacilitiesFinances(
-        newState,
-        prev,
-        t,
-        {
-          simulated,
-          optimizeCommitment: !withoutMinimumStableOutput,
-          stepMinutes,
-          // Re-evaluating the settled frame must not advance the construction clock.
-          advanceConstruction: t.minute !== state.date.minute,
-          excludedAgreementId,
-          settleAgreementAccounts: true,
-          repowerEmissions,
-          scratch,
-        },
-      );
+      t = updateSupplyFacilitiesFinances(newState, prev, t, {
+        simulated,
+        optimizeCommitment: !withoutMinimumStableOutput,
+        stepMinutes,
+        // Re-evaluating the settled frame must not advance the construction clock.
+        advanceConstruction: t.minute !== state.date.minute,
+        excludedAgreementId,
+        settleAgreementAccounts: true,
+        repowerEmissions,
+        scratch,
+      });
       // The current tick already happened. Reforecast its supply against the player's action,
       // but keep the transaction and customer balance that caused this reforecast. Otherwise
       // rebuilding from the previous tick erases a purchase refund (and, symmetrically, a cost).
@@ -7553,9 +7549,7 @@ function getNetWorth(
   transmissionLines: readonly TransmissionLineOperatingType[] = [],
   game?: Pick<
     GameType,
-    | "utilityExpansion"
-    | "multiplayer"
-    | "regionalConnections"
+    "utilityExpansion" | "multiplayer" | "regionalConnections"
   >,
 ): number {
   let netWorth = cash;

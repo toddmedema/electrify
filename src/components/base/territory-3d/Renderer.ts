@@ -516,7 +516,6 @@ export class MapRenderer {
   constructor(
     private canvas: MapCanvas,
     private onState?: (state: State) => void,
-    private readonly inlandOnly = false,
   ) {
     Object.defineProperty(canvas, "map3DDiagnostics", {
       value: this.sampleDiagnostics,
@@ -808,8 +807,6 @@ export class MapRenderer {
     gl: WebGL2RenderingContext,
     software: boolean,
   ): MapShader {
-    // Even an unused ocean branch slows land draws on software WebGL.
-    if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     // A software renderer can compile the shoreline shader and then stall every
     // frame at TV resolution. Draw the flat sea there, and fall back to it if a
@@ -1182,7 +1179,8 @@ export class MapRenderer {
         }
         this.passes[name] = batches;
       }
-      if (!this.inlandOnly && this.landProgram === undefined && hasLandBatch) {
+      // Even an unused ocean branch slows land draws on software WebGL.
+      if (this.landProgram === undefined && hasLandBatch) {
         try {
           this.landProgram = linkMapShader(this.gl!, vertex(false), fragment());
         } catch {

@@ -60,6 +60,18 @@ export function marketCompetitor(
     : undefined;
 }
 
+/** The competitor whose opening fleet includes this asset, bought or not. */
+export function assetSeller(
+  market: UtilityMarketType | undefined,
+  assetId: string | undefined,
+): UtilityCompetitorType | undefined {
+  return assetId === undefined
+    ? undefined
+    : market?.competitors.find((competitor) =>
+        competitor.facilities.some((asset) => asset.assetId === assetId),
+      );
+}
+
 /** A contract reduced to nothing ends at its reduction; others run to the market's end. */
 export function entitlementEndYear(
   market: Pick<UtilityMarketType, "contractEndYear">,
@@ -118,8 +130,9 @@ export function inheritedUtilityForCorridor(
   corridorId: string,
 ): UtilityId | undefined {
   return market
-    ? marketUtilities(market).find((utility) => utility.corridorId === corridorId)
-        ?.id
+    ? marketUtilities(market).find(
+        (utility) => utility.corridorId === corridorId,
+      )?.id
     : undefined;
 }
 
@@ -193,7 +206,9 @@ export function validInheritedUtilityMarket(
   const fixed = base && utilityMarketFixedSetup(base);
   if (!fixed) return scenario?.utilityMarket === undefined;
   return (
-    Object.entries(fixed).every(([key, expected]) => parameters[key] === expected) &&
+    Object.entries(fixed).every(
+      ([key, expected]) => parameters[key] === expected,
+    ) &&
     (!scenario ||
       (sameDefinition(scenario.utilityMarket, base.utilityMarket) &&
         scenario.locationId === base.locationId &&

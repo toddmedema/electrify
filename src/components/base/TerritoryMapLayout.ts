@@ -1,13 +1,7 @@
 import { citySizeLabel } from "./TerritoryTileFacts";
-import type { TerritoryId } from "../../Types";
-import { getTerritoryDefinition } from "../../data/Territories";
 import type { TerritoryTileDefinition } from "../../data/TerritoryTiles";
 import { formatCount } from "../../helpers/Format";
 import { TERRAIN_LABELS } from "../../data/TerrainLabels";
-export function territoryMapLabel(id: TerritoryId): string {
-  if (id === "champlain") return "";
-  return getTerritoryDefinition(id)?.name ?? "Territory";
-}
 export function territoryTileLabel(tile: TerritoryTileDefinition): string {
   if (tile.city) return tile.city.name ?? citySizeLabel(tile.city.size);
   if (tile.id.startsWith("frontier:"))
@@ -52,11 +46,13 @@ export const TERRITORY_OWNER_PALETTE: Record<
 export function territoryOwnerColor(
   id: string,
   peerColors: Readonly<Record<string, string>>,
+  /** A market's competitors in authored order; the first two have their own colors. */
+  competitorIds: readonly string[] = [],
 ) {
   if (id === "you") return "var(--territory-owner-you)";
-  if (id === "valley-electric") return "var(--territory-owner-valley)";
-  if (id === "ridge-electric") return "var(--territory-owner-ridge)";
-  if (id.startsWith("municipal:")) return "var(--territory-owner-municipal)";
+  const competitor = competitorIds.indexOf(id);
+  if (competitor === 0) return "var(--territory-owner-valley)";
+  if (competitor === 1) return "var(--territory-owner-ridge)";
   return peerColors[id.slice(5)] ?? "var(--territory-owner-municipal)";
 }
 

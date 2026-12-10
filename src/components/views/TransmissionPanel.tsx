@@ -103,7 +103,7 @@ import FacilityRowText from "../base/FacilityRowText";
 import { constructionStatus } from "../base/ConstructionProgress";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConfirmDialog from "../base/ConfirmDialog";
-import { ownedUtilityConnection } from "../../helpers/ExpansionContext";
+import { ownedUtilityConnection } from "../../helpers/UtilityMarket";
 
 // The row's flow reading leads with one of these, in the import/export vocabulary the section
 // header, exchange summary and chart already use: "Sell" on this list means disposing of a
@@ -426,7 +426,7 @@ export function TradingControls({
   const id = React.useId();
   if (!state?.lines.length || !hasTradingConnection(game)) return null;
   const buyingLabel = state.lines.some(({ corridorId }) =>
-    inheritedUtilityForCorridor(corridorId),
+    inheritedUtilityForCorridor(game, corridorId),
   )
     ? "Market buying"
     : "Buying";
@@ -640,15 +640,16 @@ export default function TransmissionPanel({
           )}
           <TransitionGroup component="div" role="list" aria-label="Interties">
             {tradingLines.map((line) => {
-              const inherited = inheritedUtilityForCorridor(line.corridorId);
+              const inherited = inheritedUtilityForCorridor(
+                game,
+                line.corridorId,
+              );
               const agreementText = agreementSummary(game, line.corridorId);
               const peer = game.multiplayer?.peers?.find(
                 (p) => p.corridor.id === line.corridorId,
               );
               const logo = gameUtilityBranding(game).forOwner(
-                peer
-                  ? `peer:${peer.id}`
-                  : inheritedUtilityForCorridor(line.corridorId),
+                peer ? `peer:${peer.id}` : inherited,
               );
               const market = adjacentMarketForCorridor(line.corridorId);
               const capacities = intertieDirectionalCapacities(

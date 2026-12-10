@@ -3,6 +3,7 @@ import type {
   FuelNameType,
   TerritoryTileId,
   UtilityAcquisitionId,
+  UtilityId,
 } from "../Types";
 import type { RegionalGroundClimate } from "../data/RegionalGeography";
 import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
@@ -42,6 +43,8 @@ export interface TerritoryTileView {
   buildSite?: boolean;
   connectable?: boolean;
   acquisitionId?: UtilityAcquisitionId;
+  /** The market utility whose city stands here: the home city or a competitor's town. */
+  utilityId?: UtilityId;
   reserved?: boolean;
   visibilityDistance: 0 | 1 | 2 | 3;
   disaster?: TileDisaster;

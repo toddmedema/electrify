@@ -8,6 +8,7 @@ import {
   ownsRegionalTile,
   regionalConnectionQuote,
   regionalConnectionQuotes,
+  type RegionalConnectionQuote,
 } from "./RegionalConnections";
 import { regionalTileCoordinates } from "./RegionalMap";
 import type { TerritoryTileView } from "./TerritoryMapState";
@@ -23,7 +24,17 @@ export function mapConnectionMode(game: GameType): MapConnectionMode {
   return game.multiplayer?.territorial ? "territorial" : "regional";
 }
 
-export const mapConnectionQuote = (game: GameType, tileId: TerritoryTileId) => {
+/** A co-op claim is immediate, so only a regional connection carries a build time. */
+export type MapConnectionQuote =
+  | RegionalConnectionQuote
+  | (NonNullable<ReturnType<typeof multiplayerClaimQuote>> & {
+      buildMonths?: undefined;
+    });
+
+export const mapConnectionQuote = (
+  game: GameType,
+  tileId: TerritoryTileId,
+): MapConnectionQuote | undefined => {
   switch (mapConnectionMode(game)) {
     case "territorial":
       return multiplayerClaimQuote(game, tileId);
@@ -49,7 +60,12 @@ export function mapConnectionQuotes(
             ? [
                 [
                   tile.id,
-                  { ...quote, benefit: "general" as const, customers: 0 },
+                  {
+                    ...quote,
+                    benefit: "general" as const,
+                    customers: 0,
+                    buildMonths: undefined,
+                  },
                 ] as const,
               ]
             : [];
