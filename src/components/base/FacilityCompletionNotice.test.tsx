@@ -1,7 +1,7 @@
 import { Provider } from "react-redux";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { store } from "../../Store";
-import { getFacilityTile } from "../../helpers/TerritoryTiles";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import { createGame } from "../../testing/Simulator";
 import { loaded, quit, resume, setSpeed } from "../../reducers/Game";
 import { showFacilityCompletionPause } from "../../reducers/UI";
@@ -32,9 +32,15 @@ afterEach(() => {
 
 it("names a finished plant without its site", () => {
   const game = createGame({ scenarioId: 116, seed: 123 });
-  const facility = game.facilities.find((entry) => getFacilityTile(entry));
+  const view = regionalMapViews(game).find(
+    ({ operatingFacility }) => operatingFacility,
+  );
+  expect(view).toBeDefined();
+  const facility = game.facilities.find(
+    ({ id }) => id === view!.operatingFacility!.id,
+  );
   expect(facility).toBeDefined();
-  const site = territoryTileLabel(getFacilityTile(facility!)!);
+  const site = territoryTileLabel(view!.tile);
   store.dispatch(quit());
   store.dispatch(resume(game));
   store.dispatch(loaded());

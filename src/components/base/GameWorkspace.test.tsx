@@ -119,10 +119,6 @@ function setup(
     ...gameReducer(undefined, { type: "workspace-test/init" }),
     inGame: true,
     scenarioId: map === true ? 116 : 100,
-    territoryNetwork:
-      map === true
-        ? createGame({ scenarioId: 116, seed: 188 }).territoryNetwork
-        : undefined,
   };
   const game =
     map === "multiplayer"
