@@ -1,10 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
-import { isStorage } from "../src/Types";
+import { isStorage, type GameType } from "../src/Types";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
 import { facilityExpansionQuote } from "../src/helpers/FacilityExpansion";
 import { currentTick } from "../src/helpers/GameSelectors";
-import { territoryTileViews } from "../src/helpers/TerritoryMapState";
-import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { formatPurchasePrice } from "../src/helpers/Format";
 import { loadSimData } from "../src/testing/SimData";
 import { expect, test } from "./fixtures";
@@ -18,10 +17,20 @@ import {
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
+/** The regional board places the opening fleet, so a plant's tile comes from the board. */
+const plantTile = (game: GameType, id: number) =>
+  regionalMapViews(game).find(
+    ({ operatingFacility }) => operatingFacility?.id === id,
+  )!.tile;
+
+/** Burlington, the one city whose grid the company starts with. */
+const homeCity = (game: GameType) =>
+  regionalMapViews(game).find(({ owned, tile }) => owned && tile.city)!.tile;
+
 // MUI dialogs hide the underlying workspace from accessibility, while its renderer keeps running.
 const persistentMap = (page: Page) =>
   page.getByRole("region", {
-    name: "Territory map workspace",
+    name: "Regional map workspace",
     exact: true,
     includeHidden: true,
   });
@@ -31,6 +40,9 @@ async function start(page: Page, theme: "light" | "dark") {
   await page.addInitScript((mode) => {
     localStorage.setItem("theme", mode);
     localStorage.setItem("audioEnabled", "false");
+    // The board places Burlington's plants from the run's seed. Pin it so every run starts
+    // from the same board.
+    Math.random = () => 0.25;
   }, theme);
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -92,7 +104,7 @@ test(
     const facility = before.facilities.find(
       ({ name }) => name === "Natural Gas CC",
     )!;
-    await selectTerritoryMapTile(page, getTerritoryTile(facility.tileId!)!);
+    await selectTerritoryMapTile(page, plantTile(before, facility.id));
     const inspector = page.locator(".tileWorkspaceSurface");
     await openFacilityInspectorDetails(inspector);
     const upgradeButton = capacityAction(inspector);
@@ -121,20 +133,21 @@ test("an inherited gas steam plant submits exhaust only while generating", async
   page,
 }, info) => {
   await start(page, "light");
-  const tileId = await editSavedGame(page, ({ game }) => {
+  const plantId = await editSavedGame(page, ({ game }) => {
     const facility = game.facilities.find(
       (plant) => plant.name === "Natural Gas CC",
     );
-    if (!facility || !facility.tileId || isStorage(facility))
-      throw new Error("Expected a mapped gas generator fixture");
+    if (!facility || isStorage(facility))
+      throw new Error("Expected a gas generator fixture");
     facility.name = "Natural Gas Steam";
     facility.gasCycle = "steam";
     facility.currentW = facility.peakW / 2;
     facility.paused = false;
-    return facility.tileId;
+    return facility.id;
   });
-  const tile = getTerritoryTile(tileId)!;
   const map = await continueGame(page);
+  const tile = plantTile((await readSavedGame(page))!, plantId);
+  const tileId = tile.id;
   const target = await selectTerritoryMapTile(page, tile);
   await expect(target).toHaveAccessibleDescription(/Generating/);
   const active = await sceneFacility(map, tileId);
@@ -150,7 +163,7 @@ test("an inherited gas steam plant submits exhaust only while generating", async
   });
 
   await editSavedGame(page, ({ game }) => {
-    game.facilities.find((plant) => plant.tileId === tileId)!.currentW = 0;
+    game.facilities.find((plant) => plant.id === plantId)!.currentW = 0;
   });
   await continueGame(page);
   const idleTarget = await selectTerritoryMapTile(page, tile);
@@ -174,7 +187,7 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details 
   await start(page, "light");
   const game = (await readSavedGame(page))!;
   const dam = game.facilities.find((plant) => plant.fuel === "Hydro")!;
-  await selectTerritoryMapTile(page, getTerritoryTile(dam.tileId!)!);
+  await selectTerritoryMapTile(page, plantTile(game, dam.id));
   const inspector = page.getByRole("dialog", { name: "Hydro", exact: true });
   const title = inspector.getByRole("heading", { name: "Hydro", exact: true });
   const icon = inspector.locator(".facilityRowIcon img");
@@ -201,10 +214,8 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details 
   ).toBeVisible();
   const actions = inspector.getByRole("group", { name: "Facility actions" });
   const upgrade = actions.getByRole("button", { name: "Upgrade capacity" });
-  await expect(upgrade).toBeDisabled();
-  const limit = "Already at the 36MW limit on this lake.";
-  await expect(actions.getByText(limit, { exact: true })).toBeVisible();
-  await expect(upgrade).toHaveAccessibleDescription(limit);
+  // The regional board has no per-tile power limit, so the lake no longer caps the upgrade.
+  await expect(upgrade).toBeEnabled();
   await expect(
     actions.getByRole("button", { name: "Sell Hydro" }),
   ).toBeVisible();
@@ -225,7 +236,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, info) => {
     await start(page, theme);
-    await selectTerritoryMapTile(page, getTerritoryTile("champlain:city")!);
+    await selectTerritoryMapTile(page, homeCity((await readSavedGame(page))!));
     const demand = page.locator(".tileWorkspaceSurface").getByRole("region", {
       name: "City demand by use",
       exact: true,
@@ -273,17 +284,17 @@ for (const theme of ["light", "dark"] as const) {
       active.paused = false;
       idle.currentW = 0;
       idle.paused = false;
-      return { active: active.tileId!, idle: idle.tileId! };
+      return { active: active.id, idle: idle.id };
     });
     const map = await continueGame(page);
     const before = (await readSavedGame(page))!;
-    const city = territoryTileViews(before).find(
-      (view) => view.owned && view.tile.city,
-    )!.tile;
+    const city = homeCity(before);
+    const activeTile = plantTile(before, ids.active);
+    const idleTile = plantTile(before, ids.idle);
     const cityTarget = await selectTerritoryMapTile(page, city);
     const capitalLabel = cityTarget.getByText("Burlington", { exact: true });
     const selectedCapital = map.getByRole("button", {
-      name: "Inspect territory · Burlington",
+      name: "Inspect Burlington on map",
       exact: true,
       pressed: true,
     });
@@ -299,17 +310,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(surface).not.toContainText(/Residential city|Industrial city/);
     await expect
       .poll(async () => (await sceneFacility(map, city.id))?.modelKey)
-      .toBe("structure:city-large");
+      .toBe(`structure:city-${city.city!.size}`);
     await closeTileSurface(surface);
 
-    await selectTerritoryMapTile(page, getTerritoryTile(ids.active)!);
+    await selectTerritoryMapTile(page, activeTile);
     await closeTileSurface(surface);
     // The status layer starts off; the scene still reports operation.
-    const active = map.locator(`[data-status-tile="${ids.active}"]`);
+    const active = map.locator(`[data-status-tile="${activeTile.id}"]`);
     await expect(active).toHaveCount(0);
-    const operation = await sceneFacility(map, ids.active);
+    const operation = await sceneFacility(map, activeTile.id);
     expect(operation).toMatchObject({ active: true, producing: true });
-    const selected = map.locator(`[data-map-target="${ids.active}"]`);
+    const selected = map.locator(`[data-map-target="${activeTile.id}"]`);
     await expect(selected).toHaveAccessibleDescription(/Generating/);
 
     const trigger = map.getByRole("button", {
@@ -333,7 +344,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(active).toHaveAttribute("data-facility-status", "producing");
     await expect(active.locator(".facilityMapStatusArtwork")).toBeVisible();
     await expect(selected).toHaveAccessibleDescription(/Generating/);
-    expect(await sceneFacility(map, ids.active)).toMatchObject({
+    expect(await sceneFacility(map, activeTile.id)).toMatchObject({
       active: true,
       producing: true,
       saturation: operation!.saturation,
@@ -349,8 +360,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(capitalLabel).toBeVisible();
     await expect(selectedCapital).toBeVisible();
     await closeTileSurface(surface);
-    await selectTerritoryMapTile(page, getTerritoryTile(ids.idle)!);
-    const idle = map.locator(`[data-status-tile="${ids.idle}"]`);
+    await selectTerritoryMapTile(page, idleTile);
+    const idle = map.locator(`[data-status-tile="${idleTile.id}"]`);
     await expect(idle).toHaveAttribute("data-facility-status", "idle");
     await expect(idle.locator(".facilityMapStatusArtwork")).toBeVisible();
     await closeTileSurface(surface);
@@ -393,7 +404,7 @@ for (const theme of ["light", "dark"] as const) {
       (facility) => facility.name === "Natural Gas CC",
     )!;
     loadSimData(before.location);
-    const tile = getTerritoryTile(facility.tileId!)!;
+    const tile = plantTile(before, facility.id);
     await selectTerritoryMapTile(page, tile);
     const inspector = page.locator(".tileWorkspaceSurface");
     await openFacilityInspectorDetails(inspector);
