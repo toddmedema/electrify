@@ -616,6 +616,43 @@ test("gives ocean tiles their nearby land and coastal land a sea-facing trim", (
   expect(coast.position).toBe(byId.get(`terrain:${shore.tile.id}`)!.position);
 });
 
+test.each(["plains", "hills"] as const)(
+  "joins the High Quality %s shoreline to the inland grade",
+  (terrain) => {
+    // This plains coordinate has a rocky shore variant.
+    const shore = {
+      ...view(),
+      developed: false,
+      tile: { ...view().tile, q: 5, terrain },
+    };
+    const ocean: TerritoryTileView = {
+      ...view(6),
+      tile: { ...view(6).tile, terrain: "ocean" },
+    };
+    const inland = HEX_NEIGHBORS.slice(3).map(([dq, dr]) => ({
+      ...shore.tile,
+      q: shore.tile.q + dq,
+      r: shore.tile.r + dr,
+    }));
+    const scene = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+      graphicsQuality: "high",
+    }).build([shore, ocean], [shore.tile, ocean.tile, ...inland], [], 0, "run");
+    const ground = scene.find(
+      ({ id }) => id === `terrain:${shore.tile.id}`,
+    )!.model;
+    const coast = scene.find(
+      ({ id }) => id === `coast:${shore.tile.id}`,
+    )!.model;
+    const edge = surfaceHeight(coast, 0.49, 0);
+    const inlandHeight =
+      terrain === "hills" ? surfaceHeight(ground, 0.22, 0) : 0.008;
+    expect(edge).toBeGreaterThan(terrain === "hills" ? 0.025 : 0);
+    expect(edge).toBeLessThan(inlandHeight);
+  },
+);
+
 test.each([undefined, "impact"] as const)(
   "keeps wires out of the solar panel racks from all six neighboring pylons (%s)",
   (hail) => {
