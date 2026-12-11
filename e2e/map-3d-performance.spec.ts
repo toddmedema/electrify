@@ -34,7 +34,10 @@ async function startMap(
   await expect(pause).toBeVisible();
   if ((await pause.getAttribute("aria-pressed")) !== "true")
     await pause.click();
-  const map = await returnToTerritoryMap(page);
+  const map =
+    scenario === 116
+      ? await returnToTerritoryMap(page)
+      : page.getByRole("region", { name: "Regional map workspace" });
   const canvas = map.locator("canvas.territory3DCanvas");
   await expect(canvas).toHaveAttribute("data-renderer", "ready");
   const saved = page.locator("#appbar:visible [data-save-state]").first();
@@ -488,6 +491,10 @@ test("production 3D frame evidence includes panning and real month rollovers", a
   expect(
     topology.filter((instance) => instance.id.startsWith("terrain:")).length,
   ).toBeGreaterThan(10);
+  if (scenario === 105)
+    expect(
+      topology.some(({ modelKey }) => modelKey.startsWith("terrain:ocean")),
+    ).toBe(true);
   const viewport = map.locator(".territoryMapViewport");
   const speeds = [
     "slow speed",

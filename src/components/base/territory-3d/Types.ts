@@ -164,7 +164,7 @@ export interface MapFrame {
   playbackRate: number;
 }
 export interface RendererDiagnostics {
-  graphicsQuality?: GraphicsQuality;
+  graphicsQuality: GraphicsQuality;
   frames: number;
   drawCalls: number;
   triangles: number;
