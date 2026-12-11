@@ -124,6 +124,26 @@ function cityWindows(
 
 const cityMasonry = rgb("#cec2af");
 const cityAsphalt = rgb("#656964");
+const cityPavement = rgb("#62615c");
+const cityCurb = rgb("#918a79");
+const cityMarkings = rgb("#b3ac96");
+
+function cityPaving(
+  body: MeshBuilder,
+  center: Vec3,
+  size: Vec3,
+  high: boolean,
+) {
+  if (!high) {
+    body.box(center, size, P.steel);
+    return;
+  }
+  const lot = new MeshBuilder().box(center, size, cityPavement).build();
+  // The warm curb top uses the same box faces and dimensions as the original lot.
+  for (let vertex = 0; vertex < lot.normals.length; vertex += 3)
+    if (lot.normals[vertex + 1] === 1) lot.colors.set(cityCurb, vertex);
+  body.merge(lot);
+}
 
 function townhouse(
   mesh: MeshBuilder,
@@ -214,9 +234,10 @@ function workshop(
   window: AddCityWindow,
   x: number,
   z: number,
+  high: boolean,
 ): void {
+  cityPaving(mesh, [x, 0.018, z], [0.154, 0.036, 0.133], high);
   mesh
-    .box([x, 0.018, z], [0.154, 0.036, 0.133], P.steel)
     .box([x, 0.079, z], [0.136, 0.086, 0.099], P.cream)
     .box([x + 0.025, 0.062, z + 0.05], [0.04, 0.052, 0.005], P.steelShade);
   // Two short roof bays and high windows give the workshop a different silhouette from housing.
@@ -274,8 +295,8 @@ function city(
     panes.push(corners);
   };
   // A shared street and pocket park tie the three skylines into one city family.
+  cityPaving(body, [0, 0.018, 0], [0.64, 0.036, 0.46], high);
   body
-    .box([0, 0.018, 0], [0.64, 0.036, 0.46], P.steel)
     .box(
       [0, 0.04, 0.045],
       [0.62, 0.008, 0.065],
@@ -288,7 +309,11 @@ function city(
     )
     .box([0.225, 0.041, -0.125], [0.165, 0.01, 0.155], P.grass);
   for (const x of [-0.24, -0.12, 0, 0.24])
-    body.box([x, 0.045, 0.045], [0.045, 0.002, 0.006], P.cream);
+    body.box(
+      [x, 0.045, 0.045],
+      [0.045, 0.002, 0.006],
+      high ? cityMarkings : P.cream,
+    );
   for (const [x, z] of [
     [0.19, -0.15],
     [0.265, -0.105],
@@ -333,17 +358,17 @@ function city(
     // Keep the west feeder and its outgoing conductor in the gap beside the lot.
     const x = -0.371,
       z = -0.125;
-    body.groundedBox([x, 0.036, z], [0.136, 0.147], P.steel);
+    cityPaving(body, [x, 0.018, z], [0.136, 0.036, 0.147], high);
     townhouse(body, window, x, z, P.forest, high);
   }
   if (growth.includes("Commercial")) {
     const shopX = 0.356,
       shopZ = 0.091;
-    body.box([shopX, 0.018, shopZ], [0.134, 0.036, 0.134], P.steel);
+    cityPaving(body, [shopX, 0.018, shopZ], [0.134, 0.036, 0.134], high);
     cityBlock(body, window, shopX, shopZ, 0.094, 0.104, 2, P.timber, high);
     body.box([shopX, 0.104, shopZ + 0.057], [0.094, 0.025, 0.022], P.forest);
   }
-  if (growth.includes("Industrial")) workshop(body, window, 0.198, 0.297);
+  if (growth.includes("Industrial")) workshop(body, window, 0.198, 0.297, high);
 
   // Rank the actual panes across the skyline so lit windows fill from street level up.
   const glazing = new MeshBuilder();
