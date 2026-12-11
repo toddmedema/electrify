@@ -215,7 +215,7 @@ export async function openFacilityInspectorDetails(
 export async function returnToTerritoryMap(page: Page): Promise<Locator> {
   const workspace = page.locator('.gameWorkspace[data-persistent-map="true"]');
   const map = workspace.getByRole("region", {
-    name: "Territory map workspace",
+    name: "Regional map workspace",
     exact: true,
   });
   await expect(map).toBeVisible();
