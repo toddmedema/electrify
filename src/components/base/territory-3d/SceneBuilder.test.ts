@@ -1582,7 +1582,9 @@ it("leaves city activity unknown even when an unrelated facility is present in i
   const city = territoryTileViews(game).find((view) => view.tile.city)!;
   const tile = { ...city, facility, operatingFacility: facility };
   const result = builder.build([tile], [tile.tile], [], 0, "run");
-  expect(result[1]).toMatchObject({ active: false, producing: false });
+
+  const hub = result.find(({ id }) => id === `structure:${tile.tile.id}`);
+  expect(hub).toMatchObject({ active: false, producing: false });
 });
 
 test("frost follows the land surface as cold starts and ends, independently of structures", () => {

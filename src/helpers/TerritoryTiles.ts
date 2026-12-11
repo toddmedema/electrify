@@ -360,6 +360,12 @@ export function territoryTileInventory(
     openLimitW: limit > 0 ? [limit] : [],
   };
 }
+/** Default orders use available outlying parcels before buying city land. */
+export function preferredTerritoryBuildTile(
+  available: readonly TerritoryTileDefinition[],
+) {
+  return available.find(({ terrain }) => terrain !== "city") ?? available[0];
+}
 export function availableTerritoryTiles(
   game: GameType,
   facility: FacilityShoppingType,

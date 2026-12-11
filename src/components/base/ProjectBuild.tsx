@@ -226,6 +226,12 @@ export default function ProjectBuild({
                     : `${payment.cash.online.month} ${payment.cash.online.year}`}
                 </dd>
               </div>
+              {!!ready?.facility.landCost && (
+                <div>
+                  <dt>Land included</dt>
+                  <dd>{price(ready.facility.landCost)}</dd>
+                </div>
+              )}
               {(connection || network || game.multiplayer?.territorial) && (
                 <div>
                   <dt>Connection</dt>

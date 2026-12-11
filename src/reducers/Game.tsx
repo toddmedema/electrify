@@ -1864,6 +1864,11 @@ export const gameSlice = createSlice({
             facilitySearch.peakW || 1000000,
             [],
             [],
+            [],
+            [],
+            undefined,
+            undefined,
+            { inherited: true },
           ).find((g: FacilityShoppingType) =>
             matchesStartingFacility(g, facilitySearch),
           );
@@ -1912,6 +1917,9 @@ export const gameSlice = createSlice({
             const storage = STORAGE(
               state,
               facilitySearch.peakWh || 1000000,
+              undefined,
+              undefined,
+              { inherited: true },
             ).find((g: FacilityShoppingType) =>
               matchesStartingFacility(g, facilitySearch),
             );
@@ -7759,11 +7767,6 @@ function buildFacilityHelper(
     const vintageYear = state.date.year - initialAgeYears;
     const facility = {
       ...facilitySnapshot,
-      // The inherited fleet already has its site. Its opening asset valuation is engineering
-      // cost, while a new project capitalizes the parcel actually bought during the run.
-      ...(newGame && g.landCost !== undefined
-        ? { buildCost: g.buildCost - g.landCost }
-        : {}),
       hydroSiteId: hydroSiteId ?? g.hydroSiteId,
       ...(newGame && (g.gasCycle === "simple" || g.gasCycle === "steam")
         ? { btuPerWh: gasHeatRate(vintageYear, g.gasCycle) }

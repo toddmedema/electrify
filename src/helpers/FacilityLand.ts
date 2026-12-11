@@ -3,6 +3,7 @@ import { facilityAcreage } from "../data/FacilityAcreage";
 import { getRegionalGeography } from "../data/RegionalGeography";
 import { regionalLandPricePerAcre } from "../data/RegionalLandValues";
 import { frontierCoordinates } from "../data/Territories";
+import { getUtilityArea, UTILITY_AREAS } from "../data/UtilityExpansion";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
 import { getTerritoryTile, hasTerritoryNetwork } from "./TerritoryTiles";
 
@@ -15,11 +16,12 @@ export function facilityLandMarket(
   const multiplayer = game.multiplayer?.territorial;
   const network = hasTerritoryNetwork(game);
   const multiplayerTile = multiplayer && multiplayerTerritoryTile(game, tileId);
+  const valleyTile = network ? getTerritoryTile(tileId) : undefined;
   const coordinate =
     !multiplayer && !network ? frontierCoordinates(tileId) : undefined;
   const terrain =
     multiplayerTile?.terrain ??
-    (network ? getTerritoryTile(tileId)?.terrain : undefined) ??
+    valleyTile?.terrain ??
     (coordinate &&
       getRegionalGeography(
         game.location,
@@ -28,9 +30,13 @@ export function facilityLandMarket(
         undefined,
         game.regionalMapVersion,
       ).terrainAt(coordinate));
+  const valleyMarket = network
+    ? (getUtilityArea(valleyTile?.territoryId) ?? UTILITY_AREAS.champlain)
+        .location
+    : undefined;
   const acrePrice =
     regionalLandPricePerAcre(
-      multiplayerTile?.landMarket ?? game.location,
+      multiplayerTile?.landMarket ?? valleyMarket ?? game.location,
       game.date.year,
       terrain === "city",
     ) * inflation;

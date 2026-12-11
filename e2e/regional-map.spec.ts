@@ -350,6 +350,44 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   );
 });
 
+test("a Los Angeles City site shows its land charge before construction", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page, 111);
+  const catalogue = await openBuild(page);
+  await setMapProjectCapacity(catalogue, false, "0");
+  await catalogue
+    .getByRole("button", { name: "Select site for Solar" })
+    .click();
+  const project = page.getByRole("dialog", { name: "Solar · 1MW" });
+  const city = regionalMap(page)
+    .getByRole("button", {
+      name: /^Inspect City · Building site · Total project cost/,
+    })
+    .first();
+  const tileId = await city.getAttribute("data-map-target");
+  expect(tileId).toBeTruthy();
+
+  await city.press("Enter");
+  await expect(project.getByText("Estimated online")).toBeVisible();
+  await expect(
+    project.getByText("Land included", { exact: true }),
+  ).toBeVisible();
+  await project.getByRole("button", { name: "Pay cash", exact: true }).click();
+  await waitForSavedGame(
+    page,
+    (game) =>
+      game.facilities.some(
+        (facility) =>
+          facility.name === "Solar" &&
+          facility.peakW === 1e6 &&
+          facility.tileId === tileId,
+      ),
+    "the city Solar project is purchased at the selected parcel",
+  );
+});
+
 test("the regional Build dock selects a real site and saves the chosen construction", async ({
   page,
 }, info) => {

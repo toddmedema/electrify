@@ -69,6 +69,7 @@ import { exp, log10 } from "../helpers/Libm";
 import {
   availableTerritoryTiles,
   hasTerritoryNetwork,
+  preferredTerritoryBuildTile,
 } from "../helpers/TerritoryTiles";
 import {
   getTerrainModifiers,
@@ -324,6 +325,11 @@ export function airborneWindCostPerW(year: number): number {
   return costBetween(year, 2028, 7, 2035, 4.1);
 }
 
+interface FacilityQuoteOptions {
+  inherited?: boolean;
+  pinnedHydroSiteId?: string;
+}
+
 export function GENERATORS(
   state: GameType,
   peakW: number,
@@ -333,7 +339,7 @@ export function GENERATORS(
   airborneWindSpeedsKph: number[] = [],
   territoryId?: TerritoryId,
   tileId?: TerritoryTileId,
-  pinnedHydroSiteId?: string,
+  { inherited, pinnedHydroSiteId }: FacilityQuoteOptions = {},
 ) {
   const magnitude = log10(peakW) - 6; // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const year = state.date.year;
@@ -923,14 +929,18 @@ export function GENERATORS(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
-  const requestedMarket = facilityLandMarket(state, inflation, tileId);
+  const requestedMarket = inherited
+    ? undefined
+    : facilityLandMarket(state, inflation, tileId);
   generators = generators.filter((g: GeneratorShoppingType) => {
     const selectedTileId =
       tileId ??
       (state.multiplayer?.territorial
         ? multiplayerBuildAvailability(state, g).tileId
-        : hasTerritoryNetwork(state) && state.utilityExpansion
-          ? availableTerritoryTiles(state, g, territoryId ?? "champlain")[0]?.id
+        : hasTerritoryNetwork(state) && (state.utilityExpansion || !inherited)
+          ? preferredTerritoryBuildTile(
+              availableTerritoryTiles(state, g, territoryId ?? "champlain"),
+            )?.id
           : undefined);
     const terrain = getTerrainModifiers(state, g.fuel, selectedTileId);
     if (g.fuel === "Wind" && terrain.onshoreWindSpeed !== 1) {
@@ -965,13 +975,14 @@ export function GENERATORS(
     g.buildCost *= terrain.buildCost;
     g.buildCost *=
       currentStoryEffects.buildCostMultipliersByFuel?.[g.fuel] || 1;
-    const market =
-      selectedTileId === tileId
-        ? requestedMarket
-        : facilityLandMarket(state, inflation, selectedTileId);
-    const landCost = market(g);
-    g.landCost = landCost;
-    g.buildCost += landCost;
+    if (requestedMarket) {
+      const market =
+        selectedTileId === tileId
+          ? requestedMarket
+          : facilityLandMarket(state, inflation, selectedTileId);
+      g.landCost = market(g);
+      g.buildCost += g.landCost;
+    }
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     if (g.variableOperatingCostPerMWh !== undefined) {
       g.variableOperatingCostPerMWh *= difficulty.expensesOM * inflation;
@@ -1033,6 +1044,7 @@ export function STORAGE(
   peakWh: number,
   tileId?: TerritoryTileId,
   territoryId?: TerritoryId,
+  { inherited }: FacilityQuoteOptions = {},
 ) {
   // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const magnitude = log10(peakWh) - 6;
@@ -1136,7 +1148,9 @@ export function STORAGE(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
-  const requestedMarket = facilityLandMarket(state, inflation, tileId);
+  const requestedMarket = inherited
+    ? undefined
+    : facilityLandMarket(state, inflation, tileId);
   storage = storage.filter((g: StorageShoppingType) => {
     applyLegacyStorageEra(state, g);
     const mod = facilityModifier(state, g.name);
@@ -1160,18 +1174,21 @@ export function STORAGE(
       tileId ??
       (state.multiplayer?.territorial
         ? multiplayerBuildAvailability(state, g).tileId
-        : territoryId && hasTerritoryNetwork(state)
-          ? availableTerritoryTiles(state, g, territoryId)[0]?.id
+        : hasTerritoryNetwork(state) && (territoryId || !inherited)
+          ? preferredTerritoryBuildTile(
+              availableTerritoryTiles(state, g, territoryId ?? "champlain"),
+            )?.id
           : undefined);
     const terrain = getTerrainModifiers(state, undefined, selectedTileId);
     g.buildCost *= terrain.buildCost;
-    const market =
-      selectedTileId === tileId
-        ? requestedMarket
-        : facilityLandMarket(state, inflation, selectedTileId);
-    const landCost = market(g);
-    g.landCost = landCost;
-    g.buildCost += landCost;
+    if (requestedMarket) {
+      const market =
+        selectedTileId === tileId
+          ? requestedMarket
+          : facilityLandMarket(state, inflation, selectedTileId);
+      g.landCost = market(g);
+      g.buildCost += g.landCost;
+    }
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     g.yearsToBuild *= difficulty.buildTime * terrain.buildTime;
     if (
@@ -1216,7 +1233,7 @@ export function getBuildFacilityQuote(
           game.timeline.map((tick) => tick.windAirborneKph),
           territoryId,
           tileId,
-          pinnedHydroSiteId,
+          { pinnedHydroSiteId },
         )
       : STORAGE(game, requested.peakWh, tileId, territoryId);
   let quote = options.find(
