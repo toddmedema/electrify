@@ -53,10 +53,10 @@ that peers with different simulation or message formats can play together.
 
 See [cloud saves](cloud-saves.md) for synchronization and immutable shared snapshots.
 
-The Valley board and agreement tutorial use current-format saves. Schema 35
-records their fixed tile and acquisition ledgers with the current contract
-terms. Earlier Valley and territory-board saves, including authored Valley
-co-op checkpoints, are unsupported.
+Across the Valley and the agreement tutorial keep their acquisitions, contracts
+and debt in `utilityExpansion`. Schema 35 records that ledger with the current
+contract terms. Earlier Valley and territory-board saves, including authored
+Valley co-op checkpoints, are unsupported.
 
 Schema 25 introduced the scenario, difficulty and score target for saved friend
 challenges. Ordinary schema 24 saves advance to 25 without a data conversion.
@@ -65,12 +65,12 @@ Schema 28 keeps the recorded observations for the remaining official goal in
 ongoing Legacy runs. Completed Legacy terms retain their original objectives
 and verdicts.
 
-Schema 32 records connections bought on regional maps, the board every scenario
-outside Across the Valley and its tutorials uses. Land the layout already wires to the
-home city stays derived from the fleet, so older runs need no receipts and keep every
-facility, price and balance. Current saves validate each receipt's tile, hookup price,
-distance and construction lead time, and reject receipts in Valley, tutorial and co-op
-runs. Every Wildfire Emergency (scenario 111) run now also carries `territoryWeather`
+Schema 32 records connections bought on regional maps. Land the layout already
+wires to the home city stays derived from the fleet, so older runs need no receipts
+and keep every facility, price and balance. Current saves validate each receipt's
+tile, hookup price, distance and construction lead time, and reject receipts in
+co-op runs. Across the Valley and the tutorials record them too since schema 42.
+Every Wildfire Emergency (scenario 111) run now also carries `territoryWeather`
 from its first month, holding the dry-ground reading and, once the outage begins, the
 authored fire. Builds that predate the connect-tiles work report such a save as newer than
 they understand, and the schema 32 tag already covers that, so there is no further
@@ -100,7 +100,7 @@ moves forward with it. Earlier steps stay put.
 Schema 42 moves Across the Valley and the map tutorials from the retired hand-made
 board to the regional board of their location. The old board record, facility lot
 placements and per-tick territory readings are dropped; the regional board places
-the fleet again. Valley Electric and Ridge Electric purchases keep their receipts,
+the fleet again, and the save is stamped `regionalMapVersion: 3`. Valley Electric and Ridge Electric purchases keep their receipts,
 contracts and debt, with loans renamed to `acquisition-*`. A town lot bought on the
 old board (Vergennes, Waterbury, Bristol or Middlebury) becomes an acquisition of
 that town's utility on the date it connected, valued and financed at today's

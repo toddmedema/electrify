@@ -157,12 +157,22 @@ it("keeps Valley’s inherited supply and future reduction discoverable", async 
   expect(schedule).toHaveTextContent("Jan 2017");
   expect(schedule).toHaveTextContent("76MW deliverable");
   expect(within(assets).getByText(/January 2017/)).toHaveTextContent(
-    "152 to 76 MW",
+    "Valley Electric’s regional nuclear purchase falls from 152 to 76 MW",
   );
   expect(assets).toHaveTextContent("Regional nuclear");
   expect(assets).toHaveTextContent("Québec hydro");
   expect(assets).not.toHaveTextContent("New England balancing");
   expect(screen.queryByText(/Plan replacement supply/)).not.toBeInTheDocument();
+});
+
+it("leaves out the trades and network review a town utility doesn't have", () => {
+  const { quote } = review("vergennes-electric");
+  expect(quote.contracts).toEqual([]);
+  const assets = disclosure("Plants & trade");
+  expect(within(assets).getByText("Operating plants")).toBeVisible();
+  expect(assets).not.toHaveTextContent("Supply trades");
+  expect(assets).not.toHaveTextContent("No supply trades transfer.");
+  expect(screen.queryByText("Supply & operating changes")).toBeNull();
 });
 
 it.each([2017, 2024])(

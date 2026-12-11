@@ -1575,25 +1575,16 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           output before committing.
         </p>
         <p>
-          At a site that can be connected to your grid,{" "}
-          <strong>Connect &amp; build</strong> starts both the facility and the
-          transmission connection. The price includes both. With a facility
-          loan, you pay for the connection and the facility's down payment up
-          front. Construction runs in parallel, so the longer of the two
-          timelines determines when the facility comes online. Choose{" "}
-          <strong>Connect</strong> from the tile to extend the grid on its own.
+          Every map lets you extend your grid onto land beside it. Select a
+          vacant tile and choose <strong>Connect</strong>, then build there once
+          its tower is live, one to six months later depending on difficulty.
+          Prices grow with distance from the city and with rough terrain. Rapid
+          connection mode shows each price on the map.
         </p>
         <p>
-          Every map lets you extend your grid onto land beside it. Where{" "}
-          <strong>Connect &amp; build</strong> isn't offered, connect the tile
-          first and build there once its tower is live, one to six months later
-          depending on difficulty. Prices grow with distance from the city and
-          with rough terrain. Rapid connection mode shows each price on the map.
-        </p>
-        <p>
-          Terrain affects what fits on a site and can change the cost, build
-          time and output. Conventional geothermal needs a geothermal site,
-          offshore wind needs an offshore site, and{" "}
+          Terrain affects what fits on a site. In co-op it also changes cost,
+          build time and output. Conventional geothermal needs a geothermal
+          site, offshore wind needs an offshore site, and{" "}
           <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a mapped
           hydro site on a river or lake. Pumped hydro and conventional
           geothermal need hills or mountains. Canceling a dam before it opens
@@ -1603,7 +1594,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <section>
           <h4>Site power limits</h4>
           <p>
-            Your project must fit both the technology limit and the site limit.
+            In co-op, your project must fit both the technology limit and the
+            site limit.
           </p>
           <ul>
             <li>

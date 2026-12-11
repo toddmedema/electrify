@@ -41,8 +41,7 @@ endurance.
 ## The fire on the map
 
 The regional map shows a wildfire when the outage begins, so the cut route has a visible
-cause. It is authored rather than rolled. The Valley's seeded fire model is separate and does
-not run here. The fire is the same on every seed and difficulty, whatever the player has built:
+cause. It is authored rather than rolled. The fire is the same on every seed and difficulty, whatever the player has built:
 
 - **When.** It starts the minute the "Northern intertie limited to 4 MW" phase begins
   (January 2025), and only while the scenario's authored story effects are on. A control run

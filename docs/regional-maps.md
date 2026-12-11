@@ -1,6 +1,6 @@
 # Regional maps
 
-The regional map centers on the city selected for the run. The map shows approximate geography and the player's simulated facilities. Plant sites, wires and land cover are schematic. Utility labels identify a local reference or the regional system that inspired the scenario. Across the Valley keeps its fictional utilities and acquisition board around Burlington and Lake Champlain.
+The regional map centers on the city selected for the run. The map shows approximate geography and the player's simulated facilities. Plant sites, wires and land cover are schematic. Utility labels identify a local reference or the regional system that inspired the scenario. Across the Valley keeps its fictional utilities around Burlington and Lake Champlain; see [Across the Valley](across-the-valley.md).
 
 The fixed water layer samples [Natural Earth 1:10m land, lakes and rivers](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) at the same coordinates the [weather catalogue](../public/data/weather/index.json) uses. Tile centers are spaced 10 km apart, with north toward the top of the map. The bundled atlas is about 40 KB and contains water samples and coordinates. The map adds smaller waterways from the sources below. The existing [data-center utility research](data-center-customers.md) supplies a verified local reference when its date fits the run. Unresearched locations use a city-named model grid. An embedded location that declares a resource can use a schematic river or a shore oriented toward a vetted offshore weather point.
 
@@ -14,11 +14,21 @@ New projects follow one terrain rule on every map, from `requiredTerrain` in `sr
 
 ## Connecting more land
 
-Every map can extend the player's grid, not only Across the Valley. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected.
+Every single-player map extends the player's grid the same way, Across the Valley and the tutorials included. Land the schematic already wires to the home city is company property, so older saves keep every site they had. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**, or turn on **Rapid connection mode** to show every price and connect repeatedly. Rivers, lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected.
 
-A connection follows the Across the Valley rule. The price is a fixed hookup plus a charge per hex of distance from the home city, scaled by the destination's terrain, and is paid when work starts. It takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth, like Valley land. A plant on a bought tile does not wire the tiles around it. Co-op boards keep their own claims.
+A connection's price is a fixed hookup of $2.4 million plus $600,000 per hex of distance from the home city (2005 dollars, indexed to the game's date), scaled by the destination's terrain: 1.00 on plains, 2.25 in forest, 1.40 on hills and 1.75 on mountains. It is paid when work starts. The work takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth. A plant on a bought tile does not wire the tiles around it. Co-op boards keep their own claims. [Territories](territories.md) gives the sources for the hookup, line and terrain figures.
 
 Receipts live in `regionalConnections` on the saved game and exist only after the first purchase. See [saves](saves.md).
+
+## Neighboring utilities
+
+A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Trade lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. The water atlas covers five rings, so lakes and rivers farther out are drawn as land.
+
+Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
+
+## Tutorials
+
+The map lessons run on the regional board of their own location. A lesson's worked project is a technology and size, not a fixed tile: the guide picks the vacant connected site that suits it nearest home (`tutorialGuideSite` in `src/helpers/TutorialGuide.ts`), and a step that prepares the order keeps other projects off that site. Lessons with `guidedMap` open a compact view, the hexes within three rings of home. Practice and a finished walkthrough show the whole board.
 
 ## Official locations
 

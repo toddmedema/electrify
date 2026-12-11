@@ -53,7 +53,10 @@ function firstReductions(
   return entitlements
     .filter((source) => source.reductionYear === year)
     .map((source) => {
-      const purchase = `${source.name.replace(/ purchase$/, "")} purchase`;
+      // Mid-sentence, so "Regional nuclear" reads as "regional nuclear".
+      const purchase = `${source.name
+        .replace(/^Regional /, "regional ")
+        .replace(/ purchase$/, "")} purchase`;
       const current = offer.contracts.find(({ id }) => id === source.id);
       const before = source.nominalW * source.deliverability;
       const after =
@@ -120,8 +123,8 @@ export default function AcquisitionReviewDialog({
         actions={<Button onClick={onClose}>Cancel</Button>}
       >
         <Typography role="alert">
-          This utility is no longer available to acquire. Review your
-          territories and current ownership.
+          This utility is no longer available to acquire. Check the map for its
+          current owner.
         </Typography>
       </DecisionDialog>
     );
@@ -133,6 +136,10 @@ export default function AcquisitionReviewDialog({
       : "";
   const unavailable = !quote || !onAcquire;
   const cashMonthly = offer.cashMonthlyDebtService + offer.networkOMPerMonth;
+  // A town utility with no trades or network of its own has nothing to say about either.
+  const seller = marketCompetitor(utilityMarketFor(game), offer.targetId);
+  const sellsTrades = !!seller?.entitlements.length;
+  const sellsNetwork = (seller?.annualNetworkOM ?? 0) > 0;
 
   return (
     <PurchaseReviewDialog
@@ -218,29 +225,33 @@ export default function AcquisitionReviewDialog({
                   />
                 </>
               )}
-              <Typography component="h3" variant="subtitle2">
-                Supply trades
-              </Typography>
-              {!!offer.contracts.length ? (
-                <DecisionImpactPreview
-                  label="Supply trades"
-                  facts={offer.contracts.map((contract) => ({
-                    concept: "supply",
-                    label: contract.name,
-                    value: `${contract.balancing ? "Up to " : ""}${formatWatts(contract.deliverableW)} delivered`,
-                    detail: `${formatMoneyConcise(contract.pricePerMWh)}/MWh${contract.balancing ? " reference · variable price and availability, not firm reserve" : ""}`,
-                  }))}
-                />
-              ) : (
-                <Typography variant="body2">
-                  No supply trades transfer.
-                </Typography>
+              {sellsTrades && (
+                <>
+                  <Typography component="h3" variant="subtitle2">
+                    Supply trades
+                  </Typography>
+                  {!!offer.contracts.length ? (
+                    <DecisionImpactPreview
+                      label="Supply trades"
+                      facts={offer.contracts.map((contract) => ({
+                        concept: "supply",
+                        label: contract.name,
+                        value: `${contract.balancing ? "Up to " : ""}${formatWatts(contract.deliverableW)} delivered`,
+                        detail: `${formatMoneyConcise(contract.pricePerMWh)}/MWh${contract.balancing ? " reference · variable price and availability, not firm reserve" : ""}`,
+                      }))}
+                    />
+                  ) : (
+                    <Typography variant="body2">
+                      No supply trades transfer.
+                    </Typography>
+                  )}
+                  {firstReductions(game, offer).map(({ id, text }) => (
+                    <Typography key={id} variant="body2" color="textSecondary">
+                      {text}
+                    </Typography>
+                  ))}
+                </>
               )}
-              {firstReductions(game, offer).map(({ id, text }) => (
-                <Typography key={id} variant="body2" color="textSecondary">
-                  {text}
-                </Typography>
-              ))}
             </div>
           </details>
           <details className="acquisitionDisclosure">
@@ -279,21 +290,30 @@ export default function AcquisitionReviewDialog({
                     value: formatMoneyConcise(offer.newLoan),
                     detail: `${formatNumber(game.interestRate * 100)}% over ${LOAN_MONTHS / 12} years · ${formatMoneyConcise(offer.monthlyDebtService - offer.cashMonthlyDebtService)}/mo`,
                   },
-                  {
-                    concept: "money",
-                    label: "Added utility operations",
-                    value: `${formatMoneyConcise(offer.networkOMPerMonth)}/mo`,
-                  },
+                  ...(offer.networkOMPerMonth > 0
+                    ? [
+                        {
+                          concept: "money" as const,
+                          label: "Added utility operations",
+                          value: `${formatMoneyConcise(offer.networkOMPerMonth)}/mo`,
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
           </details>
-          <details className="acquisitionDisclosure">
-            <summary>Supply &amp; operating changes</summary>
-            <div>
-              <UtilityContractSchedule game={game} targetId={offer.targetId} />
-            </div>
-          </details>
+          {(sellsTrades || sellsNetwork) && (
+            <details className="acquisitionDisclosure">
+              <summary>Supply &amp; operating changes</summary>
+              <div>
+                <UtilityContractSchedule
+                  game={game}
+                  targetId={offer.targetId}
+                />
+              </div>
+            </details>
+          )}
         </div>
       }
       onClose={onClose}
