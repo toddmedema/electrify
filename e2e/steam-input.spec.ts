@@ -3,10 +3,20 @@ import path from "node:path";
 import { waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { decodeSave } from "../src/SaveEncoding";
-import type { SaveGameType, TerritoryTileId } from "../src/Types";
-import { territoryTileViews } from "../src/helpers/TerritoryMapState";
+import type { GameType, SaveGameType, TerritoryTileId } from "../src/Types";
+import {
+  regionalMapViews,
+  regionalTileCoordinates,
+} from "../src/helpers/RegionalMap";
+import type { TerritoryTileView } from "../src/helpers/TerritoryMapState";
+import {
+  purchaseRegionalConnection,
+  regionalConnectionQuote,
+} from "../src/helpers/RegionalConnections";
+import { HEX_NEIGHBORS } from "../src/helpers/HexNeighbors";
+import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
+import { loadSimData } from "../src/testing/SimData";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
-import { TUTORIAL_BOARD } from "../src/data/TutorialMap";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
 import type {
   DesktopInputAction as InputAction,
@@ -319,7 +329,7 @@ async function selectMapTile(page: Page, id: TerritoryTileId) {
   await navigateMapTiles(
     page,
     id,
-    territoryTileViews(game!).map(({ tile }) => tile),
+    regionalMapViews(game!).map(({ tile }) => tile),
   );
   return target;
 }
@@ -1296,9 +1306,24 @@ test("controller advances the first tutorial through inspection, chart and clock
   const coalId = (await coal.getAttribute(
     "data-map-target",
   )) as TerritoryTileId;
-  // Menu-launched tutorials use the authored teaching grid before a saved game is available.
+  // The tutorial's guided view is a small radius of the regional board around home, so the
+  // mounted tiles are the whole board before a saved game is available.
   await select(page, page.locator('[data-map-target][tabindex="0"]'));
-  await navigateMapTiles(page, coalId, TUTORIAL_BOARD);
+  const guided = await page
+    .locator("[data-map-target]")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-map-target")!),
+    );
+  await navigateMapTiles(
+    page,
+    coalId,
+    guided.flatMap((id) => {
+      const [, q, r] = /^frontier:(-?\d+):(-?\d+)$/.exec(id) ?? [];
+      return q === undefined
+        ? []
+        : [{ id: id as TerritoryTileId, q: Number(q), r: Number(r) }];
+    }),
+  );
   await input(page, "confirm");
   const inspector = page.getByRole("dialog", { name: "Coal", exact: true });
   await expect(inspector).toBeVisible();
@@ -1356,6 +1381,55 @@ test("controller advances the first tutorial through inspection, chart and clock
   ).toHaveCount(0);
 });
 
+/** Burlington stands at the origin of the regional board, whatever the run's seed. */
+const HOME_CITY = "frontier:0:0" as TerritoryTileId;
+/** Burlington's connected forest two rings north, clear of the city's label. */
+const OWNED_SITE = "frontier:0:-2" as TerritoryTileId;
+/** Unowned forest beside Burlington that a connection can reach. */
+const CONNECTABLE_SITE = "frontier:1:0" as TerritoryTileId;
+
+const WATER = new Set(["lake", "river", "ocean"]);
+const positionKey = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
+
+/** The shortest run of connectable land from the company's wiring to ground beside the seller. */
+function approachToSeller(
+  game: GameType,
+  targetId: string,
+): TerritoryTileView[] | undefined {
+  const views = regionalMapViews(game);
+  const byPosition = new Map(
+    views.map((view) => [positionKey(view.tile), view]),
+  );
+  const neighbors = (view: TerritoryTileView) =>
+    HEX_NEIGHBORS.flatMap(([dq, dr]) => {
+      const next = byPosition.get(
+        positionKey({ q: view.tile.q + dq, r: view.tile.r + dr }),
+      );
+      return next ? [next] : [];
+    });
+  const vacant = (view: TerritoryTileView) =>
+    !view.owned &&
+    !view.reserved &&
+    !view.acquisitionId &&
+    !view.tile.city &&
+    !WATER.has(view.tile.terrain) &&
+    !!regionalTileCoordinates(view.tile.id);
+  const queue = views
+    .filter(({ connectable }) => connectable)
+    .map((view) => ({ view, path: [view] }));
+  const seen = new Set(queue.map(({ view }) => view.tile.id));
+  for (const { view, path } of queue) {
+    if (neighbors(view).some(({ acquisitionId }) => acquisitionId === targetId))
+      return path;
+    for (const next of neighbors(view)) {
+      if (seen.has(next.tile.id) || !vacant(next)) continue;
+      seen.add(next.tile.id);
+      queue.push({ view: next, path: [...path, next] });
+    }
+  }
+  return undefined;
+}
+
 test("controller reviews, cancels and confirms a utility acquisition", async ({
   page,
 }) => {
@@ -1369,8 +1443,32 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
   if ((await pause.getAttribute("aria-pressed")) !== "true")
     await input(page, "pause");
   await expect(pause).toHaveAttribute("aria-pressed", "true");
+  // Vergennes is the nearest town to sell: one connection brings Burlington's wiring to its
+  // border. Pay for that in the save, then let the real clock finish the tower before the sale.
+  const opening = (await readSavedGame(page))!;
+  const approach = approachToSeller(opening, "vergennes-electric");
+  expect(
+    approach,
+    "connectable land from Burlington to Vergennes Electric's border",
+  ).toBeDefined();
+  const seller = regionalMapViews(opening).find(
+    ({ acquisitionId, tile }) =>
+      acquisitionId === "vergennes-electric" && tile.city,
+  )!.tile;
   await editSavedGame(page, ({ game }) => {
     for (const tick of game.timeline) tick.cash = 1e9;
+    loadSimData(game.location);
+    for (const { tile } of approach!) {
+      const quote = regionalConnectionQuote(game, tile.id);
+      expect(quote, `a connection quote for ${tile.id}`).toBeDefined();
+      expect(
+        purchaseRegionalConnection(game, {
+          tileId: tile.id,
+          quoteKey: quote!.quoteKey,
+        }),
+        `the connection at ${tile.id} is paid`,
+      ).toBe(true);
+    }
   });
   await page.goto("/");
   await select(
@@ -1378,10 +1476,24 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
     page.getByRole("button", { name: "Continue", exact: true }),
   );
   await input(page, "confirm");
-  await selectMapTile(page, "ridge-electric:city");
+  await page.getByRole("button", { name: "fast speed", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        regionalMapViews((await readSavedGame(page))!).some(
+          ({ connection }) => connection,
+        ),
+      { timeout: 45_000 },
+    )
+    .toBe(false);
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await selectMapTile(page, seller.id);
   await input(page, "confirm");
   const dialog = page.getByRole("dialog", {
-    name: "Acquire Ridge Electric?",
+    name: "Acquire Vergennes Electric?",
     exact: true,
   });
   const line = page.locator(".tileWorkspaceSurface");
@@ -1390,7 +1502,7 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
   });
   await select(page, acquire);
   await input(page, "confirm");
-  await expect(dialog).toHaveAccessibleName("Acquire Ridge Electric?");
+  await expect(dialog).toHaveAccessibleName("Acquire Vergennes Electric?");
   await input(page, "back");
   await expect(dialog).toHaveCount(0);
   await expect(acquire).toBeFocused();
@@ -1407,7 +1519,7 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
     0,
   );
   await expect(
-    line.getByRole("heading", { name: "Williston", exact: true }),
+    line.getByRole("heading", { name: "Vergennes", exact: true }),
   ).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute(
     "data-mock-input-context",
@@ -1424,7 +1536,7 @@ test("controller reviews, cancels and confirms a utility acquisition", async ({
   const saved = await readSavedGame(page);
   expect(
     saved?.utilityExpansion?.acquisitions.some(
-      (receipt) => receipt.targetId === "ridge-electric",
+      (receipt) => receipt.targetId === "vergennes-electric",
     ),
   ).toBe(true);
 });
@@ -1482,7 +1594,7 @@ test("controller cycles six tools around the persistent map", async ({
   );
   await input(page, "confirm");
   const map = page.getByRole("region", {
-    name: "Territory map workspace",
+    name: "Regional map workspace",
     exact: true,
   });
   await expect(map).toBeVisible();
@@ -1519,7 +1631,7 @@ test("controller cycles six tools around the persistent map", async ({
   await input(page, "nextPane");
   await expect(page.locator(".gameToolPanel")).toHaveCount(0);
   await expect(map).toBeVisible();
-  await selectMapTile(page, "champlain:city");
+  await selectMapTile(page, HOME_CITY);
   await input(page, "confirm");
   await expect(page.locator(".tileWorkspaceSurface")).toBeVisible();
   await input(page, "back");
@@ -1575,7 +1687,7 @@ test("controller toggles rapid connection mode and returns from map geography to
   page,
 }) => {
   const buy = await startControllerMapAtToolbar(page);
-  await selectMapTile(page, "champlain:city");
+  await selectMapTile(page, HOME_CITY);
   await input(page, "back");
   await expect(buy).toBeFocused();
   await input(page, "confirm");
@@ -1584,7 +1696,7 @@ test("controller toggles rapid connection mode and returns from map geography to
   await input(page, "confirm");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
   await input(page, "confirm");
-  const tile = await selectMapTile(page, "green-uplands:site-0");
+  const tile = await selectMapTile(page, CONNECTABLE_SITE);
   await input(page, "back");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
   await expect(tile).toHaveAttribute("aria-pressed", "false");
@@ -1604,16 +1716,16 @@ test("controller buys one map tile, saves its receipt and returns to navigation"
 }) => {
   const buy = await startControllerMapAtToolbar(page);
   await input(page, "confirm");
-  const tile = await selectMapTile(page, "green-uplands:site-0");
+  const tile = await selectMapTile(page, CONNECTABLE_SITE);
   const before = await readSavedGame(page);
-  expect(before?.territoryNetwork?.tilePurchases).toHaveLength(0);
+  expect(before?.regionalConnections ?? []).toHaveLength(0);
   await expect(tile).toHaveAttribute("data-purchasable", "true");
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("data-owned", "true");
   await expect(tile).toBeFocused();
   await expect(buy).toHaveAttribute("aria-pressed", "true");
-  expect((await readSavedGame(page))?.territoryNetwork?.tilePurchases).toEqual([
-    expect.objectContaining({ tileId: "green-uplands:site-0" }),
+  expect((await readSavedGame(page))?.regionalConnections).toEqual([
+    expect.objectContaining({ tileId: CONNECTABLE_SITE }),
   ]);
   await input(page, "back");
   await expect(buy).toHaveAttribute("aria-pressed", "false");
@@ -1804,12 +1916,12 @@ test("TV saved display preferences style direct scenario links before play", asy
     ? rail.getByRole("button", { name: /^Generators:/ })
     : page.getByRole("button", { name: "Build", exact: true });
   await expect(buildEntry).toBeInViewport({ ratio: 1 });
-  const tile = await selectMapTile(page, "champlain:site-13");
+  const tile = await selectMapTile(page, OWNED_SITE);
   await expect(tile).toHaveAttribute("data-owned", "true");
   await input(page, "confirm");
   await expect(tile).toHaveAttribute("aria-pressed", "true");
   const builder = page.getByRole("dialog", {
-    name: "Plains",
+    name: TERRAIN_LABELS.forest,
     exact: true,
   });
   await expect(builder).toBeVisible();
