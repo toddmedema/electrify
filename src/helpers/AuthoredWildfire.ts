@@ -5,6 +5,10 @@ import {
   type HexCoordinate,
 } from "../data/RegionalGeography";
 import { frontierCoordinates } from "../data/Territories";
+import {
+  LA_WILDFIRE_FOOTPRINT,
+  LA_WILDFIRE_SCENARIO_ID,
+} from "../data/WildfireFootprints";
 import { storyHash } from "../data/WorldEvents";
 import type {
   FacilityOperatingType,
@@ -64,13 +68,8 @@ export const AUTHORED_WILDFIRES: Readonly<
   // The origin is the centre of the San Gabriel relief north of downtown Los Angeles, one ring in
   // from the board's northern edge. The wind carries the fire south-west toward the coast. Four
   // tiles stays well inside the territory model's eight-tile cap.
-  111: {
-    footprint: [
-      "frontier:1:-4",
-      "frontier:0:-3",
-      "frontier:-1:-2",
-      "frontier:-2:-1",
-    ],
+  [LA_WILDFIRE_SCENARIO_ID]: {
+    footprint: LA_WILDFIRE_FOOTPRINT,
     outageDefinitionId: "wildfire-intertie:outage",
     title: "Wildfire in the foothills",
     message:

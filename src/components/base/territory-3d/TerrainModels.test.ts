@@ -16,6 +16,7 @@ import {
 
 const TERRAINS: readonly TerrainType[] = [
   "plains",
+  "city",
   "forest",
   "hills",
   "mountain",
@@ -1197,7 +1198,8 @@ it("canonicalizes repeated options into a bounded cache without leaking tile var
         const ports = [0, 1, 2, 3, 4, 5].filter((edge) => mask & (1 << edge));
         models.add(getTerrainModel(terrain, { footprint, ports }));
       }
-  expect(models.size).toBe(535);
+  // City ground adds one cached mesh. Site clearance belongs to the separate buildings.
+  expect(models.size).toBe(536);
   expect(
     getTerrainModel("mountain", { adjacentEdges: 65, footprint: 0.27 }),
   ).toBe(getTerrainModel("mountain", { adjacentEdges: 1, footprint: 0.67 }));

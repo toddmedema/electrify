@@ -45,6 +45,7 @@ function terrainCache(climate: RegionalGroundClimate): TerrainCache {
     forestFloors: [],
     models: {
       plains: [],
+      city: [],
       hills: [],
       mountain: [],
       river: [],
@@ -1146,6 +1147,9 @@ function build(
       if (!hexPad) slopeNormal = normal;
       break;
     }
+    case "city":
+      ground(floor, turf);
+      break;
     case "plains":
       if (climate === "arid") desertGround(floor, variant);
       else {
@@ -1275,6 +1279,8 @@ export function getTerrainModel(
     }
     return getForestModel(options, mesh);
   }
+  if (terrain === "city")
+    return (cache.models.city[0] ??= build(climate, cache, "city", 0, 0));
   const requested = options?.footprint ?? 0;
   const scorched = options?.weather === "scorched";
   const variant = (options?.variant ?? 0) & 3;

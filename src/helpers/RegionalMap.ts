@@ -16,6 +16,7 @@ import {
   type HydroSite,
 } from "../data/HydroSites";
 import {
+  connectedCityTiles,
   getRegionalGeography,
   hexRadius,
   regionalHexes,
@@ -217,7 +218,9 @@ function layoutFor(
   // A reservoir is drawn on spare land. It never takes land the company has paid to connect:
   // the purchase would sit under water, and a saved receipt on a lake is refused.
   const unbought = (cell: HexCoordinate) =>
-    available(cell) && !bought.has(tileId(cell));
+    available(cell) &&
+    cells.get(tileId(cell))?.terrain !== "city" &&
+    !bought.has(tileId(cell));
 
   const addRing = () => {
     radius++;
@@ -335,7 +338,13 @@ function layoutFor(
       isConventionalHydro(facility) || facility.name === "Pumped Hydro";
     const offshore = facility.fuel === "Offshore Wind";
     const sites = hydro ? reservoirs : offshore ? sea : ordinary;
-    let cell = firstSite(sites, facility.id, available);
+    // A build without a selected parcel pays the outlying land price.
+    const availableSite = (cell: Cell) =>
+      available(cell) &&
+      ((facility.minuteOperational !== undefined &&
+        facility.minuteOperational <= 0) ||
+        cell.terrain !== "city");
+    let cell = firstSite(sites, facility.id, availableSite);
     if (!cell) {
       // Off-window water resources use an illustrative site in their general direction.
       const fallback = firstSite(
@@ -372,7 +381,9 @@ function layoutFor(
 
   // The existing renderer uses the developed hex graph to draw suspended and submerged
   // connections. Trace representative paths to the home city without adding dispatch rules.
-  const developed = new Set([tileId(HOME)]);
+  const developed = new Set(
+    connectedCityTiles(cells.values(), HOME).map(tileId),
+  );
   const connectToCity = (cell: Cell) => {
     let current = cell;
     while (!developed.has(tileId(current))) {
@@ -403,11 +414,15 @@ function layoutFor(
     vacant(cell) && developed.has(tileId(cell));
   const unconnectedVacant = (cell: Cell) =>
     vacant(cell) && !developed.has(tileId(cell));
-  while (ordinary.filter(connectedVacant).length < MIN_CONNECTED_BUILD_SITES) {
+  const outskirts = (cell: Cell) => cell.terrain !== "city";
+  while (
+    ordinary.filter((cell) => outskirts(cell) && connectedVacant(cell)).length <
+    MIN_CONNECTED_BUILD_SITES
+  ) {
     const site = firstSite(
-      spareLand(unconnectedVacant),
+      spareLand((cell) => outskirts(cell) && unconnectedVacant(cell)),
       1,
-      unconnectedVacant,
+      (cell) => outskirts(cell) && unconnectedVacant(cell),
       HOME,
     )!;
     connectToCity(site);

@@ -23,6 +23,7 @@ import {
   naturalGasYearsToBuild,
 } from "../helpers/BuildLeadTime";
 import { LCWH } from "../helpers/Financials";
+import { facilityLandMarket } from "../helpers/FacilityLand";
 import { buildStorySnapshot } from "../helpers/Story";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { hasFuelPrices } from "./FuelPrices";
@@ -385,7 +386,12 @@ export function GENERATORS(
 
   let hydroAvailability = state.multiplayer?.territorial
     ? multiplayerHydroAvailability(state, peakW, tileId)
-    : getHydroAvailability(state, peakW, territoryId, tileId);
+    : getHydroAvailability(
+        state,
+        peakW,
+        territoryId,
+        hasTerritoryNetwork(state) ? tileId : undefined,
+      );
   // Only standing-capacity expansion passes its already-owned site. Fresh builds retain the
   // inventory rules above; this does not release or change any real site reservation.
   if (pinnedHydroSiteId) {
@@ -917,6 +923,7 @@ export function GENERATORS(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
+  const requestedMarket = facilityLandMarket(state, inflation, tileId);
   generators = generators.filter((g: GeneratorShoppingType) => {
     const selectedTileId =
       tileId ??
@@ -958,6 +965,13 @@ export function GENERATORS(
     g.buildCost *= terrain.buildCost;
     g.buildCost *=
       currentStoryEffects.buildCostMultipliersByFuel?.[g.fuel] || 1;
+    const market =
+      selectedTileId === tileId
+        ? requestedMarket
+        : facilityLandMarket(state, inflation, selectedTileId);
+    const landCost = market(g);
+    g.landCost = landCost;
+    g.buildCost += landCost;
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     if (g.variableOperatingCostPerMWh !== undefined) {
       g.variableOperatingCostPerMWh *= difficulty.expensesOM * inflation;
@@ -1122,6 +1136,7 @@ export function STORAGE(
   // update with calculations that occur across all entries, like difficulty multipliers
   const difficulty = DIFFICULTIES[state.difficulty];
   const inflation = getCostInflation(state);
+  const requestedMarket = facilityLandMarket(state, inflation, tileId);
   storage = storage.filter((g: StorageShoppingType) => {
     applyLegacyStorageEra(state, g);
     const mod = facilityModifier(state, g.name);
@@ -1150,6 +1165,13 @@ export function STORAGE(
           : undefined);
     const terrain = getTerrainModifiers(state, undefined, selectedTileId);
     g.buildCost *= terrain.buildCost;
+    const market =
+      selectedTileId === tileId
+        ? requestedMarket
+        : facilityLandMarket(state, inflation, selectedTileId);
+    const landCost = market(g);
+    g.landCost = landCost;
+    g.buildCost += landCost;
     g.annualOperatingCost *= difficulty.expensesOM * inflation;
     g.yearsToBuild *= difficulty.buildTime * terrain.buildTime;
     if (

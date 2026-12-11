@@ -811,6 +811,7 @@ interface SharedShoppingType {
   description: string;
   available: boolean;
   buildCost: number; // Partially fixed, partially variable (such as size dependent)
+  landCost?: number; // Acquisition cost included in the construction quote.
   // When more information is not available, assume that average costs = 1/4 fixed (for avg size), 3/4 variable
   // all costs should be in that year's $ / not account for inflation when possible
   annualOperatingCost: number;
@@ -1542,7 +1543,14 @@ export type LandTerritoryId =
 export type TerritoryId = UtilityId | LandTerritoryId;
 export type UtilityAcquisitionId = UtilityTargetId | LandTerritoryId;
 export type TerrainType =
-  "plains" | "forest" | "hills" | "mountain" | "river" | "lake" | "ocean";
+  | "plains"
+  | "city"
+  | "forest"
+  | "hills"
+  | "mountain"
+  | "river"
+  | "lake"
+  | "ocean";
 export type CitySizeType = "small" | "medium" | "large";
 export type TerritoryTileId =
   FrontierTerritoryId | `${TerritoryId}:city` | `${TerritoryId}:site-${number}`;

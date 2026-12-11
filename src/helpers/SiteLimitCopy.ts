@@ -29,6 +29,8 @@ export type SizedProject = {
 /** Where the allowance sits, in the same words on the card, the map, and the upgrade. */
 export function terrainSizePhrase(terrain: TerrainType): string {
   switch (terrain) {
+    case "city":
+      return "in this city";
     case "plains":
       return "on these plains";
     case "forest":

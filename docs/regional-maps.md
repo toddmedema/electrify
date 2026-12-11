@@ -6,6 +6,15 @@ The fixed water layer samples [Natural Earth 1:10m land, lakes and rivers](https
 
 New regional boards sample local terrain across the weather catalogue. Within each hex, elevation range determines hills and mountains, and substantial tree cover shows as forest on lower terrain. A high, level plateau stays flat. Expanded coastal boards continue the ocean beyond the water atlas where elevation and satellite samples show submerged ground. Lowland desert stays open, while a dry region can still have rugged mountains. The area around the city determines the ground palette. Terrain on the authored Los Angeles wildfire board and in saves from earlier map versions follows the original layouts. This keeps their facility sites, wildfire footprint and saved connection prices consistent.
 
+City terrain follows 2021 built-up land samples at the same 10 km spacing, including in historical
+scenarios. The center is the grid hub. Every adjacent city hex reachable from it through city
+terrain starts connected, and vacant city land is available for ordinary projects. The starting
+board also provides at least two connected outlying project sites. Outside neighborhoods can be
+connected through the normal expansion rules. City land prices follow local or regional estimates
+and the run's year. [Land values](regional-land-values.md) and [facility acreage](facility-acreage.md)
+describe the inputs. The LA wildfire scenario retains the relief on the four hexes in its authored
+fire front.
+
 A local account reference supplies the map label from its published observation year. Undated references use 2026, the year of the customer research. Where utility histories are documented, the map uses their chronology. London starts show the London Electricity Board in 1980, EDF Energy Networks in 2005, and UK Power Networks from 2010. [Data center customer research](data-center-customers.md), [UK Power Networks history](https://www.ukpowernetworks.co.uk/our-company/our-history), [London Electricity Board archives](https://www.nationalarchives.gov.uk/accessions/2000/00returns/00ac74.htm), [1990 London Electricity record](https://www.legislation.gov.uk/uksi/1990/1319/schedule/made)
 
 The seed and facility IDs place ordinary plants on distinct sites. Local dams and offshore wind use water. A named site outside the window is represented in its general direction near the edge.
@@ -60,3 +69,17 @@ python scripts/generate-regional-terrain.py ETOPO_2022_v1_60s_N90W180_surface.ti
 ```
 
 Terrain influences regional connection prices and available plant sites. Keep the version 3 terrain data and classification available if changing terrain on a published board.
+
+## Updating the urban atlas
+
+Using the same Python environment as the terrain generator, run:
+
+```sh
+python scripts/generate-regional-terrain.py --urban-only
+```
+
+This writes `src/data/RegionalUrban.json` from WorldCover 2021 built-up samples (class 50) inside
+the regional water atlas radius. A city hex needs at least four built-up samples covering at least
+20% of the sampled land. Tiles classified as water by the regional map keep their waterways.
+The urban atlas contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover
+consortium. [WorldCover product and attribution](https://doi.org/10.5281/zenodo.7254221)

@@ -89,6 +89,59 @@ test("gives standing trees contact shadows only in high graphics", () => {
   }
 });
 
+test.each(["standard", "high"] as const)(
+  "puts %s city buildings around a facility and keeps the site clear",
+  (graphicsQuality) => {
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: (kind, growth, size, stage, ground) =>
+        getStructureModel(kind, growth, size, stage, ground, graphicsQuality),
+    });
+    const site = view();
+    site.tile = { ...site.tile, terrain: "city" };
+    const tiles = [site.tile];
+    const buildings = `city-buildings:${site.tile.id}`;
+    const vacant = builder
+      .build([site], tiles, [], 0, "run")
+      .find(({ id }) => id === buildings);
+    expect(vacant).toBeDefined();
+    const constructed = {
+      ...site,
+      facility: {
+        name: "Solar",
+        fuel: "Sun",
+        peakW: 600e6,
+        yearsToBuildLeft: 0,
+      },
+    } satisfies TerritoryTileView;
+    const scene = builder.build([constructed], tiles, [], 1, "run");
+    const occupied = scene.find(({ id }) => id === buildings);
+    const facility = scene.find(({ id }) => id === `structure:${site.tile.id}`);
+    expect(facility?.model).toBe(
+      getStructureModel(
+        "solar",
+        [],
+        "large",
+        undefined,
+        undefined,
+        graphicsQuality,
+      ),
+    );
+    expect(facility?.position).toEqual([0, 0, 0]);
+    expect(occupied?.onPlayerGrid).toBe(true);
+    expect(occupied?.model.height).toBeGreaterThan(0);
+    expect(occupied!.model.height).toBeLessThan(vacant!.model.height / 2);
+    const vertices = occupied!.model.parts[0].mesh.positions;
+    for (let i = 0; i < vertices.length; i += 3) {
+      const x = Math.abs(vertices[i]);
+      const z = Math.abs(vertices[i + 2]);
+      expect(Math.max(x, x / 2 + (z * Math.sqrt(3)) / 2)).toBeLessThan(0.5);
+      expect(Math.hypot(x, z)).toBeGreaterThan(0.4);
+    }
+  },
+);
+
 test("keeps renewable contact shadows under the mast and the front rack", () => {
   const bounds = (kind: "wind" | "solar") => {
     const facility = getStructureModel(

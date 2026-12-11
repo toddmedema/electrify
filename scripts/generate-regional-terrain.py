@@ -130,15 +130,7 @@ def classify_cell(elevation, cover, climate):
     return "."
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("relief", help="NOAA ETOPO 2022 60 arc-second surface elevation GeoTIFF")
-    parser.add_argument("climate", help="Stanford's Beck et al. 1991–2020 climate zone GeoTIFF")
-    args = parser.parse_args()
-    water = json.loads((ROOT / "src/data/RegionalWater.json").read_text())
-    tile_km = water["tileKm"]
-    cities = sorted(json.loads((ROOT / "public/data/weather/index.json").read_text())["cities"].items())
-    cells = hexes(RADIUS)
+def sample_coordinates(cities, cells, tile_km):
     q, r = cells.T
     east = (q + r / 2)[:, None] + OFFSETS[:, 0]
     north = (-r * sqrt(3) / 2)[:, None] + OFFSETS[:, 1]
@@ -147,7 +139,54 @@ def main():
         scale = max(1, KM_PER_DEGREE * cos(radians(city["lat"])))
         longitude.append((city["long"] + east * tile_km / scale + 180) % 360 - 180)
         latitude.append(city["lat"] + north * tile_km / KM_PER_DEGREE)
-    longitude, latitude = np.array(longitude), np.array(latitude)
+    return np.array(longitude), np.array(latitude)
+
+
+def write_atlas(filename, radius, tile_km, regions):
+    output = ROOT / "src/data" / filename
+    output.write_text(json.dumps({"radius": radius, "tileKm": tile_km, "regions": regions}, separators=(",", ":")) + "\n")
+    subprocess.run(
+        ["node", "node_modules/prettier/bin/prettier.cjs", "--write", str(output)],
+        cwd=ROOT,
+        check=True,
+    )
+
+
+def generate_urban(water, cities):
+    # Vehicle roads and isolated buildings are too small to change a 10 km tile.
+    # Require several independent built-up samples and at least 20% of sampled land.
+    radius, tile_km = water["radius"], water["tileKm"]
+    longitude, latitude = sample_coordinates(cities, hexes(radius), tile_km)
+    print(f"Sampling built-up land for {len(cities)} cities", flush=True)
+    cover = cover_samples(longitude, latitude)
+    built = np.count_nonzero(cover == 50, axis=-1)
+    land = np.count_nonzero((cover != 0) & (cover != 80), axis=-1)
+    urban = (built >= 4) & (5 * built >= land)
+    regions = {
+        id_: "".join("u" if cell else "." for cell in cells).rstrip(".")
+        for (id_, _), cells in zip(cities, urban)
+    }
+    write_atlas("RegionalUrban.json", radius, tile_km, regions)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("relief", nargs="?", help="NOAA ETOPO 2022 60 arc-second surface elevation GeoTIFF")
+    parser.add_argument("climate", nargs="?", help="Stanford's Beck et al. 1991–2020 climate zone GeoTIFF")
+    parser.add_argument("--urban-only", action="store_true", help="Generate only the urban atlas")
+    args = parser.parse_args()
+    water = json.loads((ROOT / "src/data/RegionalWater.json").read_text())
+    tile_km = water["tileKm"]
+    cities = sorted(json.loads((ROOT / "public/data/weather/index.json").read_text())["cities"].items())
+    if args.urban_only:
+        generate_urban(water, cities)
+        return
+    if not args.relief or not args.climate:
+        parser.error("relief and climate inputs are required outside --urban-only")
+
+    cells = hexes(RADIUS)
+    q, r = cells.T
+    longitude, latitude = sample_coordinates(cities, cells, tile_km)
     print(f"Sampling WorldCover for {len(cities)} cities", flush=True)
     cover = cover_samples(longitude, latitude)
     print("Sampling relief and climate", flush=True)
@@ -169,13 +208,7 @@ def main():
                 for heights, land_use, zone in zip(elevation, vegetation, climate)
             )
             regions[id_] = [city["lat"], city["long"], ground_climate(primary_zone, trees), terrain.rstrip(".")]
-    output = ROOT / "src/data/RegionalTerrain.json"
-    output.write_text(json.dumps({"radius": RADIUS, "tileKm": tile_km, "regions": regions}, separators=(",", ":")) + "\n")
-    subprocess.run(
-        ["node", "node_modules/prettier/bin/prettier.cjs", "--write", str(output)],
-        cwd=ROOT,
-        check=True,
-    )
+    write_atlas("RegionalTerrain.json", RADIUS, tile_km, regions)
 
 
 if __name__ == "__main__":

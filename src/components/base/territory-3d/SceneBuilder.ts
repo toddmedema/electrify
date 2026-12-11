@@ -21,6 +21,7 @@ import {
 } from "../FacilityMapStatus";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import type { HexWire } from "../TerritoryHexGeometry";
+import { getCityBuildingsModel } from "./CityBuildings";
 import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
@@ -60,6 +61,7 @@ interface TileScene {
   size?: FacilitySize;
   growth?: readonly CityGrowthSector[];
   terrain: MapInstance;
+  cityBuildings?: MapInstance;
   /** Beach or cliff trim along a land tile's sea-facing edges. */
   coast?: MapInstance;
   /** A submerged cable comes ashore here. */
@@ -508,6 +510,22 @@ export class SceneBuilder {
               },
             }),
           },
+          cityBuildings:
+            tile.terrain === "city"
+              ? {
+                  id: `city-buildings:${tileKey}`,
+                  position,
+                  fog: view.visibilityDistance,
+                  active: false,
+                  onPlayerGrid: view.developed ? true : undefined,
+                  model: getCityBuildingsModel(
+                    terrainArtHash(tile.q, tile.r) >>> 28,
+                    this.factories.graphicsQuality,
+                    kind === "tower" ? undefined : model,
+                    neighborEdges("city") === 0b111111,
+                  ),
+                }
+              : undefined,
           coast: coastModel
             ? {
                 id: `coast:${tileKey}`,
@@ -571,6 +589,17 @@ export class SceneBuilder {
       endpoints.set(tileKey, endpoint);
       instances.push(cell.terrain);
       if (cell.coast) instances.push(cell.coast);
+      if (cell.cityBuildings) {
+        if (
+          cell.cityBuildings.onPlayerGrid !==
+          (view.developed ? true : undefined)
+        )
+          cell.cityBuildings = {
+            ...cell.cityBuildings,
+            onPlayerGrid: view.developed ? true : undefined,
+          };
+        instances.push(cell.cityBuildings);
+      }
       if (!model) continue;
       const stage = size ? facilityConstructionStage(view.facility) : undefined;
       if (

@@ -2725,12 +2725,13 @@ export function previewFacilityBuild(
       ? territoryBuildAvailability(snapshot, facility, territoryId, tileId)
       : undefined;
   if (placement && !placement.buildable) throw new Error(placement.reason);
-  if (placement) {
+  const selectedTileId = placement?.tileId ?? tileId;
+  if (selectedTileId !== undefined) {
     const priced = getMatchingBuildFacilityQuote(
       snapshot,
       facility,
       territoryId,
-      placement.tileId,
+      selectedTileId,
     );
     if (!priced)
       throw new Error("This facility is unavailable at the selected site");
@@ -2760,7 +2761,7 @@ export function previewFacilityBuild(
   const added = snapshot.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) throw new Error("No facility added to the forecast");
   if (hasTerritoryNetwork(snapshot)) added.territoryId = territoryId;
-  if (placement) added.tileId = placement.tileId;
+  if (selectedTileId !== undefined) added.tileId = selectedTileId;
   const year = TICKS_PER_YEAR * TICK_MINUTES;
   const step = TICK_MINUTES;
   let commissionedMinute: number | undefined;
@@ -2993,7 +2994,7 @@ function applyBuildFacility(
     placementGame,
     project,
     territoryId,
-    placement?.tileId,
+    placement?.tileId ?? regionalTileId,
   );
   if (
     !requested ||
@@ -7747,6 +7748,7 @@ function buildFacilityHelper(
     const {
       viableLocationsRemaining: _viableLocationsRemaining,
       resilienceExtraBuildCost: _resilienceExtraBuildCost,
+      landCost: _landCost,
       startingAssetId: _startingAssetId,
       assetId: _assetId,
       ...facilitySnapshot
@@ -7757,6 +7759,11 @@ function buildFacilityHelper(
     const vintageYear = state.date.year - initialAgeYears;
     const facility = {
       ...facilitySnapshot,
+      // The inherited fleet already has its site. Its opening asset valuation is engineering
+      // cost, while a new project capitalizes the parcel actually bought during the run.
+      ...(newGame && g.landCost !== undefined
+        ? { buildCost: g.buildCost - g.landCost }
+        : {}),
       hydroSiteId: hydroSiteId ?? g.hydroSiteId,
       ...(newGame && (g.gasCycle === "simple" || g.gasCycle === "steam")
         ? { btuPerWh: gasHeatRate(vintageYear, g.gasCycle) }

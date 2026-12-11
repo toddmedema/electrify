@@ -571,7 +571,7 @@ export function resilienceBuildOptions(
   quote: GeneratorShoppingType,
   game: GameType,
 ): ResilienceBuildOptionType[] {
-  const base = baseBuildCost(quote);
+  const base = baseBuildCost(quote) - (quote.landCost ?? 0);
   return buildUpgradesForFuel(quote.fuel)
     .filter((upgrade) => upgradeOffered(game, upgrade, quote.fuel))
     .map((upgrade) => ({
