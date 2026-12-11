@@ -30,6 +30,12 @@ vec3 materialNoise(vec2 point) {
   );
 }
 
+float twilightWarmth() {
+  float lowSun = 1.0 - smoothstep(0.13, 0.37, uLight.y);
+  float sunlight = smoothstep(0.06, 0.56, 1.0 - uNight);
+  return lowSun * sunlight * (1.0 - 0.68 * uWeather.x);
+}
+
 vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float material = vMaterial.z;
   bool mountain = material == 3.0;
@@ -88,12 +94,13 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float cloudShade = 1.0 - smoothstep(0.10, 0.45, cloud) *
     (0.16 + 0.26 * smoothstep(0.30, 0.72, openings));
   float key = (0.97 - uAmbient * 0.49) * sun * cloudShade;
-  vec3 lit = base * (fill * sky + uLightColor * key);
+  vec3 sunColor = mix(uLightColor, uLightColor * vec3(1.22, 0.92, 0.62), twilightWarmth());
+  vec3 lit = base * (fill * sky + sunColor * key);
   lit *= 1.0 - wet * (earth ? 0.24 : 0.13);
   float reflectedLight = max(dot(normal, uWaterHalfVector), 0.0);
   float glossy = mix(0.008, metal ? 0.10 : 0.058, wet);
   glossy += metal ? 0.024 : 0.0;
-  lit += uLightColor * pow(reflectedLight, mix(15.0, 42.0, wet)) *
+  lit += sunColor * pow(reflectedLight, mix(15.0, 42.0, wet)) *
     glossy * sun * mix(1.0, 0.48, cloud);
   if (material == ${GRID_CONDUCTOR_MATERIAL}.0)
     lit = max(lit, base * uNight * vec3(0.59, 0.69, 0.85));
@@ -125,7 +132,9 @@ float stormWater() {
 
 vec3 waterReflection(vec3 water, vec3 normal, float foam, float clarity) {
   vec3 reflection = reflect(-surfaceView, normal);
+  float twilight = twilightWarmth();
   vec3 sunHorizon = mix(vec3(0.39, 0.57, 0.67), uLightColor, 0.36);
+  sunHorizon = mix(sunHorizon, vec3(0.78, 0.52, 0.29), twilight * 0.71);
   vec3 zenith = mix(vec3(0.24, 0.46, 0.67), vec3(0.55, 0.63, 0.67), uWeather.x);
   vec3 sky = mix(sunHorizon, zenith, smoothstep(0.05, 0.92, reflection.y));
   sky = mix(vec3(0.32, 0.37, 0.40), sky, clarity);
@@ -135,7 +144,8 @@ vec3 waterReflection(vec3 water, vec3 normal, float foam, float clarity) {
   float gloss = max(dot(normal, uWaterHalfVector), 0.0);
   float shine = pow(gloss, 26.0) * 0.095 + pow(gloss, 98.0) * 0.075;
   vec3 lit = mix(water, sky, fresnel * (1.0 - foam));
-  lit += uLightColor * shine * (1.0 - foam) * clarity * mix(1.0, 0.28, uNight);
+  vec3 sparkColor = mix(uLightColor, uLightColor * vec3(1.19, 0.91, 0.62), twilight);
+  lit += sparkColor * shine * (1.0 - foam) * clarity * mix(1.0, 0.28, uNight);
   return mix(lit, vec3(0.89, 0.94, 0.92), foam);
 }
 
