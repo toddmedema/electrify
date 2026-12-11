@@ -3,6 +3,12 @@ import { reviewScreenshot } from "./review-screenshot";
 import { TUTORIALS } from "../src/data/Scenarios";
 import { tutorialPresentation } from "../src/components/tutorials/Presentation";
 import {
+  TUTORIAL_BATTERY,
+  TUTORIAL_OIL,
+  TUTORIAL_PEAKER,
+  TUTORIAL_SOLAR,
+} from "../src/data/TutorialMap";
+import {
   buildTutorialProject,
   setTutorialStorageEnergy,
   completeTutorialSolarDemonstration,
@@ -286,7 +292,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   }
   await buildTutorialProject(page, "Natural Gas Peaker", {
     siteCue: "absent",
-    guidedSite: "champlain:site-9",
+    guide: TUTORIAL_PEAKER,
   });
   await goal(page, "Check connection prices");
   await expect(build).toBeHidden();
@@ -334,7 +340,7 @@ test("Mission 2 · buy two generators on the map and find construction", async (
   );
   await pause.click();
   await buildTutorialProject(page, "Solar", {
-    guidedSite: "champlain:site-1",
+    guide: TUTORIAL_SOLAR,
   });
   await complete(page);
   await page.getByRole("button", { name: /^(Keep playing|Practice)$/ }).click();
@@ -485,7 +491,7 @@ for (const theme of ["dark"] as const) {
       storage: true,
       openCatalogue,
       paymentCue: "visible",
-      guidedSite: "champlain:site-8",
+      guide: TUTORIAL_BATTERY,
     });
     await goal(page, "Open Fleet to see how storage works");
   });
@@ -812,7 +818,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
   await buildTutorialProject(page, "Oil", {
     openCatalogue: catalogue,
     checkProjectDetails: { heading: "Oil · 70MW" },
-    guidedSite: "champlain:site-1",
+    guide: TUTORIAL_OIL,
   });
   await goal(page, "Keep the lights on through August");
   await openPane(page.locator("#insightsPane"), gameAction(page, "Insights"));
