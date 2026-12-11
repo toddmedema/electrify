@@ -155,6 +155,12 @@ test("high quality graphics changes the live map and restores the saved choice",
   const camera = await readTerritoryMapCamera(viewport);
   const standard = await readyDiagnostics(canvas, true);
   expect(standard.graphicsQuality).toBe("standard");
+  const samples = () =>
+    canvas.evaluate((element: HTMLCanvasElement) => {
+      const gl = element.getContext("webgl2")!;
+      return gl.getParameter(gl.SAMPLES) as number;
+    });
+  expect(await samples()).toBe(0);
   const cityId = "structure:champlain:city";
   const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
   expect(standardCity).toBeDefined();
@@ -181,6 +187,7 @@ test("high quality graphics changes the live map and restores the saved choice",
     .toBe("high");
   expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
   const high = await readyDiagnostics(canvas, true);
+  expect(await samples()).toBeGreaterThan(0);
   expect(high.motionAllowed).toBe(false);
   const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
   expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
@@ -197,6 +204,7 @@ test("high quality graphics changes the live map and restores the saved choice",
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
     .toBe("high");
+  expect(await samples()).toBeGreaterThan(0);
 
   const savedGraphics = await openGraphics();
   await expect(savedGraphics).toBeChecked();
@@ -206,6 +214,7 @@ test("high quality graphics changes the live map and restores the saved choice",
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
     .toBe("standard");
   const restored = await readyDiagnostics(canvas, true);
+  expect(await samples()).toBe(0);
   expect(restored.scene!.find(({ id }) => id === cityId)).toEqual(standardCity);
 });
 
