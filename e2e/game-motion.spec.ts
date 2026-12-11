@@ -1,9 +1,22 @@
 import { expect, test } from "./fixtures";
-import { openAvailableInterties, openPane, openFleet } from "./layout";
+import {
+  openAvailableInterties,
+  openPane,
+  openFleet,
+  returnToTerritoryMap,
+} from "./layout";
 import { editSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { buildTutorialProject } from "./tutorial-fixture";
-import { facilityTileId } from "../src/helpers/TerritoryTiles";
+import type { GameType } from "../src/Types";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
+
+/** The regional board places the opening fleet, so its plants carry no stored tile until built. */
+const plantTile = (game: GameType, facility: { id: number; tileId?: string }) =>
+  facility.tileId ??
+  regionalMapViews(game).find(
+    ({ operatingFacility }) => operatingFacility?.id === facility.id,
+  )!.tile.id;
 
 for (const theme of ["light"] as const) {
   test(`facility motion preserves facts and layout in ${theme}`, async ({
@@ -14,6 +27,9 @@ for (const theme of ["light"] as const) {
     await page.addInitScript((theme) => {
       localStorage.setItem("theme", theme);
       localStorage.setItem("audioEnabled", "false");
+      // The board places Burlington's plants from the run's seed. Pin it so every run starts
+      // from the same board and the same project sites.
+      Math.random = () => 0.25;
       // Observe real CSS starts: a brief effect can finish before a locator polls it.
       const watchToasts = () => {
         if (
@@ -39,7 +55,9 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const pane = page.locator(".facilities:visible");
     await openFleet(page);
-    await buildTutorialProject(page, "Solar");
+    await buildTutorialProject(page, "Solar", {
+      openMap: await returnToTerritoryMap(page),
+    });
     await openFleet(page);
     await expect(page.locator("html")).toHaveAttribute(
       "data-motion-seen",
@@ -61,8 +79,8 @@ for (const theme of ["light"] as const) {
       other.yearsToBuildLeft = plant.yearsToBuildLeft;
       return {
         id: plant.id,
-        tile: facilityTileId(plant)!,
-        other: { name: other.name, tile: facilityTileId(other)! },
+        tile: plantTile(save.game, plant),
+        other: { name: other.name, tile: plantTile(save.game, other) },
       };
     });
     await page.reload();
