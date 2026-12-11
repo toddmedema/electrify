@@ -9,6 +9,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { buildMountainRelief, mountainProfile } from "./MountainModels";
 import { GROUND_PALETTES, PALETTE, rgb } from "./Palette";
 import { GROUND_HEX_CORNERS as HEX, GROUND_RADIUS } from "./Projection";
+import { RIVER_BENDS } from "./RiverCurrent";
 import type {
   HillSite,
   MapMesh,
@@ -624,12 +625,7 @@ function throughRiver(
   axis: number,
   variant: number,
 ) {
-  const [bend, skew, spread] = [
-    [-0.18, 0.11, 0.043],
-    [0.135, 0.12, 0.016],
-    [0.19, -0.1, 0.035],
-    [-0.11, -0.13, 0.024],
-  ][variant];
+  const [bend, skew, spread] = RIVER_BENDS[variant];
   const profile = Array.from({ length: 9 }, (_, step): ChannelProfile => {
     const x = step / 8 - 0.5;
     const envelope = (1 - 4 * x * x) * (1 - 4 * x * x);

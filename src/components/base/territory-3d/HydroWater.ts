@@ -55,6 +55,7 @@ export function facingDam(model: MapModel, bearing: number): MapModel {
       mesh: new MeshBuilder()
         .merge(part.mesh, [0, 0, 0], [0, angle, 0])
         .build(),
+      ...(part.material === "spillway-water" && { spillwayBearing: angle }),
       ...(part.position && { position: rotateY(part.position, c, s) }),
       ...(part.flowAmplitude && {
         flowAmplitude: rotateY(part.flowAmplitude, c, s),
@@ -258,9 +259,9 @@ export function hydroTerrain(model: MapModel, bearing: number): MapModel {
                   ...part,
                   mesh,
                   material,
-                  ...(material === "reservoir-water" && {
-                    reservoirBearing: angle,
-                  }),
+                  ...(material === "reservoir-water"
+                    ? { reservoirBearing: angle }
+                    : { spillwayBearing: angle }),
                 },
               ]
             : [];

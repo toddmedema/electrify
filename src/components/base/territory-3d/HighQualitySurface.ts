@@ -1,4 +1,5 @@
 import { CAMERA_COS, CAMERA_SIN } from "./Projection";
+import { TAILWATER_PROFILE } from "./RiverCurrent";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
 
 export const TERRAIN_SURFACE_MATERIAL = 14;
@@ -184,15 +185,60 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
   float storm = stormWater();
   float clarity = 1.0 - storm * 0.86;
   float rippleStrength = (0.40 + uWeather.y * 0.42) * mix(0.48, 1.0, clarity);
-  vec3 normal = normalize(waveSurface(world, footprint, rippleStrength) + slope * 0.46);
+  bool routed = vMaterial.z == 6.0 && vMaterial.w != 0.0;
+  bool tailwater = routed && vMaterial.w == ${TAILWATER_PROFILE}.0;
+  routed = routed && !tailwater;
+  bool spillway = tailwater || vMaterial.z == 12.0;
+  // The two longitudinal frequencies repeat every eight routed steps, and
+  // each phase multiplier is integral so the animation itself wraps cleanly.
+  float streak = 0.0;
+  float foam = 0.0;
+  vec3 surface;
+  if (routed || spillway) {
+    float drift = vLocal.x * (spillway ? 78.0 : 13.351769) - uWaterPhase * (spillway ? 7.0 : 2.0);
+    float reach = tailwater ? clamp((vLocal.x - 0.117) / 0.113, 0.0, 1.0) : 0.0;
+    float crossflow = vLocal.y - 0.034 * reach * reach;
+    float thread = crossflow * (tailwater ? 104.0 : spillway ? 136.0 : 44.0) + sin(drift) * 0.62;
+    float pulse = sin(vLocal.x * (spillway ? 117.0 : 27.488936) - 3.0 * uWaterPhase + thread * 0.1);
+    float crest = cos(thread);
+    float core = 1.0;
+    if (routed) {
+      core = 1.0 - smoothstep(0.019, 0.102, abs(vLocal.y));
+      if (vMaterial.w < 0.0)
+        core *= 1.0 - smoothstep(0.22, 1.0, vLocal.x - vMaterial.w - 1.0);
+      streak = smoothstep(0.23, 0.88, crest) * max(0.0, pulse) * core;
+    } else {
+      float patches = crest * (0.59 + 0.41 * pulse);
+      if (tailwater) {
+        // The wall hides the initial impact. Let the first visible foam widen
+        // and drift to one side, then disperse before the shared tile edge.
+        float width = mix(0.054, 0.128, reach);
+        float flank = abs(crossflow) + 0.18 * crossflow;
+        core = smoothstep(0.117, 0.166, vLocal.x) *
+          (1.0 - smoothstep(0.199, 0.258, vLocal.x)) *
+          (1.0 - smoothstep(width * 0.41, width, flank));
+        patches = mix(patches, pulse, 0.16);
+      }
+      streak = patches * core;
+      float aeration = (tailwater ? 0.75 : 0.68) + 0.20 * current;
+      foam = smoothstep(0.18, 0.72, patches + (current - 0.25) * 0.31) *
+        aeration * core * detail;
+    }
+    surface = vec3(0.10 * cos(drift) * core, 1.0, streak * -0.17) * vec3(rippleStrength, 1.0, rippleStrength);
+  } else {
+    // Standing water has low-amplitude, slowly changing reflections.
+    float pool = sin(dot(world, vec2(37.0, 28.0)) - uWaterPhase + current * 5.0);
+    surface = vec3(pool * rippleStrength * 0.13 * detail, 1.0, pool * rippleStrength * 0.08 * detail);
+  }
+  vec3 normal = normalize(surface + slope * 0.46);
   vec3 water = base * vec3(0.48, 0.73, 0.72) * (0.84 + current * 0.20);
   water = mix(water, vec3(0.10, 0.25, 0.30), 0.16);
   water = mix(water, vec3(0.13, 0.30, 0.37), uNight * 0.42);
   water = mix(water, water * 0.46 + vec3(0.037, 0.038, 0.027), storm * 0.82);
-  float spillway = float(vMaterial.z == 12.0);
-  float turbulence = 1.0 - abs(sin(dot(world, vec2(21.0, 49.0)) - uWaterPhase * 5.0));
-  float foam = spillway * smoothstep(0.56, 0.98, turbulence) *
-    (0.18 + 0.40 * current) * detail;
+  vec3 streakTint = routed
+    ? vec3(0.047, 0.066, 0.067) * mix(0.50, 1.0, clarity)
+    : vec3(0.025, 0.037, 0.035) * clarity;
+  water += streakTint * streak * detail;
   float rainRipple = sin(dot(world, vec2(65.0, -34.0)) + current * 14.0 - uWaterPhase * 7.0);
   water += vec3(0.009, 0.015, 0.017) * uSurfaceRain * rainRipple * detail;
   return waterReflection(water, normal, foam * mix(0.5, 1.0, clarity), clarity);

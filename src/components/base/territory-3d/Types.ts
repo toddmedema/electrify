@@ -36,6 +36,8 @@ export interface ModelPart {
   waterLevelRange?: readonly [empty: number, full: number];
   /** Wall bearing in radians, used to blend a reservoir around the abutments. */
   reservoirBearing?: number;
+  /** Downhill bearing of a spillway or its receiving surface in radians. */
+  spillwayBearing?: number;
   position?: Vec3;
   motion?: MapMotion;
   /** Peak flow displacement along each model axis. */
@@ -133,6 +135,10 @@ export interface MapInstance {
   shore?: number;
   /** Connected lake water uses shared fog samples in ground-corner order. */
   lakeFog?: number;
+  /** Packed inlet, outlet, bend and phase for the High Quality river surface. */
+  riverCurrent?: number;
+  /** A generating hydro plant discharges water into this terrain tile. */
+  spillwayActive?: boolean;
   /** Active wildfire on this terrain. The renderer joins only neighboring burning cells. */
   wildfire?: { q: number; r: number; clearance: number; forest: boolean };
 }

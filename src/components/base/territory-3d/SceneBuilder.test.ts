@@ -1383,6 +1383,7 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
   const hydro = {
     ...facility,
     fuel: "Hydro" as const,
+    currentW: 1e6,
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
@@ -1399,11 +1400,14 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
     builder.build([tile], tiles, [], 0, "run");
   const running = build(operating);
   expect(running[0].waterLevel).toBe(0.27);
+  expect(running[1].active).toBe(true);
+  expect(running[0].spillwayActive).toBe(true);
   expect(
     running[0].model.parts.some((part) => part.material === "reservoir-water"),
   ).toBe(true);
   const stopped = build(idle);
   expect(stopped[0].waterLevel).toBeUndefined();
+  expect(stopped[0].spillwayActive).toBeUndefined();
   expect(stopped[0].model).toBe(running[0].model);
   const retired = {
     ...idle,
@@ -1416,10 +1420,12 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
   }).build([retired], tiles, [], 0, "run");
   expect(rebuilt).toHaveLength(1);
   expect(rebuilt[0].waterLevel).toBeUndefined();
+  expect(rebuilt[0].spillwayActive).toBeUndefined();
   expect(rebuilt[0].model).toBe(running[0].model);
   // Operating again restores the same reservoir terrain, with no new model.
   const resumed = build(operating);
   expect(resumed[0].waterLevel).toBe(0.27);
+  expect(resumed[0].spillwayActive).toBe(true);
   expect(resumed[0].model).toBe(running[0].model);
 });
 
