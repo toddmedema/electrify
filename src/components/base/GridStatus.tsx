@@ -102,7 +102,7 @@ export default function GridStatus({
     >
       <button
         type="button"
-        className="gridStatusButton"
+        className="gridHealthSummary gridStatusButton"
         aria-label={openForecast ? `${summary}. Open Lowest reserve` : summary}
         aria-disabled={openForecast ? undefined : true}
         onClick={() =>

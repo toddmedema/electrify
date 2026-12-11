@@ -55,7 +55,7 @@ import {
   dialogOpen,
   feedbackOpen,
 } from "../../reducers/UI";
-import { openEvidence } from "../../helpers/Evidence";
+import { evidenceCard, openEvidence } from "../../helpers/Evidence";
 import {
   ActiveEventGroupType,
   selectActiveEventGroups,
@@ -143,6 +143,7 @@ export interface Props extends StateProps, DispatchProps {
   eventStatus?: React.ReactNode;
   scenarioOpen?: boolean;
   onCloseScenario?: () => void;
+  beforeOpenInsights?: () => void;
 }
 
 /** Status controls retain focus when the row moves between header layouts. */
@@ -224,9 +225,18 @@ export function GameAppBar(props: Props) {
   const {
     evidenceRequest,
     facilityDragActive,
-    onEvidence,
+    onEvidence: dispatchEvidence,
     onEvidenceAcknowledged,
+    beforeOpenInsights,
   } = props;
+  const openStatusEvidence = React.useCallback(
+    (target: EvidenceTargetType) => {
+      if (evidenceCard(target) === "INSIGHTS") beforeOpenInsights?.();
+      dispatchEvidence?.(target);
+    },
+    [beforeOpenInsights, dispatchEvidence],
+  );
+  const onEvidence = dispatchEvidence && openStatusEvidence;
   const { game, onManual, onNextTutorial, onQuit, onSettings, onSpeedChange } =
     props;
   const date = game.date;
@@ -506,7 +516,7 @@ export function GameAppBar(props: Props) {
           upcoming={props.upcomingEvents}
           activeEvents={activeEvents}
           onActiveEvents={openEvents}
-          onEvidence={props.onEvidence}
+          onEvidence={onEvidence}
           scenarioOpen={props.scenarioOpen}
           onCloseScenario={props.onCloseScenario}
         />
@@ -537,7 +547,7 @@ export function GameAppBar(props: Props) {
                     : {
                         component: "button",
                         type: "button",
-                        onClick: () => props.onEvidence?.("finances"),
+                        onClick: () => onEvidence?.("finances"),
                       })}
                   className={`gameMonthlyProfit${isTutorial ? "" : " gameMonthlyProfitButton"}`}
                   color={

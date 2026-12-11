@@ -5,7 +5,7 @@ import type {
   ObjectiveResult,
 } from "../data/ScenarioObjectives";
 import type { GameType, MonthlyHistoryType } from "../Types";
-import { getTimeFromTimeline, MINUTES_PER_MONTH } from "./DateTime";
+import { MINUTES_PER_MONTH } from "./DateTime";
 import { formatForecastMoney as formatMoneyConcise } from "./Format";
 import { activeScenario, currentTick } from "./GameSelectors";
 import { completedMissionHistory } from "./MissionStatus";
@@ -21,7 +21,7 @@ import {
   objectiveValueText,
   objectiveWindowText,
 } from "./ObjectivePresentation";
-import type { ProjectionView } from "./Projection";
+import { projectionCashOffset, type ProjectionView } from "./Projection";
 import { legacyMonthOffset } from "./LegacyCampaign";
 import {
   evaluateScenarioObjectives,
@@ -234,10 +234,9 @@ export function projectMission(
   );
   const fullTerm = contiguous && months.length === end - elapsed;
   const now = currentTick(game);
-  const expectedCash =
-    getTimeFromTimeline(game.date.minute, projection.cashBaseline)?.cash ??
-    projection.startingCash;
-  const cashAnchor = now ? now.cash - expectedCash : NaN;
+  const cashAnchor = now
+    ? projectionCashOffset(projection, game.date.minute, now.cash)
+    : NaN;
   const bankrupt = months.find((row) => row.cash + cashAnchor < 0);
   const cashKnown =
     Number.isFinite(cashAnchor) &&
