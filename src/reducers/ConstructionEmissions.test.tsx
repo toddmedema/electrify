@@ -31,12 +31,16 @@ import { inheritedUtilityForCorridor } from "../helpers/PowerAgreements";
 import { TRANSMISSION_CORRIDORS } from "../data/AdjacentMarkets";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { store } from "../Store";
-import { showFacilityCompletionPause, snackbarClose } from "./UI";
+import {
+  dismissFacilityCompletionPause,
+  showFacilityCompletionPause,
+  snackbarClose,
+  snackbarOpen,
+} from "./UI";
 import { multiplayerSnapshot } from "./GameActions";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { change as changeSettings } from "./Settings";
 import { mapDispatchToProps } from "../components/CompositorContainer";
-import { snackbarOpen } from "./UI";
 import { navigate } from "./Card";
 
 function richGame(scenarioId = 100): GameType {
@@ -666,6 +670,46 @@ describe("facility commissioning pauses", () => {
     }
   });
 
+  it("retains undismissed project groups across live ticks without pausing", () => {
+    const game = richGame(111);
+    const ids = game.facilities.slice(0, 4).map((facility, index) => {
+      facility.yearsToBuildLeft = (index < 2 ? 0.5 : 1.5) / TICKS_PER_YEAR;
+      return facility.id;
+    });
+    expect(ids).toHaveLength(4);
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    store.dispatch(changeSettings({ autoPauseOnFacilityCompletion: false }));
+    store.dispatch(resume(game));
+    store.dispatch(loaded());
+    store.dispatch(setSpeed("NORMAL"));
+
+    now += TICK_MS.NORMAL;
+    store.dispatch(tick());
+    jest.runOnlyPendingTimers();
+    expect(store.getState().ui.facilityCompletionPause?.facilityIds).toEqual(
+      ids.slice(0, 2),
+    );
+
+    now += TICK_MS.NORMAL;
+    store.dispatch(tick());
+    jest.runOnlyPendingTimers();
+    const { game: current, ui } = store.getState();
+    expect(current.speed).toBe("NORMAL");
+    expect(ui.facilityCompletionPause).toMatchObject({
+      facilityIds: ids,
+      holdsClock: false,
+    });
+    expect(
+      [ui.snackbar, ...(ui.snackbarQueue ?? [])].filter(({ group }) =>
+        group?.startsWith("commissioning:"),
+      ),
+    ).toHaveLength(0);
+    store.dispatch(dismissFacilityCompletionPause());
+    expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
+    expect(store.getState().game.speed).toBe("NORMAL");
+  });
+
   it.each([
     { autoPauseOnFacilityCompletion: true, fromBuild: false },
     { autoPauseOnFacilityCompletion: false, fromBuild: false },
@@ -732,12 +776,26 @@ describe("facility commissioning pauses", () => {
               minute: openingMinute + TICK_MINUTES,
               resumeSpeed: "ULTRA",
             }
-          : undefined,
+          : {
+              facilityIds: ids.slice(0, 2).sort(),
+              minute: openingMinute + TICK_MINUTES,
+              resumeSpeed: "ULTRA",
+              holdsClock: false,
+            },
       );
       expect(
         after.game.facilities.find(({ id }) => id === ids[2])
           ?.yearsToBuildLeft === 0,
       ).toBe(!autoPauseOnFacilityCompletion);
+      jest.runOnlyPendingTimers();
+      const { snackbar, snackbarQueue } = store.getState().ui;
+      expect(
+        [snackbar, ...(snackbarQueue ?? [])]
+          .map(({ group }) => group)
+          .filter((group) => group?.startsWith("commissioning:")),
+      ).toEqual(
+        autoPauseOnFacilityCompletion ? [] : [`commissioning:${ids[2]}`],
+      );
       if (fromBuild) store.dispatch(navigate("FACILITIES"));
       expect(store.getState().game.speed).toBe(after.game.speed);
       expect(store.getState().ui.facilityCompletionPause).toEqual(notice);

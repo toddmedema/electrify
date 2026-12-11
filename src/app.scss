@@ -5556,6 +5556,30 @@ img[src$="/transmission.svg"] {
   }
 }
 
+// Setup screens pin saves and Start to the right of the header so Start stays put while the page scrolls.
+.screenHeaderEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-2;
+  min-width: 0;
+  margin-inline-start: auto;
+
+  .coopSavesTrailing.MuiButton-root {
+    margin-inline-start: 0;
+  }
+
+  .screenHeaderStart.MuiButton-root {
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+}
+
+#screen-header-start {
+  display: contents;
+}
+
 // The host's way back into a multiplayer save, at the right of the screen header.
 .coopSavesTrailing.MuiButton-root {
   margin-inline-start: auto;

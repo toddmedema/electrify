@@ -1,6 +1,32 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { IconButton, Toolbar, Typography } from "@mui/material";
 import { ChevronLeftGlyph } from "./Glyphs";
+
+const HEADER_START_ID = "screen-header-start";
+
+/**
+ * Renders into the setup header's start slot once that header is on the page.
+ * Without a header, the control stays where this component is rendered.
+ */
+export function ScreenHeaderStart({
+  children,
+}: {
+  children: React.ReactNode;
+}): React.JSX.Element | null {
+  const slot = React.useRef<HTMLElement | null>(null);
+  const [place, setPlace] = React.useState<"pending" | "header" | "inline">(
+    "pending",
+  );
+  React.useLayoutEffect(() => {
+    slot.current = document.getElementById(HEADER_START_ID);
+    setPlace(slot.current ? "header" : "inline");
+  }, []);
+  if (place === "pending") return null;
+  if (place === "header" && slot.current)
+    return createPortal(children, slot.current);
+  return <>{children}</>;
+}
 
 interface Props {
   title: React.ReactNode;

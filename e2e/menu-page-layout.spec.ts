@@ -144,24 +144,30 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("button", { name: "View Custom Game details" })
         .click();
       await expectPageLayout(page, "Custom setup");
-      const start = page.getByRole("button", {
-        name: "Start game",
+      const start = page.locator("#topbar").getByRole("button", {
+        name: "Start",
         exact: true,
       });
       await expect(start).toBeInViewport({ ratio: 1 });
-      const location = page.getByRole("heading", {
-        name: "Location",
-        exact: true,
-      });
-      const [startBox, locationBox] = await Promise.all([
+      const title = page.locator(".screenHeaderTitle");
+      const header = page.locator(".screenHeader");
+      const [startBox, titleBox, headerBox] = await Promise.all([
         start.boundingBox(),
-        location.boundingBox(),
+        title.boundingBox(),
+        header.boundingBox(),
       ]);
-      expect(startBox!.x).toBeGreaterThan(locationBox!.x + locationBox!.width);
-      expect(startBox!.y).toBeLessThanOrEqual(locationBox!.y);
-      expect(startBox!.y + startBox!.height).toBeGreaterThanOrEqual(
-        locationBox!.y + locationBox!.height,
+      expect(startBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+      expect(startBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+      expect(startBox!.y + startBox!.height).toBeLessThanOrEqual(
+        headerBox!.y + headerBox!.height + 1,
       );
+      const scroller = page.locator(".screenPage > .scrollable");
+      await scroller.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(start).toBeInViewport({ ratio: 1 });
+      const pinned = (await start.boundingBox())!;
+      expect(pinned.y).toBeCloseTo(startBox!.y, 0);
       await expect(
         page.getByRole("combobox", {
           name: "Search playable cities",

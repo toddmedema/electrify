@@ -250,7 +250,7 @@ test("TV controllers join, pick separate logos and start in a different region",
   ).toBeFocused();
 
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
-  await findWithController(couch, page, startCoop(page));
+  await findWithController(couch, page, startCoop(page), "up");
   await couch.input({ "101": ["confirm"] });
   await expect.poll(() => couch.settledNativeRequests("open")).toBe(1);
   couch.setShellInputDelivery(true);

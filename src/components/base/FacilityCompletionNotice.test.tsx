@@ -83,6 +83,39 @@ it("resumes the clock at the speed from before the pause", () => {
   expect(completion()).not.toBeInTheDocument();
 });
 
+it("lists projects that finish together without pausing or offering Resume", () => {
+  const game = createGame({ scenarioId: 100, seed: 123 });
+  store.dispatch(quit());
+  store.dispatch(resume(game));
+  store.dispatch(loaded());
+  store.dispatch(setSpeed("ULTRA"));
+  const playing = store.getState().game;
+  const ids = playing.facilities.slice(0, 2).map((facility) => facility.id);
+  expect(ids).toHaveLength(2);
+  store.dispatch(
+    showFacilityCompletionPause({
+      facilityIds: ids,
+      minute: playing.date.minute,
+      resumeSpeed: "ULTRA",
+      holdsClock: false,
+    }),
+  );
+  render(
+    <Provider store={store}>
+      <FacilityCompletionNotice />
+    </Provider>,
+  );
+  expect(screen.getByRole("button", { name: "Show projects" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^Resume$/ }),
+  ).not.toBeInTheDocument();
+  expect(store.getState().game.speed).toBe("ULTRA");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(completion()).not.toBeInTheDocument();
+  expect(store.getState().game.speed).toBe("ULTRA");
+  expect(store.getState().ui.facilityCompletionPause).toBeUndefined();
+});
+
 it("doesn't repeat a finished project's pause after changing speed and pausing before the next tick", () => {
   showNotice();
   render(

@@ -1132,9 +1132,10 @@ test("controller chooses an autocomplete city and starts a custom game", async (
   await input(page, "up");
   await expect(search).toBeFocused();
   await expect(page.getByRole("listbox")).toHaveCount(0);
-  const start = page.getByRole("button", { name: "Start game", exact: true });
-  await expect(start).toBeEnabled();
-  await input(page, "up");
+  const start = page
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
+  await select(page, start);
   await expect(start).toBeFocused();
   await input(page, "confirm");
   await expect(page.locator("#appbar:visible")).toBeVisible();

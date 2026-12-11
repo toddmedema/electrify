@@ -522,8 +522,8 @@ test("moving to another place sizes a starting fleet that is viable there", asyn
   await openCustomSetup(page);
 
   const play = page
-    .locator(".customSetupActions")
-    .getByRole("button", { name: "Start game", exact: true });
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
   // San Francisco's blend includes the geothermal plant its region has.
   await expect(play).toBeEnabled({ timeout: 30000 });
   const geothermal = page.getByRole("button", { name: "Remove Geothermal" });
@@ -549,8 +549,8 @@ test("location constraints keep Play valid only where the starting fleet is viab
   await openCustomSetup(page);
 
   const play = page
-    .locator(".customSetupActions")
-    .getByRole("button", { name: "Start game", exact: true });
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
   await expect(play).toBeEnabled({ timeout: 30000 });
   await page.getByRole("combobox", { name: "Facility type" }).click();
   await page.getByRole("option", { name: "Geothermal" }).click();

@@ -2141,6 +2141,11 @@ export interface UIType {
     facilityIds: number[];
     minute: number;
     resumeSpeed: Exclude<SpeedType, "PAUSED">;
+    /**
+     * False lists several projects that finished together while play continues.
+     * Omitted pauses at resumeSpeed, which is what a completion pause does.
+     */
+    holdsClock?: boolean;
   };
   dialog: DialogType;
   snackbar: PresentedSnackbar;

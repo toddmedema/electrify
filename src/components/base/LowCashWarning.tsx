@@ -22,6 +22,7 @@ import {
 } from "../../reducers/Game";
 import {
   BANKRUPTCY_NOTICE_GROUP,
+  constructionNoticeHoldsClock,
   selectBankruptcyNotice,
   snackbarDiscardGroup,
   snackbarOpen,
@@ -206,7 +207,7 @@ export const offerLowCashWarning =
         resumeSpeed &&
         resumeSpeed !== "PAUSED" &&
         NAV_CARDS.includes(live.card.name) &&
-        !live.ui.facilityCompletionPause &&
+        !constructionNoticeHoldsClock(live.ui.facilityCompletionPause) &&
         !live.ui.snackbarQueue?.some((notice) => notice.keepsSlot) &&
         (getState().ui.evidenceRunId ?? 0) === runId
       )

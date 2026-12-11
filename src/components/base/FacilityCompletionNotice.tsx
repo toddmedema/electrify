@@ -6,19 +6,24 @@ import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
 import { formatFacilitySize } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { NotificationCard, NotificationLink } from "./NotificationActions";
-import { dismissFacilityCompletionPause, setMapFocus } from "../../reducers/UI";
+import {
+  constructionNoticeHoldsClock,
+  dismissFacilityCompletionPause,
+  setMapFocus,
+} from "../../reducers/UI";
 
 export function selectConstructionPause({
   game,
   ui,
 }: Pick<AppStateType, "game" | "ui">) {
   const pause = ui.facilityCompletionPause;
-  return pause &&
-    game.inGame &&
-    !game.multiplayer &&
-    game.speed === "PAUSED" &&
-    game.date.minute === pause.minute &&
-    game.facilities.some(({ id }) => pause.facilityIds.includes(id))
+  if (!pause || !game.inGame || game.multiplayer) return undefined;
+  if (
+    constructionNoticeHoldsClock(pause) &&
+    (game.speed !== "PAUSED" || game.date.minute !== pause.minute)
+  )
+    return undefined;
+  return game.facilities.some(({ id }) => pause.facilityIds.includes(id))
     ? pause
     : undefined;
 }
@@ -71,7 +76,9 @@ export default function FacilityCompletionNotice({
         role="region"
         escapeOwned={!!menu}
         onDismiss={stayPaused}
-        resumeSpeed={notice.resumeSpeed}
+        resumeSpeed={
+          constructionNoticeHoldsClock(notice) ? notice.resumeSpeed : undefined
+        }
         speedDisabled={speedDisabled}
         waitingLabel={waitingLabel}
         message={

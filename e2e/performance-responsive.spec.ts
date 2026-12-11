@@ -16,8 +16,8 @@ test("chart-heavy controls remain responsive during pointer gestures", async ({
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "View Custom Game details" }).click();
   await page
-    .locator(".customSetupActions")
-    .getByRole("button", { name: "Start game", exact: true })
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true })
     .click();
 
   // A divider drag used to destroy and reconstruct every visible uPlot on every pointer step.

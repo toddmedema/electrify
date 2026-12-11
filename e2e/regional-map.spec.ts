@@ -644,7 +644,9 @@ test("a new custom grid starts on the 3D map for the selected city", async ({
   page,
 }) => {
   await openCustomSetup(page);
-  const start = page.getByRole("button", { name: "Start game", exact: true });
+  const start = page
+    .locator("#topbar")
+    .getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();
   const search = page.getByRole("combobox", { name: "Search playable cities" });
   await search.fill("Paris");
