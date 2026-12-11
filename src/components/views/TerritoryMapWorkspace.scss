@@ -375,13 +375,6 @@
 .territoryMapLayerToggle {
   right: calc(max(16px, env(safe-area-inset-right)) + 56px);
 }
-.territoryMapCitySelect {
-  right: calc(max(16px, env(safe-area-inset-right)) + 112px);
-  display: block;
-  width: auto;
-  padding-inline: 8px;
-  font: inherit;
-}
 .mapStatusLayersPanel {
   padding: 8px 16px;
   .MuiFormControlLabel-root {
@@ -392,9 +385,6 @@
 @media (max-width: 599px) {
   .territoryMapLayerToggle {
     right: calc(max(8px, env(safe-area-inset-right)) + 56px);
-  }
-  .territoryMapCitySelect {
-    right: calc(max(8px, env(safe-area-inset-right)) + 112px);
   }
 }
 

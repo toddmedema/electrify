@@ -42,6 +42,7 @@ function createCouchNativeFixture(configuration = {}) {
         },
         send: () => {},
         focus: () => {},
+        isFocused: () => !!this.focused,
         capturePage: async () => ({
           isEmpty: () => false,
           getSize: () => ({ width: 960, height: 984 }),
@@ -58,6 +59,9 @@ function createCouchNativeFixture(configuration = {}) {
     }
     setVisible(visible) {
       this.visible = visible;
+    }
+    setBackgroundColor(color) {
+      this.backgroundColor = color;
     }
   }
   class Channel {
@@ -94,6 +98,7 @@ function createCouchNativeFixture(configuration = {}) {
     },
     preload: "/preload",
     url: "electrify://app/index.html",
+    onWindowFocus: configuration.onWindowFocus,
   });
   return { manager, views, events, partitions, ports, size };
 }

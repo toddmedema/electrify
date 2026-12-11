@@ -256,7 +256,7 @@ test("the host starts the exact frozen selection only after every guest is ready
     </Provider>,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Start for everyone" }),
+    screen.getByRole("button", { name: "Start", exact: true }),
   );
   expect(controls.start).toHaveBeenCalledWith({
     scenarioId: 999,

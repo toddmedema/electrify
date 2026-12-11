@@ -201,7 +201,7 @@ function gameHasFocus() {
     !window.isDestroyed() &&
     window.isVisible() &&
     !window.isMinimized() &&
-    window.isFocused() &&
+    (window.isFocused() || !!couch?.hasFocusedSeat()) &&
     !steam.overlayActive &&
     !steam.textInput?.active &&
     !steam.dialogs?.active &&
@@ -931,6 +931,7 @@ async function createWindow() {
       window.webContents.send("desktop:couch-event", event);
     },
     input: () => steam.input,
+    onWindowFocus: () => publishGameFocus(),
   });
   couch.foreground(gameHasFocus());
   localSaves ??= new LocalCoopSaveClient(

@@ -337,9 +337,7 @@ class V2Campaign {
           ).toHaveAttribute("aria-pressed", "true");
         }),
     );
-    await host
-      .getByRole("button", { name: "Start for everyone", exact: true })
-      .click();
+    await host.getByRole("button", { name: "Start", exact: true }).click();
     for (const page of this.players) await expect(grid(page)).toBeVisible();
   }
 
@@ -668,8 +666,9 @@ test(
     expect((await projection(host))!.game!.location.id).toBe("Helsinki");
     expect((await projection(guest))!.game!.location.id).toBe("Tallinn");
     const map = territorialMap(host);
-    const jump = map.getByRole("combobox", { name: "Go to city" });
-    await expect(jump).toBeVisible();
+    await expect(map.getByRole("combobox", { name: "Go to city" })).toHaveCount(
+      0,
+    );
     await reviewScreenshot(
       territorialMap(width < 600 ? guest : host).locator(".territoryMap"),
       {
@@ -678,7 +677,6 @@ test(
       },
     );
     for (const city of ["Tallinn", "Helsinki"]) {
-      await jump.selectOption({ label: city });
       const capital = map.getByRole("button", {
         name: new RegExp(`^Inspect .*${city}`),
       });
@@ -1895,29 +1893,34 @@ test("online companies build their own starting grids @mobile @territorial", asy
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, guest] = await campaign.addPlayers([width, width]);
   await campaign.join(host, [guest], await campaign.create(host));
-  const checkbox = (page: Page) =>
-    page.getByRole("checkbox", { name: "Build your starting grid" });
+  const grid = (page: Page) =>
+    page.getByRole("combobox", { name: "Starting grid" });
   const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
-  await expect(checkbox(host)).not.toBeChecked();
-  await expect(checkbox(guest)).toBeDisabled();
+  await expect(grid(host)).toContainText("Build your own");
+  await expect(grid(guest)).toBeDisabled();
+  await expect(grid(guest)).toContainText("Build your own");
   await ready.click();
   await expect(
-    host.getByRole("button", { name: "Start for everyone" }),
+    host.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
-  await checkbox(host).check();
-  await expect(checkbox(guest)).toBeChecked();
-  const build = host.getByRole("button", {
-    name: "Build starting grids",
-    exact: true,
-  });
+  await grid(host).click();
+  await host
+    .getByRole("option", { name: "Regional blend", exact: true })
+    .click();
+  await expect(grid(guest)).toContainText("Regional blend");
   await expect(
     host.getByRole("button", { name: "Waiting for players", exact: true }),
   ).toBeDisabled();
+  await grid(host).click();
+  await host
+    .getByRole("option", { name: "Build your own", exact: true })
+    .click();
+  await expect(grid(guest)).toContainText("Build your own");
   await reviewScreenshot(host.locator(".customSetupSettings"), {
     path: testInfo.outputPath("starting-grid-setup.png"),
   });
   await ready.click();
-  await build.click();
+  await host.getByRole("button", { name: "Start", exact: true }).click();
 
   const complete = (page: Page) =>
     page.getByRole("button", { name: "Ready to start", exact: true });
@@ -2011,16 +2014,17 @@ for (const width of [1280, 360]) {
         exact: true,
       });
       await expect(action).toBeInViewport({ ratio: 1 });
-      const location = page.getByRole("heading", {
-        name: "Location",
-        exact: true,
-      });
-      const [actionBox, locationBox] = await Promise.all([
+      const grid = page.getByRole("combobox", { name: "Starting grid" });
+      const settings = page.locator(".customSetupSettings");
+      const [actionBox, gridBox, settingsBox] = await Promise.all([
         action.boundingBox(),
-        location.boundingBox(),
+        grid.boundingBox(),
+        settings.boundingBox(),
       ]);
-      expect(actionBox!.x).toBeGreaterThan(locationBox!.x + locationBox!.width);
-      expect(actionBox!.y).toBeLessThanOrEqual(locationBox!.y);
+      expect(actionBox!.y).toBeGreaterThan(gridBox!.y + gridBox!.height);
+      const actionCenter = actionBox!.x + actionBox!.width / 2;
+      const settingsCenter = settingsBox!.x + settingsBox!.width / 2;
+      expect(Math.abs(actionCenter - settingsCenter)).toBeLessThan(24);
       await expect(page.getByTestId("community-scenarios")).toHaveCount(0);
       await expect(page.getByTestId("mission-row-106")).toHaveCount(0);
       const roster = page.getByRole("list", { name: "Players", exact: true });

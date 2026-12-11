@@ -394,6 +394,11 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   justify-items: center;
   gap: 8px;
 }
+.coopSetupStart {
+  display: flex;
+  justify-content: center;
+  padding: 16px 8px 8px;
+}
 .couchLocationTrigger {
   min-height: 44px;
 }

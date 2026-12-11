@@ -48,9 +48,7 @@ async function start(host: Page, guest: Page) {
   await expect(
     roster.getByRole("img", { name: "Ready", exact: true }),
   ).toBeVisible();
-  await host
-    .getByRole("button", { name: "Start for everyone", exact: true })
-    .click();
+  await host.getByRole("button", { name: "Start", exact: true }).click();
   await Promise.all(
     [host, guest].map((player) => expect(clock(player)).toBeVisible()),
   );

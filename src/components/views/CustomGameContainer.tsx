@@ -142,7 +142,7 @@ function LocalCustomGameView({
   scenario,
   ...props
 }: SetupProps & DispatchProps) {
-  const [buildStartingGrid, setBuildStartingGrid] = useState(false);
+  const [buildStartingGrid, setBuildStartingGrid] = useState(true);
   return (
     <ScreenPage
       id="listCard"

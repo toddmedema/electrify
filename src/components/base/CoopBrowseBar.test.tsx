@@ -284,7 +284,7 @@ test("an online host waits until every guest is ready", () => {
       onStart={onStart}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Start for everyone" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start", exact: true }));
   expect(onStart).toHaveBeenCalledTimes(1);
 });
 
@@ -369,7 +369,7 @@ test("a setup that can't be played can't be started or marked ready", () => {
     </>,
   );
   const [start, ready] = screen.getAllByRole("button");
-  expect(start).toHaveTextContent("Start for everyone");
+  expect(start).toHaveTextContent("Start");
   expect(start).toBeDisabled();
   expect(ready).toHaveTextContent("I'm ready");
   expect(ready).toBeDisabled();
