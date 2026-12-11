@@ -1061,11 +1061,12 @@ function build(
   lakeEdges = 0,
   foothillEdges = 0,
   hillSite?: HillSite,
+  detailedFarms = false,
 ): MapModel {
   const clear =
     ((terrain === "plains" ? FARM_CLEAR_WIDTHS : CLEAR_WIDTHS)[bucket] ?? 0) /
     2;
-  const { turf } = GROUND_PALETTES[climate];
+  const { turf, forestFloor } = GROUND_PALETTES[climate];
   const floor = new GroundBuilder(turf);
   const relief = new GroundBuilder(turf);
   const water = new MeshBuilder();
@@ -1137,7 +1138,13 @@ function build(
       if (climate === "arid") desertGround(floor, variant);
       else {
         ground(floor, turf);
-        buildFarms(floor, relief, variant, clear);
+        buildFarms(
+          floor,
+          relief,
+          variant,
+          clear,
+          detailedFarms ? forestFloor : undefined,
+        );
       }
       break;
   }
@@ -1176,7 +1183,7 @@ function build(
     cache.reliefFloor = floorMesh;
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1306,13 +1313,19 @@ export function getTerrainModel(
     const match = FARM_CLEAR_WIDTHS.findIndex((width) => requested <= width);
     const clearing =
       climate === "arid" ? 0 : match < 0 ? FARM_CLEAR_WIDTHS.length - 1 : match;
-    return (cache.models.plains[clearing * 4 + variant] ??= build(
+    const detailed = climate !== "arid" && options?.graphicsQuality === "high";
+    const index = (clearing * 4 + variant) * 2 + Number(detailed);
+    return (cache.models.plains[index] ??= build(
       climate,
       cache,
       terrain,
       clearing,
       0,
       variant,
+      0,
+      0,
+      undefined,
+      detailed,
     ));
   }
   let ports = terrain === "river" && options?.ports === undefined ? 9 : 0;
