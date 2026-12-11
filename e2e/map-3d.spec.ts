@@ -288,7 +288,7 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
         out vec3 vNormal, vColor, vSurfacePosition;
         out vec4 vStyle;
         flat out vec4 vMaterial;
-        out vec2 vLocal;
+        out vec2 vLocal, vTailwater;
         void main() {
           gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
           gl_PointSize = 1.0;
@@ -298,6 +298,7 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
           vStyle = vec4(0.0, 1.0, 0.0, 1.0);
           vMaterial = vec4(0.0, 1.0, uCaster.y, 0.0);
           vLocal = vec2(0.0);
+          vTailwater = vec2(0.0);
         }`,
       );
       gl.shaderSource(shader, source);

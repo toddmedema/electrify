@@ -332,6 +332,34 @@ it("draws four distinct farm footprints and keeps their fields and buildings cle
   expect(fields.size).toBe(4);
 });
 
+it("separates the access lane from the orchard at their actual overlap", () => {
+  const farm = getTerrainModel("plains", {
+    variant: 1,
+    graphicsQuality: "high",
+  });
+  const angle = Math.PI / 12;
+  const orchardEntrance: Vec3 = [
+    0.165 * Math.cos(angle) - 0.066 * Math.sin(angle),
+    0,
+    0.165 * Math.sin(angle) + 0.066 * Math.cos(angle),
+  ];
+  const layers = triangles(farm.parts[0].mesh)
+    .filter((face) => {
+      if (!face.every((point) => point[1] > 0)) return false;
+      const subdivisions = face.reduce(
+        (area, a, i) =>
+          area + projectedArea([a, face[(i + 1) % 3], orchardEntrance]),
+        0,
+      );
+      return Math.abs(subdivisions - projectedArea(face)) < 1e-8;
+    })
+    .map((face) => face[0][1]);
+  expect(layers).toHaveLength(2);
+  const [orchard, lane] = layers;
+  expect(lane).toBeGreaterThan(orchard);
+  expect(lane).toBeLessThan(0.003);
+});
+
 it("adds High Quality farm tracks and scrub within the existing mesh batches and terrain bounds", () => {
   for (let variant = 0; variant < 4; variant++) {
     const standard = getTerrainModel("plains", { variant });
@@ -343,7 +371,12 @@ it("adds High Quality farm tracks and scrub within the existing mesh batches and
     expect(detailed.parts[1].mesh.positions.length).toBeGreaterThan(
       standard.parts[1].mesh.positions.length,
     );
-    expect(detailed.parts).toHaveLength(standard.parts.length);
+    const isContact = (part: ModelPart) => part.material === "contact-shadow";
+    expect(standard.parts.filter(isContact)).toHaveLength(0);
+    expect(detailed.parts.filter(isContact)).toHaveLength(1);
+    expect(detailed.parts.filter((part) => !isContact(part))).toHaveLength(
+      standard.parts.length,
+    );
     expect(getTerrainModel("plains", options)).toBe(detailed);
     expect(getTerrainModel("plains", { variant })).toBe(standard);
     expect(

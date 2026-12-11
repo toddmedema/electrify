@@ -35,6 +35,7 @@ const roof = rgb("#A0644D");
 const gravel = rgb("#C2B89D");
 const trackEarth = rgb("#B3AC90");
 const FIELD_Y = 0.0015; // Above the turf and below projected shadows.
+const MARGIN_Y = 0.0023; // Separate lanes from crop faces at access points.
 const BARN_HALF_WIDTH = 0.056;
 const BARN_HALF_DEPTH = 0.035;
 const TREE_RADIUS = 0.028;
@@ -377,7 +378,7 @@ function strip(
       )
     )
       continue;
-    const [a, b, c, d] = corners.map(([x, z]) => farmPoint(x, FIELD_Y, z));
+    const [a, b, c, d] = corners.map(([x, z]) => farmPoint(x, MARGIN_Y, z));
     floor.quad(a, b, c, d, color);
   }
 }

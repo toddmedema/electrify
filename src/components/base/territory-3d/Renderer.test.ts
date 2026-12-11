@@ -8,6 +8,7 @@ import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
 import { projectPoint, tilePosition3D } from "./Projection";
+import { packRiverCurrent } from "./RiverCurrent";
 import { getStructureModel } from "./StructureModels";
 import { getTerrainModel } from "./TerrainModels";
 import type { MapCanvas, MapFrame, MapInstance, MapModel, Vec3 } from "./Types";
@@ -1334,6 +1335,48 @@ it("raises river and lake water in the same draw passes when the watershed gets 
   renderer.dispose();
 });
 
+it("keeps the underlying routed current submitted at the active tailwater outlet", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const river = getTerrainModel("river", { ports: [1, 4] });
+  const bearing = Math.PI / 2;
+  const damRoute = packRiverCurrent([1, 4], 1, 1, 0, false);
+  const nextRoute = packRiverCurrent([1, 4], 1, 0, 0, false);
+  const [dam, downstream] = scene(false);
+  const nextTile = {
+    ...downstream,
+    model: river,
+    riverCurrent: nextRoute,
+  };
+  const damTile = {
+    ...dam,
+    model: hydroTerrain(river, bearing),
+    riverCurrent: damRoute,
+  };
+  const currents = (spillwayActive: boolean, time: number) => {
+    gl.bufferSubData.mockClear();
+    renderer.update([{ ...damTile, spillwayActive }, nextTile], {
+      ...frame,
+      graphicsQuality: "high",
+    });
+    flush(time);
+    return gl.bufferSubData.mock.calls
+      .map(([, , pose]) => pose)
+      .filter((pose) => pose[22] === 6)
+      .map((pose) => ({ x: pose[12], route: pose[20], profile: pose[21] }))
+      .sort((a, b) => a.x - b.x);
+  };
+  expect(currents(false, 0)).toEqual([
+    { x: 0, route: damRoute, profile: 1 },
+    { x: 1, route: nextRoute, profile: 1 },
+  ]);
+  const running = currents(true, 16);
+  expect(running).toHaveLength(2);
+  expect(running.map(({ route }) => route)).toEqual([damRoute, nextRoute]);
+  expect(running[0].profile).toBeLessThan(0);
+  expect(running[1]).toEqual({ x: 1, route: nextRoute, profile: 1 });
+  renderer.dispose();
+});
+
 it("keeps empty hydro level with its river and fills only the upstream side", () => {
   const { renderer, gl } = setup();
   const riverModel = getTerrainModel("river", { ports: [1, 4] });
@@ -1945,8 +1988,29 @@ it("batches nighttime light pools only for served cities and disclosed operating
   flush(16);
   expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 5]]);
   gl.drawArraysInstanced.mockClear();
-  renderer.update(instances, { ...night, graphicsQuality: "standard" });
+  const blackout = { ...night, cityService: 0 };
+  renderer.update(instances, blackout);
   flush(32);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 5]]);
+
+  gl.drawArraysInstanced.mockClear();
+  const idleInstances = instances.map((instance) =>
+    instance.id === "operating-plant"
+      ? { ...instance, active: false }
+      : instance,
+  );
+  renderer.update(idleInstances, blackout);
+  flush(48);
+  expect(pools()).toHaveLength(0);
+
+  gl.drawArraysInstanced.mockClear();
+  renderer.update(idleInstances, night);
+  flush(64);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 3]]);
+
+  gl.drawArraysInstanced.mockClear();
+  renderer.update(instances, { ...night, graphicsQuality: "standard" });
+  flush(80);
   expect(pools()).toHaveLength(0);
   renderer.dispose();
 });

@@ -70,21 +70,29 @@ export function addContactPatch(
     ]);
     return;
   }
-  // Copy only the section of each original ground face inside the decal.
-  // Sampling just the four corners can bridge a ridge or sink into a slope.
+  const emitClipped = (face: readonly Vec3[]) => {
+    let polygon = face;
+    for (const [axis, boundary, sign] of bounds) {
+      polygon = clipSurfaceFace(polygon, axis, boundary, sign);
+      if (polygon.length < 3) return;
+    }
+    emit(polygon);
+  };
+  // A graded hill leaves its flat build pad in the underlying floor mesh.
+  // The pad and neighboring slope faces have disjoint interiors.
+  if (relief.flatBuildPad) emitClipped(relief.flatBuildPad);
+  // Copy each original face inside the decal. Sampling just the four corners
+  // can bridge a ridge or sink into a slope.
   for (const { mesh } of relief.parts) {
     const { positions, normals } = mesh;
     for (let face = 0; face < positions.length; face += 9) {
       if (normals[face + 1] <= 0.05) continue;
-      let polygon: Vec3[] = [0, 3, 6].map((offset) => {
-        const i = face + offset;
-        return [positions[i], positions[i + 1], positions[i + 2]];
-      });
-      for (const [axis, boundary, sign] of bounds) {
-        polygon = clipSurfaceFace(polygon, axis, boundary, sign);
-        if (polygon.length < 3) break;
-      }
-      emit(polygon);
+      emitClipped(
+        [0, 3, 6].map((offset): Vec3 => {
+          const i = face + offset;
+          return [positions[i], positions[i + 1], positions[i + 2]];
+        }),
+      );
     }
   }
 }

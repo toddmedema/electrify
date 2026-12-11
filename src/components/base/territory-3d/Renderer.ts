@@ -53,11 +53,7 @@ import {
   waterLevelOffset,
 } from "./WaterSurface";
 import { rotorAngle } from "./RotorPose";
-import {
-  RIVER_CURRENT_VERTEX,
-  TAILWATER_BEARING_OFFSET,
-  TAILWATER_PROFILE,
-} from "./RiverCurrent";
+import { RIVER_CURRENT_VERTEX, TAILWATER_BEARING_OFFSET } from "./RiverCurrent";
 import { WildfireParticles } from "./WildfireParticles";
 import type {
   GraphicsQuality,
@@ -142,7 +138,7 @@ out vec4 vStyle;
 flat out vec4 vMaterial;
 out vec3 vSurfacePosition;
 ${hasOcean || high ? "out vec2 vLocal;\n" : ""}
-${high ? RIVER_CURRENT_VERTEX : ""}
+${high ? "out vec2 vTailwater;\n" + RIVER_CURRENT_VERTEX : ""}
 const vec2 lakeCorners[6] = vec2[6](${LAKE_FOG_CORNERS});
 const vec2 fogStyles[4] = vec2[4](${LAKE_FOG_STYLES});
 vec2 lakeCornerStyle(uint samples, int corner) {
@@ -197,15 +193,16 @@ ${
 }${
   high
     ? `  float riverProfile = 0.0;
+  vTailwater = vec2(0.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     if (aMaterial.x > 0.0) {
       vec3 route = riverCoordinates(aPosition.xz, int(aMaterial.x) - 1);
       vLocal = route.xy;
       riverProfile = route.z;
-    } else if (aMaterial.x < 0.0) {
-      vLocal = spillwayCoordinates(aPosition.xz, aMaterial.x + ${TAILWATER_BEARING_OFFSET}.0);
-      vLocal.x -= ${RESERVOIR_DAM_CUT.toFixed(6)};
-      riverProfile = ${TAILWATER_PROFILE}.0;
+    }
+    if (aMaterial.y < 0.0) {
+      vTailwater = spillwayCoordinates(aPosition.xz, aMaterial.y + ${TAILWATER_BEARING_OFFSET}.0);
+      vTailwater.x -= ${RESERVOIR_DAM_CUT.toFixed(6)};
     }
   }
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) {
@@ -244,7 +241,7 @@ ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}
 ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     ${high ? "vMaterial.w = riverProfile;" : ""}
-    vMaterial.x = 0.0;
+    vMaterial.xy = vec2(0.0, 1.0);
   }
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) vMaterial.x = 0.0;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
@@ -259,7 +256,7 @@ in vec3 vColor;
 in vec4 vStyle;
 flat in vec4 vMaterial;
 in vec3 vSurfacePosition;
-${ocean || high ? "in vec2 vLocal;\n" : ""}uniform vec3 uLight;
+${ocean || high ? "in vec2 vLocal;\n" : ""}${high ? "in vec2 vTailwater;\n" : ""}uniform vec3 uLight;
 uniform vec3 uWaterHalfVector;
 uniform vec4 uWeather;
 uniform vec3 uLightColor;
@@ -625,6 +622,7 @@ export class MapRenderer {
   private highShaders: MapShaders | null | undefined;
   private graphicsQuality: MapShaders["quality"] = "standard";
   private hasLandBatch = false;
+  private hasFacilityNightLights = false;
   private meshes = new Map<MapMesh, GpuMesh>();
   private passes = emptyPasses();
   private motionItems: RenderItem[] = [];
@@ -1324,6 +1322,7 @@ export class MapRenderer {
     this.sceneFrame = frame;
     const used = new Set<MapMesh>();
     const nightLights: RenderItem[] = [];
+    this.hasFacilityNightLights = false;
     const grouped = {
       receivers: new Map<GpuMesh, RenderItem[]>(),
       relief: new Map<GpuMesh, RenderItem[]>(),
@@ -1419,6 +1418,7 @@ export class MapRenderer {
               pose[20] = city ? 1 : 0;
               pose[22] = NIGHT_LIGHT_POOL_MATERIAL;
               nightLights.push({ instance, part: NIGHT_LIGHT_POOL_PART, pose });
+              this.hasFacilityNightLights ||= !city;
             }
         }
       }
@@ -1574,15 +1574,15 @@ export class MapRenderer {
       : 0;
     if (part.material === "reservoir-water")
       pose[20] = instance.waterLevel ?? 0;
-    if (part.material === "river-water")
-      pose[20] =
-        part.spillwayBearing !== undefined && instance.spillwayActive
-          ? part.spillwayBearing - TAILWATER_BEARING_OFFSET
-          : (instance.riverCurrent ?? 0);
+    if (part.material === "river-water") pose[20] = instance.riverCurrent ?? 0;
     if (part.material === "spillway-water")
       pose[20] = part.spillwayBearing ?? 0;
     pose[21] =
-      part.reservoirBearing ?? (facility && instance.active ? 1.06 : 1);
+      part.material === "river-water" &&
+      part.spillwayBearing !== undefined &&
+      instance.spillwayActive
+        ? part.spillwayBearing - TAILWATER_BEARING_OFFSET
+        : (part.reservoirBearing ?? (facility && instance.active ? 1.06 : 1));
     pose[22] =
       part.material === "water"
         ? 1
@@ -1775,7 +1775,8 @@ export class MapRenderer {
     if (
       quality === "high" &&
       lighting.night > NIGHT_LIGHT_TWILIGHT &&
-      this.passes.nightLights.length
+      this.passes.nightLights.length &&
+      (frame.cityService > 0 || this.hasFacilityNightLights)
     ) {
       // Keep building depth so the light cannot paint over walls or roofs.
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);

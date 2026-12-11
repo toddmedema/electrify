@@ -1069,6 +1069,7 @@ function build(
   const water = new MeshBuilder();
   const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;
+  let flatBuildPad: readonly Vec3[] | undefined;
   let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
     terrain === "mountain" || terrain === "hills"
@@ -1122,6 +1123,19 @@ function build(
           return neighbor === "hills" || neighbor === "mountain";
         });
       const hexPad = clear > 0.325 && joined ? Math.min(clear, 0.49) : 0;
+      if (clear)
+        flatBuildPad = hexPad
+          ? HEX.map(([x, z]): Vec3 => [
+              2 * hexPad * x,
+              0,
+              2 * hexPad * z,
+            ]).reverse()
+          : [
+              [-clear, 0, -clear],
+              [-clear, 0, clear],
+              [clear, 0, clear],
+              [clear, 0, -clear],
+            ];
       const normal = buildHillRelief(
         (face) => hillFace(relief, face, hexPad ? 0 : clear),
         hillSite,
@@ -1218,6 +1232,7 @@ function build(
     footprint: 1,
     height,
     ...(supportY !== undefined && { supportY }),
+    ...(flatBuildPad && { flatBuildPad }),
   };
 }
 

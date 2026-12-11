@@ -1,5 +1,4 @@
 import { CAMERA_COS, CAMERA_SIN } from "./Projection";
-import { TAILWATER_PROFILE } from "./RiverCurrent";
 import { STRUCTURE_FINISH } from "./StructureFinishes";
 
 export const TERRAIN_SURFACE_MATERIAL = 14;
@@ -205,9 +204,7 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
   float clarity = 1.0 - storm * 0.86;
   float rippleStrength = (0.40 + uWeather.y * 0.42) * mix(0.48, 1.0, clarity);
   bool routed = vMaterial.z == 6.0 && vMaterial.w != 0.0;
-  bool tailwater = routed && vMaterial.w == ${TAILWATER_PROFILE}.0;
-  routed = routed && !tailwater;
-  bool spillway = tailwater || vMaterial.z == 12.0;
+  bool spillway = vMaterial.z == 12.0;
   // The two longitudinal frequencies repeat every eight routed steps, and
   // each phase multiplier is integral so the animation itself wraps cleanly.
   float streak = 0.0;
@@ -215,9 +212,7 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
   vec3 surface;
   if (routed || spillway) {
     float drift = vLocal.x * (spillway ? 78.0 : 13.351769) - uWaterPhase * (spillway ? 7.0 : 2.0);
-    float reach = tailwater ? clamp((vLocal.x - 0.117) / 0.113, 0.0, 1.0) : 0.0;
-    float crossflow = vLocal.y - 0.034 * reach * reach;
-    float thread = crossflow * (tailwater ? 104.0 : spillway ? 136.0 : 44.0) + sin(drift) * 0.62;
+    float thread = vLocal.y * (spillway ? 136.0 : 44.0) + sin(drift) * 0.62;
     float pulse = sin(vLocal.x * (spillway ? 117.0 : 27.488936) - 3.0 * uWaterPhase + thread * 0.1);
     float crest = cos(thread);
     float core = 1.0;
@@ -228,18 +223,8 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
       streak = smoothstep(0.23, 0.88, crest) * max(0.0, pulse) * core;
     } else {
       float patches = crest * (0.59 + 0.41 * pulse);
-      if (tailwater) {
-        // The wall hides the initial impact. Let the first visible foam widen
-        // and drift to one side, then disperse before the shared tile edge.
-        float width = mix(0.054, 0.128, reach);
-        float flank = abs(crossflow) + 0.18 * crossflow;
-        core = smoothstep(0.117, 0.166, vLocal.x) *
-          (1.0 - smoothstep(0.199, 0.258, vLocal.x)) *
-          (1.0 - smoothstep(width * 0.41, width, flank));
-        patches = mix(patches, pulse, 0.16);
-      }
-      streak = patches * core;
-      float aeration = (tailwater ? 0.75 : 0.68) + 0.20 * current;
+      streak = patches;
+      float aeration = 0.68 + 0.20 * current;
       foam = smoothstep(0.18, 0.72, patches + (current - 0.25) * 0.31) *
         aeration * core * detail;
     }
@@ -248,6 +233,27 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
     // Standing water has low-amplitude, slowly changing reflections.
     float pool = sin(dot(world, vec2(37.0, 28.0)) - uWaterPhase + current * 5.0);
     surface = vec3(pool * rippleStrength * 0.13 * detail, 1.0, pool * rippleStrength * 0.08 * detail);
+  }
+  // Only the near-dam plume disturbs the ordinary river shading. The bank
+  // and outlet outside this envelope keep the same moving normals and tint.
+  if (vTailwater.x > 0.117 && vTailwater.x < 0.258) {
+    float reach = min((vTailwater.x - 0.117) / 0.113, 1.0);
+    float crossflow = vTailwater.y - 0.034 * reach * reach;
+    float width = mix(0.054, 0.128, reach);
+    float flank = abs(crossflow) + 0.18 * crossflow;
+    if (flank < width) {
+      float core = smoothstep(0.117, 0.166, vTailwater.x) *
+        (1.0 - smoothstep(0.199, 0.258, vTailwater.x)) *
+        (1.0 - smoothstep(width * 0.41, width, flank));
+      float drift = vTailwater.x * 78.0 - 7.0 * uWaterPhase;
+      float thread = crossflow * 104.0 + sin(drift) * 0.62;
+      float pulse = sin(vTailwater.x * 117.0 - 3.0 * uWaterPhase + thread * 0.1);
+      float patches = mix(cos(thread) * (0.59 + 0.41 * pulse), pulse, 0.16);
+      surface.xz = mix(surface.xz, vec2(0.10 * cos(drift), -0.17 * patches) * rippleStrength, core);
+      streak = mix(streak, patches * 0.55, core);
+      foam = smoothstep(0.18, 0.72, patches + (current - 0.25) * 0.31) *
+        (0.75 + 0.20 * current) * core * detail;
+    }
   }
   vec3 normal = normalize(surface + slope * 0.46);
   vec3 water = base * vec3(0.48, 0.73, 0.72) * (0.84 + current * 0.20);

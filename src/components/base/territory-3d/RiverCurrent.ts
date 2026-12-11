@@ -12,8 +12,7 @@ const PORT_COUNT = GROUND_HEX_CORNERS.length;
 const NO_INLET = PORT_COUNT;
 const VARIANT_COUNT = RIVER_BENDS.length;
 const CURRENT_PHASE_PERIOD = 8;
-export const TAILWATER_PROFILE = 2;
-// Shift the signed bearing below zero to distinguish it from packed river routes.
+// Shift an active bearing below zero; an inactive tailwater uses the ordinary surface tint (1).
 export const TAILWATER_BEARING_OFFSET = 4;
 const DIRECTIONS = GROUND_HEX_CORNERS.map(([x, z], edge) => {
   const [nextX, nextZ] = GROUND_HEX_CORNERS[(edge + 1) % PORT_COUNT];

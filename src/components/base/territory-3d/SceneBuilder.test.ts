@@ -152,6 +152,22 @@ test("fits a cached facility contact shadow to the receiver grade", () => {
     ).toBeCloseTo(0.0035, 5);
 });
 
+test("keeps a battery contact shadow in the flat build pad of a cleared hill", () => {
+  const battery = getStructureModel(
+    "battery",
+    [],
+    "small",
+    undefined,
+    undefined,
+    "high",
+  );
+  const hill = getTerrainModel("hills", { footprint: battery.footprint });
+  expect(surfaceHeight(hill, 0, 0)).toBe(0);
+  const contact = facilityContactModel(battery, hill);
+  expect(contact).toBeDefined();
+  expect(surfaceHeight(contact!, 0, 0)).toBeCloseTo(0.0035, 5);
+});
+
 test("repaints cached hills when a view changes ground climate", () => {
   const hill = view();
   hill.tile = { ...hill.tile, terrain: "hills" };

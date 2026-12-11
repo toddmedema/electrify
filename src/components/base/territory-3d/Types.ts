@@ -75,6 +75,8 @@ export interface MapModel {
     source: "city" | "facility";
     pools: readonly MapLightPool[];
   };
+  /** Flat receiver polygon omitted from the raised hill mesh around a facility. */
+  flatBuildPad?: readonly Vec3[];
   /** Center ground elevation for an occupant on raised terrain. */
   supportY?: number;
   /** Sampled from the same terminals and segments that build a grouped conductor mesh. */
