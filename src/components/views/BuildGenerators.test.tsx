@@ -17,7 +17,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { GENERATORS, getBuildFacilityQuote } from "../../data/Facilities";
+import { GENERATORS } from "../../data/Facilities";
 import { createGame } from "../../testing/Simulator";
 import * as ExpectedOutput from "../../helpers/ExpectedOutput";
 import * as GameReducer from "../../reducers/Game";
@@ -1931,4 +1931,3 @@ it("updates the generator order when live cash crosses a purchase threshold", ()
   expect(reviews.slice(0, enabled.length)).toEqual(enabled);
   expect(reviews[0]).not.toBe(before);
 });
-

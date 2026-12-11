@@ -400,15 +400,7 @@ it("highlights a fleet facility and centers the map when its details open", asyn
 });
 it("centers fleet details in a free part of the map when Fleet covers its midpoint", () => {
   jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-  const map = show(
-    1e9,
-    false,
-    HOME,
-    undefined,
-    false,
-    undefined,
-    true,
-  );
+  const map = show(1e9, false, HOME, undefined, false, undefined, true);
   const rect = (left: number, top: number, width: number, height: number) => ({
     x: left,
     y: top,
@@ -949,9 +941,7 @@ it.each([1280, 360])(
     const camera = map.stage.style.transform;
     tap(candidate);
     expect(ownsRegionalTile(map.store.getState().game, id)).toBe(true);
-    expect(
-      map.store.getState().game.regionalConnections,
-    ).toHaveLength(1);
+    expect(map.store.getState().game.regionalConnections).toHaveLength(1);
     expect(map.target(id)).toHaveAttribute("aria-pressed", "true");
     expect(map.target(id).style.left).toBe(position.left);
     expect(map.target(id).style.top).toBe(position.top);
@@ -1139,9 +1129,7 @@ it("suppresses clicks after panning and a second touch, and allows the next deli
   fireEvent.click(tile, { detail: 1 });
   expect(map.store.getState().game.regionalConnections).toBeUndefined();
   tap(tile);
-  expect(
-    map.store.getState().game.regionalConnections,
-  ).toHaveLength(1);
+  expect(map.store.getState().game.regionalConnections).toHaveLength(1);
 });
 
 it("shares pending cash with surface purchases, prevents duplicates, and waits for authoritative ownership after the receipt", async () => {
@@ -1294,9 +1282,9 @@ it("requires a fresh activation if a displayed quote changes during a pointer ge
       }),
     );
   });
-  expect(regionalConnectionQuote(map.store.getState().game, id)!.price).not.toBe(
-    quotedPrice,
-  );
+  expect(
+    regionalConnectionQuote(map.store.getState().game, id)!.price,
+  ).not.toBe(quotedPrice);
   fireEvent.pointerUp(map.target(id), {
     pointerId: 1,
     clientX: 100,

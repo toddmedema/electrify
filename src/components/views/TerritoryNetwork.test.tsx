@@ -604,36 +604,35 @@ it("shows the city's real sector demand in the existing demand-by-use chart", ()
   ).not.toBeInTheDocument();
 });
 
-it.each([
-  "valley-electric",
-  "ridge-electric",
-  "vergennes-electric",
-] as const)("shows peak demand for %s before purchase", (competitorId) => {
-  const game = ready();
-  show(game);
-  inspect(townTile(game, competitorId));
-  const profile = game.timeline.map((tick) =>
-    Object.values(cityDemandByType(game, tick, competitorId, false)).reduce(
-      (sum, watts) => sum + watts,
-      0,
-    ),
-  );
-  const peak = formatWatts(Math.max(...profile));
-  expect(peak).not.toBe(formatWatts(profile[0]));
-  expect(surface()).toHaveTextContent(`Peak demand${peak}`);
-  const chart = within(surface()).getByRole("region", {
-    name: "City demand by use",
-  });
-  expect(within(chart).queryByRole("heading")).not.toBeInTheDocument();
-  expect(
-    within(chart).getByRole("img", {
-      name: /predicted electricity demand by customer or use type/,
-    }),
-  ).toHaveAccessibleName(/Residential:/);
-  expect(surface()).not.toHaveTextContent(
-    /Build a generator or storage|construction is purchased separately|general construction/,
-  );
-});
+it.each(["valley-electric", "ridge-electric", "vergennes-electric"] as const)(
+  "shows peak demand for %s before purchase",
+  (competitorId) => {
+    const game = ready();
+    show(game);
+    inspect(townTile(game, competitorId));
+    const profile = game.timeline.map((tick) =>
+      Object.values(cityDemandByType(game, tick, competitorId, false)).reduce(
+        (sum, watts) => sum + watts,
+        0,
+      ),
+    );
+    const peak = formatWatts(Math.max(...profile));
+    expect(peak).not.toBe(formatWatts(profile[0]));
+    expect(surface()).toHaveTextContent(`Peak demand${peak}`);
+    const chart = within(surface()).getByRole("region", {
+      name: "City demand by use",
+    });
+    expect(within(chart).queryByRole("heading")).not.toBeInTheDocument();
+    expect(
+      within(chart).getByRole("img", {
+        name: /predicted electricity demand by customer or use type/,
+      }),
+    ).toHaveAccessibleName(/Residential:/);
+    expect(surface()).not.toHaveTextContent(
+      /Build a generator or storage|construction is purchased separately|general construction/,
+    );
+  },
+);
 
 it("shows a vacant co-op tile's site limits before building", () => {
   const { game, tiles } = coopBoardGame(["forest"]);
@@ -910,9 +909,7 @@ it.each([undefined, 1280])(
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(
-      store
-        .getState()
-        .game.facilities.find(({ tileId }) => tileId === site.id),
+      store.getState().game.facilities.find(({ tileId }) => tileId === site.id),
     ).toMatchObject({ name: "Wind" });
     expect(commands).toHaveLength(1);
   },
@@ -1100,9 +1097,7 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
   expect(
-    store
-      .getState()
-      .game.facilities.find(({ tileId }) => tileId === site.id),
+    store.getState().game.facilities.find(({ tileId }) => tileId === site.id),
   ).toMatchObject({ name: "Solar" });
 });
 
@@ -1148,9 +1143,10 @@ it("ignores an operating plant while a highlighted site is still required", asyn
   expect(
     within(surface()).queryByText(/unavailable at this site/i),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: `Inspect ${id}` }),
-  ).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: `Inspect ${id}` })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
 it("allows a generator upgrade in the phone site review", async () => {
@@ -1187,10 +1183,9 @@ it("retains an inspected site when its oversized rail preview chooses the techno
   const { store } = show(game, 1280);
   inspect(siteId);
   fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
-  fireEvent.change(
-    screen.getByRole("slider", { name: "Generator capacity" }),
-    { target: { value: wToSliderTick(80e6) } },
-  );
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: wToSliderTick(80e6) },
+  });
   fireEvent.keyDown(
     screen.getByRole("slider", { name: "Generator capacity" }),
     { key: "Escape" },
@@ -1338,9 +1333,7 @@ it("opens the capacity upgrade directly from the tile actions", async () => {
   const game = ready();
   const { id } = plantTile(game, ({ name }) => name === "Wind");
   show(game);
-  fireEvent.contextMenu(
-    screen.getByRole("button", { name: `Inspect ${id}` }),
-  );
+  fireEvent.contextMenu(screen.getByRole("button", { name: `Inspect ${id}` }));
   const menu = screen.getByRole("menu", { name: "Tile actions" });
   fireEvent.click(
     within(menu).getByRole("menuitem", {

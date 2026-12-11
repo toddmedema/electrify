@@ -457,11 +457,7 @@ it("puts buildable storage first for every sort while retaining oversized compat
         ])
       }
     >
-      <BuildStorage
-        game={game}
-        onBack={jest.fn()}
-        onBuildStorage={jest.fn()}
-      />
+      <BuildStorage game={game} onBack={jest.fn()} onBuildStorage={jest.fn()} />
     </GameToolMemoryContext.Provider>,
   );
   for (const order of ["Build cost", "Build time"]) {
