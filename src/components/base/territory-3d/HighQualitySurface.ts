@@ -52,10 +52,16 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
     float texture = (mottle - 0.5) * (canopy ? 0.38 : 0.13) +
       (fleck.x - 0.5) * detail * (canopy ? 0.38 : (0.12 + 0.11 * rockFace));
     if (rockFace > 0.0) {
-      float bedding = position.y * 39.0 + dot(position.xz, vec2(7.0, -5.4)) + mottle * 0.9;
-      float seam = smoothstep(0.42, 0.88, sin(bedding));
-      float broken = smoothstep(0.16, 0.63, mottle);
-      texture += (0.05 - seam * 0.26 * broken) * rockFace * resolvedDetail(footprint, 12.0);
+      float face = dot(normal.xz, vec2(0.64, -0.77));
+      float fracture = surfaceNoise(site * vec2(4.7, 2.1) + 36.0);
+      float bedding = position.y * 37.0 + dot(position.xz, vec2(8.1, -7.0)) +
+        fracture * 3.8;
+      float broken = smoothstep(0.31, 0.73, fracture + face * 0.28);
+      float ridgeFade = 1.0 - smoothstep(0.47, 0.88, position.y);
+      float seam = smoothstep(0.57, 0.92, sin(bedding));
+      float exposure = smoothstep(-0.67, 0.64, face + mottle - 0.47);
+      texture += rockFace * (0.17 * (exposure - 0.5) -
+        0.17 * seam * broken * ridgeFade * resolvedDetail(footprint, 12.0));
     }
     normal = normalize(normal - vec3(fleck.y, 0.0, fleck.z) * detail *
       (canopy ? 0.20 : (0.045 + 0.035 * rockFace)));
@@ -113,18 +119,23 @@ vec3 waveSurface(vec2 world, float footprint, float strength) {
   return normalize(vec3(-slope.x * strength, 1.0, -slope.y * strength));
 }
 
-vec3 waterReflection(vec3 water, vec3 normal, float foam) {
+float stormWater() {
+  return max(uSurfaceRain, 0.58 * smoothstep(0.43, 0.95, uWeather.x));
+}
+
+vec3 waterReflection(vec3 water, vec3 normal, float foam, float clarity) {
   vec3 reflection = reflect(-surfaceView, normal);
   vec3 sunHorizon = mix(vec3(0.39, 0.57, 0.67), uLightColor, 0.36);
   vec3 zenith = mix(vec3(0.24, 0.46, 0.67), vec3(0.55, 0.63, 0.67), uWeather.x);
   vec3 sky = mix(sunHorizon, zenith, smoothstep(0.05, 0.92, reflection.y));
+  sky = mix(vec3(0.32, 0.37, 0.40), sky, clarity);
   sky = mix(sky, vec3(0.18, 0.29, 0.48), uNight);
   float facing = 1.0 - clamp(dot(normal, surfaceView), 0.0, 1.0);
-  float fresnel = 0.07 + 0.65 * facing * facing * facing;
+  float fresnel = 0.065 + (0.25 + 0.40 * clarity) * facing * facing * facing;
   float gloss = max(dot(normal, uWaterHalfVector), 0.0);
   float shine = pow(gloss, 26.0) * 0.095 + pow(gloss, 98.0) * 0.075;
   vec3 lit = mix(water, sky, fresnel * (1.0 - foam));
-  lit += uLightColor * shine * (1.0 - foam) * mix(1.0, 0.17, uWeather.x) * mix(1.0, 0.28, uNight);
+  lit += uLightColor * shine * (1.0 - foam) * clarity * mix(1.0, 0.28, uNight);
   return mix(lit, vec3(0.89, 0.94, 0.92), foam);
 }
 
@@ -132,16 +143,20 @@ vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
   vec2 world = vSurfacePosition.xz;
   float current = surfaceNoise(world * vec2(5.0, 13.0));
   float detail = resolvedDetail(footprint, 14.0);
-  vec3 normal = normalize(waveSurface(world, footprint, 0.40 + uWeather.y * 0.42) + slope * 0.35);
+  float storm = stormWater();
+  float clarity = 1.0 - storm * 0.86;
+  float rippleStrength = (0.40 + uWeather.y * 0.42) * mix(0.48, 1.0, clarity);
+  vec3 normal = normalize(waveSurface(world, footprint, rippleStrength) + slope * 0.46);
   vec3 water = base * vec3(0.48, 0.73, 0.72) * (0.84 + current * 0.20);
   water = mix(water, vec3(0.10, 0.25, 0.30), 0.16);
   water = mix(water, vec3(0.13, 0.30, 0.37), uNight * 0.42);
+  water = mix(water, water * 0.46 + vec3(0.037, 0.038, 0.027), storm * 0.82);
   float spillway = float(vMaterial.z == 12.0);
   float turbulence = 1.0 - abs(sin(dot(world, vec2(21.0, 49.0)) - uWaterPhase * 5.0));
   float foam = spillway * smoothstep(0.56, 0.98, turbulence) *
     (0.18 + 0.40 * current) * detail;
   float rainRipple = sin(dot(world, vec2(65.0, -34.0)) + current * 14.0 - uWaterPhase * 7.0);
-  water += vec3(0.024, 0.046, 0.060) * uSurfaceRain * rainRipple * detail;
-  return waterReflection(water, normal, foam);
+  water += vec3(0.009, 0.015, 0.017) * uSurfaceRain * rainRipple * detail;
+  return waterReflection(water, normal, foam * mix(0.5, 1.0, clarity), clarity);
 }
 `;

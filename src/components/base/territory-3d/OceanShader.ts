@@ -196,7 +196,12 @@ vec3 highOceanLit(float footprint) {
   vec3 deepWater = vec3(0.066, 0.22, 0.33);
   vec3 water = mix(shelfWater, deepWater, depth);
   water *= 0.87 + variation * 0.23;
-  vec3 normal = waveSurface(world, footprint, mix(0.37, 1.0, depth) * (0.8 + uWeather.y * 0.8));
+  float shoreClarity = (1.0 - stormWater() * 0.72) *
+    (1.0 - smoothstep(0.04, 0.22, vStyle.x) * 0.73);
+  float openWater = smoothstep(0.12, 0.54, depth);
+  float clarity = mix(0.46 + 0.54 * shoreClarity, shoreClarity, openWater);
+  float strength = mix(0.37, 1.0, depth) * (0.8 + uWeather.y * 0.8);
+  vec3 normal = waveSurface(world, footprint, strength * mix(0.18, 1.0, clarity));
 
   float foam = 0.0;
   if (shore < 0.24) {
@@ -212,6 +217,7 @@ vec3 highOceanLit(float footprint) {
   // Low sun still separates the shelf from deep water, with no daylight glint at night.
   water *= mix(0.86 + uAmbient * 0.14, 0.47, uNight);
   water += vec3(0.013, 0.040, 0.056) * uNight;
-  return waterReflection(water, normal, foam * mix(0.83, 0.32, uNight));
+  foam *= mix(0.43, 1.0, clarity);
+  return waterReflection(water, normal, foam * mix(0.83, 0.32, uNight), clarity);
 }
 `;

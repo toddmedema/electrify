@@ -108,7 +108,7 @@ const LAKE_FOG_STYLES = FOG_MIX.map(
   (fog, index) =>
     `vec2(${fog.toFixed(2)}, ${FOG_SATURATION[index].toFixed(2)})`,
 ).join(", ");
-const vertex = (hasOcean: boolean) => `#version 300 es
+const vertex = (hasOcean: boolean, high = false) => `#version 300 es
 precision highp float;
 precision highp int;
 layout(location=0) in vec3 aPosition;
@@ -191,13 +191,17 @@ ${
   vNormal = normalize(mat3(aTransform) * aNormal);
   vColor = aColor;
   if (aMaterial.z == ${FOREST_CANOPY_MATERIAL}.0 && uGroundDryness > 0.25 &&
-      (distance(aColor, vec3(${PALETTE.forest.join(", ")})) < 0.00001 ||
-       distance(aColor, vec3(${PALETTE.forestLight.join(", ")})) < 0.00001)) {
+      ${
+        high
+          ? "aColor.g - max(aColor.r, aColor.b) > 0.035"
+          : `(distance(aColor, vec3(${PALETTE.forest.join(", ")})) < 0.00001 ||
+       distance(aColor, vec3(${PALETTE.forestLight.join(", ")})) < 0.00001)`
+      }) {
     float dry = smoothstep(0.25, 0.55, uGroundDryness);
     float parched = smoothstep(0.48, 0.84, uGroundDryness);
     vec3 tint = mix(vec3(${DRY_CANOPY.join(", ")}),
       vec3(${PARCHED_CANOPY.join(", ")}), parched);
-    vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
+${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}    vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
   }
   vStyle = aStyle;
   if (river && aMaterial.w > 0.0)
@@ -901,7 +905,7 @@ export class MapRenderer {
           quality: "high",
           primary: linkMapShader(
             gl,
-            vertex(!this.inlandOnly),
+            vertex(!this.inlandOnly, true),
             fragment(this.inlandOnly ? "" : HIGH_QUALITY_OCEAN_FRAGMENT, true),
           ),
         };
@@ -914,7 +918,7 @@ export class MapRenderer {
       try {
         shaders.land = linkMapShader(
           gl,
-          vertex(false),
+          vertex(false, shaders.quality === "high"),
           fragment("", shaders.quality === "high"),
         );
       } catch {
