@@ -150,7 +150,12 @@ describe("story effects in dispatch", () => {
       )!;
     const baseline = quote({ ...game, storyEffectsDisabled: true });
     const discounted = quote(game);
-    expect(discounted.buildCost / baseline.buildCost).toBeCloseTo(0.75, 10);
+    expect(discounted.landCost).toBeGreaterThan(0);
+    expect(discounted.landCost).toBe(baseline.landCost);
+    expect(
+      (discounted.buildCost - discounted.landCost!) /
+        (baseline.buildCost - baseline.landCost!),
+    ).toBeCloseTo(0.75, 10);
 
     const committed = cloneDeep(discounted);
     game.date = getDateFromMinute(100 * MINUTES_PER_MONTH, game.startingYear);

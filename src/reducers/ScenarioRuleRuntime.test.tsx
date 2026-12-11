@@ -660,8 +660,12 @@ test("timed build and operating quotes compose with static facility modifiers an
     GENERATORS(owner, 100e6, [20], [500]).find(
       (item) => item.name === "Natural Gas Peaker",
     )!;
-  expect(quote(state).buildCost).toBeCloseTo(
-    quote(baseline).buildCost * 0.5,
+  const discounted = quote(state);
+  const standard = quote(baseline);
+  expect(discounted.landCost).toBeGreaterThan(0);
+  expect(discounted.landCost).toBe(standard.landCost);
+  expect(discounted.buildCost - discounted.landCost!).toBeCloseTo(
+    (standard.buildCost - standard.landCost!) * 0.5,
     5,
   );
   // The purchase snapshot retains base O&M; the runtime applies the timed cost once while active.
@@ -696,7 +700,13 @@ test("an opening construction discount changes new quotes while inherited assets
       (facility) => facility.name === "Coal",
     )!;
   const discounted = quote(state);
-  expect(discounted.buildCost).toBeCloseTo(quote(baseline).buildCost * 0.5, 5);
+  const standard = quote(baseline);
+  expect(discounted.landCost).toBeGreaterThan(0);
+  expect(discounted.landCost).toBe(standard.landCost);
+  expect(discounted.buildCost - discounted.landCost!).toBeCloseTo(
+    (standard.buildCost - standard.landCost!) * 0.5,
+    5,
+  );
   const oldIds = new Set(state.facilities.map((facility) => facility.id));
   state = cloneDeep(
     reducer(state, buildFacility({ facility: discounted, financed: true })),

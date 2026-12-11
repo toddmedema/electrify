@@ -85,6 +85,14 @@ it.each([false, true])(
       { tileId: tile.id, minute: 0, price: 3e6 },
     ];
     expect(availableTerritoryTiles(game, battery, territory)).toEqual([tile]);
+    const siteBattery = STORAGE(game, 100e6, tile.id, territory).find(
+      (candidate) => candidate.name === "Battery",
+    )!;
+    expect(siteBattery.landCost).toBeGreaterThan(0);
+    expect(siteBattery.landCost).toBe(battery.landCost);
+    expect(siteBattery.buildCost - siteBattery.landCost!).toBe(
+      (battery.buildCost - battery.landCost!) * 1.05,
+    );
     const memory = new Map<string, unknown>([
       [TERRITORY_BUILD_MEMORY_KEY, territory],
       ["storage.size", wToSliderTick(100e6)],
@@ -101,20 +109,23 @@ it.each([false, true])(
         name: "Review purchase of Lithium Battery",
       }),
     );
-    expect(screen.getByRole("dialog")).toHaveTextContent(
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
       territoryBuildTileName(tile.id, game, battery),
     );
+    expect(dialog).toHaveTextContent("Land included");
     fireEvent.click(screen.getByRole("button", { name: "Pay cash" }));
     expect(onBuild).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Battery",
         peakWh: 100e6,
-        buildCost: battery.buildCost * 1.05,
+        landCost: siteBattery.landCost,
+        buildCost: siteBattery.buildCost,
       }),
       false,
       territory,
       tile.id,
-      expect.any(String),
+      facilityConstructionReview(game, siteBattery, false, tile.id).key,
     );
   },
 );

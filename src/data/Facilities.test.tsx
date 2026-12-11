@@ -88,11 +88,17 @@ describe("current facility economics", () => {
     benchmarks.forEach(([name, year, peakW, dollarsPerW]) => {
       const location =
         name === "Hydro" || name === "Geothermal" ? iceland : france;
-      expect(generatorAt(year, name, peakW, location)?.buildCost).toBeCloseTo(
+      const quote = generatorAt(year, name, peakW, location)!;
+      expect(quote.landCost).toBeGreaterThan(0);
+      expect(quote.buildCost - quote.landCost!).toBeCloseTo(
         peakW * dollarsPerW,
         -2,
       );
     });
+  });
+
+  it("prices the 403-acre reference coal site at the Paris open-land rate", () => {
+    expect(generatorAt(2023, "Coal", 650000000)?.landCost).toBe(3_224_000);
   });
 
   it("unlocks 100-hour iron-air storage only from the 2030 commercial rollout", () => {
@@ -115,7 +121,8 @@ describe("current facility economics", () => {
       constructionKgco2ePerWh: 0.08,
     });
     // A 10 MW reference system, using the supplier's projected costs in game dollars.
-    expect(ironAir.buildCost).toBeCloseTo(
+    expect(ironAir.landCost).toBe(32_000);
+    expect(ironAir.buildCost - ironAir.landCost!).toBeCloseTo(
       2150 * 10000 * (304.702 / 292.655),
       2,
     );
@@ -394,7 +401,12 @@ describe("pre-2020 batteries", () => {
         (facility) => facility.name === "Battery",
       )!;
       // Undo the starting-year deflator so years compare in the table's 2023 dollars
-      return battery.buildCost / 600000000 / getCostTableDeflator(year);
+      expect(battery.landCost).toBeGreaterThan(0);
+      return (
+        (battery.buildCost - battery.landCost!) /
+        600000000 /
+        getCostTableDeflator(year)
+      );
     };
     expect(perWh(2010) / perWh(2020)).toBeCloseTo(
       Math.exp((10 / 4.5) * Math.LN2),
@@ -417,7 +429,9 @@ describe("airborne wind", () => {
 
   it("anchors source-sized construction cost in 2028 and 2035", () => {
     expect(airborneWindCostPerW(2028) * 1200000).toBeCloseTo(8400000, -2);
-    expect(generatorAt(2035)?.buildCost).toBeCloseTo(4920000, -2);
+    const quote = generatorAt(2035)!;
+    expect(quote.landCost).toBe(1_056);
+    expect(quote.buildCost - quote.landCost!).toBeCloseTo(4920000, -2);
     expect(airborneWindCostPerW(2050)).toBe(airborneWindCostPerW(2035));
   });
 

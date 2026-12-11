@@ -39,7 +39,8 @@ it("quotes a sub-MW early plant with its own scale, heat rate and timing", () =>
   expect(quote.maxPeakW).toBe(500000);
   expect(quote.btuPerWh).toBe(138);
   expect(quote.yearsToBuild).toBe(1);
-  expect(quote.buildCost).toBeCloseTo(180000);
+  expect(quote.landCost).toBeGreaterThan(0);
+  expect(quote.buildCost - quote.landCost!).toBeCloseTo(180000);
   expect(quote.annualOperatingCost).toBeCloseTo(30000);
   expect(getLegacyBuildBounds(game)).toEqual({
     minW: 50000,
