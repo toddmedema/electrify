@@ -3,8 +3,7 @@ import fs from "node:fs";
 import type { TerritoryTileDefinition } from "../src/data/TerritoryTiles";
 import type { MapCanvas } from "../src/components/base/territory-3d/Types";
 import { hexCenter } from "../src/components/base/TerritoryHexGeometry";
-import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
-import { territoryTileViews } from "../src/helpers/TerritoryMapState";
+import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { expect, test } from "./fixtures";
 import {
   closeTileSurface,
@@ -19,6 +18,9 @@ async function startMap(page: Page, theme: "light" | "dark") {
   await page.addInitScript((mode) => {
     localStorage.setItem("theme", mode);
     localStorage.setItem("audioEnabled", "false");
+    // The board places Burlington's plants from the run's seed. Pin it so every run starts
+    // from the same board.
+    Math.random = () => 0.25;
   }, theme);
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -89,17 +91,23 @@ for (const theme of ["light"] as const) {
       (facility) => facility.fuel === "Wind" && facility.currentW > 0,
     )!;
     expect(wind).toBeDefined();
-    await panTo(page, map, getTerritoryTile(wind.tileId)!);
-    const target = map.locator(`[data-map-target="${wind.tileId}"]`);
+    // The regional board places the opening fleet, so its plants carry no stored tile.
+    const windTile = regionalMapViews(game).find(
+      ({ operatingFacility }) => operatingFacility?.id === wind.id,
+    )!.tile;
+    await panTo(page, map, windTile);
+    const target = map.locator(`[data-map-target="${windTile.id}"]`);
     await target.focus();
     await target.press("Enter");
     const surface = page.locator(".tileWorkspaceSurface");
     await expect(surface).toBeVisible();
     const scene = (await sample(canvas, true)).scene!;
-    const ground = scene.find(({ id }) => id === `terrain:${wind.tileId}`)!;
-    expect(ground.modelKey).toMatch(/^terrain:hills:/);
+    const ground = scene.find(({ id }) => id === `terrain:${windTile.id}`)!;
+    expect(ground.modelKey).toMatch(
+      new RegExp(`^terrain:${windTile.terrain}:`),
+    );
     const windScene = scene.find(
-      ({ id }) => id === `structure:${wind.tileId}`,
+      ({ id }) => id === `structure:${windTile.id}`,
     )!;
     expect(windScene).toMatchObject({
       active: true,
@@ -149,7 +157,7 @@ for (const theme of ["light"] as const) {
     expect((await sample(canvas)).phases[key]).toBe(reduced.phases[key]);
     await showMapFacilityStatus(map);
     await expect(
-      map.locator(`[data-status-tile="${wind.tileId}"]`),
+      map.locator(`[data-status-tile="${windTile.id}"]`),
     ).toHaveAttribute("data-facility-status", "producing");
     // Retiming while reduced motion freezes the exact phase: neither speed nor scene updates reset it.
     const rates: [string, number][] = [
@@ -209,7 +217,7 @@ for (const theme of ["light"] as const) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const { map, canvas, pause } = await startMap(page, theme);
     const game = (await readSavedGame(page))!;
-    const foreign = territoryTileViews(game).find(
+    const foreign = regionalMapViews(game).find(
       (view) => !view.owned && view.facility,
     )!;
     expect(foreign).toBeDefined();
@@ -235,7 +243,12 @@ for (const theme of ["light"] as const) {
     const frozen = (await sample(canvas)).light;
     await page.waitForTimeout(180);
     expect((await sample(canvas)).light).toEqual(frozen);
-    await panTo(page, map, getTerritoryTile("champlain:city")!);
+    await panTo(
+      page,
+      map,
+      regionalMapViews(game).find(({ owned, tile }) => owned && tile.city)!
+        .tile,
+    );
     const actualDate = (await readSavedGame(page))!.date;
     expect(actualDate.minuteOfDay).toBeGreaterThan(540);
     expect(actualDate.minuteOfDay).toBeLessThan(900);
