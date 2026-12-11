@@ -16,6 +16,11 @@ import {
 } from "./HighQualitySurface";
 import { createMapProgram } from "./MapProgram";
 import {
+  NIGHT_LIGHT_POOL_MATERIAL,
+  NIGHT_LIGHT_POOL_PART,
+  NIGHT_LIGHT_TWILIGHT,
+} from "./NightLightPools";
+import {
   HIGH_QUALITY_OCEAN_FRAGMENT,
   OCEAN_FALLBACK_FRAGMENT,
   OCEAN_FRAGMENT,
@@ -260,7 +265,7 @@ uniform vec3 uLightColor;
 uniform vec3 uBackground;
 uniform float uAmbient;
 uniform float uNight;
-uniform float uShadowAlpha;
+${high ? "uniform float uCityService;\n" : ""}uniform float uShadowAlpha;
 uniform bool uShadow;
 out vec4 color;
 float surfaceGrain(vec2 point) {
@@ -318,7 +323,27 @@ ${
     color = vec4(1.0, 1.0, 1.0, opacity);
     return;
   }
-${high ? "  float footprint = length(fwidth(vSurfacePosition));\n" : ""}  vec3 normal = normalize(vNormal);
+${
+  high
+    ? `  if (vMaterial.z == ${NIGHT_LIGHT_POOL_MATERIAL}.0) {
+    vec2 radius = vColor.rg * vColor.rg;
+    float shoulder = max(0.0, 1.0 - radius.x - radius.y);
+    float core = max(0.0, 1.0 - dot(radius, vec2(3.25, 5.25)));
+    float darkness = smoothstep(${NIGHT_LIGHT_TWILIGHT}, 0.96, uNight);
+    float service = mix(1.0, uCityService, vMaterial.x);
+    vec3 lamp = mix(vec3(1.0, 0.71, 0.42), vec3(1.0, 0.62, 0.31), vMaterial.x);
+    float coreWeight = core * core;
+    // The apron carries a muted reflection. Rain raises it gently without changing the lamp.
+    vec3 pavement = vec3(0.92, 0.78, 0.65) + uSurfaceRain * vec3(0.032, 0.052, 0.063);
+    vec3 tint = mix(pavement, lamp, coreWeight);
+    float spread = 0.34 * coreWeight + 0.66 * shoulder * shoulder * (3.0 - 2.0 * shoulder);
+    color = vec4(tint, 0.29 * vStyle.y * spread * darkness * service);
+    return;
+  }
+  float footprint = length(fwidth(vSurfacePosition));
+`
+    : ""
+}  vec3 normal = normalize(vNormal);
   float incidence = max(0.0, dot(normal, uLight));
   // Keep the faceted lighting without flipping whole polygons as the sun moves.
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
@@ -458,6 +483,7 @@ interface Passes {
   borders: Batch[];
   shadows: Batch[];
   contacts: Batch[];
+  nightLights: Batch[];
   transparent: Batch[];
 }
 const emptyPasses = (): Passes => ({
@@ -468,6 +494,7 @@ const emptyPasses = (): Passes => ({
   borders: [],
   shadows: [],
   contacts: [],
+  nightLights: [],
   transparent: [],
 });
 type State = RendererDiagnostics["state"];
@@ -1258,6 +1285,7 @@ export class MapRenderer {
   private buildScene(frame: MapFrame): void {
     this.sceneFrame = frame;
     const used = new Set<MapMesh>();
+    const nightLights: RenderItem[] = [];
     const grouped = {
       receivers: new Map<GpuMesh, RenderItem[]>(),
       relief: new Map<GpuMesh, RenderItem[]>(),
@@ -1266,6 +1294,7 @@ export class MapRenderer {
       borders: new Map<GpuMesh, RenderItem[]>(),
       shadows: new Map<GpuMesh, RenderItem[]>(),
       contacts: new Map<GpuMesh, RenderItem[]>(),
+      nightLights: new Map<GpuMesh, RenderItem[]>(),
       transparent: new Map<GpuMesh, RenderItem[]>(),
     };
     this.motionItems = [];
@@ -1331,6 +1360,39 @@ export class MapRenderer {
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
         }
         if (hasSurfaceWater) this.surfaceWater.push(instance);
+        const lights = instance.model.nightLights;
+        if (lights && instance.fog === 0) {
+          const city = lights.source === "city";
+          // A motion key exists only for facilities with disclosed operating data.
+          const powered = city
+            ? instance.onPlayerGrid
+            : instance.active && instance.motionKey;
+          if (powered)
+            for (const [position, radiusX, radiusZ, strength] of lights.pools) {
+              const pose = new Float32Array(INSTANCE_FLOATS);
+              pose[0] = radiusX;
+              pose[5] = 1;
+              pose[10] = radiusZ;
+              pose[12] = instance.position[0] + position[0];
+              pose[13] = instance.position[1] + position[1];
+              pose[14] = instance.position[2] + position[2];
+              pose[15] = 1;
+              pose[17] = strength;
+              pose[20] = city ? 1 : 0;
+              pose[22] = NIGHT_LIGHT_POOL_MATERIAL;
+              nightLights.push({ instance, part: NIGHT_LIGHT_POOL_PART, pose });
+            }
+        }
+      }
+      if (nightLights.length) {
+        const quad = NIGHT_LIGHT_POOL_PART.mesh;
+        let mesh = this.meshes.get(quad);
+        if (!mesh) {
+          mesh = this.createMesh(quad);
+          this.meshes.set(quad, mesh);
+        }
+        used.add(quad);
+        grouped.nightLights.set(mesh, nightLights);
       }
       const shared = new Map<GpuMesh, Batch[]>();
       this.hasLandBatch = false;
@@ -1668,6 +1730,16 @@ export class MapRenderer {
       this.drawBatches(this.passes.opaque, bind, false);
       gl.depthMask(false);
       gl.enable(gl.BLEND);
+    }
+    if (
+      quality === "high" &&
+      lighting.night > NIGHT_LIGHT_TWILIGHT &&
+      this.passes.nightLights.length
+    ) {
+      // Keep building depth so the light cannot paint over walls or roofs.
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      this.drawBatches(this.passes.nightLights, bind, false);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     }
     this.drawBatches(this.passes.transparent, bind, false);
     if (this.wildfire.count) {

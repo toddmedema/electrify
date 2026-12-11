@@ -305,6 +305,8 @@ function city(
   };
   // A shared street and pocket park tie the three skylines into one city family.
   cityPaving(body, [0, 0.018, 0], [0.64, 0.036, 0.46], high);
+  // A wider front walk lets the light from the occupied facades reach the pavement.
+  if (high) cityPaving(body, [0, 0.018, 0.25], [0.58, 0.036, 0.04], true);
   body
     .box(
       [0, 0.04, 0.045],
@@ -392,9 +394,19 @@ function city(
       ? getStructureModel(`city-${size}` as StructureKind).terminals
       : feederPosts(body, edgeTerminals(body));
   if (growth.length || high) feederPosts(body, terminals);
-  return model(key, body, terminals, [
+  const result = model(key, body, terminals, [
     { mesh: glazing.build(), material: "city-window", castsShadow: false },
   ]);
+  if (high)
+    result.nightLights = {
+      source: "city",
+      pools: [
+        [[-0.177, 0.038, 0.22], 0.114, 0.05, 0.58],
+        [[-0.021, 0.038, 0.222], 0.127, 0.048, 0.7],
+        [[0.198, 0.038, 0.221], 0.092, 0.049, 0.56],
+      ],
+    };
+  return result;
 }
 
 const towerConstructionStages = 16;
@@ -2266,7 +2278,22 @@ function thermal(
   const terminals = high
     ? getStructureModel(kind, [], size).terminals
     : edgeTerminals(body);
-  return facilityModel(kind, body, feederPosts(body, terminals), moving);
+  const result = facilityModel(
+    kind,
+    body,
+    feederPosts(body, terminals),
+    moving,
+  );
+  const apronZ = hallZ + depth / 2 + 0.029;
+  if (high)
+    result.nightLights = {
+      source: "facility",
+      pools: [
+        [[hallX - width * 0.24, 0.006, apronZ], width * 0.34, 0.088, 0.69],
+        [[hallX + width * 0.24, 0.006, apronZ], width * 0.32, 0.079, 0.6],
+      ],
+    };
+  return result;
 }
 
 function oilConstruction(
@@ -3146,7 +3173,29 @@ function nuclear(
   const terminals = high
     ? feederPosts(body, getStructureModel("nuclear", [], size).terminals)
     : yardConnections(body, "nuclear", size, stage);
-  return facilityModel("nuclear", body, terminals, [glazing, ...exhaust]);
+  const result = facilityModel("nuclear", body, terminals, [
+    glazing,
+    ...exhaust,
+  ]);
+  if (high)
+    result.nightLights = {
+      source: "facility",
+      pools: [
+        [
+          [annexX - windowWidth * 0.2, 0.006, windowZ + 0.027],
+          windowWidth * 0.51,
+          0.067,
+          0.7,
+        ],
+        [
+          [annexX + windowWidth * 0.37, 0.006, windowZ + 0.022],
+          windowWidth * 0.42,
+          0.054,
+          0.58,
+        ],
+      ],
+    };
+  return result;
 }
 
 function reservoir(

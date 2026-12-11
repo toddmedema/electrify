@@ -1861,3 +1861,92 @@ it("animates High water when visible and freezes its phase under reduced motion"
   expect(callbacks.size).toBe(0);
   renderer.dispose();
 });
+
+it("batches nighttime light pools only for served cities and disclosed operating plants in High", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const city = getStructureModel(
+    "city-medium",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "high",
+  );
+  const plant = getStructureModel(
+    "gas",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "high",
+  );
+  const instances: MapInstance[] = [
+    {
+      id: "served-city",
+      model: city,
+      position: [0, 0, 0],
+      fog: 0,
+      active: false,
+      onPlayerGrid: true,
+    },
+    {
+      id: "unserved-city",
+      model: city,
+      position: [1, 0, 0],
+      fog: 0,
+      active: false,
+    },
+    {
+      id: "operating-plant",
+      model: plant,
+      position: [2, 0, 0],
+      fog: 0,
+      active: true,
+      motionKey: "plant",
+    },
+    {
+      id: "inactive-plant",
+      model: plant,
+      position: [0.9, 0, 0],
+      fog: 0,
+      active: false,
+      motionKey: "inactive",
+    },
+    {
+      id: "undisclosed-plant",
+      model: plant,
+      position: [1.2, 0, 0],
+      fog: 0,
+      active: true,
+    },
+    {
+      id: "fogged-plant",
+      model: plant,
+      position: [1.5, 0, 0],
+      fog: 2,
+      active: true,
+      motionKey: "fogged",
+    },
+  ];
+  const day = {
+    ...frame,
+    graphicsQuality: "high" as const,
+    motionAllowed: false,
+  };
+  const night = { ...day, lighting: { ...day.lighting, night: 1 } };
+  const pools = () =>
+    gl.drawArraysInstanced.mock.calls.filter(
+      ([, , vertices]) => vertices === 6,
+    );
+  renderer.update(instances, day);
+  flush(0);
+  expect(pools()).toHaveLength(0);
+  renderer.update(instances, night);
+  flush(16);
+  expect(pools()).toEqual([[gl.TRIANGLES, 0, 6, 5]]);
+  gl.drawArraysInstanced.mockClear();
+  renderer.update(instances, { ...night, graphicsQuality: "standard" });
+  flush(32);
+  expect(pools()).toHaveLength(0);
+  renderer.dispose();
+});

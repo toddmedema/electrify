@@ -56,6 +56,12 @@ export interface ContactFootprint {
   halfWidth: number;
   halfDepth: number;
 }
+export type MapLightPool = readonly [
+  position: Vec3,
+  radiusX: number,
+  radiusZ: number,
+  strength: number,
+];
 export interface MapModel {
   key: string;
   parts: readonly ModelPart[];
@@ -64,6 +70,11 @@ export interface MapModel {
   height: number;
   /** Ground contact of the primary bearing structure, excluding its feeder yard. */
   contactFootprint?: ContactFootprint;
+  /** Soft local lighting for High Quality. The pools do not change physical bounds. */
+  nightLights?: {
+    source: "city" | "facility";
+    pools: readonly MapLightPool[];
+  };
   /** Center ground elevation for an occupant on raised terrain. */
   supportY?: number;
   /** Sampled from the same terminals and segments that build a grouped conductor mesh. */
