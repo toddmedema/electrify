@@ -13,7 +13,7 @@ import {
   regionalProjectSites,
 } from "../src/helpers/RegionalMap";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
 /** Paid connections, in the order they were bought. */
@@ -349,45 +349,24 @@ test("dragging a facility selects a compatible site and waits for confirmation",
     exact: true,
   });
   await expect(progress).toBeVisible();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await inspector
     .getByRole("button", { name: /^Cancel construction of/ })
     .click();
-  // Arm the observer before confirming. A busy renderer can skip every frame
-  // between the start and the end of the short collapse.
-  const construction = inspector.locator(".tileFacilityProgress");
-  const measuredExit = await construction.evaluateHandle((element) => {
-    const row = element.closest<HTMLElement>(".MuiCollapse-root")!;
-    const state = { inert: false, from: 0, to: -1 };
-    const observer = new MutationObserver(() => {
-      if (!row.inert || row.style.height !== "0px") return;
-      const height = row
-        .getAnimations()
-        .find(
-          (animation) =>
-            animation instanceof CSSTransition &&
-            animation.transitionProperty === "height",
-        );
-      if (!(height?.effect instanceof KeyframeEffect)) return;
-      const [first, last] = height.effect.getKeyframes();
-      state.inert = row.inert;
-      state.from = parseFloat(String(first.height));
-      state.to = parseFloat(String(last.height));
-      observer.disconnect();
-    });
-    observer.observe(row, { attributeFilter: ["inert", "style"] });
-    return state;
-  });
   await page
     .getByRole("dialog", { name: /^Cancel construction of/ })
     .getByRole("button", { name: "Cancel construction", exact: true })
     .click();
-  await expect(construction).toHaveCount(0);
-  const { inert, from, to } = await measuredExit.jsonValue();
-  expect(inert).toBe(true);
-  expect(from).toBeGreaterThan(0);
-  expect(to).toBe(0);
-  await measuredExit.dispose();
+  // On the regional board the inspector belongs to the plant, so it closes with the plant and
+  // the tile is offered as a site again.
+  await expect(inspector).toHaveCount(0);
+  await expect(site).not.toHaveAttribute("data-map-facility", /.+/);
+  await expect(site).toHaveAttribute("data-build-site", "true");
+  const cancelled = await waitForSavedGame(
+    page,
+    ({ facilities }) => facilities.length === before.facilities.length,
+    "the cancelled plant leaves the saved fleet",
+  );
+  expect(cancelled.facilities).toEqual(before.facilities);
 });
 
 for (const theme of ["light", "dark"] as const) {
