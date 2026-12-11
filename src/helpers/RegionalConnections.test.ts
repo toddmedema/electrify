@@ -24,7 +24,6 @@ import {
 } from "./MapConnections";
 import { regionalConnectionQuotes } from "./RegionalConnections";
 import { regionalMapViews } from "./RegionalMap";
-import { territoryMapBoard } from "./TerritoryMapState";
 import {
   validTerritoryNetwork,
   validTerritoryPurchasePrices,
@@ -35,11 +34,6 @@ const withCash = (game: GameType, cash: number): GameType =>
     currentTick(draft)!.cash = cash;
   });
 const richGame = (game: GameType) => withCash(game, 1e12);
-
-const boardViews = (game: GameType) =>
-  mapConnectionMode(game) === "network"
-    ? territoryMapBoard(game).views
-    : regionalMapViews(game);
 
 // Official scenarios, every Legacy generation and the custom-game scenario.
 const everyScenario: ScenarioType[] = [
@@ -72,8 +66,8 @@ describe("connecting tiles in every scenario", () => {
     "offers $name a priced connection that the reducer accepts",
     (scenario) => {
       const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
-      expect(["network", "regional"]).toContain(mapConnectionMode(game));
-      const quotes = mapConnectionQuotes(game, boardViews(game));
+      expect(mapConnectionMode(game)).toBe("regional");
+      const quotes = mapConnectionQuotes(game, regionalMapViews(game));
       expect(quotes.size).toBeGreaterThan(0);
       const quote = [...quotes.values()][0];
       expect(quote.price).toBeGreaterThan(0);

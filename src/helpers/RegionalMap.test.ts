@@ -389,7 +389,7 @@ it("retains other dam placements when a crowded regional hydro fleet sells a pla
   );
 });
 
-it.each([...SCENARIOS, ...LEGACY_SCENARIOS].filter(({ id }) => id !== 116))(
+it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
   "$name has five rings past the entire starting territory",
   (scenario) => {
     const views = regionalMapViews(

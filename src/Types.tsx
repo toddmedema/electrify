@@ -882,6 +882,8 @@ export interface TutorialStepRules {
   facilityPauseAssetId?: string;
   /** A worked project for a step that teaches building rather than siting or sizing. */
   buildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
+  /** Keep this guide's site vacant while an earlier step prepares its order. */
+  reservedBuildGuide?: import("./data/TutorialMap").TutorialBuildGuide;
   // Runtime restrictions follow authored phases rather than positions in the walkthrough.
   phase?:
     | "GENERATOR_CHOICES"

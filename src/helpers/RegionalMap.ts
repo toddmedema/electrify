@@ -10,6 +10,8 @@ import type {
 } from "../Types";
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
+import { getTutorialStep } from "../data/Scenarios";
+import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import {
   getHydroAvailability,
   getHydroSite,
@@ -792,7 +794,7 @@ export function regionalMapViews(
   const reached = new Set(
     views.filter(({ owned }) => owned).map(({ tile }) => tile.id),
   );
-  return views.map((view) => {
+  const offered = views.map((view) => {
     const { tile } = view;
     return !view.owned &&
       !view.reserved &&
@@ -805,6 +807,41 @@ export function regionalMapViews(
       ? { ...view, connectable: true }
       : view;
   });
+  return holdLessonSite(game, offered);
+}
+
+/** The connected site nearest home, inside the guided view, that suits a lesson's project. */
+export function guidedProjectSite(
+  views: readonly TerritoryTileView[],
+  guide: TutorialBuildGuide,
+): TerritoryTileDefinition | undefined {
+  const technology = {
+    name: guide.name,
+    fuel: guide.fuel,
+    peakWh: guide.storage ? guide.size : undefined,
+  } as Pick<FacilityShoppingType, "name" | "fuel" | "peakWh">;
+  return regionalProjectSites(views, technology)
+    .filter(withinGuidedMap)
+    .sort((a, b) => hexRadius(a) - hexRadius(b) || a.q - b.q || a.r - b.r)[0];
+}
+
+/** A lesson step that prepares an order keeps other projects off the site it will guide to. */
+function holdLessonSite(
+  game: GameType,
+  views: TerritoryTileView[],
+): TerritoryTileView[] {
+  const guide =
+    game.tutorialStep >= 0
+      ? getTutorialStep(game)?.reservedBuildGuide
+      : undefined;
+  const held = guide && guidedProjectSite(views, guide)?.id;
+  return held
+    ? views.map((view) =>
+        view.tile.id === held
+          ? { ...view, buildSite: false, reserved: true }
+          : view,
+      )
+    : views;
 }
 
 /** Regional plots can extend beyond the original atlas as a fleet grows. */
