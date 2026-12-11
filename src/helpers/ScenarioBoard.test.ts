@@ -200,6 +200,15 @@ it("sells a town and its plant together and completes the three-company goal", (
   expect(parseSave(saved)?.game.utilityExpansion).toEqual(
     bought.utilityExpansion,
   );
+  const live = cloneDeep(bought);
+  const resumed = parseSave(
+    JSON.parse(JSON.stringify(serializeSave(live))),
+  )!.game;
+  tickState(live);
+  tickState(resumed);
+  expect(JSON.parse(JSON.stringify(serializeSave(resumed).game))).toEqual(
+    JSON.parse(JSON.stringify(serializeSave(live).game)),
+  );
   saved.game.utilityExpansion!.loans[0].targetId = "bristol-power";
   expect(parseSave(saved)).toBeNull();
 
@@ -268,9 +277,10 @@ it.each([true, false])(
   },
 );
 
-it("does not wire land toward a seller through a signed power agreement", () => {
+it("keeps the board steady and unwired while a power agreement with a seller starts and ends", () => {
   const game = ready();
   const connectable = [...regionalConnectionQuotes(game).keys()];
+  const board = regionalMapViews(game);
   const offer = powerAgreementQuote(game, "valley-purchase")!;
   expect(
     acceptAgreement(game, { blockId: offer.id, quoteKey: offer.quoteKey }),
@@ -278,6 +288,9 @@ it("does not wire land toward a seller through a signed power agreement", () => 
   expect(bordersCompetitor(game, "valley-electric")).toBe(false);
   expect(acquisitionQuote(game, "valley-electric")).toBeUndefined();
   expect([...regionalConnectionQuotes(game).keys()]).toEqual(connectable);
+  expect(regionalMapViews(game)).toEqual(board);
+  game.date.minute = offer.receipt.endMinute;
+  expect(regionalMapViews(game)).toEqual(board);
 });
 
 function wind(game: GameType) {
