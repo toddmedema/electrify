@@ -1,10 +1,8 @@
 import { STORAGE } from "../../data/Facilities";
 import cloneDeep from "lodash.clonedeep";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import {
-  territoryTileViews,
-  TerritoryTileView,
-} from "../../helpers/TerritoryMapState";
+import { regionalMapViews } from "../../helpers/RegionalMap";
+import type { TerritoryTileView } from "../../helpers/TerritoryMapState";
 import { createGame } from "../../testing/Simulator";
 import { tickState } from "../../reducers/Game";
 import {
@@ -20,7 +18,7 @@ import {
 
 function ready() {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const view = territoryTileViews(game).find((view) => view.operatingFacility)!;
+  const view = regionalMapViews(game).find((view) => view.operatingFacility)!;
   const facility = view.operatingFacility!;
   facility.yearsToBuildLeft = 0;
   facility.currentW = 20e6;
@@ -163,7 +161,7 @@ it("keeps construction progressing when only facility operation is paused", () =
   facility.yearsToBuildLeft = 0.25;
   facility.paused = true;
   tickState(game);
-  const view = territoryTileViews(game).find(
+  const view = regionalMapViews(game).find(
     (view) => view.operatingFacility?.id === facility.id,
   )!;
   expect(view.facility!.yearsToBuildLeft).toBeLessThan(0.25);
@@ -273,7 +271,7 @@ it.each([
 it("does not mistake global clock pause for facility pause", () => {
   const { game, facility } = ready();
   game.speed = "PAUSED";
-  const view = territoryTileViews(game).find(
+  const view = regionalMapViews(game).find(
     (view) => view.operatingFacility?.id === facility.id,
   )!;
   expect(facilityMapStatus(view, game.date.minute)).toEqual({
@@ -324,8 +322,8 @@ it.each([
 
 it("does not put a facility marker on a city or transmission tower", () => {
   const { game } = ready();
-  const city = territoryTileViews(game).find(({ tile }) => tile.city)!;
-  const tower = territoryTileViews(game).find(
+  const city = regionalMapViews(game).find(({ tile }) => tile.city)!;
+  const tower = regionalMapViews(game).find(
     ({ facility, tile }) => !facility && !tile.city,
   )!;
   expect(facilityMapStatus(city, 0)).toBeUndefined();

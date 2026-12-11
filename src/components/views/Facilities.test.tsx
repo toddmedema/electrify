@@ -45,7 +45,10 @@ import { modScenario } from "../../mods/ModScenario";
 import { expandFacility } from "../../reducers/GameActions";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import { currentTick } from "../../helpers/GameSelectors";
-import { territoryTileViews } from "../../helpers/TerritoryMapState";
+import {
+  regionalCompetitorSites,
+  regionalMapViews,
+} from "../../helpers/RegionalMap";
 
 // Exercise Facilities/Network's selection contract; the map owns viewport culling and geometry.
 jest.mock("./TerritoryHexMap", () => ({
@@ -55,12 +58,12 @@ jest.mock("./TerritoryHexMap", () => ({
     selected: TerritoryTileId;
     onSelect: (id: TerritoryTileId, activate?: boolean) => void;
   }) => {
-    const { territoryTileViews } = jest.requireActual<
-      typeof import("../../helpers/TerritoryMapState")
-    >("../../helpers/TerritoryMapState");
+    const { regionalMapViews } = jest.requireActual<
+      typeof import("../../helpers/RegionalMap")
+    >("../../helpers/RegionalMap");
     return (
       <div aria-label="Tile map">
-        {territoryTileViews(props.game).map(({ tile }) => (
+        {regionalMapViews(props.game).map(({ tile }) => (
           <button
             className="territoryTileTarget"
             tabIndex={props.selected === tile.id ? 0 : -1}
@@ -262,6 +265,12 @@ function renderFacilities(
   };
 }
 
+/** Where the regional board draws a plant. */
+const plantTileId = (game: GameType, plantId: number) =>
+  regionalMapViews(game).find(
+    ({ operatingFacility }) => operatingFacility?.id === plantId,
+  )!.tile.id;
+
 it("opens the shared plant controls on the map without switching to the fleet", async () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const plant = game.facilities.find((facility) => facility.fuel === "Hydro")!;
@@ -272,7 +281,9 @@ it("opens the shared plant controls on the map without switching to the fleet", 
     "FACILITIES",
   );
   await user.click(
-    screen.getByRole("button", { name: `Inspect ${plant.tileId!}` }),
+    screen.getByRole("button", {
+      name: `Inspect ${plantTileId(game, plant.id)}`,
+    }),
   );
   const detail = screen.getByRole("dialog", { name: plant.name });
   await user.click(
@@ -296,7 +307,9 @@ it("keeps the map inspector open when a purchased facility arrives", async () =>
     "FACILITIES",
   );
   await user.click(
-    screen.getByRole("button", { name: `Inspect ${plant.tileId!}` }),
+    screen.getByRole("button", {
+      name: `Inspect ${plantTileId(game, plant.id)}`,
+    }),
   );
   rerenderGame(game, plant.id);
   expect(
@@ -1308,8 +1321,11 @@ it.each([false, true])(
       seed: 12345,
     });
     const game = cloneDeep(state);
-    const target = territoryTileViews(game).find(
-      ({ tile }) => tile.territoryId === "ridge-electric",
+    const [targetId] = [...regionalCompetitorSites(game)].find(
+      ([, site]) => site.competitorId === "ridge-electric" && !site.assetId,
+    )!;
+    const target = regionalMapViews(game).find(
+      ({ tile }) => tile.id === targetId,
     )!.tile;
     const onAcquire = jest.fn();
     render(
@@ -1852,7 +1868,7 @@ it("removes an already-paused reactor's resume control when its permanent shutdo
   expect(view.onTogglePause).not.toHaveBeenCalled();
 });
 
-it("distinguishes facility inspection actions by territory and opens them from the keyboard", async () => {
+it("distinguishes facility inspection actions by seller and opens them from the keyboard", async () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
   const wind = game.facilities.find(({ fuel }) => fuel === "Wind")!;
   game.utilityExpansion!.acquisitions.push({
@@ -1862,8 +1878,8 @@ it("distinguishes facility inspection actions by territory and opens them from t
     transferredCustomers: 159000,
   });
   game.facilities = [
-    { ...wind, territoryId: "champlain" },
-    { ...wind, id: 999, territoryId: "valley-electric" },
+    wind,
+    { ...wind, id: 999, startingAssetId: "scenario-116-valley-hydro" },
   ];
   renderFacilities(game, null);
   const home = screen.getByRole("button", { name: "Inspect Wind" });
@@ -1898,7 +1914,9 @@ it.each(["FLEET", "FACILITIES"] as const)(
     );
     if (initialView === "FACILITIES") {
       await user.click(
-        screen.getByRole("button", { name: `Inspect ${plant.tileId!}` }),
+        screen.getByRole("button", {
+          name: `Inspect ${plantTileId(game, plant.id)}`,
+        }),
       );
       const inspector = screen.getByRole("dialog", { name: plant.name });
       await user.click(
