@@ -131,9 +131,28 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
 
 test("high quality graphics changes the live map and restores the saved choice", async ({
   page,
+  isMobile,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const { canvas } = await startPausedMap(page);
+  await page.addInitScript(() => {
+    Math.random = () => 0.25;
+  });
+  const { map, canvas } = await startPausedMap(page);
+  const viewport = map.locator(".territoryMapViewport");
+  const openingCamera = await readTerritoryMapCamera(viewport);
+  if (!isMobile) {
+    const bounds = (await viewport.boundingBox())!;
+    await page.mouse.move(
+      bounds.x + bounds.width / 2 + 90,
+      bounds.y + bounds.height / 2 + 60,
+    );
+    // Zoom around a point away from center to change the zoom and world position.
+    await page.mouse.wheel(0, -180);
+    await expect
+      .poll(async () => (await readTerritoryMapCamera(viewport)).scale)
+      .toBeGreaterThan(openingCamera.scale);
+  }
+  const camera = await readTerritoryMapCamera(viewport);
   const standard = await readyDiagnostics(canvas, true);
   expect(standard.graphicsQuality).toBe("standard");
   const cityId = "structure:champlain:city";
@@ -160,11 +179,17 @@ test("high quality graphics changes the live map and restores the saved choice",
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
     .toBe("high");
+  expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
   const high = await readyDiagnostics(canvas, true);
   expect(high.motionAllowed).toBe(false);
   const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
   expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
   expect(detailedCity.terminals).toEqual(standardCity.terminals);
+
+  await openGraphics();
+  await back();
+  await readyDiagnostics(canvas);
+  expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
 
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
