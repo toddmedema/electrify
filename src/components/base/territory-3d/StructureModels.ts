@@ -19,6 +19,7 @@ import {
 } from "./IndustrialConstructionModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P, rgb } from "./Palette";
+import { STRUCTURE_FINISH, type StructureFinish } from "./StructureFinishes";
 import {
   base,
   edgeTerminals,
@@ -153,7 +154,9 @@ function townhouse(
   roof: RGB,
   high: boolean,
 ): void {
-  mesh.box([x, 0.095, z], [0.1, 0.118, 0.11], high ? cityMasonry : P.cream);
+  mesh.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (wall) =>
+    wall.box([x, 0.095, z], [0.1, 0.118, 0.11], high ? cityMasonry : P.cream),
+  );
   const buildRoof = high ? seamedRoof : gable;
   buildRoof(mesh, [x, 0.154, z], [0.116, 0.045, 0.126], roof);
   cityWindows(window, x, 0.117, z, 0.1, 0.11);
@@ -177,10 +180,13 @@ function cityBlock(
     bottom = 0.036,
     lowerFloors = setback ? floors - 2 : floors,
     lowerHeight = lowerFloors * floorHeight + 0.018;
-  mesh.box(
-    [x, bottom + lowerHeight / 2, z],
-    [width, lowerHeight, depth],
-    high ? cityMasonry : P.cream,
+  const wallFinish = high ? STRUCTURE_FINISH.masonry : undefined;
+  mesh.withFinish(wallFinish, (wall) =>
+    wall.box(
+      [x, bottom + lowerHeight / 2, z],
+      [width, lowerHeight, depth],
+      high ? cityMasonry : P.cream,
+    ),
   );
   mesh.box(
     [x, bottom + lowerHeight, z],
@@ -189,10 +195,12 @@ function cityBlock(
   );
   if (setback) {
     const upperHeight = 2 * floorHeight;
-    mesh.box(
-      [x, bottom + lowerHeight + upperHeight / 2, z],
-      [width - 0.032, upperHeight, depth - 0.032],
-      high ? cityMasonry : P.cream,
+    mesh.withFinish(wallFinish, (wall) =>
+      wall.box(
+        [x, bottom + lowerHeight + upperHeight / 2, z],
+        [width - 0.032, upperHeight, depth - 0.032],
+        high ? cityMasonry : P.cream,
+      ),
     );
     mesh.box(
       [x, bottom + lowerHeight + upperHeight, z],
@@ -807,7 +815,13 @@ function addTrackerRow(
   for (let index = 0; index < line.length - 1; index++) {
     const start = line[index];
     const end = line[index + 1];
-    const strip = (half: number, top: number, bottom: number, color: RGB) => {
+    const strip = (
+      half: number,
+      top: number,
+      bottom: number,
+      color: RGB,
+      finish?: StructureFinish,
+    ) => {
       const a = trackerPoint(start, -half, top);
       const b = trackerPoint(start, half, top);
       const c = trackerPoint(end, half, top);
@@ -817,7 +831,7 @@ function addTrackerRow(
       const g = trackerPoint(end, half, bottom);
       const h = trackerPoint(end, -half, bottom);
       body
-        .quad(a, b, c, d, color)
+        .withFinish(finish, (surface) => surface.quad(a, b, c, d, color))
         .quad(f, e, h, g, P.steelShade)
         .quad(d, h, e, a, P.steel)
         .quad(b, f, g, c, P.steel);
@@ -830,7 +844,13 @@ function addTrackerRow(
 
     const cracked = damaged && index === Math.floor((line.length - 1) * 0.58);
     const glass = high ? trackerGlassColor(index) : P.solar;
-    strip(halfDepth, 0, -0.009, cracked ? shatteredBacking : glass);
+    strip(
+      halfDepth,
+      0,
+      -0.009,
+      cracked ? shatteredBacking : glass,
+      high && !cracked ? STRUCTURE_FINISH.glass : undefined,
+    );
     if (high && !cracked)
       for (const edge of [-1, 1]) {
         const outer = edge * halfDepth;
@@ -1989,7 +2009,9 @@ function thermal(
     width = small ? 0.245 : large ? 0.47 : 0.4,
     depth = small ? 0.2 : large ? 0.33 : 0.28,
     eave = small ? 0.135 : large ? 0.228 : 0.18;
-  body.box([hallX, eave / 2, hallZ], [width, eave, depth], P.cream);
+  body.withFinish(high ? STRUCTURE_FINISH.masonry : undefined, (wall) =>
+    wall.box([hallX, eave / 2, hallZ], [width, eave, depth], P.cream),
+  );
   const buildRoof = high ? seamedRoof : gable;
   buildRoof(
     body,
@@ -2070,15 +2092,30 @@ function thermal(
         [-0.31, 0.154],
       ],
     }[size];
+    const tankShading = high ? "smooth" : "flat";
     for (const [tankX, z] of tanks) {
-      body.cylinder([tankX, 0, z], radius, radius, height + 0.036, P.cream, 8);
-      body.cylinder(
-        [tankX, 0.036 + height, z],
-        radius + 0.001,
-        radius * 0.3125,
-        0.035,
-        P.steel,
-        8,
+      body.withFinish(
+        high ? STRUCTURE_FINISH.paintedMetal : undefined,
+        (tank) =>
+          tank
+            .cylinder(
+              [tankX, 0, z],
+              radius,
+              radius,
+              height + 0.036,
+              P.cream,
+              8,
+              tankShading,
+            )
+            .cylinder(
+              [tankX, 0.036 + height, z],
+              radius + 0.001,
+              radius * 0.3125,
+              0.035,
+              P.steel,
+              8,
+              tankShading,
+            ),
       );
       body.cylinder(
         [tankX, 0.085, z],

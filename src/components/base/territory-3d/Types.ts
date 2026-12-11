@@ -10,6 +10,8 @@ export interface MapMesh {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  /** Optional face finish on each vertex of an authored High Quality mesh. */
+  finishes?: Uint8Array;
 }
 export type MapMotion = "rotor" | "steam" | "flow" | "pulse" | "sway" | "hail";
 export interface ModelPart {

@@ -114,7 +114,7 @@ precision highp float;
 precision highp int;
 layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
-layout(location=2) in vec3 aColor;
+layout(location=2) in ${high ? "vec4" : "vec3"} aColor;
 layout(location=3) in mat4 aTransform;
 layout(location=7) in vec4 aStyle;
 layout(location=8) in vec4 aMaterial;
@@ -190,7 +190,7 @@ ${
   }
   gl_Position = uProjection * world;
   vNormal = normalize(mat3(aTransform) * aNormal);
-  vColor = aColor;
+  vColor = aColor.rgb;
   if (aMaterial.z == ${FOREST_CANOPY_MATERIAL}.0 && uGroundDryness > 0.25 &&
       ${
         high
@@ -202,13 +202,13 @@ ${
     float parched = smoothstep(0.48, 0.84, uGroundDryness);
     vec3 tint = mix(vec3(${DRY_CANOPY.join(", ")}),
       vec3(${PARCHED_CANOPY.join(", ")}), parched);
-${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}    vColor = mix(aColor, tint, dry * mix(0.63, 0.83, parched));
+${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}    vColor = mix(aColor.rgb, tint, dry * mix(0.63, 0.83, parched));
   }
   vStyle = aStyle;
   if (river && aMaterial.w > 0.0)
     vStyle.xw = lakeFogStyle(aPosition.xz, uint(aMaterial.w) - 1u, aStyle.xw);
   vMaterial = aMaterial;
-  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
+${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
     vMaterial.x = step(aColor.r, service);
@@ -1112,12 +1112,17 @@ export class MapRenderer {
       if (!vao || !vertices || !instances)
         throw new Error("Map mesh allocation failed");
       const count = mesh.positions.length / 3;
-      const data = new Float32Array(count * 9);
+      const finishes = mesh.finishes;
+      const colorSize = finishes ? 4 : 3;
+      const stride = 6 + colorSize;
+      const data = new Float32Array(count * stride);
       for (let vertex = 0; vertex < count; vertex++) {
         const offset = vertex * 3;
-        data.set(mesh.positions.subarray(offset, offset + 3), vertex * 9);
-        data.set(mesh.normals.subarray(offset, offset + 3), vertex * 9 + 3);
-        data.set(mesh.colors.subarray(offset, offset + 3), vertex * 9 + 6);
+        const start = vertex * stride;
+        data.set(mesh.positions.subarray(offset, offset + 3), start);
+        data.set(mesh.normals.subarray(offset, offset + 3), start + 3);
+        data.set(mesh.colors.subarray(offset, offset + 3), start + 6);
+        if (finishes) data[start + 9] = finishes[vertex];
       }
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -1127,10 +1132,10 @@ export class MapRenderer {
         gl.enableVertexAttribArray(attribute);
         gl.vertexAttribPointer(
           attribute,
-          3,
+          attribute === 2 ? colorSize : 3,
           gl.FLOAT,
           false,
-          36,
+          stride * 4,
           attribute * 12,
         );
       }

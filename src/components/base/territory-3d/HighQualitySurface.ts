@@ -1,4 +1,5 @@
 import { CAMERA_COS, CAMERA_SIN } from "./Projection";
+import { STRUCTURE_FINISH } from "./StructureFinishes";
 
 export const TERRAIN_SURFACE_MATERIAL = 14;
 export const FACILITY_SURFACE_MATERIAL = 15;
@@ -42,7 +43,10 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   bool canopy = material == 9.0;
   bool earth = mountain || canopy || material == 10.0 || material == 13.0 ||
     material == ${TERRAIN_SURFACE_MATERIAL}.0;
-  bool metal = material == ${FACILITY_SURFACE_MATERIAL}.0;
+  bool painted = material == ${STRUCTURE_FINISH.paintedMetal}.0;
+  bool masonry = material == ${STRUCTURE_FINISH.masonry}.0;
+  bool glass = material == ${STRUCTURE_FINISH.glass}.0;
+  bool metal = painted || material == ${FACILITY_SURFACE_MATERIAL}.0;
   vec3 position = vSurfacePosition;
   vec2 site = position.xz + position.y * vec2(0.33, -0.51);
   float cloud = uWeather.x;
@@ -82,6 +86,11 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
     base = mix(base, bedrock, rockFace * 0.32) * (1.0 + texture);
   } else {
     base = mix(base, vec3(luma), 0.11);
+    if (masonry) {
+      float weathering = surfaceNoise(site * vec2(10.0, 14.0)) - 0.5;
+      base *= vec3(1.105, 1.015, 0.87) *
+        (1.0 + weathering * 0.13 * resolvedDetail(footprint, 13.0));
+    }
   }
 
   // Cool light from the sky and warmer upwelling light under the models.
@@ -100,7 +109,26 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float reflectedLight = max(dot(normal, uWaterHalfVector), 0.0);
   float glossy = mix(0.008, metal ? 0.10 : 0.058, wet);
   glossy += metal ? 0.024 : 0.0;
-  lit += sunColor * pow(reflectedLight, mix(15.0, 42.0, wet)) *
+  float falloff = mix(15.0, 42.0, wet);
+  if (painted) {
+    // A broad satin highlight rather than a mirror finish on painted steel.
+    falloff = mix(9.0, 24.0, wet);
+    glossy += 0.046;
+    lit = lit * 0.94 + fill * (0.029 + cloud * 0.036) * hemi * hemi * (1.0 - 0.78 * uNight);
+  } else if (masonry) {
+    falloff = mix(6.0, 16.0, wet);
+    glossy *= 0.25;
+  } else if (glass) {
+    // Solar coatings keep the cells dark while reflecting cool sky at an angle.
+    float grazing = 1.0 - clamp(dot(normal, surfaceView), 0.0, 1.0);
+    vec3 reflection = mix(vec3(0.26, 0.48, 0.69), vec3(0.43, 0.54, 0.63), cloud);
+    reflection *= mix(1.0, 0.18, uNight);
+    vec3 cells = lit * vec3(0.53, 0.65, 0.81);
+    lit = mix(cells, reflection, 0.13 + (0.50 * grazing + cloud * 0.09) * grazing);
+    falloff = 48.0;
+    glossy += 0.24;
+  }
+  lit += sunColor * pow(reflectedLight, falloff) *
     glossy * sun * mix(1.0, 0.48, cloud);
   if (material == ${GRID_CONDUCTOR_MATERIAL}.0)
     lit = max(lit, base * uNight * vec3(0.59, 0.69, 0.85));

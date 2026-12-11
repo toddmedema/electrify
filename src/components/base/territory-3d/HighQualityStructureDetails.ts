@@ -1,5 +1,6 @@
 import type { MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P, rgb } from "./Palette";
+import { STRUCTURE_FINISH } from "./StructureFinishes";
 import { gable } from "./StructureMesh";
 import type { RGB, Vec3 } from "./Types";
 
@@ -15,6 +16,10 @@ const platedRoof = rgb("#949997");
 const panelEdge = rgb("#8797a1");
 const solarCells = [rgb("#29465a"), rgb("#335369"), rgb("#37586d")];
 
+function roofTone([r, g, b]: RGB, level: number, cool = 0): RGB {
+  return [r * level, g * (level + cool * 0.5), b * (level + cool)];
+}
+
 /** Roofing panels overlap along the ridge and catch the sun at the raised seams. */
 export function seamedRoof(
   mesh: MeshBuilder,
@@ -22,15 +27,25 @@ export function seamedRoof(
   [width, rise, depth]: Vec3,
   roof: RGB,
 ) {
-  const roofColor =
-    roof === P.timber
-      ? terraCotta
-      : roof === P.forest
-        ? greenSteel
-        : roof === P.steelShade
-          ? slate
-          : platedRoof;
-  gable(mesh, [x, y, z], [width, rise, depth], roofColor);
+  const tiled = roof === P.timber;
+  const roofColor = tiled
+    ? terraCotta
+    : roof === P.forest
+      ? greenSteel
+      : roof === P.steelShade
+        ? slate
+        : platedRoof;
+  const finish = tiled
+    ? STRUCTURE_FINISH.masonry
+    : STRUCTURE_FINISH.paintedMetal;
+  // Paint near the ridge catches cooler skylight. Eaves collect more dirt.
+  const eaveColor = tiled ? roofColor : roofTone(roofColor, 0.89);
+  const ridgeColor = tiled ? roofColor : roofTone(roofColor, 1.055, 0.045);
+  const seamEave = tiled ? eaveColor : roofTone(eaveColor, 1.045);
+  const seamRidge = tiled ? ridgeColor : roofTone(ridgeColor, 1.045);
+  mesh.withFinish(finish, (panel) =>
+    gable(panel, [x, y, z], [width, rise, depth], eaveColor, ridgeColor),
+  );
   const half = width / 2;
   const seams = Math.max(2, Math.round(depth / 0.055));
   for (let i = 1; i < seams; i++) {
@@ -38,24 +53,33 @@ export function seamedRoof(
     const front = back + 0.0048;
     const top = y + rise + 0.001;
     const eave = y + 0.001;
-    const seam = roof === P.timber ? terraCotta : metal;
-    mesh
-      .quad(
-        [x - half, eave, back],
-        [x - half, eave, front],
-        [x, top, front],
-        [x, top, back],
-        seam,
-      )
-      .quad(
-        [x, top, back],
-        [x, top, front],
-        [x + half, eave, front],
-        [x + half, eave, back],
-        seam,
-      );
+    mesh.withFinish(finish, (roof) =>
+      roof
+        .quad(
+          [x - half, eave, back],
+          [x - half, eave, front],
+          [x, top, front],
+          [x, top, back],
+          seamEave,
+          seamEave,
+          seamRidge,
+          seamRidge,
+        )
+        .quad(
+          [x, top, back],
+          [x, top, front],
+          [x + half, eave, front],
+          [x + half, eave, back],
+          seamRidge,
+          seamRidge,
+          seamEave,
+          seamEave,
+        ),
+    );
   }
-  mesh.box([x, y + rise, z], [0.009, 0.004, depth], roofColor);
+  mesh.withFinish(finish, (roof) =>
+    roof.box([x, y + rise, z], [0.009, 0.004, depth], ridgeColor),
+  );
 }
 
 export function cottageDetails(mesh: MeshBuilder, x: number, z: number) {
@@ -118,10 +142,12 @@ export function facadeBand(
 export function solarModules(mesh: MeshBuilder, left: number, right: number) {
   const modules = Math.max(1, Math.round((right - left) / 0.078));
   const width = (right - left) / modules;
-  mesh.box(
-    [(left + right) / 2, 0.009, 0],
-    [right - left, 0.004, 0.14],
-    panelEdge,
+  mesh.withFinish(STRUCTURE_FINISH.paintedMetal, (frame) =>
+    frame.box(
+      [(left + right) / 2, 0.009, 0],
+      [right - left, 0.004, 0.14],
+      panelEdge,
+    ),
   );
   for (let i = 0; i < modules; i++) {
     const low = left + i * width + 0.002;
@@ -131,12 +157,14 @@ export function solarModules(mesh: MeshBuilder, left: number, right: number) {
       [-0.068, -0.0012],
       [0.0012, 0.068],
     ])
-      mesh.quad(
-        [low, 0.012, back],
-        [low, 0.012, front],
-        [high, 0.012, front],
-        [high, 0.012, back],
-        color,
+      mesh.withFinish(STRUCTURE_FINISH.glass, (surface) =>
+        surface.quad(
+          [low, 0.012, back],
+          [low, 0.012, front],
+          [high, 0.012, front],
+          [high, 0.012, back],
+          color,
+        ),
       );
   }
 }

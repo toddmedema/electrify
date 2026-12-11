@@ -1,4 +1,5 @@
 import type { MapMesh, RGB, Vec3 } from "./Types";
+import type { StructureFinish } from "./StructureFinishes";
 
 const unit = (v: Vec3): Vec3 => {
   const length = Math.hypot(...v) || 1;
@@ -28,6 +29,21 @@ export class MeshBuilder {
   private positions: number[] = [];
   private normals: number[] = [];
   private colors: number[] = [];
+  private finishes?: number[];
+
+  withFinish(
+    finish: StructureFinish | undefined,
+    addFaces: (mesh: this) => void,
+  ): this {
+    const start = this.positions.length / 3;
+    addFaces(this);
+    const end = this.positions.length / 3;
+    if (finish === undefined || start === end) return this;
+
+    const finishes = (this.finishes ??= []);
+    for (let vertex = start; vertex < end; vertex++) finishes[vertex] = finish;
+    return this;
+  }
 
   triangle(
     a: Vec3,
@@ -51,8 +67,24 @@ export class MeshBuilder {
     return this;
   }
 
-  quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: RGB): this {
-    return this.triangle(a, b, c, color).triangle(a, c, d, color);
+  quad(
+    a: Vec3,
+    b: Vec3,
+    c: Vec3,
+    d: Vec3,
+    color: RGB,
+    colorB = color,
+    colorC = color,
+    colorD = color,
+  ): this {
+    return this.triangle(a, b, c, color, colorB, colorC).triangle(
+      a,
+      c,
+      d,
+      color,
+      colorC,
+      colorD,
+    );
   }
 
   box(center: Vec3, size: Vec3, color: RGB, rotation: Vec3 = [0, 0, 0]): this {
@@ -84,8 +116,12 @@ export class MeshBuilder {
     height: number,
     color: RGB,
     sides = 6,
+    shading: "flat" | "smooth" = "flat",
   ): this {
     const [x, y, z] = base;
+    const smooth = shading === "smooth" && height > 0;
+    const rise = bottomRadius - topRadius;
+    const normalLength = smooth ? Math.hypot(height, rise) : 1;
     for (let i = 0; i < sides; i++) {
       const a = (i * Math.PI * 2) / sides,
         b = ((i + 1) * Math.PI * 2) / sides;
@@ -111,7 +147,22 @@ export class MeshBuilder {
       ];
       if (bottomRadius === 0) this.triangle(lowB, highA, highB, color);
       else if (topRadius === 0) this.triangle(lowB, lowA, highA, color);
-      else this.quad(lowB, lowA, highA, highB, color);
+      else {
+        const sideStart = this.normals.length;
+        this.quad(lowB, lowA, highA, highB, color);
+        if (smooth) {
+          // Use the radial normal of the unsegmented surface. The end caps
+          // keep their flat normals where they meet the sloped sides.
+          for (let i = sideStart; i < this.normals.length; i += 3) {
+            const radius =
+              this.positions[i + 1] === y ? bottomRadius : topRadius;
+            const radial = height / (normalLength * radius);
+            this.normals[i] = (this.positions[i] - x) * radial;
+            this.normals[i + 1] = rise / normalLength;
+            this.normals[i + 2] = (this.positions[i + 2] - z) * radial;
+          }
+        }
+      }
       if (bottomRadius > 0) this.triangle([x, y, z], lowA, lowB, color);
       if (topRadius > 0) this.triangle([x, y + height, z], highB, highA, color);
     }
@@ -145,6 +196,12 @@ export class MeshBuilder {
     rotation: Vec3 = [0, 0, 0],
     scale: Vec3 = [1, 1, 1],
   ): this {
+    if (mesh.finishes) {
+      const start = this.positions.length / 3;
+      const finishes = (this.finishes ??= []);
+      for (let vertex = 0; vertex < mesh.finishes.length; vertex++)
+        finishes[start + vertex] = mesh.finishes[vertex];
+    }
     for (let i = 0; i < mesh.positions.length; i += 3) {
       const point = rotate(
         [
@@ -198,10 +255,15 @@ export class MeshBuilder {
   }
 
   build(): MapMesh {
-    return {
+    const mesh: MapMesh = {
       positions: new Float32Array(this.positions),
       normals: new Float32Array(this.normals),
       colors: new Float32Array(this.colors),
     };
+    if (this.finishes) {
+      mesh.finishes = new Uint8Array(this.positions.length / 3);
+      mesh.finishes.set(this.finishes);
+    }
+    return mesh;
   }
 }
