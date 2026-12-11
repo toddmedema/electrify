@@ -787,15 +787,15 @@ describe("facility commissioning pauses", () => {
         after.game.facilities.find(({ id }) => id === ids[2])
           ?.yearsToBuildLeft === 0,
       ).toBe(!autoPauseOnFacilityCompletion);
-      if (!autoPauseOnFacilityCompletion) {
-        jest.runOnlyPendingTimers();
-        const { snackbar, snackbarQueue } = store.getState().ui;
-        expect(
-          [snackbar, ...(snackbarQueue ?? [])]
-            .map(({ group }) => group)
-            .filter((group) => group?.startsWith("commissioning:")),
-        ).toEqual([`commissioning:${ids[2]}`]);
-      }
+      jest.runOnlyPendingTimers();
+      const { snackbar, snackbarQueue } = store.getState().ui;
+      expect(
+        [snackbar, ...(snackbarQueue ?? [])]
+          .map(({ group }) => group)
+          .filter((group) => group?.startsWith("commissioning:")),
+      ).toEqual(
+        autoPauseOnFacilityCompletion ? [] : [`commissioning:${ids[2]}`],
+      );
       if (fromBuild) store.dispatch(navigate("FACILITIES"));
       expect(store.getState().game.speed).toBe(after.game.speed);
       expect(store.getState().ui.facilityCompletionPause).toEqual(notice);

@@ -1103,16 +1103,18 @@ it("pins Start to the header for custom, online, and local setup", () => {
     const button = screen.getByRole("button", {
       name: name === "Start" ? /^Start$/ : name,
     });
-    expect(document.getElementById("topbar")).toContainElement(button);
-    expect(document.querySelector(".scrollable")).not.toContainElement(button);
+    expect(button.matches("#topbar button")).toBe(true);
+    expect(button.matches(".scrollable button")).toBe(false);
   };
   const { unmount } = render(<CustomGame {...props} />);
   inHeader("Start");
   unmount();
 
-  const online = render(<CustomGame {...props} coop={readyCoopHost} />);
+  const { unmount: unmountOnline } = render(
+    <CustomGame {...props} coop={readyCoopHost} />,
+  );
   inHeader("Start for everyone");
-  online.unmount();
+  unmountOnline();
 
   const local = { ...readyCoopHost, local: true as const };
   render(
