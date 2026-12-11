@@ -251,7 +251,19 @@ ${ocean}
 void main() {
   float fog = vStyle.x;
   if (uShadow) {
-    color = vec4(0.08, 0.13, 0.17, uShadowAlpha * (1.0 - fog * 0.65));
+    float opacity = uShadowAlpha * (1.0 - fog * 0.65);
+${
+  high
+    ? `    if (vMaterial.z == 3.0) {
+      // The mountain apron merges into the ground. Its lowest triangles
+      // should neither trace the tile edge nor consume a shadow stencil sample.
+      float apron = smoothstep(0.008, 0.075, vSurfacePosition.y);
+      if (apron <= 0.0) discard;
+      opacity *= apron;
+    }
+`
+    : ""
+}    color = vec4(0.08, 0.13, 0.17, opacity);
     return;
   }
   if (vMaterial.z == ${MAP_BORDER_MATERIAL}.0) {
