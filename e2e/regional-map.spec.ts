@@ -374,7 +374,7 @@ test("a Los Angeles City site shows its land charge before construction", async 
   await expect(
     project.getByText("Land included", { exact: true }),
   ).toBeVisible();
-  await project.getByRole("button", { name: "Pay cash", exact: true }).click();
+  await project.getByRole("button", { name: "Cash", exact: true }).click();
   await waitForSavedGame(
     page,
     (game) =>
