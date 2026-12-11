@@ -2023,6 +2023,12 @@ for (const width of [1280, 360]) {
       await expect(action).toBeInViewport({ ratio: 1 });
       const grid = startingGrid(page);
       await grid.scrollIntoViewIfNeeded();
+      expect(
+        await grid.evaluate(
+          (control) => control.scrollWidth - control.clientWidth,
+        ),
+        "The full starting-grid choice fits in the dropdown",
+      ).toBeLessThanOrEqual(1);
       const settings = page.locator(".customSetupSettings");
       const [actionBox, gridBox, settingsBox] = await Promise.all([
         action.boundingBox(),
@@ -2034,14 +2040,13 @@ for (const width of [1280, 360]) {
       const settingsCenter = settingsBox!.x + settingsBox!.width / 2;
       expect(Math.abs(actionCenter - settingsCenter)).toBeLessThan(24);
       if (page === host) {
-        const clipWidth = Math.min(width, 640);
         const clipTop = Math.max(0, Math.floor(gridBox!.y) - 12);
         await reviewScreenshot(page, {
           path: test.info().outputPath(`online-setup-footer-${width}.png`),
           clip: {
-            x: (width - clipWidth) / 2,
+            x: 0,
             y: clipTop,
-            width: clipWidth,
+            width,
             height: Math.ceil(actionBox!.y + actionBox!.height) + 4 - clipTop,
           },
           scale: "css",
