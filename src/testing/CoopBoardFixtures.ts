@@ -28,7 +28,8 @@ export function coopBoardGame<T extends TerrainType>(
         (candidate) =>
           !candidate.city &&
           candidate.terrain === terrain &&
-          candidate.siteKind === "general" &&
+          // Water is mapped as a reservoir; land must be ordinary building land.
+          (terrain === "lake" || candidate.siteKind === "general") &&
           !occupied.has(candidate.id),
       );
       if (!tile) throw new Error(`The co-op board has no ${terrain} tile`);
