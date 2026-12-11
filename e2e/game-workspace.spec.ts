@@ -8,6 +8,7 @@ import {
 import { expect, Page, test } from "./fixtures";
 import path from "node:path";
 import { editSavedGame, readSavedGame } from "./save-fixture";
+import { TICK_MS, YEARS_PER_TICK } from "../src/Constants";
 
 test.setTimeout(90_000);
 
@@ -58,17 +59,26 @@ async function settleSheets(page: Page) {
 async function commissionPlants(page: Page, theme: "light" | "dark") {
   await startGame(page, theme, 111, 1, false);
   await editSavedGame(page, ({ game }) => {
-    for (const facility of game.facilities.slice(0, 4))
-      facility.yearsToBuildLeft = 0.00005;
+    // Each project finishes on its own tick to exercise the ordinary snackbar queue.
+    game.facilities.slice(0, 4).forEach((facility, index) => {
+      facility.yearsToBuildLeft = (index + 0.5) * YEARS_PER_TICK;
+    });
   });
+  await page.clock.install();
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "pause", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 200);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
+  await page.clock.runFor(6 * TICK_MS.NORMAL);
+  await page.getByRole("button", { name: "pause", exact: true }).click();
+  await page.clock.resume();
   const host = page.locator(".gameNotification");
   await expect(
     host.getByRole("button", { name: "Show on map", exact: true }),
   ).toHaveAccessibleDescription(/ complete$/);
-  await page.getByRole("button", { name: "pause", exact: true }).click();
   return host;
 }
 

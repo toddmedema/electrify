@@ -146,7 +146,17 @@ export const uiSlice = createSlice({
       state,
       action: PayloadAction<NonNullable<UIType["facilityCompletionPause"]>>,
     ) => {
-      state.facilityCompletionPause = action.payload;
+      const previous = state.facilityCompletionPause;
+      const incoming = action.payload;
+      state.facilityCompletionPause =
+        previous?.holdsClock === false && incoming.holdsClock === false
+          ? {
+              ...incoming,
+              facilityIds: [
+                ...new Set([...previous.facilityIds, ...incoming.facilityIds]),
+              ],
+            }
+          : incoming;
     },
     dismissFacilityCompletionPause: (state) => {
       delete state.facilityCompletionPause;
