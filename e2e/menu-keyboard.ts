@@ -89,6 +89,18 @@ export async function verifyMenuKeyboard(page: Page): Promise<void> {
   await expect(light).toHaveAttribute("aria-pressed", "true");
 
   await page.keyboard.press("ArrowDown");
+  const graphics = page.getByRole("switch", {
+    name: "High quality graphics",
+    exact: true,
+  });
+  await expect(graphics).toBeFocused();
+  await expect(graphics).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(graphics).toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(graphics).not.toBeChecked();
+
+  await page.keyboard.press("ArrowDown");
   const scale = page.getByRole("combobox", {
     name: "Interface scale",
     exact: true,
