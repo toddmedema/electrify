@@ -165,17 +165,30 @@ it.each(layouts)(
     );
     expect(getTerrainModel("forest", options)).toBe(detailed);
 
-    const detailedSeam = getTerrainModel("forest", {
-      ...options,
-      adjacentEdges: 1,
-    });
-    const standardSeam = getTerrainModel("forest", {
-      variant,
-      adjacentEdges: 1,
-    });
-    expect(outsideEdges(detailedSeam)).toEqual(new Set([0]));
-    expect(detailedSeam.parts[1].mesh).toBe(detailed.parts[1].mesh);
-    expect(detailedSeam.parts[2].mesh).toBe(standardSeam.parts[2].mesh);
+    for (let edge = 0; edge < 6; edge++) {
+      const adjacentEdges = 1 << edge;
+      const detailedSeam = getTerrainModel("forest", {
+        ...options,
+        adjacentEdges,
+      });
+      const standardSeam = getTerrainModel("forest", {
+        variant,
+        adjacentEdges,
+      });
+      expect(detailedSeam.parts).toHaveLength(standardSeam.parts.length);
+      expect(detailedSeam.parts[2].mesh.positions.length).toBeGreaterThan(
+        standardSeam.parts[2].mesh.positions.length,
+      );
+      expect(outsideEdges(detailedSeam)).toEqual(new Set([edge]));
+      expect(detailedSeam.parts[1].mesh).toBe(detailed.parts[1].mesh);
+      expect(detailedSeam.parts[2].mesh).toBe(
+        getTerrainModel("forest", { graphicsQuality: "high", adjacentEdges: 1 })
+          .parts[2].mesh,
+      );
+      expect(detailedSeam.parts[2].position).toEqual(
+        standardSeam.parts[2].position,
+      );
+    }
     const footprint = 0.65;
     const cleared = getTerrainModel("forest", { ...options, footprint });
     expect(cleared.parts[1].mesh.positions.length).toBeLessThan(

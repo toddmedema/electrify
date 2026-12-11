@@ -73,14 +73,14 @@ function conifer(
 const crownProfiles = [
   // Slender spire and a broader, skirted crown.
   [
-    [0.18, 0.78, 0],
-    [0.39, 0.44, 0.13],
-    [0.53, 0.56, -0.2],
+    [0.18, 0.74, 0],
+    [0.36, 0.43, 0.13],
+    [0.47, 0.47, -0.2],
   ],
   [
-    [0.22, 0.98, 0],
-    [0.43, 0.48, -0.18],
-    [0.57, 0.66, 0.14],
+    [0.23, 0.98, 0],
+    [0.46, 0.57, -0.18],
+    [0.64, 0.88, 0.14],
   ],
 ] as const;
 const shadedNeedles = rgb("#3e5444");
@@ -212,7 +212,6 @@ function canopy(
 
 const edgeTree = new MeshBuilder();
 conifer(edgeTree, 0, 0, EDGE_RADIUS, EDGE_HEIGHT, false);
-const edgeMesh = edgeTree.build();
 const canopies: Record<
   ForestAppearance,
   (ReturnType<typeof canopy> | undefined)[]
@@ -221,24 +220,38 @@ const canopies: Record<
   scorched: [],
   high: [],
 };
-const edgeCanopies = layouts.map(({ edgeOffset }) =>
-  // Neighbors walk the shared edge in opposite directions. Keep crowns
-  // clear of both stands and offset them on either side of the midpoint.
-  corners.map((a, edge): ModelPart & { position: Vec3 } => {
-    const b = corners[(edge + 1) % EDGES];
-    return {
-      mesh: edgeMesh,
-      material: "forest-canopy",
-      position: [
-        (a[0] + (b[0] - a[0]) * edgeOffset) * 0.94,
-        0,
-        (a[2] + (b[2] - a[2]) * edgeOffset) * 0.94,
-      ],
-      castsShadow: true,
-      receivesShadow: false,
-    };
-  }),
-);
+function edgeCanopies(mesh: MapMesh) {
+  return layouts.map(({ edgeOffset }) =>
+    // Neighbors walk the shared edge in opposite directions. Keep crowns
+    // clear of both stands and offset them on either side of the midpoint.
+    corners.map((a, edge): ModelPart & { position: Vec3 } => {
+      const b = corners[(edge + 1) % EDGES];
+      return {
+        mesh,
+        material: "forest-canopy",
+        position: [
+          (a[0] + (b[0] - a[0]) * edgeOffset) * 0.94,
+          0,
+          (a[2] + (b[2] - a[2]) * edgeOffset) * 0.94,
+        ],
+        castsShadow: true,
+        receivesShadow: false,
+      };
+    }),
+  );
+}
+
+const standardEdgeCanopies = edgeCanopies(edgeTree.build());
+let detailedEdgeCanopies: ReturnType<typeof edgeCanopies> | undefined;
+
+function getDetailedEdgeCanopies() {
+  if (!detailedEdgeCanopies) {
+    const tree = new MeshBuilder();
+    detailedConifer(tree, 0, 0, EDGE_RADIUS, EDGE_HEIGHT, 1);
+    detailedEdgeCanopies = edgeCanopies(tree.build());
+  }
+  return detailedEdgeCanopies;
+}
 type ForestModels = Partial<Record<ForestAppearance, (MapModel | undefined)[]>>;
 const models = new WeakMap<MapMesh, ForestModels>();
 
@@ -274,7 +287,11 @@ export function getForestModel(
     layouts[layout],
     appearance,
   ));
-  const border = (burned ? [] : edgeCanopies[layout]).filter(
+  const edgeTrees =
+    appearance === "high" && edges
+      ? getDetailedEdgeCanopies()
+      : standardEdgeCanopies;
+  const border = (burned ? [] : edgeTrees[layout]).filter(
     ({ position }, edge) =>
       !!(edges & (1 << edge)) &&
       clearsPad(position[0], position[2], EDGE_RADIUS, halfWidth),
