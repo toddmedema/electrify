@@ -97,7 +97,13 @@ export default function TerritoryScene3D({
   const builder = React.useMemo(
     () =>
       new SceneBuilder({
-        terrain: getTerrainModel,
+        terrain: (terrain, options) =>
+          getTerrainModel(
+            terrain,
+            terrain === "forest" && graphicsQuality === "high"
+              ? { ...options, graphicsQuality }
+              : options,
+          ),
         structure: (kind, growth, size, stage, terrain) =>
           getStructureModel(
             kind,
