@@ -34,7 +34,19 @@ for (const theme of ["dark"] as const) {
       path: info.outputPath(`grid-status-header-${theme}.png`),
       animations: "disabled",
     });
-    await status.click();
+    if (info.project.use.hasTouch) {
+      await status.tap();
+    } else {
+      const wide = page.viewportSize()!;
+      const header = page.locator("#appbar");
+      await page.setViewportSize({ ...wide, width: 1119 });
+      await expect(header).not.toHaveClass(/appbarSingleRow/);
+      await status.focus();
+      await page.setViewportSize(wide);
+      await expect(header).toHaveClass(/appbarSingleRow/);
+      await expect(status).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
     await expect(
       page.getByRole("dialog", { name: "Grid status", exact: true }),
     ).toHaveCount(0);
