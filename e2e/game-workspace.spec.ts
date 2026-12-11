@@ -1,3 +1,4 @@
+import { pauseBrowserClock } from "./browser-clock";
 import { reviewScreenshot } from "./review-screenshot";
 import {
   openBuild,
@@ -70,7 +71,7 @@ async function commissionPlants(page: Page, theme: "light" | "dark") {
   await expect(
     page.getByRole("button", { name: "pause", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 200);
+  await pauseBrowserClock(page);
   await page.getByRole("button", { name: "normal speed", exact: true }).click();
   await page.clock.runFor(6 * TICK_MS.NORMAL);
   await page.getByRole("button", { name: "pause", exact: true }).click();
