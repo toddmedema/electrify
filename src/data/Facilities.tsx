@@ -64,8 +64,6 @@ import {
 import { pow } from "../helpers/Pow";
 import { exp, log10 } from "../helpers/Libm";
 import {
-} from "../helpers/TerritoryTiles";
-import {
   getTerrainModifiers,
   isOceanWindTile,
 } from "../helpers/TerrainModifiers";
@@ -1007,7 +1005,6 @@ export function STORAGE(
   state: GameType,
   peakWh: number,
   tileId?: TerritoryTileId,
-  territoryId?: TerritoryId,
 ) {
   // 0 = 1MW, 4 = 10GW (+1 for each 10x)
   const magnitude = log10(peakWh) - 6;
@@ -1183,7 +1180,7 @@ export function getBuildFacilityQuote(
           tileId,
           pinnedHydroSiteId,
         )
-      : STORAGE(game, requested.peakWh, tileId, territoryId);
+      : STORAGE(game, requested.peakWh, tileId);
   let quote = options.find(
     (candidate) =>
       candidate.available &&

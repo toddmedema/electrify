@@ -46,7 +46,6 @@ import {
   formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
-import {} from "../../helpers/TerritoryTiles";
 import {
   facilityMapStatus,
   needsSubmergedCable,
