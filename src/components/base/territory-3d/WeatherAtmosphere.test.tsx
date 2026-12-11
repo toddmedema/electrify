@@ -97,11 +97,15 @@ it("uses layered precipitation in high quality and keeps it paused for reduced m
 
   /* eslint-disable testing-library/no-container, testing-library/no-node-access */
   const world = container.querySelector(".territoryMapWeather");
+  const farRain = container.querySelector<HTMLElement>(
+    ".mapWeatherRain:not(.mapWeatherRainNear)",
+  );
   const nearRain = container.querySelector(".mapWeatherRainNear");
   const nearSnow = container.querySelector(".mapWeatherSnowNear");
   /* eslint-enable testing-library/no-container, testing-library/no-node-access */
   expect(world).toHaveAttribute("data-weather-motion", "paused");
   expect(nearRain).toHaveAttribute("data-weather-visible", "true");
+  expect(Number(farRain?.style.opacity)).toBeGreaterThan(0.6);
   expect(nearSnow).toHaveAttribute("data-weather-visible", "false");
 
   rerender(
