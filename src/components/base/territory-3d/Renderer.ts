@@ -9,6 +9,7 @@ import { interpolateMapLighting } from "./Lighting";
 import { PALETTE } from "./Palette";
 import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import {
+  CLOUD_SHADOW_PERIOD,
   FACILITY_SURFACE_MATERIAL,
   GRID_CONDUCTOR_MATERIAL,
   HIGH_QUALITY_SURFACE,
@@ -505,6 +506,7 @@ type Uniforms = Record<
   | "weather"
   | "dryness"
   | "surfaceRain"
+  | "cloudShadow"
   | "waterPhase"
   | "waterHalfVector"
   | "background"
@@ -541,6 +543,7 @@ function linkMapShader(
       weather: gl.getUniformLocation(program, "uWeather"),
       dryness: gl.getUniformLocation(program, "uGroundDryness"),
       surfaceRain: gl.getUniformLocation(program, "uSurfaceRain"),
+      cloudShadow: gl.getUniformLocation(program, "uCloudShadow"),
       waterPhase: gl.getUniformLocation(program, "uWaterPhase"),
       waterHalfVector: gl.getUniformLocation(program, "uWaterHalfVector"),
       background: gl.getUniformLocation(program, "uBackground"),
@@ -601,6 +604,18 @@ interface PaintedAtmosphere {
   rain: number;
 }
 
+function cloudShadowStrength({ cloud, lighting }: PaintedAtmosphere) {
+  const smooth = (low: number, high: number) => {
+    const t = Math.max(0, Math.min(1, (cloud - low) / (high - low)));
+    return t * t * (3 - 2 * t);
+  };
+  const cover = smooth(0.1, 0.45);
+  const contrast = 0.52 * cover * (1 - smooth(0.78, 1)) * (1 - lighting.night);
+  // Broken cloud concentrates the attenuation in the shadow, opening sunnier gaps.
+  // Solid overcast retains its uniform direct-light attenuation.
+  return [0.29 * cover - 0.55 * contrast, contrast] as const;
+}
+
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
@@ -618,6 +633,8 @@ export class MapRenderer {
   private surfaceWaterVisible = false;
   private waterPhase = 0;
   private waterTimestamp: number | undefined;
+  private cloudTravel = 0;
+  private cloudTimestamp: number | undefined;
   private projection: Float32Array = new Float32Array(16);
   private instances: readonly MapInstance[] = [];
   private frame: MapFrame | undefined;
@@ -729,6 +746,7 @@ export class MapRenderer {
       this.clock.resetTimestamp();
       this.wildfire.resetTimestamp();
       this.waterTimestamp = undefined;
+      this.cloudTimestamp = undefined;
     }
     if (this.isVisible()) this.schedule();
     else this.cancelFrame();
@@ -1074,6 +1092,7 @@ export class MapRenderer {
     this.clock.resetTimestamp();
     this.wildfire.resetTimestamp();
     this.waterTimestamp = undefined;
+    this.cloudTimestamp = undefined;
   }
 
   private animate = (timestamp: number): void => {
@@ -1116,7 +1135,25 @@ export class MapRenderer {
           MOTION_CYCLE;
       }
       this.waterTimestamp = waterMoves ? timestamp : undefined;
-      this.draw(moving, this.atmosphereAt(timestamp), shaders);
+      const atmosphere = this.atmosphereAt(timestamp);
+      const cloudShadow =
+        shaders.quality === "high" && this.hasLandBatch
+          ? cloudShadowStrength(atmosphere)
+          : undefined;
+      const cloudMoves =
+        allowed &&
+        !!cloudShadow &&
+        cloudShadow[1] > 0.005 &&
+        atmosphere.wind > 0;
+      if (cloudMoves && this.cloudTimestamp !== undefined) {
+        const elapsed = Math.max(0, timestamp - this.cloudTimestamp);
+        this.cloudTravel =
+          (this.cloudTravel +
+            elapsed * 0.0004 * atmosphere.wind * Math.min(2, playbackRate)) %
+          CLOUD_SHADOW_PERIOD;
+      }
+      this.cloudTimestamp = cloudMoves ? timestamp : undefined;
+      this.draw(moving, atmosphere, shaders, cloudShadow);
       this.paintedAtmosphereAt = timestamp;
       this.frameMs = performance.now() - started;
       if (this.readyPending) {
@@ -1126,6 +1163,7 @@ export class MapRenderer {
       if (
         moving ||
         waterMoves ||
+        cloudMoves ||
         (allowed && this.wildfire.count) ||
         this.atmosphereTransition
       ) {
@@ -1599,6 +1637,7 @@ export class MapRenderer {
     moving: boolean,
     atmosphere: PaintedAtmosphere,
     { quality, primary, land }: MapShaders,
+    cloudShadow: readonly [attenuation: number, contrast: number] | undefined,
   ): void {
     const { lighting } = atmosphere;
     const gl = this.gl!,
@@ -1658,6 +1697,8 @@ export class MapRenderer {
       if (quality === "high") {
         gl.uniform1f(uniforms.surfaceRain, atmosphere.rain);
         gl.uniform1f(uniforms.waterPhase, this.waterPhase);
+        if (cloudShadow)
+          gl.uniform3f(uniforms.cloudShadow, ...cloudShadow, this.cloudTravel);
       }
       const [lx, ly, lz] = lighting.direction;
       const halfY = ly + CAMERA_SIN,

@@ -5,11 +5,13 @@ import { STRUCTURE_FINISH } from "./StructureFinishes";
 export const TERRAIN_SURFACE_MATERIAL = 14;
 export const FACILITY_SURFACE_MATERIAL = 15;
 export const GRID_CONDUCTOR_MATERIAL = 16;
+export const CLOUD_SHADOW_PERIOD = 32;
 
 /** High uses the same geometry and simulated sky as Standard. Frequencies are in tile units. */
 export const HIGH_QUALITY_SURFACE = `
 uniform float uSurfaceRain;
 uniform float uWaterPhase;
+uniform vec3 uCloudShadow; // broad attenuation, broken-cloud contrast, travel
 const vec3 surfaceView = vec3(0.0, ${CAMERA_SIN.toFixed(8)}, ${CAMERA_COS.toFixed(8)});
 
 float resolvedDetail(float footprint, float frequency) {
@@ -36,6 +38,22 @@ float twilightWarmth() {
   float lowSun = 1.0 - smoothstep(0.13, 0.37, uLight.y);
   float sunlight = smoothstep(0.06, 0.56, 1.0 - uNight);
   return lowSun * sunlight * (1.0 - 0.68 * uWeather.x);
+}
+
+// A broad, world-space cloud field follows the same wind over terrain and models.
+float movingCloudCover(vec2 world) {
+  const vec2 downwind = vec2(0.966, 0.259);
+  vec2 axes = vec2(dot(world, downwind), dot(world, vec2(-downwind.y, downwind.x)));
+  // The longer axis follows the wind and is the only axis that advances and wraps.
+  vec2 point = axes * vec2(0.17, 0.34) + vec2(23.0 - uCloudShadow.z, 8.0);
+  vec2 cell = floor(point);
+  vec2 blend = smoothstep(vec2(0.0), vec2(1.0), fract(point));
+  cell.x = mod(cell.x, ${CLOUD_SHADOW_PERIOD}.0);
+  float nextX = mod(cell.x + 1.0, ${CLOUD_SHADOW_PERIOD}.0);
+  float nearEdge = mix(surfaceGrain(cell), surfaceGrain(vec2(nextX, cell.y)), blend.x);
+  float farEdge = mix(surfaceGrain(cell + vec2(0.0, 1.0)),
+                      surfaceGrain(vec2(nextX, cell.y + 1.0)), blend.x);
+  return smoothstep(0.32, 0.56, mix(nearEdge, farEdge, blend.y));
 }
 
 vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
@@ -100,9 +118,11 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   fill = mix(fill, vec3(0.66, 0.76, 1.0), uNight * 0.48);
   float sky = uAmbient * mix(0.63, 0.90, hemi);
   float sun = max(dot(normal, uLight), 0.0);
-  float openings = surfaceNoise(position.xz * 0.24 + 23.0);
-  float cloudShade = 1.0 - smoothstep(0.10, 0.45, cloud) *
-    (0.16 + 0.26 * smoothstep(0.30, 0.72, openings));
+  float localShadow = 0.0;
+  if (uCloudShadow.y > 0.0) localShadow = uCloudShadow.y * movingCloudCover(position.xz);
+  float cloudShade = 1.0 - uCloudShadow.x - localShadow;
+  // Apply broken-cloud shadow to direct glints and retain the existing overcast response.
+  float directSpecular = sun * (1.0 - localShadow) * mix(1.0, 0.48, cloud);
   float key = (0.97 - uAmbient * 0.49) * sun * cloudShade;
   vec3 sunColor = mix(uLightColor, uLightColor * vec3(1.22, 0.92, 0.62), twilightWarmth());
   vec3 lit = base * (fill * sky + sunColor * key);
@@ -129,8 +149,7 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
     falloff = 48.0;
     glossy += 0.24;
   }
-  lit += sunColor * pow(reflectedLight, falloff) *
-    glossy * sun * mix(1.0, 0.48, cloud);
+  lit += sunColor * pow(reflectedLight, falloff) * glossy * directSpecular;
   if (material == ${GRID_CONDUCTOR_MATERIAL}.0)
     lit = max(lit, base * uNight * vec3(0.59, 0.69, 0.85));
   return lit;

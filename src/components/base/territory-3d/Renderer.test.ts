@@ -1950,3 +1950,81 @@ it("batches nighttime light pools only for served cities and disclosed operating
   expect(pools()).toHaveLength(0);
   renderer.dispose();
 });
+
+it("moves High cloud shadows with wind and freezes them while hidden or reduced", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const instances = scene(false);
+  const high = {
+    ...frame,
+    graphicsQuality: "high" as const,
+    weather: {
+      rain: 0,
+      snowfall: 0,
+      cloud: 0.6,
+      wind: 0.4,
+      waterLevel: 0.5,
+      snowpack: 0,
+    },
+  };
+  const shadow = () =>
+    gl.uniform3f.mock.calls
+      .filter(([uniform]) => uniform?.name === "uCloudShadow")
+      .at(-1)
+      ?.slice(1);
+  renderer.update(instances, high);
+  flush(0);
+  expect(shadow()).toEqual([expect.any(Number), expect.any(Number), 0]);
+  expect(callbacks.size).toBe(1);
+  flush(100);
+  const travel = shadow()![2];
+  expect(travel).toBeGreaterThan(0);
+
+  const gust = { ...high, weather: { ...high.weather, wind: 0.8 } };
+  renderer.update(instances, gust);
+  flush(200);
+  const gustTravel = shadow()![2];
+  expect(gustTravel - travel).toBeGreaterThan(travel);
+
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(callbacks.size).toBe(0);
+  hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  flush(10000);
+  expect(shadow()![2]).toBe(gustTravel);
+
+  renderer.update(instances, {
+    ...gust,
+    motionAllowed: false,
+    prefersReducedMotion: true,
+  });
+  flush(10100);
+  expect(shadow()![2]).toBe(gustTravel);
+  expect(callbacks.size).toBe(0);
+
+  for (const weather of [
+    { ...high.weather, cloud: 0 },
+    { ...high.weather, cloud: 1 },
+    { ...high.weather, wind: 0 },
+  ]) {
+    renderer.update(instances, { ...high, weather });
+    flush(10200);
+    expect(shadow()![2]).toBe(gustTravel);
+    expect(callbacks.size).toBe(0);
+  }
+
+  renderer.update(instances, {
+    ...high,
+    lighting: { ...frame.lighting, night: 1 },
+  });
+  flush(10300);
+  expect(shadow()![1]).toBe(0);
+  expect(callbacks.size).toBe(0);
+
+  gl.uniform3f.mockClear();
+  renderer.update(instances, { ...high, graphicsQuality: "standard" });
+  flush(10400);
+  expect(shadow()).toBeUndefined();
+  expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});
