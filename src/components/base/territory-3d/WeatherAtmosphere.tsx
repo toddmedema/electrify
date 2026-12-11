@@ -29,7 +29,10 @@ export default function WeatherAtmosphere({
   const snowOpacity = softStart(snowfall) * (0.18 + snowfall * 0.58);
   const layers: [className: string, opacity: number][] = [
     ["mapWeatherClouds", overcast * 0.8],
-    ["mapWeatherRain", rainOpacity],
+    [
+      "mapWeatherRain",
+      rainOpacity + (highQuality ? softStart(rain - 0.32) * 0.12 : 0),
+    ],
     ["mapWeatherSnow", snowOpacity],
   ];
   if (highQuality) {
