@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
+import type { GameType } from "../src/Types";
 import {
   openMapProjectCatalogue,
   returnToTerritoryMap,
@@ -7,16 +8,54 @@ import {
   setMapProjectCapacity,
 } from "./layout";
 import { currentTick } from "../src/helpers/GameSelectors";
-import { getTerritoryTile } from "../src/helpers/TerritoryTiles";
+import {
+  regionalMapViews,
+  regionalProjectSites,
+} from "../src/helpers/RegionalMap";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
+
+/** Paid connections, in the order they were bought. */
+const connectionReceipts = (game: GameType) => game.regionalConnections ?? [];
+
+const hexDistance = (
+  a: { q: number; r: number },
+  b: { q: number; r: number },
+) =>
+  Math.max(
+    Math.abs(a.q - b.q),
+    Math.abs(a.r - b.r),
+    Math.abs(a.q + a.r - b.q - b.r),
+  );
+
+/** Burlington, the one city whose grid the company starts with. */
+const homeCity = (game: GameType) =>
+  regionalMapViews(game).find(({ owned, tile }) => owned && tile.city)!.tile;
+
+/**
+ * Vacant land Burlington has wired, clear of the city's name and logo, which take a pointer
+ * aimed at the city's neighbors. Any general technology can be built here.
+ */
+function connectedSite(game: GameType) {
+  const city = homeCity(game);
+  const sites = regionalProjectSites(regionalMapViews(game), {
+    name: "Wind",
+    fuel: "Wind",
+  });
+  const site = sites.find((tile) => hexDistance(city, tile) > 1) ?? sites[0];
+  expect(site, "connected, vacant land at the start").toBeDefined();
+  return site;
+}
 
 async function startMap(page: Page, theme: "light" | "dark") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((mode) => {
     localStorage.setItem("theme", mode);
     localStorage.setItem("audioEnabled", "false");
+    // The board places Burlington's plants from the run's seed, which decides what its opening
+    // wiring borders. Pin the seed so every run starts from the same board.
+    Math.random = () => 0.25;
   }, theme);
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -51,6 +90,7 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
 }, info) => {
   const desktop = page.viewportSize()!.width >= 1024;
   const map = await startMap(page, "dark");
+  const site = connectedSite((await readSavedGame(page))!);
   const rail = map.getByRole("complementary", { name: "Build facilities" });
   const pause = page.getByRole("button", { name: "pause", exact: true });
   const anchor = desktop
@@ -60,10 +100,7 @@ test("gameplay shortcuts leave the build surface quiet until keyboard navigation
   const openBuild = async () => {
     if (desktop) {
       await pause.click();
-      await selectTerritoryMapTile(
-        page,
-        getTerritoryTile("champlain:site-13")!,
-      );
+      await selectTerritoryMapTile(page, site);
     } else {
       const build = page
         .getByRole("navigation", { name: "Game actions" })
@@ -274,9 +311,11 @@ test("dragging a facility selects a compatible site and waits for confirmation",
   });
   const project = network.getByRole("dialog", { name: /^Wind ·/ });
   const city = network.locator(
-    '[data-map-target="champlain:city"] .territoryTileHitArea',
+    `[data-map-target="${homeCity(before).id}"] .territoryTileHitArea`,
   );
-  const site = network.locator('[data-map-target="champlain:site-13"]');
+  const site = network.locator(
+    `[data-map-target="${connectedSite(before).id}"]`,
+  );
 
   await expect(wind).toHaveAttribute("draggable", "true");
   await wind.dragTo(city);
@@ -298,9 +337,7 @@ test("dragging a facility selects a compatible site and waits for confirmation",
   });
   const after = (await readSavedGame(page))!;
   expect(after.facilities).toEqual(before.facilities);
-  expect(after.territoryNetwork!.tilePurchases).toEqual(
-    before.territoryNetwork!.tilePurchases,
-  );
+  expect(connectionReceipts(after)).toEqual(connectionReceipts(before));
   expect(currentTick(after)!.cash).toBe(currentTick(before)!.cash);
 
   await project.getByRole("button", { name: "Cash", exact: true }).click();
@@ -680,9 +717,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     const after = (await readSavedGame(page))!;
     expect(currentTick(after)!.cash).toBe(currentTick(before)!.cash);
-    expect(after.territoryNetwork!.tilePurchases).toEqual(
-      before.territoryNetwork!.tilePurchases,
-    );
+    expect(connectionReceipts(after)).toEqual(connectionReceipts(before));
     expect(after.facilities).toEqual(before.facilities);
   });
 
