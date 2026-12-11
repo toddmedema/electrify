@@ -68,6 +68,7 @@ for (const theme of ["dark"] as const) {
       name: /^Current grid status: NOW/,
     });
     await status.click();
+    await expect(build).toHaveCount(0);
     const reserveHelp = page.getByRole("button", {
       name: "What is Lowest reserve?",
       exact: true,
