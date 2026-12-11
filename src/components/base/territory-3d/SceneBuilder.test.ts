@@ -2,7 +2,7 @@ import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
-import { territoryTileViews } from "../../../helpers/TerritoryMapState";
+import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { isStorage } from "../../../Types";
 import type { StorageOperatingType } from "../../../Types";
 import * as facilityStatus from "../FacilityMapStatus";
@@ -13,7 +13,6 @@ import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import { GROUND_HEX_CORNERS } from "./Projection";
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
-import { VALLEY_BOARD } from "../../../data/TerritoryTiles";
 import { getTerrainModel } from "./TerrainModels";
 import { getStructureModel } from "./StructureModels";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
@@ -688,6 +687,22 @@ function minimumWireClearance(
   return clearance;
 }
 
+/** A mountain with all six neighbors on the seed-188 regional board, and that board's tiles. */
+function mountainWithNeighbors() {
+  const board = regionalMapViews(
+    createGame({ scenarioId: 116, seed: 188 }),
+  ).map(({ tile }) => tile);
+  const mountain = board.find(
+    (tile) =>
+      tile.terrain === "mountain" &&
+      HEX_NEIGHBORS.every(([dq, dr]) =>
+        board.some(({ q, r }) => q === tile.q + dq && r === tile.r + dr),
+      ),
+  );
+  if (!mountain) throw new Error("Expected an interior mountain tile");
+  return { board, mountain };
+}
+
 describe.each([
   { name: "Wind", fuel: "Wind", peakW: 120e6 },
   { name: "Solar", fuel: "Sun", peakW: 60e6 },
@@ -695,10 +710,8 @@ describe.each([
   test.each(HEX_NEIGHBORS)(
     "land above surrounding rock and clear the terrain toward neighbor (%i, %i)",
     (dq, dr) => {
-      const mountain = VALLEY_BOARD.find(
-        ({ id }) => id === "valley-electric:site-7",
-      )!;
-      const adjacent = VALLEY_BOARD.find(
+      const { board, mountain } = mountainWithNeighbors();
+      const adjacent = board.find(
         ({ q, r }) => q === mountain.q + dq && r === mountain.r + dr,
       )!;
       const site: TerritoryTileView = {
@@ -717,7 +730,7 @@ describe.each([
       });
       const wires = hexWires([mountain, adjacent], () => true);
       const build = (minute: number) =>
-        builder.build([site, neighbor], VALLEY_BOARD, wires, minute, "run");
+        builder.build([site, neighbor], board, wires, minute, "run");
       const scene = build(0);
       const grounds = scene.filter(({ id }) => id.startsWith("terrain:"));
       const wire = scene.find(({ id }) => id === "wires:0")!;
@@ -1042,7 +1055,7 @@ test("the selection mesh places two backed dashes on all six hex edges", () => {
 
 function operatingView() {
   const game = createGame({ scenarioId: 116, seed: 188 });
-  const view = territoryTileViews(game).find((tile) => tile.operatingFacility)!;
+  const view = regionalMapViews(game).find((tile) => tile.operatingFacility)!;
   const facility = view.operatingFacility!;
   facility.yearsToBuildLeft = 0;
   facility.currentW = 20e6;
@@ -1426,7 +1439,7 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
 it("leaves city activity unknown even when an unrelated facility is present in its view", () => {
   const { builder } = setup();
   const { game, facility } = operatingView();
-  const city = territoryTileViews(game).find((view) => view.tile.city)!;
+  const city = regionalMapViews(game).find((view) => view.tile.city)!;
   const tile = { ...city, facility, operatingFacility: facility };
   const result = builder.build([tile], [tile.tile], [], 0, "run");
   expect(result[1]).toMatchObject({ active: false, producing: false });
