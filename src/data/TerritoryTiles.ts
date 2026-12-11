@@ -112,7 +112,6 @@ const authoredTerrain: Readonly<Partial<Record<TerritoryTileId, TerrainType>>> =
     "champlain:site-5": "plains",
     "champlain:site-6": "plains",
     "champlain:site-7": "plains",
-    "champlain:site-8": "city",
     "champlain:site-12": "plains",
     "champlain:site-13": "plains",
     "green-uplands:site-2": "plains",

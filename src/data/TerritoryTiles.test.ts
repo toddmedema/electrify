@@ -11,7 +11,7 @@ import { UTILITY_AREAS } from "./UtilityExpansion";
 // historical fixture independent of the current data to exercise retained saves.
 const terrainChanges: readonly [TerritoryTileId, TerrainType, TerrainType][] = [
   ["champlain:site-1", "plains", "plains"],
-  ["champlain:site-2", "forest", "plains"],
+  ["champlain:site-2", "forest", "city"],
   ["champlain:site-3", "hills", "plains"],
   ["champlain:site-4", "mountain", "plains"],
   ["champlain:site-5", "plains", "plains"],
@@ -119,8 +119,10 @@ it.each(["Wind", "Solar", "Biomass"] as const)(
       const published = withPublishedTerrain(quote);
       const refined = quote();
       expect(refined).toBeDefined();
-      expect(refined.buildCost).toBeCloseTo(
-        (published.buildCost * newCost) / oldCost,
+      expect(published.landCost).toBeGreaterThan(0);
+      expect(refined.landCost).toBe(published.landCost);
+      expect(refined.buildCost - refined.landCost!).toBeCloseTo(
+        ((published.buildCost - published.landCost!) * newCost) / oldCost,
         5,
       );
       expect(refined.capacityFactor === published.capacityFactor).toBe(

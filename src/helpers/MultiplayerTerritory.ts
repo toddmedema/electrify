@@ -181,7 +181,8 @@ function boardFor(
       game.scenarioId,
       undefined,
       regional ? 3 : version,
-      regional || version === 3,
+      // Only new regional boards allocate a city footprint to each company.
+      regional,
     ),
   );
   const salt = `multiplayer-territory-v1:${location.id}:${game.seed}`;
