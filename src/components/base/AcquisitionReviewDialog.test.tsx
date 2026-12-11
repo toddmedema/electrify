@@ -12,7 +12,7 @@ import {
   formatForecastWatts,
 } from "../../helpers/Format";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
-import { createGame } from "../../testing/Simulator";
+import { borderingGame } from "../../testing/AcquisitionFixtures";
 import {
   generateForecastTimeline,
   previewUtilityAcquisition,
@@ -23,12 +23,8 @@ import { UtilityTargetId } from "../../Types";
 import AcquisitionReviewDialog from "./AcquisitionReviewDialog";
 
 function review(targetId: UtilityTargetId, year = 2005, customers = 90000) {
-  const initial = createGame({
-    scenarioId: 116,
-    seed: 12345,
-    difficulty: "Employee",
-  });
-  currentTick(initial)!.cash = 2e9;
+  // Purchases need the company's land to border the target.
+  const initial = borderingGame([targetId], { cash: 2e9 });
   currentTick(initial)!.customers = customers;
   const game = copyOfficialGame(initial);
   if (year !== 2005) {
@@ -36,6 +32,8 @@ function review(targetId: UtilityTargetId, year = 2005, customers = 90000) {
       (year - game.startingYear) * 12 * MINUTES_PER_MONTH,
       game.startingYear,
     );
+    // The jump skips the months the wiring spent, so settle agreements afresh from here.
+    if (game.transmission) game.transmission.agreementAccounts = [];
     game.timeline = generateForecastTimeline(game, 2e9, 90000, 2);
   }
   const quote = acquisitionQuote(game, targetId)!;
@@ -192,7 +190,7 @@ it("explains expired power rights from a 2025 purchase", () => {
 });
 
 it.each([
-  [50000, "50k → 209k (+318%)"],
+  [50000, "50k → 209k (+319%)"],
   [0, "0 → 159k"],
 ] as const)(
   "shows customer impact from an existing base of %i",
