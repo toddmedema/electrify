@@ -8,8 +8,14 @@ import {
 import { interpolateMapLighting } from "./Lighting";
 import { PALETTE } from "./Palette";
 import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
+import {
+  FACILITY_SURFACE_MATERIAL,
+  HIGH_QUALITY_SURFACE,
+  TERRAIN_SURFACE_MATERIAL,
+} from "./HighQualitySurface";
 import { createMapProgram } from "./MapProgram";
 import {
+  HIGH_QUALITY_OCEAN_FRAGMENT,
   OCEAN_FALLBACK_FRAGMENT,
   OCEAN_FRAGMENT,
   OCEAN_WATER_MATERIAL,
@@ -68,6 +74,7 @@ function softwareWebGL(gl: WebGL2RenderingContext): boolean {
 }
 const RETAINED_MESHES = 64;
 const MAX_PIXELS = 2500000;
+const HIGH_MAX_PIXELS = 4000000;
 // Software rasterization shares CPU time with input, co-op and forecast workers.
 const SOFTWARE_MAX_PIXELS = 650000;
 const CAMERA_OVERSCAN = HEX_WIDTH / 2;
@@ -86,6 +93,12 @@ const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
 const hasReservoirLevel = (part: ModelPart) =>
   !!part.waterLevelRange || part.material === "reservoir-water";
+const rippleSurface = (material: ModelPart["material"]) =>
+  material === "water" ||
+  material === "watershed-water" ||
+  material === "ocean-water" ||
+  material === "spillway-water" ||
+  isRiverWater(material);
 const NIGHT_BACKGROUND: Vec3 = [0.022, 0.032, 0.047];
 const LAKE_FOG_CORNERS = GROUND_HEX_CORNERS.map(
   ([x, z]) => `vec2(${x.toFixed(8)}, ${z.toFixed(8)})`,
@@ -195,7 +208,7 @@ ${
     vMaterial.x = step(aColor.r, service);
   }
 }`;
-const fragment = (ocean = "") => `#version 300 es
+const fragment = (ocean = "", high = false) => `#version 300 es
 precision highp float;
 in vec3 vNormal;
 in vec3 vColor;
@@ -227,6 +240,7 @@ float surfaceNoise(vec2 point) {
     edge.y
   );
 }
+${high ? HIGH_QUALITY_SURFACE : ""}
 ${ocean}
 void main() {
   float fog = vStyle.x;
@@ -243,7 +257,7 @@ void main() {
     color = vec4(1.0, 1.0, 1.0, opacity);
     return;
   }
-  vec3 normal = normalize(vNormal);
+${high ? "  float footprint = length(fwidth(vSurfacePosition));\n" : ""}  vec3 normal = normalize(vNormal);
   float incidence = max(0.0, dot(normal, uLight));
   // Keep the faceted lighting without flipping whole polygons as the sun moves.
   float band = 0.48 + 0.28 * smoothstep(0.14, 0.36, incidence)
@@ -259,7 +273,7 @@ ${ocean ? `  bool ocean = vMaterial.z == ${OCEAN_WATER_MATERIAL}.0;\n` : ""}  ve
 ${
   ocean
     ? `  if (ocean) {
-    lit = oceanLit(band);
+    lit = ${high ? "highOceanLit(footprint)" : "oceanLit(band)"};
   } else {
 `
     : ""
@@ -302,7 +316,12 @@ ${
       float deposit = exposure * (0.12 + 0.61 * crust + 0.26 * crystals);
       base = mix(base, vec3(0.88, 0.96, 0.99), deposit);
     }
-    lit = base * (uAmbient + (1.0 - uAmbient) * band);
+${
+  high
+    ? `    bool water = vMaterial.z == 1.0 || vMaterial.z == 2.0 || riverWater;
+    lit = water ? freshWaterLit(base, normal, footprint) : naturalSurfaceLit(base, normal, footprint);
+`
+    : `    lit = base * (uAmbient + (1.0 - uAmbient) * band);
     lit *= mix(vec3(1.0), uLightColor, 0.65);
     if (vMaterial.z == 1.0 || vMaterial.z == 2.0 || riverWater) {
       // A bounded sky tint and broad glint, with the normal shadow pass laid over both.
@@ -315,6 +334,8 @@ ${
       glint *= glint;
       lit = mix(lit, sky, 0.15) + uLightColor * glint * mix(0.16, 0.028, cloud);
     }
+`
+}
 ${
   ocean
     ? `  }
@@ -322,13 +343,17 @@ ${
   if (!ocean) `
     : "  "
 }lit *= mix(1.0, 0.40, uNight);
-  // Preserve a blue-green surface in low light, before applying distance fog.
+${
+  high
+    ? ""
+    : `  // Preserve a blue-green surface in low light, before applying distance fog.
   if (riverWater) {
     float current = surfaceNoise(vSurfacePosition.xz * 7.0);
     lit += vec3(0.036, 0.106, 0.138) * uNight;
     lit += vec3(0.024, 0.044, 0.054) * (current - 0.42);
   }
-  if (cityWindow) {
+`
+}  if (cityWindow) {
     lit = mix(lit, vec3(1.0, 0.78, 0.40), vMaterial.x * (0.10 + uNight * 0.83));
   } else {
     lit += base * (vStyle.z + vMaterial.x * 0.42);
@@ -385,6 +410,8 @@ type Uniforms = Record<
   | "lightColor"
   | "weather"
   | "dryness"
+  | "surfaceRain"
+  | "waterPhase"
   | "waterHalfVector"
   | "background"
   | "ambient"
@@ -398,6 +425,12 @@ type Uniforms = Record<
 interface MapShader {
   program: WebGLProgram;
   uniforms: Uniforms;
+}
+interface MapShaders {
+  quality: NonNullable<MapFrame["graphicsQuality"]>;
+  primary: MapShader;
+  // Link on the first land batch. Null caches a rejection until restoration.
+  land?: MapShader | null;
 }
 function linkMapShader(
   gl: WebGL2RenderingContext,
@@ -413,6 +446,8 @@ function linkMapShader(
       lightColor: gl.getUniformLocation(program, "uLightColor"),
       weather: gl.getUniformLocation(program, "uWeather"),
       dryness: gl.getUniformLocation(program, "uGroundDryness"),
+      surfaceRain: gl.getUniformLocation(program, "uSurfaceRain"),
+      waterPhase: gl.getUniformLocation(program, "uWaterPhase"),
       waterHalfVector: gl.getUniformLocation(program, "uWaterHalfVector"),
       background: gl.getUniformLocation(program, "uBackground"),
       ambient: gl.getUniformLocation(program, "uAmbient"),
@@ -469,19 +504,26 @@ interface PaintedAtmosphere {
   waterLevel: number;
   snowpack: number;
   dryness: number;
+  rain: number;
 }
 
 /** Bounded solid-mesh WebGL2 presentation; owns no game state or React updates. */
 export class MapRenderer {
   private gl: WebGL2RenderingContext | null = null;
-  private maxPixels = MAX_PIXELS;
-  private program: MapShader | undefined;
-  // Link on the first land batch. Null caches a rejection until restoration.
-  private landProgram: MapShader | null | undefined;
+  private software = false;
+  private standardShaders: MapShaders | undefined;
+  // Link High on demand. Null caches a rejection until restoration.
+  private highShaders: MapShaders | null | undefined;
+  private graphicsQuality: MapShaders["quality"] = "standard";
+  private hasLandBatch = false;
   private meshes = new Map<MapMesh, GpuMesh>();
   private passes = emptyPasses();
   private motionItems: RenderItem[] = [];
   private waterBatches: Batch[] = [];
+  private surfaceWater: MapInstance[] = [];
+  private surfaceWaterVisible = false;
+  private waterPhase = 0;
+  private waterTimestamp: number | undefined;
   private projection: Float32Array = new Float32Array(16);
   private instances: readonly MapInstance[] = [];
   private frame: MapFrame | undefined;
@@ -538,13 +580,16 @@ export class MapRenderer {
     const atmosphereChanged =
       !previous ||
       !sameLighting(frame.lighting, previous.lighting) ||
-      !sameShaderWeather(frame.weather, previous.weather);
+      !sameShaderWeather(frame.weather, previous.weather) ||
+      (frame.graphicsQuality === "high" &&
+        frame.weather?.rain !== previous.weather?.rain);
     const changed =
       !previous ||
       instances !== this.instances ||
       !sameProjection(frame, previous) ||
       atmosphereChanged ||
       frame.dpr !== previous.dpr ||
+      frame.graphicsQuality !== previous.graphicsQuality ||
       frame.cityService !== previous.cityService ||
       frame.visible !== previous.visible ||
       frame.motionAllowed !== previous.motionAllowed ||
@@ -588,6 +633,7 @@ export class MapRenderer {
     if (!frame.motionAllowed || frame.playbackRate <= 0) {
       this.clock.resetTimestamp();
       this.wildfire.resetTimestamp();
+      this.waterTimestamp = undefined;
     }
     if (this.isVisible()) this.schedule();
     else this.cancelFrame();
@@ -616,6 +662,21 @@ export class MapRenderer {
       this.updateReservoirLevels(this.instances);
     if (instancesChanged && !waterOnly) this.clock.sync(this.instances);
     if (viewChanged || (instancesChanged && !waterOnly)) this.buildScene(frame);
+    if (projectionChanged || instancesChanged) {
+      this.surfaceWaterVisible = this.surfaceWater.some(
+        ({ position, model }) => {
+          const { x, y } = projectPoint(position, frame);
+          const bound =
+            Math.max(model.footprint, model.height) * HEX_WIDTH * frame.scale;
+          return (
+            x >= -bound &&
+            x <= frame.width + bound &&
+            y >= -bound &&
+            y <= frame.height + bound
+          );
+        },
+      );
+    }
     this.sceneInstances = this.instances;
   }
 
@@ -636,6 +697,7 @@ export class MapRenderer {
         ? [...this.paintedAtmosphere.lighting.color]
         : [0, 0, 0],
       state: this.state,
+      graphicsQuality: this.graphicsQuality,
       playbackRate: this.frame?.playbackRate ?? 0,
       motionAllowed: this.frame?.motionAllowed ?? false,
       visible: this.isVisible(),
@@ -790,9 +852,11 @@ export class MapRenderer {
       const gl = this.gl;
       if (!gl || gl.getContextAttributes()?.stencil === false)
         throw new Error("Map requires WebGL2 with a stencil buffer");
-      const software = softwareWebGL(gl);
-      this.maxPixels = software ? SOFTWARE_MAX_PIXELS : MAX_PIXELS;
-      this.program = this.createProgram(gl, software);
+      this.software = softwareWebGL(gl);
+      this.standardShaders = {
+        quality: "standard",
+        primary: this.createStandardProgram(gl),
+      };
       this.wildfire.prepareProgram(gl);
     } catch (_error) {
       this.fail();
@@ -804,17 +868,14 @@ export class MapRenderer {
     this.schedule();
   }
 
-  private createProgram(
-    gl: WebGL2RenderingContext,
-    software: boolean,
-  ): MapShader {
+  private createStandardProgram(gl: WebGL2RenderingContext): MapShader {
     // Even an unused ocean branch slows land draws on software WebGL.
     if (this.inlandOnly) return linkMapShader(gl, vertex(false), fragment());
     const coastalVertex = vertex(true);
     // A software renderer can compile the shoreline shader and then stall every
     // frame at TV resolution. Draw the flat sea there, and fall back to it if a
     // GPU rejects the full shader.
-    const ocean = software ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
+    const ocean = this.software ? OCEAN_FALLBACK_FRAGMENT : OCEAN_FRAGMENT;
     try {
       return linkMapShader(gl, coastalVertex, fragment(ocean));
     } catch (error) {
@@ -825,6 +886,38 @@ export class MapRenderer {
         fragment(OCEAN_FALLBACK_FRAGMENT),
       );
     }
+  }
+
+  private shadersForFrame(gl: WebGL2RenderingContext): MapShaders {
+    const wantsHigh = this.frame?.graphicsQuality === "high";
+    if (wantsHigh && this.highShaders === undefined) {
+      try {
+        this.highShaders = {
+          quality: "high",
+          primary: linkMapShader(
+            gl,
+            vertex(!this.inlandOnly),
+            fragment(this.inlandOnly ? "" : HIGH_QUALITY_OCEAN_FRAGMENT, true),
+          ),
+        };
+      } catch {
+        this.highShaders = null;
+      }
+    }
+    const shaders = (wantsHigh && this.highShaders) || this.standardShaders!;
+    if (!this.inlandOnly && shaders.land === undefined && this.hasLandBatch) {
+      try {
+        shaders.land = linkMapShader(
+          gl,
+          vertex(false),
+          fragment("", shaders.quality === "high"),
+        );
+      } catch {
+        // The working coastal program can render every material.
+        shaders.land = null;
+      }
+    }
+    return shaders;
   }
 
   private contextLost = (event: Event): void => {
@@ -885,6 +978,7 @@ export class MapRenderer {
     this.raf = undefined;
     this.clock.resetTimestamp();
     this.wildfire.resetTimestamp();
+    this.waterTimestamp = undefined;
   }
 
   private animate = (timestamp: number): void => {
@@ -912,11 +1006,22 @@ export class MapRenderer {
       // prepare the scene that will actually be submitted, including on reveal.
       this.prepareScene(this.frame!);
       if (this.state !== "ready") return;
+      const shaders = this.shadersForFrame(gl);
       const allowed = this.allowsMotion();
       const moving = allowed && this.motionItems.length > 0;
-      this.clock.tick(timestamp, moving, this.frame!.playbackRate);
-      this.wildfire.tick(timestamp, allowed, this.frame!.playbackRate);
-      this.draw(moving, this.atmosphereAt(timestamp));
+      const waterMoves =
+        allowed && shaders.quality === "high" && this.surfaceWaterVisible;
+      const playbackRate = this.frame!.playbackRate;
+      this.clock.tick(timestamp, moving, playbackRate);
+      this.wildfire.tick(timestamp, allowed, playbackRate);
+      if (waterMoves && this.waterTimestamp !== undefined) {
+        const elapsed = Math.max(0, timestamp - this.waterTimestamp);
+        this.waterPhase =
+          (this.waterPhase + elapsed * 0.0016 * Math.min(2, playbackRate)) %
+          MOTION_CYCLE;
+      }
+      this.waterTimestamp = waterMoves ? timestamp : undefined;
+      this.draw(moving, this.atmosphereAt(timestamp), shaders);
       this.paintedAtmosphereAt = timestamp;
       this.frameMs = performance.now() - started;
       if (this.readyPending) {
@@ -925,6 +1030,7 @@ export class MapRenderer {
       }
       if (
         moving ||
+        waterMoves ||
         (allowed && this.wildfire.count) ||
         this.atmosphereTransition
       ) {
@@ -947,6 +1053,7 @@ export class MapRenderer {
       waterLevel: weather?.waterLevel ?? 0.5,
       snowpack: weather?.snowpack ?? 0,
       dryness: weather?.dryness ?? 0,
+      rain: weather?.rain ?? 0,
     };
     const transition = this.atmosphereTransition;
     if (!transition) return this.heldAtmosphere ?? target;
@@ -966,6 +1073,7 @@ export class MapRenderer {
       waterLevel: blend(from.waterLevel, target.waterLevel),
       snowpack: blend(from.snowpack, target.snowpack),
       dryness: blend(from.dryness, target.dryness),
+      rain: blend(from.rain, target.rain),
     };
   }
 
@@ -1086,6 +1194,7 @@ export class MapRenderer {
     };
     this.motionItems = [];
     this.waterBatches = [];
+    this.surfaceWater = [];
     this.sceneInstanceCount = 0;
     let hailBudget: number =
       frame.width <= 600 ? HAILSTONE_LIMIT.mobile : HAILSTONE_LIMIT.desktop;
@@ -1110,12 +1219,14 @@ export class MapRenderer {
         )
           continue;
         this.sceneInstanceCount++;
+        let hasSurfaceWater = false;
         for (const part of instance.model.parts) {
           if (hail) {
             if (hailBudget === 0) break;
             hailBudget--;
           }
           if (part.hideWhenInactive && !instance.active) continue;
+          hasSurfaceWater ||= rippleSurface(part.material);
           let mesh = this.meshes.get(part.mesh);
           if (!mesh) {
             mesh = this.createMesh(part.mesh);
@@ -1142,9 +1253,10 @@ export class MapRenderer {
           else add(grouped.opaque);
           if (part.castsShadow && part.motion !== "steam") add(grouped.shadows);
         }
+        if (hasSurfaceWater) this.surfaceWater.push(instance);
       }
       const shared = new Map<GpuMesh, Batch[]>();
-      let hasLandBatch = false;
+      this.hasLandBatch = false;
       for (const name of Object.keys(grouped) as (keyof Passes)[]) {
         const batches: Batch[] = [];
         for (const [mesh, items] of grouped[name]) {
@@ -1175,20 +1287,12 @@ export class MapRenderer {
           };
           if (items.some((item) => hasReservoirLevel(item.part)))
             this.waterBatches.push(batch);
-          if (!batch.hasOcean) hasLandBatch = true;
+          if (!batch.hasOcean) this.hasLandBatch = true;
           candidates.push(batch);
           shared.set(mesh, candidates);
           batches.push(batch);
         }
         this.passes[name] = batches;
-      }
-      if (!this.inlandOnly && this.landProgram === undefined && hasLandBatch) {
-        try {
-          this.landProgram = linkMapShader(this.gl!, vertex(false), fragment());
-        } catch {
-          // The working coastal program can render every material.
-          this.landProgram = null;
-        }
       }
       // Bound the warm cache, without discarding any mesh needed by the visible scene.
       let unused = this.meshes.size - used.size;
@@ -1322,7 +1426,12 @@ export class MapRenderer {
                               ? FOREST_CANOPY_MATERIAL
                               : part.material === "hill"
                                 ? HILL_MATERIAL
-                                : 0;
+                                : facility
+                                  ? FACILITY_SURFACE_MATERIAL
+                                  : instance.id.startsWith("terrain:") ||
+                                      instance.id.startsWith("coast:")
+                                    ? TERRAIN_SURFACE_MATERIAL
+                                    : 0;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
@@ -1337,13 +1446,14 @@ export class MapRenderer {
             : 0;
   }
 
-  private draw(moving: boolean, atmosphere: PaintedAtmosphere): void {
+  private draw(
+    moving: boolean,
+    atmosphere: PaintedAtmosphere,
+    { quality, primary, land }: MapShaders,
+  ): void {
     const { lighting } = atmosphere;
-    const gl = this.gl,
-      frame = this.frame,
-      primary = this.program;
-    if (!gl || !frame || !primary || frame.width <= 0 || frame.height <= 0)
-      return;
+    const gl = this.gl!,
+      frame = this.frame!;
     if (moving) {
       for (const item of this.motionItems) this.pose(item);
       this.poseRevision++;
@@ -1352,7 +1462,12 @@ export class MapRenderer {
       0.25,
       Math.min(frame.dpr || 1, frame.width <= 600 ? 1.5 : 2),
     );
-    const budgetDpr = Math.sqrt(this.maxPixels / (frame.width * frame.height));
+    const maxPixels = this.software
+      ? SOFTWARE_MAX_PIXELS
+      : quality === "high"
+        ? HIGH_MAX_PIXELS
+        : MAX_PIXELS;
+    const budgetDpr = Math.sqrt(maxPixels / (frame.width * frame.height));
     const dpr = Math.min(deviceDpr, budgetDpr);
     const width = Math.max(1, Math.floor(frame.width * dpr)),
       height = Math.max(1, Math.floor(frame.height * dpr));
@@ -1391,6 +1506,10 @@ export class MapRenderer {
         atmosphere.snowpack,
       );
       gl.uniform1f(uniforms.dryness, atmosphere.dryness);
+      if (quality === "high") {
+        gl.uniform1f(uniforms.surfaceRain, atmosphere.rain);
+        gl.uniform1f(uniforms.waterPhase, this.waterPhase);
+      }
       const [lx, ly, lz] = lighting.direction;
       const halfY = ly + CAMERA_SIN,
         halfZ = lz + CAMERA_COS;
@@ -1408,11 +1527,11 @@ export class MapRenderer {
       gl.uniform1f(uniforms.shadowAlpha, lighting.shadow);
     };
     prepare(primary);
-    if (this.landProgram) prepare(this.landProgram);
-    let bound = this.landProgram ?? primary;
+    if (land) prepare(land);
+    let bound = land ?? primary;
     let boundShadow: boolean | undefined;
     const bind = (batch: Batch, shadow: boolean) => {
-      const program = batch.hasOcean ? primary : (this.landProgram ?? primary);
+      const program = batch.hasOcean ? primary : (land ?? primary);
       if (bound !== program) {
         gl.useProgram(program.program);
         bound = program;
@@ -1481,6 +1600,7 @@ export class MapRenderer {
     )
       throw new Error("Map GPU buffer upload or draw failed");
     this.frames++;
+    this.graphicsQuality = quality;
     this.paintedAtmosphere = atmosphere;
     if (frame.width !== this.paintedFrame?.width)
       this.canvas.style.width = `${frame.width}px`;
@@ -1554,17 +1674,23 @@ export class MapRenderer {
     this.animationFence = null;
     if (deleteGpu) {
       for (const mesh of this.meshes.values()) this.deleteMesh(mesh);
-      if (this.program) this.gl?.deleteProgram(this.program.program);
-      if (this.landProgram) this.gl?.deleteProgram(this.landProgram.program);
+      for (const shaders of [this.standardShaders, this.highShaders]) {
+        if (shaders) {
+          this.gl?.deleteProgram(shaders.primary.program);
+          if (shaders.land) this.gl?.deleteProgram(shaders.land.program);
+        }
+      }
     }
     this.meshes.clear();
     this.paintedFrame = undefined;
     this.sceneFrame = undefined;
     this.sceneInstances = undefined;
-    this.program = undefined;
-    this.landProgram = undefined;
+    this.standardShaders = undefined;
+    this.highShaders = undefined;
     this.passes = emptyPasses();
     this.motionItems = [];
     this.waterBatches = [];
+    this.surfaceWater = [];
+    this.surfaceWaterVisible = false;
   }
 }

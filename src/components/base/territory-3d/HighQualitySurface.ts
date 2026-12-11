@@ -1,0 +1,135 @@
+import { CAMERA_COS, CAMERA_SIN } from "./Projection";
+
+export const TERRAIN_SURFACE_MATERIAL = 14;
+export const FACILITY_SURFACE_MATERIAL = 15;
+
+/** High uses the same geometry and simulated sky as Standard. Frequencies are in tile units. */
+export const HIGH_QUALITY_SURFACE = `
+uniform float uSurfaceRain;
+uniform float uWaterPhase;
+const vec3 surfaceView = vec3(0.0, ${CAMERA_SIN.toFixed(8)}, ${CAMERA_COS.toFixed(8)});
+
+float resolvedDetail(float footprint, float frequency) {
+  return 1.0 - smoothstep(0.23, 0.65, footprint * frequency);
+}
+
+// Cubic value noise with its analytic slope paired with the sample.
+vec3 materialNoise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 edge = fract(point);
+  vec2 blend = edge * edge * (3.0 - 2.0 * edge);
+  vec2 slope = 6.0 * edge * (1.0 - edge);
+  float a = surfaceGrain(cell), b = surfaceGrain(cell + vec2(1.0, 0.0));
+  float c = surfaceGrain(cell + vec2(0.0, 1.0)), d = surfaceGrain(cell + 1.0);
+  float twist = a - b - c + d;
+  return vec3(
+    mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y),
+    slope.x * (b - a + twist * blend.y),
+    slope.y * (c - a + twist * blend.x)
+  );
+}
+
+vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
+  float material = vMaterial.z;
+  bool mountain = material == 3.0;
+  bool canopy = material == 9.0;
+  bool earth = mountain || canopy || material == 10.0 || material == 13.0 ||
+    material == ${TERRAIN_SURFACE_MATERIAL}.0;
+  bool metal = material == ${FACILITY_SURFACE_MATERIAL}.0;
+  vec3 position = vSurfacePosition;
+  vec2 site = position.xz + position.y * vec2(0.33, -0.51);
+  float cloud = uWeather.x;
+  float wet = uSurfaceRain * smoothstep(-0.05, 0.9, normal.y);
+  float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
+  if (earth) {
+    float mottle = surfaceNoise(site * (canopy ? 5.5 : 3.0));
+    float frequency = canopy ? 30.0 : (mountain ? 22.0 : 36.0);
+    float detail = resolvedDetail(footprint, frequency);
+    vec3 fleck = materialNoise(site * frequency + 7.0);
+    float texture = (mottle - 0.5) * (canopy ? 0.40 : 0.25) +
+      (fleck.x - 0.5) * detail * (canopy ? 0.41 : 0.26);
+    if (mountain) {
+      float bedding = position.y * 26.0 + dot(position.xz, vec2(6.3, -3.6)) + mottle * 2.0;
+      float seam = smoothstep(0.70, 0.93, sin(bedding));
+      texture -= seam * 0.13 * resolvedDetail(footprint, 12.0);
+    }
+    normal = normalize(normal - vec3(fleck.y, 0.0, fleck.z) * detail *
+      (canopy ? 0.25 : 0.16));
+    // The authored base still carries biome and snow color.
+    base = mix(base, vec3(luma), 0.17);
+    float leaves = smoothstep(0.02, 0.16, base.g - base.r);
+    base *= 1.0 + texture;
+    base *= mix(vec3(0.93, 0.93, 0.91), vec3(0.85, 0.91, 0.74), leaves);
+  } else {
+    base = mix(base, vec3(luma), 0.11);
+  }
+
+  // Cool light from the sky and warmer upwelling light under the models.
+  float hemi = 0.5 + 0.5 * normal.y;
+  vec3 fill = mix(vec3(0.72, 0.67, 0.60), vec3(0.91, 1.02, 1.10), hemi);
+  fill = mix(fill, vec3(0.66, 0.76, 1.0), uNight * 0.48);
+  float sky = uAmbient * mix(0.63, 0.90, hemi);
+  float sun = max(dot(normal, uLight), 0.0);
+  float openings = surfaceNoise(position.xz * 0.24 + 23.0);
+  float cloudShade = 1.0 - smoothstep(0.10, 0.45, cloud) *
+    (0.16 + 0.26 * smoothstep(0.30, 0.72, openings));
+  float key = (0.97 - uAmbient * 0.49) * sun * cloudShade;
+  vec3 lit = base * (fill * sky + uLightColor * key);
+  lit *= 1.0 - wet * (earth ? 0.24 : 0.13);
+  float reflectedLight = max(dot(normal, uWaterHalfVector), 0.0);
+  float glossy = mix(0.008, metal ? 0.10 : 0.058, wet);
+  glossy += metal ? 0.024 : 0.0;
+  lit += uLightColor * pow(reflectedLight, mix(15.0, 42.0, wet)) *
+    glossy * sun * mix(1.0, 0.48, cloud);
+  return lit;
+}
+
+// Two wind-stretched swells and a fine crossing ripple. Each component has
+// an integer phase multiplier so the CPU clock can wrap without a jump.
+vec3 waveSurface(vec2 world, float footprint, float strength) {
+  vec2 longWave = vec2(6.4, 14.7);
+  vec2 shortWave = vec2(-16.1, 24.2);
+  vec2 windRipple = vec2(34.7, 55.4);
+  float longPhase = dot(world, longWave) - uWaterPhase;
+  float shortPhase = dot(world, shortWave) - 3.0 * uWaterPhase;
+  float finePhase = dot(world, windRipple) + 5.0 * uWaterPhase;
+  float fine = resolvedDetail(footprint, 11.0);
+  vec2 slope =
+    longWave * cos(longPhase) * 0.014 * resolvedDetail(footprint, 2.6) +
+    shortWave * cos(shortPhase) * 0.005 * resolvedDetail(footprint, 4.8) +
+    windRipple * cos(finePhase) * 0.0021 * fine;
+  return normalize(vec3(-slope.x * strength, 1.0, -slope.y * strength));
+}
+
+vec3 waterReflection(vec3 water, vec3 normal, float foam) {
+  vec3 reflection = reflect(-surfaceView, normal);
+  vec3 sunHorizon = mix(vec3(0.39, 0.57, 0.67), uLightColor, 0.36);
+  vec3 zenith = mix(vec3(0.24, 0.46, 0.67), vec3(0.55, 0.63, 0.67), uWeather.x);
+  vec3 sky = mix(sunHorizon, zenith, smoothstep(0.05, 0.92, reflection.y));
+  sky = mix(sky, vec3(0.18, 0.29, 0.48), uNight);
+  float facing = 1.0 - clamp(dot(normal, surfaceView), 0.0, 1.0);
+  float fresnel = 0.07 + 0.65 * facing * facing * facing;
+  float gloss = max(dot(normal, uWaterHalfVector), 0.0);
+  float shine = pow(gloss, 28.0) * 0.16 + pow(gloss, 98.0) * 0.32;
+  vec3 lit = mix(water, sky, fresnel * (1.0 - foam));
+  lit += uLightColor * shine * (1.0 - foam) * mix(1.0, 0.17, uWeather.x);
+  return mix(lit, vec3(0.89, 0.94, 0.92), foam);
+}
+
+vec3 freshWaterLit(vec3 base, vec3 slope, float footprint) {
+  vec2 world = vSurfacePosition.xz;
+  float current = surfaceNoise(world * vec2(5.0, 13.0));
+  float detail = resolvedDetail(footprint, 14.0);
+  vec3 normal = normalize(waveSurface(world, footprint, 0.40 + uWeather.y * 0.42) + slope * 0.35);
+  vec3 water = base * vec3(0.48, 0.73, 0.72) * (0.84 + current * 0.20);
+  water = mix(water, vec3(0.10, 0.25, 0.30), 0.16);
+  water = mix(water, vec3(0.13, 0.30, 0.37), uNight * 0.42);
+  float spillway = float(vMaterial.z == 12.0);
+  float turbulence = 1.0 - abs(sin(dot(world, vec2(21.0, 49.0)) - uWaterPhase * 5.0));
+  float foam = spillway * smoothstep(0.56, 0.98, turbulence) *
+    (0.18 + 0.40 * current) * detail;
+  float rainRipple = sin(dot(world, vec2(65.0, -34.0)) + current * 5.0 - uWaterPhase * 7.0);
+  water += vec3(0.024, 0.046, 0.060) * uSurfaceRain * rainRipple * detail;
+  return waterReflection(water, normal, foam);
+}
+`;

@@ -1733,3 +1733,104 @@ it.each([false, true])(
       ).toHaveLength(1);
   },
 );
+
+it("switches graphics quality on the live canvas without reuploading settled geometry", () => {
+  const { renderer, canvas, gl } = setup(undefined, true);
+  const instances = scene(false);
+  const desktop = {
+    ...frame,
+    width: 1920,
+    height: 1080,
+    dpr: 2,
+    motionAllowed: false,
+  };
+  renderer.update(instances, desktop);
+  flush(0);
+  expect(canvas.width * canvas.height).toBeLessThanOrEqual(2_500_000);
+  expect(renderer.diagnostics().graphicsQuality).toBe("standard");
+  gl.bufferSubData.mockClear();
+  renderer.update(instances, { ...desktop, graphicsQuality: "high" });
+  flush(16);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(canvas.width * canvas.height).toBeGreaterThan(3_900_000);
+  expect(canvas.width * canvas.height).toBeLessThanOrEqual(4_000_000);
+  expect(gl.bufferSubData).not.toHaveBeenCalled();
+  expect(callbacks.size).toBe(0);
+
+  const linked = gl.createProgram.mock.calls.length;
+  renderer.update(instances, desktop);
+  flush(32);
+  expect(renderer.diagnostics().graphicsQuality).toBe("standard");
+  renderer.update(instances, { ...desktop, graphicsQuality: "high" });
+  flush(48);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(gl.createProgram).toHaveBeenCalledTimes(linked);
+  renderer.dispose();
+});
+
+it("keeps drawing Standard after the driver rejects High, then retries on restoration", () => {
+  const gl = mockContext();
+  const { renderer, canvas, state } = setup(gl, true);
+  const instances = scene(false);
+  const high = {
+    ...frame,
+    motionAllowed: false,
+    graphicsQuality: "high" as const,
+  };
+  gl.getProgramParameter.mockReturnValueOnce(false);
+  renderer.update(instances, high);
+  flush(0);
+  expect(renderer.diagnostics()).toMatchObject({
+    graphicsQuality: "standard",
+    frames: 1,
+  });
+  expect(state).toHaveBeenLastCalledWith("ready");
+  const linked = gl.createProgram.mock.calls.length;
+  renderer.update(instances, { ...high, cameraX: 1 });
+  flush(16);
+  expect(gl.createProgram).toHaveBeenCalledTimes(linked);
+
+  canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+  canvas.dispatchEvent(new Event("webglcontextrestored"));
+  flush(32);
+  expect(renderer.diagnostics().graphicsQuality).toBe("high");
+  expect(state).toHaveBeenLastCalledWith("ready");
+  renderer.dispose();
+});
+
+it("animates High water when visible and freezes its phase under reduced motion", () => {
+  const { renderer, gl } = setup(undefined, true);
+  const instances: MapInstance[] = [
+    {
+      ...scene(false)[0],
+      model: getTerrainModel("lake"),
+    },
+  ];
+  const high = { ...frame, graphicsQuality: "high" as const };
+  const waterPhase = () =>
+    gl.uniform1f.mock.calls
+      .filter(([uniform]) => uniform?.name === "uWaterPhase")
+      .at(-1)?.[1];
+  renderer.update(instances, high);
+  flush(0);
+  const initial = waterPhase();
+  expect(callbacks.size).toBe(1);
+  flush(16);
+  const advancing = waterPhase();
+  expect(advancing).toBeGreaterThan(initial);
+
+  renderer.update(instances, {
+    ...high,
+    motionAllowed: false,
+    prefersReducedMotion: true,
+  });
+  flush(32);
+  expect(waterPhase()).toBe(advancing);
+  expect(callbacks.size).toBe(0);
+
+  renderer.update(instances, { ...high, cameraX: 150, cameraY: 900 });
+  flush(48);
+  expect(waterPhase()).toBe(advancing);
+  expect(callbacks.size).toBe(0);
+  renderer.dispose();
+});

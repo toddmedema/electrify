@@ -37,17 +37,9 @@ export function shoreRingTerms(): readonly {
   }));
 }
 
-/**
- * Fragment functions for ocean tiles. Each instance carries a bit mask of land
- * within two rings (MapInstance.shore), so depth, caustics and surf follow the
- * true distance to the nearest land hex and stay continuous across tiles
- * without per-coastline meshes. Expects vLocal, vSurfacePosition, vMaterial,
- * the shared lighting uniforms and surfaceNoise/surfaceGrain to be declared.
- */
-export const OCEAN_FRAGMENT = `
+const OCEAN_SHORE = `
 // Each mask contains 18 shoreline bits.
 precision highp int;
-const vec3 OCEAN_VIEW = vec3(0.0, ${float(CAMERA_SIN)}, ${float(CAMERA_COS)});
 // Signed distance to a unit-width hex with flat sides at x = +/-0.5.
 float hexEdgeDistance(vec2 p) {
   const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
@@ -64,6 +56,18 @@ float shoreDistance(vec2 local, uint mask) {
     .join("\n  ")}
   return closest;
 }
+`;
+
+/**
+ * Fragment functions for ocean tiles. Each instance carries a bit mask of land
+ * within two rings (MapInstance.shore), so depth, caustics and surf follow the
+ * true distance to the nearest land hex and stay continuous across tiles
+ * without per-coastline meshes. Expects vLocal, vSurfacePosition, vMaterial,
+ * the shared lighting uniforms and surfaceNoise/surfaceGrain to be declared.
+ */
+export const OCEAN_FRAGMENT = `
+${OCEAN_SHORE}
+const vec3 OCEAN_VIEW = vec3(0.0, ${float(CAMERA_SIN)}, ${float(CAMERA_COS)});
 // Thin bright lines where two Voronoi cells meet: light focused by a rippled surface.
 float causticWeb(vec2 p) {
   vec2 cell = floor(p), offset = fract(p);
@@ -176,5 +180,38 @@ vec3 oceanLit(float band) {
   vec3 lit = water * (uAmbient + (1.0 - uAmbient) * band);
   lit *= mix(vec3(1.0), uLightColor, 0.5);
   return lit * mix(1.0, 0.40, uNight) + vec3(0.03, 0.07, 0.12) * uNight;
+}
+`;
+
+/** High ocean uses the authored shoreline with a tighter shelf and moving broken surf. */
+export const HIGH_QUALITY_OCEAN_FRAGMENT = `
+${OCEAN_SHORE}
+vec3 highOceanLit(float footprint) {
+  vec2 world = vSurfacePosition.xz;
+  uint mask = uint(vMaterial.w + 0.5);
+  float shore = shoreDistance(vLocal, mask);
+  float depth = smoothstep(0.012, 0.68, shore);
+  float variation = surfaceNoise(world * vec2(0.65, 0.28) + 71.0);
+  vec3 shelfWater = vec3(0.21, 0.57, 0.52);
+  vec3 deepWater = vec3(0.066, 0.22, 0.33);
+  vec3 water = mix(shelfWater, deepWater, depth);
+  water *= 0.87 + variation * 0.23;
+  vec3 normal = waveSurface(world, footprint, mix(0.37, 1.0, depth) * (0.8 + uWeather.y * 0.8));
+
+  float foam = 0.0;
+  if (shore < 0.24) {
+    float spray = surfaceNoise(world * 19.0 + 43.0);
+    float crest = shore + (spray - 0.5) * 0.035;
+    float breaker = sin(crest * 86.0 + dot(world, vec2(0.63, 1.2)) + uWaterPhase * 2.0);
+    float gaps = surfaceNoise(world * 7.0 + 29.0);
+    float strands = smoothstep(0.59, 0.93, breaker) * smoothstep(0.24, 0.73, gaps);
+    float wash = (1.0 - smoothstep(0.0, 0.061, crest)) * (0.36 + 0.5 * spray);
+    foam = max(wash, strands * (1.0 - smoothstep(0.04, 0.19, shore)) * 0.73);
+    foam *= mix(0.60, 1.0, resolvedDetail(footprint, 12.0));
+  }
+  // Low sun still separates the shelf from deep water, with no daylight glint at night.
+  water *= mix(0.86 + uAmbient * 0.14, 0.47, uNight);
+  water += vec3(0.013, 0.040, 0.056) * uNight;
+  return waterReflection(water, normal, foam * mix(0.83, 0.32, uNight));
 }
 `;
