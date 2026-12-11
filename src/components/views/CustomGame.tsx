@@ -1107,6 +1107,9 @@ export default function CustomGame(props: Props): React.JSX.Element {
                         <Select
                           disabled={guest || props.coop?.starting}
                           value={buildStartingGrid ? "own" : "blend"}
+                          sx={{
+                            "& .MuiSelect-select": { whiteSpace: "normal" },
+                          }}
                           inputRef={startingGridControl}
                           inputProps={{ "aria-label": "Starting grid" }}
                           onChange={(event: SelectChangeEvent) =>
