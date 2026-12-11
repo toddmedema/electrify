@@ -105,8 +105,9 @@ it.each([12345, 61])(
         });
         expect(hexRadius(site.tile)).toBeLessThanOrEqual(18);
         expect(rings(site.tile, town.tile)).toBeLessThanOrEqual(2);
-        if (site.assetId) expect(site.facility?.peakW).toBeGreaterThan(0);
       }
+      for (const plant of own.filter(({ assetId }) => assetId))
+        expect(plant.facility?.peakW).toBeGreaterThan(0);
     }
   },
 );

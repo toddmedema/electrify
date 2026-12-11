@@ -68,7 +68,11 @@ function readyMountain() {
   const { game, tiles } = coopBoardGame(["mountain", "plains"]);
   const tile = multiplayerTerritoryTile(game, tiles.mountain)!;
   expect(
-    multiplayerBuildAvailability(game, { fuel: "Wind", peakW: 1e6 }, tile.id),
+    multiplayerBuildAvailability(
+      game,
+      { name: "Wind", fuel: "Wind", peakW: 1e6 },
+      tile.id,
+    ),
   ).toMatchObject({ buildable: true, remaining: 1 });
   expect(territoryTilePowerLimit(tile)).toBe(450e6);
   return { game, tile, flat: tiles.plains };
