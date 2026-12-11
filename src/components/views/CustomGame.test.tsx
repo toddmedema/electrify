@@ -484,9 +484,7 @@ it("allows a co-op host to reach the facility limit and prevents another additio
   );
   expect(add).toBeDisabled();
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Start", exact: true }),
-    ).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled(),
   );
   expect(screen.getByText(/co-op games support up to/i)).toBeVisible();
 });
@@ -512,7 +510,7 @@ it("lets a host repair an oversized recalled fleet before sharing or starting it
     />,
   );
 
-  const start = screen.getByRole("button", { name: "Start", exact: true });
+  const start = screen.getByRole("button", { name: "Start" });
   expect(start).toBeDisabled();
   expect(onScenarioChange.mock.calls).toEqual([[undefined, true]]);
   fireEvent.click(
@@ -1117,7 +1115,6 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
   );
   const onlineStart = screen.getByRole("button", {
     name: "Start",
-    exact: true,
   });
   expect(onlineStart.matches("#topbar button")).toBe(false);
   expect(onlineStart.matches(".coopSetupStart button")).toBe(true);
@@ -1135,7 +1132,7 @@ it("pins solo Start in the header and centers co-op Start under the options", ()
       </div>
     </ScreenPage>,
   );
-  const localStart = screen.getByRole("button", { name: "Start", exact: true });
+  const localStart = screen.getByRole("button", { name: "Start" });
   expect(localStart.matches("#topbar button")).toBe(false);
   expect(localStart.matches(".coopSetupStart button")).toBe(true);
   expect(localStart.matches(".scrollable button")).toBe(true);

@@ -40,6 +40,8 @@ const lobby = (page: Page) =>
 const entry = (page: Page) =>
   page.getByRole("button", { name: "Play online", exact: true });
 const grid = (page: Page) => page.locator("#mapPane");
+const startingGrid = (page: Page) =>
+  page.getByRole("combobox", { name: "Starting grid" });
 
 type MultiplayerWindow = Window & {
   observedRoomView?: RoomView;
@@ -322,10 +324,16 @@ class V2Campaign {
   }
 
   async start(host = this.players[0]) {
+    // These journeys begin with operating facilities and the usual speed vote.
+    await startingGrid(host).click();
+    await host
+      .getByRole("option", { name: "Regional blend", exact: true })
+      .click();
     await Promise.all(
       this.players
         .filter((page) => page !== host)
         .map(async (guest) => {
+          await expect(startingGrid(guest)).toHaveText("Regional blend");
           const button = guest.getByRole("button", {
             name: "I'm ready",
             exact: true,
@@ -1893,29 +1901,28 @@ test("online companies build their own starting grids @mobile @territorial", asy
   const campaign = new V2Campaign(newIsolatedContext);
   const [host, guest] = await campaign.addPlayers([width, width]);
   await campaign.join(host, [guest], await campaign.create(host));
-  const grid = (page: Page) =>
-    page.getByRole("combobox", { name: "Starting grid" });
   const ready = guest.getByRole("button", { name: "I'm ready", exact: true });
-  await expect(grid(host)).toContainText("Build your own");
-  await expect(grid(guest)).toBeDisabled();
-  await expect(grid(guest)).toContainText("Build your own");
+  await expect(startingGrid(host)).toHaveText("Build your own");
+  await expect(startingGrid(guest)).toBeDisabled();
+  await expect(startingGrid(guest)).toHaveText("Build your own");
   await ready.click();
   await expect(
     host.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
-  await grid(host).click();
+  await startingGrid(host).click();
   await host
     .getByRole("option", { name: "Regional blend", exact: true })
     .click();
-  await expect(grid(guest)).toContainText("Regional blend");
+  await expect(startingGrid(guest)).toHaveText("Regional blend");
   await expect(
     host.getByRole("button", { name: "Waiting for players", exact: true }),
   ).toBeDisabled();
-  await grid(host).click();
+  await startingGrid(host).click();
   await host
     .getByRole("option", { name: "Build your own", exact: true })
     .click();
-  await expect(grid(guest)).toContainText("Build your own");
+  await expect(startingGrid(guest)).toHaveText("Build your own");
+  await expect(ready).toBeEnabled();
   await reviewScreenshot(host.locator(".customSetupSettings"), {
     path: testInfo.outputPath("starting-grid-setup.png"),
   });
@@ -2014,7 +2021,8 @@ for (const width of [1280, 360]) {
         exact: true,
       });
       await expect(action).toBeInViewport({ ratio: 1 });
-      const grid = page.getByRole("combobox", { name: "Starting grid" });
+      const grid = startingGrid(page);
+      await grid.scrollIntoViewIfNeeded();
       const settings = page.locator(".customSetupSettings");
       const [actionBox, gridBox, settingsBox] = await Promise.all([
         action.boundingBox(),
@@ -2025,6 +2033,20 @@ for (const width of [1280, 360]) {
       const actionCenter = actionBox!.x + actionBox!.width / 2;
       const settingsCenter = settingsBox!.x + settingsBox!.width / 2;
       expect(Math.abs(actionCenter - settingsCenter)).toBeLessThan(24);
+      if (page === host) {
+        const clipWidth = Math.min(width, 640);
+        const clipTop = Math.max(0, Math.floor(gridBox!.y) - 12);
+        await reviewScreenshot(page, {
+          path: test.info().outputPath(`online-setup-footer-${width}.png`),
+          clip: {
+            x: (width - clipWidth) / 2,
+            y: clipTop,
+            width: clipWidth,
+            height: Math.ceil(actionBox!.y + actionBox!.height) + 4 - clipTop,
+          },
+          scale: "css",
+        });
+      }
       await expect(page.getByTestId("community-scenarios")).toHaveCount(0);
       await expect(page.getByTestId("mission-row-106")).toHaveCount(0);
       const roster = page.getByRole("list", { name: "Players", exact: true });

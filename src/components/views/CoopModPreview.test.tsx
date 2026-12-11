@@ -255,9 +255,7 @@ test("the host starts the exact frozen selection only after every guest is ready
       <CoopModPreview coop={ready} />
     </Provider>,
   );
-  await userEvent.click(
-    screen.getByRole("button", { name: "Start", exact: true }),
-  );
+  await userEvent.click(screen.getByRole("button", { name: "Start" }));
   expect(controls.start).toHaveBeenCalledWith({
     scenarioId: 999,
     difficulty: "Employee",

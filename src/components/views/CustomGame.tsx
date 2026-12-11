@@ -786,7 +786,6 @@ export default function CustomGame(props: Props): React.JSX.Element {
 
   const startAction = props.coop ? (
     <CoopStartButton
-      className="coopSetupStartButton"
       coop={props.coop}
       disabled={startDisabled}
       onStart={startGame}
@@ -1411,11 +1410,11 @@ export default function CustomGame(props: Props): React.JSX.Element {
             )}
           </div>
         )}
-        {props.coop ? (
+        {local ? (
           <div className="coopSetupStart">{startAction}</div>
-        ) : (
+        ) : !props.coop ? (
           <ScreenHeaderStart>{startAction}</ScreenHeaderStart>
-        )}
+        ) : null}
       </>
 
       <VictoryConditionsDialog
@@ -1448,6 +1447,7 @@ export default function CustomGame(props: Props): React.JSX.Element {
     >
       <CoopBrowseBar coop={props.coop} />
       {editor}
+      {props.coop && <div className="coopSetupStart">{startAction}</div>}
     </ScreenPage>
   );
 }

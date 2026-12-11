@@ -249,6 +249,14 @@ test("TV controllers join, pick separate logos and start in a different region",
     page.getByRole("combobox", { name: "Ownership", exact: true }),
   ).toBeFocused();
 
+  const startingGrid = page.getByRole("combobox", { name: "Starting grid" });
+  await findWithController(couch, page, startingGrid);
+  await couch.input({ "101": ["confirm"] });
+  const regionalBlend = page.getByRole("option", { name: "Regional blend" });
+  await findWithController(couch, page, regionalBlend);
+  await couch.input({ "101": ["confirm"] });
+  await expect(startingGrid).toHaveText("Regional blend");
+
   await expect(startCoop(page)).toBeEnabled({ timeout: 30000 });
   await findWithController(couch, page, startCoop(page), "down");
   await couch.input({ "101": ["confirm"] });

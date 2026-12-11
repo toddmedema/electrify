@@ -284,7 +284,7 @@ test("an online host waits until every guest is ready", () => {
       onStart={onStart}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Start", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
   expect(onStart).toHaveBeenCalledTimes(1);
 });
 

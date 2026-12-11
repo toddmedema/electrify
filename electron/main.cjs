@@ -617,15 +617,7 @@ ipcMain.handle("couch:input-context", (event, context) => {
 ipcMain.handle("couch:text-input", async (event, input) => {
   const seat = couch?.identify(event);
   if (!seat) throw new Error("Untrusted local seat request");
-  if (
-    couchTextRequest ||
-    couch.overlayOwner ||
-    !window.isFocused() ||
-    steam.overlayActive ||
-    steam.dialogs?.active ||
-    quitRequested ||
-    power.phase !== "awake"
-  )
+  if (couchTextRequest || couch.overlayOwner || !gameHasFocus())
     return { status: "unavailable" };
   const request = {
     seatId: seat.id,
