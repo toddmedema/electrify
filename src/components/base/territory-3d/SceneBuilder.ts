@@ -474,6 +474,14 @@ export class SceneBuilder {
               coastTop(tile.terrain, groundClimate),
               open,
               groundClimate,
+              this.factories.graphicsQuality === "high"
+                ? {
+                    relief:
+                      tile.terrain === "hills" || tile.terrain === "mountain"
+                        ? terrain
+                        : undefined,
+                  }
+                : undefined,
             )
           : undefined;
         cell = {

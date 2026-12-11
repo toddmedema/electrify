@@ -593,12 +593,10 @@ test.each(["plains", "hills"] as const)(
       ({ id }) => id === `coast:${shore.tile.id}`,
     )!.model;
     const edge = surfaceHeight(coast, 0.49, 0);
-    if (terrain === "plains") {
-      expect(edge).toBeLessThan(0.008);
-    } else {
-      expect(edge).toBeGreaterThan(0.025);
-      expect(edge).toBeLessThan(surfaceHeight(ground, 0.22, 0));
-    }
+    const inlandHeight =
+      terrain === "hills" ? surfaceHeight(ground, 0.22, 0) : 0.008;
+    expect(edge).toBeGreaterThan(terrain === "hills" ? 0.025 : 0);
+    expect(edge).toBeLessThan(inlandHeight);
   },
 );
 

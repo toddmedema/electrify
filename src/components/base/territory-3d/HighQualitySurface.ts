@@ -70,6 +70,9 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float cloud = uWeather.x;
   float wet = uSurfaceRain * smoothstep(-0.05, 0.9, normal.y);
   float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
+  float meadow = (material == ${TERRAIN_SURFACE_MATERIAL}.0 || material == 10.0)
+    ? smoothstep(0.022, 0.068, base.g - base.r) * smoothstep(0.42, 0.90, normal.y)
+    : 0.0;
   if (earth) {
     float mottle = surfaceNoise(site * (canopy ? 5.5 : 2.5));
     float frequency = canopy ? 30.0 : (mountain ? 24.0 : 36.0);
@@ -77,8 +80,8 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
     vec3 fleck = materialNoise(site * frequency + 7.0);
     float rockFace = mountain ? smoothstep(0.07, 0.35, position.y) *
       smoothstep(0.08, 0.53, 1.0 - normal.y) : 0.0;
-    float texture = (mottle - 0.5) * (canopy ? 0.38 : 0.13) +
-      (fleck.x - 0.5) * detail * (canopy ? 0.38 : (0.12 + 0.11 * rockFace));
+    float texture = (mottle - 0.5) * mix(canopy ? 0.38 : 0.13, 0.050, meadow) +
+      (fleck.x - 0.5) * detail * mix(canopy ? 0.38 : (0.12 + 0.11 * rockFace), 0.022, meadow);
     if (rockFace > 0.0) {
       float face = dot(normal.xz, vec2(0.64, -0.77));
       float fracture = surfaceNoise(site * vec2(4.7, 2.1) + 36.0);
@@ -92,14 +95,16 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
         0.17 * seam * broken * ridgeFade * resolvedDetail(footprint, 12.0));
     }
     normal = normalize(normal - vec3(fleck.y, 0.0, fleck.z) * detail *
-      (canopy ? 0.20 : (0.045 + 0.035 * rockFace)));
+      mix(canopy ? 0.20 : (0.045 + 0.035 * rockFace), 0.007, meadow));
 
     // Temperate turf shifts toward olive and sun-dried grass. Neutral snow
     // and the original regional dry/desert colors need little or no shift.
     float turf = smoothstep(0.015, 0.10, base.g - base.r);
     float ochre = smoothstep(0.28, 0.72, mottle);
     vec3 grassy = luma * mix(vec3(0.80, 0.85, 0.55), vec3(0.99, 0.89, 0.64), ochre);
-    base = mix(base, grassy, turf * (canopy ? 0.23 : 0.71));
+    vec3 meadowTint = luma * mix(vec3(0.79, 0.95, 0.61), vec3(0.89, 1.0, 0.68), ochre);
+    vec3 muted = mix(base, grassy, turf * (canopy ? 0.23 : 0.71));
+    base = mix(muted, mix(base, meadowTint, 0.66), meadow);
     vec3 bedrock = mix(vec3(0.34, 0.32, 0.29), vec3(0.74, 0.71, 0.64), luma);
     base = mix(base, bedrock, rockFace * 0.32) * (1.0 + texture);
   } else {
@@ -125,7 +130,7 @@ vec3 naturalSurfaceLit(vec3 base, vec3 normal, float footprint) {
   float key = (0.97 - uAmbient * 0.49) * sun * cloudShade;
   vec3 sunColor = mix(uLightColor, uLightColor * vec3(1.22, 0.92, 0.62), twilightWarmth());
   vec3 lit = base * (fill * sky + sunColor * key);
-  lit *= 1.0 - wet * (earth ? 0.24 : 0.13);
+  lit *= 1.0 - wet * mix(earth ? 0.24 : 0.13, 0.15, meadow);
   float reflectedLight = max(dot(normal, uWaterHalfVector), 0.0);
   float glossy = mix(0.008, metal ? 0.10 : 0.058, wet);
   glossy += metal ? 0.024 : 0.0;

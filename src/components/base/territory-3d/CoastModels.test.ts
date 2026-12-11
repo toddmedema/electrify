@@ -132,6 +132,28 @@ it.each(["beach", "cliff"] as const)(
   },
 );
 
+it("joins a High Quality rocky shelf to a beach without a raised corner", () => {
+  const [dq, dr] = HEX_NEIGHBORS[1];
+  const [start, end] = [HEX[1], HEX[2]];
+  const rocky = onLine(
+    getCoastModel("cliff", 1 << 0, undefined, 0, "temperate", {}),
+    tilePosition3D({ q: 0, r: 0 }),
+    start,
+    end,
+  );
+  const sand = onLine(
+    getCoastModel("beach", 1 << 5),
+    tilePosition3D({ q: dq, r: dr }),
+    start,
+    end,
+  );
+  expect(sand.size).toBe(6);
+  expect([...rocky]).toEqual(expect.arrayContaining([...sand]));
+  expect(
+    Math.max(...[...rocky].map((point) => Number(point.split(",")[1]))),
+  ).toBeCloseTo(0.0025, 5);
+});
+
 it("keeps beaches between farm fields and the projected shadow plane", () => {
   const { positions } = getCoastModel("beach", 63).parts[0].mesh;
   for (let i = 1; i < positions.length; i += 3)
