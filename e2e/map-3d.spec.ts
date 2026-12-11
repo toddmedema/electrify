@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
-import type { MapCanvas } from "../src/components/base/territory-3d/Types";
+import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
+import { PALETTE } from "../src/components/base/territory-3d/Palette";
+import { readCanopyDroughtResponse } from "./map-canopy-shader";
 import type { TerritoryTileId } from "../src/Types";
 import {
   closeTileSurface,
@@ -180,6 +182,37 @@ test("high quality graphics changes the live map and restores the saved choice",
     .toBe("standard");
   const restored = await readyDiagnostics(canvas, true);
   expect(restored.scene!.find(({ id }) => id === cityId)).toEqual(standardCity);
+});
+
+test("high quality drought changes the needles and preserves the bark", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
+  const { canvas } = await startPausedMap(page);
+  expect((await readyDiagnostics(canvas)).graphicsQuality).toBe("high");
+
+  const canopy = getTerrainModel("forest", {
+    graphicsQuality: "high",
+  }).parts.find(({ material }) => material === "forest-canopy")!;
+  const bark = PALETTE.timber.map(Math.fround).join(",");
+  const needles = new Map<string, RGB>();
+  const colors = canopy.mesh.colors;
+  for (let index = 0; index < colors.length; index += 3) {
+    const rgb: RGB = [colors[index], colors[index + 1], colors[index + 2]];
+    const key = rgb.join(",");
+    if (key !== bark) needles.set(key, rgb);
+  }
+  expect(needles.size).toBeGreaterThanOrEqual(3);
+
+  const [barkDelta, ...needleDeltas] = await readCanopyDroughtResponse(canvas, [
+    PALETTE.timber,
+    ...needles.values(),
+  ]);
+  expect(barkDelta).toBeLessThan(0.001);
+  expect(Math.min(...needleDeltas)).toBeGreaterThan(0.05);
 });
 
 for (const theme of ["dark"] as const) {
