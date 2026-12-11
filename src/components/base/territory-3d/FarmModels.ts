@@ -437,7 +437,8 @@ export function buildFarms(
   const remaining = fields.filter(({ bounds }) => clearsPad(bounds, clear));
   if (!remaining.length) return;
   let hasRelief = remaining.some(({ crop }) => crop === "orchard");
-  for (const plot of remaining) field(floor, relief, plot, marginColor, contacts);
+  for (const plot of remaining)
+    field(floor, relief, plot, marginColor, contacts);
   if (barn) {
     const [x, z] = barn;
     const yard: Parcel = [x - 0.069, z - 0.048, x + 0.079, z + 0.048];
