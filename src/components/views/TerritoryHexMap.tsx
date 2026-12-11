@@ -683,10 +683,24 @@ export default function TerritoryHexMap({
         : byKey.get(activeSelected ?? activeRoving!)?.tile) ?? { q: 0, r: 0 },
     );
     if (compactLesson) {
-      setCamera({
-        ...hexCenter(TUTORIAL_MAP_FOCUS),
-        zoom: Math.max(minZoom, 1),
-      });
+      // The lesson opens on home. On a screen too narrow for the company's whole opening grid,
+      // zoom out until its farthest tile is in view, since a lesson's first target can be there.
+      const home = hexCenter(TUTORIAL_MAP_FOCUS);
+      const reach = views.reduce(
+        (reach, { tile, owned }) => {
+          if (!owned) return reach;
+          const point = hexCenter(tile);
+          return {
+            x: Math.max(reach.x, Math.abs(point.x - home.x) + HEX_WIDTH / 2),
+            y: Math.max(reach.y, Math.abs(point.y - home.y) + HEX_HEIGHT / 2),
+          };
+        },
+        { x: HEX_WIDTH / 2, y: HEX_HEIGHT / 2 },
+      );
+      const fit =
+        Math.min(size.width / (2 * reach.x), size.height / (2 * reach.y)) /
+        baseScale;
+      setCamera({ ...home, zoom: Math.max(minZoom, Math.min(1, fit)) });
       closeBuyMode();
       return;
     }
