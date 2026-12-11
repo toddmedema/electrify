@@ -29,7 +29,7 @@ import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import gameReducer, { buildFacility } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
-import type { GameType, TerritoryTileId } from "../../Types";
+import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
 const replace = createAction<GameType>("test/replace");
@@ -324,10 +324,11 @@ it("corrects an oversized technology to its maximum before choosing sites", () =
     screen.getByRole("button", { name: "Use max size for Wind" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Select site for Wind" }));
-  const limit = floorToTwoSignificantDigits(
-    projectCatalogue(game, 8e9, false).find(({ name }) => name === "Wind")!
-      .maxPeakW,
-  );
+  const wind = projectCatalogue(game, 8e9, false).find(
+    ({ name }) => name === "Wind",
+  )!;
+  if (isStorage(wind)) throw new Error("Expected a generator");
+  const limit = floorToTwoSignificantDigits(wind.maxPeakW);
   expect(onSelection).toHaveBeenLastCalledWith(
     expect.objectContaining({ name: "Wind", peakW: limit }),
   );
