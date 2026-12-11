@@ -10,6 +10,7 @@ import { PALETTE } from "./Palette";
 import { DRY_CANOPY, PARCHED_CANOPY } from "./TerrainWeatherMaterials";
 import {
   FACILITY_SURFACE_MATERIAL,
+  GRID_CONDUCTOR_MATERIAL,
   HIGH_QUALITY_SURFACE,
   TERRAIN_SURFACE_MATERIAL,
 } from "./HighQualitySurface";
@@ -342,7 +343,11 @@ ${
   // The ocean applies its own night response.
   if (!ocean) `
     : "  "
-}lit *= mix(1.0, 0.40, uNight);
+}lit *= mix(1.0, ${
+  high
+    ? "(riverWater || vMaterial.z == 1.0 || vMaterial.z == 2.0 ? 0.68 : 0.56)"
+    : "0.40"
+}, uNight);
 ${
   high
     ? ""
@@ -1431,7 +1436,9 @@ export class MapRenderer {
                                   : instance.id.startsWith("terrain:") ||
                                       instance.id.startsWith("coast:")
                                     ? TERRAIN_SURFACE_MATERIAL
-                                    : 0;
+                                    : instance.id.startsWith("wires:")
+                                      ? GRID_CONDUCTOR_MATERIAL
+                                      : 0;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
