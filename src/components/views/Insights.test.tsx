@@ -851,6 +851,7 @@ describe("Insights layers", () => {
 
   it.each([
     ["SPARE_CAPACITY", "Lowest reserve"],
+    ["CASH", "Cash"],
     [undefined, "Supply & Demand"],
     ["retired-capacity", "Supply & Demand"],
     ["constructor", "Supply & Demand"],

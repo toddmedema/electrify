@@ -41,7 +41,6 @@ import {
   ClockType,
   GameType,
   SpeedType,
-  CardNameType,
   TutorialActionType,
   TickPresentFutureType,
 } from "../../Types";
@@ -55,9 +54,7 @@ import {
   constructionNoticeHoldsClock,
   dialogOpen,
   feedbackOpen,
-  manualHelpOpen,
 } from "../../reducers/UI";
-import { MANUAL_ENTRY } from "./ManualEntries";
 import { openEvidence } from "../../helpers/Evidence";
 import {
   ActiveEventGroupType,
@@ -117,7 +114,6 @@ export interface StateProps {
   tutorialActions?: TutorialActionType[];
   evidenceRequest?: EvidenceRequestType;
   facilityDragActive?: boolean;
-  hasBlackoutHistory?: boolean;
   hasConstructionPause?: boolean;
   tutorialReviewing?: boolean;
   activeSave?: { id: string; name: string };
@@ -133,8 +129,6 @@ export interface DispatchProps {
   onEvidence?: (target: EvidenceTargetType) => void;
   onEvidenceAcknowledged?: (request: EvidenceRequestType) => void;
   onManual: () => void;
-  onReserveHelp?: () => void;
-  onNavigate?: (card: CardNameType) => void;
   onSettings: () => void;
   onAchievements?: () => void;
   onSavedGames?: () => void;
@@ -503,9 +497,6 @@ export function GameAppBar(props: Props) {
         now={now}
         tutorialActions={props.tutorialActions}
         onEvidence={onEvidence}
-        onNavigate={props.onNavigate}
-        onReserveHelp={props.onReserveHelp}
-        hasBlackoutHistory={props.hasBlackoutHistory}
       />
       {/* Tutorials have no term goal to track; their own HUD carries the objective. */}
       {!isTutorial && !couchSeat && (
@@ -660,12 +651,6 @@ const selectActiveSave = createSelector(
     id && name ? { id, name } : undefined,
 );
 
-const selectHasBlackoutHistory = createSelector(
-  [(state: AppStateType) => state.game.eventLog],
-  (events) =>
-    events.some(({ kind }) => kind === "BLACKOUT" || kind === "BLACKOUT_OVER"),
-);
-
 const mapStateToProps = (state: AppStateType): StateProps => ({
   activeEvents: selectActiveEventGroups(state),
   upcomingEvents: selectUpcomingStoryEvents(state),
@@ -674,8 +659,6 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   tutorialActions: selectTutorialActions(state),
   evidenceRequest: state.ui.evidenceRequest,
   facilityDragActive: state.ui.facilityDragActive,
-  hasBlackoutHistory:
-    !!state.ui.fastForwardBlackouts || selectHasBlackoutHistory(state),
   hasConstructionPause: constructionNoticeHoldsClock(
     state.ui.facilityCompletionPause,
   ),
@@ -688,9 +671,6 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
 
 const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
   return {
-    onNavigate: (card) => {
-      dispatch(navigate(card));
-    },
     onEvidence: (target) => {
       dispatch(openEvidence(target));
     },
@@ -699,9 +679,6 @@ const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
     },
     onManual: () => {
       dispatch(navigate("MANUAL"));
-    },
-    onReserveHelp: () => {
-      dispatch(manualHelpOpen(MANUAL_ENTRY.RESERVE_CAPACITY));
     },
     onSettings: () => {
       dispatch(navigate("SETTINGS"));

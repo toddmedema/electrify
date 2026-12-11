@@ -184,6 +184,7 @@ const STORY_INSIGHT_LAYERS: Record<
   FINANCES: "financeDetails",
   SUPPLY_DEMAND: "supplyDemand",
   SPARE_CAPACITY: "spareCapacity",
+  CASH: "cash",
   FUEL_PRICES: "fuelPrices",
 };
 

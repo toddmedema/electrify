@@ -562,7 +562,7 @@ describe("GameAppBar", () => {
     ).toBeVisible();
   });
 
-  it("keeps a stable current reserve separate from a future shortfall on phones", async () => {
+  it("keeps a stable current reserve separate from a future shortfall on phones", () => {
     mockPaneLayout = false;
     const game = createGame({ scenarioId: 101 });
     const now = getTimeFromTimeline(game.date.minute, game.timeline)!;
@@ -578,16 +578,19 @@ describe("GameAppBar", () => {
     expect(stableGridSummary(game, now)).toBe(
       "Stable, 72MW demand met with 10MW reserve",
     );
-    renderAppBar({ game: { ...game, inGame: true } });
+    const onEvidence = jest.fn();
+    renderAppBar({ game: { ...game, inGame: true }, onEvidence });
     const status = screen.getByRole("button", {
       name: /Current grid status: NOW 10MW reserve. FUTURE Short at/,
     });
     expect(status).toHaveTextContent(/NOW 10MW reserve/);
     expect(status).toHaveTextContent(/FUTURE Short at/);
     fireEvent.click(status);
-    expect(
-      await screen.findByRole("dialog", { name: "Grid status" }),
-    ).toHaveTextContent(/120MW short at .* this month/);
+    expect(screen.queryByRole("dialog", { name: "Grid status" })).toBeNull();
+    expect(onEvidence).toHaveBeenCalledWith({
+      card: "INSIGHTS",
+      layer: "SPARE_CAPACITY",
+    });
     mockPaneLayout = true;
   });
 

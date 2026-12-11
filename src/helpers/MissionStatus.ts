@@ -373,9 +373,9 @@ export function selectMissionRisk(
     const months = Math.max(1, Math.round(runway));
     return {
       id: "cash-runway",
-      label: `Projected cash runs out in about ${formatForecastNumber(months)} ${months === 1 ? "month" : "months"} · Check finances`,
+      label: `Projected cash runs out in about ${formatForecastNumber(months)} ${months === 1 ? "month" : "months"} · Open Cash`,
       shortLabel: `Cash out in ~${formatForecastNumber(months)} mo`,
-      target: "finances",
+      target: { card: "INSIGHTS", layer: "CASH" },
     };
   }
   if (gapMonth !== undefined) {
