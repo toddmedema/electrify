@@ -249,6 +249,106 @@ test("high quality drought changes the needles and preserves the bark", async ({
   expect(Math.min(...needleDeltas)).toBeGreaterThan(0.05);
 });
 
+test("high quality mountain shadows soften where the terrain reaches grade", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() =>
+    localStorage.setItem("highQualityGraphics", "true"),
+  );
+  const { canvas } = await startPausedMap(page);
+  expect((await readyDiagnostics(canvas)).graphicsQuality).toBe("high");
+
+  const [apron, slope, peak, facility] = await canvas.evaluate(
+    (element: MapCanvas) => {
+      const map = element.getContext("webgl2")!;
+      const painted = map.getParameter(map.CURRENT_PROGRAM) as WebGLProgram;
+      const fragment = map
+        .getAttachedShaders(painted)
+        ?.find(
+          (shader) =>
+            map.getShaderParameter(shader, map.SHADER_TYPE) ===
+            map.FRAGMENT_SHADER,
+        );
+      const source = fragment && map.getShaderSource(fragment);
+      if (!source) throw new Error("Cannot read the painted map shader");
+
+      // Supply caster heights to the live fragment program without modifying
+      // the active map or relying on rasterization at a screen coordinate.
+      const gl = new OffscreenCanvas(1, 1).getContext("webgl2", {
+        antialias: false,
+      })!;
+      const program = gl.createProgram()!;
+      const vertex = gl.createShader(gl.VERTEX_SHADER)!;
+      const shader = gl.createShader(gl.FRAGMENT_SHADER)!;
+      gl.shaderSource(
+        vertex,
+        `#version 300 es
+        uniform vec2 uCaster;
+        out vec3 vNormal, vColor, vSurfacePosition;
+        out vec4 vStyle;
+        flat out vec4 vMaterial;
+        out vec2 vLocal;
+        void main() {
+          gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+          gl_PointSize = 1.0;
+          vNormal = vec3(0.0, 1.0, 0.0);
+          vColor = vec3(1.0);
+          vSurfacePosition = vec3(0.0, uCaster.x, 0.0);
+          vStyle = vec4(0.0, 1.0, 0.0, 1.0);
+          vMaterial = vec4(0.0, 1.0, uCaster.y, 0.0);
+          vLocal = vec2(0.0);
+        }`,
+      );
+      gl.shaderSource(shader, source);
+      try {
+        for (const part of [vertex, shader]) {
+          gl.compileShader(part);
+          if (!gl.getShaderParameter(part, gl.COMPILE_STATUS))
+            throw new Error(
+              gl.getShaderInfoLog(part) || "Map probe shader rejected",
+            );
+          gl.attachShader(program, part);
+        }
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+          throw new Error(
+            gl.getProgramInfoLog(program) || "Map probe link failed",
+          );
+        gl.useProgram(program);
+        gl.uniform1i(gl.getUniformLocation(program, "uShadow"), 1);
+        gl.uniform1f(gl.getUniformLocation(program, "uShadowAlpha"), 0.25);
+        const caster = gl.getUniformLocation(program, "uCaster");
+        const pixel = new Uint8Array(4);
+        const shadowAlpha = (height: number, material: number) => {
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.uniform2f(caster, height, material);
+          gl.drawArrays(gl.POINTS, 0, 1);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          if (gl.getError() !== gl.NO_ERROR)
+            throw new Error("Could not sample the painted shadow");
+          return pixel[3];
+        };
+        return [
+          shadowAlpha(0.003, 3),
+          shadowAlpha(0.032, 3),
+          shadowAlpha(0.3, 3),
+          shadowAlpha(0.003, 15),
+        ];
+      } finally {
+        gl.deleteProgram(program);
+        gl.deleteShader(vertex);
+        gl.deleteShader(shader);
+      }
+    },
+  );
+  expect(apron).toBe(0);
+  expect(slope).toBeGreaterThan(apron);
+  expect(slope).toBeLessThan(peak);
+  expect(peak).toBeGreaterThan(55);
+  expect(facility).toBe(peak);
+});
+
 for (const theme of ["dark"] as const) {
   test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
     page,
