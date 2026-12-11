@@ -4,6 +4,7 @@ import { YEARS_PER_TICK, TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { createGame } from "../testing/Simulator";
+import { borderingGame } from "../testing/AcquisitionFixtures";
 import reducer, {
   buildFacility,
   tickState,
@@ -39,6 +40,9 @@ function setup(scenarioId = 104) {
   currentTick(game)!.cash = 1e12;
   return game;
 }
+/** Across the Valley once company land borders Valley Electric, as a purchase requires. */
+const valleyBorder = () =>
+  borderingGame(["valley-electric"], { seed: 818, cash: 1e12 });
 function quote(
   game: GameType,
   id = game.facilities[0].id,
@@ -892,7 +896,7 @@ it("round-trips a valid capacity project longer than 100 years", () => {
 });
 
 it("reconciles completed and canceled work on an acquired plant without relaxing provenance", () => {
-  const game = setup(116);
+  const game = valleyBorder();
   const acquisition = acquisitionQuote(game, "valley-electric")!;
   const bought = cloneDeep(
     reducer(
@@ -953,11 +957,12 @@ it("reconciles completed and canceled work on an acquired plant without relaxing
 
 it.each([
   ["biomass", 12e6, 51e6],
-  ["oil", 28e6, 1.1e9],
+  // No tile limit on the regional board: only the 6 GW oil technology limit applies.
+  ["oil", 28e6, 6.1e9],
 ] as const)(
   "rejects completed acquired %s expansion above its allowable capacity",
   (asset, target, oversized) => {
-    const game = setup(116);
+    const game = valleyBorder();
     const acquisition = acquisitionQuote(game, "valley-electric")!;
     const bought = cloneDeep(
       reducer(

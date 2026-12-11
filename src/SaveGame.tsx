@@ -2,6 +2,7 @@ import {
   authoredWildfire,
   validGameTerritoryWeather,
 } from "./helpers/AuthoredWildfire";
+import { utilityMarketFor } from "./helpers/UtilityMarket";
 import { isUtilityLogo } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
 import { validPowerAgreements } from "./helpers/PowerAgreements";
@@ -23,6 +24,7 @@ import {
   IntertieAccessContext,
 } from "./data/IntertieAccess";
 import { validHydroClaims } from "./data/HydroSites";
+import { storageMaxPeakWh } from "./data/FacilityCapacity";
 import {
   validRunIdentity,
   carrySavedRunForward,
@@ -473,9 +475,18 @@ export function parseSave(
         current.tracksStarts,
         current.generatingLastRealTick,
       ].some((value) => value !== undefined && typeof value !== "boolean");
+      // Storage is told apart by its capacity, so a store must carry one and only a number.
+      const capacityInvalid =
+        current.peakWh === undefined
+          ? storageMaxPeakWh(String(current.name), 2000) > 0
+          : typeof current.peakWh !== "number" ||
+            !Number.isFinite(current.peakWh) ||
+            current.peakWh <= 0;
       return (
         typeof current.name !== "string" ||
         current.name.trim().length === 0 ||
+        !Number.isSafeInteger(current.id) ||
+        capacityInvalid ||
         !validConstruction(
           current,
           Number(current.peakW) * 20 + Number(current.peakWh || 0),
@@ -855,6 +866,12 @@ export function parseSave(
   )
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
+  // A market game trades through its agreements; only a co-op peer link can be saved as a line.
+  if (
+    utilityMarketFor(game as GameType) &&
+    transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
+  )
+    return null;
   const locationCorridors = game.location
     ? corridorsForLocation(game.location)
     : [];

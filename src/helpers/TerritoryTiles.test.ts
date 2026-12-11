@@ -1,321 +1,64 @@
-import { runMonths } from "../testing/SimulationTestHelpers";
-import cloneDeep from "lodash.clonedeep";
-import { LOCATIONS } from "../Constants";
-import { GENERATORS, STORAGE } from "../data/Facilities";
-import { TERRITORY_TILES } from "../data/TerritoryTiles";
-import { UTILITY_AREAS } from "../data/UtilityExpansion";
-import { parseSave, serializeSave } from "../SaveGame";
-import { createGame } from "../testing/Simulator";
-import reducer, {
-  buildFacility,
-  sellFacility,
-  tickState,
-} from "../reducers/Game";
-import { currentTick } from "./GameSelectors";
+import type { TerritoryTileDefinition } from "../data/TerritoryTiles";
 import {
-  landPurchaseQuote,
-  purchaseLand,
-  territoryBuildAvailability,
-} from "./Territories";
-import {
-  assignTerritoryTiles,
-  availableTerritoryTiles,
-  facilityOnTile,
-  getFacilityTile,
-  getTerritoryTile,
+  tileFitsFacility,
+  tileSupportsFacilityTechnology,
+  territoryTilePowerLimit,
 } from "./TerritoryTiles";
-import * as tileCatalogue from "./TerritoryTiles";
-import { acquisitionQuote, transferUtility } from "./Expansion";
-import {
-  type GameType,
-  type StorageOperatingType,
-  type TerritoryTileId,
-} from "../Types";
 
-function ready() {
-  const game = createGame({ scenarioId: 116, seed: 12345 });
-  currentTick(game)!.cash = 3e9;
-  return game;
-}
-function wind(game: GameType) {
-  return GENERATORS(game, 50e6, [20], [500]).find(
-    (quote) => quote.name === "Wind",
-  )!;
-}
-function retainedStorageSave() {
-  const game = ready();
-  tickState(game);
-  // Retained plants survive later changes to the local technology/site catalog.
-  const quotes = STORAGE(
-    { ...game, location: LOCATIONS.SF, date: { ...game.date, year: 2030 } },
-    50e6,
-  );
-  expect(quotes.map(({ name }) => name)).toEqual([
-    "Battery",
-    "Iron-Air Battery",
-    "Pumped Hydro",
-  ]);
-  for (const [index, quote] of quotes.entries()) {
-    const { viableLocationsRemaining: _remaining, ...technology } = quote;
-    const facility: StorageOperatingType = {
-      ...technology,
-      id: 100 + index,
-      territoryId: "champlain",
-      currentW: 0,
-      currentWh: index === 1 ? 0 : quote.peakWh / 2,
-      yearsToBuildLeft: index === 1 ? quote.yearsToBuild / 2 : 0,
-      paused: index === 1,
-      minuteCreated: 0,
-      loanAmountTotal: quote.buildCost * 0.8,
-      loanAmountLeft: quote.buildCost * 0.6,
-      loanMonthlyPayment: 2000,
-      interestRate: 0.05,
-      lifetimeWh: 1e6,
-      lifetimePotentialWh: 2e6,
-      lifetimeRevenue: 10000,
-      lifetimeExpenses: 2000,
-    };
-    game.facilities.push(facility);
+/** The co-op board's tile rules; the solo regional board places projects through RegionalMap. */
+const tile = (
+  terrain: TerritoryTileDefinition["terrain"],
+  siteKind: "general" | "hydro" | "geothermal" | "wind",
+  maxPeakW: number,
+): TerritoryTileDefinition => ({
+  id: "frontier:2:0",
+  territoryId: "frontier:2:0",
+  q: 2,
+  r: 0,
+  terrain,
+  siteKind,
+  maxPeakW,
+});
+
+it("preserves special resource requirements, resource caps and water restrictions", () => {
+  const ordinary = tile("plains", "general", 40e6);
+  const hydro = tile("river", "hydro", 30e6);
+  const geothermal = tile("hills", "geothermal", 20e6);
+  const lake = tile("lake", "general", 40e6);
+  for (const fuel of ["Hydro", "Geothermal", "Offshore Wind"] as const)
+    expect(tileSupportsFacilityTechnology(ordinary, { fuel })).toBe(false);
+  for (const site of [hydro, geothermal]) {
+    const fuel = site.siteKind === "hydro" ? "Hydro" : "Geothermal";
+    expect(tileFitsFacility(site, { fuel, peakW: site.maxPeakW! })).toBe(true);
+    expect(tileFitsFacility(site, { fuel, peakW: site.maxPeakW! + 1 })).toBe(
+      false,
+    );
+    expect(tileSupportsFacilityTechnology(site, { fuel: "Wind" })).toBe(false);
+    expect(territoryTilePowerLimit(site)).toBe(site.maxPeakW);
   }
-  currentTick(game)!.storedWh = 50e6;
-  expect(assignTerritoryTiles(game)).toBe(true);
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  raw.schemaVersion = 15;
-  delete raw.game.territoryNetwork.legacyTiles;
-  for (const facility of raw.game.facilities) delete facility.tileId;
-  return { game, raw };
-}
-it("authors distinct terrain cells with exactly one city or construction site each", () => {
-  expect(TERRITORY_TILES).toHaveLength(76);
-  expect(new Set(TERRITORY_TILES.map(({ id }) => id)).size).toBe(76);
-  expect(new Set(TERRITORY_TILES.map(({ q, r }) => `${q},${r}`)).size).toBe(76);
-  expect(new Set(TERRITORY_TILES.map(({ terrain }) => terrain))).toEqual(
-    new Set(["plains", "forest", "hills", "mountain", "river", "lake"]),
-  );
-  expect(TERRITORY_TILES.every((tile) => !!tile.city !== !!tile.siteKind)).toBe(
+  for (const fuel of ["Wind", "Sun", "Natural Gas", "Offshore Wind"] as const)
+    expect(tileSupportsFacilityTechnology(lake, { fuel })).toBe(false);
+  const ocean = tile("ocean", "wind", 40e6);
+  expect(tileFitsFacility(ocean, { fuel: "Offshore Wind", peakW: 20e6 })).toBe(
     true,
   );
-});
-it("places every opening and acquired asset on a separate matching tile", () => {
-  const game = ready();
-  expect(new Set(game.facilities.map(({ tileId }) => tileId)).size).toBe(
-    game.facilities.length,
-  );
-  for (const facility of game.facilities)
-    expect(getFacilityTile(facility)?.startingAssetId).toBe(
-      facility.startingAssetId,
-    );
-  const quote = acquisitionQuote(game, "valley-electric")!;
-  expect(
-    transferUtility(game, {
-      targetId: quote.targetId,
-      financed: false,
-      quoteKey: quote.quoteKey,
-    }),
-  ).toBe(true);
-  expect(new Set(game.facilities.map(({ tileId }) => tileId)).size).toBe(
-    game.facilities.length,
-  );
-  for (const facility of game.facilities)
-    expect(facilityOnTile(game, facility.tileId!)?.id).toBe(facility.id);
-  expect(
-    game.facilities.filter(
-      ({ territoryId }) => territoryId === "valley-electric",
-    ),
-  ).toHaveLength(UTILITY_AREAS["valley-electric"].facilities.length);
-});
-it.each([
-  "champlain:city",
-  "champlain:site-0",
-  "champlain:site-14",
-  "champlain:site-4",
-  "valley-electric:site-1",
-  "imaginary",
-])(
-  "rejects invalid, city, occupied, foreign and underwater destinations atomically: %s",
-  (tileId) => {
-    const game = ready();
-    const before = JSON.stringify(game);
-    const result = reducer(
-      game,
-      buildFacility({
-        facility: wind(game),
-        financed: false,
-        territoryId: "champlain",
-        tileId: tileId as TerritoryTileId,
-      }),
-    );
-    expect(JSON.stringify(result)).toBe(before);
-  },
-);
-it("reserves one selected slot during construction and pause; selling makes that same cell available", () => {
-  let game = ready();
-  const quote = wind(game);
-  const tile = availableTerritoryTiles(game, quote, "champlain")[0];
-  game = cloneDeep(
-    reducer(
-      game,
-      buildFacility({
-        facility: quote,
-        financed: false,
-        territoryId: "champlain",
-        tileId: tile.id,
-      }),
-    ),
-  );
-  const project = facilityOnTile(game, tile.id)!;
-  expect(project.yearsToBuildLeft).toBeGreaterThan(0);
-  project.paused = true;
-  expect(
-    territoryBuildAvailability(game, quote, "champlain", tile.id).buildable,
-  ).toBe(false);
-  const cash = currentTick(game)!.cash;
-  const rejected = reducer(
-    game,
-    buildFacility({
-      facility: quote,
-      financed: false,
-      territoryId: "champlain",
-      tileId: tile.id,
-    }),
-  );
-  expect(currentTick(rejected)!.cash).toBe(cash);
-  expect(rejected.facilities).toHaveLength(game.facilities.length);
-  game = cloneDeep(reducer(game, sellFacility(project.id)));
-  expect(
-    territoryBuildAvailability(game, quote, "champlain", tile.id),
-  ).toMatchObject({ buildable: true, tileId: tile.id });
-});
-it("retains the territory build API while requiring each new physical cell to be bought", () => {
-  let game = ready();
-  for (let index = 0; index < 7; index++) {
-    const next = landPurchaseQuote(game)!;
-    expect(
-      purchaseLand(game, {
-        territoryId: next.territoryId,
-        quoteKey: next.quoteKey,
-      }),
-    ).toBe(true);
-    runMonths(game, next.buildMonths);
-    game = cloneDeep(
-      reducer(
-        game,
-        buildFacility({
-          facility: wind(game),
-          financed: false,
-          territoryId: "green-uplands",
-        }),
-      ),
-    );
-  }
-  const projects = game.facilities.filter(
-    ({ territoryId }) => territoryId === "green-uplands",
-  );
-  expect(projects).toHaveLength(7);
-  expect(new Set(projects.map(({ tileId }) => tileId)).size).toBe(7);
-  expect(
-    territoryBuildAvailability(game, wind(game), "green-uplands").buildable,
-  ).toBe(false);
-});
-it.each([
-  ["missing storage capacity", { peakWh: undefined }],
-  ["string storage capacity", { peakWh: "50000000" }],
-  ["missing power", { peakW: undefined }],
-  ["string power", { peakW: "12500000" }],
-  ["fractional identity", { id: 100.5 }],
-  ["invalid operating cost", { annualOperatingCost: "bad" }],
-])(
-  "rejects schema15 storage with %s without modifying the input",
-  (_label, changes) => {
-    const { raw } = retainedStorageSave();
-    Object.assign(
-      raw.game.facilities.find(
-        (facility: { id: number }) => facility.id === 100,
-      ),
-      changes,
-    );
-    const before = JSON.stringify(raw);
-    expect(parseSave(raw)).toBeNull();
-    expect(JSON.stringify(raw)).toBe(before);
-  },
-);
-it("reports a resource tile's physical inventory and resize limit independently of the requested technology size", () => {
-  const game = ready();
-  const tile = getTerritoryTile("parcel-7:site-0")!;
-  const territoryId = tile.territoryId;
-  game.territoryNetwork!.tilePurchases!.push({
-    tileId: tile.id,
-    minute: 0,
-    price: 16e6,
-  });
-  const quote = GENERATORS(
-    game,
-    tile.maxPeakW!,
-    [20],
-    [500],
-    [],
-    [],
-    territoryId,
-    tile.id,
-  ).find(({ name }) => name === "Hydro")!;
-  expect(
-    territoryBuildAvailability(game, quote, territoryId, tile.id),
-  ).toMatchObject({
-    buildable: true,
-    total: 1,
-    remaining: 1,
-    maxPeakW: tile.maxPeakW,
-    tileId: tile.id,
-  });
-  expect(
-    territoryBuildAvailability(
-      game,
-      { ...quote, peakW: 200e6 },
-      territoryId,
-      tile.id,
-    ),
-  ).toMatchObject({
-    buildable: false,
-    total: 1,
-    remaining: 1,
-    maxPeakW: tile.maxPeakW,
-  });
-  expect(
-    territoryBuildAvailability(game, quote, "champlain", "champlain:city"),
-  ).toMatchObject({ buildable: false, total: 0, remaining: 0, maxPeakW: 0 });
-  const built = reducer(
-    game,
-    buildFacility({
-      facility: quote,
-      financed: false,
-      territoryId,
-      tileId: tile.id,
-    }),
-  );
-  expect(
-    territoryBuildAvailability(built, quote, territoryId, tile.id),
-  ).toMatchObject({
-    buildable: false,
-    total: 1,
-    remaining: 0,
-    maxPeakW: tile.maxPeakW,
-  });
+  expect(tileSupportsFacilityTechnology(ocean, { fuel: "Wind" })).toBe(false);
+  expect(tileSupportsFacilityTechnology(ocean, { fuel: "Sun" })).toBe(false);
+  expect(territoryTilePowerLimit(ocean)).toBe(ocean.maxPeakW);
 });
 
-it("checks locked catalogue tiles directly without enumerating the frontier", () => {
-  const game = ready();
-  const quote = wind(game);
-  const tile = availableTerritoryTiles(game, quote, "champlain")[0];
-  const catalogue = jest
-    .spyOn(tileCatalogue, "availableTerritoryTiles")
-    .mockImplementation(() => {
-      throw new Error("explicit tile must not enumerate the frontier");
-    });
-  try {
-    expect(
-      territoryBuildAvailability(game, quote, "champlain", tile.id),
-    ).toMatchObject({ buildable: true, tileId: tile.id, remaining: 1 });
-  } finally {
-    catalogue.mockRestore();
-  }
+it("caps general projects by terrain while named sites keep their physical power limit", () => {
+  const hills = tile("hills", "general", 40e6);
+  const wind = { fuel: "Wind" as const, peakW: 450e6 };
+  expect(tileFitsFacility(hills, wind)).toBe(true);
+  expect(tileFitsFacility(hills, { ...wind, peakW: 450e6 + 1 })).toBe(false);
+  const named = tile("river", "hydro", 30e6);
+  expect(tileFitsFacility(named, wind)).toBe(false);
+  expect(tileSupportsFacilityTechnology(named, wind)).toBe(false);
+  expect(
+    tileFitsFacility(named, { fuel: "Hydro", peakW: named.maxPeakW! }),
+  ).toBe(true);
+  expect(
+    tileFitsFacility(named, { fuel: "Hydro", peakW: named.maxPeakW! + 1 }),
+  ).toBe(false);
 });

@@ -1,399 +1,448 @@
 import cloneDeep from "lodash.clonedeep";
-import { waterPorts } from "../components/base/TerritoryHexGeometry";
-import { regionalHexes } from "../data/RegionalGeography";
-import { HEX_NEIGHBORS } from "./HexNeighbors";
-import { tileConnectionDuration } from "./TerritoryConnections";
-import { MINUTES_PER_MONTH } from "./DateTime";
-import { ordinaryTileConnectionPrice } from "./Territories";
-import { runMonths } from "../testing/SimulationTestHelpers";
-import { VALLEY_BOARD } from "../data/TerritoryTiles";
-import { municipalPlantAt } from "../data/MunicipalUtilities";
-import { getScenario } from "../data/Scenarios";
-import { createGame } from "../testing/Simulator";
-import { getMonthlyPayment, maxLoanAmount } from "./Financials";
-import { currentTick } from "./GameSelectors";
-import { territoryMapBoard, territoryTileViews } from "./TerritoryMapState";
-import { purchaseTile, tilePurchaseQuote } from "./Territories";
+import { LOCATIONS } from "../Constants";
+import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import {
-  getTerritoryTile,
-  isAdjacentToOwnedTerritoryTile,
-  scenarioMapTiles,
-  territoryHexDistance,
-} from "./TerritoryTiles";
-import { parseSave, serializeSave } from "../SaveGame";
-import reducer, { applyAcquireUtility } from "../reducers/Game";
-import { acquisitionQuote, utilityAcquisitions } from "./Expansion";
-import { gameObjectiveResults } from "./ObjectiveRules";
+  hexRadius,
+  REGIONAL_MAP_TILE_KM,
+  type HexCoordinate,
+} from "../data/RegionalGeography";
+import { ACROSS_THE_VALLEY_MARKET } from "../data/UtilityExpansion";
+import reducer, {
+  applyAcquireUtility,
+  buildFacility,
+  sellFacility,
+  tickState,
+} from "../reducers/Game";
 import { acquireTile, acquireUtility } from "../reducers/GameActions";
+import {
+  accessContextForGame,
+  effectiveCorridor,
+} from "../data/IntertieAccess";
+import { parseSave, serializeSave, validTransmissionLine } from "../SaveGame";
+import { borderingGame } from "../testing/AcquisitionFixtures";
+import { copyOfficialGame } from "../testing/OfficialScenarioExecutionFixtures";
+import { createGame } from "../testing/Simulator";
+import type {
+  GameType,
+  StorageOperatingType,
+  TerritoryTileId,
+  UtilityCompetitorType,
+} from "../Types";
+import { acquisitionQuote } from "./Expansion";
+import { currentTick } from "./GameSelectors";
+import { cos } from "./Libm";
+import { gameObjectiveResults } from "./ObjectiveRules";
+import { acceptAgreement, powerAgreementQuote } from "./PowerAgreements";
+import { regionalConnectionQuotes } from "./RegionalConnections";
+import {
+  bordersCompetitor,
+  regionalCompetitorSites,
+  regionalMapViews,
+  regionalProjectSites,
+} from "./RegionalMap";
 import { validTerritoryNetwork } from "./TerritoryValidation";
-import type { TerritoryTileId } from "../Types";
 
-function ready() {
-  const game = createGame({ scenarioId: 116, seed: 7 });
-  currentTick(game)!.cash = 1e9;
+/**
+ * Across the Valley has no board of its own: its towns and plants are data on the Burlington
+ * regional board that every scenario uses.
+ */
+const { competitors } = ACROSS_THE_VALLEY_MARKET;
+
+function ready(seed = 12345) {
+  const game = createGame({ scenarioId: 116, seed });
+  currentTick(game)!.cash = 3e9;
   return game;
 }
+const view = (game: GameType, id: string) =>
+  regionalMapViews(game).find(({ tile }) => tile.id === id)!;
+const rings = (a: HexCoordinate, b: HexCoordinate) =>
+  hexRadius({ q: a.q - b.q, r: a.r - b.r });
 
-it("maps the entire board from the first tick and fades distant terrain", () => {
-  const game = ready();
-  const opening = scenarioMapTiles(game);
-  expect(new Set(opening.map(({ tile }) => tile.id))).toEqual(
-    new Set(VALLEY_BOARD.map(({ id }) => id)),
-  );
-  expect(opening).toHaveLength(VALLEY_BOARD.length);
-  expect(territoryMapBoard(game).authoredInland).toBe(true);
-  const edge = opening.find(({ tile }) => tile.id === "frontier:8:1");
-  expect(edge?.visibilityDistance).toBe(3);
-  expect(tilePurchaseQuote(game, edge!.tile.id)).toBeUndefined();
-  const adjacent = tilePurchaseQuote(game, "green-uplands:site-1")!;
-  expect(
-    purchaseTile(game, {
-      tileId: adjacent.tileId,
-      quoteKey: adjacent.quoteKey,
-    }),
-  ).toBe(true);
-  const grown = scenarioMapTiles(game);
-  expect(grown.map(({ tile }) => tile.id)).toEqual(
-    opening.map(({ tile }) => tile.id),
-  );
-  expect(
-    grown.find(({ tile }) => tile.id === adjacent.tileId)?.visibilityDistance,
-  ).toBe(0);
-  expect(territoryMapBoard(game).authoredInland).toBe(true);
+/** Kilometres east and north of Burlington, for a drawn hex and for a real town. */
+const drawnAt = ({ q, r }: HexCoordinate) => ({
+  east: (q + r / 2) * REGIONAL_MAP_TILE_KM,
+  north: -r * (Math.sqrt(3) / 2) * REGIONAL_MAP_TILE_KM,
+});
+const surveyedAt = (
+  { lat, long }: UtilityCompetitorType,
+  home: GameType["location"],
+) => ({
+  east: (long - home.long) * 111.195 * cos((home.lat * Math.PI) / 180),
+  north: (lat - home.lat) * 111.195,
 });
 
-it("starts every Champlain tile at least five hexes from the map edge", () => {
-  const views = territoryTileViews(ready());
-  const board = new Set(views.map(({ tile }) => `${tile.q},${tile.r}`));
-  for (const { tile, owned } of views) {
-    if (!owned) continue;
-    for (const { q, r } of regionalHexes(5))
-      expect(board.has(`${tile.q + q},${tile.r + r}`)).toBe(true);
-  }
-});
-
-it("joins the inherited lakes, tributaries, and north outlet across shared water edges", () => {
-  const views = territoryTileViews(ready());
-  const key = ({ q, r }: { q: number; r: number }) => `${q},${r}`;
-  const board = new Map(views.map((view) => [key(view.tile), view]));
-  const terrain = new Map(views.map(({ tile }) => [key(tile), tile.terrain]));
-  const lakeTerrain = (value: string | undefined) => value === "lake";
-  const trace = (start: TerritoryTileId, includeRiver: boolean) => {
-    const reached = new Set([views.find(({ tile }) => tile.id === start)!]);
-    for (const { tile } of reached) {
-      for (const [dq, dr] of HEX_NEIGHBORS) {
-        const neighbor = board.get(key({ q: tile.q + dq, r: tile.r + dr }));
-        if (
-          neighbor &&
-          (lakeTerrain(neighbor.tile.terrain) ||
-            (includeRiver && neighbor.tile.terrain === "river"))
-        )
-          reached.add(neighbor);
+it.each([12345, 61])(
+  "draws every seller's town near its real position with its plants beside it (seed %i)",
+  (seed) => {
+    const game = ready(seed);
+    const sites = [...regionalCompetitorSites(game)];
+    expect(new Set(sites.map(([id]) => id)).size).toBe(
+      competitors.reduce(
+        (total, { facilities }) => total + 1 + facilities.length,
+        0,
+      ),
+    );
+    for (const competitor of competitors) {
+      const own = sites
+        .filter(([, site]) => site.competitorId === competitor.id)
+        .map(([id, site]) => ({ ...view(game, id), assetId: site.assetId }));
+      const town = own.find(({ assetId }) => !assetId)!;
+      expect(town.tile.city?.name).toBe(competitor.town);
+      const drawn = drawnAt(town.tile);
+      const surveyed = surveyedAt(competitor, game.location);
+      // Collisions move a town to a neighbouring free hex, never across the map.
+      expect(
+        Math.hypot(drawn.east - surveyed.east, drawn.north - surveyed.north),
+      ).toBeLessThanOrEqual(2 * REGIONAL_MAP_TILE_KM);
+      expect(own.flatMap(({ assetId }) => assetId ?? []).sort()).toEqual(
+        competitor.facilities.map(({ assetId }) => assetId).sort(),
+      );
+      for (const site of own) {
+        expect(site).toMatchObject({
+          owned: false,
+          acquisitionId: competitor.id,
+          ownerName: competitor.name,
+        });
+        expect(hexRadius(site.tile)).toBeLessThanOrEqual(18);
+        expect(rings(site.tile, town.tile)).toBeLessThanOrEqual(2);
+        if (site.assetId) expect(site.facility?.peakW).toBeGreaterThan(0);
       }
     }
-    return [...reached];
-  };
-  const lake = trace("champlain:site-0", false);
-  expect(lake.some(({ tile }) => tile.id === "champlain:site-14")).toBe(true);
-  const basin = trace("champlain:site-0", true);
-  expect(basin.map(({ tile }) => tile.id)).toEqual(
-    expect.arrayContaining([
-      "valley-electric:city",
-      "valley-electric:site-0",
-      "parcel-15:site-0",
-    ]),
-  );
-  const northOutlet = basin.find(
-    ({ offMapRiverEdge }) => offMapRiverEdge === 5,
-  );
-  expect(northOutlet).toBeDefined();
-  for (const { tile } of views.filter(
-    ({ tile }) => tile.terrain === "lake" && tile.siteKind === "hydro",
-  )) {
-    expect(
-      trace(tile.id, true).some(
-        ({ tile: neighbor }) => neighbor.terrain === "river",
-      ),
-    ).toBe(true);
-  }
-  for (const { tile, offMapRiverEdge } of views.filter(
-    ({ tile }) => tile.terrain === "river",
-  )) {
-    const ports = waterPorts(tile, terrain, offMapRiverEdge);
-    expect(ports.length).toBeGreaterThanOrEqual(2);
-    const validPorts = ports.map((edge) => {
-      const [dq, dr] = HEX_NEIGHBORS[edge];
-      const neighbor = board.get(key({ q: tile.q + dq, r: tile.r + dr }));
-      if (edge === offMapRiverEdge) return neighbor === undefined;
-      return (
-        neighbor &&
-        waterPorts(neighbor.tile, terrain, neighbor.offMapRiverEdge).includes(
-          (edge + 3) % HEX_NEIGHBORS.length,
-        )
-      );
-    });
-    expect(validPorts).toEqual(ports.map(() => true));
-  }
-});
+  },
+);
 
-it("requires an authored scenario even when it projects the same inland tiles", () => {
-  const game = ready();
-  const opening = territoryMapBoard(game);
-  const custom = territoryMapBoard({
-    ...game,
-    customScenario: getScenario(116)!,
+it("places every opening and acquired asset on its own matching tile", () => {
+  const game = borderingGame(["vergennes-electric", "valley-electric"], {
+    cash: 3e9,
   });
-  const unknown = territoryMapBoard({ ...game, scenarioId: 9999 });
-  for (const board of [custom, unknown]) {
-    expect(board.views.map(({ tile }) => tile)).toEqual(
-      opening.views.map(({ tile }) => tile),
+  const drawn = regionalCompetitorSites(game);
+  let owned = game;
+  for (const targetId of ["vergennes-electric", "valley-electric"]) {
+    const quote = acquisitionQuote(owned, targetId)!;
+    owned = copyOfficialGame(
+      reducer(
+        owned,
+        acquireUtility({
+          targetId,
+          financed: false,
+          quoteKey: quote.quoteKey,
+        }),
+      ),
     );
-    expect(board.authoredInland).toBeUndefined();
+  }
+  const placements = regionalMapViews(owned).flatMap(
+    ({ tile, operatingFacility }) =>
+      operatingFacility ? [{ tile: tile.id, facility: operatingFacility }] : [],
+  );
+  expect(placements.map(({ facility }) => facility.id).sort()).toEqual(
+    owned.facilities.map(({ id }) => id).sort(),
+  );
+  expect(new Set(placements.map(({ tile }) => tile)).size).toBe(
+    placements.length,
+  );
+  // Buying a seller leaves its plants where they were drawn before the sale.
+  for (const [id, { competitorId, assetId }] of drawn) {
+    if (
+      !assetId ||
+      !["vergennes-electric", "valley-electric"].includes(competitorId)
+    )
+      continue;
+    expect(view(owned, id)).toMatchObject({
+      owned: true,
+      operatingFacility: { startingAssetId: assetId },
+    });
   }
 });
 
-it("prices ordinary building tiles by terrain and the nearest owned city", () => {
-  let game = ready();
-  const price = (id: TerritoryTileId) => tilePurchaseQuote(game, id)!.price;
-  const connect = (id: TerritoryTileId) => {
-    const quote = tilePurchaseQuote(game, id)!;
-    const next = reducer(
-      game,
-      acquireTile({ tileId: id, quoteKey: quote.quoteKey }),
-    );
-    expect(next).not.toBe(game);
-    game = next;
-  };
+it("sells a town and its plant together and completes the three-company goal", () => {
+  const targetId = "middlebury-municipal-light";
+  const opening = ready();
+  expect(bordersCompetitor(opening, targetId)).toBe(false);
+  expect(acquisitionQuote(opening, targetId)).toBeUndefined();
 
-  // Both sites start three hexes from Burlington, one in forest and one on plains.
-  expect(price("green-uplands:site-1")).toBeCloseTo(6.45e6);
-  expect(price("green-uplands:site-2")).toBeCloseTo(4.2e6);
-  connect("green-uplands:site-2");
-  expect(price("green-uplands:site-5")).toBeCloseTo(7.8e6);
-  connect("green-uplands:site-5");
-
-  const remaining = "green-uplands:site-4";
-  const before = tilePurchaseQuote(game, remaining)!;
-  expect(before.price).toBeCloseTo(4.8e6);
-  game = cloneDeep(game);
-  runMonths(game, tileConnectionDuration(game.difficulty) / MINUTES_PER_MONTH);
-  const town = acquisitionQuote(game, "parcel-1")!;
-  game = reducer(
-    game,
-    acquireUtility({
-      targetId: town.targetId,
-      financed: false,
-      quoteKey: town.quoteKey,
-    }),
+  const game = borderingGame(
+    [targetId, "vergennes-electric", "waterbury-light-power"],
+    { cash: 3e9 },
   );
-  expect(price(remaining)).toBeCloseTo(
-    ordinaryTileConnectionPrice(game, game.date.minute, "plains", 1),
-  );
+  const quote = acquisitionQuote(game, targetId)!;
+  expect(quote).toMatchObject({ town: "Middlebury" });
   expect(
-    purchaseTile(game, { tileId: remaining, quoteKey: before.quoteKey }),
-  ).toBe(false);
-  connect(remaining);
-
-  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
-  expect(parseSave(raw)?.game.territoryNetwork?.tilePurchases).toEqual(
-    game.territoryNetwork?.tilePurchases,
+    quote.facilities.map(({ startingAssetId }) => startingAssetId),
+  ).toEqual(["scenario-116-middlebury-oil"]);
+  const { customers } = currentTick(game)!;
+  const action = acquireUtility({
+    targetId,
+    financed: true,
+    quoteKey: quote.quoteKey,
+  });
+  const short = cloneDeep(game);
+  currentTick(short)!.cash = quote.financedCashDue - 1;
+  expect(reducer(short, action)).toBe(short);
+  const exact = cloneDeep(game);
+  currentTick(exact)!.cash = quote.financedCashDue;
+  const bought = copyOfficialGame(reducer(exact, action));
+  expect(reducer(bought, action)).toBe(bought);
+  expect(currentTick(bought)!.cash).toBeCloseTo(0, 4);
+  expect(currentTick(bought)!.customers).toBeCloseTo(
+    customers + quote.customers,
+    6,
   );
-  const first = raw.game.territoryNetwork.tilePurchases[0];
-  first.connectionDistance = 1;
-  first.price = 3e6;
-  expect(parseSave(raw)).toBeNull();
+  expect(bought.utilityExpansion?.loans).toMatchObject([
+    { targetId, kind: "purchase", principal: quote.newLoan },
+  ]);
+  const townViews = [...regionalCompetitorSites(bought)]
+    .filter(([, site]) => site.competitorId === targetId)
+    .map(([id]) => view(bought, id));
+  expect(townViews).toHaveLength(2);
+  for (const site of townViews) expect(site.owned).toBe(true);
+  expect(validTerritoryNetwork(bought)).toBe(true);
+  const saved = cloneDeep(serializeSave(bought));
+  expect(parseSave(saved)?.game.utilityExpansion).toEqual(
+    bought.utilityExpansion,
+  );
+  saved.game.utilityExpansion!.loans[0].targetId = "bristol-power";
+  expect(parseSave(saved)).toBeNull();
+
+  const goal = (state: GameType) =>
+    gameObjectiveResults(state).find(({ id }) => id === "acquire-neighbor");
+  expect(goal(bought)).toMatchObject({
+    observed: 1,
+    target: 3,
+    status: "inProgress",
+  });
+  let expanded = cloneDeep(bought);
+  currentTick(expanded)!.cash = 3e9;
+  for (const next of ["vergennes-electric", "waterbury-light-power"]) {
+    const offer = acquisitionQuote(expanded, next)!;
+    expanded = copyOfficialGame(
+      reducer(
+        expanded,
+        acquireUtility({
+          targetId: next,
+          financed: false,
+          quoteKey: offer.quoteKey,
+        }),
+      ),
+    );
+  }
+  expect(goal(expanded)).toMatchObject({
+    status: "completed",
+    observed: 3,
+    target: 3,
+  });
 });
 
 it.each([true, false])(
-  "restores a tile purchase made in the same tick as a regional acquisition (acquisition first: %s)",
+  "restores a land connection bought in the same tick as an acquisition (acquisition first: %s)",
   (acquisitionFirst) => {
-    const game = ready();
-    const tileId = "green-uplands:site-3";
+    const targetId = "vergennes-electric";
+    let game = borderingGame([targetId], { cash: 3e9 });
+    const routes = game.regionalConnections?.length ?? 0;
     const acquire = () => {
-      const targetId = "ridge-electric";
-      const quote = acquisitionQuote(game, targetId)!;
+      const next = cloneDeep(game);
+      const quote = acquisitionQuote(next, targetId)!;
       expect(
-        applyAcquireUtility(game, {
+        applyAcquireUtility(next, {
           targetId,
           financed: false,
           quoteKey: quote.quoteKey,
         }),
       ).toBe(true);
+      game = next;
+    };
+    const connect = () => {
+      const quote = [...regionalConnectionQuotes(game).values()][0];
+      game = copyOfficialGame(
+        reducer(
+          game,
+          acquireTile({ tileId: quote.tileId, quoteKey: quote.quoteKey }),
+        ),
+      );
     };
     if (acquisitionFirst) acquire();
-    const quote = tilePurchaseQuote(game, tileId)!;
-    expect(purchaseTile(game, { tileId, quoteKey: quote.quoteKey })).toBe(true);
+    connect();
     if (!acquisitionFirst) acquire();
-    expect(game.territoryNetwork!.tilePurchases![0].connectionDistance).toBe(
-      acquisitionFirst ? 1 : 3,
-    );
+    expect(game.regionalConnections).toHaveLength(routes + 1);
+    expect(validTerritoryNetwork(game)).toBe(true);
     expect(parseSave(serializeSave(game))).not.toBeNull();
   },
 );
 
-it("serves each city with a utility and sells both sites from the plant border", () => {
+it("does not wire land toward a seller through a signed power agreement", () => {
   const game = ready();
-  const views = territoryTileViews(game);
-  const cities = views.filter(({ tile }) => tile.city);
+  const connectable = [...regionalConnectionQuotes(game).keys()];
+  const offer = powerAgreementQuote(game, "valley-purchase")!;
   expect(
-    cities.filter(({ tile }) => !tile.id.startsWith("frontier:")),
-  ).toHaveLength(7);
-  for (const city of cities) expect(city.ownerKey).toBeDefined();
-  for (const [id, utility] of municipalPlantAt) {
-    const city = views.find(({ tile }) => tile.id === utility.city.id)!;
-    const plant = views.find(({ tile }) => tile.id === id)!;
-    expect(plant.ownerKey).toBe(city.ownerKey);
-    expect(plant.ownerName).toMatch(new RegExp(`^${city.tile.city!.name} `));
-    expect(plant.facility?.peakW).toBeGreaterThan(0);
-    expect(territoryHexDistance(city.tile, plant.tile)).toBe(1);
-  }
-
-  const connect = (id: TerritoryTileId) => {
-    const quote = tilePurchaseQuote(game, id)!;
-    expect(quote?.tileId).toBe(id);
-    expect(
-      purchaseTile(game, { tileId: quote.tileId, quoteKey: quote.quoteKey }),
-    ).toBe(true);
-  };
-  const plant = getTerritoryTile("parcel-0:site-1")!;
-  const city = getTerritoryTile("parcel-1:city")!;
-  expect(tilePurchaseQuote(game, plant.id)).toBeUndefined();
-  connect("green-uplands:site-2");
-  connect("green-uplands:site-5");
-  expect(isAdjacentToOwnedTerritoryTile(game, city)).toBe(false);
-  expect(isAdjacentToOwnedTerritoryTile(game, plant)).toBe(true);
-  expect(tilePurchaseQuote(game, plant.id)).toBeUndefined();
-  expect(tilePurchaseQuote(game, city.id)).toBeUndefined();
-  runMonths(game, tileConnectionDuration(game.difficulty) / MINUTES_PER_MONTH);
-  const quote = acquisitionQuote(game, "parcel-1")!;
-  if (quote.kind !== "municipal")
-    throw new Error("Expected the Vergennes offer");
-  expect(quote.territory.purchases.map(({ tileId }) => tileId)).toEqual([
-    plant.id,
-    city.id,
-  ]);
-  expect(quote.plantPrice).toBeGreaterThan(0);
-  expect(quote.cashDue).toBe(quote.territory.price + quote.plantPrice);
-  const payload = {
-    targetId: quote.targetId,
-    financed: false,
-    quoteKey: quote.quoteKey,
-  };
-  const cash = currentTick(game)!.cash;
-  const customers = currentTick(game)!.customers;
-  const short = cloneDeep(game);
-  currentTick(short)!.cash = quote.cashDue - 1;
-  expect(reducer(short, acquireUtility(payload))).toBe(short);
-  const shortDownPayment = cloneDeep(game);
-  currentTick(shortDownPayment)!.cash = quote.financedCashDue - 1;
-  const financedAction = acquireUtility({ ...payload, financed: true });
-  expect(reducer(shortDownPayment, financedAction)).toBe(shortDownPayment);
-  const financedGame = cloneDeep(game);
-  currentTick(financedGame)!.cash = quote.financedCashDue;
-  const financed = reducer(financedGame, financedAction);
-  expect(reducer(financed, financedAction)).toBe(financed);
-  expect(currentTick(financed)!.cash).toBe(0);
-  expect(currentTick(financed)!.customers).toBe(customers + quote.customers);
-  expect(utilityAcquisitions(financed)).toMatchObject([
-    { targetId: quote.targetId, financed: true },
-  ]);
-  expect(financed.utilityExpansion?.loans).toMatchObject([
-    {
-      targetId: quote.targetId,
-      kind: "purchase",
-      principal: quote.newLoan,
-      loanAmountLeft: quote.newLoan,
-      loanMonthlyPayment: quote.monthlyDebtService,
-    },
-  ]);
-  const financedSave = cloneDeep(serializeSave(financed));
-  const reloaded = parseSave(financedSave);
-  expect(
-    reloaded?.game.facilities.find(({ tileId }) => tileId === plant.id),
-  ).toMatchObject({
-    name: "Natural Gas Peaker",
-    peakW: 55e6,
-    yearsToBuildLeft: 0,
-  });
-  expect(reloaded?.game.utilityExpansion?.loans).toEqual(
-    financed.utilityExpansion?.loans,
-  );
-  const olderSave = cloneDeep(financedSave);
-  olderSave.game.facilities = olderSave.game.facilities.filter(
-    ({ tileId }) => tileId !== plant.id,
-  );
-  const olderLoan = olderSave.game.utilityExpansion!.loans[0];
-  olderLoan.principal = maxLoanAmount(quote.territory.price);
-  olderLoan.loanAmountLeft = olderLoan.principal;
-  olderLoan.loanMonthlyPayment = getMonthlyPayment(
-    olderLoan.principal,
-    olderLoan.interestRate,
-    olderLoan.months,
-  );
-  expect(parseSave(olderSave)).not.toBeNull();
-  financedSave.game.utilityExpansion!.loans[0].targetId = "parcel-5";
-  financedSave.game.utilityExpansion!.loans[0].id =
-    "scenario-116-parcel-5-purchase";
-  expect(parseSave(financedSave)).toBeNull();
-  expect(reducer(game, acquireUtility({ ...payload, quoteKey: "stale" }))).toBe(
-    game,
-  );
-  const purchased = reducer(game, acquireUtility(payload));
-  expect(reducer(purchased, acquireUtility(payload))).toBe(purchased);
-  expect(currentTick(purchased)!.cash).toBeCloseTo(cash - quote.cashDue);
-  expect(currentTick(purchased)!.customers).toBe(customers + quote.customers);
-  expect(
-    gameObjectiveResults(purchased).find(({ id }) => id === "acquire-neighbor"),
-  ).toMatchObject({
-    observed: 1,
-    target: 3,
-    status: "inProgress",
-  });
-  const purchasedViews = territoryTileViews(purchased);
-  expect(purchasedViews.find(({ tile }) => tile.id === city.id)).toMatchObject({
-    owned: true,
-  });
-  expect(purchasedViews.find(({ tile }) => tile.id === plant.id)).toMatchObject(
-    {
-      owned: true,
-      operatingFacility: {
-        name: "Natural Gas Peaker",
-        peakW: 55e6,
-        yearsToBuildLeft: 0,
-      },
-    },
-  );
-  expect(validTerritoryNetwork(purchased)).toBe(true);
-  expect(
-    parseSave(JSON.parse(JSON.stringify(serializeSave(purchased)))),
-  ).not.toBeNull();
-
-  const restored = parseSave(serializeSave(purchased))!.game;
-  let expanded = restored;
-  for (const targetId of ["parcel-11", "ridge-electric"] as const) {
-    const offer = acquisitionQuote(expanded, targetId)!;
-    expanded = reducer(
-      expanded,
-      acquireUtility({ targetId, financed: false, quoteKey: offer.quoteKey }),
-    );
-  }
-  const goal = gameObjectiveResults(expanded).find(
-    ({ id }) => id === "acquire-neighbor",
-  );
-  expect(goal).toMatchObject({ status: "completed", observed: 3, target: 3 });
-  expect(goal).not.toHaveProperty("reason");
+    acceptAgreement(game, { blockId: offer.id, quoteKey: offer.quoteKey }),
+  ).toBe(true);
+  expect(bordersCompetitor(game, "valley-electric")).toBe(false);
+  expect(acquisitionQuote(game, "valley-electric")).toBeUndefined();
+  expect([...regionalConnectionQuotes(game).keys()]).toEqual(connectable);
 });
 
-it("rejects nonexistent municipal building sites at the purchase and restore boundaries", () => {
+function wind(game: GameType) {
+  return GENERATORS(game, 50e6, [20], [500]).find(
+    (quote) => quote.name === "Wind",
+  )!;
+}
+
+it("rejects invalid, city, occupied, foreign and water destinations atomically", () => {
   const game = ready();
-  const tileId = "parcel-1:site-0";
-  expect(getTerritoryTile(tileId)).toBeUndefined();
-  expect(tilePurchaseQuote(game, tileId)).toBeUndefined();
-  expect(purchaseTile(game, { tileId, quoteKey: "nonexistent-site" })).toBe(
-    false,
+  const views = regionalMapViews(game);
+  const destinations = [
+    "frontier:0:0",
+    views.find(({ operatingFacility }) => operatingFacility)!.tile.id,
+    views.find(({ acquisitionId }) => acquisitionId)!.tile.id,
+    views.find(({ tile }) => tile.terrain === "lake")!.tile.id,
+    "frontier:99:0",
+    "imaginary",
+  ];
+  const before = JSON.stringify(game);
+  for (const tileId of destinations)
+    expect(
+      JSON.stringify(
+        reducer(
+          game,
+          buildFacility({
+            facility: wind(game),
+            financed: false,
+            tileId: tileId as TerritoryTileId,
+          }),
+        ),
+      ),
+    ).toBe(before);
+});
+
+it("reserves one selected site during construction and pause; selling makes it available again", () => {
+  let game = ready();
+  const quote = wind(game);
+  const tileId = regionalProjectSites(regionalMapViews(game), quote)[0].id;
+  const order = buildFacility({ facility: quote, financed: false, tileId });
+  game = cloneDeep(reducer(game, order));
+  const project = game.facilities.find((plant) => plant.tileId === tileId)!;
+  expect(project.yearsToBuildLeft).toBeGreaterThan(0);
+  project.paused = true;
+  const offered = (state: GameType) =>
+    regionalProjectSites(regionalMapViews(state), quote).some(
+      ({ id }) => id === tileId,
+    );
+  expect(offered(game)).toBe(false);
+  expect(reducer(game, order)).toBe(game);
+  game = cloneDeep(reducer(game, sellFacility(project.id)));
+  expect(offered(game)).toBe(true);
+  expect(reducer(game, order).facilities).toHaveLength(
+    game.facilities.length + 1,
   );
-  expect(game.territoryNetwork!.tilePurchases).toEqual([]);
-  game.territoryNetwork!.tilePurchases = [{ tileId, minute: 0, price: 32e6 }];
-  expect(validTerritoryNetwork(game)).toBe(false);
-  expect(parseSave(serializeSave(game))).toBeNull();
+});
+
+/**
+ * A schema 15 save holding retained storage of every kind. Valley saves that old are refused
+ * outright, so the fields are checked on another scenario.
+ */
+function retainedStorageSave() {
+  const game = createGame({ scenarioId: 103, seed: 12345 });
+  tickState(game);
+  // Retained plants survive later changes to the local technology/site catalog.
+  const quotes = STORAGE(
+    { ...game, location: LOCATIONS.SF, date: { ...game.date, year: 2030 } },
+    50e6,
+  );
+  expect(quotes.map(({ name }) => name)).toEqual([
+    "Battery",
+    "Iron-Air Battery",
+    "Pumped Hydro",
+  ]);
+  for (const [index, quote] of quotes.entries()) {
+    const { viableLocationsRemaining: _remaining, ...technology } = quote;
+    const facility: StorageOperatingType = {
+      ...technology,
+      id: 100 + index,
+      currentW: 0,
+      currentWh: index === 1 ? 0 : quote.peakWh / 2,
+      yearsToBuildLeft: index === 1 ? quote.yearsToBuild / 2 : 0,
+      paused: index === 1,
+      minuteCreated: 0,
+      loanAmountTotal: quote.buildCost * 0.8,
+      loanAmountLeft: quote.buildCost * 0.6,
+      loanMonthlyPayment: 2000,
+      interestRate: 0.05,
+      lifetimeWh: 1e6,
+      lifetimePotentialWh: 2e6,
+      lifetimeRevenue: 10000,
+      lifetimeExpenses: 2000,
+    };
+    game.facilities.push(facility);
+  }
+  currentTick(game)!.storedWh = 50e6;
+  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
+  raw.schemaVersion = 15;
+  return raw;
+}
+
+it.each([
+  ["missing storage capacity", { peakWh: undefined }],
+  ["string storage capacity", { peakWh: "50000000" }],
+  ["missing power", { peakW: undefined }],
+  ["string power", { peakW: "12500000" }],
+  ["fractional identity", { id: 100.5 }],
+  ["invalid operating cost", { annualOperatingCost: "bad" }],
+])(
+  "rejects schema15 storage with %s without modifying the input",
+  (_label, changes) => {
+    const raw = retainedStorageSave();
+    expect(parseSave(raw)).not.toBeNull();
+    Object.assign(
+      raw.game.facilities.find(
+        (facility: { id: number }) => facility.id === 100,
+      ),
+      changes,
+    );
+    const before = JSON.stringify(raw);
+    expect(parseSave(raw)).toBeNull();
+    expect(JSON.stringify(raw)).toBe(before);
+  },
+);
+
+it("refuses a saved intertie line in a game that trades through its utility market", () => {
+  const game = ready();
+  const corridor = effectiveCorridor(
+    "vt-champlain-valley",
+    accessContextForGame(game),
+  )!;
+  const raw = JSON.parse(JSON.stringify(serializeSave(game)));
+  expect(parseSave(raw)).not.toBeNull();
+  // Well formed in every other way: the engine simply never builds a market game a line.
+  const line = {
+    id: 1,
+    corridorId: corridor.id,
+    name: corridor.name,
+    capacityW: corridor.capacityW,
+    buildCost: corridor.buildCost,
+    annualOperatingCost: corridor.annualOperatingCost,
+    yearsToBuildLeft: 0,
+    loanAmountLeft: 0,
+    loanMonthlyPayment: 0,
+    interestRate: 0,
+    financed: false,
+    currentFlowW: 0,
+    minuteCreated: 0,
+    constructionKgco2eTotal: corridor.constructionKgco2eTotal,
+    constructionKgco2eEmitted: corridor.constructionKgco2eTotal,
+  };
+  expect(validTransmissionLine(line, accessContextForGame(game), 2005)).toBe(
+    true,
+  );
+  raw.game.transmission.lines = [line];
+  expect(parseSave(raw)).toBeNull();
+});
+
+it("offers no ordinary build site on a seller's land", () => {
+  const game = ready();
+  const facility = getBuildFacilityQuote(game, { name: "Solar", peakW: 5e6 })!;
+  const sellers = regionalCompetitorSites(game);
+  expect(
+    regionalProjectSites(regionalMapViews(game), facility).filter(({ id }) =>
+      sellers.has(id as never),
+    ),
+  ).toEqual([]);
 });
