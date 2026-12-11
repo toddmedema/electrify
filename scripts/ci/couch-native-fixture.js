@@ -100,7 +100,16 @@ function createCouchNativeFixture(configuration = {}) {
     url: "electrify://app/index.html",
     onWindowFocus: configuration.onWindowFocus,
   });
-  return { manager, views, events, partitions, ports, size };
+  return {
+    manager,
+    views,
+    events,
+    partitions,
+    ports,
+    size,
+    WebContentsView: View,
+    MessageChannelMain: Channel,
+  };
 }
 
 module.exports = { createCouchNativeFixture };
