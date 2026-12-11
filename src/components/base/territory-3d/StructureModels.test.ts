@@ -1065,3 +1065,75 @@ it("authors facade glazing separately without turning panels, rotors or cabinets
     );
   }
 });
+
+it.each([
+  "city-small",
+  "city-medium",
+  "city-large",
+  "solar",
+  "solar-hail-damaged",
+  "wind",
+  "offshore-wind",
+  "gas",
+  "gas-combined-cycle",
+  "oil",
+  "coal",
+  "biomass",
+  "nuclear",
+  "hydro",
+] satisfies StructureKind[])(
+  "%s adds bounded high quality detail to the existing map model and connections",
+  (kind) => {
+    const standard = getStructureModel(kind);
+    const high = getStructureModel(
+      kind,
+      [],
+      "medium",
+      undefined,
+      undefined,
+      "high",
+    );
+    expect(high.key).not.toBe(standard.key);
+    expect(high.parts[0].mesh.positions).not.toEqual(
+      standard.parts[0].mesh.positions,
+    );
+    expect(high.parts).toHaveLength(standard.parts.length);
+    expect(high.parts.slice(1)).toEqual(standard.parts.slice(1));
+    expect(high.terminals).toEqual(standard.terminals);
+    expect(high.footprint).toBeLessThanOrEqual(standard.footprint + 0.015);
+    expect(high.height).toBeLessThanOrEqual(standard.height + 0.032);
+    expect(high.parts[0].mesh.positions.length).toBeLessThan(
+      standard.parts[0].mesh.positions.length * 2,
+    );
+    expect(getStructureModel(kind)).toBe(standard);
+    expect(
+      getStructureModel(kind, [], "medium", undefined, undefined, "high"),
+    ).toBe(high);
+  },
+);
+
+it.each(["hills", "mountain"] as const)(
+  "keeps fitted %s solar and wind on the existing terminals and construction stages",
+  (type) => {
+    const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
+    const kinds = ["solar", "solar-hail-damaged", "wind"] as const;
+    for (const kind of kinds) {
+      const high = getStructureModel(
+        kind,
+        [],
+        "small",
+        undefined,
+        terrain,
+        "high",
+      );
+      const standard = getStructureModel(kind, [], "small", undefined, terrain);
+      expect(high.key).not.toBe(standard.key);
+      expect(high.terminals).toEqual(standard.terminals);
+      expect(high.parts.slice(1)).toEqual(standard.parts.slice(1));
+      const commissioning = getStructureModel(kind, [], "small", 3, terrain);
+      expect(getStructureModel(kind, [], "small", 3, terrain, "high")).toBe(
+        commissioning,
+      );
+    }
+  },
+);

@@ -1,6 +1,18 @@
 import type { CitySizeType } from "../../../Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import {
+  cottageDetails,
+  exhaustDetails,
+  facadeBand,
+  roofEquipment,
+  seamedRoof,
+  solarModules,
+  trackerGlassColor,
+  transformerDetails,
+  windNacelle,
+  spillwayCoping,
+} from "./HighQualityStructureDetails";
+import {
   biomassConstruction,
   enhancedGeothermalConstruction,
   gasCombinedCycleConstruction,
@@ -110,17 +122,23 @@ function cityWindows(
   }
 }
 
+const cityMasonry = rgb("#cec2af");
+const cityAsphalt = rgb("#656964");
+
 function townhouse(
   mesh: MeshBuilder,
   window: AddCityWindow,
   x: number,
   z: number,
   roof: RGB,
+  high: boolean,
 ): void {
-  mesh.box([x, 0.095, z], [0.1, 0.118, 0.11], P.cream);
-  gable(mesh, [x, 0.154, z], [0.116, 0.045, 0.126], roof);
+  mesh.box([x, 0.095, z], [0.1, 0.118, 0.11], high ? cityMasonry : P.cream);
+  const buildRoof = high ? seamedRoof : gable;
+  buildRoof(mesh, [x, 0.154, z], [0.116, 0.045, 0.126], roof);
   cityWindows(window, x, 0.117, z, 0.1, 0.11);
   mesh.box([x, 0.065, z + 0.057], [0.022, 0.058, 0.004], P.timber);
+  if (high) cottageDetails(mesh, x, z);
 }
 
 function cityBlock(
@@ -132,6 +150,7 @@ function cityBlock(
   depth: number,
   floors: number,
   roof: RGB,
+  high: boolean,
   setback = false,
 ): void {
   const floorHeight = 0.056,
@@ -141,7 +160,7 @@ function cityBlock(
   mesh.box(
     [x, bottom + lowerHeight / 2, z],
     [width, lowerHeight, depth],
-    P.cream,
+    high ? cityMasonry : P.cream,
   );
   mesh.box(
     [x, bottom + lowerHeight, z],
@@ -153,7 +172,7 @@ function cityBlock(
     mesh.box(
       [x, bottom + lowerHeight + upperHeight / 2, z],
       [width - 0.032, upperHeight, depth - 0.032],
-      P.cream,
+      high ? cityMasonry : P.cream,
     );
     mesh.box(
       [x, bottom + lowerHeight + upperHeight, z],
@@ -161,8 +180,24 @@ function cityBlock(
       roof,
     );
   }
+  if (high) {
+    const inset = setback ? 0.02 : -0.012;
+    roofEquipment(
+      mesh,
+      [x, bottom + lowerHeight + (setback ? 2 * floorHeight : 0) + 0.006, z],
+      width - inset,
+      depth - inset,
+    );
+  }
   for (let floor = 0; floor < floors; floor++) {
     const inset = setback && floor >= lowerFloors ? 0.032 : 0;
+    if (high && floor !== lowerFloors)
+      facadeBand(
+        mesh,
+        [x, bottom + 0.016 + floor * floorHeight, z],
+        width - inset,
+        depth - inset,
+      );
     cityWindows(
       window,
       x,
@@ -231,6 +266,7 @@ function city(
   size: CitySizeType,
   growth: readonly CityGrowthSector[],
   key: string,
+  high: boolean,
 ): MapModel {
   const body = new MeshBuilder();
   const panes: CityPane[] = [];
@@ -240,8 +276,16 @@ function city(
   // A shared street and pocket park tie the three skylines into one city family.
   body
     .box([0, 0.018, 0], [0.64, 0.036, 0.46], P.steel)
-    .box([0, 0.04, 0.045], [0.62, 0.008, 0.065], P.steelShade)
-    .box([0.115, 0.04, -0.09], [0.035, 0.008, 0.25], P.steelShade)
+    .box(
+      [0, 0.04, 0.045],
+      [0.62, 0.008, 0.065],
+      high ? cityAsphalt : P.steelShade,
+    )
+    .box(
+      [0.115, 0.04, -0.09],
+      [0.035, 0.008, 0.25],
+      high ? cityAsphalt : P.steelShade,
+    )
     .box([0.225, 0.041, -0.125], [0.165, 0.01, 0.155], P.grass);
   for (const x of [-0.24, -0.12, 0, 0.24])
     body.box([x, 0.045, 0.045], [0.045, 0.002, 0.006], P.cream);
@@ -254,24 +298,35 @@ function city(
       .cylinder([x, 0.073, z], 0.032, 0.018, 0.048, P.forestLight, 5);
 
   if (size === "small") {
-    townhouse(body, window, -0.225, -0.105, P.forest);
-    townhouse(body, window, -0.075, -0.105, P.steelShade);
-    townhouse(body, window, 0.035, -0.105, P.timber);
-    townhouse(body, window, 0.205, 0.16, P.forest);
-    cityBlock(body, window, -0.17, 0.155, 0.13, 0.11, 3, P.steelShade);
+    townhouse(body, window, -0.225, -0.105, P.forest, high);
+    townhouse(body, window, -0.075, -0.105, P.steelShade, high);
+    townhouse(body, window, 0.035, -0.105, P.timber, high);
+    townhouse(body, window, 0.205, 0.16, P.forest, high);
+    cityBlock(body, window, -0.17, 0.155, 0.13, 0.11, 3, P.steelShade, high);
   } else if (size === "medium") {
-    cityBlock(body, window, -0.215, -0.12, 0.13, 0.14, 4, P.forest);
-    cityBlock(body, window, -0.035, -0.12, 0.15, 0.14, 5, P.steelShade);
-    cityBlock(body, window, -0.025, 0.16, 0.15, 0.11, 3, P.steelShade);
-    townhouse(body, window, -0.225, 0.16, P.timber);
-    townhouse(body, window, 0.205, 0.16, P.forest);
+    cityBlock(body, window, -0.215, -0.12, 0.13, 0.14, 4, P.forest, high);
+    cityBlock(body, window, -0.035, -0.12, 0.15, 0.14, 5, P.steelShade, high);
+    cityBlock(body, window, -0.025, 0.16, 0.15, 0.11, 3, P.steelShade, high);
+    townhouse(body, window, -0.225, 0.16, P.timber, high);
+    townhouse(body, window, 0.205, 0.16, P.forest, high);
   } else {
-    cityBlock(body, window, -0.215, -0.125, 0.14, 0.15, 6, P.forest);
-    cityBlock(body, window, -0.025, -0.125, 0.16, 0.16, 9, P.steelShade, true);
-    cityBlock(body, window, -0.085, 0.16, 0.13, 0.11, 4, P.steelShade);
-    cityBlock(body, window, 0.08, 0.16, 0.13, 0.11, 6, P.forest);
-    townhouse(body, window, -0.24, 0.16, P.timber);
-    townhouse(body, window, 0.24, 0.16, P.forest);
+    cityBlock(body, window, -0.215, -0.125, 0.14, 0.15, 6, P.forest, high);
+    cityBlock(
+      body,
+      window,
+      -0.025,
+      -0.125,
+      0.16,
+      0.16,
+      9,
+      P.steelShade,
+      high,
+      true,
+    );
+    cityBlock(body, window, -0.085, 0.16, 0.13, 0.11, 4, P.steelShade, high);
+    cityBlock(body, window, 0.08, 0.16, 0.13, 0.11, 6, P.forest, high);
+    townhouse(body, window, -0.24, 0.16, P.timber, high);
+    townhouse(body, window, 0.24, 0.16, P.forest, high);
   }
   // Each sector has a separate lot. Adding a block never moves an existing building or terminal.
   if (growth.includes("Residential")) {
@@ -279,13 +334,13 @@ function city(
     const x = -0.371,
       z = -0.125;
     body.groundedBox([x, 0.036, z], [0.136, 0.147], P.steel);
-    townhouse(body, window, x, z, P.forest);
+    townhouse(body, window, x, z, P.forest, high);
   }
   if (growth.includes("Commercial")) {
     const shopX = 0.356,
       shopZ = 0.091;
     body.box([shopX, 0.018, shopZ], [0.134, 0.036, 0.134], P.steel);
-    cityBlock(body, window, shopX, shopZ, 0.094, 0.104, 2, P.timber);
+    cityBlock(body, window, shopX, shopZ, 0.094, 0.104, 2, P.timber, high);
     body.box([shopX, 0.104, shopZ + 0.057], [0.094, 0.025, 0.022], P.forest);
   }
   if (growth.includes("Industrial")) workshop(body, window, 0.198, 0.297);
@@ -298,10 +353,11 @@ function city(
     glazing.quad(a, b, c, d, [(i + 0.5) / panes.length, 0, 0]);
   });
   // Growth adds lots without moving the conductors already landed on the opening edge.
-  const terminals = growth.length
-    ? getStructureModel(`city-${size}` as StructureKind).terminals
-    : feederPosts(body, edgeTerminals(body));
-  if (growth.length) feederPosts(body, terminals);
+  const terminals =
+    growth.length || high
+      ? getStructureModel(`city-${size}` as StructureKind).terminals
+      : feederPosts(body, edgeTerminals(body));
+  if (growth.length || high) feederPosts(body, terminals);
   return model(key, body, terminals, [
     { mesh: glazing.build(), material: "city-window", castsShadow: false },
   ]);
@@ -439,6 +495,7 @@ function solar(
   damaged: boolean,
   size: FacilitySize,
   stage?: FacilityConstructionStage,
+  high = false,
 ): MapModel {
   const body = new MeshBuilder(),
     glints = new MeshBuilder();
@@ -476,13 +533,16 @@ function solar(
         : [[-halfWidth, halfWidth]];
       for (const [left, right] of intact) {
         const mid = (left + right) / 2;
-        panel
-          .box([mid, 0.009, 0], [right - left, 0.004, 0.14], P.solar)
-          .box([mid, 0.012, 0], [right - left, 0.002, 0.003], P.steel);
+        if (high) solarModules(panel, left, right);
+        else
+          panel
+            .box([mid, 0.009, 0], [right - left, 0.004, 0.14], P.solar)
+            .box([mid, 0.012, 0], [right - left, 0.002, 0.003], P.steel);
       }
-      for (const x of [-width / 4, 0, width / 4])
-        if (!broken || Math.abs(center - x) > 0.106)
-          panel.box([x, 0.012, 0], [0.003, 0.002, 0.14], P.steel);
+      if (!high)
+        for (const x of [-width / 4, 0, width / 4])
+          if (!broken || Math.abs(center - x) > 0.106)
+            panel.box([x, 0.012, 0], [0.003, 0.002, 0.14], P.steel);
       if (broken) shatteredPanel(panel, center);
       if (size !== "medium")
         panel.box(
@@ -544,6 +604,7 @@ function solar(
     [0, 0.036, feederZ],
   ];
   body.box([0, 0.023, 0], [0.13, 0.046, 0.1], P.steel);
+  if (high) transformerDetails(body, [0, 0, 0], 0.13, 0.1);
   for (const terminal of terminals) {
     if (stage === 3 && terminal[2] === feederZ) {
       // The export link still has an open joint below its protective work stand.
@@ -701,6 +762,7 @@ function addTrackerRow(
   paneled: boolean,
   damaged: boolean,
   stage?: FacilityConstructionStage,
+  high = false,
 ) {
   for (let index = 1; index < line.length - 1; index += 2) {
     const [x, y, z] = line[index];
@@ -742,7 +804,22 @@ function addTrackerRow(
     if (!paneled) continue;
 
     const cracked = damaged && index === Math.floor((line.length - 1) * 0.58);
-    strip(halfDepth, 0, -0.009, cracked ? shatteredBacking : P.solar);
+    const glass = high ? trackerGlassColor(index) : P.solar;
+    strip(halfDepth, 0, -0.009, cracked ? shatteredBacking : glass);
+    if (high && !cracked)
+      for (const edge of [-1, 1]) {
+        const outer = edge * halfDepth;
+        const inner = outer - edge * 0.003;
+        const low = Math.min(inner, outer);
+        const top = Math.max(inner, outer);
+        body.quad(
+          trackerPoint(start, low, 0.0015),
+          trackerPoint(start, top, 0.0015),
+          trackerPoint(end, top, 0.0015),
+          trackerPoint(end, low, 0.0015),
+          P.steel,
+        );
+      }
     if (cracked) {
       const center: Vec3 = [
         (start[0] + end[0]) / 2,
@@ -792,6 +869,7 @@ function slopeSolar(
   damaged: boolean,
   size: FacilitySize,
   stage?: FacilityConstructionStage,
+  high = false,
 ): MapModel {
   const { rows, width, feederX, feederZ } = solarLayouts[size];
   const racks = new MeshBuilder();
@@ -817,6 +895,7 @@ function slopeSolar(
       paneled,
       damaged && row % 2 === 1,
       stage,
+      high,
     );
   }
   const kind = damaged ? "solar-hail-damaged" : "solar";
@@ -1185,6 +1264,7 @@ function wind(
   kind: "wind" | "offshore-wind",
   size: FacilitySize,
   terrain?: MapModel,
+  high = false,
 ): MapModel {
   const offshore = kind === "offshore-wind",
     body = new MeshBuilder();
@@ -1250,14 +1330,16 @@ function wind(
     0.015 * tower,
     mast,
     turbineWhite,
-    8,
+    high ? 12 : 8,
   );
   const pivot: Vec3 = [x, deck + mast - 0.005, z + 0.045 * tower];
-  body.box(
-    [x, pivot[1], z],
-    [0.07 * tower, 0.045 * tower, 0.1 * tower],
-    turbineWhite,
-  );
+  if (high) windNacelle(body, [x, pivot[1], z], tower, turbineWhite);
+  else
+    body.box(
+      [x, pivot[1], z],
+      [0.07 * tower, 0.045 * tower, 0.1 * tower],
+      turbineWhite,
+    );
   const rotor = new MeshBuilder();
   const blade = windBlade(span, chord);
   for (let i = 0; i < 3; i++)
@@ -1871,6 +1953,7 @@ function gasConstruction(
 function thermal(
   kind: "gas" | "oil" | "coal" | "biomass",
   size: FacilitySize,
+  high = false,
 ): MapModel {
   const body = new MeshBuilder(),
     moving: ModelPart[] = [];
@@ -1882,7 +1965,8 @@ function thermal(
     depth = small ? 0.2 : large ? 0.33 : 0.28,
     eave = small ? 0.135 : large ? 0.228 : 0.18;
   body.box([hallX, eave / 2, hallZ], [width, eave, depth], P.cream);
-  gable(
+  const buildRoof = high ? seamedRoof : gable;
+  buildRoof(
     body,
     [hallX, eave, hallZ],
     [width + 0.02, small ? 0.032 : large ? 0.055 : 0.045, depth + 0.02],
@@ -1914,6 +1998,7 @@ function thermal(
       P.steel,
       8,
     );
+    if (high) exhaustDetails(body, [x, 0, z], height, radius);
     moving.push(
       steam([x, height + 0.045, z]),
       steam([x, height + 0.045, z], 0.5),
@@ -2061,12 +2146,10 @@ function thermal(
       P.timber,
     );
   }
-  return facilityModel(
-    kind,
-    body,
-    feederPosts(body, edgeTerminals(body)),
-    moving,
-  );
+  const terminals = high
+    ? getStructureModel(kind, [], size).terminals
+    : edgeTerminals(body);
+  return facilityModel(kind, body, feederPosts(body, terminals), moving);
 }
 
 function oilConstruction(
@@ -2611,6 +2694,7 @@ function coalConstruction(
 function nuclear(
   size: FacilitySize,
   stage?: FacilityConstructionStage,
+  high = false,
 ): MapModel {
   const body = new MeshBuilder();
   const site = {
@@ -2646,6 +2730,7 @@ function nuclear(
     },
   } as const;
   const layout = site[size];
+  const shellSides = high ? 18 : 10;
 
   type ShellRing = readonly [height: number, radius: number];
   function openShell(
@@ -2700,7 +2785,7 @@ function nuclear(
     phase = 0,
   ): ModelPart[] {
     const [baseY, radius] = profile[0];
-    body.cylinder([x, 0, z], radius, radius, baseY, P.rock, 10);
+    body.cylinder([x, 0, z], radius, radius, baseY, P.rock, shellSides);
     if (stage === 0) {
       openShell(x, z, [profile[0], [baseY + 0.023, radius]], 0.025, P.rock);
       return [];
@@ -2717,9 +2802,9 @@ function nuclear(
       z + Math.sin(angle) * radius,
     ];
     for (let ring = 0; ring < profile.length - 1; ring++)
-      for (let side = 0; side < 10; side++) {
-        const a = (side * TAU) / 10,
-          b = ((side + 1) * TAU) / 10;
+      for (let side = 0; side < shellSides; side++) {
+        const a = (side * TAU) / shellSides,
+          b = ((side + 1) * TAU) / shellSides;
         const [low, lr] = profile[ring],
           [high, hr] = profile[ring + 1];
         body.quad(
@@ -2736,11 +2821,11 @@ function nuclear(
       throatRadius,
       0.006,
       P.ink,
-      10,
+      shellSides,
     );
-    for (let side = 0; side < 10; side++) {
-      const a = (side * TAU) / 10,
-        b = ((side + 1) * TAU) / 10;
+    for (let side = 0; side < shellSides; side++) {
+      const a = (side * TAU) / shellSides,
+        b = ((side + 1) * TAU) / shellSides;
       body.quad(
         ringPoint(a, crest, rim),
         ringPoint(a, crest, throatRadius),
@@ -2923,7 +3008,7 @@ function nuclear(
       topRadius,
       height,
       ring === 0 ? P.steel : P.cream,
-      10,
+      shellSides,
     );
   });
 
@@ -2934,12 +3019,17 @@ function nuclear(
   }
   const [windowY, windowZ, windowWidth] = layout.glazing;
   const glazing = windows(body, annexX, windowY, windowZ, windowWidth);
-  return facilityModel(
-    "nuclear",
-    body,
-    yardConnections(body, "nuclear", size, stage),
-    [glazing, ...exhaust],
-  );
+  if (high)
+    roofEquipment(
+      body,
+      [annexX, size === "large" ? 0.134 : annexY + annexHeight / 2, annexZ],
+      annexWidth,
+      annexDepth,
+    );
+  const terminals = high
+    ? feederPosts(body, getStructureModel("nuclear", [], size).terminals)
+    : yardConnections(body, "nuclear", size, stage);
+  return facilityModel("nuclear", body, terminals, [glazing, ...exhaust]);
 }
 
 function reservoir(
@@ -2957,6 +3047,7 @@ function reservoir(
 function hydro(
   size: FacilitySize,
   stage?: FacilityConstructionStage,
+  high = false,
 ): MapModel {
   const body = new MeshBuilder(),
     flow = new MeshBuilder(),
@@ -3050,7 +3141,8 @@ function hydro(
     archZ(x) +
     crestWidth +
     (0.108 - 0.077 * (x / span) ** 2) * depthBelowCrest(y);
-  const crestConcrete = rgb("#DCE4E4");
+  const crestConcrete = high ? rgb("#d0c7b6") : rgb("#DCE4E4");
+  const wallConcrete = high ? rgb("#afa99c") : P.steel;
   const wallSection = (x: number): readonly [Vec3, Vec3, Vec3, Vec3] => [
     [x, toe, upstreamZ(x, toe)],
     [x, damHeight, upstreamZ(x, damHeight)],
@@ -3066,7 +3158,7 @@ function hydro(
   body.quad(section[0], section[3], section[2], section[1], P.steelShade);
   for (let i = 1; i <= panelCount; i++) {
     const next = wallSection(-span + (i * 2 * span) / panelCount);
-    body.quad(section[3], next[3], next[2], section[2], P.steel);
+    body.quad(section[3], next[3], next[2], section[2], wallConcrete);
     body.quad(next[0], section[0], section[1], next[1], P.steelShade);
     if (poured) {
       const leftUpstream = deckEdge(section[1], 0.21);
@@ -3089,6 +3181,10 @@ function hydro(
           rightDownstream,
           crestConcrete,
         );
+      if (high) {
+        // Coping follows the curve on both sides of the service road.
+        spillwayCoping(body, section[1], next[1], crestWidth);
+      }
     } else {
       body.quad(section[1], section[2], next[2], next[1], crestConcrete);
     }
@@ -3167,7 +3263,8 @@ function hydro(
     );
     return facilityModel("hydro", body, []);
   }
-  gable(
+  const buildRoof = high ? seamedRoof : gable;
+  buildRoof(
     body,
     [houseX, houseH, houseZ],
     [houseW + 0.016, 0.02, roofDepth],
@@ -3191,7 +3288,9 @@ function hydro(
     houseZ + houseD / 2 + 0.003,
     houseW * 0.62,
   );
-  const terminals = yardConnections(body, "hydro", size, stage);
+  const terminals = high
+    ? feederPosts(body, getStructureModel("hydro", [], size).terminals)
+    : yardConnections(body, "hydro", size, stage);
   if (stage === 3) return facilityModel("hydro", body, terminals, [glazing]);
 
   return facilityModel("hydro", body, terminals, [
@@ -4123,6 +4222,32 @@ const facilityFactories: Record<
   "pumped-hydro": pumpedHydro,
 };
 
+// The art options live beside each site's original geometry so equipment follows its
+// documented footprint and grade. Construction retains its stage-specific equipment.
+const highFacilityFactories: Partial<
+  Record<
+    FacilityStructureKind,
+    (size: FacilitySize, terrain?: MapModel) => MapModel
+  >
+> = {
+  solar: (size, terrain) =>
+    terrain
+      ? slopeSolar(terrain, false, size, undefined, true)
+      : solar(false, size, undefined, true),
+  "solar-hail-damaged": (size, terrain) =>
+    terrain
+      ? slopeSolar(terrain, true, size, undefined, true)
+      : solar(true, size, undefined, true),
+  wind: (size, terrain) => wind("wind", size, terrain, true),
+  "offshore-wind": (size) => wind("offshore-wind", size, undefined, true),
+  gas: (size) => thermal("gas", size, true),
+  oil: (size) => thermal("oil", size, true),
+  coal: (size) => thermal("coal", size, true),
+  biomass: (size) => thermal("biomass", size, true),
+  nuclear: (size) => nuclear(size, undefined, true),
+  hydro: (size) => hydro(size, undefined, true),
+};
+
 /** Share city geometry by sector combination and facility geometry by nameplate tier. */
 export function getStructureModel(
   kind: StructureKind,
@@ -4130,6 +4255,7 @@ export function getStructureModel(
   size: FacilitySize = "medium",
   stage?: FacilityConstructionStage,
   terrain?: MapModel,
+  quality: "standard" | "high" = "standard",
 ): MapModel {
   // These technologies share operating artwork with their conventional counterparts.
   const resolvedKind =
@@ -4140,6 +4266,11 @@ export function getStructureModel(
         : kind;
   const isCity = isCityKind(resolvedKind);
   const facility = !isCity && resolvedKind !== "tower";
+  const highFactory =
+    facility && stage === undefined && quality === "high"
+      ? highFacilityFactories[resolvedKind]
+      : undefined;
+  const highCity = isCity && quality === "high";
   const variant =
     facility && size !== "medium"
       ? `${resolvedKind}:${size}`
@@ -4149,7 +4280,9 @@ export function getStructureModel(
   const key =
     facility && stage !== undefined
       ? `${variant}:construction:${stage}`
-      : variant;
+      : highFactory || highCity
+        ? `${variant}:high`
+        : variant;
   let cache = models;
   if (terrain) {
     cache = fittedModels.get(terrain) ?? new Map();
@@ -4158,10 +4291,12 @@ export function getStructureModel(
   const cached = cache.get(key);
   if (cached) return cached;
   const result = isCity
-    ? city(citySizes[resolvedKind], growth, key)
+    ? city(citySizes[resolvedKind], growth, key, highCity)
     : resolvedKind === "tower"
       ? tower()
-      : facilityFactories[resolvedKind](size, stage, terrain);
+      : highFactory
+        ? highFactory(size, terrain)
+        : facilityFactories[resolvedKind](size, stage, terrain);
   const modelKey = terrain
     ? `structure:${key}:on:${terrain.key}`
     : `structure:${key}`;
