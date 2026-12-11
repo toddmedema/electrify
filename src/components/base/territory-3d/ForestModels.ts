@@ -70,6 +70,103 @@ function conifer(
     );
 }
 
+const crownProfiles = [
+  // Slender spire and a broader, skirted crown.
+  [
+    [0.18, 0.78, 0],
+    [0.39, 0.44, 0.13],
+    [0.53, 0.56, -0.2],
+  ],
+  [
+    [0.22, 0.98, 0],
+    [0.43, 0.48, -0.18],
+    [0.57, 0.66, 0.14],
+  ],
+] as const;
+const shadedNeedles = rgb("#3e5444");
+const firNeedles = rgb("#5d765c");
+const spruceNeedles = rgb("#6a8367");
+
+function detailedConifer(
+  builder: MeshBuilder,
+  x: number,
+  z: number,
+  radius: number,
+  height: number,
+  index: number,
+) {
+  const shape = index % crownProfiles.length;
+  const angle = index * 2.399963; // Golden angle keeps neighboring crowns from lining up.
+  const sides = 6;
+  const [lower, waist, upper] = crownProfiles[shape].map(
+    ([elevation, spread, twist], ring) =>
+      Array.from({ length: sides }, (_, side): Vec3 => {
+        const phase = angle + (side * Math.PI * 2) / sides + twist;
+        const variation = ((side * 3 + index * 5 + ring * 7) % 11) / 10;
+        const reach = radius * spread * (0.79 + variation * 0.21);
+        const rise = (variation - 0.5) * (ring === 1 ? 0.032 : 0.093);
+        return [
+          x + Math.cos(phase) * reach,
+          height * (elevation + rise),
+          z + Math.sin(phase) * reach,
+        ];
+      }),
+  );
+  const base: Vec3 = [x, height * crownProfiles[shape][0][0], z];
+  const leader: Vec3 = [
+    x + Math.cos(angle) * radius * 0.18,
+    height,
+    z + Math.sin(angle) * radius * 0.18,
+  ];
+  const needles = shape === 0 ? spruceNeedles : firNeedles;
+  builder.cylinder([x, 0, z], 0.01, 0.006, height * 0.3, PALETTE.timber, 3);
+  for (let side = 0; side < sides; side++) {
+    const next = (side + 1) % sides;
+    builder
+      .triangle(base, lower[side], lower[next], shadedNeedles)
+      .triangle(
+        lower[next],
+        lower[side],
+        waist[side],
+        shadedNeedles,
+        shadedNeedles,
+        needles,
+      )
+      .triangle(
+        lower[next],
+        waist[side],
+        waist[next],
+        shadedNeedles,
+        needles,
+        needles,
+      )
+      .triangle(
+        waist[next],
+        waist[side],
+        upper[side],
+        needles,
+        needles,
+        shadedNeedles,
+      )
+      .triangle(
+        waist[next],
+        upper[side],
+        upper[next],
+        needles,
+        shadedNeedles,
+        shadedNeedles,
+      )
+      .triangle(
+        upper[next],
+        upper[side],
+        leader,
+        shadedNeedles,
+        shadedNeedles,
+        needles,
+      );
+  }
+}
+
 function clearsPad(x: number, z: number, radius: number, halfWidth: number) {
   return (
     Math.abs(x) - radius >= halfWidth ||
@@ -79,11 +176,12 @@ function clearsPad(x: number, z: number, radius: number, halfWidth: number) {
 }
 
 const charredWood = rgb("#4a413d");
+type ForestAppearance = "healthy" | "scorched" | "high";
 
 function canopy(
   halfWidth: number,
   { cosine, sine }: (typeof layouts)[number],
-  charred = false,
+  appearance: ForestAppearance,
 ) {
   const builder = new MeshBuilder();
   let height = 0;
@@ -91,7 +189,7 @@ function canopy(
     const x = baseX * cosine - baseZ * sine;
     const z = baseX * sine + baseZ * cosine;
     if (!clearsPad(x, z, radius, halfWidth)) continue;
-    if (charred) {
+    if (appearance === "scorched") {
       if (index % 3 === 1) continue;
       const snagHeight = top * 0.68;
       builder.cylinder([x, 0, z], 0.018, 0.009, snagHeight, charredWood, 4);
@@ -103,7 +201,9 @@ function canopy(
       );
       height = Math.max(height, snagHeight);
     } else {
-      conifer(builder, x, z, radius, top, index % 3 !== 1);
+      if (appearance === "high")
+        detailedConifer(builder, x, z, radius, top, index);
+      else conifer(builder, x, z, radius, top, index % 3 !== 1);
       height = Math.max(height, top);
     }
   }
@@ -113,8 +213,14 @@ function canopy(
 const edgeTree = new MeshBuilder();
 conifer(edgeTree, 0, 0, EDGE_RADIUS, EDGE_HEIGHT, false);
 const edgeMesh = edgeTree.build();
-const canopies: (ReturnType<typeof canopy> | undefined)[] = [];
-const burnedCanopies: (ReturnType<typeof canopy> | undefined)[] = [];
+const canopies: Record<
+  ForestAppearance,
+  (ReturnType<typeof canopy> | undefined)[]
+> = {
+  healthy: [],
+  scorched: [],
+  high: [],
+};
 const edgeCanopies = layouts.map(({ edgeOffset }) =>
   // Neighbors walk the shared edge in opposite directions. Keep crowns
   // clear of both stands and offset them on either side of the midpoint.
@@ -133,9 +239,7 @@ const edgeCanopies = layouts.map(({ edgeOffset }) =>
     };
   }),
 );
-type ForestModels = Partial<
-  Record<"healthy" | "scorched", (MapModel | undefined)[]>
->;
+type ForestModels = Partial<Record<ForestAppearance, (MapModel | undefined)[]>>;
 const models = new WeakMap<MapMesh, ForestModels>();
 
 export function getForestModel(
@@ -152,7 +256,9 @@ export function getForestModel(
   const layout = (options?.variant ?? 0) & (layouts.length - 1);
   const canopyIndex = layout * CLEAR_WIDTHS.length + bucket;
   const index = canopyIndex * (1 << EDGES) + edges;
-  const appearance = options?.weather ?? "healthy";
+  const appearance =
+    options?.weather ??
+    (options?.graphicsQuality === "high" ? "high" : "healthy");
   const groundModels = models.get(groundMesh) ?? {};
   models.set(groundMesh, groundModels);
   const appearanceModels = (groundModels[appearance] ??= []);
@@ -162,11 +268,11 @@ export function getForestModel(
   const burned = appearance === "scorched";
   const halfWidth = CLEAR_WIDTHS[bucket] / 2;
   // Seam masks share the same interior. Dryness shades the canopy in the renderer.
-  const interiors = burned ? burnedCanopies : canopies;
+  const interiors = canopies[appearance];
   const interior = (interiors[canopyIndex] ??= canopy(
     halfWidth,
     layouts[layout],
-    burned,
+    appearance,
   ));
   const border = (burned ? [] : edgeCanopies[layout]).filter(
     ({ position }, edge) =>

@@ -71,6 +71,7 @@ export interface HillSite {
   terrainAt: ReadonlyMap<string, TerrainType>;
 }
 export interface TerrainModelOptions {
+  graphicsQuality?: "standard" | "high";
   groundClimate?: RegionalGroundClimate;
   hillSite?: HillSite;
   weather?: "scorched";

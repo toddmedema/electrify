@@ -146,3 +146,43 @@ it("marks living foliage for shading and leaves shorter snags after a fire", () 
     getTerrainModel("forest", { adjacentEdges: 1, weather: "scorched" }),
   ).toBe(ash);
 });
+
+it.each(layouts)(
+  "gives High quality forest layout %i a distinct connected canopy within existing tile edges",
+  (variant) => {
+    const standard = getTerrainModel("forest", { variant });
+    const options = { variant, graphicsQuality: "high" } as const;
+    const detailed = getTerrainModel("forest", options);
+    expect(detailed.parts[1].mesh.positions).not.toEqual(
+      standard.parts[1].mesh.positions,
+    );
+    expect(detailed.key).not.toBe(standard.key);
+    expect(detailed.parts[0]).toEqual(standard.parts[0]);
+    expect(detailed.height).toBe(standard.height);
+    expect(outsideEdges(detailed)).toEqual(new Set());
+    expect(detailed.parts[1].mesh.positions.length).toBeLessThanOrEqual(
+      standard.parts[1].mesh.positions.length * 1.34,
+    );
+    expect(getTerrainModel("forest", options)).toBe(detailed);
+
+    const detailedSeam = getTerrainModel("forest", {
+      ...options,
+      adjacentEdges: 1,
+    });
+    const standardSeam = getTerrainModel("forest", {
+      variant,
+      adjacentEdges: 1,
+    });
+    expect(outsideEdges(detailedSeam)).toEqual(new Set([0]));
+    expect(detailedSeam.parts[1].mesh).toBe(detailed.parts[1].mesh);
+    expect(detailedSeam.parts[2].mesh).toBe(standardSeam.parts[2].mesh);
+    const footprint = 0.65;
+    const cleared = getTerrainModel("forest", { ...options, footprint });
+    expect(cleared.parts[1].mesh.positions.length).toBeLessThan(
+      detailed.parts[1].mesh.positions.length,
+    );
+    expect(getTerrainModel("forest", { ...options, weather: "scorched" })).toBe(
+      getTerrainModel("forest", { variant, weather: "scorched" }),
+    );
+  },
+);
