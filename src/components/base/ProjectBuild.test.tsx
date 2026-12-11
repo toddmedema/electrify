@@ -14,6 +14,7 @@ import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
+  floorToTwoSignificantDigits,
   formatMoneyConcise,
   formatPurchasePrice,
   formatWatts,
@@ -24,11 +25,6 @@ import {
   projectSiteQuote,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
-import {
-  getTerritoryTile,
-  ownsTerritoryTile,
-} from "../../helpers/TerritoryTiles";
-import { tilePurchaseQuotes } from "../../helpers/Territories";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
 import gameReducer, { buildFacility } from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
@@ -37,6 +33,9 @@ import type { GameType, TerritoryTileId } from "../../Types";
 import type { Command } from "../../multiplayer/Types";
 
 const replace = createAction<GameType>("test/replace");
+// Vacant, connected land beside the home city on the seed-188 regional board.
+const SITE = "frontier:2:0";
+const SECOND_SITE = "frontier:2:-2";
 afterEach(() => {
   registerMultiplayerRuntime(undefined);
 });
@@ -72,26 +71,8 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
     const [catalogue, setCatalogue] = React.useState(true);
     return (
       <TerritoryTilePurchasesProvider game={current}>
-        <button onClick={() => setCandidate("champlain:site-13")}>
-          Owned site
-        </button>
-        <button onClick={() => setCandidate("green-uplands:site-1")}>
-          Adjacent site
-        </button>
-        <button
-          onClick={() =>
-            setCandidate(
-              [...tilePurchaseQuotes(current).keys()].find((id) => {
-                const tile = getTerritoryTile(id)!;
-                return (
-                  tile.terrain === "mountain" && tile.siteKind === "general"
-                );
-              }),
-            )
-          }
-        >
-          Ridge site
-        </button>
+        <button onClick={() => setCandidate(SITE)}>Owned site</button>
+        <button onClick={() => setCandidate(SECOND_SITE)}>Second site</button>
         <ProjectBuild
           game={current}
           project={project}
@@ -124,16 +105,16 @@ function show(multiplayer = false, year?: number, compatibleSites = 2) {
       screen.getByRole("button", { name: "Select site for Wind" }),
     );
   };
-  const adjacent = () => {
+  const second = () => {
     choose();
-    fireEvent.click(screen.getByRole("button", { name: "Adjacent site" }));
+    fireEvent.click(screen.getByRole("button", { name: "Second site" }));
   };
   return {
     game,
     store,
     close,
     choose,
-    adjacent,
+    second,
     onSelection,
     onBuilt,
   };
@@ -163,8 +144,7 @@ it("explores two sites with the selected size and spends with one cash action af
   const cash = currentTick(game)!.cash;
   expect(screen.getByRole("heading", { name: "Build" })).toBeVisible();
   choose();
-  fireEvent.click(screen.getByRole("button", { name: "Adjacent site" }));
-  expect(screen.getByText("Total project cost")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Second site" }));
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
 
   const compareSite = (site: TerritoryTileId) => {
@@ -202,9 +182,9 @@ it("explores two sites with the selected size and spends with one cash action af
     );
     return cashReview.required;
   };
-  compareSite("green-uplands:site-1");
+  compareSite(SECOND_SITE);
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  const ownedSiteCost = compareSite("champlain:site-13");
+  const ownedSiteCost = compareSite(SITE);
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(cash);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
@@ -216,7 +196,7 @@ it("explores two sites with the selected size and spends with one cash action af
   expect(currentTick(purchasedGame)!.cash).toBeCloseTo(cash - ownedSiteCost, 2);
   expect(purchasedGame.facilities).toHaveLength(game.facilities.length + 1);
   const built = purchasedGame.facilities.find(
-    (facility) => facility.tileId === "champlain:site-13",
+    (facility) => facility.tileId === SITE,
   );
   expect(built).toMatchObject({ name: "Wind", peakW: 20e6 });
   expect(onBuilt).toHaveBeenCalledTimes(1);
@@ -228,7 +208,7 @@ it("explores two sites with the selected size and spends with one cash action af
   );
 });
 it("rejects a payment when cash changed after the displayed quote", () => {
-  const { store, choose } = show();
+  const { store, choose, game } = show();
   choose();
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   const newer = JSON.parse(JSON.stringify(store.getState().game)) as GameType;
@@ -242,13 +222,11 @@ it("rejects a payment when cash changed after the displayed quote", () => {
   expect(
     screen.getByText("Project changed. Check the updated costs before paying."),
   ).toBeVisible();
-  expect(ownsTerritoryTile(store.getState().game, "green-uplands:site-1")).toBe(
-    false,
-  );
+  expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
-it("locks repeated confirmation and starts both jobs with one host command", async () => {
-  const { store, adjacent, onBuilt, game } = show(true);
+it("locks repeated confirmation and sends one host command", async () => {
+  const { store, choose, onBuilt, game } = show(true);
   const commands: Command[] = [];
   runtime(async (command) => {
     commands.push(command);
@@ -257,8 +235,9 @@ it("locks repeated confirmation and starts both jobs with one host command", asy
         buildFacility(command.payload as Parameters<typeof buildFacility>[0]),
       );
   });
-  adjacent();
-  const confirm = screen.getByRole("button", { name: /^Connect & build ·/ });
+  choose();
+  fireEvent.click(screen.getByRole("button", { name: "Second site" }));
+  const confirm = screen.getByRole("button", { name: "Cash" });
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   await waitFor(() => expect(onBuilt).toHaveBeenCalledTimes(1));
@@ -266,34 +245,26 @@ it("locks repeated confirmation and starts both jobs with one host command", asy
   const current = store.getState().game;
   expect(current.facilities).toHaveLength(game.facilities.length + 1);
   expect(
-    current.facilities.find(({ tileId }) => tileId === "green-uplands:site-1"),
+    current.facilities.find(({ tileId }) => tileId === SECOND_SITE),
   ).toMatchObject({
     name: "Wind",
     peakW: 20e6,
     minuteCreated: game.date.minute,
   });
-  expect(current.territoryNetwork?.tilePurchases).toEqual([
-    expect.objectContaining({
-      tileId: "green-uplands:site-1",
-      minute: game.date.minute,
-    }),
-  ]);
 });
-it("keeps a rejected connection unowned with the project available for review", async () => {
-  const { store, adjacent } = show(true);
+it("keeps a rejected build unstarted with the project available for review", async () => {
+  const { store, second, game } = show(true);
   runtime(async () => {
     throw new Error("Another utility claimed this site.");
   });
-  adjacent();
-  fireEvent.click(screen.getByRole("button", { name: /^Connect & build ·/ }));
+  second();
+  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
   await waitFor(() =>
     expect(
       screen.getByText("Another utility claimed this site."),
     ).toBeVisible(),
   );
-  expect(ownsTerritoryTile(store.getState().game, "green-uplands:site-1")).toBe(
-    false,
-  );
+  expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
   expect(screen.getByRole("heading", { name: "Wind · 20MW" })).toBeVisible();
 });
 it("shows a construction cash shortfall for storage", () => {
@@ -315,7 +286,7 @@ it("shows a construction cash shortfall for storage", () => {
 });
 
 it("cancels the pending project continuation when the run changes", async () => {
-  const { store, adjacent, game } = show(true);
+  const { store, second, game } = show(true);
   const commands: Command[] = [];
   let complete!: () => void;
   runtime(async (command) => {
@@ -324,8 +295,8 @@ it("cancels the pending project continuation when the run changes", async () => 
       complete = resolve;
     });
   });
-  adjacent();
-  fireEvent.click(screen.getByRole("button", { name: /^Connect & build ·/ }));
+  second();
+  fireEvent.click(screen.getByRole("button", { name: "Cash" }));
   await act(async () => {
     await Promise.resolve();
   });
@@ -342,8 +313,8 @@ it("cancels the pending project continuation when the run changes", async () => 
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
 
-it("corrects an oversized technology to the map's terrain maximum before choosing sites", () => {
-  const { store, game } = show();
+it("corrects an oversized technology to its maximum before choosing sites", () => {
+  const { store, game, onSelection } = show();
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
     target: { value: "34" },
   });
@@ -353,27 +324,28 @@ it("corrects an oversized technology to the map's terrain maximum before choosin
     screen.getByRole("button", { name: "Use max size for Wind" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Select site for Wind" }));
+  const limit = floorToTwoSignificantDigits(
+    projectCatalogue(game, 8e9, false).find(({ name }) => name === "Wind")!
+      .maxPeakW,
+  );
+  expect(onSelection).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: "Wind", peakW: limit }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
-  expect(screen.getByRole("heading", { name: "Wind · 450MW" })).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Cash" }),
-  ).not.toBeInTheDocument();
-  expect(screen.getByRole("alert")).toHaveTextContent("No sites available");
-  fireEvent.click(screen.getByRole("button", { name: "Ridge site" }));
-  expect(
-    screen.getByRole("button", { name: /^Connect & build ·/ }),
-  ).toBeEnabled();
+    screen.getByRole("heading", { name: `Wind · ${formatWatts(limit)}` }),
+  ).toBeVisible();
   expect(currentTick(store.getState().game)!.cash).toBe(
     currentTick(game)!.cash,
   );
-  expect(store.getState().game.territoryNetwork!.tilePurchases).toHaveLength(0);
+  expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
 
 it("explains a project with no compatible sites", () => {
   const { choose, store, game } = show(false, undefined, 0);
   choose();
   expect(
-    screen.getByText(/No compatible connected or adjacent sites/),
+    screen.getByText(/No compatible sites are available for this project/),
   ).toBeVisible();
   expect(
     screen.queryByText("Choose a highlighted site."),
@@ -404,13 +376,16 @@ it("chooses the exact storage technology limit without requiring affordable cash
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Lithium Battery" }),
   );
+  // The shortcut goes to the maximum the card states, which is rounded down to two figures.
+  const chosen = floorToTwoSignificantDigits(limit);
+  expect(chosen).toBeLessThan(limit);
   expect(onSelection).toHaveBeenLastCalledWith(
-    expect.objectContaining({ peakWh: limit }),
+    expect.objectContaining({ peakWh: chosen }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
   expect(
     screen.getByRole("heading", {
-      name: `Battery · ${formatWatts(limit / 4)}`,
+      name: `Battery · ${formatWatts(chosen / 4)}`,
     }),
   ).toBeVisible();
   expect(screen.getAllByText(/more cash needed/)).toHaveLength(2);
