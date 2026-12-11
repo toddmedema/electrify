@@ -49,6 +49,7 @@ import {
 import { rotorAngle } from "./RotorPose";
 import { WildfireParticles } from "./WildfireParticles";
 import type {
+  GraphicsQuality,
   MapCanvas,
   MapFrame,
   MapInstance,
@@ -568,6 +569,7 @@ export class MapRenderer {
     private canvas: MapCanvas,
     private onState?: (state: State) => void,
     private readonly inlandOnly = false,
+    private readonly contextQuality: GraphicsQuality = "standard",
   ) {
     Object.defineProperty(canvas, "map3DDiagnostics", {
       value: this.sampleDiagnostics,
@@ -853,7 +855,7 @@ export class MapRenderer {
     try {
       this.gl = this.canvas.getContext("webgl2", {
         alpha: false,
-        antialias: true,
+        antialias: this.contextQuality === "high",
         depth: true,
         stencil: true,
         powerPreference: "high-performance",

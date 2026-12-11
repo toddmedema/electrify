@@ -14,17 +14,16 @@ import type { RendererLoader, RendererState } from "./TerritoryCanvas3D";
 import { mapLighting } from "./Lighting";
 import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
-import type { MapFrame } from "./Types";
+import type { GraphicsQuality, MapFrame } from "./Types";
 
 const rendererLoader =
-  (inlandOnly?: true): RendererLoader =>
+  (inlandOnly: boolean, graphicsQuality: GraphicsQuality): RendererLoader =>
   async () => {
     if (typeof WebGL2RenderingContext === "undefined")
       throw new Error("WebGL2 unavailable");
-    return (canvas, onState) => new MapRenderer(canvas, onState, inlandOnly);
+    return (canvas, onState) =>
+      new MapRenderer(canvas, onState, inlandOnly, graphicsQuality);
   };
-const loadStandardRenderer = rendererLoader();
-const loadInlandRenderer = rendererLoader(true);
 
 export interface SceneCamera {
   subscribe: (listener: () => void) => () => void;
@@ -124,6 +123,10 @@ export default function TerritoryScene3D({
       tiles.every((tile) => tile.terrain !== "ocean"),
     [authoredInland, tiles],
   );
+  const loadRenderer = React.useMemo(
+    () => rendererLoader(inlandOnly, graphicsQuality),
+    [inlandOnly, graphicsQuality],
+  );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
     () =>
@@ -186,12 +189,14 @@ export default function TerritoryScene3D({
   // Give fast sim ticks enough time to become a visible transition.
   const lightingTransitionMs =
     speed === "PAUSED" ? undefined : Math.max(48, TICK_MS[speed]);
+  // Antialiasing is fixed at context creation, so a preset change replaces the canvas.
   return (
     <TerritoryCanvas3D
+      key={graphicsQuality}
       instances={instances}
       frame={{ ...frame, lighting, lightingTransitionMs }}
       runKey={runKey}
-      loadRenderer={inlandOnly ? loadInlandRenderer : loadStandardRenderer}
+      loadRenderer={loadRenderer}
       onState={onState}
     />
   );
