@@ -16,7 +16,6 @@ import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { MapFrame } from "./Types";
 
-const factories = { terrain: getTerrainModel, structure: getStructureModel };
 const rendererLoader =
   (inlandOnly?: true): RendererLoader =>
   async () => {
@@ -94,7 +93,23 @@ export default function TerritoryScene3D({
     zoom,
   } = React.useSyncExternalStore(camera.subscribe, camera.getSnapshot);
   const frame = { ...viewport, cameraX, cameraY, scale: baseScale * zoom };
-  const builder = React.useMemo(() => new SceneBuilder(factories), []);
+  const graphicsQuality = viewport.graphicsQuality ?? "standard";
+  const builder = React.useMemo(
+    () =>
+      new SceneBuilder({
+        terrain: getTerrainModel,
+        structure: (kind, growth, size, stage, terrain) =>
+          getStructureModel(
+            kind,
+            growth,
+            size,
+            stage,
+            terrain,
+            graphicsQuality,
+          ),
+      }),
+    [graphicsQuality],
+  );
   // Check the whole board so an offscreen coast still gets the full shader.
   const inlandOnly = React.useMemo(
     () =>
