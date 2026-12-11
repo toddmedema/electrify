@@ -732,7 +732,12 @@ describe("facility commissioning pauses", () => {
               minute: openingMinute + TICK_MINUTES,
               resumeSpeed: "ULTRA",
             }
-          : undefined,
+          : {
+              facilityIds: [...ids].sort(),
+              minute: expect.any(Number),
+              resumeSpeed: "ULTRA",
+              holdsClock: false,
+            },
       );
       expect(
         after.game.facilities.find(({ id }) => id === ids[2])

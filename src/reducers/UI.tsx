@@ -377,4 +377,11 @@ export const {
   setFacilityDragActive,
 } = uiSlice.actions;
 
+/** A completion card holds the clock unless it only lists projects while play continues. */
+export function constructionNoticeHoldsClock(
+  notice: { holdsClock?: boolean } | undefined,
+): boolean {
+  return !!notice && notice.holdsClock !== false;
+}
+
 export default uiSlice.reducer;

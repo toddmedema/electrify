@@ -336,6 +336,20 @@ export function CoopSavesButton({
   );
 }
 
+/** Saves and the start slot, pinned to the right of a setup screen's header. */
+export function SetupHeaderActions({
+  coop,
+}: {
+  coop?: CoopSelectionType;
+}): React.JSX.Element {
+  return (
+    <div className="screenHeaderEnd">
+      <CoopSavesButton coop={coop} />
+      <div id="screen-header-start" />
+    </div>
+  );
+}
+
 /**
  * A co-op lobby's one action on a selection screen: the host starts the game for everyone,
  * and each guest marks Ready for exactly what the host is showing.
@@ -346,11 +360,13 @@ export function CoopStartButton({
   className,
   disabled,
   startLabel,
+  size = "large",
 }: {
   coop: CoopSelectionType;
   onStart: () => void;
   className?: string;
   startLabel?: string;
+  size?: "medium" | "large";
   /** The selection can't be played as it stands, such as an unbuildable custom fleet. */
   disabled?: boolean;
 }): React.JSX.Element {
@@ -365,7 +381,7 @@ export function CoopStartButton({
     return (
       <Button
         className={className}
-        size="large"
+        size={size}
         variant="contained"
         color="primary"
         disabled={coop.starting || disabled || waiting}
@@ -385,7 +401,7 @@ export function CoopStartButton({
   return (
     <Button
       className={className}
-      size="large"
+      size={size}
       variant={coop.ready ? "outlined" : "contained"}
       color="primary"
       disabled={

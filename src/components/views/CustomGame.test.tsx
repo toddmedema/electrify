@@ -17,6 +17,8 @@ import { createCustomGameFleetWorker } from "../../helpers/CustomGameFleetClient
 import type { ScenarioFacilityType, ScenarioType } from "../../Types";
 import { createGame } from "../../testing/Simulator";
 import type { CoopSelectionType } from "../../Types";
+import ScreenPage from "../base/ScreenPage";
+import { SetupHeaderActions } from "../base/CoopBrowseBar";
 import CustomGame from "./CustomGame";
 
 jest.mock("../../OfflineWeatherData", () => ({
@@ -208,7 +210,7 @@ it("shows an accessible Year 1 outlook and starts with its preview seed", () => 
   expect(screen.getByText("Deficit forecast")).toBeInTheDocument();
   expect(screen.getByText("97%")).toBeInTheDocument();
   expect(screen.getByText("Up to 180MW short")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({ seed: request.seed }),
   );
@@ -234,7 +236,7 @@ it("keeps Play available when the optional outlook fails", () => {
   );
 
   expect(screen.getByText("Year 1 outlook unavailable.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
 });
 
 it("starts a managed fleet with biomass below the manual picker minimum", () => {
@@ -258,7 +260,7 @@ it("starts a managed fleet with biomass below the manual picker minimum", () => 
   ).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
 
-  const start = screen.getByRole("button", { name: "Start game" });
+  const start = screen.getByRole("button", { name: /^Start$/ });
   expect(start).toBeEnabled();
   fireEvent.click(start);
   expect(onStart).toHaveBeenCalledWith(
@@ -303,7 +305,7 @@ it.each(["startup", "postMessage"])(
     expect(
       screen.getByRole("region", { name: "Year 1 outlook" }),
     ).toHaveAttribute("aria-busy", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
     expect(onStart).toHaveBeenCalledTimes(1);
     expect(failedWorker.terminate).toHaveBeenCalledTimes(
       failure === "postMessage" ? 1 : 0,
@@ -404,7 +406,7 @@ it("does not forecast a facility that is unavailable in the selected year", () =
   expect(
     screen.getByText("Fix the facility issue to calculate an outlook."),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
   expect(mockCreateForecastWorker).not.toHaveBeenCalled();
 });
 
@@ -423,7 +425,7 @@ it("blocks a retained facility when its capacity exceeds the selected year's lim
     />,
   );
 
-  const start = screen.getByRole("button", { name: "Start game" });
+  const start = screen.getByRole("button", { name: /^Start$/ });
   expect(start).toBeEnabled();
   fireEvent.mouseDown(setupCombobox("Starting year"));
   fireEvent.click(screen.getByRole("option", { name: "2010" }));
@@ -581,7 +583,7 @@ it("re-quotes starting cash when the starting year changes", () => {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2080" }));
   answerFleet();
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
 
   const inflation = getFuelEscalation(2080) / getFuelEscalation(2020);
   const expectedCash = Number((500000000 * inflation).toPrecision(2));
@@ -614,7 +616,7 @@ it("quotes electricity rates at the prices of a historical starting year", () =>
   ).not.toBeInTheDocument();
   // Era-appropriate plants: nothing built after 1980
   answerFleet([{ name: "Coal", fuel: "Coal", peakW: 400_000_000 }]);
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
 
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -659,7 +661,7 @@ it("sizes a starting grid for the setup it opens with", () => {
   expect(
     screen.getByText("Sizing the starting grid to local demand…"),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
   expect(
     screen.queryByRole("button", { name: "Remove Natural Gas Peaker" }),
   ).not.toBeInTheDocument();
@@ -685,7 +687,7 @@ it("sizes a starting grid for the setup it opens with", () => {
   expect(
     screen.queryByRole("button", { name: "Remove Natural Gas Peaker" }),
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
   // The year 1 outlook is then worked out for the fleet that will be played.
   act(() => jest.advanceTimersByTime(250));
   expect(forecast.postMessage).toHaveBeenCalledWith(
@@ -698,7 +700,7 @@ it("sizes a starting grid for the setup it opens with", () => {
       }),
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({
       facilities: [
@@ -776,7 +778,7 @@ it("sizes the grid again when its customers, era or place change", () => {
   fireEvent.change(screen.getByRole("slider", { name: "Starting customers" }), {
     target: { value: 2000000 },
   });
-  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
   expect(
     answerFleet([{ name: "Coal", fuel: "Coal", peakW: 900_000_000 }]),
   ).toMatchObject({
@@ -785,11 +787,11 @@ it("sizes the grid again when its customers, era or place change", () => {
   expect(
     screen.getByRole("button", { name: "Remove Coal" }),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Starting year" }));
   fireEvent.click(screen.getByRole("option", { name: "2050" }));
-  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
   expect(
     answerFleet([{ name: "Solar", fuel: "Sun", peakW: 1_000_000_000 }]),
   ).toMatchObject({
@@ -830,7 +832,7 @@ it.each([
     expect(
       screen.getByRole("button", { name: "Remove Natural Gas Peaker" }),
     ).toBeVisible();
-    const play = screen.getByRole("button", { name: "Start game" });
+    const play = screen.getByRole("button", { name: /^Start$/ });
     expect(play).toHaveProperty("disabled", !valid);
     fireEvent.click(play);
     expect(onStart.mock.calls.map(([scenario]) => scenario.facilities)).toEqual(
@@ -910,7 +912,7 @@ it("keeps the fleet and Play available when sizing fails", () => {
   expect(
     screen.getByRole("button", { name: "Remove Natural Gas Peaker" }),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start game" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeEnabled();
 });
 
 it("shows a guest the host's grid without sizing one", () => {
@@ -947,7 +949,7 @@ it("commits the complete location object when a map marker is selected", () => {
     screen.getByRole("combobox", { name: "Search playable cities" }),
   ).toHaveValue(LOCATIONS.HNL.name);
   answerFleet();
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
 
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -991,7 +993,7 @@ it("preserves and exposes a playable custom location that is absent from the cat
     screen.getByRole("button", { name: "Select Unlisted Grid" }),
   ).toHaveAttribute("aria-pressed", "true");
 
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({
       locationId: customLocation.id,
@@ -1027,7 +1029,7 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
   ).toBe(true);
   fireEvent.click(options[0]);
   fireEvent.click(screen.getByRole("button", { name: "Add facility" }));
-  fireEvent.click(screen.getByRole("button", { name: "Start game" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Start$/ }));
   expect(onStart).toHaveBeenCalledWith(
     expect.objectContaining({
       facilities: [
@@ -1054,7 +1056,7 @@ it("offers researched Hydro maxima below 100MW and rejects oversized starting fl
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Choose a smaller plant or another location",
   );
-  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Start$/ })).toBeDisabled();
 });
 
 it("updates setup cash and carbon fees from the selected city's currency", () => {
@@ -1087,4 +1089,42 @@ it("updates setup cash and carbon fees from the selected city's currency", () =>
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: /Select Honolulu, HI/ }));
   expect(setupCombobox("Starting cash")).toHaveTextContent(/^\$/);
+});
+
+it("pins Start to the header for custom, online, and local setup", () => {
+  const props = {
+    game: createGame({ scenarioId: 100 }),
+    scenario: SIZED,
+    onBack: jest.fn(),
+    onDelta: jest.fn(),
+    onStart: jest.fn(),
+  };
+  const inHeader = (name: string) => {
+    const button = screen.getByRole("button", {
+      name: name === "Start" ? /^Start$/ : name,
+    });
+    expect(document.getElementById("topbar")).toContainElement(button);
+    expect(document.querySelector(".scrollable")).not.toContainElement(button);
+  };
+  const { unmount } = render(<CustomGame {...props} />);
+  inHeader("Start");
+  unmount();
+
+  const online = render(<CustomGame {...props} coop={readyCoopHost} />);
+  inHeader("Start for everyone");
+  online.unmount();
+
+  const local = { ...readyCoopHost, local: true as const };
+  render(
+    <ScreenPage
+      title="Co-op game"
+      onBack={jest.fn()}
+      trailing={<SetupHeaderActions coop={local} />}
+    >
+      <div className="scrollable">
+        <CustomGame {...props} coop={local} />
+      </div>
+    </ScreenPage>,
+  );
+  inHeader("Start");
 });

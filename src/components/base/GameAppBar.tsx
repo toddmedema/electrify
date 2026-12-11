@@ -52,6 +52,7 @@ import MissionSummary from "./MissionSummary";
 import { EvidenceRequestType, EvidenceTargetType } from "../../Types";
 import {
   acknowledgeEvidence,
+  constructionNoticeHoldsClock,
   dialogOpen,
   feedbackOpen,
   manualHelpOpen,
@@ -675,7 +676,9 @@ const mapStateToProps = (state: AppStateType): StateProps => ({
   facilityDragActive: state.ui.facilityDragActive,
   hasBlackoutHistory:
     !!state.ui.fastForwardBlackouts || selectHasBlackoutHistory(state),
-  hasConstructionPause: !!state.ui.facilityCompletionPause,
+  hasConstructionPause: constructionNoticeHoldsClock(
+    state.ui.facilityCompletionPause,
+  ),
   tutorialReviewing: !!state.ui.tutorialReview,
   activeSave: selectActiveSave(state),
   saveState: state.saves?.saveState,

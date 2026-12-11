@@ -127,14 +127,16 @@ export const liveClockMiddleware: Middleware<
       clock.sync();
       if (!isFastForward(game.speed)) groupingBlackouts = false;
       const completion = ui.facilityCompletionPause;
+      const soldLastProject =
+        !!beforeSale &&
+        beforeSale !== game.facilities &&
+        !!completion &&
+        !game.facilities.some(({ id }) => completion.facilityIds.includes(id));
+      // A project list that does not hold the clock stays up while play continues.
       if (
         completion &&
-        (game.speed !== "PAUSED" ||
-          (beforeSale &&
-            beforeSale !== game.facilities &&
-            !game.facilities.some(({ id }) =>
-              completion.facilityIds.includes(id),
-            )))
+        ((completion.holdsClock !== false && game.speed !== "PAUSED") ||
+          soldLastProject)
       )
         api.dispatch(dismissFacilityCompletionPause());
       if (game.speed !== "PAUSED") {
@@ -229,6 +231,9 @@ export const liveClockMiddleware: Middleware<
       api.dispatch(showFastForwardBlackouts({ ...previous, ongoing: false }));
     }
 
+    const constructionNotices = (receipt.notices ?? []).flatMap((notice) =>
+      notice.kind === "construction" ? [notice] : [],
+    );
     if (
       settings.autoPauseOnFacilityCompletion !== false &&
       after.game.eventLog !== game.eventLog &&
@@ -246,16 +251,30 @@ export const liveClockMiddleware: Middleware<
             resumeSpeed: game.speed,
           }),
         );
+    } else if (
+      constructionNotices.length > 1 &&
+      sameSoloRun(before, api.getState())
+    ) {
+      // Same-tick completions share one project list. Play keeps its speed, so there is no Resume.
+      api.dispatch(
+        showFacilityCompletionPause({
+          facilityIds: constructionNotices.map((notice) => notice.facilityId),
+          minute: constructionNotices[constructionNotices.length - 1].minute,
+          resumeSpeed: game.speed,
+          holdsClock: false,
+        }),
+      );
     }
     for (const notice of receipt.notices ?? []) {
       setTimeout(() => {
         const state = api.getState();
         if (!sameSoloRun(before, state)) return;
         const { game: current, ui } = state;
+        const listed = ui.facilityCompletionPause;
         if (
           notice.kind === "construction" &&
-          ui.facilityCompletionPause?.minute === notice.minute &&
-          ui.facilityCompletionPause.facilityIds.includes(notice.facilityId)
+          listed?.facilityIds.includes(notice.facilityId) &&
+          (listed.holdsClock === false || listed.minute === notice.minute)
         )
           return;
         if (notice.kind === "blackout") {

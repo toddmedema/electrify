@@ -1087,8 +1087,8 @@ for (const theme of ["dark"] as const) {
     await year.click();
     await page.getByRole("option", { name: "2030", exact: true }).click();
     await page
-      .locator(".customSetupActions")
-      .getByRole("button", { name: "Start game", exact: true })
+      .locator("#topbar")
+      .getByRole("button", { name: "Start", exact: true })
       .click();
     await expect(page.locator("#appbar:visible").first()).toBeVisible();
     const build = await openBuild(page);
