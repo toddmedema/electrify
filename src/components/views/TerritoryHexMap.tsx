@@ -520,9 +520,6 @@ export default function TerritoryHexMap({
   const homeKey = homeTile && territoryMapTileKey(homeTile);
   const regionalMultiplayer =
     game.multiplayer?.territorial?.version === REGIONAL_MULTIPLAYER_VERSION;
-  const capitalTiles = regionalMultiplayer
-    ? tiles.filter(({ city }) => city)
-    : [];
   const [rovingId, setRovingId] = React.useState(
     () => activeSelected ?? homeKey,
   );
@@ -1445,33 +1442,6 @@ export default function TerritoryHexMap({
         showNames={showNames}
         onNamesChange={setShowNames}
       />
-      {regionalMultiplayer && (
-        <select
-          className="territoryMapControl territoryMapCitySelect"
-          aria-label="Go to city"
-          value=""
-          onChange={(event) => {
-            const city = capitalTiles.find(
-              (tile) => territoryMapTileKey(tile) === event.target.value,
-            );
-            if (!city) return;
-            clearHover();
-            closeBuyMode();
-            onDeselect?.();
-            setRovingId(territoryMapTileKey(city));
-            setCamera(hexCenter(city), motion.allowed);
-          }}
-        >
-          <option value="" disabled>
-            Go to city
-          </option>
-          {capitalTiles.map((tile) => (
-            <option key={tile.id} value={territoryMapTileKey(tile)}>
-              {tile.city?.name}
-            </option>
-          ))}
-        </select>
-      )}
       <>
         <Tooltip
           title={

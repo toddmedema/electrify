@@ -359,13 +359,11 @@ export function CoopStartButton({
   onStart,
   className,
   disabled,
-  startLabel,
   size = "large",
 }: {
   coop: CoopSelectionType;
   onStart: () => void;
   className?: string;
-  startLabel?: string;
   size?: "medium" | "large";
   /** The selection can't be played as it stands, such as an unbuildable custom fleet. */
   disabled?: boolean;
@@ -394,7 +392,7 @@ export function CoopStartButton({
             ? "Invite a friend to start"
             : waiting
               ? "Waiting for players"
-              : (startLabel ?? (coop.local ? "Start" : "Start for everyone"))}
+              : "Start"}
       </Button>
     );
   }

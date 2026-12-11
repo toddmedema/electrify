@@ -230,6 +230,7 @@ class CouchViews {
     url,
     publish,
     input,
+    onWindowFocus,
   }) {
     Object.assign(this, {
       window,
@@ -240,6 +241,7 @@ class CouchViews {
       url,
       publish,
       input,
+      onWindowFocus,
     });
     this.seats = new Map();
     this.bindings = new Map();
@@ -251,6 +253,14 @@ class CouchViews {
   }
   active() {
     return this.setup || this.seats.size > 0;
+  }
+  /** A company document can hold keyboard focus without the shell window reporting it. */
+  hasFocusedSeat() {
+    for (const seat of this.seats.values()) {
+      const contents = seat.view.webContents;
+      if (!contents.isDestroyed?.() && contents.isFocused?.()) return true;
+    }
+    return false;
   }
   status() {
     const hapticsSupported = !!this.input()?.supportsVibration?.();
@@ -501,6 +511,11 @@ class CouchViews {
           });
         wc.on("focus", () => {
           if (this.overlayOwner) this.window.webContents.focus();
+          else this.onWindowFocus?.();
+        });
+        wc.on("blur", () => {
+          // The next document may already be a company view. Decide after that focus lands.
+          setImmediate(() => this.onWindowFocus?.());
         });
         wc.on("render-process-gone", () => {
           if (this.seats.get(seat.id) !== seat) return;
@@ -559,6 +574,8 @@ class CouchViews {
           if (this.overlayOwner) this.refreshOverlay();
         });
         this.window.contentView.addChildView(view);
+        // An unpainted or transparent view lets the shell's setup text show through the split.
+        view.setBackgroundColor("#0b1016");
         view.setBounds(this.layout.bounds[index]);
         view.setVisible(!this.overlayHidden && this.layout.fits);
         await wc.loadURL(this.url);
