@@ -103,7 +103,7 @@ it("shows the home city's demand by use in its inspector", () => {
 
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
   const scenario = { scenarioId: 111, seed: 1 };
-  const sharedPlot = "frontier:-2:-1";
+  const sharedPlot = "frontier:-2:-1" as const;
   const opening = createGame(scenario);
   const game = {
     ...opening,
