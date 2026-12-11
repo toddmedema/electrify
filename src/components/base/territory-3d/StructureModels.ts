@@ -4204,8 +4204,8 @@ const facilityFactories: Record<
     stage === undefined
       ? thermal("biomass", size)
       : biomassConstruction(size, stage),
-  nuclear,
-  hydro,
+  nuclear: (size, stage) => nuclear(size, stage),
+  hydro: (size, stage) => hydro(size, stage),
   geothermal,
   "enhanced-geothermal": (size, stage) =>
     stage === undefined
