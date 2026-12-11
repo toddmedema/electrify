@@ -33,6 +33,7 @@ import {
 import { surfaceClearance, surfaceHeight } from "./SurfaceHeight";
 import { DAM_WATER_CUT, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import type {
+  ContactFootprint,
   FacilityConstructionStage,
   FacilitySize,
   MapMesh,
@@ -524,6 +525,19 @@ const solarLayouts = {
   },
 };
 
+function solarContactFootprint(
+  rows: readonly number[],
+  supportX: number,
+): ContactFootprint {
+  // The foreground rack's legs are visible under the leading panel edge.
+  return {
+    x: 0,
+    z: rows[rows.length - 1] - 0.008,
+    halfWidth: supportX + 0.061,
+    halfDepth: 0.069,
+  };
+}
+
 function solar(
   damaged: boolean,
   size: FacilitySize,
@@ -627,7 +641,9 @@ function solar(
         P.solar,
       );
   }
-  if (stage !== undefined && stage < 3) return facilityModel("solar", body, []);
+  const footing = solarContactFootprint(rows, supportX);
+  if (stage !== undefined && stage < 3)
+    return facilityModel("solar", body, [], [], footing);
 
   // Bring the conductors out beside the racks via low feeders under the panels.
   const terminals: Vec3[] = [
@@ -666,6 +682,7 @@ function solar(
     body,
     terminals,
     stage === undefined ? [effect(glints.build(), "pulse")] : [],
+    footing,
   );
 }
 
@@ -916,7 +933,7 @@ function slopeSolar(
   stage?: FacilityConstructionStage,
   high = false,
 ): MapModel {
-  const { rows, width, feederX, feederZ } = solarLayouts[size];
+  const { rows, width, feederX, feederZ, supportX } = solarLayouts[size];
   const racks = new MeshBuilder();
   const glints = new MeshBuilder();
   const halfDepth = size === "small" ? 0.032 : 0.041;
@@ -944,7 +961,9 @@ function slopeSolar(
     );
   }
   const kind = damaged ? "solar-hail-damaged" : "solar";
-  if (stage !== undefined && stage < 3) return facilityModel(kind, racks, []);
+  const footing = solarContactFootprint(rows, supportX);
+  if (stage !== undefined && stage < 3)
+    return facilityModel(kind, racks, [], [], footing);
 
   // The collectors run below ground between the array and its overhead feeder posts.
   const terminals = slopeFeeders(
@@ -983,6 +1002,7 @@ function slopeSolar(
     racks,
     terminals,
     stage === undefined ? [effect(glints.build(), "pulse")] : [],
+    footing,
   );
 }
 
@@ -1054,13 +1074,38 @@ function windBlade(spanScale: number, chordScale: number): MapMesh {
   return mesh.build();
 }
 
+const onshoreWindPads = {
+  small: [0.128, 0.118],
+  medium: [0.16, 0.15],
+  large: [0.335, 0.205],
+} as const;
+
+const windFoundationRadius = (size: FacilitySize) =>
+  0.044 * windDesigns[size].tower;
+
+function windContactFootprint(
+  x: number,
+  z: number,
+  size: FacilitySize,
+  fitted: boolean,
+): ContactFootprint {
+  const [width, depth] = onshoreWindPads[size];
+  const radius = windFoundationRadius(size);
+  return {
+    x,
+    z,
+    halfWidth: (fitted ? radius : width / 2) + 0.045,
+    halfDepth: (fitted ? radius : depth / 2) + 0.038,
+  };
+}
+
 function windFoundation(
   body: MeshBuilder,
   terrain: MapModel,
   size: FacilitySize,
   stage?: FacilityConstructionStage,
 ): Vec3 {
-  const radius = 0.044 * windDesigns[size].tower;
+  const radius = windFoundationRadius(size);
   // Pick a crest near the center while keeping the mast and rotor upright.
   let x = 0;
   let z = 0;
@@ -1141,13 +1186,13 @@ function onshoreWindConstruction(
 ): MapModel {
   const { mast, tower } = windDesigns[size],
     large = size === "large",
-    width = large ? 0.335 : size === "small" ? 0.128 : 0.16,
-    depth = large ? 0.205 : width - 0.01,
+    [width, depth] = onshoreWindPads[size],
     baseRadius = 0.026 * tower,
     body = new MeshBuilder();
   const [x, deck, z] = terrain
     ? windFoundation(body, terrain, size, stage)
     : [0, large ? 0.045 : 0.035, 0];
+  const footing = windContactFootprint(x, z, size, !!terrain);
   if (!terrain) body.box([0, deck / 2, 0], [width, deck, depth], P.steel);
   if (large && !terrain) {
     for (const x of [-0.117, 0.118])
@@ -1171,7 +1216,7 @@ function onshoreWindConstruction(
           0.017 * tower,
           P.cream,
         );
-    return facilityModel("wind", body, []);
+    return facilityModel("wind", body, [], [], footing);
   }
 
   const partial = stage === 1,
@@ -1195,7 +1240,7 @@ function onshoreWindConstruction(
       P.ink,
       8,
     );
-    return facilityModel("wind", body, []);
+    return facilityModel("wind", body, [], [], footing);
   }
 
   const nacelleY = deck + mast - 0.005;
@@ -1221,7 +1266,7 @@ function onshoreWindConstruction(
       [0.02 * tower, 0.022 * tower, 0.012 * tower],
       P.timber,
     );
-    return facilityModel("wind", body, []);
+    return facilityModel("wind", body, [], [], footing);
   }
 
   // Park the exact completed rotor without starting its operating motion.
@@ -1236,7 +1281,7 @@ function onshoreWindConstruction(
   const terminals = terrain
     ? slopeWindTerminals(body, terrain, size)
     : feederPosts(body, finished.terminals);
-  return facilityModel("wind", body, terminals);
+  return facilityModel("wind", body, terminals, [], footing);
 }
 
 const windDesigns = {
@@ -1360,13 +1405,14 @@ function wind(
       );
     }
   } else if (!terrain && size === "large") {
-    body.box([0, deck / 2, 0], [0.335, deck, 0.205], P.steel);
+    const [width, depth] = onshoreWindPads[size];
+    body.box([0, deck / 2, 0], [width, deck, depth], P.steel);
     body.box([-0.117, 0.072, 0.027], [0.069, 0.054, 0.092], P.steelShade);
     body.box([-0.117, 0.101, 0.027], [0.073, 0.008, 0.097], P.cream);
     body.box([0.118, 0.064, 0.027], [0.064, 0.04, 0.092], P.steelShade);
   } else if (!terrain) {
-    const width = size === "small" ? 0.128 : 0.16;
-    body.box([0, deck / 2, 0], [width, deck, width - 0.01], P.steel);
+    const [width, depth] = onshoreWindPads[size];
+    body.box([0, deck / 2, 0], [width, deck, depth], P.steel);
   }
 
   body.cylinder(
@@ -1408,14 +1454,23 @@ function wind(
     : terrain
       ? slopeWindTerminals(body, terrain, size)
       : feederPosts(body, edgeTerminals(body, deck + 0.03));
-  return facilityModel(kind, body, terminals, [
-    {
-      mesh: rotor.build(),
-      position: pivot,
-      motion: "rotor",
-      castsShadow: true,
-    },
-  ]);
+  const footing = offshore
+    ? undefined
+    : windContactFootprint(x, z, size, !!terrain);
+  return facilityModel(
+    kind,
+    body,
+    terminals,
+    [
+      {
+        mesh: rotor.build(),
+        position: pivot,
+        motion: "rotor",
+        castsShadow: true,
+      },
+    ],
+    footing,
+  );
 }
 
 function offshoreWindConstruction(

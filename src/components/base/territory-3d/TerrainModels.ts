@@ -2,6 +2,7 @@ import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
+import { contactShadowPart } from "./ContactShadows";
 import { buildFarms } from "./FarmModels";
 import { getForestModel } from "./ForestModels";
 import { buildHillRelief } from "./HillModels";
@@ -1066,6 +1067,7 @@ function build(
   const floor = new GroundBuilder(turf);
   const relief = new GroundBuilder(turf);
   const water = new MeshBuilder();
+  const contacts = detailedFarms ? new MeshBuilder() : undefined;
   let supportY: number | undefined;
   let slopeNormal: ((x: number, z: number) => Vec3) | undefined;
   const sharedFloor =
@@ -1140,6 +1142,7 @@ function build(
           variant,
           clear,
           detailedFarms ? forestFloor : undefined,
+          contacts,
         );
       }
       break;
@@ -1178,6 +1181,7 @@ function build(
   if (terrain === "mountain" || terrain === "hills")
     cache.reliefFloor = floorMesh;
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
+  const contact = contacts && contactShadowPart(contacts);
   return {
     key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${groundKey}${detailedFarms ? ":high" : ""}`,
     parts: [
@@ -1208,6 +1212,7 @@ function build(
           ]
         : []),
       ...(surfaceWater.positions.length ? [waterPart] : []),
+      ...(contact ? [contact] : []),
     ],
     terminals: [],
     footprint: 1,

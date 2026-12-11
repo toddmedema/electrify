@@ -21,6 +21,7 @@ import {
 } from "../FacilityMapStatus";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
 import type { HexWire } from "../TerritoryHexGeometry";
+import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
 import { getTowerConstructionModel } from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
@@ -68,6 +69,7 @@ interface TileScene {
   construction?: { stage: FacilityConstructionStage; model: MapModel };
   gridJunction?: MapInstance;
   structure?: MapInstance;
+  facilityContact?: MapInstance;
   hail?: MapInstance;
 }
 interface WireEndpoint {
@@ -103,6 +105,7 @@ function reservoirFill(facility?: FacilityOperatingType) {
 }
 
 export interface ModelFactories {
+  graphicsQuality?: TerrainModelOptions["graphicsQuality"];
   terrain: (terrain: TerrainType, options?: TerrainModelOptions) => MapModel;
   structure: (
     kind: StructureKind,
@@ -404,6 +407,10 @@ export class SceneBuilder {
           footprint: damAngle === undefined ? footprint : 0,
           weather,
           groundClimate,
+          ...(tile.terrain === "plains" &&
+            this.factories.graphicsQuality === "high" && {
+              graphicsQuality: "high",
+            }),
           variant:
             tile.terrain === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
@@ -641,6 +648,30 @@ export class SceneBuilder {
           waterLevel,
           onPlayerGrid,
         };
+      if (
+        this.factories.graphicsQuality === "high" &&
+        size &&
+        tile.terrain !== "ocean" &&
+        tile.terrain !== "river" &&
+        tile.terrain !== "lake"
+      ) {
+        const relief =
+          tile.terrain === "hills" || tile.terrain === "mountain"
+            ? cell.terrain.model
+            : undefined;
+        const contact = facilityContactModel(displayedModel, relief);
+        if (contact) {
+          if (cell.facilityContact?.model !== contact)
+            cell.facilityContact = {
+              id: `contact:${tileKey}`,
+              model: contact,
+              position: cell.terrain.position,
+              fog: view.visibilityDistance,
+              active: false,
+            };
+          instances.push(cell.facilityContact);
+        }
+      }
       instances.push(cell.structure);
     }
     for (const id of this.cells.keys())

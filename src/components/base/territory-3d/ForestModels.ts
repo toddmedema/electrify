@@ -1,3 +1,4 @@
+import { addContactPatch, contactShadowPart } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
@@ -184,6 +185,7 @@ function canopy(
   appearance: ForestAppearance,
 ) {
   const builder = new MeshBuilder();
+  const contacts = appearance === "high" ? new MeshBuilder() : undefined;
   let height = 0;
   for (const [index, [baseX, baseZ, radius, top]] of crowns.entries()) {
     const x = baseX * cosine - baseZ * sine;
@@ -201,13 +203,30 @@ function canopy(
       );
       height = Math.max(height, snagHeight);
     } else {
+      if (contacts) {
+        const lowerCrown = crownProfiles[index % crownProfiles.length][0][1];
+        const crownSize = Math.min(1, (radius * lowerCrown * top) / 0.024);
+        addContactPatch(contacts, {
+          x,
+          z,
+          // Broader crowns soften over more ground. Young spruce leave a
+          // smaller, lighter mark centered on the same trunk.
+          width: radius * (1.03 + crownSize * 0.79),
+          depth: radius * (0.88 + crownSize * 0.7),
+          opacity: 0.2 + crownSize * 0.23,
+        });
+      }
       if (appearance === "high")
         detailedConifer(builder, x, z, radius, top, index);
       else conifer(builder, x, z, radius, top, index % 3 !== 1);
       height = Math.max(height, top);
     }
   }
-  return { mesh: builder.build(), height };
+  return {
+    mesh: builder.build(),
+    height,
+    contact: contacts && contactShadowPart(contacts),
+  };
 }
 
 const edgeTree = new MeshBuilder();
@@ -314,6 +333,7 @@ export function getForestModel(
       },
       ...(interior.mesh.positions.length ? [canopyPart] : []),
       ...border,
+      ...(interior.contact ? [interior.contact] : []),
     ],
     terminals: [],
     footprint: 1,

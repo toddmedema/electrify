@@ -20,6 +20,7 @@ export interface ModelPart {
     | "facility-surface"
     | "facility-window"
     | "city-window"
+    | "contact-shadow"
     | "water"
     | "ocean-water"
     | "watershed-water"
@@ -49,12 +50,20 @@ export interface ModelPart {
   /** Opaque land detail drawn beneath ground-aligned map outlines. */
   terrainRelief?: true;
 }
+export interface ContactFootprint {
+  x: number;
+  z: number;
+  halfWidth: number;
+  halfDepth: number;
+}
 export interface MapModel {
   key: string;
   parts: readonly ModelPart[];
   terminals: readonly Vec3[];
   footprint: number;
   height: number;
+  /** Ground contact of the primary bearing structure, excluding its feeder yard. */
+  contactFootprint?: ContactFootprint;
   /** Center ground elevation for an occupant on raised terrain. */
   supportY?: number;
   /** Sampled from the same terminals and segments that build a grouped conductor mesh. */

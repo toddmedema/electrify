@@ -8,6 +8,7 @@ import type { StorageOperatingType } from "../../../Types";
 import * as facilityStatus from "../FacilityMapStatus";
 import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import { HEX_NEIGHBORS, hexWires } from "../TerritoryHexGeometry";
+import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
@@ -73,6 +74,83 @@ function setup() {
     structure,
   };
 }
+
+test("gives standing trees contact shadows only in high graphics", () => {
+  const contactParts = (
+    terrain: "forest" | "plains",
+    graphicsQuality: "standard" | "high",
+  ) =>
+    getTerrainModel(terrain, { variant: 1, graphicsQuality }).parts.filter(
+      (part) => part.material === "contact-shadow",
+    );
+  for (const terrain of ["forest", "plains"] as const) {
+    expect(contactParts(terrain, "standard")).toHaveLength(0);
+    expect(contactParts(terrain, "high")).toHaveLength(1);
+  }
+});
+
+test("keeps renewable contact shadows under the mast and the front rack", () => {
+  const bounds = (kind: "wind" | "solar") => {
+    const facility = getStructureModel(
+      kind,
+      [],
+      "small",
+      undefined,
+      undefined,
+      "high",
+    );
+    const contact = facilityContactModel(facility)!;
+    expect(contact.parts).toHaveLength(1);
+    const { positions } = contact.parts[0].mesh;
+    const x = positions.filter((_, index) => index % 3 === 0);
+    const z = positions.filter((_, index) => index % 3 === 2);
+    return {
+      west: Math.min(...x),
+      east: Math.max(...x),
+      north: Math.min(...z),
+      south: Math.max(...z),
+    };
+  };
+  const wind = bounds("wind");
+  expect(wind.west + wind.east).toBeCloseTo(0);
+  expect(wind.north + wind.south).toBeCloseTo(0);
+  expect(wind.east - wind.west).toBeLessThan(0.29);
+  const solar = bounds("solar");
+  expect(solar.north).toBeGreaterThan(0);
+  expect(solar.east - solar.west).toBeGreaterThan(
+    2.5 * (solar.south - solar.north),
+  );
+});
+
+test("fits a cached facility contact shadow to the receiver grade", () => {
+  const grade: MapModel = {
+    ...model,
+    height: 0.24,
+    supportY: 0.2,
+    parts: [
+      {
+        mesh: new MeshBuilder()
+          .quad(
+            [-0.4, 0.16, -0.4],
+            [-0.4, 0.16, 0.4],
+            [0.4, 0.24, 0.4],
+            [0.4, 0.24, -0.4],
+            [1, 1, 1],
+          )
+          .build(),
+        terrainRelief: true,
+      },
+    ],
+  };
+  const contact = facilityContactModel(model, grade);
+  expect(contact).toBe(facilityContactModel(model, grade));
+  const { positions } = contact!.parts[0].mesh;
+  expect(positions.length).toBeGreaterThan(0);
+  for (let i = 0; i < positions.length; i += 3)
+    expect(
+      positions[i + 1] - surfaceHeight(grade, positions[i], positions[i + 2]),
+    ).toBeCloseTo(0.0035, 5);
+});
 
 test("repaints cached hills when a view changes ground climate", () => {
   const hill = view();

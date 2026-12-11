@@ -96,6 +96,7 @@ const HILL_MATERIAL = 10;
 const RESERVOIR_WATER_MATERIAL = 11;
 const SPILLWAY_WATER_MATERIAL = 12;
 const FRESHWATER_GROUND_MATERIAL = 13;
+const CONTACT_SHADOW_MATERIAL = 21;
 const isRiverWater = (material: ModelPart["material"]) =>
   material === "river-water" || material === "reservoir-water";
 const hasReservoirLevel = (part: ModelPart) =>
@@ -297,7 +298,18 @@ ${
 }    color = vec4(0.08, 0.13, 0.17, opacity);
     return;
   }
-  if (vMaterial.z == ${MAP_BORDER_MATERIAL}.0) {
+${
+  high
+    ? `  if (vMaterial.z == ${CONTACT_SHADOW_MATERIAL}.0) {
+    float falloff = 1.0 - smoothstep(0.06, 1.0, dot(vColor.xy, vColor.xy));
+    float light = mix(1.0, 0.72, uWeather.x) * mix(1.0, 0.65, uNight);
+    float opacity = vColor.z * falloff * falloff * (1.0 - fog * 0.85) * light;
+    color = vec4(0.10, 0.115, 0.112, opacity);
+    return;
+  }
+`
+    : ""
+}  if (vMaterial.z == ${MAP_BORDER_MATERIAL}.0) {
     color = vec4(vColor, 1.0);
     return;
   }
@@ -445,6 +457,7 @@ interface Passes {
   borderGlow: Batch[];
   borders: Batch[];
   shadows: Batch[];
+  contacts: Batch[];
   transparent: Batch[];
 }
 const emptyPasses = (): Passes => ({
@@ -454,6 +467,7 @@ const emptyPasses = (): Passes => ({
   borderGlow: [],
   borders: [],
   shadows: [],
+  contacts: [],
   transparent: [],
 });
 type State = RendererDiagnostics["state"];
@@ -1251,6 +1265,7 @@ export class MapRenderer {
       borderGlow: new Map<GpuMesh, RenderItem[]>(),
       borders: new Map<GpuMesh, RenderItem[]>(),
       shadows: new Map<GpuMesh, RenderItem[]>(),
+      contacts: new Map<GpuMesh, RenderItem[]>(),
       transparent: new Map<GpuMesh, RenderItem[]>(),
     };
     this.motionItems = [];
@@ -1308,6 +1323,7 @@ export class MapRenderer {
           };
           if (part.material === "map-border-glow") add(grouped.borderGlow);
           else if (part.material === "map-border") add(grouped.borders);
+          else if (part.material === "contact-shadow") add(grouped.contacts);
           else if (part.motion === "steam") add(grouped.transparent);
           else if (part.receivesShadow) add(grouped.receivers);
           else if (part.terrainRelief) add(grouped.relief);
@@ -1502,6 +1518,7 @@ export class MapRenderer {
                                     : instance.id.startsWith("wires:")
                                       ? GRID_CONDUCTOR_MATERIAL
                                       : 0;
+    if (part.material === "contact-shadow") pose[22] = CONTACT_SHADOW_MATERIAL;
     // Water reuses the frost slot for shoreline or fog data.
     pose[23] =
       pose[22] === OCEAN_WATER_MATERIAL
@@ -1637,6 +1654,7 @@ export class MapRenderer {
     gl.depthMask(false);
     this.drawBatches(this.passes.shadows, bind, true);
     gl.disable(gl.STENCIL_TEST);
+    if (quality === "high") this.drawBatches(this.passes.contacts, bind, false);
     if (hasBorders) {
       // Borders mark the same ground hexes used for picking. Paint them on the
       // terrain image, not at an arbitrary height that could hide foreground

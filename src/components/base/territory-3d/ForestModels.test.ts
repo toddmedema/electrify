@@ -147,6 +147,32 @@ it("marks living foliage for shading and leaves shorter snags after a fire", () 
   ).toBe(ash);
 });
 
+it("gives young spruce a lighter contact patch than mature broad crowns", () => {
+  const stand = getTerrainModel("forest", {
+    variant: 0,
+    graphicsQuality: "high",
+  });
+  const contacts = stand.parts.filter(
+    ({ material }) => material === "contact-shadow",
+  );
+  expect(contacts).toHaveLength(1);
+  const { positions, colors } = contacts[0].mesh;
+  const scalarsPerPatch = 18; // Two triangles, three axes per vertex.
+  expect(positions).toHaveLength(13 * scalarsPerPatch);
+  const patch = (index: number) => {
+    const start = index * scalarsPerPatch;
+    return {
+      width: positions[start + 6] - positions[start],
+      opacity: colors[start + 2],
+    };
+  };
+  const spruce = patch(6);
+  const mature = patch(9);
+  expect(spruce.opacity).toBeLessThan(mature.opacity);
+  expect(spruce.width).toBeLessThan(mature.width);
+  expect(mature.opacity).toBeLessThanOrEqual(0.46);
+});
+
 it.each(layouts)(
   "gives High quality forest layout %i a distinct connected canopy within existing tile edges",
   (variant) => {
@@ -175,7 +201,9 @@ it.each(layouts)(
         variant,
         adjacentEdges,
       });
-      expect(detailedSeam.parts).toHaveLength(standardSeam.parts.length);
+      expect(
+        detailedSeam.parts.filter((part) => part.material !== "contact-shadow"),
+      ).toHaveLength(standardSeam.parts.length);
       expect(detailedSeam.parts[2].mesh.positions.length).toBeGreaterThan(
         standardSeam.parts[2].mesh.positions.length,
       );

@@ -202,10 +202,12 @@ export function facilityModel(
   body: MeshBuilder,
   terminals: readonly Vec3[],
   details: ModelPart[] = [],
+  contactFootprint?: MapModel["contactFootprint"],
 ): MapModel {
   const result = model(kind, body, terminals, details);
   return {
     ...result,
+    ...(contactFootprint && { contactFootprint }),
     parts: result.parts.map((part) => ({
       ...part,
       material: part.material ?? "facility-surface",

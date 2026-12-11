@@ -1,3 +1,4 @@
+import { addContactPatch } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE, rgb } from "./Palette";
 import type { RGB, Vec3 } from "./Types";
@@ -223,8 +224,21 @@ function groundRect(
   );
 }
 
-function tree(builder: MeshBuilder, x: number, z: number) {
+function tree(
+  builder: MeshBuilder,
+  x: number,
+  z: number,
+  contacts?: MeshBuilder,
+) {
   const [tx, , tz] = farmPoint(x, 0, z);
+  if (contacts)
+    addContactPatch(contacts, {
+      x: tx,
+      z: tz,
+      width: TREE_RADIUS * 1.64,
+      depth: TREE_RADIUS * 1.42,
+      opacity: 0.45,
+    });
   builder
     .cylinder([tx, 0, tz], 0.006, 0.006, 0.02, PALETTE.timber, 4)
     .cylinder(
@@ -250,6 +264,7 @@ function field(
   relief: MeshBuilder,
   { bounds, crop, accessAtFarEnd }: FarmField,
   marginColor?: RGB,
+  contacts?: MeshBuilder,
 ) {
   const [west, north, east, south] = bounds;
   const width = east - west,
@@ -263,6 +278,7 @@ function field(
             relief,
             west + (width * (column + 0.5)) / 3,
             north + (depth * (row + 0.5)) / 4,
+            contacts,
           );
     }
     return;
@@ -415,12 +431,13 @@ export function buildFarms(
   layout: number,
   clear: number,
   marginColor?: RGB,
+  contacts?: MeshBuilder,
 ) {
   const { fields, barn, trees } = farms[layout];
   const remaining = fields.filter(({ bounds }) => clearsPad(bounds, clear));
   if (!remaining.length) return;
   let hasRelief = remaining.some(({ crop }) => crop === "orchard");
-  for (const plot of remaining) field(floor, relief, plot, marginColor);
+  for (const plot of remaining) field(floor, relief, plot, marginColor, contacts);
   if (barn) {
     const [x, z] = barn;
     const yard: Parcel = [x - 0.069, z - 0.048, x + 0.079, z + 0.048];
@@ -437,7 +454,7 @@ export function buildFarms(
         clear,
       )
     ) {
-      tree(relief, x, z);
+      tree(relief, x, z, contacts);
       hasRelief = true;
     }
   if (marginColor) {

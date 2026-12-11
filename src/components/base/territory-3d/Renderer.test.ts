@@ -2,6 +2,8 @@ import { facingDam, hydroTerrain } from "./HydroWater";
 import { WATERSHED_LEVEL_OFFSETS } from "./WaterSurface";
 import { hailModel, hailstoneRise } from "./Hailstones";
 import { TICK_MS } from "../../../Constants";
+import { facilityContactModel } from "./ContactShadows";
+import { GRID_CONDUCTOR_MATERIAL } from "./HighQualitySurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { MapRenderer } from "./Renderer";
 import { OCEAN_WATER_MATERIAL } from "./OceanShader";
@@ -187,6 +189,31 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+test("submits distinct shader materials for live grid conductors and contact shadows", () => {
+  const { renderer, gl } = setup();
+  const [instance] = scene(false);
+  const wire = new MeshBuilder()
+    .beam([-0.2, 0.3, 0], [0.2, 0.3, 0], 0.006, [0.8, 0.9, 0.8])
+    .build();
+  const contact = facilityContactModel(getStructureModel("wind"))!;
+  renderer.update(
+    [
+      {
+        ...instance,
+        id: "wires:0",
+        model: { ...model, parts: [{ mesh: wire }] },
+      },
+      { ...instance, id: "contact:0", model: contact },
+    ],
+    { ...frame, graphicsQuality: "high" },
+  );
+  flush(0);
+  const materialIds = gl.bufferSubData.mock.calls.map(([, , pose]) => pose[22]);
+  expect(materialIds).toContain(GRID_CONDUCTOR_MATERIAL);
+  expect(new Set(materialIds).size).toBe(2);
+  renderer.dispose();
 });
 
 test.each([
