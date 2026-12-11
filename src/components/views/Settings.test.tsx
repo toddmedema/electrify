@@ -49,6 +49,7 @@ function renderSettings(overrides: Partial<Props> = {}) {
     onSoundEffectsVolumeChange: () => undefined,
     onUnitsChange: () => undefined,
     onThemeChange: () => undefined,
+    onHighQualityGraphicsChange: () => undefined,
     onClockTypeChange: () => undefined,
     onCompletionPauseChange: () => undefined,
     onInterfaceScaleChange: () => undefined,
@@ -247,6 +248,21 @@ describe("Settings", () => {
 
     expect(onThemeChange).toHaveBeenCalledWith("dark");
     expect(onUnitsChange).toHaveBeenCalledWith("imperial");
+  });
+
+  it("labels the graphics switch and offers it on an existing settings profile", () => {
+    const onHighQualityGraphicsChange = jest.fn();
+    renderSettings({ onHighQualityGraphicsChange });
+
+    const graphics = screen.getByRole("switch", {
+      name: "High quality graphics",
+    });
+    expect(graphics).not.toBeChecked();
+    expect(graphics).toHaveAccessibleDescription(
+      "More detailed 3D maps and weather. Best on desktop.",
+    );
+    fireEvent.click(graphics);
+    expect(onHighQualityGraphicsChange).toHaveBeenCalledWith(true);
   });
 
   it("offers explicit interface scales from 100% through 200%", async () => {

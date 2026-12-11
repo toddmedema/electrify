@@ -190,6 +190,27 @@ it("projects zero padding to seats without overwriting shared shell preferences"
   });
 });
 
+it("keeps graphics quality off by default and remembers both choices on this device", () => {
+  localStorage.setItem("highQualityGraphics", "unrecognized");
+  const {
+    default: reducer,
+    initialSettings,
+    change,
+    applyPresentation,
+  } = settings();
+  expect(initialSettings.highQualityGraphics).toBe(false);
+
+  const high = reducer(initialSettings, change({ highQualityGraphics: true }));
+  expect(high.highQualityGraphics).toBe(true);
+  expect(settings().initialSettings.highQualityGraphics).toBe(true);
+  expect(
+    reducer(initialSettings, applyPresentation(seatPresentation(high))),
+  ).toMatchObject({ highQualityGraphics: true, audioEnabled: false });
+
+  reducer(high, change({ highQualityGraphics: false }));
+  expect(settings().initialSettings.highQualityGraphics).toBe(false);
+});
+
 it("defaults the clock to analog and restores an explicit digital choice", () => {
   localStorage.setItem("clockType", "24-hour");
   const { default: reducer, initialSettings, change } = settings();

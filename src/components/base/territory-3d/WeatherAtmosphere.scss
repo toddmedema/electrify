@@ -119,6 +119,7 @@
       transparent
     );
   background-size: 59px 104px;
+  --map-weather-rain-distance: -104px;
   animation: mapWeatherRainFall 560ms linear -177ms infinite;
 }
 
@@ -170,6 +171,103 @@
   animation: mapWeatherGust 1.25s ease-in-out -400ms infinite;
 }
 
+// High quality layers share the map anchor but use different repeat distances and fall
+// rates to suggest depth. Moving the layers together as textures avoids per-drop work.
+.territoryMapWeather[data-weather-quality="high"] {
+  .mapWeatherClouds {
+    background-size: 1170px 876px;
+    background-image:
+      radial-gradient(
+        ellipse 33% 38% at 25% 31%,
+        color-mix(in srgb, var(--map-weather-cloud) 23%, transparent),
+        transparent 89%
+      ),
+      radial-gradient(
+        ellipse 22% 30% at 37% 25%,
+        color-mix(in srgb, var(--map-weather-cloud) 13%, transparent),
+        transparent 93%
+      ),
+      radial-gradient(
+        ellipse 38% 27% at 75% 70%,
+        color-mix(in srgb, var(--map-weather-cloud) 19%, transparent),
+        transparent 91%
+      );
+  }
+
+  .mapWeatherRain {
+    --map-weather-rain-distance: -88px;
+    background-size: 52px 88px;
+    background-image:
+      radial-gradient(
+        ellipse 0.64px 5px at 7px 21px,
+        var(--map-weather-rain),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 0.54px 7px at 19px 76px,
+        var(--map-weather-rain),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 0.66px 8px at 43px 58px,
+        var(--map-weather-rain),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 0.64px 6px at 33px 14px,
+        var(--map-weather-rain),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 0.52px 4px at 16px 49px,
+        var(--map-weather-rain),
+        transparent
+      );
+    animation-duration: 510ms;
+  }
+
+  .mapWeatherRainNear {
+    --map-weather-rain-distance: -123px;
+    background-size: 101px 123px;
+    background-image:
+      radial-gradient(ellipse 0.8px 14px at 17px 28px, #c5e0ecc9, transparent),
+      radial-gradient(ellipse 0.9px 12px at 67px 86px, #d6edf5cb, transparent),
+      radial-gradient(ellipse 0.8px 10px at 88px 51px, #b9d8e6c4, transparent);
+    animation-duration: 354ms;
+    animation-delay: -241ms;
+  }
+
+  .mapWeatherSnow {
+    background-image:
+      radial-gradient(circle at 17px 23px, #e1edf2 0.55px, transparent 1.45px),
+      radial-gradient(circle at 38px 70px, #f6fdff 0.7px, transparent 1.55px),
+      radial-gradient(circle at 70px 99px, #e5f3f8 0.8px, transparent 1.55px),
+      radial-gradient(circle at 93px 48px, #ecf8ff 0.65px, transparent 1.4px);
+  }
+
+  .mapWeatherSnowNear {
+    background-size: 181px 128px;
+    background-image:
+      radial-gradient(
+        ellipse 2.4px 1.85px at 41px 35px,
+        #f6fdff 35%,
+        transparent
+      ),
+      radial-gradient(
+        ellipse 1.6px 2.1px at 125px 93px,
+        #e9f5fa 37%,
+        transparent
+      ),
+      radial-gradient(
+        ellipse 2.2px 1.7px at 147px 56px,
+        #f6fdff 27%,
+        transparent
+      );
+    animation-duration: 4.1s;
+    animation-delay: -2.3s;
+  }
+}
+
 @keyframes mapWeatherCloudDrift {
   from {
     transform: translate3d(-64px, -10px, 0);
@@ -181,7 +279,7 @@
 
 @keyframes mapWeatherRainFall {
   from {
-    transform: translate3d(0, -104px, 0);
+    transform: translate3d(0, var(--map-weather-rain-distance), 0);
   }
   to {
     transform: translate3d(0, 0, 0);

@@ -127,6 +127,61 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
   return diagnostics!;
 }
 
+test("high quality graphics changes the live map and restores the saved choice", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { canvas } = await startPausedMap(page);
+  const standard = await readyDiagnostics(canvas, true);
+  expect(standard.graphicsQuality).toBe("standard");
+  const cityId = "structure:champlain:city";
+  const standardCity = standard.scene!.find(({ id }) => id === cityId)!;
+  expect(standardCity).toBeDefined();
+
+  const openGraphics = async () => {
+    const menu = page.locator("#appbar:visible").getByRole("button", {
+      name: "menu",
+      exact: true,
+    });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    return page.getByRole("switch", { name: "High quality graphics" });
+  };
+  const back = () =>
+    page.getByRole("button", { name: "Back", exact: true }).click();
+
+  const graphics = await openGraphics();
+  await expect(graphics).not.toBeChecked();
+  await graphics.press("Space");
+  await expect(graphics).toBeChecked();
+  await back();
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("high");
+  const high = await readyDiagnostics(canvas, true);
+  expect(high.motionAllowed).toBe(false);
+  const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
+  expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
+  expect(detailedCity.terminals).toEqual(standardCity.terminals);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await returnToTerritoryMap(page);
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("high");
+
+  const savedGraphics = await openGraphics();
+  await expect(savedGraphics).toBeChecked();
+  await savedGraphics.uncheck();
+  await back();
+  await expect
+    .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
+    .toBe("standard");
+  const restored = await readyDiagnostics(canvas, true);
+  expect(restored.scene!.find(({ id }) => id === cityId)).toEqual(standardCity);
+});
+
 for (const theme of ["dark"] as const) {
   test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
     page,

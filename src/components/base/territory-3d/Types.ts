@@ -140,7 +140,10 @@ export interface MapLighting {
   night: number;
   shadow: number;
 }
+export type GraphicsQuality = "standard" | "high";
+
 export interface MapFrame {
+  graphicsQuality?: GraphicsQuality;
   width: number;
   height: number;
   dpr: number;
@@ -161,6 +164,7 @@ export interface MapFrame {
   playbackRate: number;
 }
 export interface RendererDiagnostics {
+  graphicsQuality?: GraphicsQuality;
   frames: number;
   drawCalls: number;
   triangles: number;

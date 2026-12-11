@@ -47,6 +47,7 @@ import { useDesktopState } from "../../DesktopState";
 import { restoreMenuFocus, useMenuKeys } from "../base/useMenuKeys";
 import ConfirmDialog from "../base/ConfirmDialog";
 import SettingRow from "../base/SettingRow";
+import SettingsSwitch from "../base/SettingsSwitch";
 const CreditsDialog = React.lazy(() => import("../base/CreditsDialog"));
 const DesktopDisplaySettings =
   process.env.REACT_APP_DESKTOP === "true"
@@ -72,6 +73,7 @@ export interface DispatchProps {
   onSoundEffectsVolumeChange: (change: number) => void;
   onUnitsChange: (change: UnitSystemType) => void;
   onThemeChange: (change: ThemeChoiceType) => void;
+  onHighQualityGraphicsChange: (enabled: boolean) => void;
   onClockTypeChange: (change: ClockType) => void;
   onCompletionPauseChange: (enabled: boolean) => void;
   onInterfaceScaleChange: (change: number) => void;
@@ -241,6 +243,27 @@ export default function Settings(props: Props): React.JSX.Element {
                     </ToggleButton>
                   ))}
                 </ToggleButtonGroup>
+              </SettingRow>
+
+              <SettingRow
+                label="High quality graphics"
+                htmlFor="high-quality-graphics"
+                description="More detailed 3D maps and weather. Best on desktop."
+                descriptionId="high-quality-graphics-description"
+              >
+                <SettingsSwitch
+                  id="high-quality-graphics"
+                  checked={props.settings.highQualityGraphics ?? false}
+                  onChange={(_event, enabled) =>
+                    props.onHighQualityGraphicsChange(enabled)
+                  }
+                  slotProps={{
+                    input: {
+                      role: "switch",
+                      "aria-describedby": "high-quality-graphics-description",
+                    },
+                  }}
+                />
               </SettingRow>
 
               <SettingRow label="Interface scale" stackOnMobile>

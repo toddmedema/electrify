@@ -15,12 +15,20 @@ import {
 import { readSavedGame, readSaveRecords } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
-async function startMap(page: Page, theme: "light" | "dark") {
-  await page.addInitScript((mode) => {
-    localStorage.setItem("theme", mode);
-    localStorage.setItem("audioEnabled", "false");
-  }, theme);
-  await page.goto("/?scenario=116");
+async function startMap(
+  page: Page,
+  theme: "light" | "dark",
+  { highQuality = false, scenario = 116 } = {},
+) {
+  await page.addInitScript(
+    ({ theme, highQuality }) => {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("audioEnabled", "false");
+      localStorage.setItem("highQualityGraphics", String(highQuality));
+    },
+    { theme, highQuality },
+  );
+  await page.goto(`/?scenario=${scenario}`);
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pause = page.getByRole("button", { name: "pause", exact: true });
   await expect(pause).toBeVisible();
@@ -450,15 +458,27 @@ test("production 3D frame evidence includes panning and real month rollovers", a
     !process.env.E2E_BASE_URL,
     "Set E2E_BASE_URL to a production build to collect timing evidence.",
   );
+  const highQuality = process.env.ELECTRIFY_MAP_GRAPHICS === "high";
+  const scenario = Number(process.env.ELECTRIFY_MAP_FRAME_SCENARIO ?? 116);
+  const originalViewport = page.viewportSize()!;
+  const desktop = originalViewport.width >= 700;
+  test.skip(highQuality && !desktop, "High quality timing targets desktop.");
   test.setTimeout(120000);
   await installGpuProbe(page);
-  const { map, canvas, pause } = await startMap(page, "light");
+  const { map, canvas, pause } = await startMap(page, "light", {
+    highQuality,
+    scenario,
+  });
+  await expect
+    .poll(async () => (await sample(canvas)).graphicsQuality)
+    .toBe(highQuality ? "high" : "standard");
   const runtime = await page.evaluate(() => ({
     mainScript: Array.from(document.scripts).find((script) =>
       /\/static\/js\/main\.[a-f0-9]+\.js/.test(script.src),
     )?.src,
     backend: window.__mapGpuProbe!.backend,
     timerQuerySupported: window.__mapGpuProbe!.supported,
+    devicePixelRatio: window.devicePixelRatio,
   }));
   expect(
     runtime.mainScript,
@@ -469,8 +489,6 @@ test("production 3D frame evidence includes panning and real month rollovers", a
     topology.filter((instance) => instance.id.startsWith("terrain:")).length,
   ).toBeGreaterThan(10);
   const viewport = map.locator(".territoryMapViewport");
-  const originalViewport = page.viewportSize()!;
-  const desktop = originalViewport.width >= 700;
   const speeds = [
     "slow speed",
     "fast speed",
@@ -478,7 +496,7 @@ test("production 3D frame evidence includes panning and real month rollovers", a
   ];
   const windows = [];
   for (const speed of speeds) {
-    if (speed === "ultra speed")
+    if (speed === "ultra speed" && originalViewport.width < 1440)
       await page.setViewportSize({ ...originalViewport, width: 1440 });
     const box = (await viewport.boundingBox())!;
     await beginWindow(page);
@@ -534,6 +552,10 @@ test("production 3D frame evidence includes panning and real month rollovers", a
     windows.push({
       speed,
       viewport: page.viewportSize(),
+      drawingBuffer: await canvas.evaluate((element: HTMLCanvasElement) => ({
+        width: element.width,
+        height: element.height,
+      })),
       boundaries: result.boundaries,
       ordinary: stats(result.gaps.slice(0, ordinary)),
       pan: stats(result.gaps.slice(ordinary, panned)),
@@ -550,12 +572,15 @@ test("production 3D frame evidence includes panning and real month rollovers", a
       raw: result,
     });
   }
+  const targetHz = desktop && !highQuality ? 120 : 60;
   const report = {
     project: info.project.name,
     browser: page.context().browser()!.version(),
     viewport: originalViewport,
-    targetHz: desktop ? 120 : 60,
-    frameBudgetMs: 1000 / (desktop ? 120 : 60),
+    scenario,
+    graphicsQuality: highQuality ? "high" : "standard",
+    targetHz,
+    frameBudgetMs: 1000 / targetHz,
     runtime,
     windows,
     limits:

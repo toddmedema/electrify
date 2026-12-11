@@ -328,6 +328,9 @@ export default function TerritoryHexMap({
   const buyingControl = React.useRef<HTMLButtonElement>(null);
   const dispatch = useAppDispatch();
   const mapFocus = useAppSelector((state) => state.ui?.mapFocus);
+  const highQualityGraphics = useAppSelector(
+    (state) => state.settings?.highQualityGraphics ?? false,
+  );
   const [completionFlash, setCompletionFlash] = React.useState<{
     tile: TerritoryTileView["tile"];
     sequence: number;
@@ -1805,6 +1808,7 @@ export default function TerritoryHexMap({
                   width: size.width,
                   height: size.height,
                   dpr: window.devicePixelRatio || 1,
+                  graphicsQuality: highQualityGraphics ? "high" : "standard",
                   background: dark ? [0.035, 0.055, 0.07] : [0.86, 0.9, 0.9],
                   cityService,
                   visible: !covered && size.width > 0 && size.height > 0,
@@ -1823,6 +1827,7 @@ export default function TerritoryHexMap({
           motion={motion}
           dark={dark}
           tutorialFocus={game.tutorialStep >= 0}
+          highQuality={threeDReady && highQualityGraphics}
         />
         <div className="territoryMapStage" ref={stage}>
           {!threeDReady && activeInterties.length > 0 && (
