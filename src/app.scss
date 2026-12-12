@@ -404,6 +404,14 @@ button,
   }
 }
 
+// The ring supplies the controller focus cue in both main and co-op views.
+html[data-controller-input="true"] {
+  .MuiTouchRipple-ripplePulsate,
+  .MuiTouchRipple-childPulsate {
+    display: none;
+  }
+}
+
 // Material inputs already draw their focus indicator on their border or underline. An outline
 // on the inner input adds a second, square border inside the rounded control.
 :is(.MuiOutlinedInput-root, .MuiInput-root, .MuiFilledInput-root)

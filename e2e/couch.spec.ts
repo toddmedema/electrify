@@ -603,6 +603,9 @@ test(
         return brightness(outlineColor) - brightness(backgroundColor);
       });
       expect(brightnessDifference).toBeGreaterThan(0);
+      await expect(
+        buildHere.locator(".MuiTouchRipple-ripplePulsate"),
+      ).toBeHidden();
       await info.attach(`repair-proof:${focusStep}`, {
         body: "passed",
         contentType: "text/plain",

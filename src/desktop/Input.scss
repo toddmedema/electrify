@@ -31,12 +31,6 @@
   font-weight: 600;
 }
 
-html[data-controller-input="true"] {
-  .MuiTouchRipple-ripplePulsate,
-  .MuiTouchRipple-childPulsate {
-    display: none;
-  }
-}
 html[data-controller-input="true"] .gameToolPanel:focus-within .gameToolHeader {
   box-shadow: inset 0 -0.125rem var(--focus-ring);
 }
