@@ -125,6 +125,7 @@ describe("connecting tiles in every scenario", () => {
     expect(built.facilities[0]).toMatchObject({
       tileId: city.tile.id,
       buildCost: city.facility.buildCost,
+      landCost: city.facility.landCost,
     });
     expect(currentTick(built)!.cash).toBeCloseTo(cash - review.required, 2);
 

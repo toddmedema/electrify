@@ -221,6 +221,7 @@ function playWorld(scenarioId: number) {
     );
     expect(built).toMatchObject({
       buildCost: facility.buildCost,
+      landCost: facility.landCost,
       loanAmountTotal: terms.loanAmount,
     });
     expect(currentTick(builtGame)!.cash).toBeCloseTo(

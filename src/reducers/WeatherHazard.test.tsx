@@ -1,5 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
 import gameReducer, {
+  buildFacility,
   cancelRetrofit,
   delta,
   resume,
@@ -11,6 +12,10 @@ import gameReducer, {
 import { createGame } from "../testing/Simulator";
 import { CUSTOM_SCENARIO_ID, SCENARIOS } from "../data/Scenarios";
 import { parseSave, serializeSave } from "../SaveGame";
+import { SAVE_SCHEMA_VERSION } from "../SaveSchema";
+import { getInflationIndex } from "../data/Economy";
+import { currentTick } from "../helpers/GameSelectors";
+import { projectSiteQuote, projectReview } from "../helpers/ProjectBuild";
 import {
   COLD_DEFINITION_ID,
   facilityHazardStatus,
@@ -18,6 +23,7 @@ import {
   hailOccurs,
   hazardEventKey,
   isWeatherHazardEligible,
+  replacementValue,
   representativeMinTempC,
   retrofitCost,
   sampleHailImpacts,
@@ -117,7 +123,110 @@ function atHailOnset(): { state: GameType; hits: ActiveWorldEventType[] } {
   return { state, hits: hailOccurrences(state) };
 }
 
+// Seed 21 hits this new Denver array after commissioning, in month 15.
+function financedDenverSolar() {
+  const opening = game(DENVER, 21);
+  const site = projectSiteQuote(
+    opening,
+    { name: "Solar", fuel: "Sun", peakW: 1e6 },
+    "frontier:-2:1",
+  );
+  if (!site.facility) throw new Error("Expected a wired Denver solar site");
+  const review = projectReview(opening, site, true);
+  const state = dispatch(
+    opening,
+    buildFacility({
+      facility: site.facility,
+      financed: true,
+      tileId: site.tile.id,
+      reviewKey: review.buildKey,
+    }),
+  );
+  expect(state.facilities).toHaveLength(opening.facilities.length + 1);
+  expect(site.facility.landCost).toBeGreaterThan(0);
+  expect(state.facilities[0]).toMatchObject({
+    buildCost: site.facility.buildCost,
+    loanAmountTotal: review.terms.loanAmount,
+    loanAmountLeft: review.terms.loanAmount,
+  });
+  expect(review.required + review.terms.loanAmount).toBeCloseTo(
+    site.facility.buildCost,
+    2,
+  );
+  expect(currentTick(state)!.cash).toBeCloseTo(
+    currentTick(opening)!.cash - review.required,
+    2,
+  );
+  return { state, quote: site.facility };
+}
+
 describe("hail damage", () => {
+  it("charges hail on indexed construction only after a financed purchase", () => {
+    const { state, quote } = financedDenverSolar();
+    const id = state.facilities[0].id;
+    const restored = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(state))),
+    )!;
+    const resumed = dispatch(state, resume(restored.game));
+    tickToMonth(resumed, 15);
+    expect(resumed.facilities.find((f) => f.id === id)!.yearsToBuildLeft).toBe(
+      0,
+    );
+    const hit = hailOccurrences(resumed).find(
+      (e) => e.attributes.facilityId === id,
+    )!;
+    expect(hit.attributes.eventKey).toBe("hail:Denver:15");
+    const index = getInflationIndex(
+      resumed.date,
+      resumed.startingYear,
+      resumed.seed,
+    );
+    expect(index).not.toBe(1);
+    expect(hit.attributes.oneTimeCost).toBeCloseTo(
+      (quote.buildCost - quote.landCost!) *
+        index *
+        Number(hit.attributes.damagedFraction),
+      2,
+    );
+  });
+
+  it("retains locked land on save and rejects invalid acquisition amounts", () => {
+    const { state, quote } = financedDenverSolar();
+    const raw = JSON.parse(JSON.stringify(serializeSave(state)));
+    const restored = parseSave(raw)!;
+    expect(restored.game.facilities[0].landCost).toBe(quote.landCost);
+    expect(parseSave(JSON.parse(JSON.stringify(restored)))).toEqual(restored);
+    for (const invalid of [
+      -1,
+      quote.buildCost + 1,
+      Infinity,
+      NaN,
+      null,
+      "100",
+    ]) {
+      raw.game.facilities[0].landCost = invalid;
+      expect(parseSave(raw)).toBeNull();
+    }
+  });
+
+  it("keeps the full basis and resumed progress for a schema 41 fleet without land records", () => {
+    const { state, quote } = financedDenverSolar();
+    const raw = JSON.parse(JSON.stringify(serializeSave(state)));
+    raw.schemaVersion = 41;
+    delete raw.game.facilities[0].landCost;
+    const restored = parseSave(raw)!;
+    expect(restored.schemaVersion).toBeGreaterThan(41);
+    expect(restored.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+    expect(restored.game.facilities).toEqual(raw.game.facilities);
+    expect(replacementValue(restored.game.facilities[0], restored.game)).toBe(
+      quote.buildCost,
+    );
+    const again = parseSave(JSON.parse(JSON.stringify(restored)))!;
+    tickState(restored.game);
+    tickState(again.game);
+    expect(again.game).toEqual(restored.game);
+  });
+
   it("records one occurrence per damaged facility and one pausing log per storm", () => {
     const { state, hits } = atHailOnset();
     const key = hazardEventKey("HAIL", "Denver", HAIL.month);
