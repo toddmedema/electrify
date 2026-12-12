@@ -17,6 +17,16 @@ test("sets urban pavement back when it reaches open terrain", () => {
   }
 });
 
+test("breaks outer pavement into lots instead of cutting a straight line along the hex", () => {
+  const { parts } = getCityStreetModel({ q: 0, r: 0, adjacentEdges: 0 });
+  const pavement = parts[0].mesh.positions;
+  const border = [];
+  for (let i = 0; i < pavement.length; i += 3)
+    if (pavement[i + 1] < 0.002 && Math.abs(pavement[i] - 0.437) < 1e-5)
+      border.push(pavement[i + 2]);
+  expect(border).toHaveLength(0);
+});
+
 test("paving meets the asphalt without a strip of exposed ground", () => {
   const { parts } = getCityStreetModel({ q: 0, r: 0, adjacentEdges: 63 });
   // Compare the center block's east pavement to the west edge of its avenue.

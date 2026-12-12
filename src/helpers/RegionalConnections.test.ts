@@ -141,6 +141,19 @@ describe("connecting tiles in every scenario", () => {
     expect(wrongParcel).toBe(game);
   });
 
+  it("quotes urban river frontage at the city land rate and rural river land at the outlying rate", () => {
+    const game = createGame({ scenarioId: 115, seed: 12345 });
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const landCost = (tileId: GameType["facilities"][number]["tileId"]) =>
+      getBuildFacilityQuote(game, project, undefined, tileId)?.landCost;
+
+    const riverFront = landCost("frontier:1:0");
+    const dryCity = landCost("frontier:-1:0");
+    const ruralRiver = landCost("frontier:2:-4");
+    expect(riverFront).toBe(dryCity);
+    expect(riverFront).toBeGreaterThan(ruralRiver!);
+  });
+
   it("prices distance from the home city with the Valley's terrain-scaled hookup", () => {
     const { game } = losAngeles();
     const quotes = regionalConnectionQuotes(game);

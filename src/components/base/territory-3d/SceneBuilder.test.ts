@@ -2,6 +2,7 @@ import type { MapInstance } from "./Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
 import { STORAGE } from "../../../data/Facilities";
 import { createGame } from "../../../testing/Simulator";
+import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { territoryTileViews } from "../../../helpers/TerritoryMapState";
 import { isStorage } from "../../../Types";
 import type { StorageOperatingType } from "../../../Types";
@@ -132,6 +133,81 @@ test.each(["standard", "high"] as const)(
       expect(signatures[0].length).toBeGreaterThan(2);
       expect(signatures[0]).toEqual(signatures[1]);
     }
+  },
+);
+
+test.each(["standard", "high"] as const)(
+  "brings Delhi’s %s city streets and buildings to the river banks",
+  (graphicsQuality) => {
+    const views = regionalMapViews(
+      createGame({ scenarioId: 115, seed: 12345 }),
+    );
+    const site = views.find(({ tile }) => tile.id === "frontier:1:0")!;
+    expect(site.tile.terrain).toBe("river");
+    const builder = new SceneBuilder({
+      graphicsQuality,
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const scene = builder.build(
+      views,
+      views.map(({ tile }) => tile),
+      [],
+      0,
+      "run",
+    );
+    const water = scene
+      .find(({ id }) => id === `terrain:${site.tile.id}`)
+      ?.model.parts.find(({ material }) => material === "river-water");
+    expect(water).toBeDefined();
+    const pavement = scene.find(
+      ({ id }) => id === `city-streets:${site.tile.id}`,
+    );
+    const buildings = scene.find(
+      ({ id }) => id === `city-buildings:${site.tile.id}`,
+    );
+
+    const wet = water!.mesh.positions;
+    function underwater(x: number, z: number) {
+      for (let i = 0; i < wet.length; i += 9) {
+        const cross = (a: number, b: number) =>
+          (wet[i + b] - wet[i + a]) * (z - wet[i + a + 2]) -
+          (wet[i + b + 2] - wet[i + a + 2]) * (x - wet[i + a]);
+        const sides = [cross(0, 3), cross(3, 6), cross(6, 0)];
+        if (sides.every((v) => v > 1e-6) || sides.every((v) => v < -1e-6))
+          return true;
+      }
+      return false;
+    }
+
+    expect(pavement).toBeDefined();
+    expect(buildings).toBeDefined();
+    const bank = pavement!.model.parts[0].mesh.positions;
+    expect(bank.length).toBeGreaterThan(0);
+    for (const part of [pavement!, buildings!].flatMap(
+      ({ model }) => model.parts,
+    )) {
+      const { positions } = part.mesh;
+      for (let i = 0; i < positions.length; i += 9) {
+        const mean = (axis: number) =>
+          (positions[i + axis] +
+            positions[i + axis + 3] +
+            positions[i + axis + 6]) /
+          3;
+        expect(underwater(mean(0), mean(2))).toBe(false);
+      }
+    }
+    const meetsBank = Array.from(wet).some(
+      (x, i) =>
+        i % 3 === 0 &&
+        bank.some(
+          (landX, j) =>
+            j % 3 === 0 &&
+            Math.abs(x - landX) < 1e-5 &&
+            Math.abs(wet[i + 2] - bank[j + 2]) < 1e-5,
+        ),
+    );
+    expect(meetsBank).toBe(true);
   },
 );
 
