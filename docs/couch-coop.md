@@ -18,12 +18,18 @@ shared bar shows the calendar and year progress, with the upcoming event and
 months left on the right. Each player selects a speed in their pane, and the
 slowest selection sets the pace. Each seat has a fixed color for the company
 name, cash, and speed selection outline. The blue fill marks the running speed.
-To see the shared speed, seat selections and
-full pause reasons, press Start/Menu or Select/View and choose **Clock status**
-in the Game menu. The shared menu pauses the match. Either
+Press Start/Menu or Select/View to open the Game menu and pause the match. Either
 controller can navigate the shared menu and Settings. Save & Quit confirmation
 belongs to the named requesting company. The active controller's bindings
 appear under Controls while the menu, Settings or Manual is open.
+In **Build your own**, press Y to mark your company ready or return to building.
+Use either stick to aim at a tile, or the D-pad to move one tile at a time. Press A
+to inspect a tile, then A again to use the focused action. B closes the current
+card or panel. The bumpers cycle the dock and switch categories in Build.
+In an open tool, use the left stick to move between controls and the right stick
+to scroll. Use the D-pad left and right to adjust capacity in Build. In Insights,
+move left or right on a focused chart to inspect its data points.
+
 Player panes keep cash and grid state, with icon-only navigation. The shared
 screen-edge padding surrounds the status band and both panes. The center
 separator stays the same size as padding changes.

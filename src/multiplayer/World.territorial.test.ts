@@ -978,7 +978,7 @@ test("opens empty grids, spends the opening budget instantly, and keeps regular 
       "sellFacility",
       restored.grids[0].facilities[0].id,
     ),
-  ).toMatch(/keep building/i);
+  ).toMatch(/clear your ready status/i);
   stepWorld(restored);
   expect(restored.grids[0].date.minute).toBe(minute);
   expect(send(restored, company.id, { kind: "pause" })).toBeUndefined();

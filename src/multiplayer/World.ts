@@ -775,7 +775,7 @@ function applyCommandOnce(
   // A retired company can still change its speed or menus, but its grid no longer moves.
   if (!isActive(world, sender)) return "Your company's run has ended";
   if (building && world.ready.includes(sender))
-    return "Choose Keep building to make more changes";
+    return "Clear your ready status to make more changes";
   if (command.kind === "action") {
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;

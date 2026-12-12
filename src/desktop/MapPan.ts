@@ -1,7 +1,7 @@
 import type { DesktopInputAction } from "../Desktop";
 
 export const controllerMapPanEvent = "electrify:controller-map-pan";
-export type MapPan = { x: number; y: number };
+export type MapPan = { x: number; y: number; continuous?: boolean };
 
 const panDirections = {
   panUp: { x: 0, y: -1 },
@@ -16,32 +16,28 @@ export function isMapPanAction(
   return Object.hasOwn(panDirections, action);
 }
 
-export function panMapWithController(
-  scope: HTMLElement,
-  actions: DesktopInputAction[],
-) {
-  let x = 0;
-  let y = 0;
-  for (const action of actions) {
-    if (!isMapPanAction(action)) continue;
-    x += panDirections[action].x;
-    y += panDirections[action].y;
-  }
-  const length = Math.hypot(x, y);
-  if (!length) return;
+export function panMapWithController(scope: HTMLElement, motion: MapPan) {
   const viewport = scope.querySelector<HTMLElement>(
-    ".territoryMapViewport:not([inert] *)",
+    ".territoryMapViewport:not([inert] *,[hidden] *,[aria-hidden=true] *)",
   );
-  if (!viewport) return;
-  // A stick movement from the site picker moves Confirm onto the map.
-  if (
-    document.activeElement?.closest('.tileWorkspaceProject[aria-modal="false"]')
-  ) {
-    viewport.focus({ preventScroll: true });
-  }
+  if (!viewport || (!motion.x && !motion.y)) return;
+  viewport.focus({ preventScroll: true });
   viewport.dispatchEvent(
     new CustomEvent<MapPan>(controllerMapPanEvent, {
-      detail: { x: x / length, y: y / length },
+      detail: motion,
     }),
+  );
+}
+
+export function digitalMapPan(actions: DesktopInputAction[]): MapPan {
+  return actions.reduce(
+    (motion, action) => {
+      if (isMapPanAction(action)) {
+        motion.x += panDirections[action].x;
+        motion.y += panDirections[action].y;
+      }
+      return motion;
+    },
+    { x: 0, y: 0 },
   );
 }
