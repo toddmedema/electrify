@@ -250,12 +250,13 @@ export function getCityStreetModel(
   const model: MapModel = {
     key: `city-streets:${key}:${occupant?.key ?? "open"}`,
     parts: [
-      { mesh: mesh.build(), castsShadow: false },
+      { mesh: mesh.build(), receivesShadow: true, castsShadow: false },
       ...(avenueMesh.positions.length
         ? [
             {
               mesh: avenueMesh,
               material: "city-avenue" as const,
+              receivesShadow: true,
               castsShadow: false,
             },
           ]
