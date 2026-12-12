@@ -554,6 +554,79 @@ it("keeps rolling relief through the interior of an uninterrupted hill range", (
   expect(crest - Math.max(footslope, backslope)).toBeGreaterThan(0.01);
 });
 
+function reliefVertex(model: MapModel, x: number, z: number) {
+  const { colors, normals, positions } = model.parts[1].mesh;
+  for (let i = 0; i < positions.length; i += 3)
+    if (
+      Math.abs(positions[i] - x) < EPSILON &&
+      Math.abs(positions[i + 2] - z) < EPSILON
+    )
+      return {
+        color: colors.slice(i, i + 3),
+        normal: normals.slice(i, i + 3),
+      };
+  throw new Error("No relief vertex at " + [x, z].join(","));
+}
+
+it.each(["dry", "lush"] as const)(
+  "carries %s turf from the hill into the mountain approach",
+  (groundClimate) => {
+    const terrainAt = new Map<string, TerrainType>([
+      ["0,0", "hills"],
+      ["1,0", "mountain"],
+    ]);
+    const hill = getTerrainModel("hills", {
+      groundClimate,
+      hillSite: { q: 0, r: 0, terrainAt },
+    });
+    const mountain = getTerrainModel("mountain", {
+      groundClimate,
+      foothillEdges: 1 << 4,
+    });
+    expect(reliefVertex(mountain, -0.5, 0).color).toEqual(
+      reliefVertex(hill, 0.5, 0).color,
+    );
+  },
+);
+
+it.each([0, 0.6, 0.8])(
+  "keeps the lighting continuous across hill and mountain rims with a %s-wide pad",
+  (footprint) => {
+    for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+      const terrainAt = new Map<string, TerrainType>([
+        ["0,0", "hills"],
+        [`${q},${r}`, "mountain"],
+      ]);
+      const hill = getTerrainModel("hills", {
+        footprint,
+        hillSite: { q: 0, r: 0, terrainAt },
+      });
+      const mountain = getTerrainModel("mountain", {
+        footprint,
+        foothillEdges: 1 << ((edge + 3) % 6),
+      });
+      const [nx, , nz] = tilePosition3D({ q, r });
+      const [ax, , az] = CORNERS[edge];
+      const [bx, , bz] = CORNERS[(edge + 1) % 6];
+      for (const t of [0, 1 / 6, 0.5, 5 / 6, 1]) {
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        const left = reliefVertex(hill, x, z).normal;
+        const right = reliefVertex(mountain, x - nx, z - nz).normal;
+        const directionChange = Math.hypot(
+          ...left.map((axis, i) => axis - right[i]),
+        );
+        expect({ edge, t, matches: directionChange < EPSILON }).toEqual({
+          edge,
+          t,
+          matches: true,
+        });
+        if (t === 0 || t === 1) expect(left).toEqual(Float32Array.of(0, 1, 0));
+      }
+    }
+  },
+);
+
 it("climbs continuously from the foothill into the mountain slope", () => {
   const terrainAt = new Map<string, TerrainType>([
     ["0,0", "hills"],

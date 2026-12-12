@@ -1,3 +1,4 @@
+import { FOREST_LAYOUT_COUNT } from "./ForestModels";
 import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
 import { getTerrainModel } from "./TerrainModels";
@@ -101,6 +102,55 @@ it.each(layouts)(
     }
   },
 );
+
+it("keeps perimeter trees beside wide clearings in all seeded stands", () => {
+  const bareLayouts = Array.from(
+    { length: FOREST_LAYOUT_COUNT },
+    (_, variant) => variant,
+  ).filter(
+    (variant) =>
+      !getTerrainModel("forest", { variant, footprint: 0.8 }).parts.some(
+        ({ material }) => material === "forest-canopy",
+      ),
+  );
+  expect(bareLayouts).toEqual([]);
+});
+
+it("keeps crowns clear across every pairing of the seeded stands", () => {
+  const options = { graphicsQuality: "high" } as const;
+  const stands = Array.from({ length: FOREST_LAYOUT_COUNT }, (_, variant) =>
+    HEX_NEIGHBORS.map((_, edge) => {
+      const model = getTerrainModel("forest", {
+        ...options,
+        variant,
+        adjacentEdges: 1 << edge,
+      });
+      return model.parts
+        .filter(({ castsShadow }) => castsShadow)
+        .flatMap(crownFootprints);
+    }),
+  );
+  const collisions: string[] = [];
+  for (const [edge, [q, r]] of HEX_NEIGHBORS.entries()) {
+    const [neighborX, , neighborZ] = tilePosition3D({ q, r });
+    const opposite = (edge + 3) % HEX_NEIGHBORS.length;
+    stands.forEach((left, variant) => {
+      stands.forEach((right, neighborVariant) => {
+        if (
+          left[edge].some((a) =>
+            right[opposite].some(
+              (b) =>
+                Math.hypot(a.x - b.x - neighborX, a.z - b.z - neighborZ) <
+                a.radius + b.radius,
+            ),
+          )
+        )
+          collisions.push(`${variant}:${edge}:${neighborVariant}`);
+      });
+    });
+  }
+  expect(collisions).toEqual([]);
+});
 
 it("shares seam meshes while reusing a stable, distinct interior for each layout", () => {
   const forests = layouts.map((variant) =>
