@@ -434,7 +434,10 @@ export class SceneBuilder {
         const neighborEdges = (terrain: TerrainType) =>
           HEX_NEIGHBORS.reduce(
             (edges, [dq, dr], edge) =>
-              this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`) === terrain
+              this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`) === terrain &&
+              (terrain !== "lake" ||
+                tile.waterMask === undefined ||
+                (tile.waterMask & (1 << edge)) !== 0)
                 ? edges | (1 << edge)
                 : edges,
             0,

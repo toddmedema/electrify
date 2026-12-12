@@ -1,0 +1,111 @@
+import catalogue from "../../public/data/weather/index.json";
+import {
+  CURRENT_REGIONAL_MAP_VERSION,
+  getRegionalGeography,
+  regionalHexes,
+} from "./RegionalGeography";
+import {
+  nearestRegionalHex,
+  sharedRegionalProjection,
+} from "./RegionalProjection";
+import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
+import { waterPorts } from "../components/base/TerritoryHexGeometry";
+import { waterwayFlow } from "../components/base/territory-3d/WaterwayFlow";
+import type { LocationType } from "../Types";
+import type { TerritoryTileDefinition } from "./TerritoryTiles";
+
+const cities: Record<string, LocationType> = catalogue.cities;
+const geography = (id: string) =>
+  getRegionalGeography(
+    cities[id],
+    2025,
+    999,
+    undefined,
+    CURRENT_REGIONAL_MAP_VERSION,
+  );
+
+it.each([
+  ["SF", 4, -4, "ocean"],
+  ["Sacramento", 4, -2, "lake"],
+  ["Sacramento", -8, 9, "hills"],
+  ["Sacramento", 2, 0, "river"],
+  ["Tegucigalpa", 0, 0, "river"],
+  ["Managua", 3, 6, "lake"],
+  ["BuenosAires", 7, 0, "ocean"],
+  ["Detroit", 0, 6, "lake"],
+  ["Cleveland", 3, -6, "lake"],
+  ["Cleveland", 0, 1, "river"],
+  ["Cairo", -2, 8, "hills"],
+  ["Berlin", 0, 0, "river"],
+  ["Prague", 2, -4, "river"],
+  ["Prague", 5, 7, "plains"],
+  ["Gothenburg", 8, -10, "lake"],
+  ["Guangzhou", 1, 7, "ocean"],
+  ["HongKong", -3, -3, "ocean"],
+  ["Wellington", 4, -1, "lake"],
+  ["Wellington", 1, 0, "river"],
+  ["Christchurch", -3, 3, "lake"],
+] as const)("%s retains its physical %s,%s terrain", (id, q, r, expected) => {
+  expect(geography(id).terrainAt({ q, r })).toBe(expected);
+});
+
+test("Tegucigalpa's mountain opening contains the Choluteca without an inland ocean", () => {
+  const map = geography("Tegucigalpa");
+  expect(regionalHexes(5).map(map.terrainAt)).not.toContain("ocean");
+  expect(map.urbanRiverAt({ q: 0, r: 0 })).toBe(true);
+});
+
+test("physical water edges are reciprocal through the Sacramento and American channels", () => {
+  const map = geography("Sacramento");
+  const cells = regionalHexes(9);
+  expect(map.waterMaskAt?.({ q: 2, r: 0 })).toBeGreaterThan(0);
+  for (const { q, r } of cells) {
+    const source = map.waterMaskAt?.({ q, r }) ?? 0;
+    const surface = map.terrainAt({ q, r });
+    if (!["river", "lake", "ocean"].includes(surface)) continue;
+    for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+      if (!(source & (1 << edge))) continue;
+      expect(
+        map.waterMaskAt!({ q: q + dq, r: r + dr })! & (1 << ((edge + 3) % 6)),
+      ).toBeGreaterThan(0);
+    }
+  }
+});
+
+test("mapped ports leave unrelated adjacent freshwater closed", () => {
+  const river = { terrain: "river", q: 0, r: 0, waterMask: 1 << 1 } as const;
+  const lake = { terrain: "lake", q: 1, r: 0, waterMask: 1 << 4 } as const;
+  const isolated = { terrain: "lake", q: 1, r: 1, waterMask: 0 } as const;
+  const tiles = [river, lake, isolated].map(
+    (tile): TerritoryTileDefinition => ({
+      ...tile,
+      id: `frontier:${tile.q}:${tile.r}`,
+      territoryId: "champlain",
+      siteKind: "hydro",
+      maxPeakW: 0,
+    }),
+  );
+  const topology = new Map(
+    tiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
+  );
+  expect(waterPorts(tiles[0], topology)).toEqual([1]);
+  expect(waterPorts(tiles[1], topology)).toEqual([4]);
+  expect(waterPorts(tiles[2], topology)).toEqual([]);
+  const flow = waterwayFlow(tiles, topology, []);
+  expect(flow.direction.get("1,1")).toBeUndefined();
+});
+
+test("the shared lattice centers a roster spanning the date line", () => {
+  const west = { lat: -16.8, long: 179.8 };
+  const east = { lat: -16.85, long: -179.8 };
+  const projection = sharedRegionalProjection([west, east], 3);
+  expect(projection.tileKm).toBe(10);
+  const a = nearestRegionalHex(projection.project(west));
+  const b = nearestRegionalHex(projection.project(east));
+  expect(a.q).toBeLessThan(b.q);
+  expect(Math.abs(projection.coordinates({ q: 0, r: 0 }).long)).toBeCloseTo(
+    180,
+  );
+  expect(projection.project(projection.coordinates(a)).q).toBeCloseTo(a.q);
+  expect(projection.project(projection.coordinates(b)).r).toBeCloseTo(b.r);
+});

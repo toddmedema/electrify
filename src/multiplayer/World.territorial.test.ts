@@ -1,4 +1,7 @@
 import "../Store";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import {
   COOP_CUSTOM_FACILITY_LIMIT,
   TICK_MINUTES,
@@ -54,6 +57,7 @@ import {
   hydrateWorld,
   restoreWorld,
   roomView,
+  savedMatchSpec,
   stepWorld,
 } from "./World";
 
@@ -180,6 +184,57 @@ test("San Francisco's Pacific coast joins the western edge of the shared Sacrame
   }
   const radius = Math.max(...board.map(hexRadius));
   expect([...connected].some((tile) => tile.q === -radius)).toBe(true);
+  const folsom = board.find(({ hydroSiteId }) => hydroSiteId === "folsom-us")!;
+  const capital = multiplayerTerritoryTile(
+    sacramento,
+    sacramento.multiplayer!.territorial!.homeTileId,
+  )!;
+  expect(folsom).toMatchObject({ terrain: "lake" });
+  expect(folsom.r).toBeLessThan(capital.r);
+  expect(folsom.q).toBeGreaterThan(capital.q);
+  expect([...connected].some((tile) => tile.q === -1 && tile.r === 1)).toBe(
+    true,
+  );
+  expect(
+    board.filter(({ schematicResource }) => schematicResource),
+  ).toHaveLength(0);
+});
+
+test("a published regional v4 checkpoint restores its original board and its paid claim", () => {
+  const checkpoint: World = JSON.parse(
+    gunzipSync(
+      readFileSync("src/testing/fixtures/published-coop-v4.json.gz"),
+    ).toString(),
+  );
+  expect(checkpoint.rules).toBe(
+    "coop-3-18e9822f687f8ee7fe24ead4041713990af18289a585180ba035d7f3f2d2689e",
+  );
+  expect(checkpoint.gameSchema).toBe(42);
+  expect(savedMatchSpec(checkpoint).territorialVersion).toBe(4);
+  expect(() =>
+    savedMatchSpec({ ...checkpoint, rules: "coop-3-unknown" }),
+  ).toThrow();
+  expect(() =>
+    savedMatchSpec({
+      ...checkpoint,
+      spec: { ...checkpoint.spec, territorialVersion: 6 },
+    }),
+  ).toThrow();
+  const hydrated = hydrateWorld(checkpoint);
+  const restored = restoreWorld(checkpoint, "restored-published");
+  for (const world of [hydrated, restored]) {
+    const [sf] = world.grids;
+    const board = multiplayerTerritoryTiles(sf);
+    expect(
+      createHash("sha256").update(JSON.stringify(board)).digest("hex"),
+    ).toBe("681c88a5ce4846226bb146c7a648322634b7d6c200ed0540e6b3237d64be8953");
+    expect(sf.multiplayer?.territorial?.claims).toEqual([
+      { tileId: "frontier:-3:2", minute: 0, price: 3_500_000 },
+    ]);
+    expect(world.grids.map(({ facilities }) => facilities)).toEqual(
+      checkpoint.grids.map(({ facilities }) => facilities),
+    );
+  }
 });
 
 test("four California cities inherit unique dams on the shared map and resume with those sites", () => {

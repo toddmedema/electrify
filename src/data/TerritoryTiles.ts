@@ -28,6 +28,10 @@ type TileBase = {
   terrain: TerrainType;
   /** Urban land on the banks of a river channel. */
   urbanRiver?: true;
+  /** Reciprocal physical links in HEX_NEIGHBORS order. Older maps infer links. */
+  waterMask?: number;
+  /** Project plot supplied by the opening when the physical map lacks a native site. */
+  schematicResource?: true;
 };
 /** A dam a starting grid traded for cash, which setup may put back on its old plot. */
 export interface InheritedDam {

@@ -58,6 +58,8 @@ const tileId = ({ q, r }: HexCoordinate): FrontierTerritoryId =>
 interface Cell extends HexCoordinate {
   terrain: TerrainType;
   urbanRiver?: true;
+  waterMask?: number;
+  schematicResource?: true;
 }
 type RegionalTile = TerritoryTileDefinition & {
   id: FrontierTerritoryId;
@@ -175,11 +177,22 @@ function layoutFor(
   citySize: CitySizeType,
   bought: ReadonlySet<FrontierTerritoryId> = new Set(),
 ) {
-  const sample = (cell: HexCoordinate): Cell => ({
-    ...cell,
-    terrain: geography.terrainAt(cell),
-    ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
-  });
+  const physical = geography.waterMaskAt !== undefined;
+  const sample = (cell: HexCoordinate): Cell => {
+    const terrain = geography.terrainAt(cell);
+    return {
+      ...cell,
+      terrain,
+      ...(geography.urbanRiverAt(cell) ? { urbanRiver: true } : {}),
+      ...(physical &&
+      (terrain === "river" || terrain === "lake" || terrain === "ocean")
+        ? { waterMask: geography.waterMaskAt?.(cell) ?? 0 }
+        : {}),
+    };
+  };
+  const schematic = physical
+    ? { waterMask: 0, schematicResource: true as const }
+    : {};
   const cells = new Map(CORE_CELLS.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
   const reshaped = new Set<FrontierTerritoryId>();
@@ -246,6 +259,7 @@ function layoutFor(
     cells.set(id, {
       ...cell,
       terrain: freshwater(cell) ? cell.terrain : "lake",
+      ...(!freshwater(cell) ? schematic : {}),
     });
     reserved.add(id);
     reshaped.add(id);
@@ -276,6 +290,7 @@ function layoutFor(
       cells.set(id, {
         ...cell,
         terrain: freshwater(cell) ? cell.terrain : "lake",
+        ...(!freshwater(cell) ? schematic : {}),
       });
     placements.set(id, facility);
     projectedFacilities.add(facility.id);
@@ -353,6 +368,7 @@ function layoutFor(
       cell = {
         ...fallback,
         terrain: hydro ? "lake" : offshore ? "ocean" : fallback.terrain,
+        ...(hydro || offshore ? schematic : {}),
       };
       cells.set(tileId(cell), cell);
     }
@@ -370,7 +386,7 @@ function layoutFor(
       unbought,
       plotNear(game.location, dam.lat, dam.lon),
     )!;
-    const reservoir = { ...spare, terrain: "lake" as const };
+    const reservoir = { ...spare, terrain: "lake" as const, ...schematic };
     cells.set(tileId(reservoir), reservoir);
     ordinary.splice(ordinary.indexOf(spare), 1);
     reservoirs.push(reservoir);
@@ -445,7 +461,7 @@ function layoutFor(
   const tiles: RegionalTile[] = [];
   const offMapRiverEdges = new Map<FrontierTerritoryId, number | null>();
   for (const [id, cell] of cells) {
-    if (cell.terrain === "river") {
+    if (cell.terrain === "river" && cell.waterMask === undefined) {
       const edge = HEX_NEIGHBORS.findIndex(([dq, dr]) => {
         const next = { q: cell.q + dq, r: cell.r + dr };
         return (

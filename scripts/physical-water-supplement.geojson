@@ -1,0 +1,109 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Golden Gate, San Pablo Bay and Carquinez Strait",
+        "marine": true,
+        "source": "https://nauticalcharts.noaa.gov/publications/coast-pilot/files/cp7/CPB7_WEB.pdf"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-122.62, 37.812],
+          [-122.51, 37.819],
+          [-122.477, 37.822],
+          [-122.434, 37.832],
+          [-122.405, 37.857],
+          [-122.423, 37.916],
+          [-122.416, 37.981],
+          [-122.365, 38.032],
+          [-122.292, 38.065],
+          [-122.23, 38.056],
+          [-122.179, 38.041],
+          [-122.121, 38.033],
+          [-122.084, 38.066],
+          [-122.04, 38.078]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Thilafushi",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.44556, 4.18333]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hulhumalé",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.543, 4.222]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Himmafushi",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.57083, 4.30917]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Thulusdhoo",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.65083, 4.37389]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Dhiffushi",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.71111, 4.44111]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Maafushi",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.491, 3.941]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Guraidhoo",
+        "source": "https://www.mhewc.org/wp-content/uploads/2025/09/maldives-multihazard-risk-atlas-vol1_4.pdf"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [73.46806, 3.90056]
+      }
+    }
+  ]
+}
