@@ -25,7 +25,7 @@ test("main menu and settings work entirely with the keyboard", async ({
 }) => {
   await page.goto("/");
   await expect(page.locator("#appStartup")).toHaveCount(0);
-  await verifyMenuKeyboard(page);
+  await verifyMenuKeyboard(page, "web");
 });
 
 test("Space activates Play", async ({ page }) => {
@@ -466,7 +466,9 @@ test("touch hides button focus rings while inputs and keyboard navigation retain
   await expect(system).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("switch", { name: "High quality graphics", exact: true }),
+    page
+      .getByRole("group", { name: "Graphics quality", exact: true })
+      .getByRole("button", { pressed: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   const scale = page.getByRole("combobox", {

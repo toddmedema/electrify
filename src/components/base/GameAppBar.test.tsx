@@ -7,6 +7,7 @@ import {
   summarizeTimeline,
 } from "../../helpers/DateTime";
 import { TICK_MINUTES } from "../../Constants";
+import { isDesktopScreen } from "../../Globals";
 import { formatMoneyStable, formatForecastMoney } from "../../helpers/Format";
 import { ThemeProvider } from "@mui/material/styles";
 import { createAppTheme } from "../../Theme";
@@ -31,9 +32,10 @@ let mockPaneLayout = true;
 jest.mock("../../Globals", () => ({
   ...jest.requireActual("../../Globals"),
   isBigScreen: () => true,
-  isDesktopScreen: () => mockDesktop,
+  isDesktopScreen: jest.fn(() => false),
   isPaneLayout: () => mockPaneLayout,
 }));
+jest.mocked(isDesktopScreen).mockImplementation(() => mockDesktop);
 
 function renderAppBar(overrides: Partial<Props> = {}) {
   const game = createGame({ scenarioId: 101 });

@@ -136,6 +136,8 @@ test("high quality graphics changes the live map and restores the saved choice",
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     Math.random = () => 0.25;
+    if (localStorage.getItem("highQualityGraphics") === null)
+      localStorage.setItem("highQualityGraphics", "false");
   });
   const { map, canvas } = await startPausedMap(page);
   const viewport = map.locator(".territoryMapViewport");
@@ -172,15 +174,20 @@ test("high quality graphics changes the live map and restores the saved choice",
     });
     await menu.click();
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-    return page.getByRole("switch", { name: "High quality graphics" });
+    return page.getByRole("group", { name: "Graphics quality" });
   };
   const back = () =>
     page.getByRole("button", { name: "Back", exact: true }).click();
 
   const graphics = await openGraphics();
-  await expect(graphics).not.toBeChecked();
-  await graphics.press("Space");
-  await expect(graphics).toBeChecked();
+  const low = graphics.getByRole("button", { name: "Low", exact: true });
+  const highButton = graphics.getByRole("button", {
+    name: "High",
+    exact: true,
+  });
+  await expect(low).toHaveAttribute("aria-pressed", "true");
+  await highButton.click();
+  await expect(highButton).toHaveAttribute("aria-pressed", "true");
   await back();
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
@@ -207,8 +214,10 @@ test("high quality graphics changes the live map and restores the saved choice",
   expect(await samples()).toBeGreaterThan(0);
 
   const savedGraphics = await openGraphics();
-  await expect(savedGraphics).toBeChecked();
-  await savedGraphics.uncheck();
+  await expect(
+    savedGraphics.getByRole("button", { name: "High", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await savedGraphics.getByRole("button", { name: "Low", exact: true }).click();
   await back();
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)

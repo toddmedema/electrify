@@ -12,6 +12,7 @@ import {
 } from "../../desktop/InputPresentation";
 
 jest.mock("../../Globals", () => ({
+  isDesktopScreen: () => false,
   getLocalStorage: () => globalThis.localStorage,
   logEvent: jest.fn(),
 }));

@@ -77,12 +77,12 @@ it("shows the shared floating menu with Return to game first and delegates its a
     within(menu)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Return to game", "Manual", "Settings", "Quit"]);
+  ).toEqual(["Return to game", "Manual", "Settings", "Main menu"]);
   fireEvent.click(within(menu).getByRole("button", { name: "Settings" }));
   expect(value.onSettings).toHaveBeenCalledTimes(1);
   fireEvent.click(within(menu).getByRole("button", { name: "Manual" }));
   expect(value.onManual).toHaveBeenCalledTimes(1);
-  fireEvent.click(within(menu).getByRole("button", { name: "Quit" }));
+  fireEvent.click(within(menu).getByRole("button", { name: "Main menu" }));
   expect(value.onSaveQuit).toHaveBeenCalledTimes(1);
   fireEvent.click(within(menu).getByRole("button", { name: "Return to game" }));
   expect(value.onMenuClose).toHaveBeenCalledTimes(1);

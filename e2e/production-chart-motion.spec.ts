@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { MapCanvas } from "../src/components/base/territory-3d/Types";
 import { expect, Page, test, enableMapFallback } from "./fixtures";
 import { openFleet } from "./layout";
 import { pauseBrowserClock } from "./browser-clock";
@@ -31,10 +32,7 @@ function interpolates(samples: MotionSample[]) {
       ).length >= 2
   );
 }
-async function start(page: Page, theme: string, interfaceScale = 1) {
-  // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
-  // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
-  await page.clock.install();
+async function openChart(page: Page, theme: string, interfaceScale: number) {
   await page.addInitScript(
     ({ mode, size }) => {
       localStorage.clear();
@@ -54,6 +52,14 @@ async function start(page: Page, theme: string, interfaceScale = 1) {
   // Scenario 103's first forecast replaces its pending mission headline with an announced
   // event. The worker runs outside the test clock and can still change the mobile row height.
   await expect(page.getByRole("button", { name: /^Upcoming:/ })).toBeVisible();
+  return pane;
+}
+
+async function start(page: Page, theme: string, interfaceScale = 1) {
+  // Drive the real chart/tick timers on one clock. Shared-runner scheduling must not turn
+  // a 100 ms midpoint into a >150 ms gap or move ticks outside the observation window.
+  await page.clock.install();
+  const pane = await openChart(page, theme, interfaceScale);
   await pauseBrowserClock(page);
   await page.evaluate(() => {
     const probe = {
@@ -163,6 +169,37 @@ async function startMotion(page: Page, projectName: string) {
   await page.clock.runFor(1200);
   return { chart, appbar };
 }
+
+test("1x advances the desktop chart and default High map together", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openChart(page, "light", 1);
+
+  const canvas = page.locator("canvas.territory3DCanvas");
+  await expect(canvas).toHaveAttribute("data-renderer", "ready");
+  const readMap = () =>
+    canvas.evaluate((map: MapCanvas) => map.map3DDiagnostics!());
+  const appbar = page.locator("#appbar:visible").first();
+  await appbar.getByRole("button", { name: "slow speed", exact: true }).click();
+  const marker = page.locator("#chartSupplyDemand [data-production-now]");
+  await expect(marker).toBeVisible();
+  const clock = appbar.locator("[data-game-minute]");
+  const minute = await clock.getAttribute("data-game-minute");
+  expect(minute).toMatch(/^\d+$/);
+  const initial = await readMap();
+  expect(initial.graphicsQuality).toBe("high");
+  expect(initial.motionAllowed).toBe(true);
+  const position = () => marker.evaluate((el) => el.getBoundingClientRect().x);
+  const x = await position();
+  await expect.poll(position).not.toBe(x);
+  await expect(clock).not.toHaveAttribute("data-game-minute", minute!);
+  await expect
+    .poll(async () => (await readMap()).frames)
+    .toBeGreaterThan(initial.frames);
+});
 
 test("1x smoothly advances Now with stationary curves and snaps for inspection", async ({
   page,

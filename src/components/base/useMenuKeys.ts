@@ -11,14 +11,21 @@ import {
 const selector = "button,a[href],input,select,textarea,[role=button]";
 const popup = "[role=dialog],[role=menu],[role=listbox]";
 const unavailable = "[hidden],[inert],[aria-hidden=true]";
-function controls(root: Element): HTMLElement[] {
+function controls(
+  root: Element,
+  includeSelectedToggles = false,
+): HTMLElement[] {
   return [
     root as HTMLElement,
     ...Array.from(root.querySelectorAll<HTMLElement>(selector)),
   ].filter(
     (element) =>
       element.matches(selector) &&
-      element.tabIndex >= 0 &&
+      // A toggle group can give its tab stop to a different option than the saved choice.
+      (element.tabIndex >= 0 ||
+        (includeSelectedToggles &&
+          element.matches('button[aria-pressed="true"]') &&
+          element.closest('[role="group"]'))) &&
       !element.matches(":disabled,[aria-disabled=true]") &&
       !element.closest(unavailable) &&
       !!element.getClientRects().length &&
@@ -95,7 +102,7 @@ export function useMenuKeys(settings = false, onBack?: () => void) {
               ".settingsRow,.settingsKeyboardRow,.MuiAccordionSummary-root",
             ),
           )
-            .map(controls)
+            .map((row) => controls(row, true))
             .filter((items) => items.length)
         : [controls(ref.current)];
   useLayoutEffect(() => {

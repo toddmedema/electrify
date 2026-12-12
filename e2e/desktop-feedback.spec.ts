@@ -765,10 +765,9 @@ test("mocked controller feedback is optional, bounded, independent of mute, and 
     name: "Controller vibration",
     exact: true,
   });
+  await expect(vibration).toBeChecked();
+  await vibration.uncheck();
   await expect(vibration).not.toBeChecked();
-  expect(
-    await page.evaluate(() => window.feedbackControllerAudit.effects),
-  ).toHaveLength(0);
   await vibration.check();
   const waitForCooldown = async () => {
     await expect

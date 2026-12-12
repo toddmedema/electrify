@@ -64,4 +64,22 @@ describe("module import order", () => {
   it("builds the store when it is loaded first", () => {
     expect(require("../Store").store.getState().card.name).toBe("MAIN_MENU");
   });
+
+  it("initializes standard graphics when the store is loaded outside a browser", () => {
+    const windowProperty = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "window",
+    )!;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const readSettings = () => require("../Store").store.getState().settings;
+      expect(readSettings).not.toThrow();
+      expect(readSettings().highQualityGraphics).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, "window", windowProperty);
+    }
+  });
 });
