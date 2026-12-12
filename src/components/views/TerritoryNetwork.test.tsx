@@ -1500,6 +1500,30 @@ it("names a fitting hydro site and refuses one that cannot hold the plant", asyn
   expect(screen.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
+it.each([360, 390])(
+  "shows the largest named Hydro site after closing the %i px catalogue",
+  async (width) => {
+    const game = createGame({ scenarioId: 103, seed: 123 });
+    const largest = getHydroAvailability(game, 1).largest!;
+    const site = regionalMapViews(game).find(
+      ({ tile }) => tile.hydroSiteId === largest.id,
+    )!.tile;
+    show(game, width);
+    await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+    fireEvent.click(
+      within(catalogue()).getByRole("button", {
+        name: `Show ${largest.name} on map`,
+      }),
+    );
+    expect(
+      screen.queryByRole("region", { name: "Build" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Inspect ${site.id}` }),
+    ).toHaveAttribute("aria-pressed", "true");
+  },
+);
+
 it("asks for a Valley development before a new dam and keeps the inherited lake limit", () => {
   const game = ready();
   show(game, 1280);

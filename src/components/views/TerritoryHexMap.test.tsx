@@ -1888,8 +1888,8 @@ it("names the Valley development before a dam is placed", () => {
   );
 });
 
-it("prices only the named hydro sites that can hold the plant", () => {
-  const game = createGame({ scenarioId: 103 });
+function showNamedHydroMap() {
+  const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const project = {
     name: "Hydro" as const,
@@ -1913,12 +1913,19 @@ it("prices only the named hydro sites that can hold the plant", () => {
   function Workspace() {
     const live = useAppSelector((state) => state.game);
     const [selected, select] = React.useState(racine);
+    const [revealRequest, reveal] = React.useState<{
+      key: TerritoryMapTileKey;
+    }>();
     return (
       <TerritoryTilePurchasesProvider game={live}>
         <button type="button" onClick={() => select(yough)}>
           Show Yough
         </button>
+        <button type="button" onClick={() => reveal({ key: racine })}>
+          Reveal Racine
+        </button>
         <TerritoryHexMap
+          {...{ revealRequest }}
           regional
           game={live}
           views={regionalMapViews(live)}
@@ -1936,9 +1943,53 @@ it("prices only the named hydro sites that can hold the plant", () => {
       <Workspace />
     </Provider>,
   );
+  return formatPurchasePrice(projectSiteCapitalCost(sites.get(racine)!));
+}
+
+it("reveals and focuses a selected Hydro site again after the camera pans away", () => {
+  showNamedHydroMap();
+  const viewport = screen.getByRole("region", { name: "Regional map" });
+  const racine = screen.getByRole("button", { name: /Inspect Racine/ });
+  const offset = () =>
+    viewport.style.getPropertyValue("--map-weather-offset-x");
+  const original = offset();
+  fireEvent.pointerDown(viewport, {
+    button: 1,
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.pointerMove(viewport, {
+    buttons: 4,
+    pointerId: 1,
+    clientX: 460,
+    clientY: 100,
+  });
+  fireEvent.pointerUp(viewport, {
+    button: 1,
+    pointerId: 1,
+    clientX: 460,
+    clientY: 100,
+  });
+  const panned = offset();
+  expect(panned).not.toBe(original);
+  expect(racine).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Reveal Racine" }));
+  expect(racine).toHaveFocus();
+  expect(offset()).not.toBe(panned);
+});
+
+it("prices only the named hydro sites that can hold the plant", () => {
+  const price = showNamedHydroMap();
   const racineButton = screen.getByRole("button", { name: /Inspect Racine/ });
-  const price = formatPurchasePrice(projectSiteCapitalCost(sites.get(racine)!));
   expect(within(racineButton).getByText(price)).toBeVisible();
+  expect(racineButton).toHaveAccessibleName(
+    `Inspect Racine · 50MW max · Total project cost ${price} · Available site`,
+  );
+  expect(racineButton).toHaveAttribute(
+    "data-tooltip",
+    expect.stringContaining(`Total project cost ${price}`),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Show Yough" }));
   const youghButton = screen.getByRole("button", {
     name: /Hydro is too large for this site\. Up to 10MW here\./,
