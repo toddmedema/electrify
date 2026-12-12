@@ -74,6 +74,13 @@ test("TV controller opens Play online without highlighting Play behind it", asyn
   const online = page.getByRole("button", { name: "Play online", exact: true });
   await expect(online).toBeVisible();
   await findWithController(couch, page, online);
+  await expect(online).toHaveCSS("outline-style", "solid");
+  await expect(online).toHaveCSS("outline-offset", "4px");
+  const { ring, fill } = await online.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { ring: style.outlineColor, fill: style.backgroundColor };
+  });
+  expect(ring).toBe(fill); // Both use the menu's blue at rest, separated by a gap.
   await couch.input({ "101": ["confirm"] });
   const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
@@ -593,32 +600,90 @@ test(
     const buildHere = inspector.getByRole("button", { name: "Build here" });
     await expect(buildHere).toBeFocused();
     await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
-    const focusStep =
-      "dark mode Build here focus reaches 3:1 against both fills";
+    const focusStep = "Build here uses the visible gapped tutorial ring";
     await test.step(focusStep, async () => {
       await expect(buildHere).toHaveCSS("outline-style", "solid");
       const focusStyle = () =>
         buildHere.evaluate((button) => {
           const style = getComputedStyle(button);
+          const ring = document.createElement("div");
+          ring.className = "tutorialTargetRing";
+          document.body.append(ring);
+          const tutorial = getComputedStyle(ring);
+          const tutorialColor = tutorial.borderTopColor;
+          const tutorialWidth = parseFloat(tutorial.borderTopWidth);
+          ring.remove();
+
+          const width = parseFloat(style.outlineWidth);
+          const gap = parseFloat(style.outlineOffset);
+          const bounds = button.getBoundingClientRect();
+          let space = Math.min(
+            bounds.left,
+            bounds.top,
+            innerWidth - bounds.right,
+            innerHeight - bounds.bottom,
+          );
+          let surface: string | undefined;
+          for (
+            let parent = button.parentElement;
+            parent;
+            parent = parent.parentElement
+          ) {
+            const css = getComputedStyle(parent);
+            if (!surface && css.backgroundColor !== "rgba(0, 0, 0, 0)") {
+              surface = css.backgroundColor;
+            }
+            const clip = parent.getBoundingClientRect();
+            if (css.overflowX !== "visible") {
+              const left = clip.left + parent.clientLeft;
+              space = Math.min(
+                space,
+                bounds.left - left,
+                left + parent.clientWidth - bounds.right,
+              );
+            }
+            if (css.overflowY !== "visible") {
+              const top = clip.top + parent.clientTop;
+              space = Math.min(
+                space,
+                bounds.top - top,
+                top + parent.clientHeight - bounds.bottom,
+              );
+            }
+          }
           return {
-            ring: style.outlineColor,
-            fill: style.backgroundColor,
-            adjacentRing: style.boxShadow.includes("inset")
-              ? style.boxShadow.match(/rgba?\([^)]+\)/)?.[0]
-              : undefined,
+            color: style.outlineColor,
+            width,
+            gap,
+            space,
+            surface,
+            tutorialColor,
+            tutorialWidth,
           };
         });
-      const rest = await focusStyle();
-      await buildHere.hover();
-      await expect
-        .poll(async () => (await focusStyle()).fill)
-        .not.toBe(rest.fill);
-      const hovered = await focusStyle();
-      for (const { ring, fill, adjacentRing } of [rest, hovered]) {
+      const assertRing = async () => {
+        const {
+          color,
+          width,
+          gap,
+          space,
+          surface,
+          tutorialColor,
+          tutorialWidth,
+        } = await focusStyle();
+        expect(gap, "space between the button and focus stroke").toBe(4);
+        expect(color).toBe(tutorialColor);
+        expect(width).toBe(tutorialWidth);
         expect(
-          contrastRatio(adjacentRing ?? ring, fill),
-        ).toBeGreaterThanOrEqual(3);
-      }
+          space,
+          "room for the full stroke in every clipping ancestor",
+        ).toBeGreaterThanOrEqual(gap + width);
+        expect(surface).toBeDefined();
+        expect(contrastRatio(color, surface!)).toBeGreaterThanOrEqual(3);
+      };
+      await assertRing();
+      await buildHere.hover();
+      await assertRing();
       await expect(
         buildHere.locator(".MuiTouchRipple-ripplePulsate"),
       ).toBeHidden();
@@ -646,6 +711,49 @@ test(
       path: info.outputPath("build-here.png"),
       animations: "disabled",
     });
+  },
+);
+
+async function inspectBuildChartEndpoints(
+  chart: Locator,
+  card: Locator,
+  info: TestInfo,
+) {
+  for (const [key, month] of [
+    ["Home", "Jan"],
+    ["End", "Dec"],
+  ]) {
+    await chart.press(key);
+    await expect(chart.getByRole("status")).toContainText(`${month}:`);
+    await expectBuildChartFocusClearance(chart);
+    await reviewScreenshot(card, {
+      path: info.outputPath(`build-chart-focus-${month}.png`),
+      animations: "disabled",
+    });
+  }
+}
+
+test(
+  "TV couch Build sparkline keeps its ring clear in a short seat",
+  { tag: "@tv-behavior" },
+  async ({ context, page }, info) => {
+    await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const couch = await createCouchFixture(context, page, { embedded: true });
+    await startCouch(page, couch, { seed: 314159 });
+    await couch.resize(1280, 720);
+    const seat = couch.seats.get("local-p1")!.page;
+    const build = seat.getByRole("region", { name: "Build", exact: true });
+    await couch.input({ "101": ["build"] });
+    const card = build.locator("[data-build-option]").first();
+    await expect(
+      card.getByRole("button", { name: /^Select site for / }),
+    ).toBeFocused();
+    await couch.input({ "101": ["down"] });
+    const chart = card.getByRole("group", { name: /^Typical monthly / });
+    await expect(chart).toBeFocused();
+    await expect(chart).toHaveCSS("outline-style", "solid");
+    await expect(seat.locator("html")).toHaveAttribute("data-theme", "dark");
+    await inspectBuildChartEndpoints(chart, card, info);
   },
 );
 
@@ -677,11 +785,7 @@ test(
     await press("down");
     await expect(chart).toBeFocused();
     await expect(chart).toHaveCSS("outline-style", "solid");
-    await expectBuildChartFocusClearance(chart);
-    await reviewScreenshot(first, {
-      path: info.outputPath("build-chart-focus.png"),
-      animations: "disabled",
-    });
+    await inspectBuildChartEndpoints(chart, first, info);
     await press("down");
     await expect(compare).toBeFocused();
     const slider = build.getByRole("slider", { name: "Generator capacity" });
@@ -697,6 +801,7 @@ test(
     await expect(compare).toBeFocused();
     await press("up");
     await expect(chart).toBeFocused();
+    await expectBuildChartFocusClearance(chart);
     await press("up");
     await expect(review.first()).toBeFocused();
     await press("up");
