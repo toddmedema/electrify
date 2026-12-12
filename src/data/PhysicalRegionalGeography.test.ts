@@ -367,3 +367,67 @@ test("the shared sampler classifies the Caspian polygon as marine", () => {
   const shared = physicalWater(regionalProjection(cities.Baku), 5);
   expect(shared({ q: 3, r: 3 })?.terrain).toBe("ocean");
 });
+
+it.each([
+  ["Bangkok", [0, 0], [-1, 3], true],
+  ["Paris", [-1, 0], [0, 1], false],
+  ["Xian", [2, -2], [2, -1], false],
+  ["Vilnius", [-1, 0], [-1, -1], false],
+  ["Geneva", [-1, 0], [1, -1], false],
+  ["ChiangMai", [0, 0], [-3, 4], false],
+  ["Lhasa", [-4, 3], [-6, 4], false],
+] as const)(
+  "%s preserves the surveyed river across %j and %j",
+  (city, from, to, estuary) => {
+    const reached = connectedPhysicalWater(city, from, false);
+    expect(reached.some(({ q, r }) => q === to[0] && r === to[1])).toBe(true);
+    if (estuary)
+      expect(reached.map(geography(city).terrainAt)).toContain("ocean");
+  },
+);
+
+test("Kuwait's inland desert stays dry across the 30-degree bucket edge", () => {
+  const { terrainAt } = geography("KuwaitCity");
+  expect(
+    Array.from(
+      { length: 6 },
+      (_, index) => terrainAt({ q: index - 3, r: -8 }) === "ocean",
+    ),
+  ).toEqual([false, false, false, false, false, false]);
+  expect(terrainAt({ q: 0, r: -7 })).not.toBe("ocean");
+  expect(terrainAt({ q: 0, r: -9 })).not.toBe("ocean");
+  expect(terrainAt({ q: 4, r: -8 })).toBe("ocean");
+});
+
+test("Colombo keeps the mapped coastal outlet and a developed city", () => {
+  const reached = connectedPhysicalWater("Colombo", [1, -1], false);
+  expect(reached.some(({ q, r }) => q === 0 && r === 0)).toBe(true);
+  const board = openingBoard("Colombo");
+  const hub = board.find(({ tile }) => tile.city)!;
+  expect(hub).toMatchObject({
+    developed: true,
+    tile: { terrain: "ocean", passageOnly: true },
+  });
+  expect(board.some(({ buildSite }) => buildSite)).toBe(true);
+  for (const project of [
+    { name: "Offshore Wind", fuel: "Offshore Wind" },
+    { name: "Hydro", fuel: "Hydro" },
+  ] as const) {
+    expect(
+      regionalProjectSites(board, project).some(({ id }) => id === hub.tile.id),
+    ).toBe(false);
+  }
+});
+
+test("Oslo's inner fjord joins the outer water through the Drøbak narrows", () => {
+  const reached = connectedPhysicalWater("Oslo", [-1, 1], true);
+  expect(reached.some(({ q, r }) => q === -2 && r === 4)).toBe(true);
+});
+
+it.each([
+  ["Ouagadougou", 5, -1],
+  ["PortoAlegre", -1, 1],
+  ["Jaipur", -7, -1],
+] as const)("%s retains the documented water body at %i,%i", (city, q, r) => {
+  expect(geography(city).terrainAt({ q, r })).toBe("lake");
+});
