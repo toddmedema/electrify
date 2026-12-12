@@ -133,8 +133,10 @@ function insideRing(ring: readonly Point[], { long, lat }: GeographicPoint) {
   for (let i = 0, last = ring.length - 1; i < ring.length; last = i++) {
     const [ax, ay] = ring[last];
     const [bx, by] = ring[i];
+    const previousAbove = ay > lat;
+    const currentAbove = by > lat;
     if (
-      ay > lat !== by > lat &&
+      previousAbove !== currentAbove &&
       long < ax + ((bx - ax) * (lat - ay)) / (by - ay)
     )
       inside = !inside;
