@@ -76,7 +76,7 @@ it("keeps bound pan controls from gameplay while menu bindings update", () => {
         glyphs: { confirm: { label: "Menu select" } },
       }),
     );
-    const row = screen.getByText("Pan right").closest(".controllerHelpRow");
+    const row = screen.queryByText("Pan right")?.closest(".controllerHelpRow");
     expect(row).toHaveTextContent(label);
     expect(row).toHaveAttribute("tabindex", "0");
     expect(screen.queryByText(/^Pan (up|down|left)$/)).not.toBeInTheDocument();

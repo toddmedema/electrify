@@ -506,6 +506,11 @@ test(
   "TV couch right stick scrolls Build in a short seat",
   { tag: "@tv-behavior" },
   async ({ context, page }) => {
+    // At 720p the measured shared band leaves a 430px seat without padding.
+    await page.addInitScript(() => {
+      if (!new URLSearchParams(location.search).has("couchSeat"))
+        localStorage.setItem("screenEdgePadding", "2");
+    });
     const couch = await createCouchFixture(context, page, { embedded: true });
     await startCouch(page, couch, { seed: 314159 });
     await couch.resize(1280, 720);
