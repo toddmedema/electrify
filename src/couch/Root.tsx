@@ -535,14 +535,17 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
     setSettingsOwner(seatId);
     store.dispatch(navigate("SETTINGS"));
   };
-  /** Any assigned controller may toggle shared navigation, but cannot interrupt a save.
-   * A new menu records its requester before gating company commands synchronously. */
+  /** Company panes request to open the shared menu. Once it owns input, the
+   * shell can close it. This also handles two open requests from one sample. */
   const openMenu = (seatId?: string, generation?: number, id?: string) => {
     const state = current.current;
     if (state.stage !== "play" || state.busy) return;
     const active = globalRequest.current;
     if (active) {
-      if (["menu", "settings", "manual"].includes(active.kind))
+      if (
+        seatId === undefined &&
+        ["menu", "settings", "manual"].includes(active.kind)
+      )
         cancelGlobal("Menu closed");
       return;
     }
@@ -1602,6 +1605,10 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
   );
   const sharedState = sharedGame && { ...store.getState(), game: sharedGame };
   const exitPending = !!exitOwner && routedExit !== globalRequest.current?.id;
+  const keepPlaying = () => {
+    if (busy || exitPending) return;
+    cancelGlobal("Save & Quit cancelled");
+  };
   const controlsOwner = menuOwner || settingsOwner || manualOwner;
   const controlsDevice = devices.find(
     (device) =>
@@ -1885,7 +1892,14 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog open={!!exitOwner} fullWidth maxWidth="sm">
+      <Dialog
+        open={!!exitOwner}
+        fullWidth
+        maxWidth="sm"
+        onClose={(_event, reason) => {
+          if (reason === "escapeKeyDown") keepPlaying();
+        }}
+      >
         <DialogTitle>
           {discarding
             ? "Exit without the newest progress?"
@@ -1910,21 +1924,7 @@ export default function CouchRoot({ onClose }: { onClose: () => void }) {
           )}
         </DialogContent>
         <DialogActions>
-          <Button
-            disabled={busy || exitPending}
-            onClick={() => {
-              if (leaveRequest.current) {
-                const { seatId, generation, requestId } = leaveRequest.current;
-                coordinator.current?.resolveLeave(
-                  seatId,
-                  generation,
-                  requestId,
-                  "Save & Quit cancelled",
-                );
-              }
-              cancelGlobal("Save & Quit cancelled");
-            }}
-          >
+          <Button disabled={busy || exitPending} onClick={keepPlaying}>
             Keep playing
           </Button>
           {saveFailed && (
