@@ -103,6 +103,7 @@
   // The interaction blue: focus is an interaction, and purple or amber would read as a new
   // state (amber already means warning)
   --focus-ring: var(--interactive-blue);
+  --filled-focus-ring: var(--interactive-contrast);
   --blackout-red: #c62828; /* red800 - matches blackoutColor in Theme.tsx */
   --blackout-tint: rgba(198, 40, 40, 0.07);
   --blackout-on-tint: #b71c1c; /* red900 */
@@ -160,6 +161,7 @@
   --font-color-faded: #9aa9ba;
   --font-color-disabled: #627083;
   --interactive-contrast: #0a0a0a;
+  --filled-focus-ring: #f5f9ff;
   /* The light blue at full chroma glows and vibrates on near-black, so dark keeps its hue and
      trades chroma for lightness: oklch(0.68 0.12 254) against light's oklch(0.62 0.2 254).
      6.6:1 on --bg-primary, 6.9:1 under the #0a0a0a button label. The logo's dark twins
@@ -387,7 +389,7 @@ button,
   }
   // Keep the inset ring visible on a filled button.
   .MuiButton-contained#{focus.$controller-target} {
-    outline-color: var(--interactive-contrast) !important;
+    outline-color: var(--filled-focus-ring) !important;
   }
   .MuiSwitch-root {
     &:has(#{focus.$controller-target}) {
@@ -492,7 +494,7 @@ html:is(:not([data-touch-input="true"]), [data-controller-input="true"]) {
       outline: none !important;
     }
     &:is(html[data-controller-connected] :focus) {
-      outline-color: var(--interactive-contrast) !important;
+      outline-color: var(--filled-focus-ring) !important;
     }
   }
 }

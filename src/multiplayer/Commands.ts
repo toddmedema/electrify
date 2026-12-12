@@ -314,7 +314,6 @@ export const isGameCommand = (name: string): name is GameCommandName =>
 // Opening cash can buy sites and complete facilities. Projects that require time
 // become available when the shared clock starts.
 const AFTER_START: ReadonlySet<GameCommandName> = new Set([
-  "buildTransmissionLine",
   "expandFacility",
   "retrofitFacility",
   "schedulePolicy",

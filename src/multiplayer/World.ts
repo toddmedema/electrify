@@ -946,15 +946,22 @@ function coSignBuild(
       ),
     );
   });
-  if (
-    built.some(
-      (grid) =>
-        !grid.transmission?.lines.some(
-          (line) => line.corridorId === target.corridorId,
-        ),
-    )
-  )
+  const lines = built.map((grid) =>
+    grid.transmission?.lines.find(
+      (line) => line.corridorId === target.corridorId,
+    ),
+  );
+  if (!lines.every((line) => line !== undefined))
     return "Both companies need enough cash for their half";
+  if (a.multiplayer?.buildingStartingGrid) {
+    for (const line of lines) {
+      line.yearsToBuildLeft = 0;
+      // The opening grid is in place before the clock starts.
+      line.constructionKgco2eTotal = 0;
+    }
+    edge.disabled = false;
+    edge.ratingW = edge.capacityW;
+  }
   owners.forEach((owner, index) => {
     world.grids[owner] = built[index];
   });

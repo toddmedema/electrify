@@ -464,7 +464,17 @@ export function startDesktopInput(
       const cardBefore = store.getState().card;
       if (!backInput() && !blocked && store.getState().card === cardBefore) {
         if (gameplay()) {
-          if (!couchSeat)
+          const dismiss = scope.querySelector<HTMLButtonElement>(
+            "[data-notification-front] [data-notification-dismiss]",
+          );
+          if (
+            dismiss &&
+            !dismiss.disabled &&
+            isVisibleInputElement(dismiss) &&
+            !activeTool(scope)
+          )
+            dismiss.click();
+          else if (!couchSeat)
             document
               .querySelector<HTMLElement>(
                 ".base_main:not([inert]) .gameMenuButton",

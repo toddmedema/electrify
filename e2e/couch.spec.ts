@@ -1652,6 +1652,53 @@ test("TV couch pauses across focus and sleep and resumes the same seats", async 
   await expect.poll(clock).toEqual(["NORMAL", "NORMAL"]);
 });
 
+test("TV couch companies can approve and use a connection during grid setup", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tv-1080-light", "Opening intertie journey");
+  const couch = await createCouchFixture(context, page, {
+    nativeBindings: true,
+  });
+  await startCouch(page, couch, { seed: 1, buildStartingGrid: true });
+  const p1 = couch.seats.get("local-p1")!.page;
+  const p2 = couch.seats.get("local-p2")!.page;
+  const readP1 = () => readCouchRoomView(p1).then((view) => view!.game!);
+  await expect(
+    p1.getByRole("button", { name: "Ready?", exact: true }),
+  ).toBeVisible();
+  const minute = (await readP1()).date.minute;
+  await claimToPeerBorder(p1, "local-p2", readP1);
+  for (const seat of [p1, p2])
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+  await p1
+    .getByRole("button", { name: "Review connection with P2 Utility" })
+    .click();
+  const offer = p1.getByRole("dialog");
+  await expect(offer.getByText("Instant", { exact: true })).toBeVisible();
+  await offer.getByRole("button", { name: "Propose connection" }).click();
+  await expect(p1.getByText("P2 Utility must approve")).toBeVisible();
+  await p2
+    .getByRole("button", { name: "Review connection from P1 Utility" })
+    .click();
+  const accept = p2
+    .getByRole("dialog")
+    .getByRole("button", { name: "Accept connection" });
+  await accept.focus();
+  await couch.input({ "202": ["confirm"] });
+  for (const seat of [p1, p2]) {
+    const trade = seat.getByRole("region", { name: "Trade", exact: true });
+    await expect(trade.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      trade.getByRole("region", { name: "Co-op trade rules" }),
+    ).toBeVisible();
+    await expect(
+      seat.getByRole("button", { name: "Ready?", exact: true }),
+    ).toBeVisible();
+  }
+  expect((await readP1()).date.minute).toBe(minute);
+});
+
 test("TV couch intertie construction requires approval from both company owners", async ({
   context,
   page,
@@ -1827,10 +1874,8 @@ async function verifyMonthlyBankruptcyResults(
     const warning = seat
       .locator(".gameNotification [data-notification-front]")
       .filter({ hasText: "Bankruptcy imminent" });
-    await warning
-      .getByRole("button", { name: "Dismiss notification", exact: true })
-      .focus();
-    await couch.input({ [device]: ["confirm"] });
+    await expect(warning).toBeVisible();
+    await couch.input({ [device]: ["back"] });
     await expect(warning).toHaveCount(0);
     const cash = seat.locator(".gameBalance > .gameStatusValue");
     await expect(cash).toHaveAttribute("data-couch-player", id);

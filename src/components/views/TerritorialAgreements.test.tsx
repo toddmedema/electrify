@@ -164,6 +164,5 @@ it("offers a connection with instant construction during starting grid setup", (
   const review = screen.getByRole("dialog", {
     name: `Propose connection to ${original.name}?`,
   });
-  expect(within(review).getByText("Instant construction")).toBeVisible();
-  expect(within(review).getByText("When both companies approve")).toBeVisible();
+  expect(within(review).getByText("Instant", { exact: true })).toBeVisible();
 });

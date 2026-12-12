@@ -23,7 +23,7 @@ html[data-couch-seat] {
   // That ring sits inside the border box, where a filled button's own blue would swallow it
   &[data-controller-input="true"]
     .MuiButton-contained#{focus.$controller-target} {
-    outline-color: var(--interactive-contrast) !important;
+    outline-color: var(--filled-focus-ring) !important;
   }
 }
 .couchBand {
@@ -75,7 +75,7 @@ html[data-couch-shell-active="true"]
     &.MuiButton-text.MuiButton-colorPrimary:focus {
       background: var(--interactive-blue);
       color: var(--interactive-contrast);
-      outline-color: var(--interactive-contrast) !important;
+      outline-color: var(--filled-focus-ring) !important;
     }
   }
 }
