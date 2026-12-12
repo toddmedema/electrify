@@ -163,6 +163,10 @@
       padding-block: 4px;
     }
 
+    .projectQuoteTiming:has(> :nth-child(3)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .buildPaymentComparison :is(th, td) {
       padding-block: 4px;
     }
