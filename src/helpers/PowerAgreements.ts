@@ -168,8 +168,7 @@ export function agreementRate(
 // One-year renewals can start only before FINISH. Keep hostile save arrays bounded.
 const maxReceipts = (market: UtilityMarketType) =>
   market.agreementBlocks.reduce(
-    (sum, block) =>
-      sum + Math.max(0, market.contractEndYear - block.lossYear),
+    (sum, block) => sum + Math.max(0, market.contractEndYear - block.lossYear),
     0,
   );
 const maxAccounts = (market: UtilityMarketType) =>
@@ -605,11 +604,7 @@ export function connectionAgreements(
             game,
             pricePerMWh,
             source.durationYears,
-            agreementCorridorId(
-              utilityMarketFor(game)!,
-              source.id,
-              utilityId,
-            ),
+            agreementCorridorId(utilityMarketFor(game)!, source.id, utilityId),
             minute,
           ),
     };
@@ -621,11 +616,12 @@ export function dispatchOrderedAgreements(game: GameType) {
   const minute = game.date.minute;
   const compare = agreementDispatchComparator(game);
   const market = utilityMarketFor(game);
-  return (market ? agreementUtilities(market) : []).flatMap((utilityId) =>
-    utilityOwnedAt(game, utilityId, minute)
-      ? connectionAgreements(game, utilityId)
-      : [],
-  )
+  return (market ? agreementUtilities(market) : [])
+    .flatMap((utilityId) =>
+      utilityOwnedAt(game, utilityId, minute)
+        ? connectionAgreements(game, utilityId)
+        : [],
+    )
     .filter(
       ({ direction, endMinute, nominalW }) =>
         direction === "buy" && endMinute > minute && nominalW > 0,

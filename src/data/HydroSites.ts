@@ -36,10 +36,7 @@ export interface HydroInventory {
 }
 export const HYDRO_SITES: Readonly<Record<string, HydroSite>> =
   Object.fromEntries(
-    [
-      ...catalogue.sites,
-      ...LEGACY_HYDRO_SITES,
-    ].map((site) => [site.id, site]),
+    [...catalogue.sites, ...LEGACY_HYDRO_SITES].map((site) => [site.id, site]),
   );
 /** Generated named sites have the same bounded capacity as the authored fictional sites. */
 export function getHydroSite(id: string): HydroSite | undefined {
@@ -357,10 +354,8 @@ export function validHydroClaims(
     );
     // The home inventory, plus the dams that came with each acquired seller.
     const allowed = new Set([
-      ...(resolveHydroInventory(
-        state.location,
-        getHydroInventoryKey(state),
-      )?.siteIds ?? []),
+      ...(resolveHydroInventory(state.location, getHydroInventoryKey(state))
+        ?.siteIds ?? []),
       ...market.competitors
         .filter(({ id }) => owned.has(id))
         .flatMap(({ facilities }) =>

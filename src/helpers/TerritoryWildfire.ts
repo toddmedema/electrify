@@ -44,7 +44,6 @@ export const combustibleTile = ({
 const tileCoordinate = ({ q, r }: Pick<TerritoryTileDefinition, "q" | "r">) =>
   `${q},${r}`;
 
-
 /** Regional boards address every cell by its coordinates, so a fire needs no tile table to place itself. */
 export function regionalFireCoordinates(
   id: string,
@@ -160,4 +159,3 @@ export function wildfireTileConditions(
   }
   return conditions;
 }
-

@@ -38,4 +38,3 @@ export type TerritoryTileDefinition = TileBase &
         inheritedDam?: InheritedDam;
       }
   );
-

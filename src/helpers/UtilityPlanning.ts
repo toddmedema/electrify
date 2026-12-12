@@ -65,9 +65,7 @@ export function utilityPlanning(
     .flatMap((id) => {
       const area = marketUtility(market, id);
       if (!area) return [];
-      const sources = area.entitlements.filter(
-        (source) => !source.balancing,
-      );
+      const sources = area.entitlements.filter((source) => !source.balancing);
       const years = new Set(
         sources.flatMap((source) =>
           source.reductionYear === undefined

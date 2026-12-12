@@ -407,9 +407,7 @@ export function utilityOffer(
     })),
     contracts: entitlementsAt(market, target.id, game.date.year).map(
       (source) => {
-        const authored = target.entitlements.find(
-          ({ id }) => id === source.id,
-        );
+        const authored = target.entitlements.find(({ id }) => id === source.id);
         return {
           id: source.id,
           name: source.name,
@@ -421,8 +419,7 @@ export function utilityOffer(
           authored.reductionYear > game.date.year
             ? {
                 reductionYear: authored.reductionYear,
-                reducedNominalW:
-                  authored.reducedNominalW ?? authored.nominalW,
+                reducedNominalW: authored.reducedNominalW ?? authored.nominalW,
               }
             : {}),
         };
@@ -492,8 +489,7 @@ export function acquiredCustomerMarket(
     market.home.addressablePool +
     acquisitions.reduce(
       (sum, receipt) =>
-        sum +
-        (marketUtility(market, receipt.targetId)?.addressablePool ?? 0),
+        sum + (marketUtility(market, receipt.targetId)?.addressablePool ?? 0),
       0,
     )
   );
@@ -599,63 +595,65 @@ export function agreementSupplyOffers(
   const market = utilityMarketFor(game);
   if (!game.utilityExpansion || !market) return [];
   let context: ReturnType<typeof intertieContextForGame> | undefined;
-  return agreementUtilities(market).flatMap((utilityId, index) => {
-    if (!utilityOwnedAt(game, utilityId, agreementMinute)) return [];
-    const line = inheritedConnection(market, utilityId, index + 100000);
-    return agreementTermsAt(game, utilityId, agreementMinute)
-      .filter(
-        (source) =>
-          source.direction === "buy" &&
-          source.id !== excludedAgreementId &&
-          agreementMinute >= source.startMinute &&
-          agreementMinute < source.endMinute &&
-          source.nominalW > 0,
-      )
-      .map((source) => {
-        const availableLine = {
-          ...line,
-          corridorId: agreementCorridorId(market, source.id, utilityId),
-          capacityW: marketUtility(market, utilityId)?.sourceInterfaceW ?? 0,
-        };
-        const limits = firmIntertieOfferLimits(
-          availableLine,
-          (context ??= intertieContextForGame(game)),
-          now.minute,
-          now,
-        );
-        const pricePerMWh = agreementRate(
-          game,
-          agreementBasePrice(game, source),
-          source.durationYears,
-          availableLine.corridorId,
-          agreementMinute,
-          now,
-          now.minute,
-        );
-        return {
-          id: source.id,
-          termsVersion: source.termsVersion,
-          startMinute: source.startMinute,
-          endMinute: source.endMinute,
-          paused: false,
-          utilityId,
-          lineId: line.id,
-          capacityW: source.nominalW * source.deliverability,
-          pricePerMWh,
-          emissionsKgPerMWh: source.emissionsKgPerMWh,
-          offer: {
-            ...limits,
-            lineId: `${game.multiplayer?.seat ?? "local"}:supplier:${availableLine.corridorId}`,
-            lineImportLimitW: transmissionRatingW(availableLine, now),
-            importLimitW: Math.min(
-              limits.importLimitW,
-              source.nominalW * source.deliverability,
-            ),
+  return agreementUtilities(market)
+    .flatMap((utilityId, index) => {
+      if (!utilityOwnedAt(game, utilityId, agreementMinute)) return [];
+      const line = inheritedConnection(market, utilityId, index + 100000);
+      return agreementTermsAt(game, utilityId, agreementMinute)
+        .filter(
+          (source) =>
+            source.direction === "buy" &&
+            source.id !== excludedAgreementId &&
+            agreementMinute >= source.startMinute &&
+            agreementMinute < source.endMinute &&
+            source.nominalW > 0,
+        )
+        .map((source) => {
+          const availableLine = {
+            ...line,
+            corridorId: agreementCorridorId(market, source.id, utilityId),
+            capacityW: marketUtility(market, utilityId)?.sourceInterfaceW ?? 0,
+          };
+          const limits = firmIntertieOfferLimits(
+            availableLine,
+            (context ??= intertieContextForGame(game)),
+            now.minute,
+            now,
+          );
+          const pricePerMWh = agreementRate(
+            game,
+            agreementBasePrice(game, source),
+            source.durationYears,
+            availableLine.corridorId,
+            agreementMinute,
+            now,
+            now.minute,
+          );
+          return {
+            id: source.id,
+            termsVersion: source.termsVersion,
+            startMinute: source.startMinute,
+            endMinute: source.endMinute,
+            paused: false,
+            utilityId,
+            lineId: line.id,
+            capacityW: source.nominalW * source.deliverability,
             pricePerMWh,
-          },
-        };
-      });
-  }).sort(compareAgreementDispatchPriority);
+            emissionsKgPerMWh: source.emissionsKgPerMWh,
+            offer: {
+              ...limits,
+              lineId: `${game.multiplayer?.seat ?? "local"}:supplier:${availableLine.corridorId}`,
+              lineImportLimitW: transmissionRatingW(availableLine, now),
+              importLimitW: Math.min(
+                limits.importLimitW,
+                source.nominalW * source.deliverability,
+              ),
+              pricePerMWh,
+            },
+          };
+        });
+    })
+    .sort(compareAgreementDispatchPriority);
 }
 
 export function allocateAgreementSources(
